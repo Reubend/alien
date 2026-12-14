@@ -810,6 +810,14 @@
     ((equal name "ffi-write-i64-vec")      (list 3 "rt_ffi_write_i64_vec" "rt_clo_ffi_write_i64_vec"))
     ((equal name "ffi-f64-dot-ptr")        (list 3 "rt_ffi_f64_dot_ptr" "rt_clo_ffi_f64_dot_ptr"))
     ((equal name "ffi-f64-dot-norm-ptr")   (list 3 "rt_ffi_f64_dot_norm_ptr" "rt_clo_ffi_f64_dot_norm_ptr"))
+    ((equal name "ffi-aes128-gcm-seal")    (list 12 "rt_ffi_zc_aes128_gcm_seal" "rt_clo_ffi_aes128_gcm_seal"))
+    ((equal name "ffi-aes128-gcm-open")    (list 12 "rt_ffi_zc_aes128_gcm_open" "rt_clo_ffi_aes128_gcm_open"))
+    ((equal name "ffi-aes256-gcm-seal")    (list 12 "rt_ffi_zc_aes256_gcm_seal" "rt_clo_ffi_aes256_gcm_seal"))
+    ((equal name "ffi-aes256-gcm-open")    (list 12 "rt_ffi_zc_aes256_gcm_open" "rt_clo_ffi_aes256_gcm_open"))
+    ((equal name "ffi-chacha20-poly1305-seal") (list 12 "rt_ffi_zc_chacha20_poly1305_seal" "rt_clo_ffi_chacha20_poly1305_seal"))
+    ((equal name "ffi-chacha20-poly1305-open") (list 12 "rt_ffi_zc_chacha20_poly1305_open" "rt_clo_ffi_chacha20_poly1305_open"))
+    ((equal name "ffi-sha256")             (list 4 "rt_ffi_zc_sha256" "rt_clo_ffi_sha256"))
+    ((equal name "ffi-hmac-sha256")        (list 6 "rt_ffi_zc_hmac_sha256" "rt_clo_ffi_hmac_sha256"))
     (t nil)))
 
 ;; Second-char dispatcher for `f*` builtins (`fx*`, `f64*`, `f32*`, `ffi-*`, function/future/format/force).
@@ -2502,9 +2510,10 @@
                    "adler32-combine" "bytes-find-json-special" "bytes-skip-json-ws" "ffi-find-json-special" "ffi-skip-json-ws"
                    "sys-fd-read-ptr" "sys-fd-read-exact-ptr" "sys-fd-write-ptr"
                    "ffi-memcpy" "ffi-memset" "ffi-write-f64-vec" "ffi-write-i64-vec") 1 0))
-    ((equal argc 4) (if (xa-str-in hname "bytes-find-byte-in" "sys-fd-write-bytes" "crc32c-u8-vec" "crc32c-str" "crc32-ieee-u8-vec" "crc32-ieee-str" "adler32-update" "ffi-write-leb128" "ffi-write-zigzag" "ffi-write-i64-dec" "ext-bytes-crc32c" "ext-bytes-cmp-str-range") 1 0))
+    ((equal argc 4) (if (xa-str-in hname "bytes-find-byte-in" "sys-fd-write-bytes" "crc32c-u8-vec" "crc32c-str" "crc32-ieee-u8-vec" "crc32-ieee-str" "adler32-update" "ffi-write-leb128" "ffi-write-zigzag" "ffi-write-i64-dec" "ext-bytes-crc32c" "ext-bytes-cmp-str-range" "ffi-sha256") 1 0))
     ((and (equal argc 5) (xa-str-in hname "ffi-copy-at" "ffi-parse-i64-to" "ffi-parse-f64-to" "ffi-read-leb128-to" "ffi-read-zigzag-to" "ffi-read-zigzag-array" "ffi-write-zigzag-from" "ffi-write-zigzag-array")) 1)
-    ((and (equal argc 6) (equal hname "ffi-scan-copy-json-str")) 1)
+    ((and (equal argc 6) (xa-str-in hname "ffi-scan-copy-json-str" "ffi-hmac-sha256")) 1)
+    ((and (equal argc 12) (xa-str-in hname "ffi-aes128-gcm-seal" "ffi-aes128-gcm-open" "ffi-aes256-gcm-seal" "ffi-aes256-gcm-open" "ffi-chacha20-poly1305-seal" "ffi-chacha20-poly1305-open")) 1)
     (t 0)))
 
 ;; Builtin gradual-type return table partition for boolean (`"bool"`) predicates and comparisons by arity.

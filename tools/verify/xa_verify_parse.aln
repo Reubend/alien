@@ -599,6 +599,8 @@
           (equal s "ffi-read-i64-vec") (equal s "ffi-write-i64-vec")
           (equal s "ffi-f64-dot-ptr") (equal s "ffi-f64-dot-norm-ptr")
           (equal s "ffi-alloc-buf") (equal s "ffi-free-buf") (equal s "ffi-state-get") (equal s "ffi-state-set") (equal s "ffi-secret-alloc") (equal s "ffi-zeroize!")
+          (equal s "ffi-aes128-gcm-seal") (equal s "ffi-aes128-gcm-open") (equal s "ffi-aes256-gcm-seal") (equal s "ffi-aes256-gcm-open")
+          (equal s "ffi-chacha20-poly1305-seal") (equal s "ffi-chacha20-poly1305-open") (equal s "ffi-sha256") (equal s "ffi-hmac-sha256")
           (equal s "ffi-ext-bytes-wrap")
           (equal s "mut-bytes-set-u8!") (equal s "mut-bytes-set-u16!") (equal s "mut-bytes-set-u32!") (equal s "mut-bytes-set-i64!")
           (equal s "mut-bytes-fill!") (equal s "mut-bytes-copy-from!") (equal s "mut-bytes-swizzle4!")

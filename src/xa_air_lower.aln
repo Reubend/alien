@@ -2052,7 +2052,7 @@
     ((equal hn "__xa_str_range_to_sym")  (list 3 3 "rt_str_range_to_sym" nil))
     ((equal hn "__xa_map_get_str_range") (list 4 4 "rt_map_get_str_range" nil))
     ((equal hn "__xa_str_range_eq")      (list 4 4 "rt_str_range_eq" nil))
-    (t (or (xa-air-l-rt-builtin-eb hn) (xa-air-l-w13-fp-builtin hn)))))
+    (t (or (xa-air-l-rt-builtin-eb hn) (xa-air-l-w13-fp-builtin hn) (xa-word-zc-ffi-lower-builtin hn)))))
 
 ;; Returns `(list min-args max-args rt-name cap-or-nil)` for `mut-bytes-*` builtins, else nil.
 (def- xa-air-l-rt-builtin-mb (hn)

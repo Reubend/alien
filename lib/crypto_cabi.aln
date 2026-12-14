@@ -1,0 +1,101 @@
+;;; lib/crypto_cabi.aln -- Opt-in zero-copy C-ABI entry points for Alien `--lib` static libraries
+;;;
+;;; Exposes borrowed-buffer AEAD (AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305) and hash/MAC
+;;; (SHA-256, HMAC-SHA256) entry points over raw `(c-ptr, i64)` spans with detached 16-byte AEAD
+;;; tags. On x86-64 SysV (`--lib-tc=gs` and `--lib-tc=r15`) and AArch64 (Linux, Android, Apple),
+;;; the compiler lowers each export to a TC-free leaf fast path calling `rt_zc_*` directly with
+;;; zero copying, zero heap allocation, and zero thread-context access; Win64 and Wasm32 fall back
+;;; cleanly through their general export trampolines. Companion C99 header: `lib/crypto_cabi.h`.
+;;;
+;;; Build:
+;;;   build/alien -O2 --lib --strict-types --strict-c-abi --file lib/crypto_cabi.aln \
+;;;     --out-obj libalien_crypto.o --emit-header alien_crypto_gen.h
+
+(module crypto_cabi
+  (export
+    alien-aes128-gcm-seal alien-aes128-gcm-open
+    alien-aes256-gcm-seal alien-aes256-gcm-open
+    alien-chacha20-poly1305-seal alien-chacha20-poly1305-open
+    alien-sha256 alien-hmac-sha256)
+
+  ;; Zero-copy AES-128-GCM seal over borrowed C buffers; returns `src-len` or -1 (arg).
+  (def alien-aes128-gcm-seal ((key int) (key-len int) (nonce int) (nonce-len int)
+                              (aad int) (aad-len int) (src int) (src-len int)
+                              (dst int) (dst-cap int) (tag-out int) (tag-len int)) -> int !ffi
+    (ffi-aes128-gcm-seal key key-len nonce nonce-len aad aad-len src src-len dst dst-cap tag-out tag-len))
+
+  ;; Zero-copy AES-128-GCM open over borrowed C buffers; returns `src-len`, -1 (arg), or -2 (auth fail, dst wiped).
+  (def alien-aes128-gcm-open ((key int) (key-len int) (nonce int) (nonce-len int)
+                              (aad int) (aad-len int) (src int) (src-len int)
+                              (tag int) (tag-len int) (dst int) (dst-cap int)) -> int !ffi
+    (ffi-aes128-gcm-open key key-len nonce nonce-len aad aad-len src src-len tag tag-len dst dst-cap))
+
+  ;; Zero-copy AES-256-GCM seal over borrowed C buffers; returns `src-len` or -1 (arg).
+  (def alien-aes256-gcm-seal ((key int) (key-len int) (nonce int) (nonce-len int)
+                              (aad int) (aad-len int) (src int) (src-len int)
+                              (dst int) (dst-cap int) (tag-out int) (tag-len int)) -> int !ffi
+    (ffi-aes256-gcm-seal key key-len nonce nonce-len aad aad-len src src-len dst dst-cap tag-out tag-len))
+
+  ;; Zero-copy AES-256-GCM open over borrowed C buffers; returns `src-len`, -1 (arg), or -2 (auth fail, dst wiped).
+  (def alien-aes256-gcm-open ((key int) (key-len int) (nonce int) (nonce-len int)
+                              (aad int) (aad-len int) (src int) (src-len int)
+                              (tag int) (tag-len int) (dst int) (dst-cap int)) -> int !ffi
+    (ffi-aes256-gcm-open key key-len nonce nonce-len aad aad-len src src-len tag tag-len dst dst-cap))
+
+  ;; Zero-copy ChaCha20-Poly1305 seal over borrowed C buffers; returns `src-len` or -1 (arg).
+  (def alien-chacha20-poly1305-seal ((key int) (key-len int) (nonce int) (nonce-len int)
+                                     (aad int) (aad-len int) (src int) (src-len int)
+                                     (dst int) (dst-cap int) (tag-out int) (tag-len int)) -> int !ffi
+    (ffi-chacha20-poly1305-seal key key-len nonce nonce-len aad aad-len src src-len dst dst-cap tag-out tag-len))
+
+  ;; Zero-copy ChaCha20-Poly1305 open over borrowed C buffers; returns `src-len`, -1 (arg), or -2 (auth fail, dst wiped).
+  (def alien-chacha20-poly1305-open ((key int) (key-len int) (nonce int) (nonce-len int)
+                                     (aad int) (aad-len int) (src int) (src-len int)
+                                     (tag int) (tag-len int) (dst int) (dst-cap int)) -> int !ffi
+    (ffi-chacha20-poly1305-open key key-len nonce nonce-len aad aad-len src src-len tag tag-len dst dst-cap))
+
+  ;; Zero-copy SHA-256 over borrowed `(msg, msg-len)` into `(out, out-cap)`; returns 32 or -1 (arg).
+  (def alien-sha256 ((msg int) (msg-len int) (out int) (out-cap int)) -> int !ffi
+    (ffi-sha256 msg msg-len out out-cap))
+
+  ;; Zero-copy HMAC-SHA256 over `(key, key-len)` and `(msg, msg-len)` into `(out, out-cap)`; returns 32 or -1 (arg).
+  (def alien-hmac-sha256 ((key int) (key-len int) (msg int) (msg-len int)
+                          (out int) (out-cap int)) -> int !ffi
+    (ffi-hmac-sha256 key key-len msg msg-len out out-cap))
+
+  (export-c "alien_aes128_gcm_seal" alien-aes128-gcm-seal
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (dst c-ptr) (dst_cap i64) (tag_out c-ptr) (tag_len i64)) -> i64)
+
+  (export-c "alien_aes128_gcm_open" alien-aes128-gcm-open
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (tag c-ptr) (tag_len i64) (dst c-ptr) (dst_cap i64)) -> i64)
+
+  (export-c "alien_aes256_gcm_seal" alien-aes256-gcm-seal
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (dst c-ptr) (dst_cap i64) (tag_out c-ptr) (tag_len i64)) -> i64)
+
+  (export-c "alien_aes256_gcm_open" alien-aes256-gcm-open
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (tag c-ptr) (tag_len i64) (dst c-ptr) (dst_cap i64)) -> i64)
+
+  (export-c "alien_chacha20_poly1305_seal" alien-chacha20-poly1305-seal
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (dst c-ptr) (dst_cap i64) (tag_out c-ptr) (tag_len i64)) -> i64)
+
+  (export-c "alien_chacha20_poly1305_open" alien-chacha20-poly1305-open
+    ((key c-ptr) (key_len i64) (nonce c-ptr) (nonce_len i64)
+     (aad c-ptr) (aad_len i64) (src c-ptr) (src_len i64)
+     (tag c-ptr) (tag_len i64) (dst c-ptr) (dst_cap i64)) -> i64)
+
+  (export-c "alien_sha256" alien-sha256
+    ((msg c-ptr) (msg_len i64) (out c-ptr) (out_cap i64)) -> i64)
+
+  (export-c "alien_hmac_sha256" alien-hmac-sha256
+    ((key c-ptr) (key_len i64) (msg c-ptr) (msg_len i64)
+     (out c-ptr) (out_cap i64)) -> i64))

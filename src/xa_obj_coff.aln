@@ -1119,10 +1119,10 @@
 ;; the three-symbol layout; there is no separate int-only path.
 (def xa-be-x64-leaf-tramp-try (d flbl idx td)
   (let ((u (xa-be-x64-leaf-u-try d flbl idx td)))
-    (if (null u)
-      nil
+    (if (not (null u))
       (xa-be-x64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) flbl (xa-ffi-exp-params d) (str (xa-ffi-exp-ret d))
-        (xa-ffi-exp-on-error d) u td (vec-ref u 4)))))
+        (xa-ffi-exp-on-error d) u td (vec-ref u 4))
+      (xa-be-x64-leaf-zc-tramp-try d flbl idx td))))
 
 ;; Compile a unified AIR-L clone with MIR `ret-conv = nil` (the converted value is already in rax/xmm0) and the
 ;; tagged-argument registers taken from the representation tags.

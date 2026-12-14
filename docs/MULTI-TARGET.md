@@ -364,6 +364,10 @@ All `ffi-*` builtins require `!ffi` except the pure null-pointer helpers:
   - **Signature:** `int i64 -> i64`
   - **Cap:** `!ffi`
   - **Behavior:** Wipe `n` bytes at `ptr` (`0 <= n <= 256 MiB`, null- and wrap-checked) with release-ordered stores and a trailing full fence, which no optimizer pass removes as dead stores. Returns `n`.
+- **`(ffi-aes128-gcm-seal ...)` / `(ffi-aes128-gcm-open ...)` / `(ffi-aes256-gcm-seal ...)` / `(ffi-aes256-gcm-open ...)` / `(ffi-chacha20-poly1305-seal ...)` / `(ffi-chacha20-poly1305-open ...)` / `(ffi-sha256 ...)` / `(ffi-hmac-sha256 ...)`:**
+  - **Signature:** 12 `int` arguments (AEAD) or 4/6 `int` arguments (SHA-256 / HMAC-SHA256) `-> i64` (tagged fixnum subtype of `int`, exported in C as `int64_t`)
+  - **Cap:** `!ffi`
+  - **Behavior:** Zero-copy borrowed-buffer cryptographic operations packaged for C callers in [`lib/crypto_cabi.aln`](../lib/crypto_cabi.aln) with companion header [`lib/crypto_cabi.h`](../lib/crypto_cabi.h). Direct `(c-ptr, i64)` forwarder `export-c` wrappers compile to TC-free leaf fast paths (`alien_*` -> `xa_lf_fast_alien_*` -> `rt_zc_*`, with `.note.alien.leaf` metadata and `-g` DWARF CFI) on x86-64 SysV (`--lib-tc=gs` and `--lib-tc=r15`, Linux/Android) and AArch64 (Linux, Android, Apple Darwin/iOS); Windows x64 (`x86-64-pc-windows-msvc`) and `wasm32` fall back cleanly through their general export trampolines (with live linear-memory span bounds checks on `wasm32`). Full contract: [`docs/CRYPTOGRAPHY.md#8-zero-copy-c-abi-static-library-libcrypto_cabialn`](CRYPTOGRAPHY.md#8-zero-copy-c-abi-static-library-libcrypto_cabialn).
 - **`(ffi-find-json-special ptr start end)`:**
   - **Signature:** `int i64 i64 -> i64`
   - **Cap:** `!ffi`

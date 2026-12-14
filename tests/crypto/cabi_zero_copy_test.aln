@@ -1,0 +1,785 @@
+#!/usr/bin/env alien-run
+;;; tests/crypto/cabi_zero_copy_test.aln -- Wave 2 verification for zero-copy C-ABI crypto entry points
+;;; (`lib/crypto_cabi.aln`, `lib/crypto_cabi.h`, TC-free leaf shims on x86-64 gs/r15 and AArch64,
+;;; Win64/Wasm32 general fallbacks, OpenSSL 3.5.9 parity, error/overlap/wipe/MT/disasm checks).
+;;; Run: build/alien-run --lib-dir lib tests/crypto/cabi_zero_copy_test.aln
+
+(import sh :as sh)
+(import str :as s)
+
+;; Record one pass/fail check in `(pass . fail)` state.
+(def- chk ((st (pair i64 i64)) (ok bool) (label str) (detail str)) -> (pair i64 i64) !io
+  (if ok
+    (progn (print (cat "[PASS] " label)) (cons (fx+ (car st) 1) (cdr st)))
+    (progn (print-err (cat "[FAIL] " label ": " detail)) (cons (car st) (fx+ (cdr st) 1)))))
+
+;; Run argv and return stdout; raise on non-zero exit status.
+(def- must-run ((argv (list str)) (label str)) -> str (!io !exec)
+  (let ((r (sh/exec-cmd argv "")))
+    (if (fx= (at r 0) 0)
+      (at r 1)
+      (error (cat label " failed (rc=" (str (at r 0)) "): " (at r 1) (at r 2))))))
+
+;; True when `needle` occurs inside `hay`.
+(def- has-sub ((hay str) (needle str)) -> bool
+  (fx>= (string-find hay needle 0) 0))
+
+;; Find an objdump supporting x86-64 objects.
+(def- find-x64-objdump () -> (? str) (!fs-ro !exec)
+  (let ((r (sh/exec-cmd
+             (list "/bin/sh" "-c"
+               "for b in /usr/local/bin/objdump llvm-objdump /usr/bin/objdump; do if command -v \"$b\" >/dev/null 2>&1; then command -v \"$b\"; exit 0; fi; done")
+             "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) nil)))
+
+;; Find an objdump supporting AArch64 objects.
+(def- find-a64-objdump () -> (? str) (!fs-ro !exec)
+  (let ((r (sh/exec-cmd
+             (list "/bin/sh" "-c"
+               "for b in /usr/local/bin/objdump llvm-objdump aarch64-linux-gnu-objdump /usr/bin/objdump; do if command -v \"$b\" >/dev/null 2>&1; then if \"$b\" --info 2>&1 | grep -qi aarch64; then command -v \"$b\"; exit 0; fi; fi; done")
+             "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) nil)))
+
+;; Find ld.lld in $LLD, PATH, or $HOME/.local/opt/*/bin/ld.lld.
+(def- find-lld () -> (? str) (!fs-ro !exec)
+  (let ((env (sh/getenv "LLD"))
+        (p (sh/which "ld.lld")))
+    (cond
+      ((and (stringp env) (sh/file-p env)) env)
+      ((stringp p) p)
+      (t
+        (let ((r (sh/exec-cmd (list "/bin/sh" "-c"
+                   "for f in \"$HOME\"/.local/opt/*/bin/ld.lld; do [ -x \"$f\" ] && { printf '%s' \"$f\"; exit 0; }; done") "")))
+          (if (and (fx= (at r 0) 0) (fx> (len (at r 1)) 0)) (at r 1) nil))))))
+
+;; True when `gcc` can compile and link against OpenSSL 3.5+ libcrypto.
+(def- has-openssl-dev ((wd str) (gcc str)) -> bool (!fs !exec)
+  (let* ((p (sh/path-join wd "ossl_probe.c"))
+         (o (sh/path-join wd "ossl_probe"))
+         (_ (write-file p "#include <openssl/evp.h>\nint main(void){return EVP_MD_fetch(0,\"SHA256\",0)==0;}\n"))
+         (r (sh/exec-cmd (list gcc "-std=c11" p "-lcrypto" "-o" o) "")))
+    (fx= (at r 0) 0)))
+
+;; All 8 public C-ABI zero-copy crypto symbol names.
+(def- cabi-syms () -> (list str)
+  (list "alien_aes128_gcm_seal" "alien_aes128_gcm_open"
+        "alien_aes256_gcm_seal" "alien_aes256_gcm_open"
+        "alien_chacha20_poly1305_seal" "alien_chacha20_poly1305_open"
+        "alien_sha256" "alien_hmac_sha256"))
+
+;; Extract the disassembly block for `<fname>:` from `dis`.
+(def- fn-dis ((dis str) (fname str)) -> str
+  (let ((i (string-find dis (cat "<" fname ">:") 0)))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub dis i (len dis)))
+             (j (string-find rest "\n\n" 0)))
+        (if (fx< j 0) rest (sub rest 0 j))))))
+
+;; True when AArch64 disassembly `d` references register `reg` as an operand.
+(def- a64-has-reg ((d str) (reg str)) -> bool
+  (or (has-sub d (cat "\t" reg ",")) (has-sub d (cat "\t" reg "\n"))
+      (has-sub d (cat " " reg ",")) (has-sub d (cat " " reg "\n"))
+      (has-sub d (cat " " reg "]")) (has-sub d (cat "[" reg ",")) (has-sub d (cat "[" reg "]"))))
+
+;; Verify all 8 x86-64 entry guards and fast shims are 100% TC-free and target `rt_zc_*`.
+(def- x64-disasm-ok ((dis str) (syms (list str))) -> str
+  (if (null syms)
+    ""
+    (let* ((sym (car syms))
+           (g (fn-dis dis sym))
+           (f (fn-dis dis (cat "xa_lf_fast_" sym)))
+           (s (fn-dis dis (cat "xa_lf_slow_" sym)))
+           (both (cat g "\n" f))
+           (bad (cond
+                  ((or (fx= (len g) 0) (fx= (len f) 0) (fx= (len s) 0)) (cat sym ": missing 3-symbol layout"))
+                  ((or (has-sub both "%gs:") (has-sub both "rdgsbase") (has-sub both "wrgsbase"))
+                   (cat sym ": forbidden gs/fsgsbase"))
+                  ((or (has-sub both "%r15") (has-sub both "rt_lib_enter") (has-sub both "rt_lib_attach_tc")
+                       (has-sub both "pthread_getspecific") (has-sub both "rt_alloc"))
+                   (cat sym ": forbidden TC/alloc ref"))
+                  ((not (has-sub f "rt_zc_")) (cat sym ": fast shim does not target rt_zc_*"))
+                  ((and (or (equal sym "alien_sha256") (equal sym "alien_hmac_sha256"))
+                        (or (has-sub f "push") (not (has-sub f "jmp"))))
+                   (cat sym ": hash fast shim not frameless jmp"))
+                  (t ""))))
+      (if (fx> (len bad) 0) bad (x64-disasm-ok dis (cdr syms))))))
+
+;; Extract the disassembly block immediately following `<fname>:` (used for Apple Mach-O `l_xa_*` fast bodies).
+(def- fn-dis-next ((dis str) (fname str)) -> str
+  (let ((i (string-find dis (cat "<" fname ">:") 0)))
+    (if (fx< i 0)
+      ""
+      (let* ((rest (sub dis i (len dis)))
+             (j (string-find rest "\n\n" 0)))
+        (if (fx< j 0)
+          ""
+          (let* ((after (sub rest (fx+ j 2) (len rest)))
+                 (k (string-find after "\n\n" 0)))
+            (if (fx< k 0) after (sub after 0 k))))))))
+
+;; Verify all 8 AArch64 entry guards and fast shims are 100% TC-free and target `rt_zc_*`.
+(def- a64-disasm-ok ((dis str) (syms (list str)) (macho-p bool)) -> str
+  (if (null syms)
+    ""
+    (let* ((sym (car syms))
+           (p (if macho-p "_" ""))
+           (g (fn-dis dis (cat p sym)))
+           (f (if macho-p (fn-dis-next dis (cat p sym)) (fn-dis dis (cat "xa_lf_fast_" sym))))
+           (s (if macho-p "ok" (fn-dis dis (cat "xa_lf_slow_" sym))))
+           (both (cat g "\n" f))
+           (is-hash (or (equal sym "alien_sha256") (equal sym "alien_hmac_sha256")))
+           (bad (cond
+                  ((or (fx= (len g) 0) (fx= (len f) 0) (fx= (len s) 0)) (cat sym ": missing 3-symbol layout"))
+                  ((or (a64-has-reg both "x28") (a64-has-reg both "w28")
+                       (a64-has-reg both "x18") (a64-has-reg both "w18")
+                       (has-sub both "tpidr_el0") (has-sub both "\tsvc\t")
+                       (has-sub both "rt_lib_enter") (has-sub both "rt_lib_attach_tc"))
+                   (cat sym ": forbidden x28/x18/tpidr/svc/TC ref"))
+                  ((and (not macho-p) (not (has-sub f "rt_zc_"))) (cat sym ": fast shim does not target rt_zc_*"))
+                  ((and macho-p is-hash (not (has-sub f "\tb\t"))) (cat sym ": macho hash fast shim missing tail b"))
+                  ((and macho-p (not is-hash) (not (has-sub f "\tbl\t"))) (cat sym ": macho aead fast shim missing bl"))
+                  (t ""))))
+      (if (fx> (len bad) 0) bad (a64-disasm-ok dis (cdr syms) macho-p)))))
+
+;; Compile `lib/crypto_cabi.aln` across targets, check zero-bloat dead-stripping and no-TC disassembly.
+(def- check-targets-and-disasm ((wd str) (odx (? str)) (oda (? str)) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let* ((gs1 (sh/path-join wd "cabi_gs_o1.o"))
+         (gs2 (sh/path-join wd "cabi_gs_o2.o"))
+         (r151 (sh/path-join wd "cabi_r15_o1.o"))
+         (r152 (sh/path-join wd "cabi_r15_o2.o"))
+         (xand (sh/path-join wd "cabi_x64_and.o"))
+         (a641 (sh/path-join wd "cabi_a64_o1.o"))
+         (a642 (sh/path-join wd "cabi_a64_o2.o"))
+         (aand (sh/path-join wd "cabi_a64_and.o"))
+         (mac (sh/path-join wd "cabi_mac.o"))
+         (win (sh/path-join wd "cabi_win64.obj"))
+         (w32 (sh/path-join wd "cabi_w32.wasm"))
+         (hdr (sh/path-join wd "cabi_gen.h"))
+         (_1 (must-run (list "./build/alien" "-O1" "-g" "--lib" "--lib-tc=gs" "--strict-types" "--strict-c-abi" "--verify-ir"
+                             "--file" "lib/crypto_cabi.aln" "--out-obj" gs1) "gs -O1"))
+         (_2 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--lib-tc=gs" "--strict-types" "--strict-c-abi" "--verify-ir"
+                             "--file" "lib/crypto_cabi.aln" "--out-obj" gs2 "--emit-header" hdr) "gs -O2"))
+         (_3 (must-run (list "./build/alien" "-O1" "-g" "--lib" "--lib-tc=r15" "--strict-types" "--strict-c-abi" "--verify-ir"
+                             "--file" "lib/crypto_cabi.aln" "--out-obj" r151) "r15 -O1"))
+         (_4 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--lib-tc=r15" "--strict-types" "--strict-c-abi" "--verify-ir"
+                             "--file" "lib/crypto_cabi.aln" "--out-obj" r152) "r15 -O2"))
+         (_5 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--target" "x86-64-linux-android" "--strict-types" "--strict-c-abi"
+                             "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" xand) "x64-android"))
+         (_6 (must-run (list "./build/alien" "-O1" "-g" "--lib" "--target" "aarch64-linux" "--strict-types" "--strict-c-abi"
+                             "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" a641) "a64 -O1"))
+         (_7 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--target" "aarch64-linux" "--strict-types" "--strict-c-abi"
+                             "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" a642) "a64 -O2"))
+         (_8 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--target" "aarch64-linux-android" "--strict-types" "--strict-c-abi"
+                             "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" aand) "a64-android"))
+         (_9 (must-run (list "./build/alien" "-O2" "-g" "--lib" "--target" "aarch64-apple-darwin" "--strict-types" "--strict-c-abi"
+                             "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" mac) "a64-apple"))
+         (_10 (must-run (list "./build/alien" "-O2" "--lib" "--target" "x86-64-pc-windows-msvc" "--strict-types" "--strict-c-abi"
+                              "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" win) "win64"))
+         (_11 (must-run (list "./build/alien" "-O2" "--lib" "--target" "wasm32" "--wasm-strip" "--strict-types" "--strict-c-abi"
+                              "--verify-ir" "--file" "lib/crypto_cabi.aln" "--out-obj" w32) "wasm32"))
+         (htxt (read-file hdr))
+         (st1 (chk st (and (has-sub htxt "alien_aes128_gcm_seal") (has-sub htxt "alien_hmac_sha256"))
+                "9-target --lib --verify-ir -g + --emit-header build succeeded" ""))
+         ;; Zero-bloat dead-stripping: non-using --lib and SHA-256-only --lib
+         (min-s (sh/path-join wd "min.aln"))
+         (min-o (sh/path-join wd "min.o"))
+         (sha-s (sh/path-join wd "sha_only.aln"))
+         (sha-o (sh/path-join wd "sha_only.o"))
+         (_w1 (write-file min-s "(def add1 ((x i64)) -> i64 (fx+ x 1))\n(export-c \"add1\" add1 ((x i64)) -> i64)\n"))
+         (_w2 (write-file sha-s
+                "(def my-sha ((m int) (n int) (o int) (c int)) -> int !ffi (ffi-sha256 m n o c))\n(export-c \"my_sha\" my-sha ((m c-ptr) (n i64) (o c-ptr) (c i64)) -> i64)\n"))
+         (_bm (must-run (list "./build/alien" "-O2" "--lib" "--file" min-s "--out-obj" min-o) "min lib"))
+         (_bs (must-run (list "./build/alien" "-O2" "--lib" "--strict-types" "--strict-c-abi" "--file" sha-s "--out-obj" sha-o) "sha lib"))
+         (nm (sh/which "nm"))
+         (st2 (if (null nm)
+                (progn (print "[SKIP] nm dead-strip & Win64 symbol audit: nm not found") st1)
+                (let* ((nm-min (must-run (list nm min-o) "nm min"))
+                       (nm-sha (must-run (list nm sha-o) "nm sha"))
+                       (nm-win (must-run (list nm win) "nm win"))
+                       (s2a (chk st1 (and (not (has-sub nm-min "rt_zc_")) (not (has-sub nm-min "rt_ffi_zc_"))
+                                          (not (has-sub nm-min "rt_aead_")) (not (has-sub nm-min "rt_sha256_blocks_shani")))
+                              "non-crypto --lib has zero rt_zc_/rt_ffi_zc_/crypto bloat" nm-min))
+                       (s2b (chk s2a (and (has-sub nm-sha "rt_zc_sha256_raw") (not (has-sub nm-sha "rt_zc_aes"))
+                                          (not (has-sub nm-sha "rt_zc_chacha")) (not (has-sub nm-sha "rt_aead_")))
+                              "SHA-256-only --lib shakes out AEAD kernels" nm-sha)))
+                  (chk s2b (and (has-sub nm-win "alien_aes128_gcm_seal") (not (has-sub nm-win "xa_lf_fast_alien_")))
+                    "Win64 COFF falls back cleanly to general trampoline (no xa_lf_fast_alien_*)" nm-win))))
+         (s3 (if (null odx)
+               (progn (print "[SKIP] x86-64 objdump TC-free disassembly audit: objdump not found") st2)
+               (let* ((d-gs1 (x64-disasm-ok (must-run (list odx "-d" gs1) "od gs1") (cabi-syms)))
+                      (d-gs2 (x64-disasm-ok (must-run (list odx "-d" gs2) "od gs2") (cabi-syms)))
+                      (d-r1 (x64-disasm-ok (must-run (list odx "-d" r151) "od r151") (cabi-syms)))
+                      (d-r2 (x64-disasm-ok (must-run (list odx "-d" r152) "od r152") (cabi-syms)))
+                      (d-xa (x64-disasm-ok (must-run (list odx "-d" xand) "od xand") (cabi-syms))))
+                 (chk st2 (and (fx= (len d-gs1) 0) (fx= (len d-gs2) 0) (fx= (len d-r1) 0)
+                               (fx= (len d-r2) 0) (fx= (len d-xa) 0))
+                   "x86-64 gs/r15/android -O1/-O2 entry + fast shims have zero %gs:/fsgsbase/r15/TC access"
+                   (cat d-gs1 " " d-gs2 " " d-r1 " " d-r2 " " d-xa)))))
+         (s4 (if (null oda)
+               (progn (print "[SKIP] AArch64 objdump TC-free disassembly audit: aarch64-capable objdump not found") s3)
+               (let* ((d-a1 (a64-disasm-ok (must-run (list oda "-d" a641) "od a641") (cabi-syms) nil))
+                      (d-a2 (a64-disasm-ok (must-run (list oda "-d" a642) "od a642") (cabi-syms) nil))
+                      (d-aa (a64-disasm-ok (must-run (list oda "-d" aand) "od aand") (cabi-syms) nil))
+                      (d-mc (a64-disasm-ok (must-run (list oda "-d" mac) "od mac") (cabi-syms) t)))
+                 (chk s3 (and (fx= (len d-a1) 0) (fx= (len d-a2) 0) (fx= (len d-aa) 0) (fx= (len d-mc) 0))
+                   "AArch64 linux/android/apple -O1/-O2 entry + fast shims have zero x28/x18/tpidr/svc/TC access"
+                   (cat d-a1 " " d-a2 " " d-aa " " d-mc)))))
+         (re (sh/which "readelf")))
+    (if (null re)
+      (progn (print "[SKIP] ELF .note.alien.leaf + -g DWARF frame check: readelf not found") s4)
+      (let* ((rn (must-run (list re "-n" gs2) "readelf -n"))
+             (rf (sh/exec-cmd (list re "-wf" gs2) ""))
+             (ra (sh/exec-cmd (list re "-wf" a642) "")))
+        (chk s4 (and (has-sub rn ".note.alien.leaf") (has-sub rn "41 4c 4e 4c 45 41 46 31")
+                     (fx= (at rf 0) 0) (fx= (at ra 0) 0))
+          "ELF .note.alien.leaf (ALNLEAF1) + -g DWARF frames valid on x86-64 and AArch64" "")))))
+
+;; C harness part 1: OpenSSL helpers, poison-r15 wrapper, and full AEAD parity/in-place/overlap/error/wipe suite.
+(def- x64-host-c-p1 () -> str
+  (cat
+    "#define _POSIX_C_SOURCE 200809L\n"
+    "#include <limits.h>\n#include <pthread.h>\n#include <stdint.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n"
+    "#include <openssl/evp.h>\n#include <openssl/params.h>\n#include \"crypto_cabi.h\"\n"
+    "#define CHK(c, msg) do { if (!(c)) { fprintf(stderr, \"FAIL: %s (line %d)\\n\", (msg), __LINE__); return 1; } } while (0)\n"
+    "static uint64_t g_fp = 0xcbf29ce484222325ULL;\n"
+    "static void fp_mix(const uint8_t *p, size_t n) { for (size_t i = 0; i < n; i++) { g_fp ^= p[i]; g_fp *= 0x100000001b3ULL; } }\n"
+    "static void fill_pat(uint8_t *p, size_t n, uint8_t s) { for (size_t i = 0; i < n; i++) p[i] = (uint8_t)((i * 31U + s * 17U + 5U) & 0xffU); }\n"
+    "static int all_eq(const uint8_t *p, size_t n, uint8_t v) { for (size_t i = 0; i < n; i++) if (p[i] != v) return 0; return 1; }\n"
+    "static int ossl_seal(const EVP_CIPHER *c, const uint8_t *k, const uint8_t *iv, const uint8_t *aad, int al, const uint8_t *pt, int pl, uint8_t *ct, uint8_t *tag) {\n"
+    "  EVP_CIPHER_CTX *x = EVP_CIPHER_CTX_new(); int o = 0, f = 0;\n"
+    "  int ok = x && EVP_EncryptInit_ex2(x, c, k, iv, NULL) && (!al || EVP_EncryptUpdate(x, NULL, &o, aad, al))\n"
+    "           && (!pl || EVP_EncryptUpdate(x, ct, &o, pt, pl)) && EVP_EncryptFinal_ex(x, ct + o, &f)\n"
+    "           && EVP_CIPHER_CTX_ctrl(x, EVP_CTRL_AEAD_GET_TAG, 16, tag);\n"
+    "  EVP_CIPHER_CTX_free(x); return ok;\n}\n"
+    "static int ossl_sha256(const uint8_t *m, size_t n, uint8_t *o) {\n"
+    "  unsigned l = 0; return EVP_Digest(m, n, o, &l, EVP_sha256(), NULL) == 1 && l == 32;\n}\n"
+    "static int ossl_hmac(const uint8_t *k, size_t kl, const uint8_t *m, size_t ml, uint8_t *o) {\n"
+    "  EVP_MAC *mac = EVP_MAC_fetch(NULL, \"HMAC\", NULL); EVP_MAC_CTX *ctx = EVP_MAC_CTX_new(mac);\n"
+    "  char dn[] = \"SHA256\"; OSSL_PARAM ps[2] = {OSSL_PARAM_construct_utf8_string(\"digest\", dn, 0), OSSL_PARAM_construct_end()};\n"
+    "  size_t ol = 0;\n"
+    "  int ok = mac && ctx && EVP_MAC_CTX_set_params(ctx, ps) && EVP_MAC_init(ctx, k, kl, NULL)\n"
+    "           && EVP_MAC_update(ctx, m, ml) && EVP_MAC_final(ctx, o, &ol, 32) && ol == 32;\n"
+    "  EVP_MAC_CTX_free(ctx); EVP_MAC_free(mac); return ok;\n}\n"
+    "typedef int64_t (*seal_fn)(const uint8_t*,int64_t,const uint8_t*,int64_t,const uint8_t*,int64_t,const uint8_t*,int64_t,uint8_t*,int64_t,uint8_t*,int64_t);\n"
+    "typedef int64_t (*open_fn)(const uint8_t*,int64_t,const uint8_t*,int64_t,const uint8_t*,int64_t,const uint8_t*,int64_t,const uint8_t*,int64_t,uint8_t*,int64_t);\n"
+    "static int g_poison_r15 = 0;\n"
+    "#if defined(__x86_64__) && !defined(__SANITIZE_ADDRESS__)\n"
+    "#define CALL_P_R15(expr) ({ uint64_t _sv, _af; int64_t _r; \\\n"
+    "  if (!g_poison_r15) { _r = (expr); } else { \\\n"
+    "    __asm__ volatile(\"movq %%r15, %0\" : \"=m\"(_sv)); \\\n"
+    "    __asm__ volatile(\"movabsq $0xdeadbeef00000001, %%r15\" ::: \"r15\"); \\\n"
+    "    _r = (expr); \\\n"
+    "    __asm__ volatile(\"movq %%r15, %0\" : \"=r\"(_af)); \\\n"
+    "    __asm__ volatile(\"movq %0, %%r15\" :: \"m\"(_sv) : \"r15\"); \\\n"
+    "    if (_af != 0xdeadbeef00000001ULL) _r = -999; } _r; })\n"
+    "#else\n"
+    "#define CALL_P_R15(expr) (expr)\n"
+    "#endif\n"
+    "__attribute__((noinline)) static int64_t call_sha_p(const uint8_t *m, int64_t ml, uint8_t *o, int64_t oc) { return CALL_P_R15(alien_sha256(m, ml, o, oc)); }\n"
+    "__attribute__((noinline)) static int64_t call_hmac_p(const uint8_t *k, int64_t kl, const uint8_t *m, int64_t ml, uint8_t *o, int64_t oc) { return CALL_P_R15(alien_hmac_sha256(k, kl, m, ml, o, oc)); }\n"
+    "__attribute__((noinline)) static int64_t call_seal_p(seal_fn sf, const uint8_t *k, int64_t kl, const uint8_t *iv, int64_t il, const uint8_t *a, int64_t al, const uint8_t *s, int64_t sl, uint8_t *d, int64_t dc, uint8_t *t, int64_t tl) { return CALL_P_R15(sf(k,kl,iv,il,a,al,s,sl,d,dc,t,tl)); }\n"
+    "__attribute__((noinline)) static int64_t call_open_p(open_fn of, const uint8_t *k, int64_t kl, const uint8_t *iv, int64_t il, const uint8_t *a, int64_t al, const uint8_t *s, int64_t sl, const uint8_t *t, int64_t tl, uint8_t *d, int64_t dc) { return CALL_P_R15(of(k,kl,iv,il,a,al,s,sl,t,tl,d,dc)); }\n"))
+
+;; C harness part 2: per-AEAD exhaustive parity, in-place, contiguous ct||tag, overlap, error, and tamper wipe tests.
+(def- x64-host-c-p2 () -> str
+  (cat
+    "static int test_aead(const char *nm, int klen, const EVP_CIPHER *ciph, seal_fn sf, open_fn of) {\n"
+    "  static const size_t LENS[] = {0,1,15,16,17,31,32,33,47,48,55,56,63,64,65,127,128,129,255,256,257,511,512,513,1024,4096,8192,16384};\n"
+    "  static const size_t ALENS[] = {0,1,16,64,128};\n"
+    "  uint8_t key[32], iv[12], aad[128], tag[16], rtag[16], btag[16];\n"
+    "  static uint8_t pt[16448], ct[16448], rct[16448], dec[16448];\n"
+    "  fill_pat(key, 32, (uint8_t)klen); fill_pat(iv, 12, 2); fill_pat(aad, 128, 3);\n"
+    "  for (size_t li = 0; li < sizeof(LENS)/sizeof(LENS[0]); li++) {\n"
+    "    size_t n = LENS[li]; size_t al = ALENS[li % 5];\n"
+    "    fill_pat(pt, n, (uint8_t)(li + 7));\n"
+    "    CHK(ossl_seal(ciph, key, iv, aad, (int)al, pt, (int)n, rct, rtag), nm);\n"
+    "    const uint8_t *ap = al ? aad : NULL, *sp = n ? pt : NULL;\n"
+    "    uint8_t *dp = n ? ct : NULL;\n"
+    "    CHK(call_seal_p(sf, key, klen, iv, 12, ap, (int64_t)al, sp, (int64_t)n, dp, (int64_t)n, tag, 16) == (int64_t)n, \"seal rc\");\n"
+    "    CHK((!n || memcmp(ct, rct, n) == 0) && memcmp(tag, rtag, 16) == 0, \"seal parity\");\n"
+    "    if (li < 8) { fp_mix(tag, 16); fp_mix(ct, n); }\n"
+    "    CHK(call_open_p(of, key, klen, iv, 12, ap, (int64_t)al, n ? ct : NULL, (int64_t)n, tag, 16, n ? dec : NULL, (int64_t)n) == (int64_t)n, \"open rc\");\n"
+    "    CHK(!n || memcmp(dec, pt, n) == 0, \"open parity\");\n"
+    "    /* In-place + contiguous ct||tag */\n"
+    "    if (n) memcpy(dec, pt, n);\n"
+    "    CHK(sf(key, klen, iv, 12, aad, (int64_t)al, dec, (int64_t)n, dec, (int64_t)(n+16), dec + n, 16) == (int64_t)n, \"ip seal\");\n"
+    "    CHK((!n || memcmp(dec, rct, n) == 0) && memcmp(dec + n, rtag, 16) == 0, \"ip seal parity\");\n"
+    "    CHK(of(key, klen, iv, 12, aad, (int64_t)al, dec, (int64_t)n, dec + n, 16, dec, (int64_t)(n+16)) == (int64_t)n, \"ip open\");\n"
+    "    CHK(!n || memcmp(dec, pt, n) == 0, \"ip open parity\");\n"
+    "    /* Tamper (tag, ct, aad) + odd-aligned (dec+1) wipe with surrounding canaries */\n"
+    "    if (n == 1 || n == 15 || n == 16 || n == 17 || n == 64 || n == 257 || n == 4096) {\n"
+    "      memcpy(btag, tag, 16); btag[n & 15] ^= 0x80;\n"
+    "      memset(dec, 0x5a, n + 16); memset(dec + 1, 0xcc, n);\n"
+    "      CHK(of(key, klen, iv, 12, aad, (int64_t)al, ct, (int64_t)n, btag, 16, dec + 1, (int64_t)n) == ALIEN_CRYPTO_ERR_AUTH, \"tag tamper\");\n"
+    "      CHK(dec[0] == 0x5a && dec[1 + n] == 0x5a && all_eq(dec + 1, n, 0), \"tag tamper wipe\");\n"
+    "      ct[0] ^= 1; memset(dec + 3, 0xdd, n); dec[2] = 0x5a; dec[3 + n] = 0x5a;\n"
+    "      CHK(of(key, klen, iv, 12, aad, (int64_t)al, ct, (int64_t)n, tag, 16, dec + 3, (int64_t)n) == ALIEN_CRYPTO_ERR_AUTH, \"ct tamper\");\n"
+    "      CHK(dec[2] == 0x5a && dec[3 + n] == 0x5a && all_eq(dec + 3, n, 0), \"ct tamper wipe\");\n"
+    "      ct[0] ^= 1;\n"
+    "    }\n"
+    "  }\n"
+    "  /* Partial overlap + forbidden overlap + error matrix (verify zero writes) */\n"
+    "  memset(dec, 0xa5, 128); memset(tag, 0xa5, 16);\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, dec, 32, dec + 1, 32, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"part ovl +1\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, dec + 1, 32, dec, 32, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"part ovl -1\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, 32, dec, 32, dec + 16, 16) == ALIEN_CRYPTO_ERR_ARG, \"dst vs tag_out\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, dec, 32, ct, 32, dec + 8, 16) == ALIEN_CRYPTO_ERR_ARG, \"tag_out vs src\");\n"
+    "  CHK(sf(key, klen, iv, 12, dec, 16, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"dst vs aad\");\n"
+    "  CHK(of(key, klen, iv, 12, aad, 16, ct, 32, dec + 8, 16, dec, 32) == ALIEN_CRYPTO_ERR_ARG, \"open dst vs tag\");\n"
+    "  CHK(sf(NULL, klen, iv, 12, aad, 16, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"null key\");\n"
+    "  CHK(sf(key, klen, NULL, 12, aad, 16, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"null nonce\");\n"
+    "  CHK(sf(key, klen, iv, 12, NULL, 1, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"null aad>0\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, NULL, 1, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"null src>0\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, 16, NULL, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"null dst>0\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, 16, dec, 16, NULL, 16) == ALIEN_CRYPTO_ERR_ARG, \"null tag\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, -1, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"neg aad\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, INT64_MIN, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"INT64_MIN\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, ALIEN_CRYPTO_MAX_BUF + 1, dec, ALIEN_CRYPTO_MAX_BUF + 1, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \">1GiB\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, (const uint8_t *)(uintptr_t)(UINT64_MAX - 7ULL), 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"wrap src\");\n"
+    "  CHK(sf(key, klen - 1, iv, 12, aad, 16, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"bad klen\");\n"
+    "  CHK(sf(key, klen, iv, 11, aad, 16, pt, 16, dec, 16, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"bad nlen\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, 16, dec, 16, tag, 15) == ALIEN_CRYPTO_ERR_ARG, \"bad tlen seal\");\n"
+    "  CHK(of(key, klen, iv, 12, aad, 16, ct, 16, tag, 17, dec, 16) == ALIEN_CRYPTO_ERR_ARG, \"bad tlen open\");\n"
+    "  CHK(sf(key, klen, iv, 12, aad, 16, pt, 16, dec, 15, tag, 16) == ALIEN_CRYPTO_ERR_ARG, \"short dcap\");\n"
+    "  CHK(all_eq(dec, 128, 0xa5) && all_eq(tag, 16, 0xa5), \"error zero writes\");\n"
+    "  return 0;\n}\n"))
+
+;; C harness part 3: SHA-256, HMAC-SHA256, 8-thread concurrent stress, and pre-init lazy call main().
+(def- x64-host-c-p3 () -> str
+  (cat
+    "static int test_hashes(void) {\n"
+    "  static const size_t LENS[] = {0,1,15,16,32,55,56,63,64,65,127,128,256,1024,8192,16384};\n"
+    "  static const size_t KLENS[] = {0,1,32,64,65,128};\n"
+    "  static uint8_t msg[16448], key[128], out[64], ref[32], ip[16448];\n"
+    "  for (size_t li = 0; li < sizeof(LENS)/sizeof(LENS[0]); li++) {\n"
+    "    size_t n = LENS[li]; fill_pat(msg, n, (uint8_t)(li + 21));\n"
+    "    CHK(ossl_sha256(msg, n, ref), \"ossl sha\");\n"
+    "    CHK(call_sha_p(n ? msg : NULL, (int64_t)n, out, 32) == 32 && memcmp(out, ref, 32) == 0, \"sha parity\");\n"
+    "    if (li < 6) fp_mix(out, 32);\n"
+    "    if (n) memcpy(ip, msg, n);\n"
+    "    CHK(alien_sha256(ip, (int64_t)n, ip, 64) == 32 && memcmp(ip, ref, 32) == 0, \"sha in-place\");\n"
+    "    for (size_t ki = 0; ki < sizeof(KLENS)/sizeof(KLENS[0]); ki++) {\n"
+    "      size_t kl = KLENS[ki]; fill_pat(key, kl, (uint8_t)(ki + 3));\n"
+    "      CHK(ossl_hmac(key, kl, msg, n, ref), \"ossl hmac\");\n"
+    "      CHK(call_hmac_p(kl ? key : NULL, (int64_t)kl, n ? msg : NULL, (int64_t)n, out, 32) == 32 && memcmp(out, ref, 32) == 0, \"hmac parity\");\n"
+    "      if (li < 4 && ki == 2) fp_mix(out, 32);\n"
+    "      if (n) memcpy(ip, msg, n);\n"
+    "      CHK(alien_hmac_sha256(key, (int64_t)kl, ip, (int64_t)n, ip, 64) == 32 && memcmp(ip, ref, 32) == 0, \"hmac in-place\");\n"
+    "    }\n"
+    "  }\n"
+    "  memset(out, 0xa5, 64);\n"
+    "  CHK(alien_sha256(out, 40, out + 1, 32) == ALIEN_CRYPTO_ERR_ARG, \"sha part ovl\");\n"
+    "  CHK(alien_hmac_sha256(out, 32, msg, 16, out, 32) == ALIEN_CRYPTO_ERR_ARG, \"hmac out==key\");\n"
+    "  CHK(alien_hmac_sha256(out, 32, msg, 16, out + 1, 32) == ALIEN_CRYPTO_ERR_ARG, \"hmac out ovl key\");\n"
+    "  CHK(alien_sha256(NULL, 1, out, 32) == ALIEN_CRYPTO_ERR_ARG && alien_sha256(msg, 0, NULL, 32) == ALIEN_CRYPTO_ERR_ARG, \"sha null\");\n"
+    "  CHK(alien_sha256(msg, -1, out, 32) == ALIEN_CRYPTO_ERR_ARG && alien_sha256(msg, 16, out, 31) == ALIEN_CRYPTO_ERR_ARG, \"sha neg/cap\");\n"
+    "  CHK(alien_sha256((const uint8_t*)(uintptr_t)(UINT64_MAX - 3ULL), 16, out, 32) == ALIEN_CRYPTO_ERR_ARG, \"sha wrap\");\n"
+    "  CHK(alien_hmac_sha256(NULL, 1, msg, 0, out, 32) == ALIEN_CRYPTO_ERR_ARG && alien_hmac_sha256(key, 32, msg, 0, out, 31) == ALIEN_CRYPTO_ERR_ARG, \"hmac errs\");\n"
+    "  CHK(all_eq(out, 64, 0xa5), \"hash err zero writes\");\n"
+    "  return 0;\n}\n"
+    "typedef struct { int tid; int fail; } ThrArg;\n"
+    "static void *mt_worker(void *arg) {\n"
+    "  ThrArg *a = (ThrArg *)arg;\n"
+    "  uint8_t k[32], iv[12], aad[16], pt[300], ct[316], dec[316], tag[16], dig[32];\n"
+    "  for (int i = 0; i < 600; i++) {\n"
+    "    size_t n = (size_t)((i * 29 + a->tid * 13) % 289);\n"
+    "    fill_pat(k, 32, (uint8_t)(a->tid + i)); fill_pat(iv, 12, (uint8_t)i); fill_pat(aad, 16, (uint8_t)a->tid); fill_pat(pt, n, (uint8_t)i);\n"
+    "    if (alien_aes128_gcm_seal(k, 16, iv, 12, aad, 16, pt, (int64_t)n, ct, (int64_t)n, tag, 16) != (int64_t)n) { a->fail = 1; return NULL; }\n"
+    "    if (alien_aes128_gcm_open(k, 16, iv, 12, aad, 16, ct, (int64_t)n, tag, 16, dec, (int64_t)n) != (int64_t)n || (n && memcmp(dec, pt, n) != 0)) { a->fail = 2; return NULL; }\n"
+    "    if (alien_aes256_gcm_seal(k, 32, iv, 12, aad, 16, pt, (int64_t)n, ct, (int64_t)n, tag, 16) != (int64_t)n) { a->fail = 3; return NULL; }\n"
+    "    if (alien_aes256_gcm_open(k, 32, iv, 12, aad, 16, ct, (int64_t)n, tag, 16, dec, (int64_t)n) != (int64_t)n || (n && memcmp(dec, pt, n) != 0)) { a->fail = 4; return NULL; }\n"
+    "    if (alien_chacha20_poly1305_seal(k, 32, iv, 12, aad, 16, pt, (int64_t)n, ct, (int64_t)n, tag, 16) != (int64_t)n) { a->fail = 5; return NULL; }\n"
+    "    if (alien_chacha20_poly1305_open(k, 32, iv, 12, aad, 16, ct, (int64_t)n, tag, 16, dec, (int64_t)n) != (int64_t)n || (n && memcmp(dec, pt, n) != 0)) { a->fail = 6; return NULL; }\n"
+    "    if (alien_sha256(pt, (int64_t)n, dig, 32) != 32 || alien_hmac_sha256(k, 32, pt, (int64_t)n, dig, 32) != 32) { a->fail = 7; return NULL; }\n"
+    "  }\n  return NULL;\n}\n"
+    "int main(int argc, char **argv) {\n"
+    "  if (argc > 1 && strcmp(argv[1], \"poison-r15\") == 0) g_poison_r15 = 1;\n"
+    "  /* Pre-init 12-arg AEAD call BEFORE alien_lib_init() with high-bit tagged pointer (0xb4...) aad_len=0:\n"
+    "     exercises SysV 6-stack-arg slow path + BigInt u64 pointer boxing/unboxing + lazy HW probe */\n"
+    "  uint8_t pk[16], piv[12], ppt[16], pct[16], ptag[16], pdec[16], prct[16], prtag[16];\n"
+    "  fill_pat(pk, 16, 16); fill_pat(piv, 12, 2); fill_pat(ppt, 16, 7);\n"
+    "  EVP_CIPHER *c1 = EVP_CIPHER_fetch(NULL, \"AES-128-GCM\", NULL);\n"
+    "  EVP_CIPHER *c2 = EVP_CIPHER_fetch(NULL, \"AES-256-GCM\", NULL);\n"
+    "  EVP_CIPHER *c3 = EVP_CIPHER_fetch(NULL, \"ChaCha20-Poly1305\", NULL);\n"
+    "  CHK(c1 && c2 && c3, \"fetch ciphers\");\n"
+    "  CHK(ossl_seal(c1, pk, piv, NULL, 0, ppt, 16, prct, prtag), \"pre ossl aead\");\n"
+    "  const uint8_t *tbi_aad = (const uint8_t *)(uintptr_t)0xb400000000001000ULL;\n"
+    "  CHK(alien_aes128_gcm_seal(pk, 16, piv, 12, tbi_aad, 0, ppt, 16, pct, 16, ptag, 16) == 16 && memcmp(pct, prct, 16) == 0 && memcmp(ptag, prtag, 16) == 0, \"pre-init 12-arg aes128 seal\");\n"
+    "  CHK(alien_aes128_gcm_open(pk, 16, piv, 12, tbi_aad, 0, pct, 16, ptag, 16, pdec, 16) == 16 && memcmp(pdec, ppt, 16) == 0, \"post-init aes128 open\");\n"
+    "  /* Detach the TC attached by the pre-init slow path; all subsequent fast-path calls + 8 worker threads must attach zero TCs\n"
+    "     (verified by alien_lib_shutdown() == 0 without another alien_lib_thread_detach()). */\n"
+    "  CHK(alien_lib_thread_detach() == 0, \"pre-init detach\");\n"
+    "  CHK(alien_lib_init() == 0, \"alien_lib_init\");\n"
+    "  if (test_aead(\"aes128\", 16, c1, alien_aes128_gcm_seal, alien_aes128_gcm_open)) return 2;\n"
+    "  if (test_aead(\"aes256\", 32, c2, alien_aes256_gcm_seal, alien_aes256_gcm_open)) return 3;\n"
+    "  if (test_aead(\"chacha\", 32, c3, alien_chacha20_poly1305_seal, alien_chacha20_poly1305_open)) return 4;\n"
+    "  if (test_hashes()) return 5;\n"
+    "  pthread_t th[8]; ThrArg ta[8];\n"
+    "  for (int i = 0; i < 8; i++) { ta[i].tid = i; ta[i].fail = 0; CHK(pthread_create(&th[i], NULL, mt_worker, &ta[i]) == 0, \"pthread_create\"); }\n"
+    "  for (int i = 0; i < 8; i++) { pthread_join(th[i], NULL); CHK(ta[i].fail == 0, \"mt worker\"); }\n"
+    "  EVP_CIPHER_free(c1); EVP_CIPHER_free(c2); EVP_CIPHER_free(c3);\n"
+    "  CHK(alien_lib_shutdown() == 0, \"alien_lib_shutdown\");\n"
+    "  printf(\"X64_CABI_OK FP=%016llx\\n\", (unsigned long long)g_fp);\n"
+    "  return 0;\n}\n"))
+
+;; Extract `FP=<16hex>` token from stdout, or "".
+(def- extract-fp ((out str)) -> str
+  (let ((i (string-find out "FP=" 0)))
+    (if (and (fx>= i 0) (fx<= (fx+ i 19) (len out))) (sub out i (fx+ i 19)) "")))
+
+;; Build and run the live x86-64 C harness under gs (-O1/-O2/SW), r15 (-O1/-O2/poison-r15), and optional `--asan`.
+;; Returns `(cons updated-st reference-fp)`.
+(def- check-x64-live ((wd str) (want-asan bool) (st (pair i64 i64))) -> (pair (pair i64 i64) str) (!io !fs !fs-ro !exec)
+  (let ((gcc (sh/which "gcc"))
+        (ar (sh/which "ar")))
+    (cond
+      ((or (null gcc) (null ar)) (progn (print "[SKIP] x86-64 live C-ABI harness: gcc/ar not found") (cons st "")))
+      ((not (has-openssl-dev wd gcc)) (progn (print "[SKIP] x86-64 live C-ABI harness: OpenSSL dev not found") (cons st "")))
+      (t
+        (let* ((cfile (sh/path-join wd "x64_cabi.c"))
+               (_w (write-file cfile (cat (x64-host-c-p1) (x64-host-c-p2) (x64-host-c-p3))))
+               (a-gs1 (sh/path-join wd "libgs1.a")) (a-gs2 (sh/path-join wd "libgs2.a"))
+               (a-r1 (sh/path-join wd "libr1.a"))   (a-r2 (sh/path-join wd "libr2.a"))
+               (_1 (must-run (list ar "rcs" a-gs1 (sh/path-join wd "cabi_gs_o1.o")) "ar gs1"))
+               (_2 (must-run (list ar "rcs" a-gs2 (sh/path-join wd "cabi_gs_o2.o")) "ar gs2"))
+               (_3 (must-run (list ar "rcs" a-r1 (sh/path-join wd "cabi_r15_o1.o")) "ar r1"))
+               (_4 (must-run (list ar "rcs" a-r2 (sh/path-join wd "cabi_r15_o2.o")) "ar r2"))
+               (e-gs1 (sh/path-join wd "h_gs1")) (e-gs2 (sh/path-join wd "h_gs2"))
+               (e-r1 (sh/path-join wd "h_r1"))   (e-r2 (sh/path-join wd "h_r2"))
+               (_b1 (must-run (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-Ilib" cfile a-gs1 "-lcrypto" "-pthread" "-o" e-gs1) "gcc gs1"))
+               (_b2 (must-run (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-Ilib" cfile a-gs2 "-lcrypto" "-pthread" "-o" e-gs2) "gcc gs2"))
+               (_b3 (must-run (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-Ilib" cfile a-r1 "-lcrypto" "-pthread" "-o" e-r1) "gcc r1"))
+               (_b4 (must-run (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" "-Ilib" cfile a-r2 "-lcrypto" "-pthread" "-o" e-r2) "gcc r2"))
+               (o-gs1 (must-run (list e-gs1) "run gs1"))
+               (o-gs2 (must-run (list e-gs2) "run gs2"))
+               (o-sw (sh/exec-in-dir "." (list (cons "ALIEN_NO_HW_AEAD" "1") (cons "ALIEN_NO_SHA_NI" "1")) (list e-gs2) ""))
+               (o-r1 (must-run (list e-r1 "poison-r15") "run r1"))
+               (o-r2 (must-run (list e-r2 "poison-r15") "run r2"))
+               (fp (extract-fp o-gs2))
+               (s1 (chk st (and (fx= (len fp) 19) (equal (extract-fp o-gs1) fp)
+                                (fx= (at o-sw 0) 0) (equal (extract-fp (at o-sw 1)) fp))
+                     (cat "x86-64 --lib-tc=gs -O1/-O2/portable vs OpenSSL 3.5.9 + 8-thread MT (" fp ")")
+                     (cat o-gs1 o-gs2 (at o-sw 2))))
+               (s2 (chk s1 (and (equal (extract-fp o-r1) fp) (equal (extract-fp o-r2) fp))
+                     "x86-64 --lib-tc=r15 -O1/-O2 (with poisoned r15) + 8-thread MT matches gs/OpenSSL" (cat o-r1 o-r2)))
+               ;; Optional ASan+UBSan pass when invoked with `--asan`
+               (e-san (sh/path-join wd "h_san"))
+               (s3 (if (not want-asan)
+                     s2
+                     (let ((bsan (sh/exec-cmd (list gcc "-std=c11" "-O1" "-g" "-fsanitize=address,undefined" "-fno-omit-frame-pointer"
+                                                    "-Ilib" cfile a-gs2 "-lcrypto" "-pthread" "-o" e-san) "")))
+                       (if (not (fx= (at bsan 0) 0))
+                         (progn (print "[SKIP] x86-64 ASan+UBSan C-ABI pass: sanitizer runtime unavailable") s2)
+                         (let ((rs (sh/exec-in-dir "." (list (cons "ASAN_OPTIONS" "detect_leaks=0")) (list e-san) "")))
+                           (chk s2 (and (fx= (at rs 0) 0) (equal (extract-fp (at rs 1)) fp))
+                             "x86-64 ASan+UBSan C-ABI harness passed" (cat (at rs 1) (at rs 2)))))))))
+          (cons s3 fp))))))
+
+;; Test header coexistence (`--emit-header` + `lib/crypto_cabi.h`), post-error 12-arg AEAD slow path across all 6
+;; AEAD exports (with high-bit tagged pointer), and gs + r15 coexistence in one C process.
+(def- check-post-err-and-coexist ((wd str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let ((gcc (sh/which "gcc"))
+        (ar (sh/which "ar")))
+    (if (or (null gcc) (null ar))
+      (progn (print "[SKIP] header coexistence + 12-arg slow-path + gs/r15 coexistence: gcc/ar not found") st)
+      (let* ((s-gs (sh/path-join wd "co_gs.aln")) (o-gs (sh/path-join wd "co_gs.o")) (a-gs (sh/path-join wd "libco_gs.a"))
+             (h-gs (sh/path-join wd "co_gs.h"))
+             (s-r15 (sh/path-join wd "co_r15.aln")) (o-r15 (sh/path-join wd "co_r15.o")) (a-r15 (sh/path-join wd "libco_r15.a"))
+             (_w1 (write-file s-gs
+                    (cat "(import crypto_cabi :as cc)\n"
+                         "(def boom ((x int)) -> int (error \"boom\"))\n"
+                         "(export-c \"gs_boom\" boom ((x i64)) -> i64 :on-error -9)\n")))
+             (_w2 (write-file s-r15
+                    (cat "(def r15-sha ((m int) (ml int) (o int) (oc int)) -> int !ffi (ffi-sha256 m ml o oc))\n"
+                         "(export-c \"r15_sha256\" r15-sha ((m c-ptr) (ml i64) (o c-ptr) (oc i64)) -> i64)\n")))
+             (_1 (must-run (list "./build/alien" "-O2" "--lib" "--lib-dir" "lib" "--lib-tc=gs" "--lib-prefix" "gs_" "--strict-types" "--strict-c-abi"
+                                 "--file" s-gs "--out-obj" o-gs "--emit-header" h-gs) "co_gs"))
+             (_2 (must-run (list "./build/alien" "-O2" "--lib" "--lib-tc=r15" "--lib-prefix" "r15_" "--strict-types" "--strict-c-abi"
+                                 "--file" s-r15 "--out-obj" o-r15) "co_r15"))
+             (_3 (must-run (list ar "rcs" a-gs o-gs) "ar co_gs"))
+             (_4 (must-run (list ar "rcs" a-r15 o-r15) "ar co_r15"))
+             ;; M1 header coexistence compile check: unprefixed --emit-header + lib/crypto_cabi.h AND prefixed header + lib/crypto_cabi.h
+             (hc (sh/path-join wd "hdr_check.c"))
+             (ho (sh/path-join wd "hdr_check.o"))
+             (_wh (write-file hc
+                    (cat "#include \"cabi_gen.h\"\n#include \"crypto_cabi.h\"\n"
+                         "int hdr_ok(void) { return (ALIEN_CRYPTO_ERR_ARG == -1 && ALIEN_CRYPTO_ERR_AUTH == -2 && ALIEN_CRYPTO_TAG_LEN == 16) ? 0 : 1; }\n")))
+             (bh (sh/exec-cmd (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (cat "-I" wd) "-Ilib" "-c" hc "-o" ho) ""))
+             (s0 (chk st (fx= (at bh 0) 0) "--emit-header + lib/crypto_cabi.h compile together cleanly (-Wall -Wextra -Werror)" (at bh 2)))
+             (cf (sh/path-join wd "coexist.c"))
+             (ex (sh/path-join wd "coexist"))
+             (_wc (write-file cf
+                    (cat "#include \"co_gs.h\"\n"
+                         "#define ALIEN_CRYPTO_NO_LIFECYCLE_DECLS 1\n"
+                         "#define ALIEN_CRYPTO_NO_EXPORT_DECLS 1\n"
+                         "#include \"crypto_cabi.h\"\n"
+                         "#include <stdio.h>\n#include <string.h>\n"
+                         "int32_t r15_alien_lib_init(void), r15_alien_lib_shutdown(void);\n"
+                         "int64_t r15_sha256(const uint8_t*,int64_t,uint8_t*,int64_t);\n"
+                         "static int slow_aead(int kl, int64_t (*sf)(void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t),\n"
+                         "                     int64_t (*of)(void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t,void*,int64_t)) {\n"
+                         "  uint8_t k[32]={1}, iv[12]={2}, pt[17]={3,4,5}, ct[17], tag[16], dec[17];\n"
+                         "  void *tbi = (void *)(uintptr_t)0xb400000000001000ULL;\n"
+                         "  if (gs_boom(1) != -9 || gs_alien_last_error() == NULL) return 1;\n"
+                         "  if (sf(k, kl, iv, 12, tbi, 0, pt, 17, ct, 17, tag, 16) != 17 || gs_alien_last_error() != NULL) return 2;\n"
+                         "  if (gs_boom(1) != -9 || gs_alien_last_error() == NULL) return 3;\n"
+                         "  if (of(k, kl, iv, 12, tbi, 0, ct, 17, tag, 16, dec, 17) != 17 || gs_alien_last_error() != NULL || memcmp(dec, pt, 17) != 0) return 4;\n"
+                         "  return 0;\n}\n"
+                         "int main(void) {\n"
+                         "  uint8_t m[3]={'a','b','c'}, d1[32], d2[32];\n"
+                         "  if (gs_alien_lib_init()!=0 || r15_alien_lib_init()!=0) return 10;\n"
+                         "  if (slow_aead(16, alien_aes128_gcm_seal, alien_aes128_gcm_open)) return 11;\n"
+                         "  if (slow_aead(32, alien_aes256_gcm_seal, alien_aes256_gcm_open)) return 12;\n"
+                         "  if (slow_aead(32, alien_chacha20_poly1305_seal, alien_chacha20_poly1305_open)) return 13;\n"
+                         "  if (gs_boom(1) != -9 || gs_alien_last_error() == NULL) return 14;\n"
+                         "  if (alien_sha256(m, 3, d1, 32) != 32 || gs_alien_last_error() != NULL) return 15;\n"
+                         "  if (r15_sha256(m, 3, d2, 32) != 32 || memcmp(d1, d2, 32) != 0) return 16;\n"
+                         "  if (gs_alien_lib_thread_detach()!=0 || gs_alien_lib_shutdown()!=0 || r15_alien_lib_shutdown()!=0) return 17;\n"
+                         "  puts(\"COEXIST_OK\"); return 0;\n}\n")))
+             (_bc (must-run (list gcc "-std=c11" "-O2" "-Wall" "-Wextra" "-Werror" (cat "-I" wd) "-Ilib" cf a-gs a-r15 "-pthread" "-o" ex) "gcc coexist"))
+             (rc (must-run (list ex) "run coexist")))
+        (chk s0 (has-sub rc "COEXIST_OK") "post-error 12-arg AEAD slow path (all 6 AEAD + tagged ptr) + gs/r15 coexistence" rc)))))
+
+;; Freestanding AArch64 C host calling all 8 public `alien_*` C-ABI symbols (with poisoned x28) under qemu-aarch64.
+(def- a64-cabi-host-c () -> str
+  (cat
+    "#define ALIEN_CRYPTO_NO_LIFECYCLE_DECLS 1\n"
+    "#include \"crypto_cabi.h\"\n"
+    "typedef uint64_t u64; typedef int64_t i64; typedef uint8_t u8;\n"
+    "u64 entry_sp; static char **g_envp; static u64 *g_auxv; static u64 g_hwcap_mask = ~0UL;\n"
+    "__asm__(\".text\\n.global _start\\n_start:\\n mov x0,sp\\n adrp x1,entry_sp\\n str x0,[x1,:lo12:entry_sp]\\n bl c_start\\n mov x8,#94\\n svc #0\\n\");\n"
+    "static void *g_tls;\n"
+    "u64 pthread_self(void){return 1;} int pthread_getattr_np(u64 t,void *a){(void)t;(void)a;return 0;}\n"
+    "int pthread_attr_getstack(void *a,void **b,u64 *n){(void)a;*n=4ul<<20;*b=(void*)((entry_sp&~4095ul)-*n);return 0;}\n"
+    "int pthread_attr_destroy(void *a){(void)a;return 0;} int pthread_key_create(unsigned *k,void(*d)(void*)){(void)d;*k=0;return 0;}\n"
+    "int pthread_key_delete(unsigned k){(void)k;g_tls=0;return 0;} void *pthread_getspecific(unsigned k){(void)k;return g_tls;}\n"
+    "int pthread_setspecific(unsigned k,const void *p){(void)k;g_tls=(void*)p;return 0;}\n"
+    "u64 getauxval(u64 t){if(!g_auxv)return 0;for(u64 *p=g_auxv;p[0];p+=2)if(p[0]==t)return t==16?(p[1]&g_hwcap_mask):p[1];return 0;}\n"
+    "char *getenv(const char *nm){if(!g_envp||!nm)return 0;for(char **e=g_envp;*e;e++){const char *s=*e,*k=nm;while(*k&&*s==*k){s++;k++;}if(!*k&&*s=='=')return(char*)(s+1);}return 0;}\n"
+    "int alien_lib_init(void), alien_lib_thread_detach(void), alien_lib_shutdown(void);\n"
+    "static void wr(const char *s){u64 n=0;while(s[n])n++;register u64 x0 __asm__(\"x0\")=1,x1 __asm__(\"x1\")=(u64)s,x2 __asm__(\"x2\")=n,x8 __asm__(\"x8\")=64;__asm__ volatile(\"svc #0\":\"+r\"(x0):\"r\"(x1),\"r\"(x2),\"r\"(x8):\"memory\");}\n"
+    "static void wr_hex(u64 v){char b[17];for(int i=15;i>=0;i--){int d=(int)(v&15);b[i]=(char)(d<10?'0'+d:'a'+d-10);v>>=4;}b[16]=0;wr(b);}\n"
+    "static u64 g_fp = 0xcbf29ce484222325ULL;\n"
+    "static void fp_mix(const u8 *p, u64 n){for(u64 i=0;i<n;i++){g_fp^=p[i];g_fp*=0x100000001b3ULL;}}\n"
+    "static void fill_pat(u8 *p, u64 n, u8 s){for(u64 i=0;i<n;i++)p[i]=(u8)((i*31U+s*17U+5U)&0xffU);}\n"
+    "static int meq(const u8 *a, const u8 *b, u64 n){for(u64 i=0;i<n;i++)if(a[i]!=b[i])return 0;return 1;}\n"
+    "static void mcp(u8 *d, const u8 *s, u64 n){for(u64 i=0;i<n;i++)d[i]=s[i];}\n"
+    "static void mset(u8 *d, u8 v, u64 n){for(u64 i=0;i<n;i++)d[i]=v;}\n"
+    "typedef i64 (*sfn)(const u8*,i64,const u8*,i64,const u8*,i64,const u8*,i64,u8*,i64,u8*,i64);\n"
+    "typedef i64 (*ofn)(const u8*,i64,const u8*,i64,const u8*,i64,const u8*,i64,const u8*,i64,u8*,i64);\n"
+    "__attribute__((noinline)) static i64 ps(sfn f,const u8*k,i64 kl,const u8*iv,i64 il,const u8*a,i64 al,const u8*s,i64 sl,u8*d,i64 dc,u8*t,i64 tl){\n"
+    "  register u64 p __asm__(\"x28\")=0xdeadbeef00000001UL; u64 q=0;\n"
+    "  __asm__ volatile(\"\":\"+r\"(p));\n"
+    "  i64 r=f(k,kl,iv,il,a,al,s,sl,d,dc,t,tl);\n"
+    "  __asm__ volatile(\"mov %0, x28\":\"=r\"(q)::\"memory\"); return q==0xdeadbeef00000001UL?r:-999;}\n"
+    "__attribute__((noinline)) static i64 po(ofn f,const u8*k,i64 kl,const u8*iv,i64 il,const u8*a,i64 al,const u8*s,i64 sl,const u8*t,i64 tl,u8*d,i64 dc){\n"
+    "  register u64 p __asm__(\"x28\")=0xdeadbeef00000001UL; u64 q=0;\n"
+    "  __asm__ volatile(\"\":\"+r\"(p));\n"
+    "  i64 r=f(k,kl,iv,il,a,al,s,sl,t,tl,d,dc);\n"
+    "  __asm__ volatile(\"mov %0, x28\":\"=r\"(q)::\"memory\"); return q==0xdeadbeef00000001UL?r:-999;}\n"
+    "static int run_aead(int klen, sfn sf, ofn of) {\n"
+    "  static const u64 LENS[8]={0,1,15,16,17,31,32,33}, ALENS[5]={0,1,16,64,128};\n"
+    "  u8 key[32], iv[12], aad[128], pt[64], ct[80], dec[96], tag[16], bt[16];\n"
+    "  fill_pat(key,32,(u8)klen); fill_pat(iv,12,2); fill_pat(aad,128,3);\n"
+    "  for(int li=0;li<8;li++){\n"
+    "    u64 n=LENS[li], al=ALENS[li%5]; fill_pat(pt,n,(u8)(li+7));\n"
+    "    if(ps(sf,key,klen,iv,12,al?aad:0,(i64)al,n?pt:0,(i64)n,n?ct:0,(i64)n,tag,16)!=(i64)n)return 10;\n"
+    "    fp_mix(tag,16); fp_mix(ct,n);\n"
+    "    if(po(of,key,klen,iv,12,al?aad:0,(i64)al,n?ct:0,(i64)n,tag,16,n?dec:0,(i64)n)!=(i64)n||!meq(dec,pt,n))return 11;\n"
+    "    mcp(dec,pt,n);\n"
+    "    if(ps(sf,key,klen,iv,12,aad,(i64)al,dec,(i64)n,dec,(i64)(n+16),dec+n,16)!=(i64)n||!meq(dec,ct,n)||!meq(dec+n,tag,16))return 12;\n"
+    "    if(po(of,key,klen,iv,12,aad,(i64)al,dec,(i64)n,dec+n,16,dec,(i64)(n+16))!=(i64)n||!meq(dec,pt,n))return 13;\n"
+    "    if(n==17){mcp(bt,tag,16);bt[0]^=1;mset(dec,0x5a,40);mset(dec+1,0xcc,17);\n"
+    "      if(po(of,key,klen,iv,12,aad,(i64)al,ct,17,bt,16,dec+1,17)!=-2||dec[0]!=0x5a||dec[18]!=0x5a)return 14;\n"
+    "      for(int j=0;j<17;j++)if(dec[1+j]!=0)return 15;}\n"
+    "  }\n"
+    "  if(ps(sf,key,klen,iv,12,0,0,dec,32,dec+1,32,tag,16)!=-1)return 16;\n"
+    "  if(po(of,key,klen,iv,12,0,0,ct,16,tag,15,dec,16)!=-1)return 17;\n"
+    "  if(ps(sf,key,klen,iv,12,0,0,(const u8*)0xfffffffffffffff8UL,16,dec,16,tag,16)!=-1)return 18;\n"
+    "  return 0;\n}\n"
+    "int c_start(u64 *sp) {\n"
+    "  int argc=(int)sp[0]; char **argv=(char**)(sp+1); g_envp=argv+argc+1; char **e=g_envp; while(*e)e++; g_auxv=(u64*)(e+1);\n"
+    "  if(argc>1 && argv[1][0]=='m') g_hwcap_mask=0;\n"
+    "  /* Pre-init 12-arg AEAD call BEFORE alien_lib_init() with high-bit tagged ptr (0xb4...): exercises AArch64 12-arg slow path */\n"
+    "  u8 pk[32], piv[12], ppt[17], pct[17], ptag[16], pdec[17]; fill_pat(pk,32,9); fill_pat(piv,12,2); fill_pat(ppt,17,3);\n"
+    "  const u8 *tbi=(const u8*)0xb400000000001000UL;\n"
+    "  if(alien_aes128_gcm_seal(pk,16,piv,12,tbi,0,ppt,17,pct,17,ptag,16)!=17)return 2;\n"
+    "  if(alien_aes128_gcm_open(pk,16,piv,12,tbi,0,pct,17,ptag,16,pdec,17)!=17||!meq(pdec,ppt,17))return 2;\n"
+    "  if(alien_lib_thread_detach()!=0 || alien_lib_init()!=0)return 3;\n"
+    "  if(run_aead(16,alien_aes128_gcm_seal,alien_aes128_gcm_open))return 4;\n"
+    "  if(run_aead(32,alien_aes256_gcm_seal,alien_aes256_gcm_open))return 5;\n"
+    "  if(run_aead(32,alien_chacha20_poly1305_seal,alien_chacha20_poly1305_open))return 6;\n"
+    "  static const u64 HL[6]={0,1,15,16,32,55}; u8 msg[64], key[32], out[64];\n"
+    "  fill_pat(key,32,5);\n"
+    "  for(int i=0;i<6;i++){u64 n=HL[i]; fill_pat(msg,n,(u8)(i+21));\n"
+    "    if(alien_sha256(n?msg:0,(i64)n,out,32)!=32)return 7; fp_mix(out,32);\n"
+    "    if(i<4){if(alien_hmac_sha256(key,32,n?msg:0,(i64)n,out,32)!=32)return 8; fp_mix(out,32);}}\n"
+    "  if(alien_sha256(out,40,out+1,32)!=-1||alien_hmac_sha256(out,32,msg,16,out,32)!=-1)return 9;\n"
+    "  if(alien_lib_shutdown()!=0)return 19; wr(\"A64_CABI_OK FP=\"); wr_hex(g_fp); wr(\"\\n\"); return 0;\n}\n"))
+
+;; Build and execute the live AArch64 C-ABI harness under qemu-aarch64 (HW + portable + in_asm fast-path check).
+(def- check-a64-qemu ((wd str) (ref-fp str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let ((qemu (sh/find-qemu-aarch64))
+        (clang (sh/which "clang"))
+        (lld (find-lld)))
+    (if (or (null qemu) (null clang) (null lld))
+      (progn (print "[SKIP] qemu-aarch64 live C-ABI harness: qemu-aarch64/clang/ld.lld not found") st)
+      (let* ((cf (sh/path-join wd "a64_cabi.c"))
+             (ho (sh/path-join wd "a64_cabi.o"))
+             (e1 (sh/path-join wd "a64_cabi_o1"))
+             (e2 (sh/path-join wd "a64_cabi_o2"))
+             (_w (write-file cf (a64-cabi-host-c)))
+             (_bc (must-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector"
+                                  "-nostdlib" "-O2" "-Ilib" "-c" cf "-o" ho) "clang a64"))
+             (_l1 (must-run (list lld "-static" "-o" e1 ho (sh/path-join wd "cabi_a64_o1.o")) "lld a64 o1"))
+             (_l2 (must-run (list lld "-static" "-o" e2 ho (sh/path-join wd "cabi_a64_o2.o")) "lld a64 o2"))
+             (r1 (must-run (list qemu "-cpu" "max" e1) "qemu a64 o1"))
+             (r2 (must-run (list qemu "-cpu" "max" e2) "qemu a64 o2"))
+             (rs (must-run (list qemu "-cpu" "max" e2 "mask") "qemu a64 sw"))
+             (fp1 (extract-fp r1)) (fp2 (extract-fp r2)) (fps (extract-fp rs))
+             (fp-ok (and (fx= (len fp2) 19) (equal fp1 fp2) (equal fps fp2)
+                         (or (fx= (len ref-fp) 0) (equal fp2 ref-fp))))
+             (s1 (chk st fp-ok
+                   (cat "qemu-aarch64 -O1/-O2 HW + masked-portable (poisoned x28) matches OpenSSL FP (" fp2 ")")
+                   (cat "ref=" ref-fp " o1=" fp1 " o2=" fp2 " sw=" fps)))
+             (tr (sh/exec-cmd (list qemu "-cpu" "max" "-d" "in_asm" e2) ""))
+             (td (at tr 2)))
+        (chk s1 (and (fx= (at tr 0) 0)
+                     (has-sub td "IN: xa_lf_fast_alien_aes128_gcm_seal\n")
+                     (has-sub td "IN: xa_lf_fast_alien_chacha20_poly1305_open\n")
+                     (has-sub td "IN: xa_lf_fast_alien_sha256\n")
+                     (has-sub td "IN: xa_lf_fast_alien_hmac_sha256\n")
+                     (has-sub td "IN: rt_zc_aes128_gcm_seal_ctx\n")
+                     (has-sub td "IN: rt_zc_sha256_raw\n"))
+          "qemu-aarch64 -d in_asm proves live execution of xa_lf_fast_alien_* -> rt_zc_*" "")))))
+
+;; Verify Wasm32 general-path execution under Node (all 8 entry points + FP parity + OOB rejection + wipe),
+;; direct Alien `!ffi` caller execution, and `--caps none` rejection.
+(def- check-wasm32-and-caps ((wd str) (ref-fp str) (st (pair i64 i64))) -> (pair i64 i64) (!io !fs !fs-ro !exec)
+  (let* ((cap-src (sh/path-join wd "cap_deny.aln"))
+         (cap-bin (sh/path-join wd "cap_deny"))
+         (_wc (write-file cap-src "(def main () -> int (ffi-sha256 0 0 0 0))\n"))
+         (rcap (sh/exec-cmd (list "./build/alien" "-O2" "--caps" "none" "--file" cap-src "--bin" cap-bin) ""))
+         (s1 (chk st (not (fx= (at rcap 0) 0)) "--caps none statically rejects ffi-sha256" (cat (at rcap 1) (at rcap 2))))
+         ;; Direct Alien source calling boxed !ffi builtins on ffi-alloc-buf buffers
+         (aln-src (sh/path-join wd "aln_ffi_call.aln"))
+         (aln-bin (sh/path-join wd "aln_ffi_call"))
+         (_wa (write-file aln-src
+                (cat "(def main () -> i64 !ffi\n"
+                     "  (let* ((k (ffi-alloc-buf 16)) (iv (ffi-alloc-buf 12)) (pt (ffi-alloc-buf 16))\n"
+                     "         (ct (ffi-alloc-buf 16)) (tag (ffi-alloc-buf 16)) (dec (ffi-alloc-buf 16))\n"
+                     "         (dig (ffi-alloc-buf 32))\n"
+                     "         (_1 (ffi-write-bytes k 16 \"0123456789abcdef\"))\n"
+                     "         (_2 (ffi-write-bytes iv 12 \"0123456789ab\"))\n"
+                     "         (_3 (ffi-write-bytes pt 16 \"hello-alien-cabi\"))\n"
+                     "         (r1 (ffi-aes128-gcm-seal k 16 iv 12 0 0 pt 16 ct 16 tag 16))\n"
+                     "         (r2 (ffi-aes128-gcm-open k 16 iv 12 0 0 ct 16 tag 16 dec 16))\n"
+                     "         (r3 (funcall ffi-sha256 pt 16 dig 32))\n"
+                     "         (r4 (ffi-hmac-sha256 k 16 pt 16 dig 32))\n"
+                     "         (r5 (funcall ffi-aes128-gcm-seal k 16 iv 12 0 0 pt 16 ct 16 tag 16))\n"
+                     "         (ok (and (= r1 16) (= r2 16) (= r3 32) (= r4 32) (= r5 16)\n"
+                     "                  (equal (ffi-read-str dec 16) \"hello-alien-cabi\")\n"
+                     "                  (equal (ffi-read-str dig 32) (hmac-sha256 \"0123456789abcdef\" \"hello-alien-cabi\"))))\n"
+                     "         (_f (progn (ffi-free-buf k 16) (ffi-free-buf iv 12) (ffi-free-buf pt 16)\n"
+                     "                      (ffi-free-buf ct 16) (ffi-free-buf tag 16) (ffi-free-buf dec 16) (ffi-free-buf dig 32))))\n"
+                     "    (if ok 42 1)))\n")))
+         (_ba (must-run (list "./build/alien" "-O2" "--strict-types" "--verify-ir" "--file" aln-src "--bin" aln-bin) "aln ffi build"))
+         (ra (must-run (list aln-bin "--call" "main") "aln ffi run"))
+         (s2a (chk s1 (has-sub ra "42") "direct Alien !ffi builtin + first-class arity-4/12 closure calls match stdlib crypto" ra))
+         ;; M3: Tier-1 xa-jit-sandbox capability violation test for ffi-sha256 & ffi-aes128-gcm-seal
+         (sb-src (sh/path-join wd "sb_deny.aln"))
+         (sb-bin (sh/path-join wd "sb_deny"))
+         (_ws (write-file sb-src
+                (cat "(def- mk-pkg (fa ar vb)\n"
+                     "  (let* ((tb (bytes-concat (list (bytes-byte 195) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144)\n"
+                     "    (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144) (bytes-byte 144)\n"
+                     "    (bytes-byte 144) (bytes-byte 144) (bytes-byte 72) (bytes-byte 184) (bytes-u64 fa) (bytes-byte 255) (bytes-byte 224))))\n"
+                     "    (pad (- 0 (- 65536 (len tb)))) (dva (+ vb 65536))\n"
+                     "    (db (bytes-concat (list \"run\" (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0) (bytes-byte 0)\n"
+                     "      (bytes-u64 10272) (bytes-u64 (+ vb 16)) (bytes-u64 ar) (bytes-u64 0) (bytes-u64 7)\n"
+                     "      (bytes-u64 dva) (bytes-u64 (+ dva 8)) (bytes-u64 ar) (bytes-u64 0) (bytes-u64 0) (bytes-u64 0)))))\n"
+                     "    (list (+ 65536 (len db)) 65536 vb (+ dva 48) (+ dva 96) (+ dva 96) (list tb pad db))))\n"
+                     "(def xa-jit-compile-sandbox (forms syms vb caps) (mk-pkg (cdr (assoc (car forms) syms)) (cadr forms) vb))\n"
+                     "(def main () (!jit !ffi !dyn)\n"
+                     "  (let* ((b (ffi-alloc-buf 64))\n"
+                     "         (r1 (xa-jit-sandbox (list \"rt_apply_list\" 2) \"run\" (list ffi-sha256 (list b 16 b 32)) \"none\" 1048576 100000))\n"
+                     "         (r2 (xa-jit-sandbox (list \"rt_apply_list\" 2) \"run\" (list ffi-aes128-gcm-seal (list b 16 b 12 0 0 b 16 b 16 b 16)) \"all\" 1048576 100000))\n"
+                     "         (_f (ffi-free-buf b 64)))\n"
+                     "    (if (and (equal (at r1 1) \"Capability violation\") (equal (at r2 1) \"Capability violation\")) 77 1)))\n")))
+         (_bsb (must-run (list "./build/alien" "-O2" "--file" sb-src "--bin" sb-bin) "sb build"))
+         (rsb (must-run (list sb-bin "--call" "main") "sb run"))
+         (s2 (chk s2a (has-sub rsb "77") "Tier-1 xa-jit-sandbox raises Capability violation on ffi-sha256 & ffi-aes128-gcm-seal" rsb))
+         (node (sh/which "node")))
+    (if (null node)
+      (progn (print "[SKIP] Wasm32 live Node C-ABI test: node not found") s2)
+      (let* ((js (sh/path-join wd "w32_cabi.mjs"))
+             (w32 (sh/path-join wd "cabi_w32.wasm"))
+             (_wj (write-file js
+                    (cat "import fs from 'node:fs';\n"
+                         "const bytes = fs.readFileSync(process.argv[2]);\n"
+                         "const { instance } = await WebAssembly.instantiate(bytes, {});\n"
+                         "const ex = instance.exports;\n"
+                         "if (ex.alien_lib_init() !== 0) throw new Error('init');\n"
+                         "const base = ex.alien_wasm_alloc(2048);\n"
+                         "if (!base) throw new Error('alloc');\n"
+                         "const view = () => new Uint8Array(ex.memory.buffer);\n"
+                         "let fp = 0xcbf29ce484222325n;\n"
+                         "const mix = (off, n) => { const m = view(); for (let i = 0; i < n; i++) fp = ((fp ^ BigInt(m[off + i])) * 0x100000001b3n) & 0xffffffffffffffffn; };\n"
+                         "const pat = (off, n, s) => { const m = view(); for (let i = 0; i < n; i++) m[off + i] = (i * 31 + s * 17 + 5) & 0xff; };\n"
+                         "const k = base, iv = base+64, aad = base+96, pt = base+256, ct = base+512, tag = base+768, dec = base+800;\n"
+                         "const LENS = [0,1,15,16,17,31,32,33], ALENS = [0,1,16,64,128];\n"
+                         "for (const [sf, of, kl] of [[ex.alien_aes128_gcm_seal, ex.alien_aes128_gcm_open, 16],\n"
+                         "    [ex.alien_aes256_gcm_seal, ex.alien_aes256_gcm_open, 32],\n"
+                         "    [ex.alien_chacha20_poly1305_seal, ex.alien_chacha20_poly1305_open, 32]]) {\n"
+                         "  pat(k, 32, kl); pat(iv, 12, 2); pat(aad, 128, 3);\n"
+                         "  for (let li = 0; li < 8; li++) {\n"
+                         "    const n = LENS[li], al = ALENS[li % 5]; pat(pt, n, li + 7);\n"
+                         "    if (sf(k, BigInt(kl), iv, 12n, al?aad:0, BigInt(al), n?pt:0, BigInt(n), n?ct:0, BigInt(n), tag, 16n) !== BigInt(n)) throw new Error('seal');\n"
+                         "    mix(tag, 16); mix(ct, n);\n"
+                         "    if (of(k, BigInt(kl), iv, 12n, al?aad:0, BigInt(al), n?ct:0, BigInt(n), tag, 16n, n?dec:0, BigInt(n)) !== BigInt(n)) throw new Error('open');\n"
+                         "    let m = view(); for (let i = 0; i < n; i++) if (m[dec+i] !== m[pt+i]) throw new Error('pt');\n"
+                         "    if (n === 17) {\n"
+                         "      m[tag] ^= 1; m.fill(0xcc, dec, dec + 17);\n"
+                         "      if (of(k, BigInt(kl), iv, 12n, aad, BigInt(al), ct, 17n, tag, 16n, dec, 17n) !== -2n) throw new Error('tamper');\n"
+                         "      m = view(); for (let i = 0; i < 17; i++) if (m[dec+i] !== 0) throw new Error('wipe');\n"
+                         "    }\n"
+                         "  }\n"
+                         "  if (sf(k, BigInt(kl), iv, 12n, 0, 0n, dec, 32n, dec + 1, 32n, tag, 16n) !== -1n) throw new Error('ovl');\n"
+                         "  if (sf(view().length + 64, BigInt(kl), iv, 12n, 0, 0n, pt, 16n, ct, 16n, tag, 16n) !== -1n) throw new Error('oob');\n"
+                         "}\n"
+                         "const HL = [0,1,15,16,32,55]; pat(k, 32, 5);\n"
+                         "for (let i = 0; i < 6; i++) {\n"
+                         "  const n = HL[i]; pat(pt, n, i + 21);\n"
+                         "  if (ex.alien_sha256(n?pt:0, BigInt(n), dec, 32n) !== 32n) throw new Error('sha');\n"
+                         "  mix(dec, 32);\n"
+                         "  if (i < 4) { if (ex.alien_hmac_sha256(k, 32n, n?pt:0, BigInt(n), dec, 32n) !== 32n) throw new Error('hmac'); mix(dec, 32); }\n"
+                         "}\n"
+                         "if (ex.alien_sha256(view().length + 16, 16n, dec, 32n) !== -1n) throw new Error('sha oob');\n"
+                         "ex.alien_wasm_free(base, 2048);\n"
+                         "console.log('WASM32_CABI_OK FP=' + fp.toString(16).padStart(16, '0'));\n")))
+             (rn (sh/exec-cmd (list node js w32) ""))
+             (wfp (extract-fp (at rn 1))))
+        (chk s2 (and (fx= (at rn 0) 0) (has-sub (at rn 1) "WASM32_CABI_OK")
+                     (or (fx= (len ref-fp) 0) (equal wfp ref-fp)))
+          (cat "Wasm32 --lib general-path fallback passes all 8 entry points + OOB rejection + wipe + OpenSSL FP (" wfp ")")
+          (cat (at rn 1) (at rn 2)))))))
+
+;; Entry point: run all Wave 2 C-ABI zero-copy crypto checks in an isolated temp directory.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+  (let ((wd (sh/mktemp-dir "cabi_zc_test"))
+        (want-asan (not (null (member "--asan" (sys-argv)))))
+        (odx (find-x64-objdump))
+        (oda (find-a64-objdump)))
+    (if (null wd)
+      (error "cabi_zero_copy_test: mktemp-dir failed")
+      (let* ((st1 (check-targets-and-disasm wd odx oda (cons 0 0)))
+             (xr (check-x64-live wd want-asan st1))
+             (st2 (check-post-err-and-coexist wd (car xr)))
+             (st3 (check-a64-qemu wd (cdr xr) st2))
+             (st4 (check-wasm32-and-caps wd (cdr xr) st3))
+             (_rm (sh/rm-rf wd)))
+        (print (cat "CABI_ZERO_COPY_TEST: PASS=" (str (car st4)) " FAIL=" (str (cdr st4))))
+        (if (fx= (cdr st4) 0)
+          (progn (print "CABI_ZERO_COPY_TEST_PASSED") 0)
+          (error (cat "cabi_zero_copy_test failed: FAIL=" (str (cdr st4)))))))))

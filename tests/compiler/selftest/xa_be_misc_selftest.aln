@@ -1469,6 +1469,9 @@
            (xa-word-abi-arity-ok-p "rt_fbip_u8_vec_copy" 5)
            (xa-word-abi-arity-ok-p "rt_b_u8_vec_fill" 4)
            (xa-word-abi-arity-ok-p "rt_fbip_u8_vec_fill" 4)
-           (xa-word-abi-arity-ok-p "rt_b_u8_vec_eq_range" 5))
+           (xa-word-abi-arity-ok-p "rt_b_u8_vec_eq_range" 5)
+           (xa-word-abi-arity-ok-p "rt_ffi_zc_sha256" 4)
+           (xa-word-abi-arity-ok-p "rt_ffi_zc_hmac_sha256" 6)
+           (xa-word-abi-arity-ok-p "rt_ffi_zc_aes128_gcm_seal" 12))
     t
     (error "x64 selftest: word builtin runtime arity regression (range hashes 4, float appends 2, bit casts 1)")))

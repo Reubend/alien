@@ -1396,3 +1396,231 @@
     ((null pushes) (or (fx= alloc 0) (and (fx>= p 0) (equal (vec-ref code p) (list 11 4 alloc)))))
     ((and (fx>= p 0) (equal (vec-ref code p) (list 19 (car pushes)))) (xa-be-x64-leaf-epi-pops-p code (fx- p 1) (cdr pushes) alloc))
     (t nil)))
+
+;; ---------------------------------------------------------------------------------------------------------------
+;; 7. Direct TC-free C-ABI leaf shims for zero-copy borrowed-buffer crypto forwarders (`rt_ffi_zc_*` -> `rt_zc_*`)
+;; ---------------------------------------------------------------------------------------------------------------
+
+;; Map boxed `!ffi` zero-copy crypto runtime label `rtn` (with exact arity `n`) to its `no-tc` kernel label, or nil.
+(def xa-be-leaf-zc-rt-target (rtn n)
+  (cond
+    ((and (fx= n 4) (equal rtn "rt_ffi_zc_sha256")) "rt_zc_sha256_raw")
+    ((and (fx= n 6) (equal rtn "rt_ffi_zc_hmac_sha256")) "rt_zc_hmac_sha256_raw")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_aes128_gcm_seal")) "rt_zc_aes128_gcm_seal_ctx")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_aes128_gcm_open")) "rt_zc_aes128_gcm_open_ctx")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_aes256_gcm_seal")) "rt_zc_aes256_gcm_seal_ctx")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_aes256_gcm_open")) "rt_zc_aes256_gcm_open_ctx")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_chacha20_poly1305_seal")) "rt_zc_chacha20_poly1305_seal_ctx")
+    ((and (fx= n 12) (equal rtn "rt_ffi_zc_chacha20_poly1305_open")) "rt_zc_chacha20_poly1305_open_ctx")
+    (t nil)))
+
+;; True when `params` is a non-empty list of alternating `(c-ptr, i64)` pairs.
+(def- xa-be-leaf-zc-params-ok-p (params)
+  (cond
+    ((null params) t)
+    ((null (cdr params)) nil)
+    ((and (equal (xa-be-x64-param-fty (car params)) "c-ptr")
+          (equal (xa-be-x64-param-fty (cadr params)) "i64"))
+     (xa-be-leaf-zc-params-ok-p (cddr params)))
+    (t nil)))
+
+;; Build name -> block map for AIR-L function blocks `blks` from index `i` to `nb`.
+(def- xa-be-leaf-zc-blk-map (blks i nb acc)
+  (if (fx>= i nb)
+    acc
+    (let ((b (xa-air-v-blk-at blks i)))
+      (xa-be-leaf-zc-blk-map blks (fx+ i 1) nb (put acc (str (xa-air-blk-name b)) b)))))
+
+;; Extract SSA variable name from AIR operand `o` (resolved through `alias`), or nil.
+(def- xa-be-leaf-zc-var (o alias)
+  (if (and (pairp o) (eq (xa-air-v-op-tag o) 'var))
+    (let* ((nm (str (xa-air-v-op-arg1 o)))
+           (hit (get alias nm)))
+      (if (null hit) nm hit))
+    nil))
+
+;; Extract integer immediate from AIR operand `o`, or nil.
+(def- xa-be-leaf-zc-immi (o)
+  (if (and (pairp o) (eq (xa-air-v-op-tag o) 'imm-i) (numberp (xa-air-v-op-arg1 o))) (xa-air-v-op-arg1 o) nil))
+
+;; Extract symbol string from an `imm-sym` AIR operand, or nil.
+(def- xa-be-leaf-zc-sym (o)
+  (if (and (pairp o) (eq (xa-air-v-op-tag o) 'imm-sym)) (str (xa-air-v-op-arg1 o)) nil))
+
+;; Extract target block name from a zero-arg `(blk-ref name nil)` terminator operand, or nil.
+(def- xa-be-leaf-zc-bref (r)
+  (if (and (pairp r) (eq (car r) 'blk-ref) (null (nth 2 r))) (str (nth 1 r)) nil))
+
+;; Extract single destination variable name of AIR instruction `ins`, or nil.
+(def- xa-be-leaf-zc-dst1 (ins)
+  (let ((ds (xa-air-inst-dsts ins)))
+    (if (and (pairp ds) (null (cdr ds))) (str (xa-air-v-param-name (car ds))) nil)))
+
+;; True when `cargs` match entry parameter names `pnames` in exact order through `alias`.
+(def- xa-be-leaf-zc-args-ok-p (cargs pnames alias)
+  (cond
+    ((and (null cargs) (null pnames)) t)
+    ((or (null cargs) (null pnames)) nil)
+    ((equal (xa-be-leaf-zc-var (car cargs) alias) (car pnames))
+     (xa-be-leaf-zc-args-ok-p (cdr cargs) (cdr pnames) alias))
+    (t nil)))
+
+;; Consume leading pure alias instructions (`h.refine`/`l.copy`) in `insts` from `i` to `n`; returns `(next-i . alias)`.
+(def- xa-be-leaf-zc-skip-alias (insts i n alias)
+  (if (fx>= i n)
+    (cons i alias)
+    (let* ((ins (xa-air-v-inst-at insts i))
+           (op (str (xa-air-inst-op ins)))
+           (args (xa-air-inst-args ins))
+           (d (xa-be-leaf-zc-dst1 ins))
+           (sv (if (and (pairp args) (or (equal op "h.refine") (equal op "l.copy"))) (xa-be-leaf-zc-var (car args) alias) nil)))
+      (if (and (not (null d)) (not (null sv)))
+        (xa-be-leaf-zc-skip-alias insts (fx+ i 1) n (put alias d sv))
+        (cons i alias)))))
+
+;; True when `big-b` is the exact BigInt (`tag == 6`) companion block of an `int` guard diamond targeting `ok-nm`.
+(def- xa-be-leaf-zc-int-big-ok-p (bmap big-nm ok-nm tg-nm)
+  (let ((bb (get bmap big-nm)))
+    (if (or (null bb) (not (null (xa-air-blk-params bb))))
+      nil
+      (let* ((is (xa-air-blk-insts bb)) (tm (xa-air-blk-term bb)) (targs (xa-air-term-args tm)))
+        (if (not (and (fx= (xa-air-v-ninsts is) 1) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len targs) 3)))
+          nil
+          (let* ((i0 (xa-air-v-inst-at is 0)) (d0 (xa-be-leaf-zc-dst1 i0)) (a0 (xa-air-inst-args i0))
+                 (tb (xa-be-leaf-zc-bref (nth 1 targs))) (fb (xa-be-leaf-zc-bref (nth 2 targs)))
+                 (trp (if (null fb) nil (get bmap fb))))
+            (and (not (null d0)) (equal (str (xa-air-inst-op i0)) "l.eq") (fx= (xa-list-len a0) 2)
+                 (equal (xa-be-leaf-zc-var (nth 0 a0) (map)) tg-nm) (equal (xa-be-leaf-zc-immi (nth 1 a0)) 6)
+                 (equal (xa-be-leaf-zc-var (nth 0 targs) (map)) d0) (equal tb ok-nm)
+                 (not (null trp)) (null (xa-air-blk-params trp)) (fx= (xa-air-v-ninsts (xa-air-blk-insts trp)) 0)
+                 (equal (str (xa-air-term-op (xa-air-blk-term trp))) "trap"))))))))
+
+;; Check whether block `blk` starting at instruction `i` is a sound `int` (`tag == 0 || tag == 6`) parameter guard
+;; diamond on a member of `pset`; returns the next block name `ok-nm` or nil.
+(def- xa-be-leaf-zc-int-guard-next (bmap blk i n pset alias)
+  (let* ((is (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)) (targs (xa-air-term-args tm)))
+    (if (not (and (fx= (fx- n i) 3) (equal (str (xa-air-term-op tm)) "br") (fx= (xa-list-len targs) 3)))
+      nil
+      (let* ((i0 (xa-air-v-inst-at is i)) (i1 (xa-air-v-inst-at is (fx+ i 1))) (i2 (xa-air-v-inst-at is (fx+ i 2)))
+             (d0 (xa-be-leaf-zc-dst1 i0)) (d1 (xa-be-leaf-zc-dst1 i1)) (d2 (xa-be-leaf-zc-dst1 i2))
+             (a0 (xa-air-inst-args i0)) (a1 (xa-air-inst-args i1)) (a2 (xa-air-inst-args i2))
+             (pv (if (and (equal (str (xa-air-inst-op i0)) "l.val.bits") (fx= (xa-list-len a0) 1))
+                   (xa-be-leaf-zc-var (nth 0 a0) alias) nil))
+             (ok-nm (xa-be-leaf-zc-bref (nth 1 targs))) (big-nm (xa-be-leaf-zc-bref (nth 2 targs))))
+        (if (and (not (null pv)) (not (null (get pset pv))) (not (null d0)) (not (null d1)) (not (null d2))
+                 (equal (str (xa-air-inst-op i1)) "l.and") (fx= (xa-list-len a1) 2)
+                 (equal (xa-be-leaf-zc-var (nth 0 a1) (map)) d0) (equal (xa-be-leaf-zc-immi (nth 1 a1)) 7)
+                 (equal (str (xa-air-inst-op i2)) "l.eq") (fx= (xa-list-len a2) 2)
+                 (equal (xa-be-leaf-zc-var (nth 0 a2) (map)) d1) (equal (xa-be-leaf-zc-immi (nth 1 a2)) 0)
+                 (equal (xa-be-leaf-zc-var (nth 0 targs) (map)) d2)
+                 (not (null ok-nm)) (not (null big-nm))
+                 (xa-be-leaf-zc-int-big-ok-p bmap big-nm ok-nm d1))
+          ok-nm
+          nil)))))
+
+;; Walk `lfn` blocks from `blk` verifying only sound `int` param guards + exact forwarding `call.rt`/`tailcall.rt`
+;; to a `rt_ffi_zc_*` kernel; returns `(rt-zc-sym . nparams)` or nil.
+(def- xa-be-leaf-zc-walk (bmap blk pnames pset nparams alias fuel)
+  (if (or (null blk) (fx<= fuel 0))
+    nil
+    (let* ((is (xa-air-blk-insts blk)) (n (xa-air-v-ninsts is))
+           (sk (xa-be-leaf-zc-skip-alias is 0 n alias))
+           (i (car sk)) (al1 (cdr sk))
+           (tm (xa-air-blk-term blk)) (top (str (xa-air-term-op tm))) (targs (xa-air-term-args tm)))
+      (cond
+        ((and (fx= i n) (equal top "jmp") (fx= (xa-list-len targs) 1))
+         (let* ((nx (xa-be-leaf-zc-bref (nth 0 targs))) (nb (if (null nx) nil (get bmap nx))))
+           (if (and (not (null nb)) (null (xa-air-blk-params nb)))
+             (xa-be-leaf-zc-walk bmap nb pnames pset nparams al1 (fx- fuel 1))
+             nil)))
+        ((and (fx= i n) (equal top "tailcall.rt") (pairp targs))
+         (let ((tgt (xa-be-leaf-zc-rt-target (xa-be-leaf-zc-sym (car targs)) nparams)))
+           (if (and (not (null tgt)) (xa-be-leaf-zc-args-ok-p (cdr targs) pnames al1)) (cons tgt nparams) nil)))
+        ((fx< i n)
+         (let* ((ins (xa-air-v-inst-at is i)) (iop (str (xa-air-inst-op ins))))
+           (if (equal iop "call.rt")
+             (let* ((ia (xa-air-inst-args ins)) (rd (xa-be-leaf-zc-dst1 ins))
+                    (tgt (if (pairp ia) (xa-be-leaf-zc-rt-target (xa-be-leaf-zc-sym (car ia)) nparams) nil))
+                    (sk2 (xa-be-leaf-zc-skip-alias is (fx+ i 1) n al1)))
+               (if (and (not (null rd)) (not (null tgt)) (fx= (car sk2) n)
+                        (equal top "ret") (fx= (xa-list-len targs) 1)
+                        (equal (xa-be-leaf-zc-var (nth 0 targs) (cdr sk2)) rd)
+                        (xa-be-leaf-zc-args-ok-p (cdr ia) pnames al1))
+                 (cons tgt nparams)
+                 nil))
+             (let* ((nx (xa-be-leaf-zc-int-guard-next bmap blk i n pset al1))
+                    (nb (if (null nx) nil (get bmap nx))))
+               (if (and (not (null nb)) (null (xa-air-blk-params nb)))
+                 (xa-be-leaf-zc-walk bmap nb pnames pset nparams al1 (fx- fuel 1))
+                 nil)))))
+        (t nil)))))
+
+;; Collect string names of AIR parameter list `ps` into a list and membership map `(pnames . pset)`.
+(def- xa-be-leaf-zc-pnames (ps nacc macc)
+  (if (null ps)
+    (cons (reverse nacc) macc)
+    (let ((nm (str (xa-air-v-param-name (car ps)))))
+      (xa-be-leaf-zc-pnames (cdr ps) (cons nm nacc) (put macc nm t)))))
+
+;; Match an `export-c` descriptor `d` whose AIR-L target `flbl` in `idx` is an exact zero-copy crypto forwarder
+;; with alternating `(c-ptr, i64)` params returning `i64`; returns `(rt-zc-sym . nparams)` or nil.
+(def xa-be-leaf-zc-crypto-match (d flbl idx)
+  (let* ((hit (if (null idx) nil (get idx flbl)))
+         (params (xa-ffi-exp-params d))
+         (nparams (xa-list-len params))
+         (ret-ty (str (xa-ffi-exp-ret d))))
+    (if (not (and (pairp hit) (or (fx= nparams 4) (fx= nparams 6) (fx= nparams 12))
+                  (or (equal ret-ty "i64") (equal ret-ty "int"))
+                  (xa-be-leaf-zc-params-ok-p params)
+                  (equal (string-downcase (str (xa-air-fn-name (car hit))))
+                         (string-downcase (str (xa-ffi-exp-alien-fn d))))))
+      nil
+      (let* ((lfn (car hit)) (blks (xa-air-fn-blocks lfn)) (nb (xa-air-v-nblks blks))
+             (eblk (if (fx> nb 0) (xa-air-v-blk-at blks 0) nil))
+             (ep (if (null eblk) nil (xa-air-blk-params eblk)))
+             (pm (xa-be-leaf-zc-pnames ep nil (map))))
+        (if (not (fx= (xa-list-len (car pm)) nparams))
+          nil
+          (xa-be-leaf-zc-walk (xa-be-leaf-zc-blk-map blks 0 nb (map)) eblk (car pm) (cdr pm) nparams (map) 64))))))
+
+;; Build the SysV x86-64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+;; frameless 1-instruction tail jump for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+(def- xa-be-x64-leaf-zc-fast-body (c-sym rt-zc-sym nparams)
+  (if (fx<= nparams 6)
+    (list (list 0 (xa-be-leaf-fast-lbl c-sym)) (list 7 rt-zc-sym))
+    (let ((d (xa-be-leaf-mk-desc "x86-64" "sysv" t nil nil 96 nil)))
+      (cons (list 0 (xa-be-leaf-fast-lbl c-sym))
+        (xa-append-fast (xa-be-x64-leaf-prologue d)
+          (xa-append-fast
+            (list (list 3 5 -96 7) (list 3 5 -88 6) (list 3 5 -80 2)
+                  (list 3 5 -72 1) (list 3 5 -64 8) (list 3 5 -56 9)
+                  (list 2 0 5 16)  (list 2 10 5 24) (list 3 5 -48 0) (list 3 5 -40 10)
+                  (list 2 0 5 32)  (list 2 10 5 40) (list 3 5 -32 0) (list 3 5 -24 10)
+                  (list 2 0 5 48)  (list 2 10 5 56) (list 3 5 -16 0) (list 3 5 -8 10)
+                  (list 1 7 4)     (list 9 rt-zc-sym))
+            (xa-be-x64-leaf-epilogue d (list 21))))))))
+
+;; Emit the 3-symbol TC-free x86-64 SysV leaf trampoline (`--lib-tc=gs` and `--lib-tc=r15`) for a zero-copy crypto
+;; forwarder export `d`, or nil on Win64 / non-matching exports (preserving general trampoline fallback).
+(def xa-be-x64-leaf-zc-tramp-try (d flbl idx td)
+  (let* ((td0 (if (null td) (xa-tgt-lookup "x86-64-linux") td))
+         (m (if (xa-tgt-win64-abi-p td0) nil (xa-be-leaf-zc-crypto-match d flbl idx))))
+    (if (null m)
+      nil
+      (let* ((c-sym (xa-ffi-exp-c-sym d)) (params (xa-ffi-exp-params d))
+             (ret-ty (str (xa-ffi-exp-ret d))) (on-err (xa-ffi-exp-on-error d))
+             (tc-r15-p (xa-tgt-tc-r15-p td0)) (l-slow (xa-be-leaf-slow-lbl c-sym))
+             (slow0 (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym flbl params ret-ty tc-r15-p on-err))
+             (g1 (->> (list (list 0 c-sym) (list 51))
+                   (cons (list 16 11 "rt_lib_init_state"))
+                   (cons (list 33 11 1))
+                   (cons (list 16 0 "rt_lib_err_active"))
+                   (cons (list 25 11 0))
+                   (cons (list 16 10 "rt_lib_init_errbuf"))
+                   (cons (list 31 10 255))
+                   (cons (list 25 11 10))
+                   (cons (list 5 "ne" l-slow))))
+             (fast (xa-be-x64-leaf-zc-fast-body c-sym (car m) (cdr m))))
+        (if (equal (car slow0) (list 0 c-sym))
+          (xa-rev-prepend g1 (cons (list 51) (xa-append-fast fast (cons (list 51) (cons (list 0 l-slow) (cdr slow0))))))
+          (error (cat "xa-be-x64-leaf-zc-tramp-try: general trampoline must start at its C symbol: " c-sym)))))))

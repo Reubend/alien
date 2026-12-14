@@ -368,6 +368,8 @@
              (list runner "--lib-dir" "lib" f) "PASS quic_1rtt_zc_test"))
       ((equal name "zc_runtime_test.aln")
        (step g (cat f " (AArch64 --lib HW probe, no-TC, rt_zc_* vs OpenSSL & QEMU)") (list runner "--lib-dir" "lib" f) "ZC_RUNTIME_TEST_PASSED"))
+      ((equal name "cabi_zero_copy_test.aln")
+       (step g (cat f " (Zero-copy C-ABI crypto entry points: gs/r15/AArch64/Win64/Wasm32 vs OpenSSL & QEMU)") (list runner "--lib-dir" "lib" f) "CABI_ZERO_COPY_TEST_PASSED"))
       ((s/starts-with (sh/read-file-or f "") "#!")
        (step g (cat f " (alien-run)") (list runner "--lib-dir" "lib" f) ""))
       (t

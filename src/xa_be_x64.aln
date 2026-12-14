@@ -487,6 +487,7 @@
     ((xa-word-rt-arity7-p rt-name) 7)
     ((xa-word-rt-arity8-p rt-name) 8)
     ((xa-word-rt-arity9-p rt-name) 9)
+    ((xa-word-rt-arity12-p rt-name) 12)
     ((and (fx= (char-code-at rt-name 3) 98) (fx= (char-code-at rt-name 4) 95))
      (xa-be-x64-rt-fixed-arity-b rt-name))
     (t (xa-be-x64-rt-fixed-arity-2 rt-name))))

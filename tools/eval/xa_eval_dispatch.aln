@@ -69,7 +69,9 @@
       ffi-read-f64-vec ffi-read-f64-vec-into! ffi-write-f64-vec
       ffi-read-i64-vec ffi-write-i64-vec
       ffi-f64-dot-ptr ffi-f64-dot-norm-ptr
-      ffi-alloc-buf ffi-free-buf ffi-state-get ffi-state-set ffi-secret-alloc ffi-zeroize! secret-slot-from-ffi)
+      ffi-alloc-buf ffi-free-buf ffi-state-get ffi-state-set ffi-secret-alloc ffi-zeroize! secret-slot-from-ffi
+      ffi-aes128-gcm-seal ffi-aes128-gcm-open ffi-aes256-gcm-seal ffi-aes256-gcm-open
+      ffi-chacha20-poly1305-seal ffi-chacha20-poly1305-open ffi-sha256 ffi-hmac-sha256)
      (xae-raise (cat "FFI error: cannot execute foreign memory builtin '" (str bname)
                      "' in alien-eval interpreter (compile with --out-obj)")))
     ((sys-fd-read-ptr sys-fd-read-exact-ptr sys-fd-write-ptr
@@ -471,6 +473,8 @@
                  ffi-read-i64-vec ffi-write-i64-vec
                  ffi-f64-dot-ptr ffi-f64-dot-norm-ptr
                  ffi-alloc-buf ffi-free-buf ffi-state-get ffi-state-set ffi-secret-alloc ffi-zeroize! secret-slot-from-ffi
+                 ffi-aes128-gcm-seal ffi-aes128-gcm-open ffi-aes256-gcm-seal ffi-aes256-gcm-open
+                 ffi-chacha20-poly1305-seal ffi-chacha20-poly1305-open ffi-sha256 ffi-hmac-sha256
                  sys-fd-read-ptr sys-fd-read-exact-ptr sys-fd-write-ptr
                  sys-fd-read-bytes sys-fd-write-bytes))))
     (vec (xae-t21-reg-builtins (xae-word-reg-builtins m2)) 0 (map) (map) is-child (map) nil (cons 'env-id is-child) 0 nil nil (cons 0 (map)) nil 0 0 0 0 nil
@@ -499,6 +503,8 @@
                  ffi-read-i64-vec ffi-write-i64-vec
                  ffi-f64-dot-ptr ffi-f64-dot-norm-ptr
                  ffi-alloc-buf ffi-free-buf ffi-state-get ffi-state-set ffi-secret-alloc ffi-zeroize! secret-slot-from-ffi
+                 ffi-aes128-gcm-seal ffi-aes128-gcm-open ffi-aes256-gcm-seal ffi-aes256-gcm-open
+                 ffi-chacha20-poly1305-seal ffi-chacha20-poly1305-open ffi-sha256 ffi-hmac-sha256
                  sys-fd-read-ptr sys-fd-read-exact-ptr sys-fd-write-ptr
                  sys-fd-read-bytes sys-fd-write-bytes))))
     (put (xae-genv-with-bindings env bm) 7 (cons 'pure-env nil))))

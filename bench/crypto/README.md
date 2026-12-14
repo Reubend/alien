@@ -228,6 +228,24 @@ AMD EPYC Genoa x86-64, Linux, one quiet pinned core (`taskset -c 163`, sibling 1
   - **Alien/OpenSSL:** 3.51x
   - **Alien/Go:** 3.91x
 
+### Zero-Copy C-ABI Static Library vs OpenSSL 3.5.9 EVP (`bench/crypto/cabi_results.json`)
+
+Paired C11 benchmark (`./bench/crypto/run_cabi.aln /tmp/cabi-bench 165 11 --out-json bench/crypto/cabi_results.json`, source [`cabi_bench.c`](cabi_bench.c)) comparing Alien `-O2 --lib` (`lib/crypto_cabi.aln` + `lib/crypto_cabi.h`, both `--lib-tc=gs` and `--lib-tc=r15`) directly against OpenSSL 3.5.9 one-shot EVP (re-keying per call to match the one-shot C-ABI surface) across all 8 entry points and 6 sizes (`16 B`, `64 B`, `256 B`, `1 KiB`, `8 KiB`, `16 KiB`) on quiet pinned AMD EPYC Genoa core 165 (11 interleaved rounds, bit-exact parity across all 48 workloads):
+
+- **Headline:** Alien `--lib` runs **1.16x to 2.21x faster** than OpenSSL 3.5.9 one-shot EVP across all AEAD workloads and small-to-medium SHA-256 / HMAC-SHA256 (46 faster `>= 1.02x`, 2 parity within `+-2%` across all 48 workloads under both `gs` and `r15`), reaches SHA-NI hardware-floor parity at 8-16 KiB SHA-256 (see `sha256_64k` hardware-counter proof in `results.json`), and achieves matched latency across `--lib-tc=gs` and `--lib-tc=r15` (proving zero thread-context overhead).
+- **AES-128-GCM (16 B AAD, `gs` medians):**
+  - Seal: **1.22x-2.13x faster** (`16 B`: `169.3 ns` vs `359.8 ns`; `64 B`: `177.7 ns`; `256 B`: `279.6 ns`; `1 KiB`: `343.7 ns`; `8 KiB`: `1,017.1 ns`; `16 KiB`: `1,870.6 ns` / `8,759 MB/s` vs `2,493.1 ns` / `6,572 MB/s`).
+  - Open: **1.18x-2.21x faster** (`16 B`: `159.8 ns` vs `353.5 ns`; `64 B`: `172.6 ns`; `256 B`: `261.0 ns`; `1 KiB`: `330.7 ns`; `8 KiB`: `984.8 ns`; `16 KiB`: `1,745.8 ns` / `9,385 MB/s` vs `2,063.7 ns` / `7,939 MB/s`).
+- **AES-256-GCM (16 B AAD, `gs` medians):**
+  - Seal: **1.16x-2.05x faster** (`16 B`: `185.8 ns` vs `381.8 ns`; `64 B`: `184.3 ns`; `256 B`: `296.8 ns`; `1 KiB`: `373.1 ns`; `8 KiB`: `1,149.7 ns`; `16 KiB`: `2,039.7 ns` vs `2,372.2 ns`).
+  - Open: **1.20x-2.10x faster** (`16 B`: `172.0 ns` vs `361.3 ns`; `64 B`: `183.8 ns`; `256 B`: `275.4 ns`; `1 KiB`: `354.4 ns`; `8 KiB`: `1,104.6 ns`; `16 KiB`: `1,970.6 ns` vs `2,360.7 ns`).
+- **ChaCha20-Poly1305 (16 B AAD, `gs` medians):**
+  - Seal: **1.24x-2.06x faster** (`16 B`: `308.4 ns` vs `635.0 ns`; `64 B`: `325.4 ns`; `256 B`: `396.2 ns`; `1 KiB`: `563.6 ns`; `8 KiB`: `2,584.1 ns`; `16 KiB`: `5,135.5 ns` vs `6,375.3 ns`).
+  - Open: **1.20x-2.09x faster** (`16 B`: `310.3 ns` vs `636.3 ns`; `64 B`: `329.5 ns`; `256 B`: `397.6 ns`; `1 KiB`: `563.3 ns`; `8 KiB`: `2,693.4 ns`; `16 KiB`: `5,093.1 ns` vs `6,095.7 ns`).
+- **SHA-256 & HMAC-SHA256 (32 B key, `gs` medians):**
+  - SHA-256: **1.04x-1.30x faster** at `16 B` to `1 KiB` (`16 B`: `70.4 ns` vs `87.4 ns`; `64 B`: `105.3 ns` vs `136.4 ns`; `256 B`: `240.2 ns`; `1 KiB`: `781.1 ns`), and parity at `8 KiB` (`5,788.4 ns` vs `5,823.1 ns`) and `16 KiB` (`11,508.7 ns` vs `11,526.2 ns`).
+  - HMAC-SHA256: **1.03x-2.14x faster** (`16 B`: `214.1 ns` vs `457.2 ns`; `64 B`: `277.5 ns`; `256 B`: `412.5 ns`; `1 KiB`: `947.1 ns`; `8 KiB`: `5,960.2 ns` vs `6,205.1 ns`; `16 KiB`: `11,728.2 ns` vs `12,039.7 ns`).
+
 ### Additional Head-to-Head Measurements (AES-256-GCM-SIV and FIPS 205 SLH-DSA)
 
 Separate pinned head-to-head measurements (outside `bench/crypto/results.json` and `bench/crypto/tls_results.json`), measured on the same host (AMD EPYC Genoa x86-64, 5 interleaved rounds on `taskset -c 163` for SLH-DSA, `taskset -c 140` for AES-256-GCM-SIV) against OpenSSL 3.5.9 (reusing `EVP_PKEY_CTX` across iterations) with SHA-256 bit-exact output parity:

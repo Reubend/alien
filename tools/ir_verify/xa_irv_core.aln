@@ -858,6 +858,8 @@
       "rt_ffi_find_json_special" "rt_ffi_skip_json_ws" "rt_ffi_span_eq" "rt_ffi_memeq" "rt_ffi_copy_at"
       "rt_ffi_memcpy" "rt_ffi_read_u8" "rt_ffi_write_u8" "rt_ffi_read_i64_fx" "rt_ffi_read_i32" "rt_ffi_read_u32" "rt_ffi_write_i32" "rt_ffi_write_i64" "rt_ffi_write_f64" "rt_ffi_write_f32" "rt_ffi_read_u32_be" "rt_ffi_write_u32_be" "rt_ffi_write_u64_be" "rt_ffi_f64_dot_ptr_u"
       "rt_ffi_scan_copy_json_str" "rt_ffi_parse_i64_to" "rt_ffi_parse_f64_to"
+      "rt_ffi_zc_aes128_gcm_seal" "rt_ffi_zc_aes128_gcm_open" "rt_ffi_zc_aes256_gcm_seal" "rt_ffi_zc_aes256_gcm_open"
+      "rt_ffi_zc_chacha20_poly1305_seal" "rt_ffi_zc_chacha20_poly1305_open" "rt_ffi_zc_sha256" "rt_ffi_zc_hmac_sha256"
       "rt_ffi_read_leb128_to" "rt_ffi_read_zigzag_to" "rt_ffi_read_zigzag_array" "rt_ffi_write_i64_dec" "rt_ffi_write_leb128" "rt_ffi_write_zigzag" "rt_ffi_write_zigzag_from" "rt_ffi_write_zigzag_array"
       "rt_val_to_i64" "rt_val_to_raw_i64" "rt_rem_slot" "rt_cell_set" "rt_sandbox_tick" "rt_sb_chk_cap"
       "rt_tail_guard_chk" "rt_arena_unwind_to" "rt_arena_unwind_to_depth"

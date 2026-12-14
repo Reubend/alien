@@ -83,7 +83,7 @@
 (def xa-be-a64-rt-fixed-arity-1 (rt-name)
   (cond ((xa-word-rt-arity2-p rt-name) 2) ((xa-word-rt-arity1-p rt-name) 1) ((xa-word-rt-arity4-p rt-name) 4)
         ((xa-word-rt-arity3-p rt-name) 3) ((xa-word-rt-arity5-p rt-name) 5) ((xa-word-rt-arity6-p rt-name) 6)
-        ((xa-word-rt-arity7-p rt-name) 7) ((xa-word-rt-arity8-p rt-name) 8) ((xa-word-rt-arity9-p rt-name) 9)
+        ((xa-word-rt-arity7-p rt-name) 7) ((xa-word-rt-arity8-p rt-name) 8) ((xa-word-rt-arity9-p rt-name) 9) ((xa-word-rt-arity12-p rt-name) 12)
         (t (case (len rt-name)
     (6
      (cond

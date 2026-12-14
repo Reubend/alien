@@ -1174,7 +1174,49 @@
                   (t (xa-be-a64-leaf-tag-args params 0 chk)))))
     (xa-rev-prepend entry (xa-append-fast (vec-ref cl 1) (cons (list 'lbl slow) (cdr general))))))
 
+;; Build the AArch64 `xa_lf_fast_<c-sym>` MIR body for a zero-copy crypto leaf (`rt-zc-sym`, `nparams` 4/6/12):
+;; frameless 1-instruction tail branch for 4/6-arg hashes; canonical 96B framed stack-arg packer for 12-arg AEAD.
+(def- xa-be-a64-leaf-zc-fast-body (c-sym rt-zc-sym nparams)
+  (if (fx<= nparams 6)
+    (list (list 'lbl (xa-be-leaf-fast-lbl c-sym)) (list 'b rt-zc-sym))
+    (let ((d (xa-be-leaf-mk-desc "aarch64" "aapcs64" t nil nil 96 nil)))
+      (cons (list 'lbl (xa-be-leaf-fast-lbl c-sym))
+        (xa-append-fast (xa-be-a64-leaf-prologue d)
+          (xa-append-fast
+            (list (list 'stp-off 0 1 31 0) (list 'stp-off 2 3 31 2)
+                  (list 'stp-off 4 5 31 4) (list 'stp-off 6 7 31 6)
+                  (list 'ldp-off 9 10 29 2) (list 'ldp-off 11 12 29 4)
+                  (list 'stp-off 9 10 31 8) (list 'stp-off 11 12 31 10)
+                  (list 'mov-rr 0 31) (list 'bl rt-zc-sym))
+            (xa-be-a64-leaf-epilogue d (list 'ret))))))))
+
+;; Emit the 3-symbol TC-free AArch64 leaf trampoline (Linux/Android/Apple) for a zero-copy crypto forwarder export `d`,
+;; or keep `general` unchanged when `d` does not match.
+(def- xa-be-a64-leaf-zc-tramp-try (d flbl idx general)
+  (let ((m (xa-be-leaf-zc-crypto-match d flbl idx)))
+    (if (null m)
+      general
+      (let* ((c-sym (xa-ffi-exp-c-sym d))
+             (slow (xa-be-leaf-slow-lbl c-sym))
+             (guards (->> (list (list 'lbl c-sym))
+                       (cons '(adr-lbl 9 "rt_lib_init_state"))
+                       (cons '(ldar-x 9 9))
+                       (cons '(cmp-i 9 1))
+                       (cons (list 'bcond "ne" slow))
+                       (cons '(adr-lbl 9 "rt_lib_err_active"))
+                       (cons '(ldar-x 9 9))
+                       (cons (list 'cbnz 9 slow))
+                       (cons '(adr-lbl 9 "rt_lib_init_errbuf"))
+                       (cons '(ldar-b 9 9))
+                       (cons (list 'cbnz 9 slow))))
+             (fast (xa-be-a64-leaf-zc-fast-body c-sym (car m) (cdr m))))
+        (xa-rev-prepend guards (xa-append-fast fast (cons (list 'lbl slow) (cdr general))))))))
+
 ;; Target-aware AArch64 leaf dispatcher (Wave 4A-3: passes td to `xa-be-a64-classify-args` for Apple packed slots).
 (def xa-be-a64-leaf-tramp3-try-td (d flbl idx general td)
-  (let ((u (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-u-try-td d flbl idx td) nil)))
-    (if (null u) general (xa-be-a64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) (xa-ffi-exp-params d) u general))))
+  (let ((ok (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))))
+        (u (if (and (pairp general) (equal (car general) (list 'lbl (xa-ffi-exp-c-sym d)))) (xa-be-a64-leaf-u-try-td d flbl idx td) nil)))
+    (cond
+      ((not (null u)) (xa-be-a64-leaf-emit-tramp3 (xa-ffi-exp-c-sym d) (xa-ffi-exp-params d) u general))
+      (ok (xa-be-a64-leaf-zc-tramp-try d flbl idx general))
+      (t general))))

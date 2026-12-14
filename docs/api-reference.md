@@ -1884,8 +1884,32 @@ These cryptographic primitives are implemented in Alien-S runtime IR, verified i
   - **Signature:** `(secret-slot-ct-eq h1 h2)`
   - **Cap:** `pure`
   - **Description:** Constant-time full-length equality comparison between two live `SecretSlot` handles.
+- **`ffi-aes128-gcm-seal`** ([`rt_ffi_zc_aes128_gcm_seal`](../src/xa_air_rt_w1_data_zc_crypto.aln#L487)):
+  - **Signature:** `(ffi-aes128-gcm-seal key key-len nonce nonce-len aad aad-len src src-len dst dst-cap tag-out tag-len)`
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy AES-128-GCM seal over borrowed C pointers and signed `int64_t` lengths (`key-len == 16`, `nonce-len == 12`, `tag-len == 16`, `dst-cap >= src-len`, `<= 1 GiB`). Allows exact `dst == src` and contiguous `ct || tag`; returns `src-len` or `-1` on invalid span/overlap (zero writes), and raises a capability violation inside a Tier-1 sandbox. Forwarder `export-c` wrappers compile to TC-free leaf shims on x86-64 SysV (`gs`/`r15`) and AArch64.
+- **`ffi-aes128-gcm-open`** ([`rt_ffi_zc_aes128_gcm_open`](../src/xa_air_rt_w1_data_zc_crypto.aln#L504)):
+  - **Signature:** `(ffi-aes128-gcm-open key key-len nonce nonce-len aad aad-len src src-len tag tag-len dst dst-cap)`
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy AES-128-GCM open over borrowed C pointers with constant-time tag verification. Returns `src-len` on success, `-1` on invalid span/overlap (zero writes), or `-2` on auth failure after DSE-immune zeroing of `dst[0..src-len)`; raises a capability violation inside a Tier-1 sandbox.
+- **`ffi-aes256-gcm-seal` / `ffi-aes256-gcm-open`** ([`rt_ffi_zc_aes256_gcm_seal`](../src/xa_air_rt_w1_data_zc_crypto.aln#L521), [`rt_ffi_zc_aes256_gcm_open`](../src/xa_air_rt_w1_data_zc_crypto.aln#L538)):
+  - **Signature:** `(ffi-aes256-gcm-seal ...)` / `(ffi-aes256-gcm-open ...)` (same 12-argument layout as AES-128-GCM with `key-len == 32`)
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy AES-256-GCM seal and open over borrowed C buffers with identical validation, overlap, constant-time tag, and DSE-immune auth-failure zeroing contracts.
+- **`ffi-chacha20-poly1305-seal` / `ffi-chacha20-poly1305-open`** ([`rt_ffi_zc_chacha20_poly1305_seal`](../src/xa_air_rt_w1_data_zc_crypto.aln#L555), [`rt_ffi_zc_chacha20_poly1305_open`](../src/xa_air_rt_w1_data_zc_crypto.aln#L572)):
+  - **Signature:** `(ffi-chacha20-poly1305-seal ...)` / `(ffi-chacha20-poly1305-open ...)` (same 12-argument layout with `key-len == 32`)
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy RFC 8439 ChaCha20-Poly1305 seal and open over borrowed C buffers with detached 16-byte tag, exact in-place support, overlap rejection (`-1`), and DSE-immune wipe on auth failure (`-2`).
+- **`ffi-sha256`** ([`rt_ffi_zc_sha256`](../src/xa_air_rt_w1_data_zc_crypto.aln#L452)):
+  - **Signature:** `(ffi-sha256 msg msg-len out out-cap)`
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy SHA-256 over borrowed `(msg, msg-len)` into `(out, out-cap >= 32)`. Allows exact `out == msg`; returns `32` or `-1` on invalid span/overlap, and raises a capability violation inside a Tier-1 sandbox. Forwarder `export-c` wrappers compile to a frameless 1-instruction tail jump on x86-64 SysV and AArch64.
+- **`ffi-hmac-sha256`** ([`rt_ffi_zc_hmac_sha256`](../src/xa_air_rt_w1_data_zc_crypto.aln#L466)):
+  - **Signature:** `(ffi-hmac-sha256 key key-len msg msg-len out out-cap)`
+  - **Cap:** `!ffi`
+  - **Description:** Zero-copy HMAC-SHA256 over borrowed `(key, key-len)` and `(msg, msg-len)` into `(out, out-cap >= 32)`. Allows exact `out == msg` and requires `out[0..32)` disjoint from `key`; returns `32` or `-1`, and raises a capability violation inside a Tier-1 sandbox. Forwarder `export-c` wrappers compile to a frameless 1-instruction tail jump on x86-64 SysV and AArch64.
 
-- The AEAD and block-cipher builtins (`bytes-aes128-*`, `bytes-aes256-ecb-*`, `bytes-aes256-gcm-*`, `bytes-aes256-gcm-siv-*`, `bytes-chacha20-poly1305-*`), the `secret-slot-*` builtins, five Keccak builtins, `bytes-blake2b`/`-param`, `bytes-sha1`/`bytes-hmac-sha1`, `bytes-hmac-sha256-init`/`bytes-hmac-sha256-mac`, `bytes-sha256-midstate`/`bytes-sha256-from-midstate`, `bytes-modexp-ct`, and `i64-vec-{ntt,pqmul,ecc}` fail closed in `alien-verify`/`alien-lean` and `alien-eval` (not yet modeled/bound there; `bytes-sha256-slice` is bound in `alien-eval` and fails closed in `alien-verify`/`alien-lean`).
+- The AEAD and block-cipher builtins (`bytes-aes128-*`, `bytes-aes256-ecb-*`, `bytes-aes256-gcm-*`, `bytes-aes256-gcm-siv-*`, `bytes-chacha20-poly1305-*`), the `secret-slot-*` builtins, the 8 zero-copy `ffi-{aes128-gcm,aes256-gcm,chacha20-poly1305}-{seal,open}` / `ffi-{sha256,hmac-sha256}` builtins, five Keccak builtins, `bytes-blake2b`/`-param`, `bytes-sha1`/`bytes-hmac-sha1`, `bytes-hmac-sha256-init`/`bytes-hmac-sha256-mac`, `bytes-sha256-midstate`/`bytes-sha256-from-midstate`, `bytes-modexp-ct`, and `i64-vec-{ntt,pqmul,ecc}` fail closed in `alien-verify`/`alien-lean` and `alien-eval` (not yet modeled/bound there; `bytes-sha256-slice` is bound in `alien-eval` and fails closed in `alien-verify`/`alien-lean`).
 - The TLS 1.3 stack in `lib/acr_tls.aln` uses the AEAD builtins for record protection and `lib/acr_tls_psk.aln` for RFC 8446 session tickets.
 
 ---

@@ -422,6 +422,170 @@
       (ret 32))
   ))
 
+;; Boxed !ffi fallback helpers and hash wrappers (`rt_ffi_zc_sha256`, `rt_ffi_zc_hmac_sha256`), with Tier-1 sandbox -3
+;; denial and live Wasm32 linear-memory bounds validation.
+(def- xa-air-rt-w1d-zc-ffi-hash-wrappers ()
+  '(
+    ;; Return 1 when `[p, p + n)` is valid for the target (on wasm32, bounded within live linear memory `[0, top]`).
+    (routine "rt_ffi_zc_wasm_span_ok" ((p i64) (n i64)) -> (i64)
+      (attrs noguard)
+      (impl
+        (wasm32
+          (if (or (< n 0) (> n 1073741824)) (ret 0))
+          (let ((top i64 (shl (call "rt_wasm_memory_size") 16)))
+            (if (== n 0)
+              (ret (if (u<= p top) 1 0)))
+            (if (or (== p 0) (u> p top) (u> n (- top p))) (ret 0))
+            (ret 1)))
+        (portable (ret 1))))
+
+    ;; Unbox `(pv, nv)` as `(u64 ptr, i64 len)` into `args[off..off+15]`; return 1 if Wasm32 span check passes, else 0.
+    (routine "rt_ffi_zc_pack2" ((args ptr) (off i64) (pv val) (nv val)) -> (i64)
+      (attrs noguard)
+      (let* ((p i64 (call "rt_ffi_val_to_u64" pv))
+             (n i64 (call "rt_ffi_val_to_i64" nv)))
+        (store i64 args off p)
+        (store i64 args (+ off 8) n)
+        (tailcall "rt_ffi_zc_wasm_span_ok" p n)))
+
+    ;; Boxed !ffi builtin `(ffi-sha256 msg msg-len out out-cap)` -> 32 or -1 (arg); raises Tier-1 cap error in sandbox.
+    (routine "rt_ffi_zc_sha256" ((mp val) (ml val) (op val) (oc val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let* ((m i64 (call "rt_ffi_val_to_u64" mp))
+             (mn i64 (call "rt_ffi_val_to_i64" ml))
+             (o i64 (call "rt_ffi_val_to_u64" op))
+             (on i64 (call "rt_ffi_val_to_i64" oc)))
+        (if (or (== (call "rt_ffi_zc_wasm_span_ok" m mn) 0)
+                (== (call "rt_ffi_zc_wasm_span_ok" o on) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_sha256_raw" m mn o on)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-hmac-sha256 key key-len msg msg-len out out-cap)` -> 32 or -1; raises Tier-1 cap error in sandbox.
+    (routine "rt_ffi_zc_hmac_sha256" ((kp val) (kl val) (mp val) (ml val) (op val) (oc val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let* ((k i64 (call "rt_ffi_val_to_u64" kp))
+             (kn i64 (call "rt_ffi_val_to_i64" kl))
+             (m i64 (call "rt_ffi_val_to_u64" mp))
+             (mn i64 (call "rt_ffi_val_to_i64" ml))
+             (o i64 (call "rt_ffi_val_to_u64" op))
+             (on i64 (call "rt_ffi_val_to_i64" oc)))
+        (if (or (== (call "rt_ffi_zc_wasm_span_ok" k kn) 0)
+                (== (call "rt_ffi_zc_wasm_span_ok" m mn) 0)
+                (== (call "rt_ffi_zc_wasm_span_ok" o on) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_hmac_sha256_raw" k kn m mn o on)))
+          (ret (fix-word (shl rc 3))))))
+  ))
+
+;; Boxed !ffi fallback wrappers for the 6 zero-copy 12-arg AEAD builtins (per-algorithm direct dispatch for shaking).
+(def- xa-air-rt-w1d-zc-ffi-aead-wrappers ()
+  '(
+    ;; Boxed !ffi builtin `(ffi-aes128-gcm-seal key kl nonce nl aad al src sl dst dcap tag tl)` -> sl or -1.
+    (routine "rt_ffi_zc_aes128_gcm_seal"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (dp val) (dc val) (tp val) (tl val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 dp dc) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 tp tl) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_aes128_gcm_seal_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-aes128-gcm-open key kl nonce nl aad al src sl tag tl dst dcap)` -> sl, -1, or -2.
+    (routine "rt_ffi_zc_aes128_gcm_open"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (tp val) (tl val) (dp val) (dc val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 tp tl) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 dp dc) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_aes128_gcm_open_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-aes256-gcm-seal key kl nonce nl aad al src sl dst dcap tag tl)` -> sl or -1.
+    (routine "rt_ffi_zc_aes256_gcm_seal"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (dp val) (dc val) (tp val) (tl val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 dp dc) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 tp tl) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_aes256_gcm_seal_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-aes256-gcm-open key kl nonce nl aad al src sl tag tl dst dcap)` -> sl, -1, or -2.
+    (routine "rt_ffi_zc_aes256_gcm_open"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (tp val) (tl val) (dp val) (dc val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 tp tl) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 dp dc) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_aes256_gcm_open_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-chacha20-poly1305-seal key kl nonce nl aad al src sl dst dcap tag tl)` -> sl or -1.
+    (routine "rt_ffi_zc_chacha20_poly1305_seal"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (dp val) (dc val) (tp val) (tl val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 dp dc) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 tp tl) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_chacha20_poly1305_seal_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+
+    ;; Boxed !ffi builtin `(ffi-chacha20-poly1305-open key kl nonce nl aad al src sl tag tl dst dcap)` -> sl, -1, or -2.
+    (routine "rt_ffi_zc_chacha20_poly1305_open"
+      ((kp val) (kl val) (np val) (nl val) (ap val) (al val)
+       (sp val) (sl val) (tp val) (tl val) (dp val) (dc val)) -> (val)
+      (attrs noguard)
+      (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val"))
+      (let ((args ptr (alloca 96)))
+        (if (or (== (call "rt_ffi_zc_pack2" args 0 kp kl) 0)
+                (== (call "rt_ffi_zc_pack2" args 16 np nl) 0)
+                (== (call "rt_ffi_zc_pack2" args 32 ap al) 0)
+                (== (call "rt_ffi_zc_pack2" args 48 sp sl) 0)
+                (== (call "rt_ffi_zc_pack2" args 64 tp tl) 0)
+                (== (call "rt_ffi_zc_pack2" args 80 dp dc) 0))
+          (ret (fix-word (shl -1 3))))
+        (let ((rc i64 (call "rt_zc_chacha20_poly1305_open_ctx" args)))
+          (ret (fix-word (shl rc 3))))))
+  ))
+
 ;; Exported Wave 1 Data zero-copy borrowed-buffer crypto and lazy HW probe routines.
 (def xa-air-rt-w1d-zc-crypto-routines ()
   (xa-air-rt-w1d-concat
@@ -430,7 +594,9 @@
       (xa-air-rt-w1d-zc-helpers)
       (xa-air-rt-w1d-zc-gcm-kernels)
       (xa-air-rt-w1d-zc-chacha-kernels)
-      (xa-air-rt-w1d-zc-hash-kernels))))
+      (xa-air-rt-w1d-zc-hash-kernels)
+      (xa-air-rt-w1d-zc-ffi-hash-wrappers)
+      (xa-air-rt-w1d-zc-ffi-aead-wrappers))))
 
 ;; Runtime symbols rooted and exported by the zero-copy crypto verification `.o` emitter.
 (def- xa-air-rt-w1d-zc-test-roots ()

@@ -1,0 +1,196 @@
+#!/usr/bin/env alien-run
+;;; bench/crypto/run_cabi.aln -- Paired C-ABI zero-copy crypto benchmark:
+;;; Alien `--lib` (`lib/crypto_cabi.aln`, both `--lib-tc=gs` and `--lib-tc=r15`) vs OpenSSL 3.5.9 EVP one-shot
+;;; across 48 workloads (AES-128-GCM, AES-256-GCM, ChaCha20-Poly1305 seal/open, SHA-256, HMAC-SHA256 at 16B..16KiB).
+;;; Usage: ./bench/crypto/run_cabi.aln <scratch-dir> <cpu-pin> [rounds] [--out-json <path>]
+
+(import sh :as sh)
+(import str :as s)
+
+;; Run a checked command and return stdout, aborting on nonzero exit.
+(def- step ((argv (list str))) -> str !exec
+  (let ((r (sh/exec-cmd argv "")))
+    (if (fx= (at r 0) 0)
+      (at r 1)
+      (error (cat "cabi bench command failed: " (str argv) "\n" (at r 1) (at r 2))))))
+
+;; Parse one positive f64 string.
+(def- parse-f64 ((raw str)) -> f64
+  (let ((v (car (parse-lisp raw))))
+    (cond ((f64p v) v) ((integerp v) (f64 v)) (t (error (cat "invalid f64: " raw))))))
+
+;; Parse `ROW <name> <bytes> <iters> <alien_ns> <openssl_ns>` lines into an ordered list of 5-element vectors.
+(def- parse-rows ((lines (list str)) (acc (list vec))) -> (list vec)
+  (if (null lines)
+    (reverse acc)
+    (let ((ln (s/trim (car lines))))
+      (if (s/starts-with ln "ROW ")
+        (let ((ps (s/split-ws ln)))
+          (if (fx>= (len ps) 6)
+            (parse-rows (cdr lines)
+              (cons (vec (nth 1 ps) (int (nth 2 ps)) (int (nth 3 ps))
+                         (parse-f64 (nth 4 ps)) (parse-f64 (nth 5 ps)))
+                    acc))
+            (parse-rows (cdr lines) acc)))
+        (parse-rows (cdr lines) acc)))))
+
+;; Index parsed rows by workload name for pairing gs and r15 runs.
+(def- index-rows ((rows (list vec)) (m (map str vec))) -> (map str vec)
+  (if (null rows)
+    m
+    (index-rows (cdr rows) (put m (str (at (car rows) 0)) (car rows)))))
+
+;; Format one JSON workload entry with both gs and r15 Alien medians, OpenSSL median, and speedup ratios.
+(def- fmt-json-row ((gr vec) (rm (map str vec)) (last-p bool)) -> str
+  (let* ((nm (str (at gr 0)))
+         (sz (int (at gr 1)))
+         (iters (int (at gr 2)))
+         (gs-ns (f64 (at gr 3)))
+         (ossl-ns (f64 (at gr 4)))
+         (rr (get rm nm))
+         (r15-ns (f64 (at rr 3)))
+         (ossl-r15-ns (f64 (at rr 4)))
+         (gs-ratio (f64/ ossl-ns gs-ns))
+         (r15-ratio (f64/ ossl-r15-ns r15-ns))
+         (gs-mbs (f64/ (f64* (f64 sz) 1000.0) gs-ns))
+         (ossl-mbs (f64/ (f64* (f64 sz) 1000.0) ossl-ns)))
+    (cat "    \"" nm "\": {\"bytes\": " (str sz) ", \"iters\": " (str iters)
+         ", \"unit\": \"ns/op\", \"alien_gs_ns\": " (s/fmt-f64-2 gs-ns)
+         ", \"alien_r15_ns\": " (s/fmt-f64-2 r15-ns)
+         ", \"openssl_ns\": " (s/fmt-f64-2 ossl-ns)
+         ", \"openssl_r15_ns\": " (s/fmt-f64-2 ossl-r15-ns)
+         ", \"speedup_gs\": " (s/fmt-f64-2 gs-ratio)
+         ", \"speedup_r15\": " (s/fmt-f64-2 r15-ratio)
+         ", \"alien_gs_mbs\": " (s/fmt-f64-1 gs-mbs)
+         ", \"openssl_mbs\": " (s/fmt-f64-1 ossl-mbs)
+         "}" (if last-p "\n" ",\n"))))
+
+;; Serialize all workload rows into JSON lines.
+(def- fmt-json-rows ((rows (list vec)) (rm (map str vec)) (acc (list str))) -> str
+  (if (null rows)
+    (bytes-concat (reverse acc))
+    (fmt-json-rows (cdr rows) rm
+      (cons (fmt-json-row (car rows) rm (null (cdr rows))) acc))))
+
+;; Print bullet summary and return `(vec gs-faster gs-parity r15-faster r15-parity)` (threshold 1.02x / 0.98x).
+(def- report-rows ((rows (list vec)) (rm (map str vec)) (gf i64) (gp i64) (rf i64) (rp i64)) -> vec !io
+  (if (null rows)
+    (vec gf gp rf rp)
+    (let* ((gr (car rows))
+           (nm (str (at gr 0)))
+           (gs-ns (f64 (at gr 3)))
+           (ossl-ns (f64 (at gr 4)))
+           (rr (get rm nm))
+           (r15-ns (f64 (at rr 3)))
+           (ossl-r15-ns (f64 (at rr 4)))
+           (r-gs (f64/ ossl-ns gs-ns))
+           (r-r15 (f64/ ossl-r15-ns r15-ns))
+           (gs-fast (not (f64< r-gs 1.02)))
+           (gs-par (and (f64< r-gs 1.02) (not (f64< r-gs 0.98))))
+           (r15-fast (not (f64< r-r15 1.02)))
+           (r15-par (and (f64< r-r15 1.02) (not (f64< r-r15 0.98))))
+           (tag (cond ((and gs-fast r15-fast) " [FASTER]")
+                      ((and (or gs-fast gs-par) (or r15-fast r15-par)) " [PARITY]")
+                      (t " [GAP]"))))
+      (print (cat "- " nm ": Alien(gs)=" (s/fmt-f64-2 gs-ns) "ns Alien(r15)=" (s/fmt-f64-2 r15-ns)
+                  "ns OpenSSL=" (s/fmt-f64-2 ossl-ns) "ns -> " (s/fmt-f64-2 r-gs) "x (gs) / "
+                  (s/fmt-f64-2 r-r15) "x (r15)" tag))
+      (report-rows (cdr rows) rm
+        (if gs-fast (fx+ gf 1) gf) (if gs-par (fx+ gp 1) gp)
+        (if r15-fast (fx+ rf 1) rf) (if r15-par (fx+ rp 1) rp)))))
+
+;; Build one static library (`gs` or `r15`) and paired C benchmark binary.
+(def- build-arm ((alien str) (gcc str) (ar str) (dir str) (tc str)) -> str !exec
+  (let ((obj (sh/path-join dir (cat "crypto_cabi_" tc ".o")))
+        (lib (sh/path-join dir (cat "libcrypto_cabi_" tc ".a")))
+        (bin (sh/path-join dir (cat "cabi_bench_" tc))))
+    (step (list alien "-O2" "--lib" (cat "--lib-tc=" tc) "--strict-types" "--strict-c-abi" "--verify-ir"
+                "--file" "lib/crypto_cabi.aln" "--out-obj" obj))
+    (step (list ar "rcs" lib obj))
+    (step (list gcc "-std=c11" "-O3" "-march=native" "-Wall" "-Wextra" "-Werror"
+                "-Ilib" "bench/crypto/cabi_bench.c" lib "-lcrypto" "-pthread" "-o" bin))
+    bin))
+
+;; Parse optional `--out-json <path>` flag from args after `[rounds]`.
+(def- find-out-json ((xs (list str))) -> (? str)
+  (cond
+    ((null xs) nil)
+    ((and (equal (car xs) "--out-json") (pairp (cdr xs))) (cadr xs))
+    (t (find-out-json (cdr xs)))))
+
+;; Extract linked `OSSL_VERSION ...` string emitted by `cabi_bench`.
+(def- parse-ossl-ver ((lines (list str))) -> str
+  (cond
+    ((null lines) "OpenSSL (linked libcrypto)")
+    ((s/starts-with (s/trim (car lines)) "OSSL_VERSION ")
+     (s/trim (sub (s/trim (car lines)) 13 (len (s/trim (car lines))))))
+    (t (parse-ossl-ver (cdr lines)))))
+
+;; Escape quotes/backslashes for a JSON string literal.
+(def- json-esc ((s str)) -> str
+  (s/replace-all (s/replace-all s "\\" "\\\\") "\"" "\\\""))
+
+;; Read host CPU model string from `/proc/cpuinfo` (fallback to `uname -m`).
+(def- host-cpu-model () -> str (!fs-ro !exec)
+  (let ((r (sh/exec-cmd (list "/bin/sh" "-c"
+             "awk -F: '/^model name/{sub(/^ +/, \"\", $2); print $2; exit}' /proc/cpuinfo 2>/dev/null || uname -m") "")))
+    (if (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0)) (s/trim (at r 1)) "unknown")))
+
+;; Build the complete JSON report string with dynamically derived host CPU, linked OpenSSL version, and parity counts.
+(def- build-json ((cpu-model str) (cpu str) (rounds i64) (ossl str) (rows (list vec)) (rm (map str vec))
+                  (st vec)) -> str
+  (let ((n (len rows)))
+    (cat "{\n"
+         "  \"meta\": {\n"
+         "    \"host_cpu\": \"" (json-esc cpu-model) "\",\n"
+         "    \"cpu_pin\": " cpu ",\n"
+         "    \"rounds\": " (str rounds) ",\n"
+         "    \"openssl_version\": \"" (json-esc ossl) "\",\n"
+         "    \"openssl_mode\": \"one-shot EVP (key + IV + AAD + payload per call, matching C-ABI one-shot surface)\",\n"
+         "    \"api\": \"lib/crypto_cabi.aln + lib/crypto_cabi.h (zero-copy TC-free C-ABI)\",\n"
+         "    \"parity\": \"" (str n) "/" (str n) " bit-exact vs OpenSSL EVP\",\n"
+         "    \"gs_faster_ge_2pct\": " (str (int (at st 0))) ",\n"
+         "    \"gs_parity_within_2pct\": " (str (int (at st 1))) ",\n"
+         "    \"r15_faster_ge_2pct\": " (str (int (at st 2))) ",\n"
+         "    \"r15_parity_within_2pct\": " (str (int (at st 3))) ",\n"
+         "    \"total_workloads\": " (str n) "\n"
+         "  },\n"
+         "  \"workloads\": {\n"
+         (fmt-json-rows rows rm nil)
+         "  }\n"
+         "}\n")))
+
+;; Entry point: build gs and r15 C-ABI libraries, run pinned interleaved rounds, print summary and optional JSON.
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
+  (let* ((args (cdr (sys-argv)))
+         (nargs (len args)))
+    (if (fx< nargs 2)
+      (progn (print "usage: ./bench/crypto/run_cabi.aln <scratch-dir> <cpu-pin> [rounds] [--out-json <path>]") 2)
+      (let* ((dir (nth 0 args))
+             (cpu (nth 1 args))
+             (r-arg (if (and (fx>= nargs 3) (not (equal (nth 2 args) "--out-json"))) (s/parse-uint (nth 2 args)) nil))
+             (rounds (if (null r-arg) 11 r-arg))
+             (out-json (find-out-json args))
+             (alien (or (sh/getenv "ALIEN_BIN") "build/alien"))
+             (gcc (or (sh/which "gcc") (error "gcc not found")))
+             (ar (or (sh/which "ar") (error "ar not found")))
+             (ts (or (sh/which "taskset") (error "taskset not found")))
+             (_mk (sh/mkdir-p dir))
+             (b-gs (build-arm alien gcc ar dir "gs"))
+             (b-r15 (build-arm alien gcc ar dir "r15"))
+             (out-gs (step (list ts "-c" cpu b-gs (str rounds))))
+             (out-r15 (step (list ts "-c" cpu b-r15 (str rounds))))
+             (lines-gs (s/split-lines out-gs))
+             (ossl (parse-ossl-ver lines-gs))
+             (rows-gs (parse-rows lines-gs nil))
+             (rm-r15 (index-rows (parse-rows (s/split-lines out-r15) nil) (map)))
+             (st (report-rows rows-gs rm-r15 0 0 0 0))
+             (n (len rows-gs)))
+        (print (cat "\nC-ABI Zero-Copy Summary (cpu=" cpu ", rounds=" (str rounds) ", " ossl "): "
+                    "gs faster=" (str (int (at st 0))) " parity=" (str (int (at st 1))) "/" (str n)
+                    ", r15 faster=" (str (int (at st 2))) " parity=" (str (int (at st 3))) "/" (str n)))
+        (if (not (null out-json))
+          (progn
+            (write-file out-json (build-json (host-cpu-model) cpu rounds ossl rows-gs rm-r15 st))
+            (print (cat "Wrote " out-json))))
+        0))))

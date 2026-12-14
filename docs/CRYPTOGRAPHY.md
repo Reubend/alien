@@ -13,6 +13,7 @@ Alien ships a self-contained, zero-dependency cryptography stack written directl
 5. [Quickstart Examples & Verification Commands](#5-quickstart-examples--verification-commands)
 6. [The `make verify-crypto` Gate](#6-the-make-verify-crypto-gate)
 7. [Performance Snapshot](#7-performance-snapshot)
+8. [Zero-Copy C-ABI Static Library (`lib/crypto_cabi.aln`)](#8-zero-copy-c-abi-static-library-libcrypto_cabialn)
 
 Auditors: the self-contained external audit scoping package (primitive inventory, threat model, reproduction commands, and priority checklist) is [`CRYPTO-AUDIT-SCOPE.md`](CRYPTO-AUDIT-SCOPE.md).
 
@@ -401,3 +402,51 @@ Alien is **faster than OpenSSL 3.5.9 on 15/16 workloads (`1.06x-3.51x`) and fast
   - `SLH-DSA-SHA2-128f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **2,674 ops/s** vs OpenSSL 1,416 (**1.89x**), Sign **100.6 ops/s** vs OpenSSL 60.3 (**1.67x**), Verify **1,793 ops/s** vs OpenSSL 968 (**1.85x**)
   - `SLH-DSA-SHAKE-128f` (FIPS 205, pure `--caps none` + 4-lane AVX2 Keccak): Keygen **677 ops/s** vs OpenSSL 489 (**1.38x**), Sign **25.6 ops/s** vs OpenSSL 20.9 (**1.22x**), Verify **433 ops/s** vs OpenSSL 343 (**1.26x**)
   - `SLH-DSA-SHA2-256f` (FIPS 205, pure `--caps none` + SHA-256 midstate): Keygen **661 ops/s** vs OpenSSL 362 (**1.83x**), Sign **21.8 ops/s** vs OpenSSL 16.2 (**1.35x**), Verify **919 ops/s** vs OpenSSL 613 (**1.50x**)
+- **Zero-Copy C-ABI (`bench/crypto/cabi_results.json`, quiet pinned core 165, 11 interleaved rounds vs OpenSSL 3.5.9 one-shot EVP, bit-exact parity across all 48 sizes and algorithms, matched `--lib-tc=gs` and `--lib-tc=r15` latency):**
+  - `AES-128-GCM` (16 B to 16 KiB, 16 B AAD):
+    - Seal: **1.22x-2.13x faster** (`169.3 ns` vs `359.8 ns` at 16 B; `8,759 MB/s` vs `6,572 MB/s` at 16 KiB)
+    - Open: **1.18x-2.21x faster** (`159.8 ns` vs `353.5 ns` at 16 B; `9,385 MB/s` vs `7,939 MB/s` at 16 KiB)
+  - `AES-256-GCM` (16 B to 16 KiB, 16 B AAD):
+    - Seal: **1.16x-2.05x faster** (`185.8 ns` vs `381.8 ns` at 16 B; `2,039.7 ns` vs `2,372.2 ns` at 16 KiB)
+    - Open: **1.20x-2.10x faster** (`172.0 ns` vs `361.3 ns` at 16 B; `1,970.6 ns` vs `2,360.7 ns` at 16 KiB)
+  - `ChaCha20-Poly1305` (16 B to 16 KiB, 16 B AAD):
+    - Seal: **1.24x-2.06x faster** (`308.4 ns` vs `635.0 ns` at 16 B; `5,135.5 ns` vs `6,375.3 ns` at 16 KiB)
+    - Open: **1.20x-2.09x faster** (`310.3 ns` vs `636.3 ns` at 16 B; `5,093.1 ns` vs `6,095.7 ns` at 16 KiB)
+  - `SHA-256` (16 B to 16 KiB): **1.04x-1.30x faster** at 16 B to 1 KiB (`70.4 ns` vs `87.4 ns` at 16 B; `105.3 ns` vs `136.4 ns` at 64 B), and parity at 8 KiB to 16 KiB (`11,509 ns` vs `11,526 ns`, where both hit the SHA-NI `sha256rnds2` dependency-chain floor measured by hardware counters in `bench/crypto/results.json`)
+  - `HMAC-SHA256` (16 B to 16 KiB, 32 B key): **1.03x-2.14x faster** (`214.1 ns` vs `457.2 ns` at 16 B; `11,728 ns` vs `12,040 ns` at 16 KiB; note the OpenSSL baseline re-keys per call to match the one-shot C-ABI surface)
+
+---
+
+## 8. Zero-Copy C-ABI Static Library (`lib/crypto_cabi.aln`)
+
+C and C++ hosts embedding Alien via `--lib` can link [`lib/crypto_cabi.aln`](../lib/crypto_cabi.aln) and include the companion C99 header [`lib/crypto_cabi.h`](../lib/crypto_cabi.h) to call Alien's constant-time hardware crypto kernels directly on caller-owned buffers with zero copying, zero GC allocation, and zero thread-context access on the hot path.
+
+- **Eight C99 entry points (signed `int64_t` lengths, detached 16-byte AEAD tag pointer and length):**
+  - `alien_aes128_gcm_seal(key, key_len, nonce, nonce_len, aad, aad_len, src, src_len, dst, dst_cap, tag_out, tag_len)`
+  - `alien_aes128_gcm_open(key, key_len, nonce, nonce_len, aad, aad_len, src, src_len, tag, tag_len, dst, dst_cap)`
+  - `alien_aes256_gcm_seal(...)` / `alien_aes256_gcm_open(...)`
+  - `alien_chacha20_poly1305_seal(...)` / `alien_chacha20_poly1305_open(...)`
+  - `alien_sha256(msg, msg_len, out, out_cap)`
+  - `alien_hmac_sha256(key, key_len, msg, msg_len, out, out_cap)`
+- **Return codes (`int64_t`):**
+  - `>= 0`: success; exact byte count written to `dst` / `out` (`src_len` for AEAD seal/open, `32` for SHA-256 and HMAC-SHA256).
+  - `-1` (`ALIEN_CRYPTO_ERR_ARG`): invalid argument (NULL for required or non-empty buffer, negative length, length `> 1 GiB`, invalid key/nonce/tag length, `dst_cap < src_len` or `out_cap < 32`, 64-bit unsigned pointer wraparound, or forbidden buffer overlap). Zero bytes are written to `dst`, `tag_out`, or `out`.
+  - `-2` (`ALIEN_CRYPTO_ERR_AUTH`): constant-time tag verification failed on `open`. `dst[0..src_len)` is wiped to zero via release stores and a memory fence (dead-store-elimination immune) before returning.
+  - **Tier-1 sandbox enforcement:** invoking the underlying boxed Alien `!ffi` builtins from inside a Tier-1 sandbox raises a capability violation (`rt_sb_cap_err`), matching every other `ffi-*` builtin.
+- **Aliasing and in-place rules:**
+  - Exact in-place operation (`dst == src` for AEAD, `out == msg` for SHA-256 and HMAC-SHA256) and contiguous `ct || tag` layouts (`dst = buf, dst_cap = N + 16, tag_out = buf + N`) are supported.
+  - Partial overlap between `dst` and `src`, any overlap between `dst` and `key`/`nonce`/`aad`/`tag`/`tag_out`, any overlap between `tag_out` and `src`/`key`/`nonce`/`aad`, partial overlap between `out` and `msg`, and any overlap between HMAC `out` and `key` fail closed with `-1` before any write.
+- **Target execution model and zero-bloat shaking:**
+  - **x86-64 SysV (`--lib-tc=gs` and `--lib-tc=r15`, Linux and Android) and AArch64 (Linux, Android, Apple macOS/iOS):** After `alien_lib_init()`, calls execute a TC-free leaf fast path (`alien_*` -> `xa_lf_fast_alien_*` -> `rt_zc_*`) with zero `%gs:`, `rdgsbase`/`wrgsbase`, `r15`, `x28`, `x18`, or `TPIDR_EL0` accesses and zero per-thread TC attachment. Calling before `alien_lib_init()` or while `alien_last_error()` is set routes automatically through `xa_lf_slow_alien_*` for lazy initialization or error clearing.
+  - **Windows x64 (`x86-64-pc-windows-msvc`) and Wasm32 (`wasm32`):** Fall back cleanly through their general export trampolines (`rt_ffi_zc_*`). Wasm32 additionally validates every `(ptr, len)` and `(ptr, cap)` span against live linear memory `[0, memory.size * 65536]`, returning `-1` for out-of-bounds spans without trapping.
+  - **Zero bloat when unused:** Programs and `--lib` libraries that do not import `crypto_cabi` or call the `ffi-*` crypto builtins link zero `rt_zc_*` or `rt_ffi_zc_*` symbols, and single-algorithm users shake out unused algorithms.
+
+```bash
+# Build a zero-copy C-ABI static library (supports --lib-tc=gs or --lib-tc=r15)
+./build/alien -O2 --lib --lib-tc=gs --strict-types --strict-c-abi --verify-ir \
+  --file lib/crypto_cabi.aln --out-obj libalien_crypto.o
+ar rcs libalien_crypto.a libalien_crypto.o
+
+# Link from C with lib/crypto_cabi.h
+cc -std=c11 -O3 -Ilib app.c libalien_crypto.a -pthread -o app
+```

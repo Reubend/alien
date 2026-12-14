@@ -462,10 +462,11 @@
          (if (null bad) (scan-files (cdr files) failures)
            (progn (print (cat "[FAIL] " p ": " bad)) (scan-files (cdr files) (fx+ failures 1))))))))
 
-;; Discover the pure crypto family automatically; SecretBuf adapters intentionally need capabilities.
+;; Discover the pure crypto family automatically; SecretBuf and C-ABI FFI adapters intentionally need capabilities.
 (def- pure-module-p ((p str)) -> bool
   (and (not (equal p "lib/crypto_secret.aln"))
        (not (equal p "lib/crypto_slhdsa_secret.aln"))
+       (not (equal p "lib/crypto_cabi.aln"))
        (or (member p '("lib/ct.aln" "lib/crypto.aln" "lib/asn1.aln" "lib/argon2.aln" "lib/noise.aln" "lib/age.aln"
                        "lib/webauth.aln" "lib/x509.aln" "lib/pem.aln" "lib/bech32.aln"))
            (s/starts-with p "lib/crypto_") (s/starts-with p "lib/x509_")

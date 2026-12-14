@@ -22,11 +22,11 @@
     (progn (print (cat "  [PASS] " name)) 0)
     (progn (print (cat "  [FAIL] " name ": " detail)) 1)))
 
-;; Library under test: a call-free hash chain, a trapping export and an allocating export.
+;; Library under test: a call-free hash chain (no-tc SHA-256 + non-no-tc BLAKE2b), a trapping export, and an allocating export.
 (def- lib-src () -> str
   (cat
     "(def- chain ((k str) (m str) (n i64)) -> str (if (fx<= n 0) m (chain k (hmac-sha256 k m) (fx- n 1))))\n"
-    "(def hm-run ((n i64)) -> i64 (byte (chain \"key-0123456789\" \"message-abcdef\" n) 7))\n"
+    "(def hm-run ((n i64)) -> i64 (fx+ (byte (chain \"key-0123456789\" \"message-abcdef\" n) 7) (byte (bytes-blake2b \"blake2b-r15-test\" 32 \"\") 0)))\n"
     "(def tr-run ((x i64)) -> i64 (if (> x 3) (error \"r15b-boom\") (+ x 40)))\n"
     "(def al-run ((x i64)) -> i64 (len (cons x (cons (+ x 1) nil))))\n"
     "(export-c \"hm_run\" hm-run ((n i64)) -> i64)\n"
@@ -49,20 +49,30 @@
       (let ((j (string-find dis "\n\n" i)))
         (sub dis i (if (fx< j 0) (len dis) j))))))
 
-;; Part A: the r15 object's scalar SHA-256 routine saves and restores r15 and resets the marker before its frame.
+;; Part A: the r15 object's no-tc scalar SHA-256 routine borrows r15 with zero TC writes, and the non-no-tc
+;; call-free BLAKE2b compressor borrows r15 with its multi-value marker reset hoisted to its first instruction.
 (def- part-a ((dir str) (obj str)) -> i64 (!io !fs-ro !exec)
   (let ((od (sh/which "objdump")))
     (if (null od)
       (progn (print "  [SKIP] r15 borrow disassembly checks: objdump not found") 0)
       (let* ((r (run-cmd (list od "-d" obj)))
-             (body (sym-body (at r 1) "rt_w1d_sha256_blocks_scalar"))
-             (lines (s/split-lines body))
-             (first-ins (if (pairp (cdr lines)) (cadr lines) "")))
+             (dis (at r 1))
+             (body (sym-body dis "rt_w1d_sha256_blocks_scalar"))
+             (b2 (sym-body dis "rt_w1d_blake2b_compress"))
+             (b2-lines (s/split-lines b2))
+             (b2-first (if (pairp (cdr b2-lines)) (cadr b2-lines) "")))
         (+ (check "scalar SHA-256 routine present in the r15 object" (fx> (len body) 0) obj)
-           (+ (check "r15 saved and restored as a callee-saved register"
-                (and (fx>= (string-find body "%r15,-0x" 0) 0) (fx>= (string-find body "(%rbp),%r15" 0) 0)) "no r15 save/restore")
-              (check "multi-value marker reset is the first instruction (r15 still the TC)"
-                (and (fx>= (string-find first-ins "$0x0," 0) 0) (fx>= (string-find first-ins "0xe0(%r15)" 0) 0)) first-ins)))))))
+           (+ (check "r15 saved and restored as a callee-saved register (no-tc SHA-256, zero 0xe0(%r15) write)"
+                (and (fx>= (string-find body "%r15,-0x" 0) 0)
+                     (fx>= (string-find body "(%rbp),%r15" 0) 0)
+                     (fx< (string-find body "0xe0(%r15)" 0) 0))
+                "bad no-tc r15 save/restore")
+              (+ (check "non-no-tc call-free BLAKE2b compressor borrows r15"
+                   (and (fx>= (string-find b2 "%r15,-0x" 0) 0) (fx>= (string-find b2 "(%rbp),%r15" 0) 0))
+                   "no r15 save/restore in rt_w1d_blake2b_compress")
+                 (check "multi-value marker reset is the first instruction of non-no-tc borrower (r15 still the TC)"
+                   (and (fx>= (string-find b2-first "$0x0," 0) 0) (fx>= (string-find b2-first "0xe0(%r15)" 0) 0))
+                   b2-first))))))))
 
 ;; Part B: link both objects with the C host and compare their outputs.
 (def- part-b ((dir str) (o-r15 str) (o-gs str)) -> i64 (!io !fs !exec)

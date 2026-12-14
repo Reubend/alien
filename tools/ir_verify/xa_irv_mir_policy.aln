@@ -399,7 +399,11 @@
                (equal lbl "rt_ffi_write_i32") (equal lbl "rt_ffi_write_i64") (equal lbl "rt_ffi_write_i64_dec") (equal lbl "rt_ffi_write_i64_vec")
                (equal lbl "rt_ffi_write_leb128") (equal lbl "rt_ffi_write_u32_be") (equal lbl "rt_ffi_write_u64_be") (equal lbl "rt_ffi_write_u8") (equal lbl "rt_ffi_write_zigzag")
                (equal lbl "rt_ffi_write_zigzag_array") (equal lbl "rt_ffi_write_zigzag_from")))
-      (122 (equal lbl "rt_ffi_zeroize"))
+      (122 (or (equal lbl "rt_ffi_zeroize")
+               (equal lbl "rt_ffi_zc_aes128_gcm_seal") (equal lbl "rt_ffi_zc_aes128_gcm_open")
+               (equal lbl "rt_ffi_zc_aes256_gcm_seal") (equal lbl "rt_ffi_zc_aes256_gcm_open")
+               (equal lbl "rt_ffi_zc_chacha20_poly1305_seal") (equal lbl "rt_ffi_zc_chacha20_poly1305_open")
+               (equal lbl "rt_ffi_zc_sha256") (equal lbl "rt_ffi_zc_hmac_sha256")))
       (else nil))))
 
 ;; True when `lbl` is a runtime-internal argument-taking `rt_err_*` helper that compiled user MIR never calls directly
@@ -940,7 +944,14 @@
              ((or (equal nm "rt_ffi_write_i64_dec") (equal nm "rt_ffi_write_leb128") (equal nm "rt_ffi_write_zigzag")) 4)
              ((or (equal nm "rt_ffi_write_zigzag_array") (equal nm "rt_ffi_write_zigzag_from")) 5)
              (t -1)))
-      (122 (if (equal nm "rt_ffi_zeroize") 2 -1))
+      (122 (cond
+             ((equal nm "rt_ffi_zeroize") 2)
+             ((equal nm "rt_ffi_zc_sha256") 4)
+             ((or (equal nm "rt_ffi_zc_hmac_sha256")
+                  (equal nm "rt_ffi_zc_aes128_gcm_seal") (equal nm "rt_ffi_zc_aes128_gcm_open")
+                  (equal nm "rt_ffi_zc_aes256_gcm_seal") (equal nm "rt_ffi_zc_aes256_gcm_open")
+                  (equal nm "rt_ffi_zc_chacha20_poly1305_seal") (equal nm "rt_ffi_zc_chacha20_poly1305_open")) 6)
+             (t -1)))
       (else -1))))
 
 ;; Public ACR entrypoints emitted by the ACR pass and their exact SysV GPR arities (`0..6`).
