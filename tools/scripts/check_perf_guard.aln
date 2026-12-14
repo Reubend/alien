@@ -149,29 +149,45 @@
 
 ;; Parses `perf stat -o` default-format output into #(instructions elapsed-us); either is -1 when absent or not counted.
 (def- parse-perf ((text str)) -> (vec any)
-  (parse-perf-lines (s/split-lines text) -1 -1))
+  (parse-perf-lines (s/split-lines text) -1 -1 nil))
 
 ;; Line loop of parse-perf.
-;; Instruction lines are summed, so hybrid CPUs that report cpu_core and cpu_atom counts separately add up.
-(def- parse-perf-lines ((ls (list str)) (insns i64) (us i64)) -> (vec any)
+;; Instruction lines are summed, so hybrid CPUs that report cpu_core and cpu_atom counts separately add up. Any
+;; instruction line that was not counted or not supported, or that perf scaled from a partial (multiplexed) window,
+;; makes the whole count invalid (-1): only exact counts are judged.
+(def- parse-perf-lines ((ls (list str)) (insns i64) (us i64) (bad bool)) -> (vec any)
   (if (null ls)
-    (vec insns us)
+    (vec (if bad -1 insns) us)
     (let* ((ln (s/trim (car ls)))
            (a (scan-uint ln 0 0 0)))
       (cond
+        ((and (s/contains ln "instructions") (or (s/contains ln "<not") (scaled-line-p ln)))
+         (parse-perf-lines (cdr ls) insns us t))
         ((and (s/contains ln "instructions") (fx> (at a 2) 0))
-         (parse-perf-lines (cdr ls) (if (fx< insns 0) (at a 0) (fx+ insns (at a 0))) us))
+         (parse-perf-lines (cdr ls) (if (fx< insns 0) (at a 0) (fx+ insns (at a 0))) us bad))
         ((s/contains ln "seconds time elapsed")
-         (parse-perf-lines (cdr ls) insns (secs-to-us ln)))
-        (t (parse-perf-lines (cdr ls) insns us))))))
+         (parse-perf-lines (cdr ls) insns (secs-to-us ln) bad))
+        (t (parse-perf-lines (cdr ls) insns us bad))))))
+
+;; True when a perf counter line carries a running-time percentage other than 100.00% (a scaled estimate).
+(def- scaled-line-p ((ln str)) -> bool
+  (and (s/contains ln "%)") (not (s/contains ln "(100.00%)"))))
 
 ;; Extracts integer field `key=<digits>` from a RESULT line, or -1.
 (def- result-field ((out str) (key str)) -> i64
-  (let ((p (string-find out (cat key "=") 0)))
+  (let ((p (field-pos out (cat key "=") 0)))
     (if (fx< p 0)
       -1
       (let ((a (scan-uint out (fx+ p (fx+ (len key) 1)) 0 0)))
         (if (fx> (at a 2) 0) (at a 0) -1)))))
+
+;; Position of the first occurrence of needle at or after i that starts the text or follows a space or newline, or -1.
+(def- field-pos ((out str) (needle str) (i i64)) -> i64
+  (let ((p (string-find out needle i)))
+    (cond
+      ((fx< p 0) -1)
+      ((or (fx= p 0) (fx= (at out (fx- p 1)) 32) (fx= (at out (fx- p 1)) 10)) p)
+      (t (field-pos out needle (fx+ p 1))))))
 
 ;; Upper limit for a budget at tol basis points (integer math; budgets stay far below 2^61 / 10^4).
 (def- limit-of ((budget i64) (tol-bp i64)) -> i64
@@ -194,6 +210,7 @@
               ((fx<= budget 0) 0)
               ((fx> (fx/ ad budget) 100000) 1000000000)
               ((fx< ad 100000000000000) (fx/ (fx* ad 10000) budget))
+              ((fx>= budget 10000) (fx/ ad (fx/ budget 10000)))
               (t (fx* (fx/ ad budget) 10000)))))
     (if (fx< d 0) (fx- 0 m) m)))
 
@@ -1158,6 +1175,17 @@
       (st-check (fx= (at (parse-perf "  100      cpu_core/instructions:u/\n  23      cpu_atom/instructions:u/\n") 0) 123)
         "hybrid perf lines are summed")
       (st-check
+        (and (fx= (at (parse-perf "  100   cpu_core/instructions:u/  (45.00%)\n  <not counted>  cpu_atom/instructions:u/\n") 0) -1)
+             (fx= (at (parse-perf "  100   instructions:u  (100.00%)\n") 0) 100))
+        "partial or scaled counts are invalid")
+      (st-check (and (fx= (result-field "RESULT x not_median_us=0 verify=OK" "median_us") -1)
+                     (fx= (result-field "median_us=7" "median_us") 7))
+        "RESULT keys must start a field")
+      (st-check (and (cpu-syntax-p "4,6,8-11" 0) (not (cpu-syntax-p "44-44-44" 0)) (not (cpu-syntax-p "4-2" 0))
+                     (not (cpu-syntax-p "12junk" 0)) (not (cpu-syntax-p "" 0)))
+        "cpu list syntax")
+      (st-check (fx= (delta-bp 1200000000000000 1000000000000000) 2000) "large deltas keep their ratio")
+      (st-check
         (and (fx= (limit-of 300000000000000 500) 315000000000000) (fx= (delta-bp 200000000000000 1000) 1000000000)
              (fx= (delta-bp 330000000000000 300000000000000) 1000))
         "overflow-safe limit and delta at 3e14")
@@ -1375,6 +1403,8 @@
          (errs (get st "errors"))
          (status (cond ((pairp errs) "ERROR") ((fx> nf 0) "FAIL") (t "PASS")))
          (json-ok (or (equal (get o "json-out") "") (sh/write-atomic (get o "json-out") (report-json cfg rows st status) nil)))
+         (shown (if json-ok status "ERROR"))
+         (nerr (if json-ok (len errs) (fx+ (len errs) 1)))
          (secs (fx/ (fx- (sys-time-ns) t0) 1000000000)))
     (progn
       (print-rows rows (js/jget-map b "goals" (make-map)))
@@ -1386,9 +1416,9 @@
         (t (print "[INFO] perf instructions:u unavailable and no quiet cores: wall budgets only warn on this run")))
       (if (null (get cfg "prof")) (print (cat "[INFO] no budget profile for host \"" (get cfg "host") "\": instruction and wall metrics are NEW")) 0)
       (if json-ok 0 (print (cat "[ERROR] could not write --json-out " (get o "json-out"))))
-      (print (cat "PERF GUARD (" (get cfg "mode") "): " status " -- " (str (count-verdict rows "PASS" 0)) " pass, "
+      (print (cat "PERF GUARD (" (get cfg "mode") "): " shown " -- " (str (count-verdict rows "PASS" 0)) " pass, "
                   (str (count-verdict rows "IMPROVED" 0)) " improved, " (str (count-verdict rows "WARN" 0)) " warn, "
-                  (str nf) " fail, " (str (count-verdict rows "NEW" 0)) " new, " (str (len errs)) " errors in " (str secs) " s"))
+                  (str nf) " fail, " (str (count-verdict rows "NEW" 0)) " new, " (str nerr) " errors in " (str secs) " s"))
       (if (fx> (count-ratchetable rows 0) 0)
         (print "[HINT] improvements found: lock them in with `make check-perf-guard RATCHET=1` (budgets only tighten)")
         0)
@@ -1398,56 +1428,50 @@
         ((fx> nf 0) 1)
         (t 0)))))
 
-;; Writes the ratcheted budgets when --ratchet is set and no harness error occurred. Holds <budgets>.lock (an atomic
-;; mkdir holding the owner's pid; a lock whose owner is gone is taken over) and re-reads the file inside it, so a
-;; concurrent ratchet can never be overwritten with a looser value. The body runs under xa-try, so the lock is always
-;; released. Returns 0, or 2 when the lock, the re-read or the write fails.
+;; Writes the ratcheted budgets when --ratchet is set and no harness error occurred, as a compare-and-swap: read the
+;; file, compute the tightened budgets from that exact content, write them to a sibling temp file, then under
+;; `flock <budgets>.lock` replace the budgets file only if its SHA-256 still equals what was read (retrying up to 5
+;; times when another ratchet won the race). A kernel flock dies with its holder, so a crash can never strand the lock,
+;; and a stale read can never overwrite a tighter budget. Returns 0, or 2 on any failure.
 (def- maybe-ratchet ((cfg any) (o any) (st any) (rows (list any))) -> i64 (!io !fs-ro !fs !exec !try)
-  (let ((lock (cat (get o "budgets") ".lock")))
-    (cond
-      ((not (get o "ratchet")) 0)
-      ((pairp (get st "errors")) (progn (print "[RATCHET] skipped: harness errors") 0))
-      ((not (take-lock lock))
-       (progn (print (cat "[RATCHET] ERROR: " lock " is held by a running process; budgets unchanged")) 2))
-      (t (let ((tr (xa-try (lambda () -> i64 (ratchet-locked cfg o rows)))))
-           (progn (sh/rm-rf lock)
-                  (if (eq (at tr 0) 'ok) (at tr 1) (progn (print (cat "[RATCHET] ERROR: " (str (at tr 1)))) 2))))))))
-
-;; Creates lock (mkdir) and records this process's pid in it; a lock whose recorded owner no longer runs is removed
-;; and taken once. Returns t when held.
-(def- take-lock ((lock str)) -> bool (!io !fs-ro !fs !exec !try)
   (cond
-    ((fx= (at (sh/exec-cmd (list "mkdir" lock) "") 0) 0) (progn (write-lock-pid lock) t))
-    ((lock-owner-alive-p lock) nil)
-    (t (progn (sh/rm-rf lock)
-              (if (fx= (at (sh/exec-cmd (list "mkdir" lock) "") 0) 0) (progn (write-lock-pid lock) t) nil)))))
+    ((not (get o "ratchet")) 0)
+    ((pairp (get st "errors")) (progn (print "[RATCHET] skipped: harness errors") 0))
+    ((not (stringp (sh/which "flock"))) (progn (print "[RATCHET] ERROR: --ratchet needs flock(1); budgets unchanged") 2))
+    (t (let ((tr (xa-try (lambda () -> i64 (ratchet-cas cfg o rows 5)))))
+         (if (eq (at tr 0) 'ok) (at tr 1) (progn (print (cat "[RATCHET] ERROR: " (str (at tr 1)))) 2))))))
 
-;; Writes this process's pid (the parent of a /bin/sh probe) to lock/pid.
-(def- write-lock-pid ((lock str)) -> bool (!io !fs-ro !fs !exec !try)
-  (let ((r (sh/exec-cmd (list "sh" "-c" "echo $PPID") "")))
-    (sh/write-atomic (cat lock "/pid") (s/trim (at r 1)) nil)))
+;; One compare-and-swap attempt of maybe-ratchet (tries counts the remaining attempts).
+(def- ratchet-cas ((cfg any) (o any) (rows (list any)) (tries i64)) -> i64 (!io !fs-ro !fs !exec !try)
+  (let* ((path (get o "budgets"))
+         (exists (sh/exists-p path))
+         (text (if exists (read-file path) ""))
+         (b0 (if exists (load-budgets path) (map "schema" "alien-perf-guard/v1" "profiles" (vec)))))
+    (cond
+      ((fx<= tries 0) (progn (print "[RATCHET] ERROR: budgets kept changing under concurrent ratchets") 2))
+      ((has b0 "error") (progn (print (cat "[RATCHET] ERROR: " (get b0 "error"))) 2))
+      (t (let ((rr (ratchet b0 (get cfg "host") rows (get cfg "reps"))))
+           (if (null (at rr 1))
+             (progn (print "[RATCHET] no budget changes") 0)
+             (let ((rc (swap-budgets path (emit-budgets (at rr 0)) (if exists (s/bytes-to-hex (sha256 text)) "MISSING"))))
+               (cond
+                 ((fx= rc 0) (progn (print-msgs "[RATCHET] " (at rr 1)) (print (cat "[RATCHET] wrote " path)) 0))
+                 ((fx= rc 3) (ratchet-cas cfg o rows (fx- tries 1)))
+                 (t (progn (print (cat "[RATCHET] ERROR: could not replace " path " (rc " (str rc) ")")) 2))))))))))
 
-;; True unless lock/pid names a process that is provably gone: a lock without a readable pid (it may be mid-creation)
-;; or a host without /proc counts as live.
-(def- lock-owner-alive-p ((lock str)) -> bool (!fs-ro !try)
-  (let* ((pf (cat lock "/pid"))
-         (pid (if (sh/file-p pf) (at (scan-uint (s/trim (read-file-or-empty pf)) 0 0 0) 0) 0)))
-    (or (fx<= pid 0) (not (sh/dir-p "/proc/self")) (sh/dir-p (cat "/proc/" (str pid))))))
+;; Writes content to a temp file beside path and renames it over path under flock only when path's SHA-256 still
+;; equals expect ("MISSING" = path must not exist). Returns 0 on success, 3 when path changed, other values on errors
+;; (4: path is a symlink or not a regular file).
+(def- swap-budgets ((path str) (content str) (expect str)) -> i64 (!io !fs-ro !fs !exec !try)
+  (let ((tmp (cat path ".ratchet." (sh/rand-hex 8))))
+    (if (not (sh/write-atomic tmp content nil))
+      5
+      (let ((r (sh/exec-cmd (list "flock" "-w" "60" (cat path ".lock") "sh" "-c" (swap-shim) "sh" path tmp expect) "")))
+        (progn (if (sh/exists-p tmp) (sh/rm-rf tmp) nil) (at r 0))))))
 
-;; Body of maybe-ratchet under the lock.
-(def- ratchet-locked ((cfg any) (o any) (rows (list any))) -> i64 (!io !fs-ro !fs !try)
-  (let* ((b0 (load-budgets (get o "budgets")))
-         (fresh (if (and (has b0 "error") (s/starts-with (get b0 "error") "missing"))
-                  (map "schema" "alien-perf-guard/v1" "profiles" (vec))
-                  b0)))
-    (if (has fresh "error")
-      (progn (print (cat "[RATCHET] ERROR: " (get fresh "error"))) 2)
-      (let ((rr (ratchet fresh (get cfg "host") rows (get cfg "reps"))))
-        (cond
-          ((null (at rr 1)) (progn (print "[RATCHET] no budget changes") 0))
-          ((sh/write-atomic (get o "budgets") (emit-budgets (at rr 0)) nil)
-           (progn (print-msgs "[RATCHET] " (at rr 1)) (print (cat "[RATCHET] wrote " (get o "budgets"))) 0))
-          (t (progn (print (cat "[RATCHET] ERROR: could not write " (get o "budgets"))) 2)))))))
+;; Shell body of swap-budgets: $1 budgets, $2 temp file, $3 expected SHA-256 or MISSING.
+(def- swap-shim () -> str
+  "f=$1; n=$2; e=$3; if [ -L \"$f\" ]; then exit 4; fi; if [ -e \"$f\" ]; then [ -f \"$f\" ] || exit 4; h=$(sha256sum < \"$f\" | cut -d' ' -f1); else h=MISSING; fi; [ \"$h\" = \"$e\" ] || exit 3; mv -f -- \"$n\" \"$f\"")
 
 ;; Entry point.
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec !actors !try)
@@ -1456,7 +1480,10 @@
     (cond
       ((not (equal (get o "error") "")) (progn (print (cat "check_perf_guard: " (get o "error"))) 2))
       ((get o "self-test") (if (fx= (self-test) 0) 0 2))
-      (t (run-guard o t0)))))
+      (t (let ((tr (xa-try (lambda () -> i64 (run-guard o t0)))))
+           (if (eq (at tr 0) 'ok)
+             (at tr 1)
+             (progn (print (cat "check_perf_guard: harness error: " (str (at tr 1)))) 2)))))))
 
 ;; Loads budgets, measures, compares, ratchets and reports.
 (def- run-guard ((o any) (t0 i64)) -> i64 (!io !fs-ro !fs !exec !actors !try)
@@ -1485,7 +1512,7 @@
               (rows0 (build-rows b1 (get cfg "prof") (get (at m 1) "samples") (wall-warn-only cfg)))
               (st0 (confirm-walls cfg (at m 1) rows0))
               (rows (if (eq st0 (at m 1)) rows0 (build-rows b1 (get cfg "prof") (get st0 "samples") (wall-warn-only cfg))))
-              (st (strict-profile o rows (check-orphans cfg o b1 (check-coverage st0 (expected-metrics cfg)))))
+              (st (strict-profile (put o "perf-ok" (get cfg "perf")) rows (check-orphans cfg o b1 (check-coverage st0 (expected-metrics cfg)))))
               (rc (finish cfg b1 o st rows t0))
               (rrc (maybe-ratchet cfg o st rows)))
          (progn (if (get o "keep") (print (cat "[INFO] work dir kept: " (get cfg "work"))) (sh/rm-rf (get cfg "work")))
@@ -1496,31 +1523,59 @@
 (def- strict-profile ((o any) (rows (list any)) (st any)) -> any
   (if (not (get o "require-profile"))
     st
-    (strict-skips (get st "skips") (strict-new rows st))))
+    (strict-perf o (strict-skips (get st "skips") (strict-new rows st)))))
 
-;; Errors for NEW rows.
+;; Under --require-profile perf must work unless --no-perf was asked for: a host that silently lost its counters would
+;; otherwise enforce only sizes.
+(def- strict-perf ((o any) (st any)) -> any
+  (if (or (get o "no-perf") (get o "perf-ok")) st (add-err st "--require-profile: perf instructions:u unavailable")))
+
+;; Errors for NEW rows (a single-sample wall row such as the Stage-2 wall can never be seeded or fail, so it is exempt).
 (def- strict-new ((rows (list any)) (st any)) -> any
   (cond
     ((null rows) st)
-    ((equal (at (car rows) 5) "NEW") (strict-new (cdr rows) (add-err st (cat "--require-profile: no budget for " (at (car rows) 0)))))
+    ((and (equal (at (car rows) 5) "NEW") (or (not (equal (at (car rows) 1) "wall")) (fx>= (at (car rows) 7) 3)))
+     (strict-new (cdr rows) (add-err st (cat "--require-profile: no budget for " (at (car rows) 0)))))
     (t (strict-new (cdr rows) st))))
 
 ;; Errors for skipped measurements.
 (def- strict-skips ((sk (list str)) (st any)) -> any
   (if (null sk) st (strict-skips (cdr sk) (add-err st (cat "--require-profile: skipped " (car sk))))))
 
-;; True when t0 from index i holds only digits, ',' and '-'.
+;; True when t0 is a comma list of N or N-M (N <= M) CPU numbers.
 (def- cpu-syntax-p ((t0 str) (i i64)) -> bool
+  (and (fx> (len t0) 0) (cpu-parts-ok (s/split-char t0 44))))
+
+;; Part loop of cpu-syntax-p.
+(def- cpu-parts-ok ((ps (list str))) -> bool
   (cond
-    ((fx>= i (len t0)) (fx> (len t0) 0))
-    ((or (and (fx>= (at t0 i) 48) (fx<= (at t0 i) 57)) (fx= (at t0 i) 44) (fx= (at t0 i) 45)) (cpu-syntax-p t0 (fx+ i 1)))
+    ((null ps) t)
+    ((cpu-part-ok (s/trim (car ps))) (cpu-parts-ok (cdr ps)))
     (t nil)))
 
-;; True when paths a and b name the same file (by absolute path, or by resolved path when both exist).
+;; True for "N" or "N-M" with N <= M.
+(def- cpu-part-ok ((p str)) -> bool
+  (let ((a (scan-uint p 0 0 0)))
+    (cond
+      ((fx= (at a 2) 0) nil)
+      ((fx= (at a 1) (len p)) t)
+      ((not (fx= (at p (at a 1)) 45)) nil)
+      (t (let ((b (scan-uint p (fx+ (at a 1) 1) 0 0)))
+           (and (fx> (at b 2) 0) (fx= (at b 1) (len p)) (fx<= (at a 0) (at b 0))))))))
+
+;; True when paths a and b name the same file: equal absolute paths, or equal canonical paths (the resolved parent
+;; directory plus the base name, so a symlinked directory or a not-yet-existing file is still recognized).
 (def- same-file-p ((a str) (b str)) -> bool (!fs-ro !exec !try)
   (and (not (equal a ""))
-       (or (equal (sh/abs-path a) (sh/abs-path b))
-           (and (sh/exists-p a) (sh/exists-p b) (equal (sh/realpath a) (sh/realpath b))))))
+       (or (equal (sh/abs-path a) (sh/abs-path b)) (equal (canon-path a) (canon-path b)))))
+
+;; Resolved path of p (when it exists) or of its parent directory joined with its base name.
+(def- canon-path ((p str)) -> str (!fs-ro !exec !try)
+  (let ((rp (if (sh/exists-p p) (sh/realpath p) nil)))
+    (if (stringp rp)
+      rp
+      (let ((d (sh/realpath (sh/dirname (sh/abs-path p)))))
+        (cat (if (stringp d) d (sh/dirname (sh/abs-path p))) "/" (sh/basename p))))))
 
 ;; True when --only is set and selects no compile, runtime program, leaf call or Stage-2 compile in this mode.
 (def- nothing-selected-p ((o any)) -> bool

@@ -24,10 +24,15 @@ static uint64_t c_mix_ref(uint64_t a, uint64_t b) {
 #if defined(__x86_64__)
 int64_t pg_c_add1(int64_t);
 uint64_t pg_c_mix(uint64_t, uint64_t);
-__asm__(".text\n.p2align 4\n.globl pg_c_add1\n.type pg_c_add1,@function\npg_c_add1:\n  leaq 1(%rdi), %rax\n  ret\n"
-        ".size pg_c_add1,.-pg_c_add1\n"
-        ".p2align 4\n.globl pg_c_mix\n.type pg_c_mix,@function\npg_c_mix:\n  leaq (%rdi,%rsi), %rax\n  rolq $13, %rax\n"
-        "  movabsq $-7046029254386353131, %rdx\n  imulq %rdx, %rax\n  ret\n.size pg_c_mix,.-pg_c_mix\n");
+/* Machine-code bytes, so the block assembles the same under AT&T or Intel syntax (-masm=intel):
+ * pg_c_add1: lea 0x1(%rdi),%rax; ret.
+ * pg_c_mix:  lea (%rdi,%rsi),%rax; rol $13,%rax; movabs $0x9e3779b97f4a7c15,%rdx; imul %rdx,%rax; ret. */
+__asm__(".text\n.p2align 4\n.globl pg_c_add1\n.type pg_c_add1,@function\npg_c_add1:\n"
+        ".byte 0x48,0x8d,0x47,0x01,0xc3\n.size pg_c_add1,.-pg_c_add1\n"
+        ".p2align 4\n.globl pg_c_mix\n.type pg_c_mix,@function\npg_c_mix:\n"
+        ".byte 0x48,0x8d,0x04,0x37,0x48,0xc1,0xc0,0x0d\n"
+        ".byte 0x48,0xba,0x15,0x7c,0x4a,0x7f,0xb9,0x79,0x37,0x9e\n"
+        ".byte 0x48,0x0f,0xaf,0xc2,0xc3\n.size pg_c_mix,.-pg_c_mix\n");
 #define c_add1 pg_c_add1
 #define c_mix pg_c_mix
 #elif defined(__aarch64__) && defined(__ELF__)
