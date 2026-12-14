@@ -27,15 +27,15 @@
 ;; Emits a string-or-slice decode form assigning byte pointer `bvar` and length `lvar` from word `wvar`/`tvar`.
 (def- xa-air-rt-w1d-str-or-slice (wvar tvar bvar lvar spvar bsvar err)
   (xa-air-rt-pal-ffi-sub
-    '(if (== T 2)
-       (progn (set! L (load i64 (i64->ptr (- W 2)) 8)) (set! B (+ (- W 2) 16)))
-       (if (and (== T 5) (== (and (load i64 (i64->ptr (- W 5)) 0) 248) 200))
-         (let* ((SP ptr (i64->ptr (- W 5))) (BS val (load val SP 8)))
-           (set! L (load i64 SP 24))
-           (set! B (+ (+ (- (val->i64 BS) 2) 16) (load i64 SP 16))))
-         ERR))
-    (list (cons 'W wvar) (cons 'T tvar) (cons 'B bvar) (cons 'L lvar)
-          (cons 'SP spvar) (cons 'BS bsvar) (cons 'ERR err))))
+    '(if (== __T__ 2)
+       (progn (set! __L__ (load i64 (i64->ptr (- __W__ 2)) 8)) (set! __B__ (+ (- __W__ 2) 16)))
+       (if (and (== __T__ 5) (== (and (load i64 (i64->ptr (- __W__ 5)) 0) 248) 200))
+         (let* ((__SP__ ptr (i64->ptr (- __W__ 5))) (__BS__ val (load val __SP__ 8)))
+           (set! __L__ (load i64 __SP__ 24))
+           (set! __B__ (+ (+ (- (val->i64 __BS__) 2) 16) (load i64 __SP__ 16))))
+         __ERR__))
+    (list (cons '__W__ wvar) (cons '__T__ tvar) (cons '__B__ bvar) (cons '__L__ lvar)
+          (cons '__SP__ spvar) (cons '__BS__ bsvar) (cons '__ERR__ err))))
 
 ;; Part 1 of the Group C slice/string routine bundle (`rt_slice_chk` .. `rt_b_slice_ref`).
 (def- xa-air-rt-w1d-slice-part-01 ()
@@ -197,19 +197,19 @@
 ;; Short-span (< 16 B) overlapping word/byte equality checks for pointers `a`/`b` and length symbol `n`.
 (def- xa-air-rt-w1d-short-eq (n)
   (xa-air-rt-pal-ffi-sub
-    '((if (>= N 8)
+    '((if (>= __N__ 8)
         (ret (select (== (or (xor (load i64 a 0) (load i64 b 0))
-                             (xor (load i64 a (- N 8)) (load i64 b (- N 8)))) 0) (true) (nil))))
-      (if (>= N 4)
+                             (xor (load i64 a (- __N__ 8)) (load i64 b (- __N__ 8)))) 0) (true) (nil))))
+      (if (>= __N__ 4)
         (ret (select (== (or (xor (zext i64 (load i32 a 0)) (zext i64 (load i32 b 0)))
-                             (xor (zext i64 (load i32 a (- N 4))) (zext i64 (load i32 b (- N 4))))) 0) (true) (nil))))
-      (if (>= N 2)
+                             (xor (zext i64 (load i32 a (- __N__ 4))) (zext i64 (load i32 b (- __N__ 4))))) 0) (true) (nil))))
+      (if (>= __N__ 2)
         (ret (select (== (or (xor (zext i64 (load i16 a 0)) (zext i64 (load i16 b 0)))
-                             (xor (zext i64 (load i16 a (- N 2))) (zext i64 (load i16 b (- N 2))))) 0) (true) (nil))))
-      (if (== N 1)
+                             (xor (zext i64 (load i16 a (- __N__ 2))) (zext i64 (load i16 b (- __N__ 2))))) 0) (true) (nil))))
+      (if (== __N__ 1)
         (ret (select (== (zext i64 (load i8 a 0)) (zext i64 (load i8 b 0))) (true) (nil))))
       (ret (true)))
-    (list (cons 'N n))))
+    (list (cons '__N__ n))))
 
 ;; x86-64 >= 16 B equality forms (16..32B SSE2, >= 64B AVX2 tailcall, prefix-first 32B SSE2 loop).
 (def- xa-air-rt-w1d-eq-x64-16 ()
@@ -1572,26 +1572,26 @@
 ;; Builds the copying and in-place FBIP entry routines for `f32-beam-search`.
 (def- xa-air-rt-w1d-beam-entries ()
   (let ((params '((s val) (b_v val) (q val) (fl val) (rs_v val) (g val) (gb_v val) (gs_v val) (skip val) (sl_v val)))
-        (run-call '(call "rt_w1d_beam_search_run" (val->i64 TARGET) (sar (val->i64 b_v) 3) (val->i64 q) (val->i64 fl)
+        (run-call '(call "rt_w1d_beam_search_run" (val->i64 __TARGET__) (sar (val->i64 b_v) 3) (val->i64 q) (val->i64 fl)
                      (sar (val->i64 rs_v) 3) (val->i64 g) (sar (val->i64 gb_v) 3) (sar (val->i64 gs_v) 3) (val->i64 skip)
                      (sar (val->i64 sl_v) 3) lim)))
     (cons
       (xa-air-rt-pal-ffi-sub
-        '(routine "rt_b_f32_beam_search" PARAMS -> (val)
+        '(routine "rt_b_f32_beam_search" __PARAMS__ -> (val)
            (let ((lim i64 (call "rt_w1d_beam_search_chk" s b_v q fl rs_v g gb_v gs_v skip sl_v)))
              (if (< lim 0) (ret (nil)))
              (let ((c val (call "rt_w1d_f64v_copy" s)))
-               (if (== RUN 0) (ret (nil)))
+               (if (== __RUN__ 0) (ret (nil)))
                (ret c))))
-        (list (cons 'PARAMS params) (cons 'RUN (xa-air-rt-pal-ffi-sub run-call '((TARGET . c))))))
+        (list (cons '__PARAMS__ params) (cons '__RUN__ (xa-air-rt-pal-ffi-sub run-call '((__TARGET__ . c))))))
       (xa-air-rt-pal-ffi-sub
-        '(routine "rt_fbip_f32_beam_search" PARAMS -> (val)
+        '(routine "rt_fbip_f32_beam_search" __PARAMS__ -> (val)
            (if (== (call "rt_w1d_f64v_inplace" s) 0) (tailcall "rt_b_f32_beam_search" s b_v q fl rs_v g gb_v gs_v skip sl_v))
            (let ((lim i64 (call "rt_w1d_beam_search_chk" s b_v q fl rs_v g gb_v gs_v skip sl_v)))
              (if (< lim 0) (ret (nil)))
-             (if (== RUN 0) (ret (nil)))
+             (if (== __RUN__ 0) (ret (nil)))
              (ret s)))
-        (list (cons 'PARAMS params) (cons 'RUN (xa-air-rt-pal-ffi-sub run-call '((TARGET . s)))))))))
+        (list (cons '__PARAMS__ params) (cons '__RUN__ (xa-air-rt-pal-ffi-sub run-call '((__TARGET__ . s)))))))))
 
 ;; Returns the f32-beam-search routines (argument checks, heap and pool walks, builtin forms).
 (def xa-air-rt-w1d-beam-search-routines ()
@@ -1708,17 +1708,17 @@
 (def- xa-air-rt-w1d-code-scan-b ()
   (xa-air-rt-w1d-concat
     (xa-air-rt-sub-rows
-      '((routine BNM ((A1 val) (A2 val) (A3 val) (st_v val) (cnt_v val) (out val)) -> (val)
-          (if (== (call CHK A1 A2 A3 st_v cnt_v out) 0) (ret (nil)))
+      '((routine __BNM__ ((__A1__ val) (__A2__ val) (__A3__ val) (st_v val) (cnt_v val) (out val)) -> (val)
+          (if (== (call __CHK__ __A1__ __A2__ __A3__ st_v cnt_v out) 0) (ret (nil)))
           (let ((o val (call "rt_w1d_f64v_copy" out)))
-            (call-void RUN R1 R2 R3 (sar (val->i64 st_v) 3) (sar (val->i64 cnt_v) 3) (+ (val->i64 o) 11))
+            (call-void __RUN__ __R1__ __R2__ __R3__ (sar (val->i64 st_v) 3) (sar (val->i64 cnt_v) 3) (+ (val->i64 o) 11))
             (ret o)))
-        (routine FNM ((A1 val) (A2 val) (A3 val) (st_v val) (cnt_v val) (out val)) -> (val)
-          (if GUARD (tailcall BNM A1 A2 A3 st_v cnt_v out))
-          (if (== (call CHK A1 A2 A3 st_v cnt_v out) 0) (ret (nil)))
-          (call-void RUN R1 R2 R3 (sar (val->i64 st_v) 3) (sar (val->i64 cnt_v) 3) (+ (val->i64 out) 11))
+        (routine __FNM__ ((__A1__ val) (__A2__ val) (__A3__ val) (st_v val) (cnt_v val) (out val)) -> (val)
+          (if __GUARD__ (tailcall __BNM__ __A1__ __A2__ __A3__ st_v cnt_v out))
+          (if (== (call __CHK__ __A1__ __A2__ __A3__ st_v cnt_v out) 0) (ret (nil)))
+          (call-void __RUN__ __R1__ __R2__ __R3__ (sar (val->i64 st_v) 3) (sar (val->i64 cnt_v) 3) (+ (val->i64 out) 11))
           (ret out)))
-      '(BNM FNM A1 A2 A3 CHK RUN R1 R2 R3 GUARD)
+      '(__BNM__ __FNM__ __A1__ __A2__ __A3__ __CHK__ __RUN__ __R1__ __R2__ __R3__ __GUARD__)
       '(
         (routine "rt_b_u8_vec_hamming_rows" "rt_fbip_u8_vec_hamming_rows" q c nb_v "rt_w1d_ham_chk" "rt_w1d_ham_run"
          (+ (val->i64 q) 11) (+ (val->i64 c) 11) (sar (val->i64 nb_v) 3)
@@ -1851,28 +1851,28 @@
 ;; Checked entries of the 2D byte copies: copying (rt_b_*) and in-place FBIP (rt_fbip_*, affine destination) forms.
 (def- xa-air-rt-w1d-u8-2d-b ()
   (let* ((cp-tmpl
-           '(let ((total i64 (and (+ LEN 23) -8)))
-              (if (== sb 2) (call-void "rt_w1d_sb_charge" (+ 1 (shr (+ total (call "rt_w1d_mul_sat62" r WID)) 6))))
+           '(let ((total i64 (and (+ __LEN__ 23) -8)))
+              (if (== sb 2) (call-void "rt_w1d_sb_charge" (+ 1 (shr (+ total (call "rt_w1d_mul_sat62" r __WID__)) 6))))
               (set! obj (call "rt_alloc" total))
-              (let ((src i64 (- (val->i64 VEC) 5)))
+              (let ((src i64 (- (val->i64 __VEC__) 5)))
                 (memcpy (i64->ptr (+ obj 8)) (i64->ptr (+ src 8)) (- total 8))
                 (store i64 (i64->ptr obj) 0 (or (shl total 8) 248)))))
          (copy-wrap
            (xa-air-rt-sub-rows
-             '(routine NM ((v val) (off val) (st val) (rows val) (s val)) -> (val)
+             '(routine __NM__ ((v val) (off val) (st val) (rows val) (s val)) -> (val)
                 (attrs noguard)
-                (tailcall "rt_w1d_u8_copy_str_2d" v off st rows s AF))
-             '(NM AF)
+                (tailcall "rt_w1d_u8_copy_str_2d" v off st rows s __AF__))
+             '(__NM__ __AF__)
              '(
                (routine "rt_b_u8_vec_copy_str_2d" 0)
                (routine "rt_fbip_u8_vec_copy_str_2d" 1))
              nil))
          (blit-wrap
            (xa-air-rt-sub-rows
-             '(routine NM ((d val) (doff val) (dst val) (s val) (soff val) (sst val) (w val) (rows val)) -> (val)
+             '(routine __NM__ ((d val) (doff val) (dst val) (s val) (soff val) (sst val) (w val) (rows val)) -> (val)
                 (attrs noguard)
-                (tailcall "rt_w1d_u8_blit_2d" AF d doff dst s soff sst w rows))
-             '(NM AF)
+                (tailcall "rt_w1d_u8_blit_2d" __AF__ d doff dst s soff sst w rows))
+             '(__NM__ __AF__)
              '(
                (routine "rt_b_u8_vec_blit_2d" 0)
                (routine "rt_fbip_u8_vec_blit_2d" 1))
@@ -1942,8 +1942,8 @@
                        (call-void "rt_w1d_blit2d_rows" (+ (val->i64 res) (+ 11 doff)) dst (+ (val->i64 s) (+ 11 soff)) sst w r)
                        (ret res))))))
              (list
-               (cons '__CP_STR__ (xa-air-rt-pal-ffi-sub cp-tmpl '((LEN . len) (WID . n) (VEC . v))))
-               (cons '__CP_BLIT__ (xa-air-rt-pal-ffi-sub cp-tmpl '((LEN . dlen) (WID . w) (VEC . d))))))))
+               (cons '__CP_STR__ (xa-air-rt-pal-ffi-sub cp-tmpl '((__LEN__ . len) (__WID__ . n) (__VEC__ . v))))
+               (cons '__CP_BLIT__ (xa-air-rt-pal-ffi-sub cp-tmpl '((__LEN__ . dlen) (__WID__ . w) (__VEC__ . d))))))))
     (xa-air-rt-w1d-concat (list (list (car core)) copy-wrap (cdr core) blit-wrap))))
 
 ;; Returns the 2D byte copy routines (u8-vec-copy-str-2d, u8-vec-blit-2d).
@@ -2341,23 +2341,23 @@
 (def- xa-air-rt-w1d-vecx-wb-ret (cnd)
   (xa-air-rt-pal-ffi-sub
     '(let ((res val (i64->val (or p 5))))
-       (if CND
+       (if __CND__
          (let ((ns i64 (tc-load nursery-start))
                (ne i64 (tc-load nursery-end)))
            (if (or (!= (tc-load arena-depth) 0) (u>= (- p ns) (- ne ns)))
              (call-void "rt_w1d_vecx_wb_slots" res n))))
        (ret res))
-    (list (cons 'CND cnd))))
+    (list (cons '__CND__ cnd))))
 
 ;; Emits the single-segment 3-way memcpy / `rt_w1d_vecx_fin` copy dispatch for `vec-push` and `vec-sub`.
 (def- xa-air-rt-w1d-vecx-copy1 (src nb)
   (xa-air-rt-pal-ffi-sub
-    '(if (u< (- NB 1) 255)
-       (memcpy (i64->ptr (+ p 16)) (i64->ptr SRC) NB)
-       (if (u< (- NB 256) 192)
-         (tailcall "rt_w1d_vecx_fin" (i64->val (or p 5)) SRC NB 0 0)
-         (if (> NB 0) (memcpy (i64->ptr (+ p 16)) (i64->ptr SRC) NB))))
-    (list (cons 'SRC src) (cons 'NB nb))))
+    '(if (u< (- __NB__ 1) 255)
+       (memcpy (i64->ptr (+ p 16)) (i64->ptr __SRC__) __NB__)
+       (if (u< (- __NB__ 256) 192)
+         (tailcall "rt_w1d_vecx_fin" (i64->val (or p 5)) __SRC__ __NB__ 0 0)
+         (if (> __NB__ 0) (memcpy (i64->ptr (+ p 16)) (i64->ptr __SRC__) __NB__))))
+    (list (cons '__SRC__ src) (cons '__NB__ nb))))
 
 ;; Part 1 of the family-polymorphic vector bundle: family classification, boxed write-barrier sweep, and `vec-append`.
 (def- xa-air-rt-w1d-vecx-part-01 ()
@@ -2546,15 +2546,15 @@
         (cons '__CP1__ (xa-air-rt-w1d-vecx-copy1 '(+ (+ ov 16) (shl lo sh)) 'nb))
         (cons '__WB_RET__ (xa-air-rt-w1d-vecx-wb-ret '(and (== sub 104) (> n 0))))))
     (xa-air-rt-sub-rows
-      '(routine NM PARAMS -> (val)
+      '(routine __NM__ __PARAMS__ -> (val)
          (attrs noguard)
          (let ((wv i64 (val->i64 v)))
            (if (!= (and wv 7) 5) (tailcall "rt_err_type_val"))
            (let ((sub i64 (and (load i64 (i64->ptr (- wv 5)) 0) 248)))
              (if (or (== sub 104) (== sub 136) (== sub 56) (== sub 88) (== sub 184) (== sub 248))
-               (tailcall "rt_b_vecx_sub" v LO (fix-word (shl (load i64 (i64->ptr (- wv 5)) 8) 3)))
+               (tailcall "rt_b_vecx_sub" v __LO__ (fix-word (shl (load i64 (i64->ptr (- wv 5)) 8) 3)))
                (tailcall "rt_err_type_val")))))
-      '(NM PARAMS LO)
+      '(__NM__ __PARAMS__ __LO__)
       '(("rt_b_vecx_drop" ((v val) (k val)) k)
         ("rt_b_vecx_tail" ((v val)) (fix-word 8)))
       nil)))
@@ -2582,33 +2582,33 @@
 ;; Emits the vector HTML special-byte classifier expression for vector variable `v`.
 (def- xa-air-rt-w1d-html-cls (v)
   (xa-air-rt-pal-ffi-sub
-    '(vor (veq V k34) (vor (veq (vor V k1) k39) (veq (vor V k2) k62)))
-    (list (cons 'V v))))
+    '(vor (veq __V__ k34) (vor (veq (vor __V__ k1) k39) (veq (vor __V__ k2) k62)))
+    (list (cons '__V__ v))))
 
 ;; Emits the 6 `let*` bindings loading the HTML splat table rows at vector width `w` (16 or 32).
 (def- xa-air-rt-w1d-html-splats (w)
   (xa-air-rt-pal-ffi-sub
     '((tb ptr (i64->ptr (val->i64 (data "rt_d_simd_html"))))
-      (k34 (vec i8 W) (vload (vec i8 W) tb 0))
-      (k1 (vec i8 W) (vload (vec i8 W) tb 32))
-      (k39 (vec i8 W) (vload (vec i8 W) tb 64))
-      (k2 (vec i8 W) (vload (vec i8 W) tb 96))
-      (k62 (vec i8 W) (vload (vec i8 W) tb 128)))
-    (list (cons 'W w))))
+      (k34 (vec i8 __W__) (vload (vec i8 __W__) tb 0))
+      (k1 (vec i8 __W__) (vload (vec i8 __W__) tb 32))
+      (k39 (vec i8 __W__) (vload (vec i8 __W__) tb 64))
+      (k2 (vec i8 __W__) (vload (vec i8 __W__) tb 96))
+      (k62 (vec i8 __W__) (vload (vec i8 __W__) tb 128)))
+    (list (cons '__W__ w))))
 
 ;; Emits the 8-byte SWAR HTML special-byte test `let*` block for word expression `wexpr` and trailing forms `tail`.
 (def- xa-air-rt-w1d-html-swar (wexpr tail)
   (cons 'let*
     (cons
       (xa-air-rt-pal-ffi-sub
-        '((w i64 WEXPR)
+        '((w i64 __WEXPR__)
           (x1 i64 (xor w 2459565876494606882))
           (x2 i64 (xor (or w ones) 2821266740684990247))
           (x3 i64 (xor (or w 144680345676153346) 4485090715960753726))
           (hz i64 (and (or (and (- x1 ones) (xor x1 -1))
                            (or (and (- x2 ones) (xor x2 -1)) (and (- x3 ones) (xor x3 -1))))
                        highs)))
-        (list (cons 'WEXPR wexpr)))
+        (list (cons '__WEXPR__ wexpr)))
       (cons '(if (!= hz 0) (ret (fix-word (shl (+ pos (shr (ctz hz) 3)) 3)))) tail))))
 
 ;; Entry, full checks and the SWAR word scan of bytes-find-html-special.
@@ -2709,24 +2709,24 @@
       (cons (xa-air-rt-w1d-html-splats w)
         (xa-append-fast
           (xa-air-rt-pal-ffi-sub
-            '((while (<= (+ pos W2) slen)
-                (let* ((v0 (vec i8 W) (vload (vec i8 W) sp pos))
-                       (v1 (vec i8 W) (vload (vec i8 W) sp (+ pos W)))
-                       (m i64 (or (vmask __C0__) (shl (vmask __C1__) W))))
+            '((while (<= (+ pos __W2__) slen)
+                (let* ((v0 (vec i8 __W__) (vload (vec i8 __W__) sp pos))
+                       (v1 (vec i8 __W__) (vload (vec i8 __W__) sp (+ pos __W__)))
+                       (m i64 (or (vmask __C0__) (shl (vmask __C1__) __W__))))
                   (if (!= m 0) __HPOS__))
-                (set! pos (+ pos W2)))
-              (if (<= (+ pos W) slen)
-                (let* ((v (vec i8 W) (vload (vec i8 W) sp pos))
+                (set! pos (+ pos __W2__)))
+              (if (<= (+ pos __W__) slen)
+                (let* ((v (vec i8 __W__) (vload (vec i8 __W__) sp pos))
                        (m i64 (vmask __CV__)))
                   (if (!= m 0) __HPOS__)
-                  (set! pos (+ pos W))))
+                  (set! pos (+ pos __W__))))
               (if (< pos slen)
-                (let* ((last i64 (- slen W))
+                (let* ((last i64 (- slen __W__))
                        (hm ptr (i64->ptr (val->i64 (data "rt_d_simd_hmask"))))
-                       (v (vec i8 W) (vload (vec i8 W) sp last))
+                       (v (vec i8 __W__) (vload (vec i8 __W__) sp last))
                        (m i64 (and (vmask __CV__) (load i64 hm (shl (- pos last) 3)))))
                   (if (!= m 0) __HLAST__))))
-            (list (cons 'W w) (cons 'W2 w2)
+            (list (cons '__W__ w) (cons '__W2__ w2)
                   (cons '__C0__ (xa-air-rt-w1d-html-cls 'v0))
                   (cons '__C1__ (xa-air-rt-w1d-html-cls 'v1))
                   (cons '__CV__ (xa-air-rt-w1d-html-cls 'v))

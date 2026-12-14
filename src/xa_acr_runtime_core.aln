@@ -2538,31 +2538,50 @@
       (sys-void munmap p sz)
       (ret))))
 
-;; Rewrite one expanded ACR runtime shorthand form via a quoted template table.
+;; Zip parallel key and value lists into an alist of `(key . val)` pairs for `xa-air-rt-pal-ffi-sub`.
+(def- xa-acr-rt-core-zip-pairs (keys vals acc)
+  (if (or (null keys) (null vals))
+    acc
+    (xa-acr-rt-core-zip-pairs (cdr keys) (cdr vals) (cons (cons (car keys) (car vals)) acc))))
+
+;; Reverse proper list `xs` onto improper or proper tail `tail` in one tail-recursive pass.
+(def- xa-acr-rt-core-rev-tail (xs tail)
+  (if (null xs)
+    tail
+    (xa-acr-rt-core-rev-tail (cdr xs) (cons (car xs) tail))))
+
+;; Rewrite one expanded ACR runtime shorthand form via a quoted `(op arity . tmpl)` table; wrong arity fails closed.
 (def- xa-acr-rt-core-rewrite (x)
   (if (not (pairp x))
     x
     (let ((hit (assoc (car x)
-                 '((@l . (load i64 (i64->ptr _A_) _B_))
-                   (@la . (load-acq i64 (i64->ptr _A_) _B_))
-                   (@s . (store i64 (i64->ptr _A_) _B_ _C_))
-                   (@sr . (store-rel i64 (i64->ptr _A_) _B_ _C_))
-                   (@gl . (load i64 (i64->ptr (sym-addr _A_)) 0))
-                   (@gla . (load-acq i64 (i64->ptr (sym-addr _A_)) 0))
-                   (@gs . (store i64 (i64->ptr (sym-addr _A_)) 0 _B_))
-                   (@gsr . (store-rel i64 (i64->ptr (sym-addr _A_)) 0 _B_))
-                   (@spin . (if (!= (xchg i64 (i64->ptr _A_) 0 1) 0) (call-void "rt_spin_lock" _A_)))
-                   (@unspin . (store-rel i64 (i64->ptr _A_) 0 0))))))
+                 '((@l 2 . (load i64 (i64->ptr _A_) _B_))
+                   (@la 2 . (load-acq i64 (i64->ptr _A_) _B_))
+                   (@s 3 . (store i64 (i64->ptr _A_) _B_ _C_))
+                   (@sr 3 . (store-rel i64 (i64->ptr _A_) _B_ _C_))
+                   (@gl 1 . (load i64 (i64->ptr (sym-addr _A_)) 0))
+                   (@gla 1 . (load-acq i64 (i64->ptr (sym-addr _A_)) 0))
+                   (@gs 2 . (store i64 (i64->ptr (sym-addr _A_)) 0 _B_))
+                   (@gsr 2 . (store-rel i64 (i64->ptr (sym-addr _A_)) 0 _B_))
+                   (@spin 1 . (if (!= (xchg i64 (i64->ptr _A_) 0 1) 0) (call-void "rt_spin_lock" _A_)))
+                   (@unspin 1 . (store-rel i64 (i64->ptr _A_) 0 0))))))
       (if (null hit)
         x
-        (car (xa-air-rt-sub-rows (cdr hit) '(_A_ _B_ _C_) (list (cdr x)) nil))))))
+        (let ((arity (car (cdr hit)))
+              (tmpl (cdr (cdr hit)))
+              (args (cdr x)))
+          (if (not (= (len args) arity))
+            (error "xa-acr-rt-core-rewrite: arity mismatch")
+            (xa-air-rt-pal-ffi-sub tmpl (xa-acr-rt-core-zip-pairs '(_A_ _B_ _C_) args nil))))))))
 
-;; Iterative explicit-stack bottom-up tree walker for `xa-acr-rt-core-expand`.
+;; Iterative explicit-stack bottom-up tree walker for `xa-acr-rt-core-expand` (proper lists and dotted pairs).
 (def- xa-acr-rt-core-expand-walk (stk)
   (let* ((fr (car stk)) (pending (car fr)) (done (cdr fr)))
     (cond
-      ((null pending)
-       (let ((built (xa-acr-rt-core-rewrite (reverse done))))
+      ((not (pairp pending))
+       (let ((built (if (null pending)
+                      (xa-acr-rt-core-rewrite (reverse done))
+                      (xa-acr-rt-core-rev-tail done pending))))
          (if (null (cdr stk))
            built
            (let ((pfr (car (cdr stk))))
