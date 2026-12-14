@@ -805,6 +805,70 @@
                (cn/ctrl-bode-build-sp ta tc 4 65536 16) om 4 3 65536 15 16 6.0 1.0)))
     (check (fx= (car sw) 1) "swing209 sparse-C tri sweep terminates for p = 65536 outputs")))
 
+;; Swing209 review: deterministic xorshift32 helper for rank-deficient n=8 Block-Schur cancellation regression.
+(def- sw209-rng ((s i64)) -> i64
+  (let* ((a (fxand (fxxor s (fxshl s 13)) 2147483647)) (b (fxxor a (fxshr a 17)))
+         (c (fxand (fxxor b (fxshl b 5)) 2147483647))) (if (fx= c 0) 1 c)))
+
+;; Fills an n-element f64-vec with deterministic values in [-scale, scale].
+(def- sw209-fill-rand ((n i64) (scale f64) (s i64) (i i64) (out !f64-vec)) -> (pair i64 f64-vec)
+  (if (fx>= i n) (cons s out)
+    (let* ((s1 (sw209-rng s)) (u (f64/ (f64 (fxand s1 1073741823)) 1073741824.0)))
+      (sw209-fill-rand n scale s1 (fx+ i 1) (f64-vec-set out i (f64* scale (f64- (f64* 2.0 u) 1.0)))))))
+
+;; Pads an 8x8 matrix to 9x9 with diagonal entry d8 at (8, 8) for the n=9 LU reference oracle.
+(def- sw209-pad9 ((m f64-vec) (d8 f64) (out !f64-vec) (r i64) (c i64)) -> f64-vec
+  (cond ((fx>= r 8) (f64-vec-set out 80 d8)) ((fx>= c 8) (sw209-pad9 m d8 out (fx+ r 1) 0))
+        (t (sw209-pad9 m d8 (f64-vec-set out (fx+ (fx* r 9) c) (f64-vec-ref m (fx+ (fx* r 8) c))) r (fx+ c 1)))))
+
+;; Pads an 8 x m input matrix B to 9 x m with a zero final row.
+(def- sw209-pad-b9 ((b f64-vec) (len-b i64) (out !f64-vec) (i i64)) -> f64-vec
+  (if (fx>= i len-b) out (sw209-pad-b9 b len-b (f64-vec-set out i (f64-vec-ref b i)) (fx+ i 1))))
+
+;; Maximum absolute difference between 8x8 p8 and the leading 8x8 block of 9x9 p9.
+(def- sw209-p8-diff ((p8 f64-vec) (p9 f64-vec) (r i64) (c i64) (mx f64)) -> f64
+  (cond ((fx>= r 8) mx) ((fx>= c 8) (sw209-p8-diff p8 p9 (fx+ r 1) 0 mx))
+        (t (let* ((d0 (f64- (f64-vec-ref p8 (fx+ (fx* r 8) c)) (f64-vec-ref p9 (fx+ (fx* r 9) c))))
+                  (d (if (f64< d0 0.0) (f64- 0.0 d0) d0)))
+             (sw209-p8-diff p8 p9 r (fx+ c 1) (if (f64> d mx) d mx))))))
+
+;; Swing209 red-team regression: rank-2 mixed-scale n=8 DARE (G_0 ~ 1e9, rank-4 Q) triggers catastrophic
+;; unpivoted Block-Schur cancellation (1e9 - 1e9 -> O(1)) and must fall back cleanly to scaled LU matching n=9.
+(def- test-swing209-dare-schur-cancel () -> bool
+  (let* ((lim (ss/ctrl-default-limits))
+         (pa (sw209-fill-rand 64 0.32 1234567 0 (f64-vec-make 64 0.0)))
+         (pb (sw209-fill-rand 16 100.0 (car pa) 0 (f64-vec-make 16 0.0)))
+         (pf (sw209-fill-rand 32 1.0 (car pb) 0 (f64-vec-make 32 0.0)))
+         (a (cdr pa)) (b (cdr pb)) (q (cn/mat-symmetrize (cn/mat-t-mul (cdr pf) (cdr pf) 8 4 8) 8))
+         (rm (cn/mat-scale (cn/mat-eye 2) 1e-5))
+         (r8 (lqr/ctrl-dare a b q rm 8 2 lim))
+         (r9 (lqr/ctrl-dare (sw209-pad9 a 0.0 (f64-vec-make 81 0.0) 0 0) (sw209-pad-b9 b 16 (f64-vec-make 18 0.0) 0)
+               (sw209-pad9 q 1.0 (f64-vec-make 81 0.0) 0 0) rm 9 2 lim))
+         (ok1 (match r8
+                ((r/Ok d8)
+                 (match r9
+                   ((r/Ok d9) (and (f64< (lqr/dareresult-rho-bound d8) 1.0)
+                                   (f64< (sw209-p8-diff (lqr/dareresult-p d8) (lqr/dareresult-p d9) 0 0 0.0) 1e-9)))
+                   ((r/Err _e) nil)))
+                ((r/Err _e) nil)))
+         ;; Case 2: W00 is O(1) while W11 has rank-2 scale 1e9 (tests outer 4x4 schur4-growth-ok? cancellation guard!).
+         (b4 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 16 0.0) 0 1.0) 8 1e4) 10 1e4) 13 1e4))
+         (q4 (cn/mat-symmetrize (cn/mat-add (cn/mat-scale (cn/mat-eye 8) 1e-3)
+               (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 64 0.0) 36 10.0) 37 9.9) 44 9.9) 45 10.0)) 8))
+         (a4 (cn/mat-scale (cn/mat-eye 8) 0.7))
+         (r8b (lqr/ctrl-dare a4 b4 q4 (cn/mat-scale (cn/mat-eye 2) 1e-3) 8 2 lim))
+         (r9b (lqr/ctrl-dare (sw209-pad9 a4 0.0 (f64-vec-make 81 0.0) 0 0) (sw209-pad-b9 b4 16 (f64-vec-make 18 0.0) 0)
+                (sw209-pad9 q4 1.0 (f64-vec-make 81 0.0) 0 0) (cn/mat-scale (cn/mat-eye 2) 1e-3) 9 2 lim))
+         (ok2 (match r8b
+                ((r/Ok d8)
+                 (match r9b
+                   ((r/Ok d9) (and (f64< (lqr/dareresult-rho-bound d8) 1.0)
+                                   (f64< (sw209-p8-diff (lqr/dareresult-p d8) (lqr/dareresult-p d9) 0 0 0.0) 1e-9)))
+                   ((r/Err _e) nil)))
+                ((r/Err _e) nil))))
+    (and (check ok1 "swing209 n=8 rank-2 mixed-scale Block-Schur cancellation falls back cleanly to LU matching n=9")
+         (check ok2 "swing209 n=8 outer 4x4 Block-Schur W11 cancellation falls back cleanly to LU matching n=9"))))
+
 ;; Executes all R79/R81/R83/R85/R86/R88/R104/R410/R635/R821/Swing164/Swing183/Swing209 control regressions across native modes and AArch64.
 (def main () -> str
   (test-psd-and-riccati-indef)
@@ -828,4 +892,5 @@
   (test-swing183-mixed-underflow)
   (test-swing209-dare-endgame)
   (test-swing209-tri-sweep-wide)
+  (test-swing209-dare-schur-cancel)
   "CONTROL_R79_REGRESS_OK")
