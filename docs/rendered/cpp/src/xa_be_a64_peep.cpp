@@ -6496,11 +6496,8 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return ((!al_is_null(vid)) && (!(al_is_null(xa_be_a64_ra_loc(al_at_c<8>(bind), vid)))));
 }
 
-/// Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-/// in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-/// merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-/// successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-/// code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+/// Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+/// forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 [[nodiscard]] AlVal xa_be_a64_ev_anchor(auto v, auto h, auto hs, auto loc, auto afn, auto bind) {
   const auto s = al_nth(int64_t{1}, h);
   const auto e = al_nth(int64_t{2}, h);
@@ -6540,11 +6537,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
       return nullptr;
     }
   }();
+  const auto nrl = al_if(al_is_null(nx), [&]() { return ""; }, [&]() { return xa_be_a64_ev_owner_reg(afn, bind, al_nth(int64_t{0}, nx)); });
   const auto jn = [&]() -> AlVal {
     if (al_is_null(nx) ||
       al_equal(loc, "") ||
-      al_equal(xa_be_a64_ev_owner_reg(afn, bind, al_nth(int64_t{0}, nx)), loc) ||
-      al_truthy(xa_be_a64_ev_has_call_p(v, al_nth(int64_t{1}, nx), al_nth(int64_t{2}, nx)))) {
+      al_equal(nrl, loc) ||
+      al_truthy(xa_be_a64_ev_has_call_p(v, al_nth(int64_t{1}, nx), al_nth(int64_t{2}, nx))) ||
+      (al_truthy(xa_be_a64_ev_fused_next_p(afn, hs, bind, al_nth(int64_t{0}, nx), nrl, v, nx)) &&
+        al_equal(xa_be_a64_ev_owner_reg(
+          afn,
+          bind,
+          std::vector<AlVal>{
+            al_at_c<0>(al_nth(int64_t{0}, nx)),
+            al_fx_add(al_at_c<1>(al_nth(int64_t{0}, nx)), int64_t{1}),
+            al_at_c<2>(al_nth(int64_t{0}, nx)),
+          }
+        ), loc))) {
       return int64_t{-1};
     } else {
       return xa_be_a64_ev_first_def(v, al_nth(int64_t{1}, nx), al_nth(int64_t{2}, nx), loc);
@@ -6568,6 +6576,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     } else {
       return xa_be_a64_ev_spill_def(v, s, e);
     }
+  } else if ((jp >= int64_t{0}) &&
+    al_truthy(xa_be_a64_ev_fused_next_p(
+      afn,
+      hs,
+      bind,
+      al_nth(int64_t{0}, pv),
+      xa_be_a64_ev_owner_reg(afn, bind, al_nth(int64_t{0}, pv)),
+      v,
+      pv
+    ))) {
+    return jp;
   } else if (jn >= int64_t{0}) {
     return jn;
   } else {

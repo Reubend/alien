@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 62 fns, 0 structs | 3 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 3 effectful]
 -module(alien_mod).
 -export([xav_a64_csp_t_ev/1, xav_a64_csp_real_cases/2]).
 
@@ -4967,6 +4967,12 @@ xav_a64_csp_ptw_rng_src() ->
 xav_a64_csp_r5ub_shift_src() ->
     ("(def- shift-loop ((a !i32-vec) (ub i64) (j i64) (key i64) (ks i64)) -> !i32-vec\n" ++ "  (if (and (fx>= j 0) (fx> (i32-vec-ref a (fx+ ub j)) ks))\n" ++ "    (let ((uj (i32-vec-ref a (fx+ ub j))))\n" ++ "      (shift-loop (i32-vec-set a (fx+ ub (fx+ j 1)) uj) ub (fx- j 1) key ks))\n" ++ "    (i32-vec-set a (fx+ ub (fx+ j 1)) key)))\n" ++ "(def main () -> i64\n" ++ "  (let* (((a !i32-vec) (i32-vec-make 16 5))\n" ++ "         ((b !i32-vec) (shift-loop a 0 10 1 2)))\n" ++ "    (i32-vec-ref b 0)))\n" ++ "(main)\n").
 
+%% Kernel exercising back-to-back fused `l.<cmp>` + `l.select` chains reusing `x0` under [A-CSP] (`xa-be-a64-ev-anchor`).
+% local
+% -spec xav_a64_csp_fused_sel_chain_src() -> string().
+xav_a64_csp_fused_sel_chain_src() ->
+    ("(def sink (ok a b) (if ok (len a) (len b)))\n" ++ "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n" ++ "(def check-chain ((s str) b0 b1 b2)\n" ++ "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n" ++ "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n" ++ "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n" ++ "(def main () (check-chain \"0123456789\" t t t))\n" ++ "(main)\n").
+
 %% Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 % !caps: (!fs !exec !try)
 % -spec xav_a64_csp_real_cases(string(), string()) -> any().
@@ -4975,6 +4981,7 @@ xav_a64_csp_real_cases(Comp, Td) ->
     Fb = xav_a64_csp_real_dump(Comp, Td, "a64_csp_far", xav_a64_csp_far_src(), nil),
     Fc = xav_a64_csp_real_dump(Comp, Td, "a64_csp_ptw_rng", xav_a64_csp_ptw_rng_src(), true),
     Fd = xav_a64_csp_real_dump(Comp, Td, "a64_csp_r5ub_shift", xav_a64_csp_r5ub_shift_src(), true),
+    Fe = xav_a64_csp_real_dump(Comp, Td, "a64_csp_fused_sel", xav_a64_csp_fused_sel_chain_src(), true),
     case is_list(Fa) of
         true -> Fa;
         false -> case is_list(Fb) of
@@ -4983,24 +4990,27 @@ xav_a64_csp_real_cases(Comp, Td) ->
                 true -> Fc;
                 false -> case is_list(Fd) of
                     true -> Fd;
-                    false -> Pick = xav_a64_csp_pick_site(al_nth(4, Fa), 0),
-                    Pfar = xav_a64_csp_pick_far(al_nth(4, Fb), 0),
-                    case (Pick =:= nil orelse Pick =:= []) of
-                        true -> "real csp dump has no val cold-safepoint site";
-                        false -> case (Pfar =:= nil orelse Pfar =:= []) of
-                            true -> "far-offset csp dump has no save slot below x29 - 256";
-                            false -> Far = xav_a64_csp_far_muts(Fb, Pfar),
-                            [
-                                [["a64-csp-real-pos", nil, Fa] | [["a64-csp-real-ptw-rng-o2", nil, Fc] | al_cons(["a64-csp-real-r5ub-shift-o2", nil, Fd], al_nth(0, Far))]],
-                                (xav_a64_csp_site_muts(Fa, Pick) ++ (xav_a64_csp_capture_mut(Fa, Pick) ++ (xav_a64_csp_bind_muts(Fa, al_nth(0, Pick)) ++ al_nth(1, Far)))),
+                    false -> case is_list(Fe) of
+                        true -> Fe;
+                        false -> Pick = xav_a64_csp_pick_site(al_nth(4, Fa), 0),
+                        Pfar = xav_a64_csp_pick_far(al_nth(4, Fb), 0),
+                        case (Pick =:= nil orelse Pick =:= []) of
+                            true -> "real csp dump has no val cold-safepoint site";
+                            false -> case (Pfar =:= nil orelse Pfar =:= []) of
+                                true -> "far-offset csp dump has no save slot below x29 - 256";
+                                false -> Far = xav_a64_csp_far_muts(Fb, Pfar),
                                 [
+                                    [["a64-csp-real-pos", nil, Fa] | [["a64-csp-real-ptw-rng-o2", nil, Fc] | [["a64-csp-real-r5ub-shift-o2", nil, Fd] | al_cons(["a64-csp-real-fused-sel-chain-o2", nil, Fe], al_nth(0, Far))]]],
+                                    (xav_a64_csp_site_muts(Fa, Pick) ++ (xav_a64_csp_capture_mut(Fa, Pick) ++ (xav_a64_csp_bind_muts(Fa, al_nth(0, Pick)) ++ al_nth(1, Far)))),
                                     [
-                                        "a64-csp-real-neg-v1-root",
-                                        al_cons('xa-air-a64-mir-dump', al_cdr(xav_a64_csp_take_n(Fa, 5))),
-                                        "requires --legacy-dump"
+                                        [
+                                            "a64-csp-real-neg-v1-root",
+                                            al_cons('xa-air-a64-mir-dump', al_cdr(xav_a64_csp_take_n(Fa, 5))),
+                                            "requires --legacy-dump"
+                                        ]
                                     ]
                                 ]
-                            ]
+                            end
                         end
                     end
                 end

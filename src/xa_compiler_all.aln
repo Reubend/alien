@@ -308090,11 +308090,8 @@ pH U2 ^ !pH0 xA8w
   (let ((vid (xa-air-ra-vmap-get (at bind 7) nm)))
     (and (not (null vid)) (not (null (xa-be-a64-ra-loc (at bind 8) vid))))))
 
-;; Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-;; in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-;; merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-;; successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-;; code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+;; Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+;; forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 (def xa-be-a64-ev-anchor (v h hs loc afn bind)
   (let* ((s (nth 1 h))
          (e (nth 2 h))
@@ -308102,21 +308099,23 @@ pH U2 ^ !pH0 xA8w
          (j0 (if (equal loc "") -1 (xa-be-a64-ev-last-def-bl v s e loc)))
          (j0a (if (and (fx>= j0 0) (fx< (fx+ j0 1) e))
                 (let ((jn2 (xa-be-a64-ev-last-nonaddr v (fx+ j0 1) e)))
-                  (if (and (fx>= jn2 0) (member (car (at v jn2)) '(add-r sub-r add-i sub-i mul madd msub and-r orr-r eor-r)))
-                    jn2 j0))
+                  (if (and (fx>= jn2 0) (member (car (at v jn2)) '(add-r sub-r add-i sub-i mul madd msub and-r orr-r eor-r))) jn2 j0))
                 j0))
          (nx (if code-p nil (xa-be-a64-ev-next-run hs (at (nth 0 h) 0) e)))
          (pv0 (if code-p nil (xa-be-a64-ev-prev-run hs (at (nth 0 h) 0) s nil)))
          (pv (if (and (not (null pv0)) (fx= (at (nth 0 pv0) 1) (fx- (at (nth 0 h) 1) 1))) pv0 nil))
-         (jn (if (or (null nx) (equal loc "") (equal (xa-be-a64-ev-owner-reg afn bind (nth 0 nx)) loc)
-                     (xa-be-a64-ev-has-call-p v (nth 1 nx) (nth 2 nx))) -1
-               (xa-be-a64-ev-first-def v (nth 1 nx) (nth 2 nx) loc)))
+         (nrl (if (null nx) "" (xa-be-a64-ev-owner-reg afn bind (nth 0 nx))))
+         (jn (if (or (null nx) (equal loc "") (equal nrl loc) (xa-be-a64-ev-has-call-p v (nth 1 nx) (nth 2 nx))
+                     (and (xa-be-a64-ev-fused-next-p afn hs bind (nth 0 nx) nrl v nx)
+                          (equal (xa-be-a64-ev-owner-reg afn bind (vec (at (nth 0 nx) 0) (fx+ (at (nth 0 nx) 1) 1) (at (nth 0 nx) 2))) loc)))
+               -1 (xa-be-a64-ev-first-def v (nth 1 nx) (nth 2 nx) loc)))
          (jp (if (or (null pv) (equal loc "") (xa-be-a64-ev-has-call-p v (nth 1 pv) (nth 2 pv))) -1
                (xa-be-a64-ev-last-def v (nth 1 pv) (nth 2 pv) loc))))
     (cond
       ((fx>= j0a 0) j0a)
       (code-p (let ((pp (xa-be-a64-ev-push-at v s e)))
                 (if (fx> pp s) (xa-be-a64-ev-spill-def v s pp) (xa-be-a64-ev-spill-def v s e))))
+      ((and (fx>= jp 0) (xa-be-a64-ev-fused-next-p afn hs bind (nth 0 pv) (xa-be-a64-ev-owner-reg afn bind (nth 0 pv)) v pv)) jp)
       ((fx>= jn 0) jn)
       (t jp))))
 

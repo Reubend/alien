@@ -5085,11 +5085,8 @@ xa_be_a64_ev_loc_p(Bind, Nm) ->
     ((not (Vid =:= nil orelse Vid =:= [])) andalso
         (not al_null(xa_be_a64_ra_loc(al_at(Bind, 8), Vid)))).
 
-%% Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-%% in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-%% merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-%% successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-%% code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+%% Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+%% forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 xa_be_a64_ev_anchor(V, H, Hs, Loc, Afn, Bind) ->
     S = al_nth(1, H),
     E = al_nth(2, H),
@@ -5124,10 +5121,20 @@ xa_be_a64_ev_anchor(V, H, Hs, Loc, Afn, Bind) ->
         true -> Pv0;
         false -> nil
     end,
+    Nrl = case (Nx =:= nil orelse Nx =:= []) of
+        true -> "";
+        false -> xa_be_a64_ev_owner_reg(Afn, Bind, al_nth(0, Nx))
+    end,
     Jn = case ((Nx =:= nil orelse Nx =:= []) orelse
         (Loc =:= "") orelse
-        (xa_be_a64_ev_owner_reg(Afn, Bind, al_nth(0, Nx)) =:= Loc) orelse
-        al_truthy(xa_be_a64_ev_has_call_p(V, al_nth(1, Nx), al_nth(2, Nx)))) of
+        (Nrl =:= Loc) orelse
+        al_truthy(xa_be_a64_ev_has_call_p(V, al_nth(1, Nx), al_nth(2, Nx))) orelse
+        (al_truthy(xa_be_a64_ev_fused_next_p(Afn, Hs, Bind, al_nth(0, Nx), Nrl, V, Nx)) andalso
+            (xa_be_a64_ev_owner_reg(
+                Afn,
+                Bind,
+                al_vec([al_at(al_nth(0, Nx), 0), al_wrap((al_at(al_nth(0, Nx), 1) + 1)), al_at(al_nth(0, Nx), 2)])
+            ) =:= Loc))) of
         true -> -1;
         false -> xa_be_a64_ev_first_def(V, al_nth(1, Nx), al_nth(2, Nx), Loc)
     end,
@@ -5145,9 +5152,21 @@ xa_be_a64_ev_anchor(V, H, Hs, Loc, Afn, Bind) ->
                 true -> xa_be_a64_ev_spill_def(V, S, Pp);
                 false -> xa_be_a64_ev_spill_def(V, S, E)
             end;
-            false -> case (Jn >= 0) of
-                true -> Jn;
-                false -> Jp
+            false -> case ((Jp >= 0) andalso
+                al_truthy(xa_be_a64_ev_fused_next_p(
+                    Afn,
+                    Hs,
+                    Bind,
+                    al_nth(0, Pv),
+                    xa_be_a64_ev_owner_reg(Afn, Bind, al_nth(0, Pv)),
+                    V,
+                    Pv
+                ))) of
+                true -> Jp;
+                false -> case (Jn >= 0) of
+                    true -> Jn;
+                    false -> Jp
+                end
             end
         end
     end.

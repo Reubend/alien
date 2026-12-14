@@ -5397,11 +5397,8 @@ func xaBeA64EvLocP(bind any, nm any) any {
 	return ((!(vid == nil)) && (!(xaBeA64RaLoc(alAt(bind, 8), vid) == nil)))
 }
 
-// Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-// in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-// merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-// successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-// code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+// Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+// forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 func xaBeA64EvAnchor(v any, h any, hs any, loc any, afn any, bind any) any {
 	s := nth(1, h)
 	e := nth(2, h)
@@ -5437,11 +5434,18 @@ func xaBeA64EvAnchor(v any, h any, hs any, loc any, afn any, bind any) any {
 	nx := func() any { if alTruthy(codeP) { return nil }; return xaBeA64EvNextRun(hs, alAt(nth(0, h), 0), e) }()
 	pv0 := func() any { if alTruthy(codeP) { return nil }; return xaBeA64EvPrevRun(hs, alAt(nth(0, h), 0), s, nil) }()
 	pv := func() any { if ((!(pv0 == nil)) && (alAt(nth(0, pv0), 1) == alWrap((alAt(nth(0, h), 1) - 1)))) { return pv0 }; return nil }()
+	nrl := func() any { if (nx == nil) { return "" }; return xaBeA64EvOwnerReg(afn, bind, nth(0, nx)) }()
 	jn := func() any {
 		if ((nx == nil) ||
 			alEqual(loc, "") ||
-			alEqual(xaBeA64EvOwnerReg(afn, bind, nth(0, nx)), loc) ||
-			alTruthy(xaBeA64EvHasCallP(v, nth(1, nx), nth(2, nx)))) {
+			alEqual(nrl, loc) ||
+			alTruthy(xaBeA64EvHasCallP(v, nth(1, nx), nth(2, nx))) ||
+			(alTruthy(xaBeA64EvFusedNextP(afn, hs, bind, nth(0, nx), nrl, v, nx)) &&
+				alEqual(xaBeA64EvOwnerReg(
+					afn,
+					bind,
+					[]any{alAt(nth(0, nx), 0), alWrap((alAt(nth(0, nx), 1) + 1)), alAt(nth(0, nx), 2)},
+				), loc))) {
 			return -1
 		} else {
 			return xaBeA64EvFirstDef(v, nth(1, nx), nth(2, nx), loc)
@@ -5457,6 +5461,9 @@ func xaBeA64EvAnchor(v any, h any, hs any, loc any, afn any, bind any) any {
 		} else {
 			return xaBeA64EvSpillDef(v, s, e)
 		}
+	} else if ((jp >= 0) &&
+		alTruthy(xaBeA64EvFusedNextP(afn, hs, bind, nth(0, pv), xaBeA64EvOwnerReg(afn, bind, nth(0, pv)), v, pv))) {
+		return jp
 	} else if (jn >= 0) {
 		return jn
 	} else {

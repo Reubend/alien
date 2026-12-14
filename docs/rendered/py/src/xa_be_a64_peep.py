@@ -3999,11 +3999,8 @@ def xa_be_a64_ev_loc_p(bind, nm):
         al_bool((not (xa_be_a64_ra_loc(al_at(bind, 8), vid) is None)))
     )
 
-# Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-# in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-# merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-# successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-# code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+# Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+# forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 def xa_be_a64_ev_anchor(v, h, hs, loc, afn, bind):
     s = nth(1, h)
     e = nth(2, h)
@@ -4043,12 +4040,15 @@ def xa_be_a64_ev_anchor(v, h, hs, loc, afn, bind):
         if ((not (pv0 is None)) and al_num_eq(al_at(nth(0, pv0), 1), al_wrap((al_at(nth(0, h), 1) - 1))))
         else None
     )
+    nrl = ("" if (nx is None) else xa_be_a64_ev_owner_reg(afn, bind, nth(0, nx)))
     jn = (
         -1
         if ((nx is None) or
             al_equal(loc, "") or
-            al_equal(xa_be_a64_ev_owner_reg(afn, bind, nth(0, nx)), loc) or
-            al_truthy(xa_be_a64_ev_has_call_p(v, nth(1, nx), nth(2, nx))))
+            al_equal(nrl, loc) or
+            al_truthy(xa_be_a64_ev_has_call_p(v, nth(1, nx), nth(2, nx))) or
+            (al_truthy(xa_be_a64_ev_fused_next_p(afn, hs, bind, nth(0, nx), nrl, v, nx)) and
+                al_equal(xa_be_a64_ev_owner_reg(afn, bind, [al_at(nth(0, nx), 0), al_wrap((al_at(nth(0, nx), 1) + 1)), al_at(nth(0, nx), 2)]), loc)))
         else xa_be_a64_ev_first_def(v, nth(1, nx), nth(2, nx), loc)
     )
     jp = (
@@ -4066,6 +4066,9 @@ def xa_be_a64_ev_anchor(v, h, hs, loc, afn, bind):
             return xa_be_a64_ev_spill_def(v, s, pp)
         else:
             return xa_be_a64_ev_spill_def(v, s, e)
+    elif ((jp >= 0) and
+        al_truthy(xa_be_a64_ev_fused_next_p(afn, hs, bind, nth(0, pv), xa_be_a64_ev_owner_reg(afn, bind, nth(0, pv)), v, pv))):
+        return jp
     elif (jn >= 0):
         return jn
     else:

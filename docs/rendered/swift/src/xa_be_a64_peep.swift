@@ -4260,11 +4260,8 @@ func xaBeA64EvLocP(_ bind: Any?, _ nm: Any?) -> Any? {
     return (vid != nil && (xaBeA64RaLoc(bind[8], vid)) != nil)
 }
 
-/// Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-/// in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-/// merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-/// successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-/// code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+/// Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+/// forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 func xaBeA64EvAnchor(_ v: Any?, _ h: Any?, _ hs: Any?, _ loc: Any?, _ afn: Any?, _ bind: Any?) -> Any? {
     let s = nth(1, h)
     let e = nth(2, h)
@@ -4289,11 +4286,14 @@ func xaBeA64EvAnchor(_ v: Any?, _ h: Any?, _ hs: Any?, _ loc: Any?, _ afn: Any?,
     let nx = (codeP != nil ? nil : xaBeA64EvNextRun(hs, (nth(0, h))[0], e))
     let pv0 = (codeP != nil ? nil : xaBeA64EvPrevRun(hs, (nth(0, h))[0], s, nil))
     let pv = ((pv0 != nil && (nth(0, pv0))[1] == ((nth(0, h))[1] - 1)) ? pv0 : nil)
+    let nrl = (nx == nil ? "" : xaBeA64EvOwnerReg(afn, bind, nth(0, nx)))
     let jn = ({
         if (nx == nil ||
             loc == "" ||
-            xaBeA64EvOwnerReg(afn, bind, nth(0, nx)) == loc ||
-            (xaBeA64EvHasCallP(v, nth(1, nx), nth(2, nx))) != nil) {
+            nrl == loc ||
+            (xaBeA64EvHasCallP(v, nth(1, nx), nth(2, nx))) != nil ||
+            ((xaBeA64EvFusedNextP(afn, hs, bind, nth(0, nx), nrl, v, nx)) != nil &&
+                xaBeA64EvOwnerReg(afn, bind, [(nth(0, nx))[0], (nth(0, nx))[1] + 1, (nth(0, nx))[2]]) == loc)) {
             return -1
         } else {
             return xaBeA64EvFirstDef(v, nth(1, nx), nth(2, nx), loc)
@@ -4309,6 +4309,9 @@ func xaBeA64EvAnchor(_ v: Any?, _ h: Any?, _ hs: Any?, _ loc: Any?, _ afn: Any?,
         } else {
             return xaBeA64EvSpillDef(v, s, e)
         }
+    } else if (jp >= 0 &&
+        (xaBeA64EvFusedNextP(afn, hs, bind, nth(0, pv), xaBeA64EvOwnerReg(afn, bind, nth(0, pv)), v, pv)) != nil) {
+        return jp
     } else if jn >= 0 {
         return jn
     } else {

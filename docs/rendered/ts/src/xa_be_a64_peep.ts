@@ -5095,11 +5095,8 @@ export function xaBeA64EvLocP(bind: unknown, nm: unknown): unknown {
 }
 
 /**
- * Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
- * in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
- * merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
- * successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
- * code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+ * Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+ * forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
  */
 export function xaBeA64EvAnchor(v: unknown, h: unknown, hs: unknown, loc: unknown, afn: unknown, bind: unknown): unknown {
   const s = nth(1n, h);
@@ -5140,11 +5137,14 @@ export function xaBeA64EvAnchor(v: unknown, h: unknown, hs: unknown, loc: unknow
       ? pv0
       : null
   );
+  const nrl = ((nx === null) ? "" : xaBeA64EvOwnerReg(afn, bind, nth(0n, nx)));
   const jn = (
     ((nx === null) ||
       al_equal(loc, "") ||
-      al_equal(xaBeA64EvOwnerReg(afn, bind, nth(0n, nx)), loc) ||
-      al_truthy(xaBeA64EvHasCallP(v, nth(1n, nx), nth(2n, nx))))
+      al_equal(nrl, loc) ||
+      al_truthy(xaBeA64EvHasCallP(v, nth(1n, nx), nth(2n, nx))) ||
+      (al_truthy(xaBeA64EvFusedNextP(afn, hs, bind, nth(0n, nx), nrl, v, nx)) &&
+        al_equal(xaBeA64EvOwnerReg(afn, bind, [al_at(nth(0n, nx), 0n), al_wrap((al_at(nth(0n, nx), 1n) + 1n)), al_at(nth(0n, nx), 2n)]), loc)))
       ? -1n
       : xaBeA64EvFirstDef(v, nth(1n, nx), nth(2n, nx), loc)
   );
@@ -5164,6 +5164,9 @@ export function xaBeA64EvAnchor(v: unknown, h: unknown, hs: unknown, loc: unknow
     } else {
       return xaBeA64EvSpillDef(v, s, e);
     }
+  } else if (((jp >= 0n) &&
+    al_truthy(xaBeA64EvFusedNextP(afn, hs, bind, nth(0n, pv), xaBeA64EvOwnerReg(afn, bind, nth(0n, pv)), v, pv)))) {
+    return jp;
   } else if ((jn >= 0n)) {
     return jn;
   } else {

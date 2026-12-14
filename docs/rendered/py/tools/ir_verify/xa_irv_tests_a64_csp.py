@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 62 fns, 0 structs | 3 effectful]
+# [Alien pure view (python) | 63 fns, 0 structs | 3 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4472,6 +4472,11 @@ def xav_a64_csp_ptw_rng_src() -> str:
 def xav_a64_csp_r5ub_shift_src() -> str:
     return ("(def- shift-loop ((a !i32-vec) (ub i64) (j i64) (key i64) (ks i64)) -> !i32-vec\n" + "  (if (and (fx>= j 0) (fx> (i32-vec-ref a (fx+ ub j)) ks))\n" + "    (let ((uj (i32-vec-ref a (fx+ ub j))))\n" + "      (shift-loop (i32-vec-set a (fx+ ub (fx+ j 1)) uj) ub (fx- j 1) key ks))\n" + "    (i32-vec-set a (fx+ ub (fx+ j 1)) key)))\n" + "(def main () -> i64\n" + "  (let* (((a !i32-vec) (i32-vec-make 16 5))\n" + "         ((b !i32-vec) (shift-loop a 0 10 1 2)))\n" + "    (i32-vec-ref b 0)))\n" + "(main)\n")
 
+# Kernel exercising back-to-back fused `l.<cmp>` + `l.select` chains reusing `x0` under [A-CSP] (`xa-be-a64-ev-anchor`).
+# local
+def xav_a64_csp_fused_sel_chain_src() -> str:
+    return ("(def sink (ok a b) (if ok (len a) (len b)))\n" + "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n" + "(def check-chain ((s str) b0 b1 b2)\n" + "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n" + "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n" + "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n" + "(def main () (check-chain \"0123456789\" t t t))\n" + "(main)\n")
+
 # Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 # !caps: (!fs !exec !try)
 def xav_a64_csp_real_cases(comp: str, td: str) -> Any:
@@ -4479,6 +4484,7 @@ def xav_a64_csp_real_cases(comp: str, td: str) -> Any:
     fb = xav_a64_csp_real_dump(comp, td, "a64_csp_far", xav_a64_csp_far_src(), None)
     fc = xav_a64_csp_real_dump(comp, td, "a64_csp_ptw_rng", xav_a64_csp_ptw_rng_src(), True)
     fd = xav_a64_csp_real_dump(comp, td, "a64_csp_r5ub_shift", xav_a64_csp_r5ub_shift_src(), True)
+    fe = xav_a64_csp_real_dump(comp, td, "a64_csp_fused_sel", xav_a64_csp_fused_sel_chain_src(), True)
     if stringp(fa):
         return fa
     elif stringp(fb):
@@ -4487,6 +4493,8 @@ def xav_a64_csp_real_cases(comp: str, td: str) -> Any:
         return fc
     elif stringp(fd):
         return fd
+    elif stringp(fe):
+        return fe
     else:
         pick = xav_a64_csp_pick_site(nth(4, fa), 0)
         pfar = xav_a64_csp_pick_far(nth(4, fb), 0)
@@ -4501,7 +4509,10 @@ def xav_a64_csp_real_cases(comp: str, td: str) -> Any:
                     ["a64-csp-real-pos", None, fa],
                     cons(
                         ["a64-csp-real-ptw-rng-o2", None, fc],
-                        cons(["a64-csp-real-r5ub-shift-o2", None, fd], nth(0, far))
+                        cons(
+                            ["a64-csp-real-r5ub-shift-o2", None, fd],
+                            cons(["a64-csp-real-fused-sel-chain-o2", None, fe], nth(0, far))
+                        )
                     )
                 ),
                 append(

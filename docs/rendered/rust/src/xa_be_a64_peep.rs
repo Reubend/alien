@@ -4612,11 +4612,8 @@ pub fn xa_be_a64_ev_loc_p(bind: Val, nm: Val) -> Val {
     ((!vid.is_none()) && (!((xa_be_a64_ra_loc(al_at(bind, 8), vid)).is_none())))
 }
 
-/// Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-/// in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-/// merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-/// successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-/// code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+/// Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+/// forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 pub fn xa_be_a64_ev_anchor(v: Val, h: Val, hs: Val, loc: Val, afn: Val, bind: Val) -> Val {
     let s = nth(1, h);
     let e = nth(2, h);
@@ -4660,10 +4657,13 @@ pub fn xa_be_a64_ev_anchor(v: Val, h: Val, hs: Val, loc: Val, afn: Val, bind: Va
     } else {
         None
     };
+    let nrl = (if nx.is_none() { "" } else { xa_be_a64_ev_owner_reg(afn, bind, nth(0, nx)) });
     let jn = if (nx.is_none() ||
             (loc == "") ||
-            (xa_be_a64_ev_owner_reg(afn, bind, nth(0, nx)) == loc) ||
-            al_truthy(&(xa_be_a64_ev_has_call_p(v, nth(1, nx), nth(2, nx))))) {
+            (nrl == loc) ||
+            al_truthy(&(xa_be_a64_ev_has_call_p(v, nth(1, nx), nth(2, nx)))) ||
+            (al_truthy(&(xa_be_a64_ev_fused_next_p(afn, hs, bind, nth(0, nx), nrl, v, nx))) &&
+                (xa_be_a64_ev_owner_reg(afn, bind, vec![al_at(nth(0, nx), 0), al_wrap((al_at(nth(0, nx), 1) + 1)), al_at(nth(0, nx), 2)]) == loc))) {
         -1
     } else {
         xa_be_a64_ev_first_def(v, nth(1, nx), nth(2, nx), loc)
@@ -4684,6 +4684,9 @@ pub fn xa_be_a64_ev_anchor(v: Val, h: Val, hs: Val, loc: Val, afn: Val, bind: Va
         } else {
             xa_be_a64_ev_spill_def(v, s, e)
         }
+    } else if ((jp >= 0) &&
+        al_truthy(&(xa_be_a64_ev_fused_next_p(afn, hs, bind, nth(0, pv), xa_be_a64_ev_owner_reg(afn, bind, nth(0, pv)), v, pv)))) {
+        jp
     } else if (jn >= 0) {
         jn
     } else {

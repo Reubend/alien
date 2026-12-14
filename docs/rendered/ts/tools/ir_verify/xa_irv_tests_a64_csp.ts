@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 62 fns, 0 structs | 3 effectful]
+// [Alien pure view (ts) | 63 fns, 0 structs | 3 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4793,6 +4793,12 @@ function xavA64CspR5ubShiftSrc(): string {
   return ("(def- shift-loop ((a !i32-vec) (ub i64) (j i64) (key i64) (ks i64)) -> !i32-vec\n" + "  (if (and (fx>= j 0) (fx> (i32-vec-ref a (fx+ ub j)) ks))\n" + "    (let ((uj (i32-vec-ref a (fx+ ub j))))\n" + "      (shift-loop (i32-vec-set a (fx+ ub (fx+ j 1)) uj) ub (fx- j 1) key ks))\n" + "    (i32-vec-set a (fx+ ub (fx+ j 1)) key)))\n" + "(def main () -> i64\n" + "  (let* (((a !i32-vec) (i32-vec-make 16 5))\n" + "         ((b !i32-vec) (shift-loop a 0 10 1 2)))\n" + "    (i32-vec-ref b 0)))\n" + "(main)\n");
 }
 
+/** Kernel exercising back-to-back fused `l.<cmp>` + `l.select` chains reusing `x0` under [A-CSP] (`xa-be-a64-ev-anchor`). */
+// local
+function xavA64CspFusedSelChainSrc(): string {
+  return ("(def sink (ok a b) (if ok (len a) (len b)))\n" + "(def probe ((s str) (n i64)) -> i64 (if (fx= n 999999999) 0 (fx+ (len s) n)))\n" + "(def check-chain ((s str) b0 b1 b2)\n" + "  (let* ((m (if (fx>= (len s) 4) (probe s (fx- (len s) 4)) -1))\n" + "         (a8 (and (fx>= m 0) (fx= (fxand m 7) 0))))\n" + "    (sink (and b0 b1 b2 a8) (cat \"x=\" (str m)) (cat (str b0) (str b1) (str b2) (str m)))))\n" + "(def main () (check-chain \"0123456789\" t t t))\n" + "(main)\n");
+}
+
 /** Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string. */
 /** @caps (!fs !exec !try) */
 export function xavA64CspRealCases(comp: string, td: string): unknown {
@@ -4800,6 +4806,7 @@ export function xavA64CspRealCases(comp: string, td: string): unknown {
   const fb = xavA64CspRealDump(comp, td, "a64_csp_far", xavA64CspFarSrc(), null);
   const fc = xavA64CspRealDump(comp, td, "a64_csp_ptw_rng", xavA64CspPtwRngSrc(), true);
   const fd = xavA64CspRealDump(comp, td, "a64_csp_r5ub_shift", xavA64CspR5ubShiftSrc(), true);
+  const fe = xavA64CspRealDump(comp, td, "a64_csp_fused_sel", xavA64CspFusedSelChainSrc(), true);
   if (stringp(fa)) {
     return fa;
   } else if (stringp(fb)) {
@@ -4808,6 +4815,8 @@ export function xavA64CspRealCases(comp: string, td: string): unknown {
     return fc;
   } else if (stringp(fd)) {
     return fd;
+  } else if (stringp(fe)) {
+    return fe;
   } else {
     const pick = xavA64CspPickSite(nth(4n, fa), 0n);
     const pfar = xavA64CspPickFar(nth(4n, fb), 0n);
@@ -4822,7 +4831,10 @@ export function xavA64CspRealCases(comp: string, td: string): unknown {
           ["a64-csp-real-pos", null, fa],
           cons(
             ["a64-csp-real-ptw-rng-o2", null, fc],
-            cons(["a64-csp-real-r5ub-shift-o2", null, fd], nth(0n, far))
+            cons(
+              ["a64-csp-real-r5ub-shift-o2", null, fd],
+              cons(["a64-csp-real-fused-sel-chain-o2", null, fe], nth(0n, far))
+            )
           )
         ),
         append(

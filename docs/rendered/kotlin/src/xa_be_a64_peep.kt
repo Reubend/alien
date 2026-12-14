@@ -5046,11 +5046,8 @@ fun xaBeA64EvLocP(bind: Any?, nm: Any?): Any? {
     return (vid != null && (xaBeA64RaLoc(bind[8], vid)) != null)
 }
 
-// Def anchor index of result 0 (RA register `loc`) of the hot run `h` among the hot runs `hs`: the last write of `loc`
-// in its own range, else (a range of no code: empty or labels only) the first write of `loc` in the next non-empty range of its block (the code
-// merged ahead of its successor's) unless that instruction's own result has the register `loc` too (the write is the
-// successor's value, into which this one was fused), or the last in the range of the instruction just before it (the
-// code its lowering merged into), else the last register write of its own non-empty range; -1 when none.
+// Def anchor index of result 0 (RA register `loc`) of hot run `h` in `hs`: own range write, else fused `pv` before
+// forwarding into `nx` (skipping `nx` when `nx` or its fused successor owns `loc`), else -1.
 fun xaBeA64EvAnchor(v: Any?, h: Any?, hs: Any?, loc: Any?, afn: Any?, bind: Any?): Any? {
     val s = nth(1L, h)
     val e = nth(2L, h)
@@ -5075,11 +5072,14 @@ fun xaBeA64EvAnchor(v: Any?, h: Any?, hs: Any?, loc: Any?, afn: Any?, bind: Any?
     val nx = if (codeP != null) null else xaBeA64EvNextRun(hs, (nth(0L, h))[0], e)
     val pv0 = if (codeP != null) null else xaBeA64EvPrevRun(hs, (nth(0L, h))[0], s, null)
     val pv = if (pv0 != null && (nth(0L, pv0))[1] == ((nth(0L, h))[1] - 1L)) pv0 else null
+    val nrl = if (nx == null) "" else xaBeA64EvOwnerReg(afn, bind, nth(0L, nx))
     val jn = run {
         if (nx == null ||
             loc == "" ||
-            xaBeA64EvOwnerReg(afn, bind, nth(0L, nx)) == loc ||
-            (xaBeA64EvHasCallP(v, nth(1L, nx), nth(2L, nx))) != null) {
+            nrl == loc ||
+            (xaBeA64EvHasCallP(v, nth(1L, nx), nth(2L, nx))) != null ||
+            ((xaBeA64EvFusedNextP(afn, hs, bind, nth(0L, nx), nrl, v, nx)) != null &&
+                xaBeA64EvOwnerReg(afn, bind, listOf((nth(0L, nx))[0], (nth(0L, nx))[1] + 1L, (nth(0L, nx))[2])) == loc)) {
             -1L
         } else {
             xaBeA64EvFirstDef(v, nth(1L, nx), nth(2L, nx), loc)
@@ -5097,6 +5097,18 @@ fun xaBeA64EvAnchor(v: Any?, h: Any?, hs: Any?, loc: Any?, afn: Any?, bind: Any?
             } else {
                 return xaBeA64EvSpillDef(v, s, e)
             }
+        }
+        (jp >= 0L &&
+            (xaBeA64EvFusedNextP(
+                afn,
+                hs,
+                bind,
+                nth(0L, pv),
+                xaBeA64EvOwnerReg(afn, bind, nth(0L, pv)),
+                v,
+                pv
+            )) != null) -> {
+            return jp
         }
         jn >= 0L -> {
             return jn
