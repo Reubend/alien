@@ -49,7 +49,7 @@
         "compile.mini_o2_x64.wall_us": 513281,
         "compile.pc_lib_o1.insns": 708763545,
         "compile.pc_lib_o1.wall_us": 156276,
-        "compile.pc_lib_o2.insns": 929721925,
+        "compile.pc_lib_o2.insns": 915358447,
         "compile.pc_lib_o2.wall_us": 186052,
         "compile.pc_lib_os.insns": 781439606,
         "compile.pc_lib_os.wall_us": 176715,
