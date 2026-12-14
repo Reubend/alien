@@ -1423,7 +1423,14 @@
     (list "a64-pos-vec-sub-d8-save-restore" t
       (xav-a64-dump "xfn_w7p2"
         '((lbl "xfn_w7p2") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 16) (str-q 8 31 0)
-          (v-fsub d2 8 0 1) (v-eor 8 8 2) (ldr-q 8 31 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))))
+          (v-fsub d2 8 0 1) (v-eor 8 8 2) (ldr-q 8 31 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))
+    ;; cmp-i x0, 1; b.ne .Lskip proves x0 == 1 (< 2) on fallthrough for staged-array rt_b_error.
+    (list "a64-pos-cmp-ne-fallthrough-staged-err" t
+      (xav-a64-dump "xfn_a64_ne_ub1"
+        '((lbl "xfn_a64_ne_ub1") (stp-pre 29 30 31 -2) (mov-rr 29 31) (sub-i 31 31 16)
+          (movz 16 7 0) (stur-x 16 29 -16) (cmp-i 0 1) (bcond "ne" ".Lskip")
+          (sub-i 1 29 16) (bl "rt_b_error")
+          (lbl ".Lskip") (movz 0 7 0) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret))))))
 
 ;; Negative AArch64 MIR fixtures for v-sub/v-fsub/v-and/v-eor operand validation, d8..d15 saves, and fsa-m taint.
 (def- xav-a64-neg-vec-cases () -> list

@@ -102,9 +102,10 @@
       ((fx= c 120) (hex-at t0 (fx+ i 1) end 0 nil))
       (t (cons -1 i)))))
 
-;; Decodes the rest of a string literal body from i (inside the quotes), then continues with decode-init.
-(def- decode-lit ((t0 str) (i i64) (end i64) (out !strbuf)) -> (pair i64 str)
-  (let ((q (bytes-find-byte-in t0 i end 34)))
+;; Decodes the rest of a string literal body from i (inside the quotes), caching the next '"' offset q0 across
+;; non-quote escapes so escape-heavy PTX string literals decode in O(n) time instead of O(n^2).
+(def- decode-lit-q ((t0 str) (i i64) (end i64) (q0 i64) (out !strbuf)) -> (pair i64 str)
+  (let ((q (if (fx< q0 i) (bytes-find-byte-in t0 i end 34) q0)))
     (if (fx< q 0)
       (cons -1 "")
       (let ((b (bytes-find-byte-in t0 i q 92)))
@@ -113,7 +114,11 @@
           (let ((e (escape-at t0 (fx+ b 1) end)))
             (if (fx< (car e) 0)
               (cons -1 "")
-              (decode-lit t0 (cdr e) end (strbuf-push-byte! (strbuf-push-slice! out t0 i b) (car e))))))))))
+              (decode-lit-q t0 (cdr e) end q (strbuf-push-byte! (strbuf-push-slice! out t0 i b) (car e))))))))))
+
+;; Decodes the rest of a string literal body from i (inside the quotes), then continues with decode-init.
+(def- decode-lit ((t0 str) (i i64) (end i64) (out !strbuf)) -> (pair i64 str)
+  (decode-lit-q t0 i end -1 out))
 
 ;; Decodes adjacent string literals from i until ';' (skipping whitespace and `#` line-marker lines): returns
 ;; (index-after-semicolon . bytes), or (-1 . "") when the initializer is not a plain literal sequence.

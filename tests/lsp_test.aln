@@ -1139,12 +1139,62 @@
                 (lu/ends-with sig " f2999) -> Big")))
          (check-has "single-line workspace/symbol cursor walk matches exact UTF-16 position" all want-pos))))
 
+;; Feeds chunk list xs into fr one chunk at a time, returning the final framer.
+(def- feed-chunks ((fr lsp/Framer) (xs (list str))) -> lsp/Framer
+  (if (null xs) fr (feed-chunks (lsp/framer-feed fr (car xs)) (cdr xs))))
+
+;; Builds n tiny incremental range edits inserting " " at line 0, col 0 as JSON array text.
+(def- build-edits ((n i64) (out !strbuf)) -> str
+  (if (fx<= n 0)
+    (strbuf-to-str out)
+    (let (((o1 !strbuf) (if (fx> (strbuf-len out) 0) (strbuf-push-str! out ",") out)))
+      (build-edits (fx- n 1) (strbuf-push-str! o1 "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":0}},\"text\":\" \"}")))))
+
+;; Verifies O(N + K log N) EditRope didChange (CRLF/CR/LF/UTF-16/emoji/boundary/batch) and O(N) mode-5 Framer streaming.
+(def- test-linear-rope-and-framer () -> bool
+  (let* ((base (cat (rep-lsp-s "a\r\n" 1500 (strbuf-new 5000)) "😀b\rc\nend"))
+         (chg1 (cat "{\"textDocument\":{\"uri\":\"file:///tmp/rp.aln\",\"version\":2},\"contentChanges\":["
+                    "{\"range\":{\"start\":{\"line\":1500,\"character\":2},\"end\":{\"line\":1500,\"character\":3}},\"text\":\"X\"},"
+                    "{\"range\":{\"start\":{\"line\":1501,\"character\":0},\"end\":{\"line\":1501,\"character\":1}},\"text\":\"Y\"},"
+                    "{\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}},\"text\":\"Z\"}]}"))
+         (o1 (lsp/session-run (lsp/server-new)
+               (cat (req 1 "initialize" "{\"capabilities\":{},\"rootUri\":null,\"initializationOptions\":{\"checkOnChange\":false}}")
+                    (note "textDocument/didOpen"
+                      (cat "{\"textDocument\":{\"uri\":\"file:///tmp/rp.aln\",\"languageId\":\"alien\",\"version\":1,\"text\":" (lsp/json-quote base) "}}"))
+                    (note "textDocument/didChange" chg1))))
+         (t1 (lsp/server-doc-text (lsp/out-srv o1) "file:///tmp/rp.aln"))
+         (want1 (cat "Z\r\n" (rep-lsp-s "a\r\n" 1499 (strbuf-new 5000)) "😀X\rY\nend"))
+         (big (rep-lsp-s "(def f () 1)\n" 8000 (strbuf-new 110000)))
+         (o2 (lsp/session-run (lsp/server-new)
+               (cat (req 1 "initialize" "{\"capabilities\":{},\"rootUri\":null,\"initializationOptions\":{\"checkOnChange\":false}}")
+                    (note "textDocument/didOpen"
+                      (cat "{\"textDocument\":{\"uri\":\"file:///tmp/bg.aln\",\"languageId\":\"alien\",\"version\":1,\"text\":" (lsp/json-quote big) "}}"))
+                    (note "textDocument/didChange"
+                      (cat "{\"textDocument\":{\"uri\":\"file:///tmp/bg.aln\",\"version\":2},\"contentChanges\":[" (build-edits 500 (strbuf-new 40000)) "]}")))))
+         (t2 (lsp/server-doc-text (lsp/out-srv o2) "file:///tmp/bg.aln"))
+         (chunks (make-list-of 500 "0123456789"))
+         (fr0 (lsp/framer-feed (lsp/framer-new) "Content-Length: 5000\r\n\r\n"))
+         (fr1 (step-fr (lsp/framer-next fr0)))
+         (fr2 (lsp/framer-feed fr1 "0123456789"))
+         (fr3 (feed-chunks fr1 (append chunks (list "Content-Length: 2\r\n\r\n{}"))))
+         (s1 (lsp/framer-next fr3))
+         (m1 (match s1 ((lsp/FMsg b _) b) (_ "")))
+         (s2 (lsp/framer-next (step-fr s1)))
+         (m2 (match s2 ((lsp/FMsg b _) b) (_ ""))))
+    (and (check-eq "EditRope preserves CRLF, CR, LF and UTF-16 emoji across >4 KiB chunks" want1 (if (stringp t1) t1 ""))
+         (check "EditRope 500 incremental edits on 104 KiB doc matches exact length and prefix"
+           (and (stringp t2) (fx= (len t2) (fx+ (len big) 500)) (lu/starts-with t2 "     ")))
+         (check-int "mode-5 framer-wanted reports remaining body bytes" 4990 (lsp/framer-wanted fr2))
+         (check-int "mode-5 framer-pending reports accumulated body bytes" 10 (lsp/framer-pending fr2))
+         (check-int "mode-5 framer joins 500 chunks once into exact body" 5000 (len m1))
+         (check-eq "mode-5 framer preserves trailing next message" "{}" m2))))
+
 (def main () -> str
   (if (and (test-json) (test-framing) (test-positions) (test-uris) (test-reader) (test-index) (test-protocol) (test-features)
            (test-diagnostics) (test-formatting) (test-api-docs) (test-review) (test-audit-r33) (test-audit-r39) (test-audit-r39-scope)
            (test-audit-rev4-r39) (test-audit-sol2-r65) (test-audit-opus-r169) (test-audit-opus-r169-syms) (test-audit-opus-r169b-qual)
            (test-audit-framing-edge) (test-audit-r357-hardening) (test-wasm-stack-and-utf8-overflow)
-           (test-o1-stack-and-wrap-guards) (test-linear-struct-and-ws-syms)
+           (test-o1-stack-and-wrap-guards) (test-linear-struct-and-ws-syms) (test-linear-rope-and-framer)
            (check-eq "check argv"
                      "alien --json --lib-dir /l --strict-types --caps none --file /f.aln --emit-air --out /dev/null"
                      (string-join (lsp/check-argv "alien" "/l" "/f.aln" t "none") " ")))

@@ -2924,11 +2924,16 @@
          (ok-deep (and (xaf-st-check-idem s-dcall all nil "")
                        (xaf-st-check-idem s-dcall fold nil "")
                        (xaf-st-check-idem s-dif all nil "")
-                       (xaf-st-check-idem s-dmod fold nil ""))))
+                       (xaf-st-check-idem s-dmod fold nil "")))
+         (s-esc-str (cat "(def f () \"" (xaf-st-repeat 60000 "\\n" nil) "\")\n"))
+         (s-esc-bar (cat "(def f () |" (xaf-st-repeat 60000 "\\n" nil) "|)\n"))
+         (ok-esc (and (xaf-st-check-idem s-esc-str all nil "")
+                      (xaf-st-check-idem s-esc-bar all nil ""))))
     (print (cat (if ok-lin "  [PASS] " "  [FAIL] ") "emit-linear-no-exponential-blowup"))
     (print (cat (if ok-let "  [PASS] " "  [FAIL] ") "flatten-let-linear-1500-deep"))
     (print (cat (if ok-deep "  [PASS] " "  [FAIL] ") "deep-nesting-45k-no-stack-overflow"))
-    (and ok-lin ok-let ok-deep)))
+    (print (cat (if ok-esc "  [PASS] " "  [FAIL] ") "escape-heavy-literals-linear-60k"))
+    (and ok-lin ok-let ok-deep ok-esc)))
 
 ;; Master `--self-test` suite exercising flattening, comment preservation, reader parity, atomic writes, folding, and discovery.
 (def xaf-run-self-test () (!io !fs !exec !try)
@@ -2962,5 +2967,5 @@
            (xaf-run-wave-t21-self-tests)
            (xaf-run-wave-t21a-self-tests))))
     (if ok
-      (progn (print "[PASS] alien-fmt self-test: 311/311 cases passed") 0)
+      (progn (print "[PASS] alien-fmt self-test: 312/312 cases passed") 0)
       (progn (print "[FAIL] alien-fmt self-test failed") (error "alien-fmt self-test failed")))))
