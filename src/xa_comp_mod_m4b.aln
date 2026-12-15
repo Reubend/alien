@@ -413,10 +413,14 @@
              (packed (bytes-concat (reverse (at st1 9)))))
         (cons (cons (car ipr) sst2) (xa-qs-data (at ir 0) (at st1 5) (reverse (at st1 2)) packed ncells qmod1))))))
 
+;; Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes.
+(def xa-air-m4b-user-data-qs-live (mod qsd live-m)
+  (let ((data (xa-build-user-data-opts-live mod t t live-m)))
+    (if (null qsd) data (xa-append-fast data qsd))))
+
 ;; Build pooled AOT data, then append the separately laid-out static quote images when present.
 (def xa-air-m4b-user-data-qs (mod qsd)
-  (let ((data (xa-build-user-data-pooled mod)))
-    (if (null qsd) data (xa-append-fast data qsd))))
+  (xa-air-m4b-user-data-qs-live mod qsd nil))
 
 ;; Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment.
 (def xa-air-m4b-compile-init-program (cmod top-fn sst)

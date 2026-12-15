@@ -822,7 +822,9 @@
          (sstf0 (cdr ipr))
          (sstf (if (null top-cres) sstf0 (xa-air-append-chunk-code top-cres 4194304 sstf0)))
          (rtdata (xa-air-m4b-rt-data-opts bclo-refs jit-syms))
-         (udata (xa-air-m4b-user-data-qs modf (cdr iq))))
+         (xclo-live (xa-air-m4b-collect-udata-lbls (xa-cmod-xcmdata modf)
+                      (xa-air-m4b-collect-codeacc-lbls (nth 2 sstf) (map))))
+         (udata (xa-air-m4b-user-data-qs-live modf (cdr iq) xclo-live)))
     (xa-dwarf-finish-elf modf sstf rtdata udata (if jit-note-p (cat "M4B_X64_" "JIT_V01") nil))))
 
 ;; Compile already-lowered AIR-H functions in a parallel fused pipeline (LPT chunks + single-wave RT overlap when JIT),
@@ -944,7 +946,9 @@
                  (bclo-refs-f (if uses-jit-p
                                 bclo-refs
                                 (xa-air-m4b-merge-bclos bclo-refs (xa-air-m4b-cmod-bclos-tbl modf bclo-tbl))))
-                 (udata (xa-air-m4b-user-data-qs modf (cdr iq)))
+                 (xclo-live (xa-air-m4b-collect-udata-lbls (xa-cmod-xcmdata modf)
+                              (xa-air-m4b-collect-codeacc-lbls (nth 2 sstf) (map))))
+                 (udata (xa-air-m4b-user-data-qs-live modf (cdr iq) xclo-live))
                  (rtdata (xa-air-m4b-rt-data-for-live-tbl bclo-refs-f jit-syms uses-jit-p sstf udata bclo-tbl)))
             (xa-dwarf-finish-elf modf sstf rtdata udata (if jit-note-p (cat "M4B_X64_" "JIT_V01") nil))))))))
 
@@ -1408,7 +1412,9 @@
                       (bclo-refs-f (if uses-jit-p
                                      bclo-refs
                                      (xa-air-m4b-merge-bclos bclo-refs (xa-air-m4b-cmod-bclos-tbl modf bclo-tbl))))
-                      (udata (xa-air-m4b-user-data-qs modf (cdr iq)))
+                      (xclo-live (xa-air-m4b-collect-udata-lbls (xa-cmod-xcmdata modf)
+                                   (xa-air-m4b-collect-codeacc-lbls (nth 2 sstf) (map))))
+                      (udata (xa-air-m4b-user-data-qs-live modf (cdr iq) xclo-live))
                       (rtdata (xa-air-m4b-rt-data-for-live-tbl bclo-refs-f jit-syms uses-jit-p sstf udata bclo-tbl)))
                  (xa-dwarf-finish-elf modf sstf rtdata udata (if jit-note-p (cat "M4B_X64_" "JIT_V01") nil))))))))
       (wp-p (xa-air-m4b-wproof-route cmod0 top-fn prof chk))

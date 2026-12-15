@@ -457,20 +457,17 @@
 ;; Materialize a symbol literal into rax.
 (def xa-cg-sym-lit (sname mod) (xa-cg-sym-lit-into sname 0 mod))
 
-;; True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
-(def- xa-str-no-nul-p ((s str) (i i64) (n i64)) -> bool
-  (cond
-    ((fx>= i n) t)
-    ((fx= (byte s i) 0) nil)
-    (t (xa-str-no-nul-p s (fx+ i 1) n))))
-
-;; True when every symbol name in `symord` is free of interior NUL bytes.
-(def- xa-init-syms-no-nul-p (symord) -> bool
+;; True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning.
+(def- xa-init-syms-len-ok-p (symord) -> bool
   (cond
     ((null symord) t)
-    ((let ((nm (cdr (car symord)))) (xa-str-no-nul-p nm 0 (len nm)))
-     (xa-init-syms-no-nul-p (cdr symord)))
+    ((fx<= (len (cdr (car symord))) 255) (xa-init-syms-len-ok-p (cdr symord)))
     (t nil)))
+
+;; True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes).
+(def- xa-init-syms-loop-p (symord) -> bool
+  (let ((n (xa-list-len symord)))
+    (and (fx>= n 4) (fx<= (fx* n 8) 2147483640) (xa-init-syms-len-ok-p symord))))
 
 ;; Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
 (def- xa-init-syms-unrolled (symord objpfx buf)
@@ -489,52 +486,41 @@
                  (mov-ripr slbl 0))))
       (xa-init-syms-unrolled (cdr symord) objpfx b1))))
 
-;; Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
-;; contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
-;; keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+;; Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+;; over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+;; holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
 (def xa-init-syms-buf (symord objpfx buf)
-  (let ((n (xa-list-len symord)))
-    (if (and (fx>= n 4) (fx<= (fx* n 8) 2147483640) (xa-init-syms-no-nul-p symord))
-      (let* ((id0 (str (car (car symord))))
-             (slbl0 (if (fx= (len objpfx) 0) (cat "xsym_" id0) (xa-cat3 objpfx "xsym_" id0)))
-             (nlbl0 (if (fx= (len objpfx) 0) (cat "xsymn_" id0) (xa-cat3 objpfx "xsymn_" id0)))
-             (l-lp (cat ".Lsi_lp_" objpfx))
-             (l-ln (cat ".Lsi_ln_" objpfx))
-             (l-go (cat ".Lsi_go_" objpfx))
-             (l-dn (cat ".Lsi_dn_" objpfx)))
-        (xa-asm buf
-          (mov-ri 3 0)
-          (mov-ri 14 0)
-          (label l-lp)
-          (cmp-ri 3 (fx* n 8))
-          (jcc "ae" l-dn)
-          (lea-rip 7 nlbl0)
-          (mov-rr 10 14)
-          (shr-ri 10 3)
-          (add-rr 7 10)
-          (mov-rr 10 7)
-          (label l-ln)
-          (movzx-rm8 11 10 0)
-          (cmp-ri 11 0)
-          (jcc "e" l-go)
-          (add-ri 10 1)
-          (jmp l-ln)
-          (label l-go)
-          (mov-rr 6 10)
-          (sub-rr 6 7)
-          (lea-rm 11 6 1)
-          (shl-ri 11 3)
-          (add-rr 14 11)
-          (call "rt_intern_buf")
-          (lea-rip 11 slbl0)
-          (add-rr 11 3)
-          (mov-mr 11 0 0)
-          (add-ri 3 8)
-          (jmp l-lp)
-          (label l-dn)
-          (mov-ri 3 7)
-          (mov-ri 14 7)))
-      (xa-init-syms-unrolled symord objpfx buf))))
+  (if (xa-init-syms-loop-p symord)
+    (let* ((n (xa-list-len symord))
+           (id0 (str (car (car symord))))
+           (slbl0 (if (fx= (len objpfx) 0) (cat "xsym_" id0) (xa-cat3 objpfx "xsym_" id0)))
+           (nlbl0 (if (fx= (len objpfx) 0) (cat "xsymn_" id0) (xa-cat3 objpfx "xsymn_" id0)))
+           (l-lp (cat ".Lsi_lp_" objpfx))
+           (l-dn (cat ".Lsi_dn_" objpfx)))
+      (xa-asm buf
+        (mov-ri 3 0)
+        (mov-ri 14 0)
+        (label l-lp)
+        (cmp-ri 3 (fx* n 8))
+        (jcc "ae" l-dn)
+        (lea-rip 7 nlbl0)
+        (mov-rr 10 14)
+        (shr-ri 10 3)
+        (add-rr 7 10)
+        (movzx-rm8 6 7 -1)
+        (lea-rm 11 6 2)
+        (shl-ri 11 3)
+        (add-rr 14 11)
+        (call "rt_intern_buf")
+        (lea-rip 11 slbl0)
+        (add-rr 11 3)
+        (mov-mr 11 0 0)
+        (add-ri 3 8)
+        (jmp l-lp)
+        (label l-dn)
+        (mov-ri 3 7)
+        (mov-ri 14 7)))
+    (xa-init-syms-unrolled symord objpfx buf)))
 
 ;; Emit startup code parsing every module bignum literal directly onto a reverse IR accumulator without copying `mod`.
 (def xa-init-bigs-buf (bigord objpfx buf)
@@ -1031,20 +1017,22 @@
         (quad-data 7)
         (xa-emit-data-symslots (cdr symord) mod)))))
 
-;; Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
-(def- xa-emit-data-symstrs-loop (symord mod acc)
+;; Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label.
+(def- xa-emit-data-symstrs-loop (symord mod pfx-p acc)
   (if (null symord)
     (xa-asm acc (align8))
     (let* ((ent (car symord))
            (sid (car ent))
            (nm (cdr ent))
-           (nlbl (xa-obj-sym "xsymn_" sid mod))
-           (buf (xa-rt-data-packed-cstr nlbl nm acc)))
-      (xa-emit-data-symstrs-loop (cdr symord) mod buf))))
+           (nlbl (xa-obj-sym "xsymn_" sid mod)))
+      (->> (if pfx-p (xa-asm acc (ascii (bytes-byte (len nm)))) acc)
+        (xa-rt-data-packed-cstr nlbl nm)
+        (xa-emit-data-symstrs-loop (cdr symord) mod pfx-p)))))
 
 ;; Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+;; When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
 (def xa-emit-data-symstrs (symord mod acc)
-  (if (null symord) acc (xa-emit-data-symstrs-loop symord mod acc)))
+  (if (null symord) acc (xa-emit-data-symstrs-loop symord mod (xa-init-syms-loop-p symord) acc)))
 
 ;; Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
 (def xa-emit-data-bigstrs (bigord mod acc)
@@ -1089,8 +1077,8 @@
            (elbl (xa-obj-sym "xen_" (car frec) mod)))
       (xa-emit-data-fnnames-packed (cdr names) mod (xa-rt-data-packed-cstr elbl fname acc)))))
 
-;; Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
-(def- xa-emit-data-fnbclos-only (names mod acc)
+;; Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`.
+(def- xa-emit-data-fnbclos-sel (names mod exp-m live-m acc)
   (if (null names)
     acc
     (let* ((fname (car names))
@@ -1098,14 +1086,20 @@
            (fid (car frec))
            (arity (nth 1 frec))
            (flbl (xa-fn-lbl-of fid fname mod))
-           (clbl (xa-clo-lbl-of fid fname mod)))
-      (xa-emit-data-fnbclos-only (cdr names) mod (xa-rt-data-bclo clbl flbl arity acc)))))
+           (clbl (xa-clo-lbl-of fid fname mod))
+           (keep (or (null live-m) (xa-sb-has-p fname exp-m) (xa-sb-has-p clbl live-m))))
+      (xa-emit-data-fnbclos-sel (cdr names) mod exp-m live-m
+        (if keep (xa-rt-data-bclo clbl flbl arity acc) acc)))))
+
+;; Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`).
+(def- xa-emit-data-fnclos-sel (names mod exp-m live-m acc)
+  (if (null names)
+    acc
+    (xa-emit-data-fnbclos-sel names mod exp-m live-m (xa-emit-data-fnnames-packed names mod acc))))
 
 ;; Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
 (def xa-emit-data-fnclos (names mod acc)
-  (if (null names)
-    acc
-    (xa-emit-data-fnbclos-only names mod (xa-emit-data-fnnames-packed names mod acc))))
+  (xa-emit-data-fnclos-sel names mod nil nil acc))
 
 ;; Filter the module's function order down to names present in the explicit `(export ...)` set.
 (def xa-filter-export-names (names eset acc)
@@ -1184,6 +1178,64 @@
     (quad-data 0)
     (quad-data 0)
     (quad-data 0)))
+
+;; Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword.
+(def- xa-emit-exports-btbl2-term-onto (acc)
+  (xa-asm acc
+    (quad-data 0)
+    (quad-data 1112817987)
+    (quad-data 0)))
+
+;; Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed).
+(def- xa-emit-data-btbl2-body (names mod acc)
+  (if (null names)
+    acc
+    (let* ((fname (car names))
+           (frec (cdr (xa-sb-get fname (xa-cmod-xcmfuns mod))))
+           (fid (car frec))
+           (flbl (xa-fn-lbl-of fid fname mod))
+           (elbl (xa-obj-sym "xen_" fid mod)))
+      (xa-asm acc
+        (quad-label elbl)
+        (quad-label flbl)
+        (xa-emit-data-btbl2-body (cdr names) mod)))))
+
+;; Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+;; `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+(def- xa-emit-data-lam-btbl2-fwd (xs mod xen-set acc)
+  (if (null xs)
+    acc
+    (let ((it (car xs)) (r1 (cdr xs)))
+      (if (and (pairp it) (equal (car it) 0) (pairp (cdr it)) (stringp (nth 1 it)))
+        (let ((clbl (nth 1 it)))
+          (if (equal clbl "xa_bt_top_bar_mark")
+            (xa-asm acc
+              (quad-data 1)
+              (quad-label "xa_bt_top_bar")
+              (xa-emit-data-lam-btbl2-fwd r1 mod xen-set))
+            (let ((fid (xa-parse-lam-btbl-fid clbl (xa-cmod-xcmobjpfx mod))))
+              (if (and (not (null fid))
+                       (pairp r1) (pairp (cdr r1))
+                       (pairp (car r1)) (equal (car (car r1)) 46) (equal (nth 1 (car r1)) 10272)
+                       (pairp (car (cdr r1))) (equal (car (car (cdr r1))) 47) (stringp (nth 1 (car (cdr r1)))))
+                (let ((elbl (xa-obj-sym "xen_" fid mod))
+                      (flbl (nth 1 (car (cdr r1)))))
+                  (if (and (not (null xen-set)) (not (xa-sb-has-p elbl xen-set)))
+                    (xa-emit-data-lam-btbl2-fwd r1 mod xen-set acc)
+                    (xa-asm acc
+                      (quad-label elbl)
+                      (quad-label flbl)
+                      (xa-emit-data-lam-btbl2-fwd r1 mod xen-set))))
+                (xa-emit-data-lam-btbl2-fwd r1 mod xen-set acc)))))
+        (xa-emit-data-lam-btbl2-fwd r1 mod xen-set acc)))))
+
+;; Emit the 16-byte zero terminator closing a compact `BTBL2` table.
+(def- xa-emit-btbl2-end-onto (acc)
+  (xa-asm acc (quad-data 0) (quad-data 0)))
+
+;; Build string-set map from list of names `xs`.
+(def- xa-str-list-to-sb (xs m)
+  (if (null xs) m (xa-str-list-to-sb (cdr xs) (xa-sb-put (car xs) t m))))
 
 ;; Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword.
 (def xa-emit-exports-btbl-term-onto (acc)
@@ -1339,9 +1391,12 @@
     (if (fx= (map-len aliases) 0) fwd (xa-air-pool-raw-data-aliases (cdr r) aliases nil))))
 
 ;; Assemble user data, optionally pooling native constants and appending the native backtrace extension.
-(def xa-build-user-data-opts (mod pool-p btbl-p)
+;; Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+(def xa-build-user-data-opts-live (mod pool-p btbl-p live-m)
   (let* ((rbigs (reverse (xa-cmod-xcmbigord mod)))
          (rsyms (reverse (xa-cmod-xcmsymord mod)))
+         (exps (xa-host-export-names-for mod))
+         (exp-m (if (null live-m) nil (xa-str-list-to-sb exps (map))))
          (d0 (xa-asm nil (label "xa_user_globals_start")))
          (d1 (xa-asm d0 (label "xa_const_globals_start")))
          (d2 (xa-emit-data-bigslots rbigs mod d1))
@@ -1358,18 +1413,23 @@
          (d8b (xa-rev-prepend
                 (if pool-p (xa-air-pool-raw-data (xa-cmod-xcmdata mod)) (reverse (xa-cmod-xcmdata mod)))
                 d8))
-         (d9 (xa-emit-data-fnclos (xa-cmod-xcmfunord mod) mod d8b))
+         (d9 (xa-emit-data-fnclos-sel (xa-cmod-xcmfunord mod) mod exp-m live-m d8b))
          (d10 (xa-asm d9 (label "xa_exports_table")))
-         (d11 (xa-emit-data-exports-body (xa-host-export-names-for mod) mod d10))
-         (d12 (if btbl-p (xa-emit-data-btbl mod d11) d11)))
-    (->> d12 xa-emit-exports-term-onto (xa-emit-data-prof-table mod) reverse)))
+         (d11 (xa-emit-data-exports-body exps mod d10))
+         (d12 (if btbl-p (xa-emit-data-btbl mod d11) (xa-emit-exports-term-onto d11))))
+    (->> d12 (xa-emit-data-prof-table mod) reverse)))
 
-;; Append the metadata used to symbolize native return addresses, after the public export entries.
+;; Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy).
+(def xa-build-user-data-opts (mod pool-p btbl-p)
+  (xa-build-user-data-opts-live mod pool-p btbl-p nil))
+
+;; Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`.
 (def xa-emit-data-btbl (mod acc)
   (->> acc
-    xa-emit-exports-btbl-term-onto
-    (xa-emit-data-exports-body (xa-cmod-xcmfunord mod) mod)
-    (xa-emit-data-lam-btbl-loop (xa-cmod-xcmdata mod) mod)))
+    xa-emit-exports-btbl2-term-onto
+    (xa-emit-data-btbl2-body (xa-cmod-xcmfunord mod) mod)
+    (xa-emit-data-lam-btbl2-fwd (reverse (xa-cmod-xcmdata mod)) mod nil)
+    xa-emit-btbl2-end-onto))
 
 ;; Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool.
 (def xa-build-user-data (mod)
@@ -1498,14 +1558,15 @@
               (d7 (xa-emit-data-bigstrs rbigs mod2 d6))
               (d8 (xa-emit-data-strs (reverse (xa-cmod-xcmstrord mod2)) mod2 d7))
               (d8b (xa-rev-prepend (xa-air-pool-raw-data xdat) d8))
-              (d9 (xa-emit-data-fnclos kept-ord mod2 d8b))
+              (exp-m (xa-str-list-to-sb kept-exps (map)))
+              (d9 (xa-emit-data-fnclos-sel kept-ord mod2 exp-m live-m d8b))
               (d10 (xa-asm d9 (label "xa_exports_table")))
               (d11 (xa-emit-data-exports-body kept-exps mod2 d10))
               (d12 (->> d11
-                     xa-emit-exports-btbl-term-onto
-                     (xa-emit-data-exports-body kept-ord mod2)
-                     (xa-emit-data-lam-btbl-live xdat mod2 xen-set)
-                     xa-emit-exports-term-onto))
+                     xa-emit-exports-btbl2-term-onto
+                     (xa-emit-data-btbl2-body kept-ord mod2)
+                     (xa-emit-data-lam-btbl2-fwd (reverse xdat) mod2 xen-set)
+                     xa-emit-btbl2-end-onto))
               (d13 (if (xa-sb-has-p "xa_prof_table" live-m) (xa-emit-data-prof-table mod2 d12) d12)))
          (reverse d13))))))
 

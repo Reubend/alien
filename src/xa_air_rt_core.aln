@@ -187,17 +187,38 @@
         (store i64 best 0 best_start)
         (store i64 best 8 best_name)))
 
-    ;; Scan xa_exports_table, preferring the extended BTBL table (magic 1112817986 stored inside [cur+8]
-    ;; of the 24B terminator so 24B-only tables never incur an OOB read) for non-exported/def- & lambda frames.
+    ;; Compact 16-byte BTBL2 scanner (magic 1112817987): each entry is (name_cstr, fn_start); name==1 marks a barrier.
+    (routine "rt_bt_scan_tbl2" ((ret_addr i64) (tbl i64) (end_addr i64) (best ptr)) -> ()
+      (attrs noguard)
+      (if (or (== tbl 0) (u>= ret_addr end_addr)) (ret))
+      (let ((best_start i64 (load i64 best 0))
+            (best_name i64 (load i64 best 8))
+            (cur i64 tbl))
+        (while (!= (load i64 (i64->ptr cur) 0) 0)
+          (let ((name i64 (load i64 (i64->ptr cur) 0))
+                (fn_start i64 (load i64 (i64->ptr cur) 8)))
+            (if (and (!= fn_start 0) (u< fn_start ret_addr) (u> fn_start best_start))
+              (progn
+                (set! best_start fn_start)
+                (set! best_name (if (== name 1) 0 name)))))
+          (set! cur (+ cur 16)))
+        (store i64 best 0 best_start)
+        (store i64 best 8 best_name)))
+
+    ;; Scan xa_exports_table, preferring compact 16B BTBL2 (magic 1112817987) or legacy 24B BTBL (magic 1112817986)
+    ;; stored inside [cur+8] of the 24B terminator for non-exported/def- & lambda frames.
     (routine "rt_bt_scan_any" ((ret_addr i64) (tbl i64) (end_addr i64) (best ptr)) -> ()
       (attrs noguard)
       (if (or (== tbl 0) (u>= ret_addr end_addr)) (ret))
       (let ((cur i64 tbl))
         (while (!= (load i64 (i64->ptr cur) 0) 0)
           (set! cur (+ cur 24)))
-        (if (== (load i64 (i64->ptr cur) 8) 1112817986)
-          (tailcall "rt_bt_scan_tbl" ret_addr (+ cur 24) end_addr best)
-          (tailcall "rt_bt_scan_tbl" ret_addr tbl end_addr best))))
+        (let ((magic i64 (load i64 (i64->ptr cur) 8)))
+          (if (== magic 1112817987)
+            (tailcall "rt_bt_scan_tbl2" ret_addr (+ cur 24) end_addr best)
+            (if (== magic 1112817986)
+              (tailcall "rt_bt_scan_tbl" ret_addr (+ cur 24) end_addr best)
+              (tailcall "rt_bt_scan_tbl" ret_addr tbl end_addr best))))))
 
     ;; Walk the portable frame-pointer chain ([fp]=prev_fp, [fp+8]=ret_addr on both x86-64 and AArch64)
     ;; and emit up to 24 user frames (AOT + active JIT module). Returns 1 if Backtrace: was printed, else 0.
