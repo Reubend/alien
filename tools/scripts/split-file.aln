@@ -1431,11 +1431,41 @@
            "dotted-ratchet: dotted func entry was accepted")
           (t nil))))))
 
+;; Validates mutually exclusive CLI modes for split-file (--self-test vs run flags, --dry-run vs --check).
+(def- cli-conflict-err (opts) -> (? str)
+  (let* ((is-self (not (null (get opts "self-test"))))
+         (is-dry (not (null (get opts "dry-run"))))
+         (is-chk (not (null (get opts "check"))))
+         (has-run (or (not (null (get opts "manifest"))) (not (null (get opts "ratchet")))
+                      (not (null (get opts "move-map-out"))) (not (null (get opts "source-file")))
+                      (not (null (get opts "source-rev"))) is-dry is-chk)))
+    (cond
+      ((and is-self has-run) "--self-test cannot be combined with split/check options")
+      ((and is-dry is-chk) "--dry-run and --check cannot be combined")
+      (t nil))))
+
+;; Regression: mutually exclusive CLI mode flags (--self-test + split flags, --dry-run + --check) fail closed.
+(def- self-test-cli-conflicts () -> (? str)
+  (let ((e1 (cli-conflict-err (map "self-test" t "manifest" "m.sexp")))
+        (e2 (cli-conflict-err (map "self-test" t "check" t)))
+        (e3 (cli-conflict-err (map "dry-run" t "check" t)))
+        (ok1 (cli-conflict-err (map "self-test" t)))
+        (ok2 (cli-conflict-err (map "manifest" "m.sexp" "check" t)))
+        (ok3 (cli-conflict-err (map "manifest" "m.sexp" "dry-run" t))))
+    (cond
+      ((null e1) "cli-conflicts: --self-test + --manifest was not rejected")
+      ((null e2) "cli-conflicts: --self-test + --check was not rejected")
+      ((null e3) "cli-conflicts: --dry-run + --check was not rejected")
+      ((or (not (null ok1)) (not (null ok2)) (not (null ok3)))
+       "cli-conflicts: valid mode combination was rejected")
+      (t nil))))
+
 ;; Runs every self-test case and prints one PASS or FAIL line, returning the process exit code.
 (def- run-self-test () -> i64 (!io !fs !exec !try)
   (let ((err (first-err (list (self-test-roundtrip) (self-test-fuzz 0) (self-test-reader) (self-test-impl-scope)
                               (self-test-same-line) (self-test-nesting) (self-test-paths)
-                              (self-test-symlink-ancestor) (self-test-dotted-manifest)))))
+                              (self-test-symlink-ancestor) (self-test-dotted-manifest)
+                              (self-test-cli-conflicts)))))
     (if (null err)
       (progn
         (print (cat "[PASS] split-file.aln --self-test passed (lossless round-trip, ranges, --source-file, perms, "
@@ -1463,11 +1493,16 @@
         (print-err (cat "ERROR: " (cdr parsed)))
         (print-err usage)
         2)
-      (let ((opts (cdr parsed)))
+      (let* ((opts (cdr parsed))
+             (cerr (cli-conflict-err opts)))
         (cond
           ((get opts "help") (print usage) 0)
           ((not (null (get opts "_pos")))
            (print-err (cat "ERROR: unexpected positional argument: " (car (get opts "_pos"))))
+           (print-err usage)
+           2)
+          ((not (null cerr))
+           (print-err (cat "ERROR: " cerr))
            (print-err usage)
            2)
           ((get opts "self-test") (run-self-test))

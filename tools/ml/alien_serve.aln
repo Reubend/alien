@@ -13,28 +13,102 @@
 (import sh :as sh)
 (import ml.openai_server :as oai)
 
-;; Looks up the value following flag in CLI args, returning fb when absent.
-(def- arg-or ((args (list str)) (flag str) (fb str)) -> str
-  (cond ((null args) fb)
-        ((and (equal (car args) flag) (not (null (cdr args)))) (car (cdr args)))
-        (t (arg-or (cdr args) flag fb))))
+;; True when flag is a known boolean switch for alien-serve.
+(def- switch-flag-p ((flag str)) -> bool
+  (not (null (member flag (list "--bind-all" "--no-prefix-cache" "--no-graphs" "--dense-prefill" "--help" "-h")))))
 
-;; Returns t iff boolean flag is present in CLI args.
-(def- has-flag ((args (list str)) (flag str)) -> bool
-  (cond ((null args) nil)
-        ((equal (car args) flag) t)
-        (t (has-flag (cdr args) flag))))
+;; True when flag takes a single following value argument.
+(def- value-flag-p ((flag str)) -> bool
+  (not (null (member flag (list "--ckpt-dir" "--port" "--model-name" "--max-seqs" "--max-ctx" "--nblocks"
+                                "--tmax" "--chunk" "--kv-dtype" "--grammar-cap" "--max-body-bytes"
+                                "--dense-min" "--prefill-first" "--device" "--rt-bin"
+                                "--ready-file" "--stop-file")))))
 
-;; Parses integer CLI flag with fallback default fb.
-(def- int-arg ((args (list str)) (flag str) (fb i64)) -> i64
-  (let ((v (s/parse-int-strict (arg-or args flag (str fb)))))
-    (if (and (not (null v)) (fixnump v)) v fb)))
+;; Strictly parses argv into (ok . map) or (err . message), rejecting unknown, duplicate, or value-missing flags.
+(def- parse-serve-args ((args (list str)) (m (map str str))) -> (pair sym any)
+  (if (null args)
+    (cons 'ok m)
+    (let ((a (car args)) (rest (cdr args)))
+      (cond
+        ((switch-flag-p a)
+         (let ((k (if (equal a "-h") "--help" a)))
+           (if (has m k)
+             (cons 'err (cat "duplicate flag: " a))
+             (parse-serve-args rest (put m k "1")))))
+        ((value-flag-p a)
+         (cond
+           ((null rest) (cons 'err (cat "missing value for " a)))
+           ((has m a) (cons 'err (cat "duplicate flag: " a)))
+           (t (parse-serve-args (cdr rest) (put m a (car rest))))))
+        (t (cons 'err (cat "unknown argument: " a)))))))
 
-;; Parses KV cache dtype flag ('bf16, 'int8, or 'fp8).
-(def- parse-kv-dtype ((raw str)) -> sym
-  (cond ((equal raw "int8") 'int8)
-        ((equal raw "fp8") 'fp8)
-        (t 'bf16)))
+;; Parses an integer CLI flag in [lo, hi], returning (ok . n) or (err . msg).
+(def- opt-int-checked ((m (map str str)) (flag str) (fb i64) (lo i64) (hi i64)) -> (pair sym any)
+  (if (not (has m flag))
+    (cons 'ok fb)
+    (let* ((raw (get m flag))
+           (v (s/parse-int-strict raw)))
+      (if (and (not (null v)) (fixnump v) (fx>= v lo) (fx<= v hi))
+        (cons 'ok v)
+        (cons 'err (cat flag " must be an integer in [" (str lo) ", " (str hi) "]: " raw))))))
+
+;; Parses KV cache dtype strictly ('bf16, 'int8, or 'fp8).
+(def- parse-kv-dtype ((raw str)) -> (pair sym any)
+  (cond ((equal raw "bf16") (cons 'ok 'bf16))
+        ((equal raw "int8") (cons 'ok 'int8))
+        ((equal raw "fp8") (cons 'ok 'fp8))
+        (t (cons 'err (cat "--kv-dtype must be bf16, int8, or fp8: " raw)))))
+
+;; True when p contains any ASCII control byte (< 32 or 127).
+(def- serve-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (serve-ctrl-p p (fx+ i 1) n))))
+
+;; Splits p on '/' into non-empty segments in order.
+(def- serve-split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (serve-split-segs p (fx+ i 1) n acc))
+        (t (serve-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
+
+;; Joins one segment onto an absolute directory without duplicating '/'.
+(def- serve-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Walks lexical prefixes via sys-lstat, rejecting symlink ancestors/leaves, non-dir parents, and non-regular leaves.
+(def- serve-safe-out-loop ((stk (list str)) (segs (list str))) -> bool (!fs-ro !try)
+  (if (null segs) t
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (serve-safe-out-loop stk rem))
+        ((equal seg "..") (serve-safe-out-loop (if (null (cdr stk)) stk (cdr stk)) rem))
+        (t (let* ((full (serve-join-seg (car stk) seg))
+                  (lr (xa-try (lambda () (sys-lstat full)))))
+             (if (not (eq (at lr 0) 'ok)) nil
+               (let ((st (at lr 1)))
+                 (cond
+                   ((null st) (null rem))
+                   ((fx= (fxand (nth 2 st) 61440) 40960) nil)
+                   ((null rem) (fx= (fxand (nth 2 st) 61440) 32768))
+                   ((fx= (fxand (nth 2 st) 61440) 16384) (serve-safe-out-loop (cons full stk) rem))
+                   (t nil))))))))))
+
+;; True when optional output file path is empty or safe (no control bytes, trailing '/', '.'/'..' leaf, or symlinks).
+(def- ready-file-safe-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (cond
+      ((fx= n 0) t)
+      ((or (serve-ctrl-p p 0 n) (fx= (byte p (fx- n 1)) 47)
+           (equal p ".") (equal p "..")
+           (and (fx>= n 2) (equal (sub p (fx- n 2) n) "/."))
+           (and (fx>= n 3) (equal (sub p (fx- n 3) n) "/..")))
+       nil)
+      (t (let* ((ap (if (fx= (byte p 0) 47) p
+                      (let ((wd (xa-try (lambda () (sys-getcwd)))))
+                        (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+                          (serve-join-seg (at wd 1) p) "")))))
+           (and (fx> (len ap) 0) (serve-safe-out-loop (list "/") (serve-split-segs ap 0 (len ap) nil))))))))
 
 ;; Prints usage instructions to stdout.
 (def- print-usage () -> i64 !io
@@ -80,41 +154,68 @@
         ((equal (car xs) "--") xs)
         (t (after-go (cdr xs)))))
 
+;; Validates all parsed flags and builds the oai-server option map, returning (ok . opts) or (err . msg).
+(def- build-serve-opts ((m (map str str))) -> (pair sym any) (!fs-ro !try)
+  (let* ((ckpt (map-get-or m "--ckpt-dir" ""))
+         (device (map-get-or m "--device" "cuda"))
+         (kv-r (parse-kv-dtype (map-get-or m "--kv-dtype" "bf16")))
+         (port-r (opt-int-checked m "--port" 8080 0 65535))
+         (mseqs-r (opt-int-checked m "--max-seqs" 64 1 4096))
+         (mctx-r (opt-int-checked m "--max-ctx" 4096 1 1048576))
+         (nblk-r (opt-int-checked m "--nblocks" 4096 1 1048576))
+         (tmax-r (opt-int-checked m "--tmax" 512 1 65536))
+         (tmax-v (if (eq (car tmax-r) 'ok) (cdr tmax-r) 512))
+         (chunk-r (opt-int-checked m "--chunk" tmax-v 1 65536))
+         (gcap-r (opt-int-checked m "--grammar-cap" 512 1 65536))
+         (mbody-r (opt-int-checked m "--max-body-bytes" 2097152 1 134217728))
+         (dmin-r (opt-int-checked m "--dense-min" 96 0 65536))
+         (pff-r (opt-int-checked m "--prefill-first" 0 0 65536))
+         (ready-file (map-get-or m "--ready-file" ""))
+         (stop-file (map-get-or m "--stop-file" ""))
+         (rt-bin (map-get-or m "--rt-bin" "build/alien-ml-rt")))
+    (cond
+      ((fx= (len ckpt) 0) (cons 'err "--ckpt-dir is required"))
+      ((not (or (equal device "cuda") (equal device "cpu"))) (cons 'err (cat "--device must be cuda or cpu: " device)))
+      ((eq (car kv-r) 'err) kv-r)
+      ((eq (car port-r) 'err) port-r)
+      ((eq (car mseqs-r) 'err) mseqs-r)
+      ((eq (car mctx-r) 'err) mctx-r)
+      ((eq (car nblk-r) 'err) nblk-r)
+      ((eq (car tmax-r) 'err) tmax-r)
+      ((eq (car chunk-r) 'err) chunk-r)
+      ((eq (car gcap-r) 'err) gcap-r)
+      ((eq (car mbody-r) 'err) mbody-r)
+      ((eq (car dmin-r) 'err) dmin-r)
+      ((eq (car pff-r) 'err) pff-r)
+      ((fx= (len rt-bin) 0) (cons 'err "--rt-bin must be non-empty"))
+      ((not (ready-file-safe-p ready-file))
+       (cons 'err (cat "--ready-file is unsafe or traverses a symlink: " ready-file)))
+      (t
+       (cons 'ok
+         (map 'ckpt-dir ckpt 'port (cdr port-r) 'bind-all (has m "--bind-all")
+              'model-name (map-get-or m "--model-name" "Llama-3.1-8B-Instruct")
+              'max-seqs (cdr mseqs-r) 'max-ctx (cdr mctx-r) 'nblocks (cdr nblk-r) 'tmax tmax-v
+              'chunk (cdr chunk-r) 'kv-dtype (cdr kv-r) 'grammar-cap (cdr gcap-r) 'max-body-bytes (cdr mbody-r)
+              'prefix-cache (not (has m "--no-prefix-cache")) 'graphs (not (has m "--no-graphs"))
+              'device device 'rt-bin rt-bin 'ready-file ready-file 'stop-file stop-file
+              'dense-prefill (has m "--dense-prefill") 'dense-min (cdr dmin-r) 'prefill-first (cdr pff-r)))))))
+
 ;; CLI entrypoint launching the Pure-Alien OpenAI-compatible HTTP/SSE serving engine.
 (def main () -> i64 (!io !fs !fs-ro !net !exec !actors !try !dyn)
-  (let ((args (after-dashes (cdr (sys-argv)))))
-    (if (or (has-flag args "--help") (has-flag args "-h"))
-      (print-usage)
-      (let ((ckpt (arg-or args "--ckpt-dir" "")))
-        (if (fx= (len ckpt) 0)
-          (progn (print "ERROR: --ckpt-dir is required") (print-usage) 2)
-          (let* ((port (int-arg args "--port" 8080))
-                 (bind-all (has-flag args "--bind-all"))
-                 (model-name (arg-or args "--model-name" "Llama-3.1-8B-Instruct"))
-                 (max-seqs (int-arg args "--max-seqs" 64))
-                 (max-ctx (int-arg args "--max-ctx" 4096))
-                 (nblocks (int-arg args "--nblocks" 4096))
-                 (tmax (int-arg args "--tmax" 512))
-                 (chunk (int-arg args "--chunk" tmax))
-                 (kv-dt (parse-kv-dtype (arg-or args "--kv-dtype" "bf16")))
-                 (gcap (int-arg args "--grammar-cap" 512))
-                 (max-body (int-arg args "--max-body-bytes" 2097152))
-                 (prefix-on (not (has-flag args "--no-prefix-cache")))
-                 (graphs (not (has-flag args "--no-graphs")))
-                 (dense (has-flag args "--dense-prefill"))
-                 (dense-min (int-arg args "--dense-min" 96))
-                 (pf-first (int-arg args "--prefill-first" 0))
-                 (device (arg-or args "--device" "cuda"))
-                 (rt-bin (arg-or args "--rt-bin" "build/alien-ml-rt"))
-                 (ready-file (arg-or args "--ready-file" ""))
-                 (stop-file (arg-or args "--stop-file" ""))
-                 (opts (map 'ckpt-dir ckpt 'port port 'bind-all bind-all 'model-name model-name
-                            'max-seqs max-seqs 'max-ctx max-ctx 'nblocks nblocks 'tmax tmax
-                            'chunk chunk 'kv-dtype kv-dt 'grammar-cap gcap 'max-body-bytes max-body
-                            'prefix-cache prefix-on 'graphs graphs 'device device 'rt-bin rt-bin
-                            'ready-file ready-file 'stop-file stop-file 'dense-prefill dense 'dense-min dense-min
-                            'prefill-first pf-first))
-                 (sr (oai/oai-server-run-main! opts)))
-            (if (eq (car sr) 'err)
-              (progn (print (cat "ERROR: alien-serve startup failed: " (str (cdr sr)))) 1)
-              0)))))))
+  (let* ((args (after-dashes (cdr (sys-argv))))
+         (pr (parse-serve-args args (map))))
+    (cond
+      ((eq (car pr) 'err)
+       (progn (print-err (cat "ERROR: " (str (cdr pr)))) (print-usage) 2))
+      ((has (cdr pr) "--help")
+       (if (fx> (len (map-keys (cdr pr))) 1)
+         (progn (print-err "ERROR: --help cannot be combined with other options") (print-usage) 2)
+         (print-usage)))
+      (t
+       (let ((br (build-serve-opts (cdr pr))))
+         (if (eq (car br) 'err)
+           (progn (print-err (cat "ERROR: " (str (cdr br)))) (print-usage) 2)
+           (let ((sr (oai/oai-server-run-main! (cdr br))))
+             (if (eq (car sr) 'err)
+               (progn (print-err (cat "ERROR: alien-serve startup failed: " (str (cdr sr)))) 1)
+               0))))))))

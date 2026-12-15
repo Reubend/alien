@@ -149,27 +149,32 @@
     ((paths-alias-p out (car others)) (car others))
     (t (find-aliased-path out (cdr others)))))
 
-;; Validate an output path (when non-empty and not "-") against control bytes, symlinks, non-regular targets, and aliases.
+;; Validate an output path (when non-empty and not "-") against control bytes, trailing slash, '.'/'..' leaves, symlinks, non-regular targets, and aliases.
 (def- validate-out-path ((path str) (forbidden (list str))) -> str (!fs-ro !exec !try)
-  (cond
-    ((or (fx= (len path) 0) (equal path "-")) "")
-    ((path-ctrl-p path 0 (len path)) (cat "cannot write " path ": invalid control byte in path"))
-    (t
-     (let ((shit (path-symlink-hit path)))
-       (cond
-         ((stringp shit) (cat "cannot write " path ": refusing symlinked path " shit))
-         (t
-          (let ((ahit (find-aliased-path path forbidden)))
-            (if (stringp ahit)
-              (cat "cannot write " path ": refusing to overwrite input or aliased path " ahit)
-              (let* ((sr (xa-try (lambda () (sys-stat path))))
-                     (st (if (and (vecp sr) (eq (at sr 0) 'ok)) (at sr 1) nil)))
-                (cond
-                  ((null st) "")
-                  ((nth 3 st) (cat "cannot write " path ": target is a directory"))
-                  ((and (not (fx= (fxand (nth 2 st) 61440) 32768)) (not (equal path "/dev/null")))
-                   (cat "cannot write " path ": target is not a regular file"))
-                  (t "")))))))))))
+  (let ((n (len path)))
+    (cond
+      ((or (fx= n 0) (equal path "-")) "")
+      ((path-ctrl-p path 0 n) (cat "cannot write " path ": invalid control byte in path"))
+      ((or (fx= (at path (fx- n 1)) 47) (equal path ".") (equal path "..")
+           (and (fx>= n 2) (equal (sub path (fx- n 2) n) "/."))
+           (and (fx>= n 3) (equal (sub path (fx- n 3) n) "/..")))
+       (cat "cannot write " path ": invalid output path"))
+      (t
+       (let ((shit (path-symlink-hit path)))
+         (cond
+           ((stringp shit) (cat "cannot write " path ": refusing symlinked path " shit))
+           (t
+            (let ((ahit (find-aliased-path path forbidden)))
+              (if (stringp ahit)
+                (cat "cannot write " path ": refusing to overwrite input or aliased path " ahit)
+                (let* ((sr (xa-try (lambda () (sys-stat path))))
+                       (st (if (and (vecp sr) (eq (at sr 0) 'ok)) (at sr 1) nil)))
+                  (cond
+                    ((null st) "")
+                    ((nth 3 st) (cat "cannot write " path ": target is a directory"))
+                    ((not (fx= (fxand (nth 2 st) 61440) 32768))
+                     (cat "cannot write " path ": target is not a regular file"))
+                    (t ""))))))))))))
 
 ;; Writes content to path ("-" is stdout) atomically; returns t on success.
 (def- write-output ((path str) (content str)) -> bool (!io !fs !try)
@@ -474,12 +479,62 @@
                        (t (run-run o)))))))
         (if (eq (at res 0) 'ok) (at res 1) (die o (cat "unexpected error: " (prof/trim (str (at res 1)))) 1))))))
 
+;; True when k is a single-value flamegraph option.
+(def- val-flag-p ((k str)) -> bool
+  (or (equal k "--in") (equal k "--check") (equal k "--out") (equal k "--title")
+      (equal k "--save") (equal k "--format") (equal k "--top") (equal k "--width")))
+
+;; Scans raw argv before "--" for duplicate single-valued options (including --key=val forms).
+(def- dup-flag-err ((args (list str)) (seen (map str bool))) -> (? str)
+  (if (or (null args) (equal (car args) "--"))
+    nil
+    (let* ((a (car args))
+           (rest (cdr args))
+           (eqp (if (and (fx>= (len a) 2) (string-eq-at a 0 "--")) (string-find a "=" 0) -1))
+           (k (if (fx> eqp 0) (sub a 0 eqp) a)))
+      (cond
+        ((and (fx> eqp 0) (val-flag-p k))
+         (if (has seen k) (cat "duplicate option: " k) (dup-flag-err rest (put seen k t))))
+        ((val-flag-p a)
+         (if (has seen a)
+           (cat "duplicate option: " a)
+           (dup-flag-err (if (null rest) nil (cdr rest)) (put seen a t))))
+        ((equal a "--diff")
+         (if (has seen a)
+           (cat "duplicate option: " a)
+           (dup-flag-err (if (or (null rest) (null (cdr rest))) nil (cdr (cdr rest))) (put seen a t))))
+        (t (dup-flag-err rest seen))))))
+
+;; Rejects duplicate value flags and mode-incompatible options (--normalize outside --diff, --out/--title with --check).
+(def- cli-conflict-err ((raw (list str)) (o prof/Opts)) -> (? str)
+  (let ((m (prof/opts-mode o)))
+    (if (equal m "help")
+      nil
+      (let ((dup (dup-flag-err raw (map))))
+        (cond
+          ((not (null dup)) dup)
+          ((and (prof/opts-normalize o) (not (equal m "diff")))
+           "--normalize only applies to --diff")
+          ((and (equal m "check") (fx> (len (prof/opts-out o)) 0))
+           "--out cannot be combined with --check")
+          ((and (equal m "check") (fx> (len (prof/opts-title o)) 0))
+           "--title cannot be combined with --check")
+          (t nil))))))
+
 ;; Entry point: parse options, dispatch the mode, map usage errors to exit status 2.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)
-  (match (prof/parse-cli (cdr (sys-argv)))
-    ((r/Err e)
-     (progn
-       (print-err (cat "alien-flamegraph: " e))
-       (print-err "Try --help for usage.")
-       2))
-    ((r/Ok o) (dispatch o))))
+  (let ((raw (cdr (sys-argv))))
+    (match (prof/parse-cli raw)
+      ((r/Err e)
+       (progn
+         (print-err (cat "alien-flamegraph: " e))
+         (print-err "Try --help for usage.")
+         2))
+      ((r/Ok o)
+       (let ((cerr (cli-conflict-err raw o)))
+         (if (not (null cerr))
+           (progn
+             (print-err (cat "alien-flamegraph: " cerr))
+             (print-err "Try --help for usage.")
+             2)
+           (dispatch o)))))))

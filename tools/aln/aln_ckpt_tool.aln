@@ -218,6 +218,65 @@
                   (put (put (map) "tensors" rows) "__metadata__" metadata))))
     (cat (j/encode doc) "\n")))
 
+;; True when p contains any ASCII control byte (< 32 or 127).
+(def- ck-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (ck-ctrl-p p (fx+ i 1) n))))
+
+;; Splits p on '/' into non-empty segments in order.
+(def- ck-split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (ck-split-segs p (fx+ i 1) n acc))
+        (t (ck-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
+
+;; Joins one segment onto an absolute directory without duplicating '/'.
+(def- ck-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Anchors p onto sys-getcwd when relative, or raises on error.
+(def- ck-abs-of ((p str)) -> str (!fs-ro !try)
+  (if (and (fx> (len p) 0) (fx= (byte p 0) 47)) p
+    (let ((wd (xa-try (lambda () (sys-getcwd)))))
+      (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+        (ck-join-seg (at wd 1) p)
+        (error "cannot resolve current working directory")))))
+
+;; Walks lexical prefixes via sys-lstat, rejecting symlink ancestors/leaves, missing parents, and existing leaves.
+(def- ck-safe-out-loop ((stk (list str)) (segs (list str)) (orig str)) -> str (!fs-ro !try)
+  (if (null segs) (car stk)
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (ck-safe-out-loop stk rem orig))
+        ((equal seg "..") (ck-safe-out-loop (if (null (cdr stk)) stk (cdr stk)) rem orig))
+        (t (let* ((full (ck-join-seg (car stk) seg))
+                  (lr (xa-try (lambda () (sys-lstat full)))))
+             (if (not (eq (at lr 0) 'ok))
+               (error (cat "cannot stat output path: " full))
+               (let ((st (at lr 1)))
+                 (cond
+                   ((null st)
+                    (if (null rem) full (error (cat "output parent directory does not exist: " full))))
+                   ((fx= (fxand (nth 2 st) 61440) 40960)
+                    (error (cat "refusing symlinked output path: " full)))
+                   ((null rem)
+                    (error (cat "cannot create new file: " orig)))
+                   ((fx= (fxand (nth 2 st) 61440) 16384)
+                    (ck-safe-out-loop (cons full stk) rem orig))
+                   (t (error (cat "output parent is not a directory: " full))))))))))))
+
+;; Validates a new output file path against control bytes, trailing slash, '.'/'..' leaves, symlinks, and existing paths.
+(def- ck-check-out-path ((path str)) -> str (!fs-ro !try)
+  (let ((n (len path)))
+    (if (or (fx= n 0) (fx= (byte path (fx- n 1)) 47) (ck-ctrl-p path 0 n)
+            (equal path ".") (equal path "..")
+            (and (fx>= n 2) (equal (sub path (fx- n 2) n) "/."))
+            (and (fx>= n 3) (equal (sub path (fx- n 3) n) "/..")))
+      (error (cat "invalid output path: " path))
+      (let ((ap (ck-abs-of path)))
+        (ck-safe-out-loop (list "/") (ck-split-segs ap 0 (len ap) nil) path)))))
+
 ;; Opens only a named regular input file; caller owns the returned descriptor.
 (def- ck-open-input ((path str)) -> i64 (!fs !fs-ro)
   (let ((st (sys-stat path)))
@@ -294,54 +353,73 @@
       (progn (sys-unlink path) (error (if (fx= closed 0) (str (at r 1)) "output close failed"))))))
 
 ;; Prints metadata and logical payload bytes without loading tensors into memory.
-(def- ck-inspect ((path str)) -> i64 (!fs !fs-ro !io)
+(def- ck-inspect ((path str)) -> i64 (!fs !fs-ro !io !try)
   (let* ((fd (ck-open-input path))
          (split (s/ends-with path ".json"))
-         (layout (if split (ck-read-split fd) (cdr (ck-read-safe fd))))
-         (closed (fd-close fd))
-         (metadata (at layout 2))
-         (report (put (put (put (map) "format" (if split "ALNCKPT" "safetensors"))
-                           "payload_bytes" (at layout 1))
-                      "tensors" (ck-rows-vector (at layout 0)))))
-    (print (j/encode (if (null (map-keys metadata)) report (put report "__metadata__" metadata))))
-    0))
+         (lr (xa-try (lambda () (if split (ck-read-split fd) (cdr (ck-read-safe fd))))))
+         (_closed (fd-close fd)))
+    (if (not (eq (at lr 0) 'ok))
+      (error (str (at lr 1)))
+      (let* ((layout (at lr 1))
+             (metadata (at layout 2))
+             (report (put (put (put (map) "format" (if split "ALNCKPT" "safetensors"))
+                               "payload_bytes" (at layout 1))
+                          "tensors" (ck-rows-vector (at layout 0)))))
+        (print (j/encode (if (null (map-keys metadata)) report (put report "__metadata__" metadata))))
+        0))))
 
 ;; Moves split weights behind a tightly tiled safetensors header.
 (def- ck-to-safe ((manifest str) (weights str) (out str)) -> i64 (!fs !fs-ro !try)
-  (let* ((mf (ck-open-input manifest))
+  (let* ((_out-norm (ck-check-out-path out))
+         (mf (ck-open-input manifest))
          (lr (xa-try (lambda () (ck-read-split mf))))
-         (mclosed (fd-close mf)))
+         (_mclosed (fd-close mf)))
     (if (not (eq (at lr 0) 'ok)) (error (str (at lr 1)))
       (let* ((layout (at lr 1))
              (head (ck-safe-header layout))
              (src (ck-open-input weights))
-             (fsize (ck-natural (fd-size src)))
-             (padded (at layout 4))
-             (span (at layout 3)))
-        ;; Padded layouts can end at the final slice or within its alignment block.
-        (if (if padded (or (fx< fsize span) (> fsize (+ span (fxmod (fx- 256 (fxmod span 256)) 256))))
-              (not (fx= fsize span)))
-          (progn (fd-close src) (error "split payload length does not match manifest"))
-          (let ((r (xa-try (lambda ()
-                             (if padded
-                               (ck-output-rows out src (at layout 0) head)
-                               (ck-output out src 0 (at layout 1) head))))))
-            (fd-close src)
-            (if (eq (at r 0) 'ok) 0 (error (str (at r 1))))))))))
+             (fr (xa-try (lambda () (ck-natural (fd-size src))))))
+        (if (not (eq (at fr 0) 'ok))
+          (progn (fd-close src) (error (str (at fr 1))))
+          (let* ((fsize (at fr 1))
+                 (padded (at layout 4))
+                 (span (at layout 3)))
+            ;; Padded layouts can end at the final slice or within its alignment block.
+            (if (if padded (or (fx< fsize span) (> fsize (+ span (fxmod (fx- 256 (fxmod span 256)) 256))))
+                  (not (fx= fsize span)))
+              (progn (fd-close src) (error "split payload length does not match manifest"))
+              (let ((r (xa-try (lambda ()
+                                 (if padded
+                                   (ck-output-rows out src (at layout 0) head)
+                                   (ck-output out src 0 (at layout 1) head))))))
+                (fd-close src)
+                (if (eq (at r 0) 'ok) 0 (error (str (at r 1))))))))))))
 
-;; Restores split weights and manifest without overwriting either path.
+;; Restores split weights and manifest without overwriting either path or traversing symlinked output dirs.
 (def- ck-from-safe ((safe str) (manifest str) (weights str)) -> i64 (!fs !fs-ro !try)
-  (let* ((src (ck-open-input safe)) (r (ck-read-safe src))
-         (layout (cdr r)) (head (ck-split-header layout)))
-    (cond
-      ((fx> (len head) (ck-max-text)) (error "split manifest exceeds the 64 MiB limit"))
-      ((not (null (sys-lstat manifest))) (error (cat "cannot create new file: " manifest)))
-      (t
-        (ck-output weights src (car r) (at layout 1) "")
-        (fd-close src)
-        (let ((saved (xa-try (lambda () (ck-output manifest 0 0 0 head)))))
-          (if (eq (at saved 0) 'ok) 0
-            (progn (sys-unlink weights) (error (str (at saved 1))))))))))
+  (let ((m-norm (ck-check-out-path manifest))
+        (w-norm (ck-check-out-path weights)))
+    (if (equal m-norm w-norm)
+      (error "manifest and weights output paths must be distinct")
+      (let* ((src (ck-open-input safe))
+             (rr (xa-try (lambda () (ck-read-safe src)))))
+        (if (not (eq (at rr 0) 'ok))
+          (progn (fd-close src) (error (str (at rr 1))))
+          (let* ((r (at rr 1))
+                 (layout (cdr r))
+                 (hr (xa-try (lambda () (ck-split-header layout)))))
+            (if (not (eq (at hr 0) 'ok))
+              (progn (fd-close src) (error (str (at hr 1))))
+              (let ((head (at hr 1)))
+                (if (fx> (len head) (ck-max-text))
+                  (progn (fd-close src) (error "split manifest exceeds the 64 MiB limit"))
+                  (let* ((wo (xa-try (lambda () (ck-output weights src (car r) (at layout 1) ""))))
+                         (_closed (fd-close src)))
+                    (if (not (eq (at wo 0) 'ok))
+                      (error (str (at wo 1)))
+                      (let ((saved (xa-try (lambda () (ck-output manifest 0 0 0 head)))))
+                        (if (eq (at saved 0) 'ok) 0
+                          (progn (sys-unlink weights) (error (str (at saved 1)))))))))))))))))
 
 ;; Updates the standard FNV-1a-32 checksum; multiplication stays a fixnum.
 (def- ck-fnv ((h i64) (b i64)) -> i64
@@ -369,17 +447,28 @@
       (ck-compare a b an bn (fx+ pos 1048576) (ck-compare-bytes ar br 0 (at r 0) (at r 1) (at r 2))))))
 
 ;; Reports full-file checksums, lengths, and maximum difference across matched byte positions.
-(def- ck-verify ((ap str) (bp str)) -> i64 (!fs !fs-ro !io)
-  (let* ((a (ck-open-input ap)) (b (ck-open-input bp))
-         (an (ck-natural (fd-size a))) (bn (ck-natural (fd-size b)))
-         (r (ck-compare a b an bn 0 (vec 2166136261 2166136261 0)))
-         (ca (fd-close a)) (cb (fd-close b))
-         (ok (and (fx= an bn) (fx= (at r 2) 0) (fx= (at r 0) (at r 1))))
-         (out (put (put (put (put (put (put (map) "bytes_a" an) "bytes_b" bn)
-                                "fnv1a32_a" (at r 0)) "fnv1a32_b" (at r 1))
-                   "max_byte_diff" (at r 2)) "status" (if ok "PASS" "FAIL"))))
-    (print (j/encode out))
-    (if ok 0 1)))
+(def- ck-verify ((ap str) (bp str)) -> i64 (!fs !fs-ro !io !try)
+  (let* ((a (ck-open-input ap))
+         (br (xa-try (lambda () (ck-open-input bp)))))
+    (if (not (eq (at br 0) 'ok))
+      (progn (fd-close a) (error (str (at br 1))))
+      (let* ((b (at br 1))
+             (cr (xa-try (lambda ()
+                           (let ((an (ck-natural (fd-size a)))
+                                 (bn (ck-natural (fd-size b))))
+                             (vec an bn (ck-compare a b an bn 0 (vec 2166136261 2166136261 0)))))))
+             (_ca (fd-close a))
+             (_cb (fd-close b)))
+        (if (not (eq (at cr 0) 'ok))
+          (error (str (at cr 1)))
+          (let* ((res (at cr 1))
+                 (an (at res 0)) (bn (at res 1)) (r (at res 2))
+                 (ok (and (fx= an bn) (fx= (at r 2) 0) (fx= (at r 0) (at r 1))))
+                 (out (put (put (put (put (put (put (map) "bytes_a" an) "bytes_b" bn)
+                                        "fnv1a32_a" (at r 0)) "fnv1a32_b" (at r 1))
+                           "max_byte_diff" (at r 2)) "status" (if ok "PASS" "FAIL"))))
+            (print (j/encode out))
+            (if ok 0 1)))))))
 
 ;; Requires each subcommand's exact arity to prevent silent argument loss.
 (def- ck-dispatch ((args (list str))) -> i64 (!io !fs !fs-ro !try)

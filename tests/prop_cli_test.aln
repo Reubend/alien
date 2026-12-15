@@ -147,6 +147,10 @@
          (all-demo-obj (json-of all-demo))
          (dup (json-of (run repo (list bin "--suite" "demo" "--suite" "all" "--suite" "demo" "--json"))))
          (neg-budget (run repo (list bin "--shrink-budget" "-1")))
+         (cf-ls (run repo (list bin "--list" "--self-test")))
+         (cf-lsu (run repo (list bin "--list" "--suite" "nope")))
+         (cf-sj (run repo (list bin "--self-test" "--json")))
+         (cf-ss (run repo (list bin "--self-test" "--seed" "7")))
          (b0 (run-measured time-bin (list bin "--prop" "demo/nested-60x60-has-few-elements" "--shrink-budget" "0" "--json")))
          (b0-prop (prop-named (json-of b0) "demo/nested-60x60-has-few-elements"))
          (heavy (run-measured time-bin (list bin "--prop" "demo/nested-lists-are-short" "--json")))
@@ -161,6 +165,11 @@
                        (mapp (prop-named all-demo-obj "demo/no-pair-sums-over-100"))))
                 (check-n "repeated suites run once" (and (mapp dup) (= (len (props-of dup)) (+ n-default 6))))
                 (check-n "a negative --shrink-budget is a usage error" (= (at neg-budget 0) 2))
+                (check-n "--list and --self-test conflict with each other and run options"
+                  (and (= (at cf-ls 0) 2) (s/contains (at cf-ls 2) "cannot be combined")
+                       (= (at cf-lsu 0) 2) (s/contains (at cf-lsu 2) "cannot be combined")
+                       (= (at cf-sj 0) 2) (s/contains (at cf-sj 2) "cannot be combined")
+                       (= (at cf-ss 0) 2) (s/contains (at cf-ss 2) "cannot be combined")))
                 (check-n "--shrink-budget 0 reports a 60x60 nested list without shrinking"
                   (and (= (at b0 0) 1) (mapp b0-prop) (= (j/jget-int b0-prop "shrink-attempts" -1) 0)
                        (j/jget-bool b0-prop "shrink-exhausted" nil)))

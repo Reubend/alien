@@ -1331,13 +1331,78 @@
             (cons 'err (cat p ": " (str (cdr dec))))
             (read-inputs! (cdr paths) (cons (cons p (cdr dec)) acc))))))))
 
-;; Ensures parent directories exist and atomically writes text content to path.
-(def- write-output! ((path str) (content str)) -> (pair sym str) (!fs !try)
-  (let* ((parent (sh/dirname path))
-         (mk (xa-try (lambda () -> bool (sh/mkdir-p parent)))))
+;; True when p contains any ASCII control byte (< 32 or 127).
+(def- out-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (out-ctrl-p p (fx+ i 1) n))))
+
+;; Splits p on '/' into non-empty segments in order.
+(def- out-split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (out-split-segs p (fx+ i 1) n acc))
+        (t (out-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
+
+;; Joins one path segment onto an absolute directory without duplicating '/'.
+(def- out-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Anchors p onto sys-getcwd when relative, returning "" on error.
+(def- out-abs-of ((p str)) -> str (!fs-ro !try)
+  (if (and (fx> (len p) 0) (fx= (byte p 0) 47)) p
+    (let ((wd (xa-try (lambda () (sys-getcwd)))))
+      (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+        (out-join-seg (at wd 1) p) ""))))
+
+;; Walks lexical prefixes via sys-lstat, rejecting symlink ancestors/leaves, non-dir parents, and non-regular leaves.
+(def- out-safe-loop ((stk (list str)) (segs (list str)) (flag str)) -> (? str) (!fs-ro !try)
+  (if (null segs) nil
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (out-safe-loop stk rem flag))
+        ((equal seg "..") (out-safe-loop (if (null (cdr stk)) stk (cdr stk)) rem flag))
+        (t (let* ((full (out-join-seg (car stk) seg))
+                  (lr (xa-try (lambda () (sys-lstat full)))))
+             (if (not (eq (at lr 0) 'ok))
+               (cat flag " cannot stat output path: " full)
+               (let ((st (at lr 1)))
+                 (cond
+                   ((null st) (out-safe-loop (cons full stk) rem flag))
+                   ((fx= (fxand (nth 2 st) 61440) 40960)
+                    (cat flag " refuses symlinked path: " full))
+                   ((null rem)
+                    (if (fx= (fxand (nth 2 st) 61440) 32768) nil
+                      (cat flag " target is not a regular file: " full)))
+                   ((fx= (fxand (nth 2 st) 61440) 16384)
+                    (out-safe-loop (cons full stk) rem flag))
+                   (t (cat flag " parent is not a directory: " full)))))))))))
+
+;; Validates an output path against empty/control bytes, trailing slash, '.'/'..' leaves, symlinks, and non-regular targets.
+(def- out-path-safe-err! ((flag str) (path str)) -> (? str) (!fs-ro !try)
+  (let ((n (len path)))
+    (if (or (fx= n 0) (fx= (byte path (fx- n 1)) 47) (out-ctrl-p path 0 n)
+            (equal path ".") (equal path "..")
+            (and (fx>= n 2) (equal (sub path (fx- n 2) n) "/."))
+            (and (fx>= n 3) (equal (sub path (fx- n 3) n) "/..")))
+      (cat flag " has invalid output path: " path)
+      (let ((ap (out-abs-of path)))
+        (if (fx= (len ap) 0)
+          (cat flag " cannot resolve current working directory")
+          (out-safe-loop (list "/") (out-split-segs ap 0 (len ap) nil) flag))))))
+
+;; Ensures parent directories exist, re-checks symlink safety, and atomically writes text content to path.
+(def- write-output! ((path str) (content str)) -> (pair sym str) (!fs !fs-ro !try)
+  (let* ((pre-err (out-path-safe-err! "output" path))
+         (parent (sh/dirname path))
+         (mk (if (null pre-err) (xa-try (lambda () -> bool (sh/mkdir-p parent))) (vec 'ok nil)))
+         (post-err (if (and (null pre-err) (eq (at mk 0) 'ok) (at mk 1))
+                     (out-path-safe-err! "output" path) nil)))
     (cond
+      ((not (null pre-err)) (cons 'err pre-err))
       ((or (not (eq (at mk 0) 'ok)) (not (at mk 1)))
        (cons 'err (cat "cannot create output directory: " parent)))
+      ((not (null post-err)) (cons 'err post-err))
       ((not (sh/write-atomic path content 420))
        (cons 'err (cat "cannot write output file atomically: " path)))
       (t (cons 'ok path)))))
@@ -1365,24 +1430,28 @@
     (reverse acc)
     (canon-paths! (cdr paths) (cons (canon-path! (car paths)) acc))))
 
-;; Validates before any writes that --out-md and --out-json neither collide with each other nor alias an input.
+;; Validates before any writes that --out-md and --out-json are symlink-free and never collide with inputs or each other.
 (def- validate-output-paths! ((cfg CliCfg)) -> (? str) (!fs-ro !exec !try)
-  (let* ((in-can (canon-paths! (clicfg-inputs cfg) nil))
-         (md-raw (clicfg-out-md cfg))
+  (let* ((md-raw (clicfg-out-md cfg))
          (js-raw (clicfg-out-json cfg))
-         (md-can (if (null md-raw) nil (canon-path! md-raw)))
-         (js-can (if (null js-raw) nil (canon-path! js-raw))))
-    (cond
-      ((and md-can js-can (equal md-can js-can))
-       (cat "--out-md and --out-json resolve to the same path: " md-can))
-      ((and md-can (path-in-list-p md-can in-can))
-       (cat "--out-md aliases an input file: " md-can))
-      ((and js-can (path-in-list-p js-can in-can))
-       (cat "--out-json aliases an input file: " js-can))
-      (t nil))))
+         (md-err (if (null md-raw) nil (out-path-safe-err! "--out-md" md-raw)))
+         (js-err (if (or (not (null md-err)) (null js-raw)) md-err (out-path-safe-err! "--out-json" js-raw))))
+    (if (not (null js-err))
+      js-err
+      (let* ((in-can (canon-paths! (clicfg-inputs cfg) nil))
+             (md-can (if (null md-raw) nil (canon-path! md-raw)))
+             (js-can (if (null js-raw) nil (canon-path! js-raw))))
+        (cond
+          ((and md-can js-can (equal md-can js-can))
+           (cat "--out-md and --out-json resolve to the same path: " md-can))
+          ((and md-can (path-in-list-p md-can in-can))
+           (cat "--out-md aliases an input file: " md-can))
+          ((and js-can (path-in-list-p js-can in-can))
+           (cat "--out-json aliases an input file: " js-can))
+          (t nil))))))
 
 ;; Emits requested report files and stdout output, returning 0 on PASS, 1 on FAIL, or 2 on write error.
-(def- emit-outputs! ((cfg CliCfg) (rep ScorecardReport)) -> i64 (!io !fs !try)
+(def- emit-outputs! ((cfg CliCfg) (rep ScorecardReport)) -> i64 (!io !fs !fs-ro !try)
   (let* ((md (render-markdown rep))
          (js (render-json rep))
          (out-md (clicfg-out-md cfg))
