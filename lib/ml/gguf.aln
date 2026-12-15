@@ -178,10 +178,51 @@
         (rd-infos buf (fx+ (cdr dr) 12) (fx- n 1)
                   (cons (make-gguftensor (car nr) (car dr) ty off (gguf-tensor-bytes ty (car dr))) acc)))))
 
-  ;; Rebases infos onto the data section, checking alignment, bounds, and unique names.
+  ;; Compares two (abs-offset . end-offset) tensor intervals by start ascending.
+  (def- span-le-p ((a (pair i64 i64)) (b (pair i64 i64))) -> bool
+    (if (fx= (car a) (car b)) (fx<= (cdr a) (cdr b)) (fx< (car a) (car b))))
+
+  ;; Splits a span list into two halves for merge sort.
+  (def- split-spans ((xs (list (pair i64 i64))) (a (list (pair i64 i64))) (b (list (pair i64 i64))))
+    -> (pair (list (pair i64 i64)) (list (pair i64 i64)))
+    (if (null xs) (cons a b) (split-spans (cdr xs) b (cons (car xs) a))))
+
+  ;; Reverses acc onto tail in O(1) stack.
+  (def- rev-spans ((acc (list (pair i64 i64))) (tail (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (null acc) tail (rev-spans (cdr acc) (cons (car acc) tail))))
+
+  ;; Merges two sorted span lists in O(1) stack.
+  (def- merge-spans ((a (list (pair i64 i64))) (b (list (pair i64 i64))) (acc (list (pair i64 i64))))
+    -> (list (pair i64 i64))
+    (cond
+      ((null a) (rev-spans acc b))
+      ((null b) (rev-spans acc a))
+      ((span-le-p (car a) (car b)) (merge-spans (cdr a) b (cons (car a) acc)))
+      (t (merge-spans a (cdr b) (cons (car b) acc)))))
+
+  ;; Sorts (start . end) tensor spans ascending by start.
+  (def- sort-spans ((xs (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (or (null xs) (null (cdr xs)))
+      xs
+      (let ((h (split-spans xs nil nil)))
+        (merge-spans (sort-spans (car h)) (sort-spans (cdr h)) nil))))
+
+  ;; Raises if any adjacent sorted tensor intervals overlap.
+  (def- check-spans-disjoint ((xs (list (pair i64 i64))) (prev-end i64)) -> bool
+    (if (null xs)
+      t
+      (let ((cur (car xs)))
+        (if (fx< (car cur) prev-end)
+          (error "gguf: overlapping tensor byte ranges")
+          (check-spans-disjoint (cdr xs) (cdr cur))))))
+
+  ;; Rebases infos onto the data section, checking alignment, bounds, disjointness, and unique names.
   (def- place-infos ((infos (list GgufTensor)) (base i64) (align i64) (size i64)
-                     (m (map str GgufTensor)) (order (list str))) -> (pair (map str GgufTensor) (list str))
-    (if (null infos) (cons m (reverse order))
+                     (m (map str GgufTensor)) (order (list str)) (spans (list (pair i64 i64))))
+    -> (pair (map str GgufTensor) (list str))
+    (if (null infos)
+      (let ((_d (check-spans-disjoint (sort-spans spans) 0)))
+        (cons m (reverse order)))
       (let* ((ti (car infos))
              (rel (gguftensor-offset ti)))
         (cond
@@ -196,7 +237,8 @@
                (place-infos (cdr infos) base align size
                  (put m (gguftensor-name ti) (make-gguftensor (gguftensor-name ti) (gguftensor-dims ti) (gguftensor-type ti)
                                                              abs (gguftensor-nbytes ti)))
-                 (cons (gguftensor-name ti) order))))))))
+                 (cons (gguftensor-name ti) order)
+                 (cons (cons abs (fx+ abs (gguftensor-nbytes ti))) spans))))))))
 
   ;; Parses the GGUF header held in buf, a prefix of the size-byte file at path (the whole file or at
   ;; least its metadata and tensor directory). Raises on malformed or truncated input.
@@ -214,7 +256,7 @@
            (align (if (and (fixnump al) (fx> al 0) (fx<= al 16777216) (fx= (fxand al (fx- al 1)) 0)) al
                     (error "gguf: bad general.alignment")))
            (base (fx* align (fx/ (fx+ (cdr ir) (fx- align 1)) align)))
-           (placed (place-infos (car ir) base align size (map) nil)))
+           (placed (place-infos (car ir) base align size (map) nil nil)))
       (make-gguffile path size ver (car kr) (car placed) (cdr placed))))
 
   ;; Reads a regular file below the 512 MiB snapshot cap (stock + --acr compatible) and parses it, returning (ok . GgufFile).
@@ -309,20 +351,39 @@
   (def- enc-dims ((dims (list i64)) (acc (list str))) -> (list str)
     (if (null dims) (reverse acc) (enc-dims (cdr dims) (cons (bytes-u64 (car dims)) acc))))
 
-  ;; Encodes every metadata pair in order.
-  (def- enc-kvs ((kvs (list any)) (acc (list str))) -> (list str)
-    (if (null kvs) (reverse acc) (enc-kvs (cdr kvs) (cons (enc-kv (car kvs)) acc))))
+  ;; Encodes every metadata pair in order, rejecting duplicate keys.
+  (def- enc-kvs ((kvs (list any)) (seen (map str bool)) (acc (list str))) -> (list str)
+    (if (null kvs)
+      (reverse acc)
+      (let* ((kv (car kvs))
+             (k (car kv)))
+        (if (or (not (stringp k)) (has seen k))
+          (error (cat "gguf-encode: invalid or duplicate metadata key " (str k)))
+          (enc-kvs (cdr kvs) (put seen k t) (cons (enc-kv kv) acc))))))
 
-  ;; Encodes the tensor infos for (name type dims data) entries at 32-byte aligned relative offsets.
-  (def- enc-infos ((ts (list (list any))) (off i64) (acc (list str))) -> (list str)
+  ;; Encodes the tensor infos for (name type dims data) entries at 32-byte aligned relative offsets,
+  ;; validating rank, unique names, and exact payload byte length.
+  (def- enc-infos ((ts (list (list any))) (off i64) (seen (map str bool)) (acc (list str))) -> (list str)
     (if (null ts) (reverse acc)
       (let* ((te (car ts))
+             (nm (nth 0 te))
+             (ty (nth 1 te))
              (dims (nth 2 te))
+             (nd (length dims))
              (nb (len (nth 3 te)))
-             (info (bytes-concat (append (list (enc-str (nth 0 te)) (bytes-u32 (length dims)))
-                                         (append (enc-dims dims nil)
-                                                 (list (bytes-u32 (nth 1 te)) (bytes-u64 off)))))))
-        (enc-infos (cdr ts) (fx* 32 (fx/ (fx+ (fx+ off nb) 31) 32)) (cons info acc)))))
+             (exp-nb (gguf-tensor-bytes ty dims)))
+        (cond
+          ((or (not (stringp nm)) (has seen nm))
+           (error (cat "gguf-encode: invalid or duplicate tensor name " (str nm))))
+          ((or (fx< nd 1) (fx> nd 4))
+           (error (cat "gguf-encode: tensor rank must be 1..4 for " nm)))
+          ((not (fx= nb exp-nb))
+           (error (cat "gguf-encode: tensor data byte length mismatch for " nm)))
+          (t
+           (let ((info (bytes-concat (append (list (enc-str nm) (bytes-u32 nd))
+                                             (append (enc-dims dims nil)
+                                                     (list (bytes-u32 ty) (bytes-u64 off)))))))
+             (enc-infos (cdr ts) (fx* 32 (fx/ (fx+ (fx+ off nb) 31) 32)) (put seen nm t) (cons info acc))))))))
 
   ;; Zero padding that brings n up to a multiple of 32.
   (def- pad32 ((n i64)) -> str
@@ -338,8 +399,8 @@
   ;; Encodes a GGUF v3 image from metadata pairs and (name type dims data-bytes) tensor entries.
   (def gguf-encode ((kvs (list any)) (tensors (list (list any)))) -> str
     (let* ((head (bytes-concat (list "GGUF" (bytes-u32 3) (bytes-u64 (length tensors)) (bytes-u64 (length kvs)))))
-           (meta (bytes-concat (enc-kvs kvs nil)))
-           (infos (bytes-concat (enc-infos tensors 0 nil)))
+           (meta (bytes-concat (enc-kvs kvs (map) nil)))
+           (infos (bytes-concat (enc-infos tensors 0 (map) nil)))
            (pre (cat head (cat meta infos))))
       (cat pre (cat (pad32 (len pre)) (bytes-concat (enc-data tensors nil))))))
 

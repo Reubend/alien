@@ -178,31 +178,107 @@
                      (scan-vocab txt p3 n u2b (put rmap id raw) (put bmap bpe-s id) (_cu/imax mx id))
                      (list 'err "l3tok-load-hf: expected ',' or '}' after vocab token ID")))))))))))
 
-  ;; Scans "added_tokens": [ ... ] into (ok max-id special-str->id special-id->str eos-ids) or (err msg).
-  (def- scan-added ((txt str) (i i64) (mx i64) (s2i any) (i2s any) (eos (list i64))) -> (list any)
-    (let ((p (string-find txt "\"id\":" i)))
-      (if (fx< p 0)
-        (list 'ok mx s2i i2s (reverse eos))
-        (let* ((n (len txt))
-               (p0 (jskip txt (fx+ p 5) n))
-               (ir (jint-checked txt p0 n 262143 0 0)))
-          (if (not (nth 0 ir))
-            (list 'err "l3tok-load-hf: invalid, negative, or out-of-range added_tokens ID (must be in [0, 262143])")
-            (let* ((id (nth 1 ir))
-                   (next-i (nth 2 ir))
-                   (cp-rel (string-find (sub txt next-i (_cu/imin n (fx+ next-i 106))) "\"content\":" 0))
-                   (cs (if (and (fx>= cp-rel 0) (fx< cp-rel 96))
-                         (let ((c0 (jskip txt (fx+ next-i (fx+ cp-rel 10)) n)))
-                           (if (and (fx< c0 n) (fx= (byte txt c0) 34))
-                             (nth 0 (scan-jstr txt (fx+ c0 1) n nil))
-                             ""))
-                         ""))
-                   (is-eos (or (equal cs "<|eot_id|>") (equal cs "<|end_of_text|>")
-                               (equal cs "<|im_end|>") (equal cs "<|endoftext|>"))))
-              (scan-added txt next-i (_cu/imax mx id)
-                          (if (fx> (len cs) 0) (put s2i cs id) s2i)
-                          (if (fx> (len cs) 0) (put i2s id cs) i2s)
-                          (if is-eos (cons id eos) eos))))))))
+  ;; Skips one JSON value (string, object, array, or scalar) starting at i, returning the index after it or -1 on EOF.
+  (def- skip-jval ((txt str) (i i64) (n i64)) -> i64
+    (let ((p (jskip txt i n)))
+      (if (fx>= p n)
+        -1
+        (let ((c (byte txt p)))
+          (cond
+            ((fx= c 34) (nth 1 (scan-jstr txt (fx+ p 1) n nil)))
+            ((or (fx= c 123) (fx= c 91))
+             (skip-jcont txt (fx+ p 1) n 1 (if (fx= c 123) 123 91) (if (fx= c 123) 125 93) nil nil))
+            (t (skip-jatom txt p n)))))))
+
+  ;; Advances past a nested JSON object or array starting inside opening delimiter at depth 1.
+  (def- skip-jcont ((txt str) (i i64) (n i64) (depth i64) (op i64) (cl i64) (in-str bool) (esc bool)) -> i64
+    (cond
+      ((fx<= depth 0) i)
+      ((fx>= i n) -1)
+      (esc (skip-jcont txt (fx+ i 1) n depth op cl in-str nil))
+      (in-str
+       (let ((c (byte txt i)))
+         (cond ((fx= c 92) (skip-jcont txt (fx+ i 1) n depth op cl t t))
+               ((fx= c 34) (skip-jcont txt (fx+ i 1) n depth op cl nil nil))
+               (t (skip-jcont txt (fx+ i 1) n depth op cl t nil)))))
+      (t
+       (let ((c (byte txt i)))
+         (cond ((fx= c 34) (skip-jcont txt (fx+ i 1) n depth op cl t nil))
+               ((fx= c op) (skip-jcont txt (fx+ i 1) n (fx+ depth 1) op cl nil nil))
+               ((fx= c cl) (skip-jcont txt (fx+ i 1) n (fx- depth 1) op cl nil nil))
+               (t (skip-jcont txt (fx+ i 1) n depth op cl nil nil)))))))
+
+  ;; Advances past a JSON scalar atom (number, true, false, null).
+  (def- skip-jatom ((txt str) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      i
+      (let ((c (byte txt i)))
+        (if (or (fx= c 44) (fx= c 125) (fx= c 93) (fx= c 32) (fx= c 10) (fx= c 13) (fx= c 9))
+          i
+          (skip-jatom txt (fx+ i 1) n)))))
+
+  ;; Parses one object inside "added_tokens" starting after '{', extracting "id" and "content" in any field order.
+  ;; Returns (list 'ok id content next-i) or (list 'err msg).
+  (def- scan-added-obj ((txt str) (i i64) (n i64) (id i64) (has-id bool) (cs str)) -> (list any)
+    (let ((p (jskip txt i n)))
+      (cond
+        ((fx>= p n) (list 'err "l3tok-load-hf: unterminated object in \"added_tokens\""))
+        ((fx= (byte txt p) 125)
+         (if has-id
+           (list 'ok id cs (fx+ p 1))
+           (list 'err "l3tok-load-hf: missing \"id\" in \"added_tokens\" entry")))
+        ((fx= (byte txt p) 44) (scan-added-obj txt (fx+ p 1) n id has-id cs))
+        ((not (fx= (byte txt p) 34)) (list 'err "l3tok-load-hf: expected string key in \"added_tokens\" object"))
+        (t
+         (let* ((kr (scan-jstr txt (fx+ p 1) n nil))
+                (key (nth 0 kr))
+                (p1 (jskip txt (nth 1 kr) n)))
+           (if (or (fx>= p1 n) (not (fx= (byte txt p1) 58)))
+             (list 'err "l3tok-load-hf: expected ':' in \"added_tokens\" object")
+             (let ((p2 (jskip txt (fx+ p1 1) n)))
+               (cond
+                 ((equal key "id")
+                  (let ((ir (jint-checked txt p2 n 262143 0 0)))
+                    (if (not (nth 0 ir))
+                      (list 'err "l3tok-load-hf: invalid, negative, or out-of-range added_tokens ID (must be in [0, 262143])")
+                      (scan-added-obj txt (nth 2 ir) n (nth 1 ir) t cs))))
+                 ((equal key "content")
+                  (if (and (fx< p2 n) (fx= (byte txt p2) 34))
+                    (let ((sr (scan-jstr txt (fx+ p2 1) n nil)))
+                      (scan-added-obj txt (nth 1 sr) n id has-id (nth 0 sr)))
+                    (let ((nx (skip-jval txt p2 n)))
+                      (if (fx< nx 0)
+                        (list 'err "l3tok-load-hf: malformed value in \"added_tokens\" object")
+                        (scan-added-obj txt nx n id has-id cs)))))
+                 (t
+                  (let ((nx (skip-jval txt p2 n)))
+                    (if (fx< nx 0)
+                      (list 'err "l3tok-load-hf: malformed value in \"added_tokens\" object")
+                      (scan-added-obj txt nx n id has-id cs))))))))))))
+
+  ;; Scans "added_tokens": [ ... ] structurally into (ok max-id special-str->id special-id->str eos-ids) or (err msg).
+  (def- scan-added ((txt str) (i i64) (mx i64) (s2i (map str i64)) (i2s (map i64 str)) (eos (list i64))) -> (list any)
+    (let* ((n (len txt))
+           (p (jskip txt (if (and (fx= i 0) (fx< 0 n) (fx= (byte txt 0) 91)) 1 i) n)))
+      (cond
+        ((or (fx>= p n) (fx= (byte txt p) 93)) (list 'ok mx s2i i2s (reverse eos)))
+        ((fx= (byte txt p) 44) (scan-added txt (fx+ p 1) mx s2i i2s eos))
+        ((not (fx= (byte txt p) 123))
+         (let ((nx (skip-jval txt p n)))
+           (if (fx< nx 0) (list 'err "l3tok-load-hf: malformed entry in \"added_tokens\"") (scan-added txt nx mx s2i i2s eos))))
+        (t
+         (let ((or1 (scan-added-obj txt (fx+ p 1) n 0 nil "")))
+           (if (eq (car or1) 'err)
+             or1
+             (let* ((id (nth 1 or1))
+                    (cs (nth 2 or1))
+                    (next-i (nth 3 or1))
+                    (is-eos (or (equal cs "<|eot_id|>") (equal cs "<|end_of_text|>")
+                                (equal cs "<|im_end|>") (equal cs "<|endoftext|>"))))
+               (scan-added txt next-i (_cu/imax mx id)
+                           (if (fx> (len cs) 0) (put s2i cs id) s2i)
+                           (if (fx> (len cs) 0) (put i2s id cs) i2s)
+                           (if is-eos (cons id eos) eos)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Open-addressed i64-vec hash table for O(1) BPE merge lookup
@@ -619,7 +695,7 @@
                        (toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec) (hp BpeHeap))
     -> (list i64)
     (if (null ids)
-      (bpe-fast-loop toks prevs nexts mt hp)
+      (bpe-fast-loop toks prevs nexts mt hp -1 (BEmpty))
       (let* ((a (car ids))
              (nxt (if (fx< (fx+ i 1) n) (fx+ i 1) -1))
              ((t1 !i64-vec) (i64-vec-set toks i a))
@@ -637,38 +713,44 @@
       (reverse acc)
       (bpe-fast-collect toks nexts (i64-vec-ref nexts i) (cons (i64-vec-ref toks i) acc))))
 
-  ;; Pops lowest-rank leftmost live pairs and splices neighbors in O(L log L) time and O(1) stack.
+  ;; Pops lowest-rank leftmost live pairs, draining every pre-existing occurrence of cur-rk before melding
+  ;; newly formed neighbor pairs from pending so non-monotonic merge tables match bpe-merge-piece-small exactly.
   (def- bpe-fast-loop ((toks !i64-vec) (prevs !i64-vec) (nexts !i64-vec)
-                       (mt i64-vec) (hp BpeHeap)) -> (list i64)
+                       (mt i64-vec) (hp BpeHeap) (cur-rk i64) (pending BpeHeap)) -> (list i64)
     (match hp
-      ((BEmpty) (bpe-fast-collect toks nexts 0 nil))
+      ((BEmpty)
+       (match pending
+         ((BEmpty) (bpe-fast-collect toks nexts 0 nil))
+         ((BNode _ _ _) (bpe-fast-loop toks prevs nexts mt pending -1 (BEmpty)))))
       ((BNode rk i kids)
-       (let* ((hp1 (bheap-merge-kids kids nil))
-              (a (i64-vec-ref toks i))
-              (j (i64-vec-ref nexts i)))
-         (if (or (fx< a 0) (fx< j 0))
-           (bpe-fast-loop toks prevs nexts mt hp1)
-           (let* ((b (i64-vec-ref toks j))
-                  (v (if (fx>= b 0) (mtab-get mt a b) -1)))
-             (if (or (fx< v 0) (not (fx= (fxshr v 18) rk)))
-               (bpe-fast-loop toks prevs nexts mt hp1)
-               (let* ((nid (fxand v 262143))
-                      (p (i64-vec-ref prevs i))
-                      (k (i64-vec-ref nexts j))
-                      ((t1 !i64-vec) (i64-vec-set toks i nid))
-                      ((t2 !i64-vec) (i64-vec-set t1 j -1))
-                      ((n1 !i64-vec) (i64-vec-set nexts i k))
-                      ((n2 !i64-vec) (i64-vec-set n1 j -1))
-                      ((p1 !i64-vec) (if (fx>= k 0) (i64-vec-set prevs k i) prevs))
-                      (hp2 (if (fx>= p 0)
-                             (let ((vl (mtab-get mt (i64-vec-ref t2 p) nid)))
-                               (if (fx>= vl 0) (bheap-meld hp1 (BNode (fxshr vl 18) p nil)) hp1))
-                             hp1))
-                      (hp3 (if (fx>= k 0)
-                             (let ((vr (mtab-get mt nid (i64-vec-ref t2 k))))
-                               (if (fx>= vr 0) (bheap-meld hp2 (BNode (fxshr vr 18) i nil)) hp2))
-                             hp2)))
-                 (bpe-fast-loop t2 p1 n2 mt hp3)))))))))
+       (if (and (fx>= cur-rk 0) (not (fx= rk cur-rk)))
+         (bpe-fast-loop toks prevs nexts mt (bheap-meld hp pending) -1 (BEmpty))
+         (let* ((hp1 (bheap-merge-kids kids nil))
+                (a (i64-vec-ref toks i))
+                (j (i64-vec-ref nexts i)))
+           (if (or (fx< a 0) (fx< j 0))
+             (bpe-fast-loop toks prevs nexts mt hp1 cur-rk pending)
+             (let* ((b (i64-vec-ref toks j))
+                    (v (if (fx>= b 0) (mtab-get mt a b) -1)))
+               (if (or (fx< v 0) (not (fx= (fxshr v 18) rk)))
+                 (bpe-fast-loop toks prevs nexts mt hp1 cur-rk pending)
+                 (let* ((nid (fxand v 262143))
+                        (p (i64-vec-ref prevs i))
+                        (k (i64-vec-ref nexts j))
+                        ((t1 !i64-vec) (i64-vec-set toks i nid))
+                        ((t2 !i64-vec) (i64-vec-set t1 j -1))
+                        ((n1 !i64-vec) (i64-vec-set nexts i k))
+                        ((n2 !i64-vec) (i64-vec-set n1 j -1))
+                        ((p1 !i64-vec) (if (fx>= k 0) (i64-vec-set prevs k i) prevs))
+                        (pend1 (if (fx>= p 0)
+                                 (let ((vl (mtab-get mt (i64-vec-ref t2 p) nid)))
+                                   (if (fx>= vl 0) (bheap-meld pending (BNode (fxshr vl 18) p nil)) pending))
+                                 pending))
+                        (pend2 (if (fx>= k 0)
+                                 (let ((vr (mtab-get mt nid (i64-vec-ref t2 k))))
+                                   (if (fx>= vr 0) (bheap-meld pend1 (BNode (fxshr vr 18) i nil)) pend1))
+                                 pend1)))
+                   (bpe-fast-loop t2 p1 n2 mt hp1 rk pend2))))))))))
 
   ;; Runs priority-ranked BPE merges on short pieces via direct scan and long pieces in O(L log L).
   (def- bpe-merge-piece-small ((ids (list i64)) (mt i64-vec)) -> (list i64)
@@ -717,23 +799,33 @@
   ;; Encodes each Qwen3 ChatML turn (<|im_start|>role\ncontent<|im_end|>\n) into reversed acc.
   (def- encode-qwen-msgs ((tok any) (msgs (list any)) (ims i64) (ime i64) (acc (list i64))) -> (list i64)
     (if (null msgs) acc
-      (let* ((m (car msgs))
-             (body (l3tok-encode tok (cat (get m "role") "\n" (get m "content"))))
-             (nl (l3tok-encode tok "\n"))
-             (acc1 (_cu/rev-onto nl (cons ime (_cu/rev-onto body (cons ims acc))))))
-        (encode-qwen-msgs tok (cdr msgs) ims ime acc1))))
+      (let ((m (car msgs)))
+        (if (not (mapp m))
+          (error "l3tok-encode-chat: each message must be a map")
+          (let ((role (map-get-or m "role" nil))
+                (content (map-get-or m "content" nil)))
+            (if (or (not (stringp role)) (not (stringp content)))
+              (error "l3tok-encode-chat: each message must have string role and content")
+              (let* ((body (l3tok-encode tok (cat role "\n" content)))
+                     (nl (l3tok-encode tok "\n"))
+                     (acc1 (_cu/rev-onto nl (cons ime (_cu/rev-onto body (cons ims acc))))))
+                (encode-qwen-msgs tok (cdr msgs) ims ime acc1))))))))
 
   ;; Encodes each chat message turn into reversed token accumulator acc.
   (def- encode-chat-msgs ((tok any) (msgs (list any)) (sh i64) (eh i64) (eot i64) (acc (list i64))) -> (list i64)
     (if (null msgs)
       acc
-      (let* ((m (car msgs))
-             (role (get m "role"))
-             (content (get m "content"))
-             (rtoks (l3tok-encode tok role))
-             (ctoks (l3tok-encode tok (cat "\n\n" content)))
-             (acc1 (cons eot (_cu/rev-onto ctoks (cons eh (_cu/rev-onto rtoks (cons sh acc)))))))
-        (encode-chat-msgs tok (cdr msgs) sh eh eot acc1))))
+      (let ((m (car msgs)))
+        (if (not (mapp m))
+          (error "l3tok-encode-chat: each message must be a map")
+          (let ((role (map-get-or m "role" nil))
+                (content (map-get-or m "content" nil)))
+            (if (or (not (stringp role)) (not (stringp content)))
+              (error "l3tok-encode-chat: each message must have string role and content")
+              (let* ((rtoks (l3tok-encode tok role))
+                     (ctoks (l3tok-encode tok (cat "\n\n" content)))
+                     (acc1 (cons eot (_cu/rev-onto ctoks (cons eh (_cu/rev-onto rtoks (cons sh acc)))))))
+                (encode-chat-msgs tok (cdr msgs) sh eh eot acc1))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Detokenization & Multi-Byte UTF-8 Boundary-Buffered Stream Decoder

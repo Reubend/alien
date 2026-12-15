@@ -573,6 +573,60 @@
                  (fx= (car enc-ov) 3)
                  (fx= (car (reverse enc-ov)) 0)))))
 
+;; Section 9: Non-monotonic BPE parity, structural added_tokens parsing, chat validation, NaN schema minimum, and metrics bounds.
+(def- test-bpe-schema-oai-hardening! ((tmp str)) -> bool (!io !fs !fs-ro !try)
+  (let* ((p-nm (cat tmp "/nonmono_bpe.json"))
+         (_w1 (write-file p-nm "{\"model\":{\"vocab\":{\"a\":0,\"aa\":1,\"aaa\":2},\"merges\":[\"aa a\",\"a a\"]},\"added_tokens\":[]}"))
+         (tok-nm (must "nonmono-tok" (l3t/l3tok-load-hf p-nm)))
+         (s4 (l3t/l3tok-encode tok-nm "aaaa"))
+         (s36 (l3t/l3tok-encode tok-nm (rep-str "a" 36 nil)))
+         (p-ord (cat tmp "/added_order.json"))
+         (pad (rep-str " " 140 nil))
+         (_w2 (write-file p-ord
+                (cat "{\"added_tokens\":[{\"content\":\"<|eot_id|>\",\"single_word\":false,\"id\":257},"
+                     "{\"id\":256,\"extra\":\"" pad "\",\"content\":\"{\\\"id\\\":-1}\"}],"
+                     "\"model\":{\"vocab\":{\"a\":0,\"b\":1},\"merges\":[]}}")))
+         (tok-ord (must "added-order" (l3t/l3tok-load-hf p-ord)))
+         (r-chat (xa-try (lambda () (l3t/l3tok-encode-chat tok-ord (list (map "content" "hi"))))))
+         (nan (f64/ 0.0 0.0))
+         (inf (f64/ 1.0 0.0))
+         (r-nan-int (must "nan-int" (sd/sd-schema->regex (map "type" "integer" "minimum" nan))))
+         (r-inf-int (must "inf-int" (sd/sd-schema->regex (map "type" "integer" "minimum" inf))))
+         (r-big-int (must "big-int" (sd/sd-schema->regex (cat "{\"type\":\"integer\",\"minimum\":1" (rep-str "0" 320 nil) "}"))))
+         (r-nan-num (must "nan-num" (sd/sd-schema->regex (map "type" "number" "minimum" nan))))
+         (d-nan-int (must "dfa-nan-int" (sd/sd-compile-regex r-nan-int)))
+         (d-nan-num (must "dfa-nan-num" (sd/sd-compile-regex r-nan-num)))
+         (r-ctx1 (oai/oai-validate-chat-req "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"max_tokens\":1}" 1 "m"))
+         (r-bgt (oai/oai-validate-chat-req
+                  (cat "{\"messages\":[{\"role\":\"user\",\"content\":\"hi\"}],\"temperature\":1" (rep-str "0" 320 nil) "}")
+                  4096 "m"))
+         (m-txt (oai/oai-format-metrics
+                  (map 'ttft-cnt 1 'ttft-sum-ns 1152921504606846975
+                       'tpot-cnt 0 'tpot-sum-ns 0 'kv-total 10 'kv-free 5
+                       'tok-prompt 10 'prefix-hit-toks 0 'tok-gen 0
+                       'active 0 'waiting 0 'req-total 0 'req-aborted 0 'req-structured 0))))
+    (check! "9a non-monotonic BPE fast path matches small path on n > 32"
+            (and (equal s4 (list 1 1))
+                 (fx= (length s36) 18)
+                 (fx= (car s36) 1)
+                 (fx= (car (reverse s36)) 1)))
+    (check! "9b added_tokens parses reordered/distant content & ignores smuggled id strings"
+            (and (fx= (l3t/l3tok-special-id tok-ord "<|eot_id|>") 257)
+                 (fx= (l3t/l3tok-special-id tok-ord "{\"id\":-1}") 256)
+                 (equal (l3t/l3tok-eos-ids tok-ord) (list 257))))
+    (check! "9c l3tok-encode-chat raises clean error on missing role"
+            (and (not (eq (at r-chat 0) 'ok)) (s/contains (str (at r-chat 1)) "l3tok-encode-chat")))
+    (check! "9d structured_decode ignores NaN/+Inf/overflow-BigInt minimum instead of clamping >= 100"
+            (and (sd/sd-dfa-match d-nan-int "-5")
+                 (sd/sd-dfa-match d-nan-int "0")
+                 (sd/sd-dfa-match d-nan-num "-1.5")
+                 (equal r-nan-int r-inf-int)
+                 (equal r-nan-int r-big-int)))
+    (check! "9e openai_server rejects max-ctx < 2 and BigInt temp overflow and formats huge metrics safely"
+            (and (eq (car r-ctx1) 'err)
+                 (eq (car r-bgt) 'err)
+                 (s/contains m-txt "alien_ttft_seconds 1152921504.606847")))))
+
 ;; Entrypoint running all BugSwarm R64/R66/R68 ML Wave 7 regression tests.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((tmp (cat "/tmp/m11_w7_r64_" (str (sys-time-ns))))
@@ -587,6 +641,7 @@
     (test-elastic-ft-diff!)
     (test-qwen3-tts-bpe! tmp)
     (test-added-tokens-and-fast-bpe! tmp)
+    (test-bpe-schema-oai-hardening! tmp)
     (sh/rm-rf tmp)
     (print "M11_W7_BUGSWARM_R64_PASSED")
     0))

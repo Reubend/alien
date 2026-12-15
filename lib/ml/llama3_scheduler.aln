@@ -22,6 +22,7 @@
 
 (module ml.llama3_scheduler
   (import str :as s)
+  (import sjson :as sjs)
   (import ml.runtime :as rt)
   (import ml.safetensors :as st)
   (import ml.cuda_graph :as cg)
@@ -185,65 +186,90 @@
   (def sv-config-get ((c any) (k sym)) -> any
     (get c k))
 
-  ;; Raw JSON scalar following "key": in txt ("" when absent or missing ':').
-  (def- json-raw ((txt str) (key str)) -> str
-    (let ((i (string-find txt (cat "\"" key "\"") 0)))
-      (if (fx< i 0)
-        ""
-        (let ((c (string-find txt ":" (fx+ i (fx+ (len key) 2)))))
-          (if (fx< c 0)
-            ""
-            (let* ((b (skip-ws txt (fx+ c 1))) (e (scan-tok txt b)))
-              (sub txt b e)))))))
-  ;; Index of the first non-blank byte at or after i.
-  (def- skip-ws ((txt str) (i i64)) -> i64
-    (if (and (fx< i (len txt)) (let ((ch (byte txt i))) (or (fx= ch 32) (fx= ch 10) (fx= ch 13) (fx= ch 9))))
-      (skip-ws txt (fx+ i 1)) i))
-  ;; End of a scalar token (stops at , } ] or blank).
-  (def- scan-tok ((txt str) (i i64)) -> i64
-    (if (and (fx< i (len txt))
-             (let ((ch (byte txt i))) (not (or (fx= ch 44) (fx= ch 125) (fx= ch 93) (fx= ch 32) (fx= ch 10) (fx= ch 13)))))
-      (scan-tok txt (fx+ i 1)) i))
-  ;; JSON number field as f64 (fallback when absent).
-  (def- json-f64 ((txt str) (key str) (fb f64)) -> f64
-    (let ((r (json-raw txt key))) (if (fx= (len r) 0) fb (f64 r))))
-  ;; JSON integer field (strict integer parse; fallback when absent or malformed).
-  (def- json-int ((txt str) (key str) (fb i64)) -> i64
-    (let ((r (json-raw txt key)))
-      (if (fx= (len r) 0)
-        fb
-        (let ((v (s/parse-int-strict r)))
-          (if (null v) fb v)))))
-
   ;; True when x is finite and strictly positive.
   (def- pos-finite-p ((x f64)) -> bool
     (and (f64> x 0.0) (f64= (f64- x x) 0.0)))
 
+  ;; Reads an optional fixnum field from decoded JSON object m (default fb when absent or JSON null; raises on bad type).
+  (def- cfg-opt-int ((m map) (key str) (fb i64)) -> i64
+    (if (not (has m key))
+      fb
+      (let ((v (get m key)))
+        (cond
+          ((or (null v) (sjs/json-null-p v)) fb)
+          ((fixnump v) v)
+          (t (error (cat "llama3_scheduler: sv-config-hf invalid integer field " key)))))))
+
+  ;; Reads an optional finite f64 field from decoded JSON object m (default fb when absent or JSON null; raises on bad type).
+  (def- cfg-opt-f64 ((m map) (key str) (fb f64)) -> f64
+    (if (not (has m key))
+      fb
+      (let ((v (get m key)))
+        (cond
+          ((or (null v) (sjs/json-null-p v)) fb)
+          ((f64p v)
+           (if (f64= (f64- v v) 0.0) v (error (cat "llama3_scheduler: sv-config-hf non-finite field " key))))
+          ((numberp v)
+           (let ((x (f64 v)))
+             (if (f64= (f64- x x) 0.0) x (error (cat "llama3_scheduler: sv-config-hf non-finite field " key)))))
+          (t (error (cat "llama3_scheduler: sv-config-hf invalid numeric field " key)))))))
+
+  ;; Reads an optional boolean field from decoded JSON object m (default fb when absent or JSON null).
+  (def- cfg-opt-bool ((m map) (key str) (fb bool)) -> bool
+    (if (not (has m key))
+      fb
+      (let ((v (get m key)))
+        (cond
+          ((or (null v) (sjs/json-null-p v)) fb)
+          ((sjs/json-true-p v) t)
+          ((sjs/json-false-p v) nil)
+          (t (error (cat "llama3_scheduler: sv-config-hf invalid boolean field " key)))))))
+
+  ;; True when rope_scaling object m names the llama3 frequency-scaling method.
+  (def- llama3-rope-scaled-p ((rs map)) -> bool
+    (or (equal (map-get-or rs "rope_type" "") "llama3")
+        (equal (map-get-or rs "type" "") "llama3")))
+
   ;; Reads a HuggingFace LlamaForCausalLM config.json (rope_scaling llama3 and tie_word_embeddings included).
   (def sv-config-hf ((path str)) -> any !fs-ro
     (let* ((txt (read-file path))
-           (nl (json-int txt "num_hidden_layers" 32))
-           (dim (json-int txt "hidden_size" 4096))
-           (nh (json-int txt "num_attention_heads" 32))
-           (nkv (json-int txt "num_key_value_heads" nh))
-           (_g0 (if (or (fx< nl 1) (fx< dim 1) (fx< nh 1) (fx< nkv 1))
-                  (error "llama3_scheduler: sv-config-hf requires positive layers, hidden_size, and head counts")
-                  nil))
-           (hd (json-int txt "head_dim" (fx/ dim nh)))
-           (ffn (json-int txt "intermediate_size" 14336))
-           (vocab (json-int txt "vocab_size" 128256))
-           (theta (json-f64 txt "rope_theta" 10000.0))
-           (eps (json-f64 txt "rms_norm_eps" 0.00001))
-           (_g1 (if (or (fx< hd 2) (not (fx= (fxand hd 1) 0)) (fx< ffn 1) (fx< vocab 1)
-                        (not (pos-finite-p theta)) (not (pos-finite-p eps)))
-                  (error "llama3_scheduler: sv-config-hf invalid head_dim, ffn, vocab, rope_theta, or rms_norm_eps")
-                  nil))
-           (scaled (s/contains txt "\"llama3\""))
-           (c (sv-config nl dim nh nkv hd ffn vocab theta eps
-                         (if scaled (json-f64 txt "factor" 1.0) 1.0)
-                         (equal (json-raw txt "tie_word_embeddings") "true"))))
-      (put (put (put c 'rope-low (json-f64 txt "low_freq_factor" 1.0)) 'rope-high (json-f64 txt "high_freq_factor" 4.0))
-           'rope-orig (json-f64 txt "original_max_position_embeddings" 8192.0))))
+           (dec (sjs/decode txt)))
+      (if (or (not (eq (car dec) 'ok)) (not (mapp (cdr dec))))
+        (error "llama3_scheduler: sv-config-hf requires a valid JSON object")
+        (let* ((m (cdr dec))
+               (nl (cfg-opt-int m "num_hidden_layers" 32))
+               (dim (cfg-opt-int m "hidden_size" 4096))
+               (nh (cfg-opt-int m "num_attention_heads" 32))
+               (nkv (cfg-opt-int m "num_key_value_heads" nh))
+               (_g0 (if (or (fx< nl 1) (fx< dim 1) (fx< nh 1) (fx< nkv 1) (fx> nkv nh) (not (fx= (fxmod nh nkv) 0)))
+                      (error "llama3_scheduler: sv-config-hf requires positive layers, hidden_size, and divisible head counts")
+                      nil))
+               (hd (cfg-opt-int m "head_dim" (fx/ dim nh)))
+               (ffn (cfg-opt-int m "intermediate_size" 14336))
+               (vocab (cfg-opt-int m "vocab_size" 128256))
+               (theta (cfg-opt-f64 m "rope_theta" 10000.0))
+               (eps (cfg-opt-f64 m "rms_norm_eps" 0.00001))
+               (_g1 (if (or (fx< hd 2) (not (fx= (fxand hd 1) 0)) (fx< ffn 1) (fx< vocab 1)
+                            (not (pos-finite-p theta)) (not (pos-finite-p eps)))
+                      (error "llama3_scheduler: sv-config-hf invalid head_dim, ffn, vocab, rope_theta, or rms_norm_eps")
+                      nil))
+               (rs-raw (map-get-or m "rope_scaling" nil))
+               (_rs-chk (if (or (null rs-raw) (sjs/json-null-p rs-raw) (mapp rs-raw))
+                          nil
+                          (error "llama3_scheduler: sv-config-hf rope_scaling must be a JSON object or null")))
+               (rs (if (mapp rs-raw) rs-raw (map)))
+               (scaled (llama3-rope-scaled-p rs))
+               (rfac (if scaled (cfg-opt-f64 rs "factor" 1.0) 1.0))
+               (rlow (cfg-opt-f64 rs "low_freq_factor" 1.0))
+               (rhigh (cfg-opt-f64 rs "high_freq_factor" 4.0))
+               (rorig (cfg-opt-f64 rs "original_max_position_embeddings" 8192.0))
+               (_g2 (if (or (not (pos-finite-p rfac)) (not (pos-finite-p rlow))
+                            (not (pos-finite-p rhigh)) (not (pos-finite-p rorig)))
+                      (error "llama3_scheduler: sv-config-hf invalid rope_scaling parameters")
+                      nil))
+               (c (sv-config nl dim nh nkv hd ffn vocab theta eps rfac
+                             (cfg-opt-bool m "tie_word_embeddings" nil))))
+          (put (put (put c 'rope-low rlow) 'rope-high rhigh) 'rope-orig rorig)))))
 
   ;; W3 L3Config of a configuration (synthetic checkpoint writer).
   (def sv-config-l3 ((c any)) -> l3/L3Config
@@ -841,7 +867,9 @@
 
   ;; Fresh cache over physical blocks 0..nblocks-1.
   (def rx-new ((nblocks i64)) -> any
-    (map 'nodes (map) 'child (map) 'free (range 0 nblocks) 'nfree nblocks 'clock 0 'next 1 'nblocks nblocks 'evictions 0))
+    (if (fx< nblocks 0)
+      (error "llama3_scheduler: rx-new nblocks must be non-negative")
+      (map 'nodes (map) 'child (map) 'free (range 0 nblocks) 'nfree nblocks 'clock 0 'next 1 'nblocks nblocks 'evictions 0)))
 
   ;; Content key of a child block.
   (def- rx-key ((parent i64) (toks (list any))) -> str
@@ -864,10 +892,12 @@
   ;; Walks the full 16-token blocks of toks (pvec) from the root, up to max-blocks: (ids status); status 'wait when
   ;; the next block is still being computed by another owner.
   (def rx-match ((c any) (toks any) (max-blocks i64) (owner i64)) -> (list any)
-    (rx-match-go c toks 0 max-blocks 0 owner nil))
+    (let ((lim (imin max-blocks (fx/ (pvec-len toks) 16))))
+      (if (fx<= lim 0) (list nil 'ok) (rx-match-go c toks 0 lim 0 owner nil))))
   ;; rx-match from the root of an adapter (lr/lr-root: 0 base, -(a + 1) adapter a).
   (def- rx-match-at ((c any) (toks any) (max-blocks i64) (root i64) (owner i64)) -> (list any)
-    (rx-match-go c toks 0 max-blocks root owner nil))
+    (let ((lim (imin max-blocks (fx/ (pvec-len toks) 16))))
+      (if (fx<= lim 0) (list nil 'ok) (rx-match-go c toks 0 lim root owner nil))))
   ;; Walk body.
   (def- rx-match-go ((c any) (toks any) (i i64) (maxb i64) (parent i64) (owner i64) (acc (list i64))) -> (list any)
     (if (fx>= i maxb)
@@ -918,49 +948,98 @@
       (let ((cands (rx-candidates c)))
         (if (null cands) c (rx-evict (rx-evict-list c (take cands need)) (fx- need (imin need (length cands))))))))
 
+  ;; Lexicographic order on (last-clock . node-id) without 61-bit shift wraparound.
+  (def- rx-pair-le-p ((a (pair i64 i64)) (b (pair i64 i64))) -> bool
+    (if (fx= (car a) (car b)) (fx<= (cdr a) (cdr b)) (fx< (car a) (car b))))
+
+  ;; Splits (last . id) pairs into two halves for merge sort.
+  (def- rx-split-pairs ((xs (list (pair i64 i64))) (a (list (pair i64 i64))) (b (list (pair i64 i64))))
+    -> (pair (list (pair i64 i64)) (list (pair i64 i64)))
+    (if (null xs) (cons a b) (rx-split-pairs (cdr xs) b (cons (car xs) a))))
+
+  ;; Reverses acc onto tail in O(1) stack.
+  (def- rx-rev-pairs ((acc (list (pair i64 i64))) (tail (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (null acc) tail (rx-rev-pairs (cdr acc) (cons (car acc) tail))))
+
+  ;; Merges two sorted (last . id) lists in O(1) stack.
+  (def- rx-merge-pairs ((a (list (pair i64 i64))) (b (list (pair i64 i64))) (acc (list (pair i64 i64))))
+    -> (list (pair i64 i64))
+    (cond
+      ((null a) (rx-rev-pairs acc b))
+      ((null b) (rx-rev-pairs acc a))
+      ((rx-pair-le-p (car a) (car b)) (rx-merge-pairs (cdr a) b (cons (car a) acc)))
+      (t (rx-merge-pairs a (cdr b) (cons (car b) acc)))))
+
+  ;; Sorts (last . id) pairs ascending by last use, breaking ties by node id.
+  (def- rx-sort-pairs ((xs (list (pair i64 i64)))) -> (list (pair i64 i64))
+    (if (or (null xs) (null (cdr xs)))
+      xs
+      (let ((h (rx-split-pairs xs nil nil)))
+        (rx-merge-pairs (rx-sort-pairs (car h)) (rx-sort-pairs (cdr h)) nil))))
+
   ;; Unreferenced ready leaves sorted by last use.
   (def- rx-candidates ((c any)) -> (list i64)
     (let* ((nodes (get c 'nodes)) (ks (rx-cand-go nodes (map-keys nodes) nil)))
-      (rx-unpack (s/sort-i64s ks) nil)))
-  ;; Packs (last, id) of every evictable node into one sortable integer.
-  (def- rx-cand-go ((nodes any) (ids (list any)) (acc (list i64))) -> (list i64)
+      (rx-unpack (rx-sort-pairs ks) nil)))
+  ;; Collects (last . id) of every evictable node.
+  (def- rx-cand-go ((nodes any) (ids (list any)) (acc (list (pair i64 i64)))) -> (list (pair i64 i64))
     (if (null ids)
       acc
       (let ((nd (get nodes (car ids))))
         (rx-cand-go nodes (cdr ids)
                     (if (and (fx= (get nd 'ref) 0) (fx= (get nd 'nchild) 0) (get nd 'ready))
-                      (cons (fx+ (fx* (get nd 'last) 4294967296) (car ids)) acc)
+                      (cons (cons (get nd 'last) (car ids)) acc)
                       acc)))))
-  ;; Node ids of packed keys.
-  (def- rx-unpack ((ks (list i64)) (acc (list i64))) -> (list i64)
-    (if (null ks) (reverse acc) (rx-unpack (cdr ks) (cons (fxand (car ks) 4294967295) acc))))
+  ;; Node ids of sorted (last . id) pairs.
+  (def- rx-unpack ((ks (list (pair i64 i64))) (acc (list i64))) -> (list i64)
+    (if (null ks) (reverse acc) (rx-unpack (cdr ks) (cons (cdr (car ks)) acc))))
 
   ;; Removes nodes (no children) and frees their blocks.
   (def- rx-evict-list ((c any) (ids (list i64))) -> any
     (if (null ids) c (rx-evict-list (put (rx-remove c (car ids)) 'evictions (fx+ (get c 'evictions) 1)) (cdr ids))))
 
-  ;; Unlinks node id and frees its block.
+  ;; Unlinks leaf node id and frees its block, failing closed on missing node or non-leaf.
   (def- rx-remove ((c any) (id i64)) -> any
-    (let* ((nd (rx-node c id)) (p (get nd 'parent))
-           (nodes (map-del (get c 'nodes) id))
-           (nodes2 (if (fx<= p 0) nodes (let ((pn (get nodes p))) (put nodes p (put pn 'nchild (fx- (get pn 'nchild) 1)))))))
-      (rx-free-blocks (put (put c 'nodes nodes2) 'child (map-del (get c 'child) (get nd 'key))) (list (get nd 'block)))))
+    (let ((nd (rx-node c id)))
+      (cond
+        ((null nd) (error (cat "llama3_scheduler: rx-remove missing node " (str id))))
+        ((fx> (get nd 'nchild) 0) (error (cat "llama3_scheduler: rx-remove node still has children " (str id))))
+        (t
+         (let* ((p (get nd 'parent))
+                (nodes (map-del (get c 'nodes) id))
+                (nodes2 (if (fx<= p 0)
+                          nodes
+                          (let ((pn (get nodes p)))
+                            (if (null pn)
+                              (error (cat "llama3_scheduler: rx-remove missing parent node " (str p)))
+                              (put nodes p (put pn 'nchild (fx- (get pn 'nchild) 1))))))))
+           (rx-free-blocks (put (put c 'nodes nodes2) 'child (map-del (get c 'child) (get nd 'key)))
+                           (list (get nd 'block))))))))
 
   ;; Inserts a block under parent holding one reference for the inserter: (id dup cache); dup t means an equal block
   ;; already exists (id is that node, nothing changed: the caller keeps or frees its own block).
   (def rx-insert ((c any) (parent i64) (toks (list any)) (block i64) (owner i64) (ready bool)) -> (list any)
     (let* ((key (rx-key parent toks)) (ex (get (get c 'child) key)))
-      (if (not (null ex))
-        (list ex t c)
-        (let* ((id (get c 'next)) (clk (fx+ (get c 'clock) 1))
-               (nd (map 'id id 'parent parent 'key key 'block block 'ref 1 'last clk 'nchild 0 'ready ready 'owner owner))
-               (nodes (put (get c 'nodes) id nd))
-               (nodes2 (if (fx<= parent 0) nodes (let ((pn (get nodes parent))) (put nodes parent (put pn 'nchild (fx+ (get pn 'nchild) 1)))))))
-          (list id nil (put (put (put (put c 'nodes nodes2) 'child (put (get c 'child) key id)) 'next (fx+ id 1)) 'clock clk))))))
+      (cond
+        ((not (null ex)) (list ex t c))
+        ((and (fx> parent 0) (null (get (get c 'nodes) parent)))
+         (error (cat "llama3_scheduler: rx-insert missing parent node " (str parent))))
+        (t
+         (let* ((id (get c 'next)) (clk (fx+ (get c 'clock) 1))
+                (nd (map 'id id 'parent parent 'key key 'block block 'ref 1 'last clk 'nchild 0 'ready ready 'owner owner))
+                (nodes (put (get c 'nodes) id nd))
+                (nodes2 (if (fx<= parent 0)
+                          nodes
+                          (let ((pn (get nodes parent)))
+                            (put nodes parent (put pn 'nchild (fx+ (get pn 'nchild) 1)))))))
+           (list id nil (put (put (put (put c 'nodes nodes2) 'child (put (get c 'child) key id)) 'next (fx+ id 1)) 'clock clk)))))))
 
-  ;; Marks a pending node computed.
+  ;; Marks a pending node computed, failing closed if the node is absent.
   (def rx-mark-ready ((c any) (id i64)) -> any
-    (put c 'nodes (put (get c 'nodes) id (put (rx-node c id) 'ready t))))
+    (let ((nd (rx-node c id)))
+      (if (null nd)
+        (error (cat "llama3_scheduler: rx-mark-ready missing node " (str id)))
+        (put c 'nodes (put (get c 'nodes) id (put nd 'ready t))))))
 
   ;; Drops a pending node whose block was never computed (owner abort / preemption) and frees the block.
   (def rx-drop ((c any) (id i64)) -> any

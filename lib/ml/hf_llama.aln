@@ -263,6 +263,9 @@
       ((fx<= rank 0) (error "lora: rank must be positive"))
       ((not (num/f64-finite-p alpha)) (error "lora: alpha must be finite"))
       ((f64< alpha 0.0) (error "lora: alpha must be non-negative"))
+      ((let ((sc (f64/ alpha (f64 rank))))
+         (or (not (num/f64-finite-p sc)) (f64> sc 3.4028234663852886e38)))
+       (error "lora: alpha / rank must be finite in f32"))
       (t
        (lora/make-loraconfig rank alpha
          (if include-gate-proj
@@ -491,6 +494,8 @@
         ((fx<= batch-size 0) (error "llama-kvcache-init: batch-size must be positive"))
         ((or (fx<= max-seq 0) (fx> max-seq (llamaconfig-max-seq-len cfg)))
          (error "llama-kvcache-init: max-seq must be in [1, max-seq-len]"))
+        ((not (_cu/float-dtype-p dtype))
+         (error "llama-kvcache-init: dtype must be a floating-point dtype"))
         (t
          (let* ((sh (kv-layer-shape cfg batch-size max-seq))
                 (layers (init-kv-layers-loop (llamaconfig-n-layers cfg) sh dtype nil)))
@@ -809,20 +814,23 @@
                                           (llamakvcache-batch-size cache))))
       (cons real-logits real-cache)))
 
-  ;; Scans a list of f64 values returning the index of the maximum element.
+  ;; Scans a list of f64 values returning the index of the maximum element, failing closed on NaN.
   (def- argmax-f64-loop ((xs (list f64)) (idx i64) (best-idx i64) (best-val f64)) -> i64
     (if (null xs)
       best-idx
       (let ((v (car xs)))
-        (if (f64> v best-val)
-          (argmax-f64-loop (cdr xs) (fx+ idx 1) idx v)
-          (argmax-f64-loop (cdr xs) (fx+ idx 1) best-idx best-val)))))
+        (cond
+          ((num/f64-nan-p v) (error "llama-logits-argmax: NaN in logits"))
+          ((f64> v best-val) (argmax-f64-loop (cdr xs) (fx+ idx 1) idx v))
+          (t (argmax-f64-loop (cdr xs) (fx+ idx 1) best-idx best-val))))))
 
   ;; Returns the greedy argmax token ID from the final sequence position of (1, T, V) logits.
   (def llama-logits-argmax ((logits ten/Tensor)) -> i64
     (let* ((sh (ten/tensor-shape logits))
            (r (ten/tensor-rank logits)))
       (cond
+        ((not (_cu/float-dtype-p (ten/tensor-dtype logits)))
+         (error "llama-logits-argmax: logits must have floating-point dtype"))
         ((or (not (fx= r 3)) (not (fx= (_cu/nth-i64 sh 0) 1)))
          (error "llama-logits-argmax: logits must have shape (1, T, V)"))
         ((or (fx<= (_cu/nth-i64 sh 1) 0) (fx<= (_cu/nth-i64 sh 2) 0))
@@ -830,8 +838,11 @@
         (t
          (let* ((tlen (_cu/nth-i64 sh 1))
                 (last-slice (ten/t-slice logits 1 (fx- tlen 1) tlen))
-                (vals (ten/tensor-to-list last-slice)))
-           (argmax-f64-loop (cdr vals) 1 0 (car vals)))))))
+                (vals (ten/tensor-to-list last-slice))
+                (first-v (car vals)))
+           (if (num/f64-nan-p first-v)
+             (error "llama-logits-argmax: NaN in logits")
+             (argmax-f64-loop (cdr vals) 1 0 first-v)))))))
 
   ;; Iteratively runs greedy KV-cached decode steps for rem remaining tokens.
   (def- generate-loop ((cfg LlamaConfig) (params (map str ten/Tensor))

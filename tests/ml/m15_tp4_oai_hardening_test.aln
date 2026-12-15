@@ -9,6 +9,7 @@
 ;;;   5. tp4-sched-submit & tp4-meta-image boundary rejections (empty prompt/segment, OOB row/pos).
 
 (import ml.tp4_oai_server :as srv)
+(import ml.llama3_scheduler :as sv)
 (import ml.tp4_awq_engine :as tp4)
 (import sh :as sh)
 (import ml.tp4_70b_grpo :as gr)
@@ -276,6 +277,61 @@
         0)))
   t)
 
+;; Verifies tp4-stop-feed empty stop safety, prompt byte cap, and llama3_scheduler radix/config guards.
+(def- test-stop-and-radix-hardening () -> bool (!io !fs !fs-ro !exec !try)
+  ;; Empty stop string must not match at byte 0 and drop output.
+  (let ((r-empty (srv/tp4-stop-feed "hello" "world" (list "") nil))
+        (big-prompt (cat "{\"prompt\":\"" (dbl "a" 18) "x\"}")))
+    (check! "tp4-stop-feed ignores empty stop string"
+            (and (equal (nth 0 r-empty) "helloworld") (equal (nth 1 r-empty) "") (not (nth 2 r-empty))))
+    (check! "comp rejects >256 KiB string prompt"
+            (eq (car (srv/tp4-validate-comp-req big-prompt 4096 "m")) 'err)))
+  ;; Radix cache bounds and missing-node/non-leaf guards.
+  (assert-throws! "rx-new rejects negative nblocks" (xa-try (lambda () (sv/rx-new -1))))
+  (let* ((c0 (sv/rx-new 4))
+         (toks2 (pvec-push (pvec-push (pvec-empty) 1) 2))
+         (mr (sv/rx-match c0 toks2 5 1)))
+    (check! "rx-match clamps max-blocks to len/16 without OOB" (and (null (nth 0 mr)) (eq (nth 1 mr) 'ok))))
+  (assert-throws! "rx-drop rejects missing node" (xa-try (lambda () (sv/rx-drop (sv/rx-new 4) 999))))
+  (assert-throws! "rx-mark-ready rejects missing node" (xa-try (lambda () (sv/rx-mark-ready (sv/rx-new 4) 999))))
+  (assert-throws! "rx-insert rejects missing parent" (xa-try (lambda () (sv/rx-insert (sv/rx-new 4) 999 (list 1) 0 1 t))))
+  (let* ((c0 (sv/rx-new 4))
+         (a0 (sv/rx-alloc c0 2))
+         (bs (nth 1 a0))
+         (i1 (sv/rx-insert (nth 2 a0) 0 (iota 0 16 nil) (nth 0 bs) 1 t))
+         (i2 (sv/rx-insert (nth 2 i1) (nth 0 i1) (iota 16 16 nil) (nth 1 bs) 1 t)))
+    (assert-throws! "rx-drop refuses non-leaf node with children"
+                    (xa-try (lambda () (sv/rx-drop (nth 2 i2) (nth 0 i1))))))
+  ;; High clock (> 2^28) LRU eviction order without 61-bit shift wraparound.
+  (let* ((c0 (put (sv/rx-new 2) 'clock 300000000))
+         (a0 (sv/rx-alloc c0 2))
+         (bs (nth 1 a0))
+         (i1 (sv/rx-insert (nth 2 a0) 0 (iota 0 16 nil) (nth 0 bs) 1 t))
+         (i2 (sv/rx-insert (nth 2 i1) 0 (iota 16 16 nil) (nth 1 bs) 1 t))
+         (c1 (sv/rx-release (sv/rx-release (nth 2 i2) (list (nth 0 i1))) (list (nth 0 i2))))
+         (a1 (sv/rx-alloc c1 1)))
+    (check! "rx-alloc evicts oldest node cleanly when clock > 2^28"
+            (and (eq (nth 0 a1) 'ok) (fx= (car (nth 1 a1)) (nth 0 bs)))))
+  ;; sv-config-hf rejects non-divisible GQA heads, bad rope_scaling, and non-numeric fields.
+  (sh/with-temp-dir "sv_cfg_harden"
+    (lambda ((tdir str)) -> i64
+      (let ((p1 (sh/path-join tdir "bad_gqa.json"))
+            (p2 (sh/path-join tdir "bad_rope.json"))
+            (p3 (sh/path-join tdir "bad_theta.json"))
+            (p4 (sh/path-join tdir "smuggle.json")))
+        (write-file p1 "{\"num_hidden_layers\":1,\"hidden_size\":64,\"num_attention_heads\":4,\"num_key_value_heads\":3}")
+        (write-file p2 "{\"num_hidden_layers\":1,\"hidden_size\":64,\"num_attention_heads\":4,\"rope_scaling\":{\"rope_type\":\"llama3\",\"factor\":0.0,\"original_max_position_embeddings\":0}}")
+        (write-file p3 "{\"num_hidden_layers\":1,\"hidden_size\":64,\"num_attention_heads\":4,\"rope_theta\":\"bad\"}")
+        (write-file p4 "{\"note\":\"num_hidden_layers\",\"num_hidden_layers\":2,\"hidden_size\":64,\"num_attention_heads\":4,\"num_key_value_heads\":2}")
+        (assert-throws! "sv-config-hf rejects nh % nkv != 0" (xa-try (lambda () (sv/sv-config-hf p1))))
+        (assert-throws! "sv-config-hf rejects zero rope_scaling factor" (xa-try (lambda () (sv/sv-config-hf p2))))
+        (assert-throws! "sv-config-hf rejects non-numeric rope_theta" (xa-try (lambda () (sv/sv-config-hf p3))))
+        (let ((ok-cfg (sv/sv-config-hf p4)))
+          (check! "sv-config-hf ignores key name inside JSON string value"
+                  (fx= (sv/sv-config-get ok-cfg 'n-layers) 2)))
+        0)))
+  t)
+
 ;; Main entrypoint for m15_tp4_oai_hardening_test.
 (def main () -> i64 (!io !fs !fs-ro !net !exec !try)
   (test-mid-prefill-abort)
@@ -285,5 +341,6 @@
   (test-grpo-hardening)
   (test-aged-srpf-and-buckets)
   (test-head-map-and-toks-pair)
+  (test-stop-and-radix-hardening)
   (print "M15_TP4_OAI_HARDENING_PASS")
   0)
