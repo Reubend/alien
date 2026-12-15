@@ -1342,11 +1342,7 @@ xa_be_x64_emit_export_c_tramps_loop_opt2(Exps, LibPfx, Td, FnLblMap, Idx, OutP, 
                 FnLblMap,
                 Idx,
                 OutP,
-                case UsedOutP of
-                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                    _ ->
-                        (Lir =:= nil orelse Lir =:= [])
-                end,
+                true,
                 al_cons(Tir, Acc)
             )
     end.
@@ -1434,10 +1430,13 @@ xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(LibPfx, Td, EbP) ->
                 xa_append_fast(
                     xa_be_x64_win64_life_wrap0((Pfx ++ "alien_lib_thread_detach"), "rt_lib_thread_detach"),
                     xa_append_fast(
-                        xa_be_x64_win64_life_wrap0((Pfx ++ "alien_lib_shutdown"), "rt_lib_shutdown"),
+                        xa_be_x64_win64_life_wrap0((Pfx ++ "alien_lib_thread_trim"), "rt_lib_thread_trim"),
                         xa_append_fast(
-                            xa_be_x64_win64_life_wrap0((Pfx ++ "alien_last_error"), "rt_lib_last_error"),
-                            xa_be_x64_emit_win64_lib_helpers()
+                            xa_be_x64_win64_life_wrap0((Pfx ++ "alien_lib_shutdown"), "rt_lib_shutdown"),
+                            xa_append_fast(
+                                xa_be_x64_win64_life_wrap0((Pfx ++ "alien_last_error"), "rt_lib_last_error"),
+                                xa_be_x64_emit_win64_lib_helpers()
+                            )
                         )
                     )
                 )
@@ -1458,6 +1457,8 @@ xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(LibPfx, Td, EbP) ->
                         [7, "rt_lib_init"],
                         [0, (Pfx ++ "alien_lib_thread_detach")],
                         [7, "rt_lib_thread_detach"],
+                        [0, (Pfx ++ "alien_lib_thread_trim")],
+                        [7, "rt_lib_thread_trim"],
                         [0, (Pfx ++ "alien_lib_shutdown")],
                         [7, "rt_lib_shutdown"],
                         [0, (Pfx ++ "alien_last_error")],

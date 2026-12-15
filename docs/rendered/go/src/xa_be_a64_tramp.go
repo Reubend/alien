@@ -313,6 +313,8 @@ func xaBeA64EmitLibLifecycleWrappersOpt(libPfx any, ebP any) any {
 			[]any{alSym("b"), "rt_lib_init"},
 			[]any{alSym("lbl"), alCat(pfx, "alien_lib_thread_detach")},
 			[]any{alSym("b"), "rt_lib_thread_detach"},
+			[]any{alSym("lbl"), alCat(pfx, "alien_lib_thread_trim")},
+			[]any{alSym("b"), "rt_lib_thread_trim"},
 			[]any{alSym("lbl"), alCat(pfx, "alien_lib_shutdown")},
 			[]any{alSym("b"), "rt_lib_shutdown"},
 			[]any{alSym("lbl"), alCat(pfx, "alien_last_error")},

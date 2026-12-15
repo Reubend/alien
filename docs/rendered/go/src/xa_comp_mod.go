@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 153 fns, 0 structs | 5 effectful]
+// [Alien pure view (go) | 160 fns, 0 structs | 5 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -863,31 +863,23 @@ func xaCgSymLit(sname any, mod any) any {
 	return xaCgSymLitInto(sname, 0, mod)
 }
 
-// True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+// True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning.
 // local
-func xaStrNoNulP(s string, i int64, n int64) bool {
-	if (i >= n) {
+func xaInitSymsLenOkP(symord any) bool {
+	if (symord == nil) {
 		return true
-	} else if (alAt(s, i) == 0) {
-		return nil
+	} else if (alLen(alTail(alHead(symord))) <= 255) {
+		return xaInitSymsLenOkP(alTail(symord))
 	} else {
-		return xaStrNoNulP(s, alWrap((i + 1)), n)
+		return nil
 	}
 }
 
-// True when every symbol name in `symord` is free of interior NUL bytes.
+// True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes).
 // local
-func xaInitSymsNoNulP(symord any) bool {
-	if (symord == nil) {
-		return true
-	} else if alTruthy(func() any {
-		nm := alTail(alHead(symord))
-		return xaStrNoNulP(nm, 0, alLen(nm))
-	}()) {
-		return xaInitSymsNoNulP(alTail(symord))
-	} else {
-		return nil
-	}
+func xaInitSymsLoopP(symord any) bool {
+	n := xaListLen(symord)
+	return ((n >= 4) && (alWrap((n * 8)) <= 2147483640) && alTruthy(xaInitSymsLenOkP(symord)))
 }
 
 // Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
@@ -907,18 +899,16 @@ func xaInitSymsUnrolled(symord any, objpfx any, buf any) any {
 	}
 }
 
-// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
-// contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
-// keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+// over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+// holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
 func xaInitSymsBuf(symord any, objpfx any, buf any) any {
-	n := xaListLen(symord)
-	if ((n >= 4) && (alWrap((n * 8)) <= 2147483640) && alTruthy(xaInitSymsNoNulP(symord))) {
+	if alTruthy(xaInitSymsLoopP(symord)) {
+		n := xaListLen(symord)
 		id0 := alStr(alHead(alHead(symord)))
 		slbl0 := func() any { if (alLen(objpfx) == 0) { return alCat("xsym_", id0) }; return xaCat3(objpfx, "xsym_", id0) }()
 		nlbl0 := func() any { if (alLen(objpfx) == 0) { return alCat("xsymn_", id0) }; return xaCat3(objpfx, "xsymn_", id0) }()
 		lLp := alCat(".Lsi_lp_", objpfx)
-		lLn := alCat(".Lsi_ln_", objpfx)
-		lGo := alCat(".Lsi_go_", objpfx)
 		lDn := alCat(".Lsi_dn_", objpfx)
 		return xaAsm(
 			buf,
@@ -931,17 +921,8 @@ func xaInitSymsBuf(symord any, objpfx any, buf any) any {
 			movRr(10, 14),
 			shrRi(10, 3),
 			addRr(7, 10),
-			movRr(10, 7),
-			label(lLn),
-			movzxRm8(11, 10, 0),
-			cmpRi(11, 0),
-			jcc("e", lGo),
-			addRi(10, 1),
-			jmp(lLn),
-			label(lGo),
-			movRr(6, 10),
-			subRr(6, 7),
-			leaRm(11, 6, 1),
+			movzxRm8(6, 7, -1),
+			leaRm(11, 6, 2),
 			shlRi(11, 3),
 			addRr(14, 11),
 			call("rt_intern_buf"),
@@ -1693,9 +1674,9 @@ func xaEmitDataSymslots(symord any, mod any, acc any) any {
 	}
 }
 
-// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label.
 // local
-func xaEmitDataSymstrsLoop(symord any, mod any, acc any) any {
+func xaEmitDataSymstrsLoop(symord any, mod any, pfxP any, acc any) any {
 	if (symord == nil) {
 		return xaAsm(acc, align8())
 	} else {
@@ -1703,17 +1684,19 @@ func xaEmitDataSymstrsLoop(symord any, mod any, acc any) any {
 		sid := alHead(ent)
 		nm := alTail(ent)
 		nlbl := xaObjSym("xsymn_", sid, mod)
-		buf := xaRtDataPackedCstr(nlbl, nm, acc)
-		return xaEmitDataSymstrsLoop(alTail(symord), mod, buf)
+		__th_1 := func() any { if alTruthy(pfxP) { return xaAsm(acc, ascii(bytesByte(alLen(nm)))) }; return acc }()
+		__th_2 := xaRtDataPackedCstr(nlbl, nm, __th_1)
+		return xaEmitDataSymstrsLoop(alTail(symord), mod, pfxP, __th_2)
 	}
 }
 
 // Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+// When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
 func xaEmitDataSymstrs(symord any, mod any, acc any) any {
 	if (symord == nil) {
 		return acc
 	} else {
-		return xaEmitDataSymstrsLoop(symord, mod, acc)
+		return xaEmitDataSymstrsLoop(symord, mod, xaInitSymsLoopP(symord), acc)
 	}
 }
 
@@ -1772,9 +1755,9 @@ func xaEmitDataFnnamesPacked(names any, mod any, acc any) any {
 	}
 }
 
-// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`.
 // local
-func xaEmitDataFnbclosOnly(names any, mod any, acc any) any {
+func xaEmitDataFnbclosSel(names any, mod any, expM any, liveM any, acc any) any {
 	if (names == nil) {
 		return acc
 	} else {
@@ -1784,17 +1767,35 @@ func xaEmitDataFnbclosOnly(names any, mod any, acc any) any {
 		arity := nth(1, frec)
 		flbl := xaFnLblOf(fid, fname, mod)
 		clbl := xaCloLblOf(fid, fname, mod)
-		return xaEmitDataFnbclosOnly(alTail(names), mod, xaRtDataBclo(clbl, flbl, arity, acc))
+		keep := alOr(
+			(liveM == nil),
+			func() any {
+				return alOr(xaSbHasP(fname, expM), func() any { return xaSbHasP(clbl, liveM) })
+			},
+		)
+		return xaEmitDataFnbclosSel(
+			alTail(names),
+			mod,
+			expM,
+			liveM,
+			func() any { if alTruthy(keep) { return xaRtDataBclo(clbl, flbl, arity, acc) }; return acc }(),
+		)
+	}
+}
+
+// Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`).
+// local
+func xaEmitDataFnclosSel(names any, mod any, expM any, liveM any, acc any) any {
+	if (names == nil) {
+		return acc
+	} else {
+		return xaEmitDataFnbclosSel(names, mod, expM, liveM, xaEmitDataFnnamesPacked(names, mod, acc))
 	}
 }
 
 // Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
 func xaEmitDataFnclos(names any, mod any, acc any) any {
-	if (names == nil) {
-		return acc
-	} else {
-		return xaEmitDataFnbclosOnly(names, mod, xaEmitDataFnnamesPacked(names, mod, acc))
-	}
+	return xaEmitDataFnclosSel(names, mod, nil, nil, acc)
 }
 
 // Filter the module's function order down to names present in the explicit `(export ...)` set.
@@ -1897,6 +1898,84 @@ func xaEmitDataExportsBody(names any, mod any, acc any) any {
 // Emit the three-qword zero terminator closing an exports or profiling table.
 func xaEmitExportsTermOnto(acc any) any {
 	return xaAsm(acc, quadData(0), quadData(0), quadData(0))
+}
+
+// Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword.
+// local
+func xaEmitExportsBtbl2TermOnto(acc any) any {
+	return xaAsm(acc, quadData(0), quadData(1112817987), quadData(0))
+}
+
+// Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed).
+// local
+func xaEmitDataBtbl2Body(names any, mod any, acc any) any {
+	if (names == nil) {
+		return acc
+	} else {
+		fname := alHead(names)
+		frec := alTail(xaSbGet(fname, xaCmodXcmfuns(mod)))
+		fid := alHead(frec)
+		flbl := xaFnLblOf(fid, fname, mod)
+		elbl := xaObjSym("xen_", fid, mod)
+		return xaAsm(acc, quadLabel(elbl), quadLabel(flbl), xaEmitDataBtbl2Body(alTail(names), mod))
+	}
+}
+
+// Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+// `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+// local
+func xaEmitDataLamBtbl2Fwd(xs any, mod any, xenSet any, acc any) any {
+	if (xs == nil) {
+		return acc
+	} else {
+		it := alHead(xs)
+		r1 := alTail(xs)
+		if (pairp(it) && alEqual(alHead(it), 0) && pairp(alTail(it)) && stringp(nth(1, it))) {
+			clbl := nth(1, it)
+			if alEqual(clbl, "xa_bt_top_bar_mark") {
+				return xaAsm(acc, quadData(1), quadLabel("xa_bt_top_bar"), xaEmitDataLamBtbl2Fwd(r1, mod, xenSet))
+			} else {
+				fid := xaParseLamBtblFid(clbl, xaCmodXcmobjpfx(mod))
+				if ((!(fid == nil)) &&
+					pairp(r1) &&
+					pairp(alTail(r1)) &&
+					pairp(alHead(r1)) &&
+					alEqual(alHead(alHead(r1)), 46) &&
+					alEqual(nth(1, alHead(r1)), 10272) &&
+					pairp(alHead(alTail(r1))) &&
+					alEqual(alHead(alHead(alTail(r1))), 47) &&
+					stringp(nth(1, alHead(alTail(r1))))) {
+					elbl := xaObjSym("xen_", fid, mod)
+					flbl := nth(1, alHead(alTail(r1)))
+					if ((!(xenSet == nil)) && (!(alTruthy(xaSbHasP(elbl, xenSet))))) {
+						return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc)
+					} else {
+						return xaAsm(acc, quadLabel(elbl), quadLabel(flbl), xaEmitDataLamBtbl2Fwd(r1, mod, xenSet))
+					}
+				} else {
+					return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc)
+				}
+			}
+		} else {
+			return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc)
+		}
+	}
+}
+
+// Emit the 16-byte zero terminator closing a compact `BTBL2` table.
+// local
+func xaEmitBtbl2EndOnto(acc any) any {
+	return xaAsm(acc, quadData(0), quadData(0))
+}
+
+// Build string-set map from list of names `xs`.
+// local
+func xaStrListToSb(xs any, m any) any {
+	if (xs == nil) {
+		return m
+	} else {
+		return xaStrListToSb(alTail(xs), xaSbPut(alHead(xs), true, m))
+	}
 }
 
 // Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword.
@@ -2137,9 +2216,12 @@ func xaAirPoolRawData(xs any) any {
 }
 
 // Assemble user data, optionally pooling native constants and appending the native backtrace extension.
-func xaBuildUserDataOpts(mod any, poolP any, btblP any) any {
+// Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+func xaBuildUserDataOptsLive(mod any, poolP any, btblP any, liveM any) any {
 	rbigs := reverse(xaCmodXcmbigord(mod))
 	rsyms := reverse(xaCmodXcmsymord(mod))
+	exps := xaHostExportNamesFor(mod)
+	expM := func() any { if (liveM == nil) { return nil }; return xaStrListToSb(exps, map[any]any{}) }()
 	d0 := xaAsm(nil, label("xa_user_globals_start"))
 	d1 := xaAsm(d0, label("xa_const_globals_start"))
 	d2 := xaEmitDataBigslots(rbigs, mod, d1)
@@ -2157,22 +2239,27 @@ func xaBuildUserDataOpts(mod any, poolP any, btblP any) any {
 		func() any { if alTruthy(poolP) { return xaAirPoolRawData(xaCmodXcmdata(mod)) }; return reverse(xaCmodXcmdata(mod)) }(),
 		d8,
 	)
-	d9 := xaEmitDataFnclos(xaCmodXcmfunord(mod), mod, d8b)
+	d9 := xaEmitDataFnclosSel(xaCmodXcmfunord(mod), mod, expM, liveM, d8b)
 	d10 := xaAsm(d9, label("xa_exports_table"))
-	d11 := xaEmitDataExportsBody(xaHostExportNamesFor(mod), mod, d10)
-	d12 := func() any { if alTruthy(btblP) { return xaEmitDataBtbl(mod, d11) }; return d11 }()
+	d11 := xaEmitDataExportsBody(exps, mod, d10)
+	d12 := func() any { if alTruthy(btblP) { return xaEmitDataBtbl(mod, d11) }; return xaEmitExportsTermOnto(d11) }()
 	__th_1 := d12
-	__th_2 := xaEmitExportsTermOnto(__th_1)
-	__th_3 := xaEmitDataProfTable(mod, __th_2)
-	return reverse(__th_3)
+	__th_2 := xaEmitDataProfTable(mod, __th_1)
+	return reverse(__th_2)
 }
 
-// Append the metadata used to symbolize native return addresses, after the public export entries.
+// Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy).
+func xaBuildUserDataOpts(mod any, poolP any, btblP any) any {
+	return xaBuildUserDataOptsLive(mod, poolP, btblP, nil)
+}
+
+// Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`.
 func xaEmitDataBtbl(mod any, acc any) any {
 	__th_1 := acc
-	__th_2 := xaEmitExportsBtblTermOnto(__th_1)
-	__th_3 := xaEmitDataExportsBody(xaCmodXcmfunord(mod), mod, __th_2)
-	return xaEmitDataLamBtblLoop(xaCmodXcmdata(mod), mod, __th_3)
+	__th_2 := xaEmitExportsBtbl2TermOnto(__th_1)
+	__th_3 := xaEmitDataBtbl2Body(xaCmodXcmfunord(mod), mod, __th_2)
+	__th_4 := xaEmitDataLamBtbl2Fwd(reverse(xaCmodXcmdata(mod)), mod, nil, __th_3)
+	return xaEmitBtbl2EndOnto(__th_4)
 }
 
 // Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool.
@@ -2375,15 +2462,16 @@ func xaBuildUserDataShakenFns(mod any, liveM any, keptFns any, keptFlbls any) an
 		d7 := xaEmitDataBigstrs(rbigs, mod2, d6)
 		d8 := xaEmitDataStrs(reverse(xaCmodXcmstrord(mod2)), mod2, d7)
 		d8b := xaRevPrepend(xaAirPoolRawData(xdat), d8)
-		d9 := xaEmitDataFnclos(keptOrd, mod2, d8b)
+		expM := xaStrListToSb(keptExps, map[any]any{})
+		d9 := xaEmitDataFnclosSel(keptOrd, mod2, expM, liveM, d8b)
 		d10 := xaAsm(d9, label("xa_exports_table"))
 		d11 := xaEmitDataExportsBody(keptExps, mod2, d10)
 		d12 := func() any {
 			__th_1 := d11
-			__th_2 := xaEmitExportsBtblTermOnto(__th_1)
-			__th_3 := xaEmitDataExportsBody(keptOrd, mod2, __th_2)
-			__th_4 := xaEmitDataLamBtblLive(xdat, mod2, xenSet, __th_3)
-			return xaEmitExportsTermOnto(__th_4)
+			__th_2 := xaEmitExportsBtbl2TermOnto(__th_1)
+			__th_3 := xaEmitDataBtbl2Body(keptOrd, mod2, __th_2)
+			__th_4 := xaEmitDataLamBtbl2Fwd(reverse(xdat), mod2, xenSet, __th_3)
+			return xaEmitBtbl2EndOnto(__th_4)
 		}()
 		d13 := func() any { if alTruthy(xaSbHasP("xa_prof_table", liveM)) { return xaEmitDataProfTable(mod2, d12) }; return d12 }()
 		return reverse(d13)

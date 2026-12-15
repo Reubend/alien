@@ -2180,7 +2180,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto sstf0 = al_tail(ipr);
   const auto sstf = al_if(al_is_null(top_cres), [&]() { return sstf0; }, [&]() { return xa_air_append_chunk_code(top_cres, int64_t{4194304}, sstf0); });
   const auto rtdata = xa_air_m4b_rt_data_opts(bclo_refs, jit_syms);
-  const auto udata = xa_air_m4b_user_data_qs(modf, al_tail(iq));
+  const auto xclo_live = xa_air_m4b_collect_udata_lbls(
+    xa_cmod_xcmdata(modf),
+    xa_air_m4b_collect_codeacc_lbls(al_nth(int64_t{2}, sstf), AlMap{})
+  );
+  const auto udata = xa_air_m4b_user_data_qs_live(modf, al_tail(iq), xclo_live);
   return xa_dwarf_finish_elf(
     modf,
     sstf,
@@ -2492,7 +2496,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       const auto sstf0 = al_tail(ipr);
       const auto sstf = al_if(al_is_null(top_cres), [&]() { return sstf0; }, [&]() { return xa_air_append_chunk_code(top_cres, int64_t{4194304}, sstf0); });
       const auto bclo_refs_f = al_if(al_truthy(uses_jit_p), [&]() { return bclo_refs; }, [&]() { return xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl)); });
-      const auto udata = xa_air_m4b_user_data_qs(modf, al_tail(iq));
+      const auto xclo_live = xa_air_m4b_collect_udata_lbls(
+        xa_cmod_xcmdata(modf),
+        xa_air_m4b_collect_codeacc_lbls(al_nth(int64_t{2}, sstf), AlMap{})
+      );
+      const auto udata = xa_air_m4b_user_data_qs_live(modf, al_tail(iq), xclo_live);
       const auto rtdata = xa_air_m4b_rt_data_for_live_tbl(
         bclo_refs_f,
         jit_syms,
@@ -3487,7 +3495,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
         const auto sstf0 = al_tail(ipr);
         const auto sstf = al_if(al_is_null(top_cres), [&]() { return sstf0; }, [&]() { return xa_air_append_chunk_code(top_cres, int64_t{4194304}, sstf0); });
         const auto bclo_refs_f = al_if(al_truthy(uses_jit_p), [&]() { return bclo_refs; }, [&]() { return xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl)); });
-        const auto udata = xa_air_m4b_user_data_qs(modf, al_tail(iq));
+        const auto xclo_live = xa_air_m4b_collect_udata_lbls(
+          xa_cmod_xcmdata(modf),
+          xa_air_m4b_collect_codeacc_lbls(al_nth(int64_t{2}, sstf), AlMap{})
+        );
+        const auto udata = xa_air_m4b_user_data_qs_live(modf, al_tail(iq), xclo_live);
         const auto rtdata = xa_air_m4b_rt_data_for_live_tbl(
           bclo_refs_f,
           jit_syms,

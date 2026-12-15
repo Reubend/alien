@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 209 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -597,14 +597,19 @@ pub fn xa_air_m4b_compile_init_program_qs(cmod: Val, top_fn: Val, sst: Val) -> V
     }
 }
 
-/// Build pooled AOT data, then append the separately laid-out static quote images when present.
-pub fn xa_air_m4b_user_data_qs(mod_: Val, qsd: Val) -> Val {
-    let data = xa_build_user_data_pooled(mod_);
+/// Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes.
+pub fn xa_air_m4b_user_data_qs_live(mod_: Val, qsd: Val, live_m: Val) -> Val {
+    let data = xa_build_user_data_opts_live(mod_, true, true, live_m);
     if qsd.is_none() {
         data
     } else {
         xa_append_fast(data, qsd)
     }
+}
+
+/// Build pooled AOT data, then append the separately laid-out static quote images when present.
+pub fn xa_air_m4b_user_data_qs(mod_: Val, qsd: Val) -> Val {
+    xa_air_m4b_user_data_qs_live(mod_, qsd, None)
 }
 
 /// Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment.

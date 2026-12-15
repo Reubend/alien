@@ -146,6 +146,8 @@ func xaBeA64EmitLibLifecycleWrappersOpt(_ libPfx: Any?, _ ebP: Any?) -> Any? {
             ["b", "rt_lib_init"],
             ["lbl", pfx + "alien_lib_thread_detach"],
             ["b", "rt_lib_thread_detach"],
+            ["lbl", pfx + "alien_lib_thread_trim"],
+            ["b", "rt_lib_thread_trim"],
             ["lbl", pfx + "alien_lib_shutdown"],
             ["b", "rt_lib_shutdown"],
             ["lbl", pfx + "alien_last_error"],

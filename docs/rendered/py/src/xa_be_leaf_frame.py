@@ -2584,7 +2584,7 @@ def xa_be_x64_leaf_emit_tramp3(c_sym, alien_fn, params, ret_ty, on_err, cl, td, 
     slow0 = (
         xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_err)
         if al_truthy(win64_p)
-        else xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err)
+        else xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, True)
     )
     g0 = (lambda __th_1: cons([16, 11, "rt_lib_init_state"], __th_1))([[0, c_sym], [51]])
     ga = (

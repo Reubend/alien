@@ -1395,7 +1395,11 @@ fun xaAirM4bFinishUnifiedJit(cmodp: Any?, topFn: Any?, userTasks: Any?, topTask:
     val sstf0 = ipr.second
     val sstf = if (topCres == null) sstf0 else xaAirAppendChunkCode(topCres, 4194304L, sstf0)
     val rtdata = xaAirM4bRtDataOpts(bcloRefs, jitSyms)
-    val udata = xaAirM4bUserDataQs(modf, iq.second)
+    val xcloLive = xaAirM4bCollectUdataLbls(
+        xaCmodXcmdata(modf),
+        xaAirM4bCollectCodeaccLbls(nth(2L, sstf), emptyMap())
+    )
+    val udata = xaAirM4bUserDataQsLive(modf, iq.second, xcloLive)
     return xaDwarfFinishElf(
         modf,
         sstf,
@@ -1623,7 +1627,11 @@ fun xaAirM4bFinishHmodPar(cmod0: Any?, topFn: Any?, prof: Any?, hfuncs: Any?, mo
             val sstf0 = ipr.second
             val sstf = if (topCres == null) sstf0 else xaAirAppendChunkCode(topCres, 4194304L, sstf0)
             val bcloRefsF = if (usesJitP != null) bcloRefs else xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
-            val udata = xaAirM4bUserDataQs(modf, iq.second)
+            val xcloLive = xaAirM4bCollectUdataLbls(
+                xaCmodXcmdata(modf),
+                xaAirM4bCollectCodeaccLbls(nth(2L, sstf), emptyMap())
+            )
+            val udata = xaAirM4bUserDataQsLive(modf, iq.second, xcloLive)
             val rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
             return xaDwarfFinishElf(
                 modf,
@@ -2404,7 +2412,11 @@ fun xaCompileAirM4bCmodElfPlan(cmod0: Any?, prof: Any?, chk: Any?): Any? {
                     val sstf0 = ipr.second
                     val sstf = if (topCres == null) sstf0 else xaAirAppendChunkCode(topCres, 4194304L, sstf0)
                     val bcloRefsF = if (usesJitP != null) bcloRefs else xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
-                    val udata = xaAirM4bUserDataQs(modf, iq.second)
+                    val xcloLive = xaAirM4bCollectUdataLbls(
+                        xaCmodXcmdata(modf),
+                        xaAirM4bCollectCodeaccLbls(nth(2L, sstf), emptyMap())
+                    )
+                    val udata = xaAirM4bUserDataQsLive(modf, iq.second, xcloLive)
                     val rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
                     return xaDwarfFinishElf(
                         modf,

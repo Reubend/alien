@@ -2821,7 +2821,7 @@ pub fn xa_be_x64_leaf_emit_tramp3(c_sym: Val, alien_fn: Val, params: Val, ret_ty
     let slow0 = if al_truthy(&(win64_p)) {
         xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_err)
     } else {
-        xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err)
+        xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, alien_fn, params, ret_ty, tc_r15_p, on_err, true)
     };
     let g0 = {
         let __th_1 = vec![vec![0, c_sym], vec![51]];

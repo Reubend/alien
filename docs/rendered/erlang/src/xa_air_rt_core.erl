@@ -267,6 +267,35 @@ xa_air_rt_core_io_err_part_1() ->
         ],
         [
             routine,
+            "rt_bt_scan_tbl2",
+            [[ret_addr, i64], [tbl, i64], [end_addr, i64], [best, ptr]],
+            '->',
+            nil,
+            [attrs, noguard],
+            ['if', ['or', ['==', tbl, 0], ['u>=', ret_addr, end_addr]], [ret]],
+            [
+                'let',
+                [[best_start, i64, [load, i64, best, 0]], [best_name, i64, [load, i64, best, 8]], [cur, i64, tbl]],
+                [
+                    while,
+                    ['!=', [load, i64, ['i64->ptr', cur], 0], 0],
+                    [
+                        'let',
+                        [[name, i64, [load, i64, ['i64->ptr', cur], 0]], [fn_start, i64, [load, i64, ['i64->ptr', cur], 8]]],
+                        [
+                            'if',
+                            ['and', ['!=', fn_start, 0], ['u<', fn_start, ret_addr], ['u>', fn_start, best_start]],
+                            [progn, ['set!', best_start, fn_start], ['set!', best_name, ['if', ['==', name, 1], 0, name]]]
+                        ]
+                    ],
+                    ['set!', cur, ['+', cur, 16]]
+                ],
+                [store, i64, best, 0, best_start],
+                [store, i64, best, 8, best_name]
+            ]
+        ],
+        [
+            routine,
             "rt_bt_scan_any",
             [[ret_addr, i64], [tbl, i64], [end_addr, i64], [best, ptr]],
             '->',
@@ -278,10 +307,19 @@ xa_air_rt_core_io_err_part_1() ->
                 [[cur, i64, tbl]],
                 [while, ['!=', [load, i64, ['i64->ptr', cur], 0], 0], ['set!', cur, ['+', cur, 24]]],
                 [
-                    'if',
-                    ['==', [load, i64, ['i64->ptr', cur], 8], 1112817986],
-                    [tailcall, "rt_bt_scan_tbl", ret_addr, ['+', cur, 24], end_addr, best],
-                    [tailcall, "rt_bt_scan_tbl", ret_addr, tbl, end_addr, best]
+                    'let',
+                    [[magic, i64, [load, i64, ['i64->ptr', cur], 8]]],
+                    [
+                        'if',
+                        ['==', magic, 1112817987],
+                        [tailcall, "rt_bt_scan_tbl2", ret_addr, ['+', cur, 24], end_addr, best],
+                        [
+                            'if',
+                            ['==', magic, 1112817986],
+                            [tailcall, "rt_bt_scan_tbl", ret_addr, ['+', cur, 24], end_addr, best],
+                            [tailcall, "rt_bt_scan_tbl", ret_addr, tbl, end_addr, best]
+                        ]
+                    ]
                 ]
             ]
         ],

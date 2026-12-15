@@ -3468,7 +3468,7 @@ function xaFfiCstrEmitLenTails(lLen0, lLen1, lLens, lDn, lBail, acc) {
 function xaFfiCstrEmitTramp(cSym, flbl, params, retTy, onErr, lCl0, clones) {
   const lSlow = (".Ltramp_slow_" + cSym);
   const lBail = (".Lcz_bail_" + cSym);
-  const slow0 = xaBeX64EmitExportCTrampSysvV2Err(cSym, flbl, params, retTy, null, onErr);
+  const slow0 = xaBeX64EmitExportCTrampSysvV2Opt(cSym, flbl, params, retTy, null, onErr, true);
   const ng = xaListLen(params);
   const nc = xaFfiCstrCntCstr(params, 0n);
   const oneCstr = (al_bool((ng === 1n)) && al_bool((nc === 1n)));

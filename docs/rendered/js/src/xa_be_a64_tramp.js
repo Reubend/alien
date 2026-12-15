@@ -205,6 +205,8 @@ function xaBeA64EmitLibLifecycleWrappersOpt(libPfx, ebP) {
       [sym("b"), "rt_lib_init"],
       [sym("lbl"), (pfx + "alien_lib_thread_detach")],
       [sym("b"), "rt_lib_thread_detach"],
+      [sym("lbl"), (pfx + "alien_lib_thread_trim")],
+      [sym("b"), "rt_lib_thread_trim"],
       [sym("lbl"), (pfx + "alien_lib_shutdown")],
       [sym("b"), "rt_lib_shutdown"],
       [sym("lbl"), (pfx + "alien_last_error")],

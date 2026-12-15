@@ -271,6 +271,8 @@ def xa_be_a64_emit_lib_lifecycle_wrappers_opt(lib_pfx, eb_p):
             [sym("b"), "rt_lib_init"],
             [sym("lbl"), (pfx + "alien_lib_thread_detach")],
             [sym("b"), "rt_lib_thread_detach"],
+            [sym("lbl"), (pfx + "alien_lib_thread_trim")],
+            [sym("b"), "rt_lib_thread_trim"],
             [sym("lbl"), (pfx + "alien_lib_shutdown")],
             [sym("b"), "rt_lib_shutdown"],
             [sym("lbl"), (pfx + "alien_last_error")],

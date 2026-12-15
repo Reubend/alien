@@ -1059,7 +1059,7 @@ def xa_be_x64_emit_export_c_tramps_loop_opt2(exps, lib_pfx, td, fn_lbl_map, idx,
             if (lir is None)
             else lir
         )
-        return xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, (used_out_p if al_truthy(used_out_p) else al_bool((lir is None))), cons(tir, acc))
+        return xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, True, cons(tir, acc))
 
 # Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 # qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
@@ -1159,10 +1159,13 @@ def xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx, td, eb_p):
                 xa_append_fast(
                     xa_be_x64_win64_life_wrap0((pfx + "alien_lib_thread_detach"), "rt_lib_thread_detach"),
                     xa_append_fast(
-                        xa_be_x64_win64_life_wrap0((pfx + "alien_lib_shutdown"), "rt_lib_shutdown"),
+                        xa_be_x64_win64_life_wrap0((pfx + "alien_lib_thread_trim"), "rt_lib_thread_trim"),
                         xa_append_fast(
-                            xa_be_x64_win64_life_wrap0((pfx + "alien_last_error"), "rt_lib_last_error"),
-                            xa_be_x64_emit_win64_lib_helpers()
+                            xa_be_x64_win64_life_wrap0((pfx + "alien_lib_shutdown"), "rt_lib_shutdown"),
+                            xa_append_fast(
+                                xa_be_x64_win64_life_wrap0((pfx + "alien_last_error"), "rt_lib_last_error"),
+                                xa_be_x64_emit_win64_lib_helpers()
+                            )
                         )
                     )
                 )
@@ -1180,6 +1183,8 @@ def xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx, td, eb_p):
                     [7, "rt_lib_init"],
                     [0, (pfx + "alien_lib_thread_detach")],
                     [7, "rt_lib_thread_detach"],
+                    [0, (pfx + "alien_lib_thread_trim")],
+                    [7, "rt_lib_thread_trim"],
                     [0, (pfx + "alien_lib_shutdown")],
                     [7, "rt_lib_shutdown"],
                     [0, (pfx + "alien_last_error")],

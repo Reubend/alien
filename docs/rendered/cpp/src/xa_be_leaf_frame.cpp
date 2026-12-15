@@ -4141,13 +4141,14 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (al_truthy(win64_p)) {
       return xa_be_x64_emit_export_c_tramp_win64_err(c_sym, alien_fn, params, ret_ty, on_err);
     } else {
-      return xa_be_x64_emit_export_c_tramp_sysv_v2_err(
+      return xa_be_x64_emit_export_c_tramp_sysv_v2_opt(
         c_sym,
         alien_fn,
         params,
         ret_ty,
         tc_r15_p,
-        on_err
+        on_err,
+        true
       );
     }
   }();

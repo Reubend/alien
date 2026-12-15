@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 153 fns, 0 structs | 5 effectful]
+# [Alien pure view (python) | 160 fns, 0 structs | 5 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -609,25 +609,25 @@ def xa_cg_sym_lit_into(sname, reg, mod):
 def xa_cg_sym_lit(sname, mod):
     return xa_cg_sym_lit_into(sname, 0, mod)
 
-# True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+# True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning.
 # local
-def xa_str_no_nul_p(s: str, i: int, n: int) -> bool:
-    if (i >= n):
-        return True
-    elif al_num_eq(al_at(s, i), 0):
-        return None
-    else:
-        return xa_str_no_nul_p(s, al_wrap((i + 1)), n)
-
-# True when every symbol name in `symord` is free of interior NUL bytes.
-# local
-def xa_init_syms_no_nul_p(symord) -> bool:
+def xa_init_syms_len_ok_p(symord) -> bool:
     if (symord is None):
         return True
-    elif al_truthy((lambda nm: xa_str_no_nul_p(nm, 0, al_len(nm)))(tail(head(symord)))):
-        return xa_init_syms_no_nul_p(tail(symord))
+    elif (al_len(tail(head(symord))) <= 255):
+        return xa_init_syms_len_ok_p(tail(symord))
     else:
         return None
+
+# True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes).
+# local
+def xa_init_syms_loop_p(symord) -> bool:
+    n = xa_list_len(symord)
+    return (
+        (xa_init_syms_len_ok_p(symord) if (al_wrap((n * 8)) <= 2147483640) else None)
+        if (n >= 4)
+        else None
+    )
 
 # Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
 # local
@@ -644,18 +644,16 @@ def xa_init_syms_unrolled(symord, objpfx, buf):
         b1 = xa_asm(buf, lea_rip(7, nlbl), mov_ri(6, al_len(nm)), call("rt_intern_buf"), mov_ripr(slbl, 0))
         return xa_init_syms_unrolled(tail(symord), objpfx, b1)
 
-# Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
-# contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
-# keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+# Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+# over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+# holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
 def xa_init_syms_buf(symord, objpfx, buf):
-    n = xa_list_len(symord)
-    if ((n >= 4) and (al_wrap((n * 8)) <= 2147483640) and al_truthy(xa_init_syms_no_nul_p(symord))):
+    if al_truthy(xa_init_syms_loop_p(symord)):
+        n = xa_list_len(symord)
         id0 = str(head(head(symord)))
         slbl0 = (("xsym_" + id0) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsym_", id0))
         nlbl0 = (("xsymn_" + id0) if al_num_eq(al_len(objpfx), 0) else xa_cat3(objpfx, "xsymn_", id0))
         l_lp = (".Lsi_lp_" + objpfx)
-        l_ln = (".Lsi_ln_" + objpfx)
-        l_go = (".Lsi_go_" + objpfx)
         l_dn = (".Lsi_dn_" + objpfx)
         return xa_asm(
             buf,
@@ -668,17 +666,8 @@ def xa_init_syms_buf(symord, objpfx, buf):
             mov_rr(10, 14),
             shr_ri(10, 3),
             add_rr(7, 10),
-            mov_rr(10, 7),
-            label(l_ln),
-            movzx_rm8(11, 10, 0),
-            cmp_ri(11, 0),
-            jcc("e", l_go),
-            add_ri(10, 1),
-            jmp(l_ln),
-            label(l_go),
-            mov_rr(6, 10),
-            sub_rr(6, 7),
-            lea_rm(11, 6, 1),
+            movzx_rm8(6, 7, -1),
+            lea_rm(11, 6, 2),
             shl_ri(11, 3),
             add_rr(14, 11),
             call("rt_intern_buf"),
@@ -1202,9 +1191,9 @@ def xa_emit_data_symslots(symord, mod, acc):
         slbl = xa_obj_sym("xsym_", sid, mod)
         return xa_asm(acc, label(slbl), quad_data(7), xa_emit_data_symslots(tail(symord), mod))
 
-# Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+# Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label.
 # local
-def xa_emit_data_symstrs_loop(symord, mod, acc):
+def xa_emit_data_symstrs_loop(symord, mod, pfx_p, acc):
     if (symord is None):
         return xa_asm(acc, align8())
     else:
@@ -1212,15 +1201,17 @@ def xa_emit_data_symstrs_loop(symord, mod, acc):
         sid = head(ent)
         nm = tail(ent)
         nlbl = xa_obj_sym("xsymn_", sid, mod)
-        buf = xa_rt_data_packed_cstr(nlbl, nm, acc)
-        return xa_emit_data_symstrs_loop(tail(symord), mod, buf)
+        __th_1 = (xa_asm(acc, ascii(bytes_byte(al_len(nm)))) if al_truthy(pfx_p) else acc)
+        __th_2 = xa_rt_data_packed_cstr(nlbl, nm, __th_1)
+        return xa_emit_data_symstrs_loop(tail(symord), mod, pfx_p, __th_2)
 
 # Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+# When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
 def xa_emit_data_symstrs(symord, mod, acc):
     if (symord is None):
         return acc
     else:
-        return xa_emit_data_symstrs_loop(symord, mod, acc)
+        return xa_emit_data_symstrs_loop(symord, mod, xa_init_syms_loop_p(symord), acc)
 
 # Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
 def xa_emit_data_bigstrs(bigord, mod, acc):
@@ -1271,9 +1262,9 @@ def xa_emit_data_fnnames_packed(names, mod, acc):
         elbl = xa_obj_sym("xen_", head(frec), mod)
         return xa_emit_data_fnnames_packed(tail(names), mod, xa_rt_data_packed_cstr(elbl, fname, acc))
 
-# Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+# Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`.
 # local
-def xa_emit_data_fnbclos_only(names, mod, acc):
+def xa_emit_data_fnbclos_sel(names, mod, exp_m, live_m, acc):
     if (names is None):
         return acc
     else:
@@ -1283,14 +1274,24 @@ def xa_emit_data_fnbclos_only(names, mod, acc):
         arity = nth(1, frec)
         flbl = xa_fn_lbl_of(fid, fname, mod)
         clbl = xa_clo_lbl_of(fid, fname, mod)
-        return xa_emit_data_fnbclos_only(tail(names), mod, xa_rt_data_bclo(clbl, flbl, arity, acc))
+        keep = (
+            True
+            if (live_m is None)
+            else al_or(xa_sb_has_p(fname, exp_m), lambda: xa_sb_has_p(clbl, live_m))
+        )
+        return xa_emit_data_fnbclos_sel(tail(names), mod, exp_m, live_m, (xa_rt_data_bclo(clbl, flbl, arity, acc) if al_truthy(keep) else acc))
 
-# Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
-def xa_emit_data_fnclos(names, mod, acc):
+# Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`).
+# local
+def xa_emit_data_fnclos_sel(names, mod, exp_m, live_m, acc):
     if (names is None):
         return acc
     else:
-        return xa_emit_data_fnbclos_only(names, mod, xa_emit_data_fnnames_packed(names, mod, acc))
+        return xa_emit_data_fnbclos_sel(names, mod, exp_m, live_m, xa_emit_data_fnnames_packed(names, mod, acc))
+
+# Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
+def xa_emit_data_fnclos(names, mod, acc):
+    return xa_emit_data_fnclos_sel(names, mod, None, None, acc)
 
 # Filter the module's function order down to names present in the explicit `(export ...)` set.
 def xa_filter_export_names(names, eset, acc):
@@ -1381,6 +1382,72 @@ def xa_emit_data_exports_body(names, mod, acc):
 # Emit the three-qword zero terminator closing an exports or profiling table.
 def xa_emit_exports_term_onto(acc):
     return xa_asm(acc, quad_data(0), quad_data(0), quad_data(0))
+
+# Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword.
+# local
+def xa_emit_exports_btbl2_term_onto(acc):
+    return xa_asm(acc, quad_data(0), quad_data(1112817987), quad_data(0))
+
+# Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed).
+# local
+def xa_emit_data_btbl2_body(names, mod, acc):
+    if (names is None):
+        return acc
+    else:
+        fname = head(names)
+        frec = tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)))
+        fid = head(frec)
+        flbl = xa_fn_lbl_of(fid, fname, mod)
+        elbl = xa_obj_sym("xen_", fid, mod)
+        return xa_asm(acc, quad_label(elbl), quad_label(flbl), xa_emit_data_btbl2_body(tail(names), mod))
+
+# Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+# `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+# local
+def xa_emit_data_lam_btbl2_fwd(xs, mod, xen_set, acc):
+    if (xs is None):
+        return acc
+    else:
+        it = head(xs)
+        r1 = tail(xs)
+        if (pairp(it) and al_equal(head(it), 0) and pairp(tail(it)) and stringp(nth(1, it))):
+            clbl = nth(1, it)
+            if al_equal(clbl, "xa_bt_top_bar_mark"):
+                return xa_asm(acc, quad_data(1), quad_label("xa_bt_top_bar"), xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set))
+            else:
+                fid = xa_parse_lam_btbl_fid(clbl, xa_cmod_xcmobjpfx(mod))
+                if ((not (fid is None)) and
+                    pairp(r1) and
+                    pairp(tail(r1)) and
+                    pairp(head(r1)) and
+                    al_equal(head(head(r1)), 46) and
+                    al_equal(nth(1, head(r1)), 10272) and
+                    pairp(head(tail(r1))) and
+                    al_equal(head(head(tail(r1))), 47) and
+                    stringp(nth(1, head(tail(r1))))):
+                    elbl = xa_obj_sym("xen_", fid, mod)
+                    flbl = nth(1, head(tail(r1)))
+                    if ((not (xen_set is None)) and (not al_truthy(xa_sb_has_p(elbl, xen_set)))):
+                        return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc)
+                    else:
+                        return xa_asm(acc, quad_label(elbl), quad_label(flbl), xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set))
+                else:
+                    return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc)
+        else:
+            return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc)
+
+# Emit the 16-byte zero terminator closing a compact `BTBL2` table.
+# local
+def xa_emit_btbl2_end_onto(acc):
+    return xa_asm(acc, quad_data(0), quad_data(0))
+
+# Build string-set map from list of names `xs`.
+# local
+def xa_str_list_to_sb(xs, m):
+    if (xs is None):
+        return m
+    else:
+        return xa_str_list_to_sb(tail(xs), xa_sb_put(head(xs), True, m))
 
 # Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword.
 def xa_emit_exports_btbl_term_onto(acc):
@@ -1565,9 +1632,12 @@ def xa_air_pool_raw_data(xs):
         return xa_air_pool_raw_data_aliases(tail(r), aliases, None)
 
 # Assemble user data, optionally pooling native constants and appending the native backtrace extension.
-def xa_build_user_data_opts(mod, pool_p, btbl_p):
+# Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+def xa_build_user_data_opts_live(mod, pool_p, btbl_p, live_m):
     rbigs = reverse(xa_cmod_xcmbigord(mod))
     rsyms = reverse(xa_cmod_xcmsymord(mod))
+    exps = xa_host_export_names_for(mod)
+    exp_m = (None if (live_m is None) else xa_str_list_to_sb(exps, {}))
     d0 = xa_asm(None, label("xa_user_globals_start"))
     d1 = xa_asm(d0, label("xa_const_globals_start"))
     d2 = xa_emit_data_bigslots(rbigs, mod, d1)
@@ -1589,21 +1659,25 @@ def xa_build_user_data_opts(mod, pool_p, btbl_p):
         ),
         d8
     )
-    d9 = xa_emit_data_fnclos(xa_cmod_xcmfunord(mod), mod, d8b)
+    d9 = xa_emit_data_fnclos_sel(xa_cmod_xcmfunord(mod), mod, exp_m, live_m, d8b)
     d10 = xa_asm(d9, label("xa_exports_table"))
-    d11 = xa_emit_data_exports_body(xa_host_export_names_for(mod), mod, d10)
-    d12 = (xa_emit_data_btbl(mod, d11) if al_truthy(btbl_p) else d11)
+    d11 = xa_emit_data_exports_body(exps, mod, d10)
+    d12 = (xa_emit_data_btbl(mod, d11) if al_truthy(btbl_p) else xa_emit_exports_term_onto(d11))
     __th_1 = d12
-    __th_2 = xa_emit_exports_term_onto(__th_1)
-    __th_3 = xa_emit_data_prof_table(mod, __th_2)
-    return reverse(__th_3)
+    __th_2 = xa_emit_data_prof_table(mod, __th_1)
+    return reverse(__th_2)
 
-# Append the metadata used to symbolize native return addresses, after the public export entries.
+# Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy).
+def xa_build_user_data_opts(mod, pool_p, btbl_p):
+    return xa_build_user_data_opts_live(mod, pool_p, btbl_p, None)
+
+# Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`.
 def xa_emit_data_btbl(mod, acc):
     __th_1 = acc
-    __th_2 = xa_emit_exports_btbl_term_onto(__th_1)
-    __th_3 = xa_emit_data_exports_body(xa_cmod_xcmfunord(mod), mod, __th_2)
-    return xa_emit_data_lam_btbl_loop(xa_cmod_xcmdata(mod), mod, __th_3)
+    __th_2 = xa_emit_exports_btbl2_term_onto(__th_1)
+    __th_3 = xa_emit_data_btbl2_body(xa_cmod_xcmfunord(mod), mod, __th_2)
+    __th_4 = xa_emit_data_lam_btbl2_fwd(reverse(xa_cmod_xcmdata(mod)), mod, None, __th_3)
+    return xa_emit_btbl2_end_onto(__th_4)
 
 # Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool.
 def xa_build_user_data(mod):
@@ -1790,7 +1864,8 @@ def xa_build_user_data_shaken_fns(mod, live_m, kept_fns, kept_flbls):
         d7 = xa_emit_data_bigstrs(rbigs, mod2, d6)
         d8 = xa_emit_data_strs(reverse(xa_cmod_xcmstrord(mod2)), mod2, d7)
         d8b = xa_rev_prepend(xa_air_pool_raw_data(xdat), d8)
-        d9 = xa_emit_data_fnclos(kept_ord, mod2, d8b)
+        exp_m = xa_str_list_to_sb(kept_exps, {})
+        d9 = xa_emit_data_fnclos_sel(kept_ord, mod2, exp_m, live_m, d8b)
         d10 = xa_asm(d9, label("xa_exports_table"))
         d11 = xa_emit_data_exports_body(kept_exps, mod2, d10)
         d12 = (
@@ -1801,10 +1876,10 @@ def xa_build_user_data_shaken_fns(mod, live_m, kept_fns, kept_flbls):
                             lambda __th_3:
                                 (
                                     lambda __th_4:
-                                        xa_emit_exports_term_onto(__th_4)
-                                )(xa_emit_data_lam_btbl_live(xdat, mod2, xen_set, __th_3))
-                        )(xa_emit_data_exports_body(kept_ord, mod2, __th_2))
-                )(xa_emit_exports_btbl_term_onto(__th_1))
+                                        xa_emit_btbl2_end_onto(__th_4)
+                                )(xa_emit_data_lam_btbl2_fwd(reverse(xdat), mod2, xen_set, __th_3))
+                        )(xa_emit_data_btbl2_body(kept_ord, mod2, __th_2))
+                )(xa_emit_exports_btbl2_term_onto(__th_1))
         )(d11)
         d13 = (xa_emit_data_prof_table(mod2, d12) if al_truthy(xa_sb_has_p("xa_prof_table", live_m)) else d12)
         return reverse(d13)

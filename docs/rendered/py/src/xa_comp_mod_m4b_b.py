@@ -1355,7 +1355,11 @@ def xa_air_m4b_finish_unified_jit(cmodp, top_fn, user_tasks, top_task, k_user, i
     sstf0 = tail(ipr)
     sstf = (sstf0 if (top_cres is None) else xa_air_append_chunk_code(top_cres, 4194304, sstf0))
     rtdata = xa_air_m4b_rt_data_opts(bclo_refs, jit_syms)
-    udata = xa_air_m4b_user_data_qs(modf, tail(iq))
+    xclo_live = xa_air_m4b_collect_udata_lbls(
+        xa_cmod_xcmdata(modf),
+        xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), {})
+    )
+    udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live)
     return xa_dwarf_finish_elf(
         modf,
         sstf,
@@ -1594,7 +1598,11 @@ def xa_air_m4b_finish_hmod_par(cmod0, top_fn, prof, hfuncs, mod_data, chk):
                 if al_truthy(uses_jit_p)
                 else xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
             )
-            udata = xa_air_m4b_user_data_qs(modf, tail(iq))
+            xclo_live = xa_air_m4b_collect_udata_lbls(
+                xa_cmod_xcmdata(modf),
+                xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), {})
+            )
+            udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live)
             rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl)
             return xa_dwarf_finish_elf(
                 modf,
@@ -2297,7 +2305,11 @@ def xa_compile_air_m4b_cmod_elf_plan(cmod0, prof, chk):
                     if al_truthy(uses_jit_p)
                     else xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
                 )
-                udata = xa_air_m4b_user_data_qs(modf, tail(iq))
+                xclo_live = xa_air_m4b_collect_udata_lbls(
+                    xa_cmod_xcmdata(modf),
+                    xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), {})
+                )
+                udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live)
                 rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl)
                 return xa_dwarf_finish_elf(
                     modf,

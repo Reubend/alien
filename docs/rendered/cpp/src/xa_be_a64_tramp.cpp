@@ -717,6 +717,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       al_list(al_sym("b"), "rt_lib_init"),
       al_list(al_sym("lbl"), al_cat(pfx, "alien_lib_thread_detach")),
       al_list(al_sym("b"), "rt_lib_thread_detach"),
+      al_list(al_sym("lbl"), al_cat(pfx, "alien_lib_thread_trim")),
+      al_list(al_sym("b"), "rt_lib_thread_trim"),
       al_list(al_sym("lbl"), al_cat(pfx, "alien_lib_shutdown")),
       al_list(al_sym("b"), "rt_lib_shutdown"),
       al_list(al_sym("lbl"), al_cat(pfx, "alien_last_error")),

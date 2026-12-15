@@ -1288,7 +1288,7 @@ function xaBeX64EmitExportCTrampsLoopOpt2(exps, libPfx, td, fnLblMap, idx, outP,
     const flbl = xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap);
     const lir = ((idx === null) ? null : xaFfiCstrLeafOrScalar(d, flbl, fnLblMap, idx, td));
     const tir = ((lir === null) ? xaBeX64EmitExportCTrampLblTdOpt(d, libPfx, flbl, td, outP) : lir);
-    return xaBeX64EmitExportCTrampsLoopOpt2(tail(exps), libPfx, td, fnLblMap, idx, outP, (al_truthy(usedOutP) ? usedOutP : al_bool((lir === null))), cons(tir, acc));
+    return xaBeX64EmitExportCTrampsLoopOpt2(tail(exps), libPfx, td, fnLblMap, idx, outP, true, cons(tir, acc));
   }
 }
 
@@ -1373,10 +1373,13 @@ function xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx, td, ebP) {
         xaAppendFast(
           xaBeX64Win64LifeWrap0((pfx + "alien_lib_thread_detach"), "rt_lib_thread_detach"),
           xaAppendFast(
-            xaBeX64Win64LifeWrap0((pfx + "alien_lib_shutdown"), "rt_lib_shutdown"),
+            xaBeX64Win64LifeWrap0((pfx + "alien_lib_thread_trim"), "rt_lib_thread_trim"),
             xaAppendFast(
-              xaBeX64Win64LifeWrap0((pfx + "alien_last_error"), "rt_lib_last_error"),
-              xaBeX64EmitWin64LibHelpers()
+              xaBeX64Win64LifeWrap0((pfx + "alien_lib_shutdown"), "rt_lib_shutdown"),
+              xaAppendFast(
+                xaBeX64Win64LifeWrap0((pfx + "alien_last_error"), "rt_lib_last_error"),
+                xaBeX64EmitWin64LibHelpers()
+              )
             )
           )
         )
@@ -1394,6 +1397,8 @@ function xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx, td, ebP) {
           [7n, "rt_lib_init"],
           [0n, (pfx + "alien_lib_thread_detach")],
           [7n, "rt_lib_thread_detach"],
+          [0n, (pfx + "alien_lib_thread_trim")],
+          [7n, "rt_lib_thread_trim"],
           [0n, (pfx + "alien_lib_shutdown")],
           [7n, "rt_lib_shutdown"],
           [0n, (pfx + "alien_last_error")],

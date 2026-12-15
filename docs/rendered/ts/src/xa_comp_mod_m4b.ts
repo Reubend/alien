@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 209 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -628,14 +628,19 @@ export function xaAirM4bCompileInitProgramQs(cmod: unknown, topFn: unknown, sst:
   }
 }
 
-/** Build pooled AOT data, then append the separately laid-out static quote images when present. */
-export function xaAirM4bUserDataQs(mod: unknown, qsd: unknown): unknown {
-  const data = xaBuildUserDataPooled(mod);
+/** Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes. */
+export function xaAirM4bUserDataQsLive(mod: unknown, qsd: unknown, liveM: unknown): unknown {
+  const data = xaBuildUserDataOptsLive(mod, true, true, liveM);
   if ((qsd === null)) {
     return data;
   } else {
     return xaAppendFast(data, qsd);
   }
+}
+
+/** Build pooled AOT data, then append the separately laid-out static quote images when present. */
+export function xaAirM4bUserDataQs(mod: unknown, qsd: unknown): unknown {
+  return xaAirM4bUserDataQsLive(mod, qsd, null);
 }
 
 /** Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment. */

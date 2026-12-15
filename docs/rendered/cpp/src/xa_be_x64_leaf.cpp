@@ -2067,7 +2067,7 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
       fn_lbl_map,
       idx,
       out_p,
-      al_or(used_out_p, [&]() -> AlVal { return al_is_null(lir); }),
+      true,
       al_cons(tir, acc)
     );
   }
@@ -2170,10 +2170,13 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
             "rt_lib_thread_detach"
           ),
           xa_append_fast(
-            xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+            xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_lib_thread_trim"), "rt_lib_thread_trim"),
             xa_append_fast(
-              xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_last_error"), "rt_lib_last_error"),
-              xa_be_x64_emit_win64_lib_helpers()
+              xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+              xa_append_fast(
+                xa_be_x64_win64_life_wrap0(al_cat(pfx, "alien_last_error"), "rt_lib_last_error"),
+                xa_be_x64_emit_win64_lib_helpers()
+              )
             )
           )
         )
@@ -2191,6 +2194,8 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
           al_list(int64_t{7}, "rt_lib_init"),
           al_list(int64_t{0}, al_cat(pfx, "alien_lib_thread_detach")),
           al_list(int64_t{7}, "rt_lib_thread_detach"),
+          al_list(int64_t{0}, al_cat(pfx, "alien_lib_thread_trim")),
+          al_list(int64_t{7}, "rt_lib_thread_trim"),
           al_list(int64_t{0}, al_cat(pfx, "alien_lib_shutdown")),
           al_list(int64_t{7}, "rt_lib_shutdown"),
           al_list(int64_t{0}, al_cat(pfx, "alien_last_error")),

@@ -788,12 +788,13 @@ func xaFfiCheckAbiRegs(params any, isa any, ctx any) any {
 	}
 }
 
-// Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+// Return the core C lifecycle export names with `--lib-prefix` applied.
 func xaFfiLifecycleNamesCore(libPfx any) any {
 	return []any{
 		alCat(libPfx, "alien_abi_version"),
 		alCat(libPfx, "alien_lib_init"),
 		alCat(libPfx, "alien_lib_thread_detach"),
+		alCat(libPfx, "alien_lib_thread_trim"),
 		alCat(libPfx, "alien_lib_shutdown"),
 		alCat(libPfx, "alien_last_error"),
 	}
@@ -2782,6 +2783,9 @@ func xaFfiEmitHeaderForTgtOpts(exports any, externs any, libPfx any, tgtDesc any
 				"int32_t ",
 				pfx,
 				"alien_lib_thread_detach(void);\n",
+				"int64_t ",
+				pfx,
+				"alien_lib_thread_trim(void);\n",
 				"int32_t ",
 				pfx,
 				"alien_lib_shutdown(void);\n",

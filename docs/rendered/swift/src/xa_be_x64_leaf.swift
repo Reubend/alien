@@ -1105,16 +1105,7 @@ func xaBeX64EmitExportCTrampsLoopOpt2(_ exps: Any?, _ libPfx: Any?, _ td: Any?, 
         let flbl = xaObjResolveFnLbl(xaFfiExpAlienFn(d), fnLblMap)
         let lir = (idx == nil ? nil : xaFfiCstrLeafOrScalar(d, flbl, fnLblMap, idx, td))
         let tir = (lir == nil ? xaBeX64EmitExportCTrampLblTdOpt(d, libPfx, flbl, td, outP) : lir)
-        return xaBeX64EmitExportCTrampsLoopOpt2(
-            exps.1,
-            libPfx,
-            td,
-            fnLblMap,
-            idx,
-            outP,
-            (usedOutP != nil || lir == nil),
-            (tir, acc)
-        )
+        return xaBeX64EmitExportCTrampsLoopOpt2(exps.1, libPfx, td, fnLblMap, idx, outP, true, (tir, acc))
     }
 }
 
@@ -1191,10 +1182,13 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(_ libPfx: Any?, _ td: Any?, _ ebP: Any
                 xaAppendFast(
                     xaBeX64Win64LifeWrap0(pfx + "alien_lib_thread_detach", "rt_lib_thread_detach"),
                     xaAppendFast(
-                        xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
+                        xaBeX64Win64LifeWrap0(pfx + "alien_lib_thread_trim", "rt_lib_thread_trim"),
                         xaAppendFast(
-                            xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
-                            xaBeX64EmitWin64LibHelpers()
+                            xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
+                            xaAppendFast(
+                                xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
+                                xaBeX64EmitWin64LibHelpers()
+                            )
                         )
                     )
                 )
@@ -1212,6 +1206,8 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(_ libPfx: Any?, _ td: Any?, _ ebP: Any
                     [7, "rt_lib_init"],
                     [0, pfx + "alien_lib_thread_detach"],
                     [7, "rt_lib_thread_detach"],
+                    [0, pfx + "alien_lib_thread_trim"],
+                    [7, "rt_lib_thread_trim"],
                     [0, pfx + "alien_lib_shutdown"],
                     [7, "rt_lib_shutdown"],
                     [0, pfx + "alien_last_error"],

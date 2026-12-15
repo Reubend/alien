@@ -3352,7 +3352,7 @@ def xa_ffi_cstr_emit_len_tails(l_len0, l_len1, l_lens, l_dn, l_bail, acc):
 def xa_ffi_cstr_emit_tramp(c_sym, flbl, params, ret_ty, on_err, l_cl0, clones):
     l_slow = (".Ltramp_slow_" + c_sym)
     l_bail = (".Lcz_bail_" + c_sym)
-    slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, flbl, params, ret_ty, None, on_err)
+    slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, flbl, params, ret_ty, None, on_err, True)
     ng = xa_list_len(params)
     nc = xa_ffi_cstr_cnt_cstr(params, 0)
     one_cstr = (al_bool(al_num_eq(ng, 1)) and al_bool(al_num_eq(nc, 1)))

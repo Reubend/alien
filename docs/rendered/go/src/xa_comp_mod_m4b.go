@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 209 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -827,14 +827,19 @@ func xaAirM4bCompileInitProgramQs(cmod any, topFn any, sst any) any {
 	}
 }
 
-// Build pooled AOT data, then append the separately laid-out static quote images when present.
-func xaAirM4bUserDataQs(mod any, qsd any) any {
-	data := xaBuildUserDataPooled(mod)
+// Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes.
+func xaAirM4bUserDataQsLive(mod any, qsd any, liveM any) any {
+	data := xaBuildUserDataOptsLive(mod, true, true, liveM)
 	if (qsd == nil) {
 		return data
 	} else {
 		return xaAppendFast(data, qsd)
 	}
+}
+
+// Build pooled AOT data, then append the separately laid-out static quote images when present.
+func xaAirM4bUserDataQs(mod any, qsd any) any {
+	return xaAirM4bUserDataQsLive(mod, qsd, nil)
 }
 
 // Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment.

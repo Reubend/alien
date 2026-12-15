@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 209 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1327,14 +1327,19 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Build pooled AOT data, then append the separately laid-out static quote images when present.
-[[nodiscard]] AlVal xa_air_m4b_user_data_qs(auto mod, auto qsd) {
-  const auto data = xa_build_user_data_pooled(mod);
+/// Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes.
+[[nodiscard]] AlVal xa_air_m4b_user_data_qs_live(auto mod, auto qsd, auto live_m) {
+  const auto data = xa_build_user_data_opts_live(mod, true, true, live_m);
   if (al_is_null(qsd)) {
     return data;
   } else {
     return xa_append_fast(data, qsd);
   }
+}
+
+/// Build pooled AOT data, then append the separately laid-out static quote images when present.
+[[nodiscard]] AlVal xa_air_m4b_user_data_qs(auto mod, auto qsd) {
+  return xa_air_m4b_user_data_qs_live(mod, qsd, nullptr);
 }
 
 /// Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment.

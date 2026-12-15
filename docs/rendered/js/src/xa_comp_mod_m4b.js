@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 208 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 209 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -626,14 +626,19 @@ function xaAirM4bCompileInitProgramQs(cmod, topFn, sst) {
   }
 }
 
-/** Build pooled AOT data, then append the separately laid-out static quote images when present. */
-function xaAirM4bUserDataQs(mod, qsd) {
-  const data = xaBuildUserDataPooled(mod);
+/** Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes. */
+function xaAirM4bUserDataQsLive(mod, qsd, liveM) {
+  const data = xaBuildUserDataOptsLive(mod, true, true, liveM);
   if ((qsd === null)) {
     return data;
   } else {
     return xaAppendFast(data, qsd);
   }
+}
+
+/** Build pooled AOT data, then append the separately laid-out static quote images when present. */
+function xaAirM4bUserDataQs(mod, qsd) {
+  return xaAirM4bUserDataQsLive(mod, qsd, null);
 }
 
 /** Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment. */

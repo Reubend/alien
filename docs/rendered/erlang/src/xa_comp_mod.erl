@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 153 fns, 0 structs | 5 effectful]
+% [Alien pure view (erlang) | 160 fns, 0 structs | 5 effectful]
 -module(alien_mod).
--export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_push_rev/3, xa_init_preintern_loop/4, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qatom_dst/4, xa_init_emit_qlist_step/6, xa_init_emit_qval_cont/3, xa_init_emit_qval_eval/6, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval_cont/3, xa_init_build_qval_eval/4, xa_init_build_qval/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3, xa_air_m4b_build_mv_excl_map/2]).
+-export([xa_json_esc_str/1, xa_trace_fresh_params/3, xa_trace_retcounts/1, xa_cli_val_flag_p/1, xa_cli_no_typecheck_loop/1, xa_cli_no_typecheck_direct_p/0, xa_cli_no_typecheck_p/0, xa_cli_strict_types_loop/1, xa_cli_strict_types_direct_p/0, xa_cli_strict_types_p/0, xa_cflags_with_tc/3, xa_cflags_tc_core/6, xa_cflags_keep11/2, xa_cmod_no_typecheck_p/1, xa_cmod_strict_types_p/1, xa_mt_opts_mk/6, xa_cmod_mt_opts/1, xa_cmod_target_desc/1, xa_cmod_out_obj_p/1, xa_cmod_lib_mode_p/1, xa_cmod_lib_prefix/1, xa_mt_opts_with_strict_c_abi/2, xa_mt_opts_mk_cli/7, xa_cmod_strict_c_abi_p/1, xa_cflags_with_mt/2, xa_cmod_acr_preempt_p/1, xa_cmod_with_acr_preempt/1, xa_trace_cache_retcounts/1, xa_trace_retcnt/4, xa_trace_result_names/3, xa_wrap_trace_body/5, xa_maybe_trace_fn/4, xa_obj_sym/3, xa_is_local_fn_p/2, xa_fn_lbl_of/3, xa_clo_lbl_of/3, xa_ctx_alloc_slot/1, xa_ctx_alloc_slots/2, xa_ctx_restore_slot/2, xa_cg_int_into/3, xa_cg_int_fix_into/3, xa_cg_int/2, xa_cg_str_into/3, xa_cg_str/2, xa_cg_sym_lit_into/3, xa_cg_sym_lit/2, xa_init_syms_buf/3, xa_init_bigs_buf/3, xa_init_qenv_lbl/3, xa_init_preintern_push_rev/3, xa_init_preintern_loop/4, xa_init_preintern_qval/5, xa_init_preintern_quotes/6, xa_init_emit_str_buf/4, xa_init_qval_atom_p/1, xa_init_emit_qatom_dst/4, xa_init_emit_qlist_step/6, xa_init_emit_qval_cont/3, xa_init_emit_qval_eval/6, xa_init_emit_qval_dst/5, xa_init_emit_qval_buf/4, xa_init_par_quotes_loop/5, xa_init_par_quote_chunk/1, xa_init_split_wquos/6, xa_init_merge_qchunks/7, xa_init_stream_seq_quotes/5, xa_init_mk_qtasks/5, xa_init_stream_par_quotes/8, xa_init_build_qval_cont/3, xa_init_build_qval_eval/4, xa_init_build_qval/3, xa_init_quotes_loop/3, xa_emit_init_topcode/4, xa_emit_data_globs/3, xa_emit_data_bigslots/3, xa_emit_data_quoslots/3, xa_emit_data_symslots/3, xa_emit_data_symstrs/3, xa_emit_data_bigstrs/3, xa_emit_data_strs/3, xa_emit_data_fnclos/3, xa_filter_export_names/3, xa_export_names_for/1, xa_host_export_filter/3, xa_host_export_names_for/1, xa_jit_export_uniq_loop/2, xa_check_jit_export_uniq/1, xa_emit_data_exports_body/3, xa_emit_exports_term_onto/1, xa_emit_exports_btbl_term_onto/1, xa_parse_uint_until/6, xa_skip_digits/3, xa_skip_chunk_pfx/3, xa_parse_lam_btbl_fid/2, xa_emit_data_lam_btbl_loop/3, xa_emit_data_prof_loop/3, xa_emit_data_prof_table/2, xa_air_pool_qwords/2, xa_air_pool_qwords_find/2, xa_air_pool_raw_data_loop/4, xa_air_pool_raw_data_aliases/3, xa_air_pool_raw_data/1, xa_build_user_data_opts_live/4, xa_build_user_data_opts/3, xa_emit_data_btbl/2, xa_build_user_data/1, xa_build_user_data_pooled/1, xa_filter_xcmdata_live/2, xa_build_user_data_shaken_fns/4, xa_build_user_data_shaken/2, xa_peephole_for_mod/2, xa_par_reset_code/1, xa_par_collect_str_defs/3, xa_par_stream_fn/3, xa_par_add_event_defs/3, xa_air_m4b_build_mv_excl_map/2]).
 -export_type([xa_comp_str_list/0, xa_comp_str_pair/0, xa_comp_u64_map/0, xa_comp_alist/2, xa_comp_str_alist/1, xa_comp_fx_alist/1, xa_comp_pred/1]).
 
 %% List of strings used across compiler-driver symbol, export, and path tables.
@@ -652,31 +652,27 @@ xa_cg_sym_lit_into(Sname, Reg, Mod) ->
 xa_cg_sym_lit(Sname, Mod) ->
     xa_cg_sym_lit_into(Sname, 0, Mod).
 
-%% True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+%% True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning.
 % local
-% -spec xa_str_no_nul_p(string(), integer(), integer()) -> boolean().
-xa_str_no_nul_p(S, I, N) ->
-    case (I >= N) of
+% -spec xa_init_syms_len_ok_p(any()) -> boolean().
+xa_init_syms_len_ok_p(Symord) ->
+    case (Symord =:= nil orelse Symord =:= []) of
         true -> true;
-        false -> case (al_at(S, I) =:= 0) of
-            true -> nil;
-            false -> xa_str_no_nul_p(S, al_wrap((I + 1)), N)
+        false -> case (al_len(al_cdr(al_car(Symord))) =< 255) of
+            true -> xa_init_syms_len_ok_p(al_cdr(Symord));
+            false -> nil
         end
     end.
 
-%% True when every symbol name in `symord` is free of interior NUL bytes.
+%% True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes).
 % local
-% -spec xa_init_syms_no_nul_p(any()) -> boolean().
-xa_init_syms_no_nul_p(Symord) ->
-    case (Symord =:= nil orelse Symord =:= []) of
-        true -> true;
-        false -> case al_truthy(begin
-            Nm = al_cdr(al_car(Symord)),
-            xa_str_no_nul_p(Nm, 0, al_len(Nm))
-        end) of
-            true -> xa_init_syms_no_nul_p(al_cdr(Symord));
-            false -> nil
-        end
+% -spec xa_init_syms_loop_p(any()) -> boolean().
+xa_init_syms_loop_p(Symord) ->
+    N = xa_list_len(Symord),
+    case (N >= 4) of
+        true ->
+            case (al_wrap((N * 8)) =< 2147483640) of true -> xa_init_syms_len_ok_p(Symord); false -> nil end;
+        false -> nil
     end.
 
 %% Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
@@ -701,15 +697,13 @@ xa_init_syms_unrolled(Symord, Objpfx, Buf) ->
             xa_init_syms_unrolled(al_cdr(Symord), Objpfx, B1)
     end.
 
-%% Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
-%% contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
-%% keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+%% Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+%% over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+%% holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
 xa_init_syms_buf(Symord, Objpfx, Buf) ->
-    N = xa_list_len(Symord),
-    case ((N >= 4) andalso
-        (al_wrap((N * 8)) =< 2147483640) andalso
-        al_truthy(xa_init_syms_no_nul_p(Symord))) of
+    case al_truthy(xa_init_syms_loop_p(Symord)) of
         true ->
+            N = xa_list_len(Symord),
             Id0 = al_str(al_car(al_car(Symord))),
             Slbl0 = case (al_len(Objpfx) =:= 0) of
                 true -> ("xsym_" ++ Id0);
@@ -720,8 +714,6 @@ xa_init_syms_buf(Symord, Objpfx, Buf) ->
                 false -> xa_cat3(Objpfx, "xsymn_", Id0)
             end,
             LLp = (".Lsi_lp_" ++ Objpfx),
-            LLn = (".Lsi_ln_" ++ Objpfx),
-            LGo = (".Lsi_go_" ++ Objpfx),
             LDn = (".Lsi_dn_" ++ Objpfx),
             xa_asm(
                 Buf,
@@ -734,17 +726,8 @@ xa_init_syms_buf(Symord, Objpfx, Buf) ->
                 mov_rr(10, 14),
                 shr_ri(10, 3),
                 add_rr(7, 10),
-                mov_rr(10, 7),
-                label(LLn),
-                movzx_rm8(11, 10, 0),
-                cmp_ri(11, 0),
-                jcc("e", LGo),
-                add_ri(10, 1),
-                jmp(LLn),
-                label(LGo),
-                mov_rr(6, 10),
-                sub_rr(6, 7),
-                lea_rm(11, 6, 1),
+                movzx_rm8(6, 7, -1),
+                lea_rm(11, 6, 2),
                 shl_ri(11, 3),
                 add_rr(14, 11),
                 call("rt_intern_buf"),
@@ -1523,9 +1506,9 @@ xa_emit_data_symslots(Symord, Mod, Acc) ->
             xa_asm(Acc, label(Slbl), quad_data(7), xa_emit_data_symslots(al_cdr(Symord), Mod))
     end.
 
-%% Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+%% Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label.
 % local
-xa_emit_data_symstrs_loop(Symord, Mod, Acc) ->
+xa_emit_data_symstrs_loop(Symord, Mod, PfxP, Acc) ->
     case (Symord =:= nil orelse Symord =:= []) of
         true -> xa_asm(Acc, align8());
         false ->
@@ -1533,15 +1516,20 @@ xa_emit_data_symstrs_loop(Symord, Mod, Acc) ->
             Sid = al_car(Ent),
             Nm = al_cdr(Ent),
             Nlbl = xa_obj_sym("xsymn_", Sid, Mod),
-            Buf = xa_rt_data_packed_cstr(Nlbl, Nm, Acc),
-            xa_emit_data_symstrs_loop(al_cdr(Symord), Mod, Buf)
+            _Th1 = case al_truthy(PfxP) of
+                true -> xa_asm(Acc, ascii(bytes_byte(al_len(Nm))));
+                false -> Acc
+            end,
+            _Th2 = xa_rt_data_packed_cstr(Nlbl, Nm, _Th1),
+            xa_emit_data_symstrs_loop(al_cdr(Symord), Mod, PfxP, _Th2)
     end.
 
 %% Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+%% When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
 xa_emit_data_symstrs(Symord, Mod, Acc) ->
     case (Symord =:= nil orelse Symord =:= []) of
         true -> Acc;
-        false -> xa_emit_data_symstrs_loop(Symord, Mod, Acc)
+        false -> xa_emit_data_symstrs_loop(Symord, Mod, xa_init_syms_loop_p(Symord), Acc)
     end.
 
 %% Emit NUL-terminated decimal C-string buffers (`xbign_*`) passed to `rt_cstr_to_num` at startup.
@@ -1596,9 +1584,9 @@ xa_emit_data_fnnames_packed(Names, Mod, Acc) ->
             xa_emit_data_fnnames_packed(al_cdr(Names), Mod, xa_rt_data_packed_cstr(Elbl, Fname, Acc))
     end.
 
-%% Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+%% Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`.
 % local
-xa_emit_data_fnbclos_only(Names, Mod, Acc) ->
+xa_emit_data_fnbclos_sel(Names, Mod, ExpM, LiveM, Acc) ->
     case (Names =:= nil orelse Names =:= []) of
         true -> Acc;
         false ->
@@ -1608,15 +1596,38 @@ xa_emit_data_fnbclos_only(Names, Mod, Acc) ->
             Arity = al_nth(1, Frec),
             Flbl = xa_fn_lbl_of(Fid, Fname, Mod),
             Clbl = xa_clo_lbl_of(Fid, Fname, Mod),
-            xa_emit_data_fnbclos_only(al_cdr(Names), Mod, xa_rt_data_bclo(Clbl, Flbl, Arity, Acc))
+            Keep = case (LiveM =:= nil orelse LiveM =:= []) of
+                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                _ ->
+                    case xa_sb_has_p(Fname, ExpM) of
+                        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                        _ ->
+                            xa_sb_has_p(Clbl, LiveM)
+                    end
+            end,
+            xa_emit_data_fnbclos_sel(
+                al_cdr(Names),
+                Mod,
+                ExpM,
+                LiveM,
+                case al_truthy(Keep) of
+                    true -> xa_rt_data_bclo(Clbl, Flbl, Arity, Acc);
+                    false -> Acc
+                end
+            )
+    end.
+
+%% Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`).
+% local
+xa_emit_data_fnclos_sel(Names, Mod, ExpM, LiveM, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> Acc;
+        false -> xa_emit_data_fnbclos_sel(Names, Mod, ExpM, LiveM, xa_emit_data_fnnames_packed(Names, Mod, Acc))
     end.
 
 %% Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
 xa_emit_data_fnclos(Names, Mod, Acc) ->
-    case (Names =:= nil orelse Names =:= []) of
-        true -> Acc;
-        false -> xa_emit_data_fnbclos_only(Names, Mod, xa_emit_data_fnnames_packed(Names, Mod, Acc))
-    end.
+    xa_emit_data_fnclos_sel(Names, Mod, nil, nil, Acc).
 
 %% Filter the module's function order down to names present in the explicit `(export ...)` set.
 xa_filter_export_names(Names, Eset, Acc) ->
@@ -1710,6 +1721,80 @@ xa_emit_data_exports_body(Names, Mod, Acc) ->
 %% Emit the three-qword zero terminator closing an exports or profiling table.
 xa_emit_exports_term_onto(Acc) ->
     xa_asm(Acc, quad_data(0), quad_data(0), quad_data(0)).
+
+%% Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword.
+% local
+xa_emit_exports_btbl2_term_onto(Acc) ->
+    xa_asm(Acc, quad_data(0), quad_data(1112817987), quad_data(0)).
+
+%% Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed).
+% local
+xa_emit_data_btbl2_body(Names, Mod, Acc) ->
+    case (Names =:= nil orelse Names =:= []) of
+        true -> Acc;
+        false ->
+            Fname = al_car(Names),
+            Frec = al_cdr(xa_sb_get(Fname, xa_cmod_xcmfuns(Mod))),
+            Fid = al_car(Frec),
+            Flbl = xa_fn_lbl_of(Fid, Fname, Mod),
+            Elbl = xa_obj_sym("xen_", Fid, Mod),
+            xa_asm(Acc, quad_label(Elbl), quad_label(Flbl), xa_emit_data_btbl2_body(al_cdr(Names), Mod))
+    end.
+
+%% Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+%% `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+% local
+xa_emit_data_lam_btbl2_fwd(Xs, Mod, XenSet, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> Acc;
+        false ->
+            It = al_car(Xs),
+            R1 = al_cdr(Xs),
+            case ((is_list(It) andalso It =/= []) andalso
+                (al_car(It) =:= 0) andalso
+                al_pairp(al_cdr(It)) andalso
+                is_list(al_nth(1, It))) of
+                true ->
+                    Clbl = al_nth(1, It),
+                    case (Clbl =:= "xa_bt_top_bar_mark") of
+                        true -> xa_asm(Acc, quad_data(1), quad_label("xa_bt_top_bar"), xa_emit_data_lam_btbl2_fwd(R1, Mod, XenSet));
+                        false ->
+                            Fid = xa_parse_lam_btbl_fid(Clbl, xa_cmod_xcmobjpfx(Mod)),
+                            case ((not (Fid =:= nil orelse Fid =:= [])) andalso
+                                (is_list(R1) andalso R1 =/= []) andalso
+                                al_pairp(al_cdr(R1)) andalso
+                                al_pairp(al_car(R1)) andalso
+                                (al_car(al_car(R1)) =:= 46) andalso
+                                (al_nth(1, al_car(R1)) =:= 10272) andalso
+                                al_pairp(al_car(al_cdr(R1))) andalso
+                                (al_car(al_car(al_cdr(R1))) =:= 47) andalso
+                                is_list(al_nth(1, al_car(al_cdr(R1))))) of
+                                true ->
+                                    Elbl = xa_obj_sym("xen_", Fid, Mod),
+                                    Flbl = al_nth(1, al_car(al_cdr(R1))),
+                                    case ((not (XenSet =:= nil orelse XenSet =:= [])) andalso (not al_truthy(xa_sb_has_p(Elbl, XenSet)))) of
+                                        true -> xa_emit_data_lam_btbl2_fwd(R1, Mod, XenSet, Acc);
+                                        false -> xa_asm(Acc, quad_label(Elbl), quad_label(Flbl), xa_emit_data_lam_btbl2_fwd(R1, Mod, XenSet))
+                                    end;
+                                false -> xa_emit_data_lam_btbl2_fwd(R1, Mod, XenSet, Acc)
+                            end
+                    end;
+                false -> xa_emit_data_lam_btbl2_fwd(R1, Mod, XenSet, Acc)
+            end
+    end.
+
+%% Emit the 16-byte zero terminator closing a compact `BTBL2` table.
+% local
+xa_emit_btbl2_end_onto(Acc) ->
+    xa_asm(Acc, quad_data(0), quad_data(0)).
+
+%% Build string-set map from list of names `xs`.
+% local
+xa_str_list_to_sb(Xs, M) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> M;
+        false -> xa_str_list_to_sb(al_cdr(Xs), xa_sb_put(al_car(Xs), true, M))
+    end.
 
 %% Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword.
 xa_emit_exports_btbl_term_onto(Acc) ->
@@ -1943,9 +2028,15 @@ xa_air_pool_raw_data(Xs) ->
     end.
 
 %% Assemble user data, optionally pooling native constants and appending the native backtrace extension.
-xa_build_user_data_opts(Mod, PoolP, BtblP) ->
+%% Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+xa_build_user_data_opts_live(Mod, PoolP, BtblP, LiveM) ->
     Rbigs = lists:reverse(xa_cmod_xcmbigord(Mod)),
     Rsyms = lists:reverse(xa_cmod_xcmsymord(Mod)),
+    Exps = xa_host_export_names_for(Mod),
+    ExpM = case (LiveM =:= nil orelse LiveM =:= []) of
+        true -> nil;
+        false -> xa_str_list_to_sb(Exps, #{})
+    end,
     D0 = xa_asm(nil, label("xa_user_globals_start")),
     D1 = xa_asm(D0, label("xa_const_globals_start")),
     D2 = xa_emit_data_bigslots(Rbigs, Mod, D1),
@@ -1966,24 +2057,28 @@ xa_build_user_data_opts(Mod, PoolP, BtblP) ->
         end,
         D8
     ),
-    D9 = xa_emit_data_fnclos(xa_cmod_xcmfunord(Mod), Mod, D8b),
+    D9 = xa_emit_data_fnclos_sel(xa_cmod_xcmfunord(Mod), Mod, ExpM, LiveM, D8b),
     D10 = xa_asm(D9, label("xa_exports_table")),
-    D11 = xa_emit_data_exports_body(xa_host_export_names_for(Mod), Mod, D10),
+    D11 = xa_emit_data_exports_body(Exps, Mod, D10),
     D12 = case al_truthy(BtblP) of
         true -> xa_emit_data_btbl(Mod, D11);
-        false -> D11
+        false -> xa_emit_exports_term_onto(D11)
     end,
     _Th1 = D12,
-    _Th2 = xa_emit_exports_term_onto(_Th1),
-    _Th3 = xa_emit_data_prof_table(Mod, _Th2),
-    lists:reverse(_Th3).
+    _Th2 = xa_emit_data_prof_table(Mod, _Th1),
+    lists:reverse(_Th2).
 
-%% Append the metadata used to symbolize native return addresses, after the public export entries.
+%% Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy).
+xa_build_user_data_opts(Mod, PoolP, BtblP) ->
+    xa_build_user_data_opts_live(Mod, PoolP, BtblP, nil).
+
+%% Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`.
 xa_emit_data_btbl(Mod, Acc) ->
     _Th1 = Acc,
-    _Th2 = xa_emit_exports_btbl_term_onto(_Th1),
-    _Th3 = xa_emit_data_exports_body(xa_cmod_xcmfunord(Mod), Mod, _Th2),
-    xa_emit_data_lam_btbl_loop(xa_cmod_xcmdata(Mod), Mod, _Th3).
+    _Th2 = xa_emit_exports_btbl2_term_onto(_Th1),
+    _Th3 = xa_emit_data_btbl2_body(xa_cmod_xcmfunord(Mod), Mod, _Th2),
+    _Th4 = xa_emit_data_lam_btbl2_fwd(lists:reverse(xa_cmod_xcmdata(Mod)), Mod, nil, _Th3),
+    xa_emit_btbl2_end_onto(_Th4).
 
 %% Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool.
 xa_build_user_data(Mod) ->
@@ -2203,15 +2298,16 @@ xa_build_user_data_shaken_fns(Mod, LiveM, KeptFns, KeptFlbls) ->
             D7 = xa_emit_data_bigstrs(Rbigs, Mod2, D6),
             D8 = xa_emit_data_strs(lists:reverse(xa_cmod_xcmstrord(Mod2)), Mod2, D7),
             D8b = xa_rev_prepend(xa_air_pool_raw_data(Xdat), D8),
-            D9 = xa_emit_data_fnclos(KeptOrd, Mod2, D8b),
+            ExpM = xa_str_list_to_sb(KeptExps, #{}),
+            D9 = xa_emit_data_fnclos_sel(KeptOrd, Mod2, ExpM, LiveM, D8b),
             D10 = xa_asm(D9, label("xa_exports_table")),
             D11 = xa_emit_data_exports_body(KeptExps, Mod2, D10),
             D12 = begin
                 _Th1 = D11,
-                _Th2 = xa_emit_exports_btbl_term_onto(_Th1),
-                _Th3 = xa_emit_data_exports_body(KeptOrd, Mod2, _Th2),
-                _Th4 = xa_emit_data_lam_btbl_live(Xdat, Mod2, XenSet, _Th3),
-                xa_emit_exports_term_onto(_Th4)
+                _Th2 = xa_emit_exports_btbl2_term_onto(_Th1),
+                _Th3 = xa_emit_data_btbl2_body(KeptOrd, Mod2, _Th2),
+                _Th4 = xa_emit_data_lam_btbl2_fwd(lists:reverse(Xdat), Mod2, XenSet, _Th3),
+                xa_emit_btbl2_end_onto(_Th4)
             end,
             D13 = case al_truthy(xa_sb_has_p("xa_prof_table", LiveM)) of
                 true -> xa_emit_data_prof_table(Mod2, D12);

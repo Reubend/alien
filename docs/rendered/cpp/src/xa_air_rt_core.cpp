@@ -727,6 +727,93 @@ inline AlVal al_unquote(AlVal x) { return x; }
     ),
     sexp(
       al_sym("routine"),
+      "rt_bt_scan_tbl2",
+      sexp(
+        sexp(al_sym("ret_addr"), al_sym("i64")),
+        sexp(al_sym("tbl"), al_sym("i64")),
+        sexp(al_sym("end_addr"), al_sym("i64")),
+        sexp(al_sym("best"), al_sym("ptr"))
+      ),
+      al_sym("->"),
+      nullptr,
+      sexp(al_sym("attrs"), al_sym("noguard")),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("=="), al_sym("tbl"), int64_t{0}),
+          sexp(al_sym("u>="), al_sym("ret_addr"), al_sym("end_addr"))
+        ),
+        sexp(al_sym("ret"))
+      ),
+      sexp(
+        al_sym("let"),
+        sexp(
+          sexp(
+            al_sym("best_start"),
+            al_sym("i64"),
+            sexp(al_sym("load"), al_sym("i64"), al_sym("best"), int64_t{0})
+          ),
+          sexp(
+            al_sym("best_name"),
+            al_sym("i64"),
+            sexp(al_sym("load"), al_sym("i64"), al_sym("best"), int64_t{8})
+          ),
+          sexp(al_sym("cur"), al_sym("i64"), al_sym("tbl"))
+        ),
+        sexp(
+          al_sym("while"),
+          sexp(
+            al_sym("!="),
+            sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{0}),
+            int64_t{0}
+          ),
+          sexp(
+            al_sym("let"),
+            sexp(
+              sexp(
+                al_sym("name"),
+                al_sym("i64"),
+                sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{0})
+              ),
+              sexp(
+                al_sym("fn_start"),
+                al_sym("i64"),
+                sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{8})
+              )
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(
+                al_sym("and"),
+                sexp(al_sym("!="), al_sym("fn_start"), int64_t{0}),
+                sexp(al_sym("u<"), al_sym("fn_start"), al_sym("ret_addr")),
+                sexp(al_sym("u>"), al_sym("fn_start"), al_sym("best_start"))
+              ),
+              sexp(
+                al_sym("progn"),
+                sexp(al_sym("set!"), al_sym("best_start"), al_sym("fn_start")),
+                sexp(
+                  al_sym("set!"),
+                  al_sym("best_name"),
+                  sexp(
+                    al_sym("if"),
+                    sexp(al_sym("=="), al_sym("name"), int64_t{1}),
+                    int64_t{0},
+                    al_sym("name")
+                  )
+                )
+              )
+            )
+          ),
+          sexp(al_sym("set!"), al_sym("cur"), sexp(al_sym("+"), al_sym("cur"), int64_t{16}))
+        ),
+        sexp(al_sym("store"), al_sym("i64"), al_sym("best"), int64_t{0}, al_sym("best_start")),
+        sexp(al_sym("store"), al_sym("i64"), al_sym("best"), int64_t{8}, al_sym("best_name"))
+      )
+    ),
+    sexp(
+      al_sym("routine"),
       "rt_bt_scan_any",
       sexp(
         sexp(al_sym("ret_addr"), al_sym("i64")),
@@ -759,27 +846,45 @@ inline AlVal al_unquote(AlVal x) { return x; }
           sexp(al_sym("set!"), al_sym("cur"), sexp(al_sym("+"), al_sym("cur"), int64_t{24}))
         ),
         sexp(
-          al_sym("if"),
+          al_sym("let"),
           sexp(
-            al_sym("=="),
-            sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{8}),
-            int64_t{1112817986}
+            sexp(
+              al_sym("magic"),
+              al_sym("i64"),
+              sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("cur")), int64_t{8})
+            )
           ),
           sexp(
-            al_sym("tailcall"),
-            "rt_bt_scan_tbl",
-            al_sym("ret_addr"),
-            sexp(al_sym("+"), al_sym("cur"), int64_t{24}),
-            al_sym("end_addr"),
-            al_sym("best")
-          ),
-          sexp(
-            al_sym("tailcall"),
-            "rt_bt_scan_tbl",
-            al_sym("ret_addr"),
-            al_sym("tbl"),
-            al_sym("end_addr"),
-            al_sym("best")
+            al_sym("if"),
+            sexp(al_sym("=="), al_sym("magic"), int64_t{1112817987}),
+            sexp(
+              al_sym("tailcall"),
+              "rt_bt_scan_tbl2",
+              al_sym("ret_addr"),
+              sexp(al_sym("+"), al_sym("cur"), int64_t{24}),
+              al_sym("end_addr"),
+              al_sym("best")
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("=="), al_sym("magic"), int64_t{1112817986}),
+              sexp(
+                al_sym("tailcall"),
+                "rt_bt_scan_tbl",
+                al_sym("ret_addr"),
+                sexp(al_sym("+"), al_sym("cur"), int64_t{24}),
+                al_sym("end_addr"),
+                al_sym("best")
+              ),
+              sexp(
+                al_sym("tailcall"),
+                "rt_bt_scan_tbl",
+                al_sym("ret_addr"),
+                al_sym("tbl"),
+                al_sym("end_addr"),
+                al_sym("best")
+              )
+            )
           )
         )
       )

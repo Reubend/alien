@@ -3976,7 +3976,15 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_ffi_cstr_emit_tramp(auto c_sym, auto flbl, auto params, auto ret_ty, auto on_err, auto l_cl0, auto clones) {
   const auto l_slow = al_cat(".Ltramp_slow_", c_sym);
   const auto l_bail = al_cat(".Lcz_bail_", c_sym);
-  const auto slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, flbl, params, ret_ty, nullptr, on_err);
+  const auto slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_opt(
+    c_sym,
+    flbl,
+    params,
+    ret_ty,
+    nullptr,
+    on_err,
+    true
+  );
   const auto ng = xa_list_len(params);
   const auto nc = xa_ffi_cstr_cnt_cstr(params, int64_t{0});
   const auto one_cstr = ((ng == int64_t{1}) && (nc == int64_t{1}));

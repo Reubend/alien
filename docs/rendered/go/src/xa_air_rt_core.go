@@ -441,6 +441,80 @@ func xaAirRtCoreIoErrPart1() any {
 		},
 		[]any{
 			alSym("routine"),
+			"rt_bt_scan_tbl2",
+			[]any{
+				[]any{alSym("ret_addr"), alSym("i64")},
+				[]any{alSym("tbl"), alSym("i64")},
+				[]any{alSym("end_addr"), alSym("i64")},
+				[]any{alSym("best"), alSym("ptr")},
+			},
+			alSym("->"),
+			nil,
+			[]any{alSym("attrs"), alSym("noguard")},
+			[]any{
+				alSym("if"),
+				[]any{
+					alSym("or"),
+					[]any{alSym("=="), alSym("tbl"), 0},
+					[]any{alSym("u>="), alSym("ret_addr"), alSym("end_addr")},
+				},
+				[]any{alSym("ret")},
+			},
+			[]any{
+				alSym("let"),
+				[]any{
+					[]any{alSym("best_start"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("best"), 0}},
+					[]any{alSym("best_name"), alSym("i64"), []any{alSym("load"), alSym("i64"), alSym("best"), 8}},
+					[]any{alSym("cur"), alSym("i64"), alSym("tbl")},
+				},
+				[]any{
+					alSym("while"),
+					[]any{
+						alSym("!="),
+						[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 0},
+						0,
+					},
+					[]any{
+						alSym("let"),
+						[]any{
+							[]any{
+								alSym("name"),
+								alSym("i64"),
+								[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 0},
+							},
+							[]any{
+								alSym("fn_start"),
+								alSym("i64"),
+								[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 8},
+							},
+						},
+						[]any{
+							alSym("if"),
+							[]any{
+								alSym("and"),
+								[]any{alSym("!="), alSym("fn_start"), 0},
+								[]any{alSym("u<"), alSym("fn_start"), alSym("ret_addr")},
+								[]any{alSym("u>"), alSym("fn_start"), alSym("best_start")},
+							},
+							[]any{
+								alSym("progn"),
+								[]any{alSym("set!"), alSym("best_start"), alSym("fn_start")},
+								[]any{
+									alSym("set!"),
+									alSym("best_name"),
+									[]any{alSym("if"), []any{alSym("=="), alSym("name"), 1}, 0, alSym("name")},
+								},
+							},
+						},
+					},
+					[]any{alSym("set!"), alSym("cur"), []any{alSym("+"), alSym("cur"), 16}},
+				},
+				[]any{alSym("store"), alSym("i64"), alSym("best"), 0, alSym("best_start")},
+				[]any{alSym("store"), alSym("i64"), alSym("best"), 8, alSym("best_name")},
+			},
+		},
+		[]any{
+			alSym("routine"),
 			"rt_bt_scan_any",
 			[]any{
 				[]any{alSym("ret_addr"), alSym("i64")},
@@ -473,27 +547,45 @@ func xaAirRtCoreIoErrPart1() any {
 					[]any{alSym("set!"), alSym("cur"), []any{alSym("+"), alSym("cur"), 24}},
 				},
 				[]any{
-					alSym("if"),
+					alSym("let"),
 					[]any{
-						alSym("=="),
-						[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 8},
-						1112817986,
+						[]any{
+							alSym("magic"),
+							alSym("i64"),
+							[]any{alSym("load"), alSym("i64"), []any{alSym("i64->ptr"), alSym("cur")}, 8},
+						},
 					},
 					[]any{
-						alSym("tailcall"),
-						"rt_bt_scan_tbl",
-						alSym("ret_addr"),
-						[]any{alSym("+"), alSym("cur"), 24},
-						alSym("end_addr"),
-						alSym("best"),
-					},
-					[]any{
-						alSym("tailcall"),
-						"rt_bt_scan_tbl",
-						alSym("ret_addr"),
-						alSym("tbl"),
-						alSym("end_addr"),
-						alSym("best"),
+						alSym("if"),
+						[]any{alSym("=="), alSym("magic"), 1112817987},
+						[]any{
+							alSym("tailcall"),
+							"rt_bt_scan_tbl2",
+							alSym("ret_addr"),
+							[]any{alSym("+"), alSym("cur"), 24},
+							alSym("end_addr"),
+							alSym("best"),
+						},
+						[]any{
+							alSym("if"),
+							[]any{alSym("=="), alSym("magic"), 1112817986},
+							[]any{
+								alSym("tailcall"),
+								"rt_bt_scan_tbl",
+								alSym("ret_addr"),
+								[]any{alSym("+"), alSym("cur"), 24},
+								alSym("end_addr"),
+								alSym("best"),
+							},
+							[]any{
+								alSym("tailcall"),
+								"rt_bt_scan_tbl",
+								alSym("ret_addr"),
+								alSym("tbl"),
+								alSym("end_addr"),
+								alSym("best"),
+							},
+						},
 					},
 				},
 			},

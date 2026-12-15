@@ -180,6 +180,8 @@ pub fn xa_be_a64_emit_lib_lifecycle_wrappers_opt(lib_pfx: Val, eb_p: Val) -> Val
             vec![sym("b"), "rt_lib_init"],
             vec![sym("lbl"), concat(pfx, "alien_lib_thread_detach")],
             vec![sym("b"), "rt_lib_thread_detach"],
+            vec![sym("lbl"), concat(pfx, "alien_lib_thread_trim")],
+            vec![sym("b"), "rt_lib_thread_trim"],
             vec![sym("lbl"), concat(pfx, "alien_lib_shutdown")],
             vec![sym("b"), "rt_lib_shutdown"],
             vec![sym("lbl"), concat(pfx, "alien_last_error")],

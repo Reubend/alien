@@ -362,6 +362,60 @@ function xaAirRtCoreIoErrPart1() {
     ],
     [
       sym("routine"),
+      "rt_bt_scan_tbl2",
+      [
+        [sym("ret_addr"), sym("i64")],
+        [sym("tbl"), sym("i64")],
+        [sym("end_addr"), sym("i64")],
+        [sym("best"), sym("ptr")]
+      ],
+      sym("->"),
+      null,
+      [sym("attrs"), sym("noguard")],
+      [
+        sym("if"),
+        [sym("or"), [sym("=="), sym("tbl"), 0n], [sym("u>="), sym("ret_addr"), sym("end_addr")]],
+        [sym("ret")]
+      ],
+      [
+        sym("let"),
+        [
+          [sym("best_start"), sym("i64"), [sym("load"), sym("i64"), sym("best"), 0n]],
+          [sym("best_name"), sym("i64"), [sym("load"), sym("i64"), sym("best"), 8n]],
+          [sym("cur"), sym("i64"), sym("tbl")]
+        ],
+        [
+          sym("while"),
+          [sym("!="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 0n], 0n],
+          [
+            sym("let"),
+            [
+              [sym("name"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 0n]],
+              [sym("fn_start"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8n]]
+            ],
+            [
+              sym("if"),
+              [
+                sym("and"),
+                [sym("!="), sym("fn_start"), 0n],
+                [sym("u<"), sym("fn_start"), sym("ret_addr")],
+                [sym("u>"), sym("fn_start"), sym("best_start")]
+              ],
+              [
+                sym("progn"),
+                [sym("set!"), sym("best_start"), sym("fn_start")],
+                [sym("set!"), sym("best_name"), [sym("if"), [sym("=="), sym("name"), 1n], 0n, sym("name")]]
+              ]
+            ]
+          ],
+          [sym("set!"), sym("cur"), [sym("+"), sym("cur"), 16n]]
+        ],
+        [sym("store"), sym("i64"), sym("best"), 0n, sym("best_start")],
+        [sym("store"), sym("i64"), sym("best"), 8n, sym("best_name")]
+      ]
+    ],
+    [
+      sym("routine"),
       "rt_bt_scan_any",
       [
         [sym("ret_addr"), sym("i64")],
@@ -386,17 +440,33 @@ function xaAirRtCoreIoErrPart1() {
           [sym("set!"), sym("cur"), [sym("+"), sym("cur"), 24n]]
         ],
         [
-          sym("if"),
-          [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8n], 1112817986n],
+          sym("let"),
+          [[sym("magic"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8n]]],
           [
-            sym("tailcall"),
-            "rt_bt_scan_tbl",
-            sym("ret_addr"),
-            [sym("+"), sym("cur"), 24n],
-            sym("end_addr"),
-            sym("best")
-          ],
-          [sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+            sym("if"),
+            [sym("=="), sym("magic"), 1112817987n],
+            [
+              sym("tailcall"),
+              "rt_bt_scan_tbl2",
+              sym("ret_addr"),
+              [sym("+"), sym("cur"), 24n],
+              sym("end_addr"),
+              sym("best")
+            ],
+            [
+              sym("if"),
+              [sym("=="), sym("magic"), 1112817986n],
+              [
+                sym("tailcall"),
+                "rt_bt_scan_tbl",
+                sym("ret_addr"),
+                [sym("+"), sym("cur"), 24n],
+                sym("end_addr"),
+                sym("best")
+              ],
+              [sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+            ]
+          ]
         ]
       ]
     ],

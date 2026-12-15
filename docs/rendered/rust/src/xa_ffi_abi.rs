@@ -631,12 +631,13 @@ pub fn xa_ffi_check_abi_regs(params: Val, isa: Val, ctx: Val) -> Val {
     }
 }
 
-/// Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+/// Return the core C lifecycle export names with `--lib-prefix` applied.
 pub fn xa_ffi_lifecycle_names_core(lib_pfx: Val) -> Val {
     vec![
         concat(lib_pfx, "alien_abi_version"),
         concat(lib_pfx, "alien_lib_init"),
         concat(lib_pfx, "alien_lib_thread_detach"),
+        concat(lib_pfx, "alien_lib_thread_trim"),
         concat(lib_pfx, "alien_lib_shutdown"),
         concat(lib_pfx, "alien_last_error")
     ]
@@ -2578,6 +2579,9 @@ pub fn xa_ffi_emit_header_for_tgt_opts(exports: Val, externs: Val, lib_pfx: Val,
             "int32_t ",
             pfx,
             "alien_lib_thread_detach(void);\n",
+            "int64_t ",
+            pfx,
+            "alien_lib_thread_trim(void);\n",
             "int32_t ",
             pfx,
             "alien_lib_shutdown(void);\n",

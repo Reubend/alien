@@ -3420,7 +3420,7 @@ func xaBeX64LeafEmitTramp3(cSym any, alienFn any, params any, retTy any, onErr a
 	lSlow := xaBeLeafSlowLbl(cSym)
 	rawP := xaBeLeafDescRawP(alVecRef(cl, 2))
 	stkCls := func() any { if (alLen(cl) > 5) { return alVecRef(cl, 5) }; return nil }()
-	slow0 := func() any { if alTruthy(win64P) { return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) }; return xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr) }()
+	slow0 := func() any { if alTruthy(win64P) { return xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) }; return xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true) }()
 	g0 := func() any {
 		__th_1 := []any{[]any{0, cSym}, []any{51}}
 		return alCons([]any{16, 11, "rt_lib_init_state"}, __th_1)

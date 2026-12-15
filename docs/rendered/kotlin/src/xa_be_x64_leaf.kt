@@ -1231,7 +1231,7 @@ fun xaBeX64EmitExportCTrampsLoopOpt2(exps: Any?, libPfx: Any?, td: Any?, fnLblMa
             fnLblMap,
             idx,
             outP,
-            (usedOutP != null || lir == null),
+            true,
             Pair(tir, acc)
         )
     }
@@ -1311,10 +1311,13 @@ fun xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: Any?, td: Any?, ebP: Any?): Any
                     xaAppendFast(
                         xaBeX64Win64LifeWrap0(pfx + "alien_lib_thread_detach", "rt_lib_thread_detach"),
                         xaAppendFast(
-                            xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
+                            xaBeX64Win64LifeWrap0(pfx + "alien_lib_thread_trim", "rt_lib_thread_trim"),
                             xaAppendFast(
-                                xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
-                                xaBeX64EmitWin64LibHelpers()
+                                xaBeX64Win64LifeWrap0(pfx + "alien_lib_shutdown", "rt_lib_shutdown"),
+                                xaAppendFast(
+                                    xaBeX64Win64LifeWrap0(pfx + "alien_last_error", "rt_lib_last_error"),
+                                    xaBeX64EmitWin64LibHelpers()
+                                )
                             )
                         )
                     )
@@ -1333,6 +1336,8 @@ fun xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx: Any?, td: Any?, ebP: Any?): Any
                         listOf(7L, "rt_lib_init"),
                         listOf(0L, pfx + "alien_lib_thread_detach"),
                         listOf(7L, "rt_lib_thread_detach"),
+                        listOf(0L, pfx + "alien_lib_thread_trim"),
+                        listOf(7L, "rt_lib_thread_trim"),
                         listOf(0L, pfx + "alien_lib_shutdown"),
                         listOf(7L, "rt_lib_shutdown"),
                         listOf(0L, pfx + "alien_last_error"),

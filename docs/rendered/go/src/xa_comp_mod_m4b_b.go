@@ -1573,7 +1573,11 @@ func xaAirM4bFinishUnifiedJit(cmodp any, topFn any, userTasks any, topTask any, 
 	sstf0 := alTail(ipr)
 	sstf := func() any { if (topCres == nil) { return sstf0 }; return xaAirAppendChunkCode(topCres, 4194304, sstf0) }()
 	rtdata := xaAirM4bRtDataOpts(bcloRefs, jitSyms)
-	udata := xaAirM4bUserDataQs(modf, alTail(iq))
+	xcloLive := xaAirM4bCollectUdataLbls(
+		xaCmodXcmdata(modf),
+		xaAirM4bCollectCodeaccLbls(nth(2, sstf), map[any]any{}),
+	)
+	udata := xaAirM4bUserDataQsLive(modf, alTail(iq), xcloLive)
 	return xaDwarfFinishElf(
 		modf,
 		sstf,
@@ -1820,7 +1824,11 @@ func xaAirM4bFinishHmodPar(cmod0 any, topFn any, prof any, hfuncs any, modData a
 			sstf0 := alTail(ipr)
 			sstf := func() any { if (topCres == nil) { return sstf0 }; return xaAirAppendChunkCode(topCres, 4194304, sstf0) }()
 			bcloRefsF := func() any { if alTruthy(usesJitP) { return bcloRefs }; return xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)) }()
-			udata := xaAirM4bUserDataQs(modf, alTail(iq))
+			xcloLive := xaAirM4bCollectUdataLbls(
+				xaCmodXcmdata(modf),
+				xaAirM4bCollectCodeaccLbls(nth(2, sstf), map[any]any{}),
+			)
+			udata := xaAirM4bUserDataQsLive(modf, alTail(iq), xcloLive)
 			rtdata := xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
 			return xaDwarfFinishElf(
 				modf,
@@ -2633,7 +2641,11 @@ func xaCompileAirM4bCmodElfPlan(cmod0 any, prof any, chk any) any {
 				sstf0 := alTail(ipr)
 				sstf := func() any { if (topCres == nil) { return sstf0 }; return xaAirAppendChunkCode(topCres, 4194304, sstf0) }()
 				bcloRefsF := func() any { if alTruthy(usesJitP) { return bcloRefs }; return xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)) }()
-				udata := xaAirM4bUserDataQs(modf, alTail(iq))
+				xcloLive := xaAirM4bCollectUdataLbls(
+					xaCmodXcmdata(modf),
+					xaAirM4bCollectCodeaccLbls(nth(2, sstf), map[any]any{}),
+				)
+				udata := xaAirM4bUserDataQsLive(modf, alTail(iq), xcloLive)
 				rtdata := xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
 				return xaDwarfFinishElf(
 					modf,

@@ -3490,7 +3490,7 @@ xa_ffi_cstr_emit_len_tails(LLen0, LLen1, LLens, LDn, LBail, Acc) ->
 xa_ffi_cstr_emit_tramp(CSym, Flbl, Params, RetTy, OnErr, LCl0, Clones) ->
     LSlow = (".Ltramp_slow_" ++ CSym),
     LBail = (".Lcz_bail_" ++ CSym),
-    Slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(CSym, Flbl, Params, RetTy, nil, OnErr),
+    Slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_opt(CSym, Flbl, Params, RetTy, nil, OnErr, true),
     Ng = xa_list_len(Params),
     Nc = xa_ffi_cstr_cnt_cstr(Params, 0),
     OneCstr = ((Ng =:= 1) andalso (Nc =:= 1)),

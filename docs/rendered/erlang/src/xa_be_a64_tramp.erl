@@ -179,6 +179,8 @@ xa_be_a64_emit_lib_lifecycle_wrappers_opt(LibPfx, EbP) ->
             [b, "rt_lib_init"],
             [lbl, (Pfx ++ "alien_lib_thread_detach")],
             [b, "rt_lib_thread_detach"],
+            [lbl, (Pfx ++ "alien_lib_thread_trim")],
+            [b, "rt_lib_thread_trim"],
             [lbl, (Pfx ++ "alien_lib_shutdown")],
             [b, "rt_lib_shutdown"],
             [lbl, (Pfx ++ "alien_last_error")],

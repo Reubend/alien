@@ -2920,7 +2920,7 @@ export function xaBeX64LeafEmitTramp3(cSym: unknown, alienFn: unknown, params: u
   const slow0 = (
     al_truthy(win64P)
       ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr)
-      : xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr)
+      : xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true)
   );
   const g0 = (() => {
     const __th_1 = [[0n, cSym], [51n]];

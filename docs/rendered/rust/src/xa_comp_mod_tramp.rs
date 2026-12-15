@@ -3436,7 +3436,7 @@ fn xa_ffi_cstr_emit_len_tails(l_len0: Val, l_len1: Val, l_lens: Val, l_dn: Val, 
 fn xa_ffi_cstr_emit_tramp(c_sym: Val, flbl: Val, params: Val, ret_ty: Val, on_err: Val, l_cl0: Val, clones: Val) -> Val {
     let l_slow = concat(".Ltramp_slow_", c_sym);
     let l_bail = concat(".Lcz_bail_", c_sym);
-    let slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_err(c_sym, flbl, params, ret_ty, None, on_err);
+    let slow0 = xa_be_x64_emit_export_c_tramp_sysv_v2_opt(c_sym, flbl, params, ret_ty, None, on_err, true);
     let ng = xa_list_len(params);
     let nc = xa_ffi_cstr_cnt_cstr(params, 0);
     let one_cstr = ((ng == 1) && (nc == 1));

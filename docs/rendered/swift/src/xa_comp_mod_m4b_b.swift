@@ -1310,7 +1310,8 @@ func xaAirM4bFinishUnifiedJit(_ cmodp: Any?, _ topFn: Any?, _ userTasks: Any?, _
     let sstf0 = ipr.1
     let sstf = (topCres == nil ? sstf0 : xaAirAppendChunkCode(topCres, 4194304, sstf0))
     let rtdata = xaAirM4bRtDataOpts(bcloRefs, jitSyms)
-    let udata = xaAirM4bUserDataQs(modf, iq.1)
+    let xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2, sstf), [:]))
+    let udata = xaAirM4bUserDataQsLive(modf, iq.1, xcloLive)
     return xaDwarfFinishElf(modf, sstf, rtdata, udata, (jitNoteP != nil ? "M4B_X64_" + "JIT_V01" : nil))
 }
 
@@ -1483,7 +1484,8 @@ func xaAirM4bFinishHmodPar(_ cmod0: Any?, _ topFn: Any?, _ prof: Any?, _ hfuncs:
             let sstf0 = ipr.1
             let sstf = (topCres == nil ? sstf0 : xaAirAppendChunkCode(topCres, 4194304, sstf0))
             let bcloRefsF = (usesJitP != nil ? bcloRefs : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)))
-            let udata = xaAirM4bUserDataQs(modf, iq.1)
+            let xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2, sstf), [:]))
+            let udata = xaAirM4bUserDataQsLive(modf, iq.1, xcloLive)
             let rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
             return xaDwarfFinishElf(modf, sstf, rtdata, udata, (jitNoteP != nil ? "M4B_X64_" + "JIT_V01" : nil))
         }
@@ -2185,7 +2187,8 @@ func xaCompileAirM4bCmodElfPlan(_ cmod0: Any?, _ prof: Any?, _ chk: Any?) -> Any
                 let sstf0 = ipr.1
                 let sstf = (topCres == nil ? sstf0 : xaAirAppendChunkCode(topCres, 4194304, sstf0))
                 let bcloRefsF = (usesJitP != nil ? bcloRefs : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl)))
-                let udata = xaAirM4bUserDataQs(modf, iq.1)
+                let xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2, sstf), [:]))
+                let udata = xaAirM4bUserDataQsLive(modf, iq.1, xcloLive)
                 let rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl)
                 return xaDwarfFinishElf(modf, sstf, rtdata, udata, (jitNoteP != nil ? "M4B_X64_" + "JIT_V01" : nil))
             }

@@ -2944,7 +2944,7 @@ fun xaBeX64LeafEmitTramp3(cSym: Any?, alienFn: Any?, params: Any?, retTy: Any?, 
     val lSlow = xaBeLeafSlowLbl(cSym)
     val rawP = xaBeLeafDescRawP(cl[2])
     val stkCls = if (cl.size > 5L) cl[5] else null
-    val slow0 = if (win64P != null) xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) else xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr)
+    val slow0 = if (win64P != null) xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) else xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true)
     val g0 = run {
         val __th_1 = listOf(listOf(0L, cSym), listOf(51L))
         Pair(listOf(16L, 11L, "rt_lib_init_state"), __th_1)

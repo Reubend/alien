@@ -1411,7 +1411,11 @@ pub fn xa_air_m4b_finish_unified_jit(cmodp: Val, top_fn: Val, user_tasks: Val, t
     let sstf0 = tail(ipr);
     let sstf = (if top_cres.is_none() { sstf0 } else { xa_air_append_chunk_code(top_cres, 4194304, sstf0) });
     let rtdata = xa_air_m4b_rt_data_opts(bclo_refs, jit_syms);
-    let udata = xa_air_m4b_user_data_qs(modf, tail(iq));
+    let xclo_live = xa_air_m4b_collect_udata_lbls(
+        xa_cmod_xcmdata(modf),
+        xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), HashMap::new())
+    );
+    let udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live);
     xa_dwarf_finish_elf(
         modf,
         sstf,
@@ -1653,7 +1657,11 @@ pub fn xa_air_m4b_finish_hmod_par(cmod0: Val, top_fn: Val, prof: Val, hfuncs: Va
             } else {
                 xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
             };
-            let udata = xa_air_m4b_user_data_qs(modf, tail(iq));
+            let xclo_live = xa_air_m4b_collect_udata_lbls(
+                xa_cmod_xcmdata(modf),
+                xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), HashMap::new())
+            );
+            let udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live);
             let rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl);
             xa_dwarf_finish_elf(
                 modf,
@@ -2439,7 +2447,11 @@ pub fn xa_compile_air_m4b_cmod_elf_plan(cmod0: Val, prof: Val, chk: Val) -> Val 
                 } else {
                     xa_air_m4b_merge_bclos(bclo_refs, xa_air_m4b_cmod_bclos_tbl(modf, bclo_tbl))
                 };
-                let udata = xa_air_m4b_user_data_qs(modf, tail(iq));
+                let xclo_live = xa_air_m4b_collect_udata_lbls(
+                    xa_cmod_xcmdata(modf),
+                    xa_air_m4b_collect_codeacc_lbls(nth(2, sstf), HashMap::new())
+                );
+                let udata = xa_air_m4b_user_data_qs_live(modf, tail(iq), xclo_live);
                 let rtdata = xa_air_m4b_rt_data_for_live_tbl(bclo_refs_f, jit_syms, uses_jit_p, sstf, udata, bclo_tbl);
                 xa_dwarf_finish_elf(
                     modf,

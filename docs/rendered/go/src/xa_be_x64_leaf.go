@@ -1437,7 +1437,7 @@ func xaBeX64EmitExportCTrampsLoopOpt2(exps any, libPfx any, td any, fnLblMap any
 			fnLblMap,
 			idx,
 			outP,
-			alOr(usedOutP, func() any { return (lir == nil) }),
+			true,
 			alCons(tir, acc),
 		)
 	}
@@ -1516,10 +1516,13 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx any, td any, ebP any) any {
 				xaAppendFast(
 					xaBeX64Win64LifeWrap0(alCat(pfx, "alien_lib_thread_detach"), "rt_lib_thread_detach"),
 					xaAppendFast(
-						xaBeX64Win64LifeWrap0(alCat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+						xaBeX64Win64LifeWrap0(alCat(pfx, "alien_lib_thread_trim"), "rt_lib_thread_trim"),
 						xaAppendFast(
-							xaBeX64Win64LifeWrap0(alCat(pfx, "alien_last_error"), "rt_lib_last_error"),
-							xaBeX64EmitWin64LibHelpers(),
+							xaBeX64Win64LifeWrap0(alCat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+							xaAppendFast(
+								xaBeX64Win64LifeWrap0(alCat(pfx, "alien_last_error"), "rt_lib_last_error"),
+								xaBeX64EmitWin64LibHelpers(),
+							),
 						),
 					),
 				),
@@ -1537,6 +1540,8 @@ func xaBeX64EmitLibLifecycleWrappersTdOpt(libPfx any, td any, ebP any) any {
 					[]any{7, "rt_lib_init"},
 					[]any{0, alCat(pfx, "alien_lib_thread_detach")},
 					[]any{7, "rt_lib_thread_detach"},
+					[]any{0, alCat(pfx, "alien_lib_thread_trim")},
+					[]any{7, "rt_lib_thread_trim"},
 					[]any{0, alCat(pfx, "alien_lib_shutdown")},
 					[]any{7, "rt_lib_shutdown"},
 					[]any{0, alCat(pfx, "alien_last_error")},

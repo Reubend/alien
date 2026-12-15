@@ -2793,7 +2793,7 @@ func xaBeX64LeafEmitTramp3(_ cSym: Any?, _ alienFn: Any?, _ params: Any?, _ retT
     let lSlow = xaBeLeafSlowLbl(cSym)
     let rawP = xaBeLeafDescRawP(cl[2])
     let stkCls = (Int64(cl.count) > 5 ? cl[5] : nil)
-    let slow0 = (win64P != nil ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) : xaBeX64EmitExportCTrampSysvV2Err(cSym, alienFn, params, retTy, tcR15P, onErr))
+    let slow0 = (win64P != nil ? xaBeX64EmitExportCTrampWin64Err(cSym, alienFn, params, retTy, onErr) : xaBeX64EmitExportCTrampSysvV2Opt(cSym, alienFn, params, retTy, tcR15P, onErr, true))
     let g0 = ({
         let __th_1 = [[0, cSym], [51]]
         return ([16, 11, "rt_lib_init_state"], __th_1)

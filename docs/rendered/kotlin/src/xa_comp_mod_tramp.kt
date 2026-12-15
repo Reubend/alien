@@ -3529,7 +3529,7 @@ private fun xaFfiCstrEmitLenTails(lLen0: Any?, lLen1: Any?, lLens: Any?, lDn: An
 private fun xaFfiCstrEmitTramp(cSym: Any?, flbl: Any?, params: Any?, retTy: Any?, onErr: Any?, lCl0: Any?, clones: Any?): Any? {
     val lSlow = ".Ltramp_slow_" + cSym
     val lBail = ".Lcz_bail_" + cSym
-    val slow0 = xaBeX64EmitExportCTrampSysvV2Err(cSym, flbl, params, retTy, null, onErr)
+    val slow0 = xaBeX64EmitExportCTrampSysvV2Opt(cSym, flbl, params, retTy, null, onErr, true)
     val ng = xaListLen(params)
     val nc = xaFfiCstrCntCstr(params, 0L)
     val oneCstr = (ng == 1L && nc == 1L)

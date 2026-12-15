@@ -154,6 +154,8 @@ fun xaBeA64EmitLibLifecycleWrappersOpt(libPfx: Any?, ebP: Any?): Any? {
             listOf("b", "rt_lib_init"),
             listOf("lbl", pfx + "alien_lib_thread_detach"),
             listOf("b", "rt_lib_thread_detach"),
+            listOf("lbl", pfx + "alien_lib_thread_trim"),
+            listOf("b", "rt_lib_thread_trim"),
             listOf("lbl", pfx + "alien_lib_shutdown"),
             listOf("b", "rt_lib_shutdown"),
             listOf("lbl", pfx + "alien_last_error"),

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 208 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 209 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -544,13 +544,17 @@ def xa_air_m4b_compile_init_program_qs(cmod, top_fn, sst):
             xa_qs_data(al_at(ir, 0), al_at(st1, 5), reverse(al_at(st1, 2)), packed, ncells, qmod1)
         )
 
-# Build pooled AOT data, then append the separately laid-out static quote images when present.
-def xa_air_m4b_user_data_qs(mod, qsd):
-    data = xa_build_user_data_pooled(mod)
+# Build pooled AOT data (filtering unreferenced `def-` `xclo_*` via `live-m` when provided), then append static quotes.
+def xa_air_m4b_user_data_qs_live(mod, qsd, live_m):
+    data = xa_build_user_data_opts_live(mod, True, True, live_m)
     if (qsd is None):
         return data
     else:
         return xa_append_fast(data, qsd)
+
+# Build pooled AOT data, then append the separately laid-out static quote images when present.
+def xa_air_m4b_user_data_qs(mod, qsd):
+    return xa_air_m4b_user_data_qs_live(mod, qsd, None)
 
 # Compile `xa_init_program` for M4b ELF binaries, honoring `rt_opt_sbworker` skip and 16-byte stack alignment.
 def xa_air_m4b_compile_init_program(cmod, top_fn, sst):

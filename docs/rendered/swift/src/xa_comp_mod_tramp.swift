@@ -3437,7 +3437,7 @@ private func xaFfiCstrEmitLenTails(_ lLen0: Any?, _ lLen1: Any?, _ lLens: Any?, 
 private func xaFfiCstrEmitTramp(_ cSym: Any?, _ flbl: Any?, _ params: Any?, _ retTy: Any?, _ onErr: Any?, _ lCl0: Any?, _ clones: Any?) -> Any? {
     let lSlow = ".Ltramp_slow_" + cSym
     let lBail = ".Lcz_bail_" + cSym
-    let slow0 = xaBeX64EmitExportCTrampSysvV2Err(cSym, flbl, params, retTy, nil, onErr)
+    let slow0 = xaBeX64EmitExportCTrampSysvV2Opt(cSym, flbl, params, retTy, nil, onErr, true)
     let ng = xaListLen(params)
     let nc = xaFfiCstrCntCstr(params, 0)
     let oneCstr = (ng == 1 && nc == 1)

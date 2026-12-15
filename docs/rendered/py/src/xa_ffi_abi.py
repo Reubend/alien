@@ -599,12 +599,13 @@ def xa_ffi_check_abi_regs(params, isa, ctx):
     else:
         return True
 
-# Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+# Return the core C lifecycle export names with `--lib-prefix` applied.
 def xa_ffi_lifecycle_names_core(lib_pfx):
     return [
         (lib_pfx + "alien_abi_version"),
         (lib_pfx + "alien_lib_init"),
         (lib_pfx + "alien_lib_thread_detach"),
+        (lib_pfx + "alien_lib_thread_trim"),
         (lib_pfx + "alien_lib_shutdown"),
         (lib_pfx + "alien_last_error")
     ]
@@ -2315,6 +2316,9 @@ def xa_ffi_emit_header_for_tgt_opts(exports, externs, lib_pfx, tgt_desc, has_eb)
             "int32_t ",
             pfx,
             "alien_lib_thread_detach(void);\n",
+            "int64_t ",
+            pfx,
+            "alien_lib_thread_trim(void);\n",
             "int32_t ",
             pfx,
             "alien_lib_shutdown(void);\n",

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 153 fns, 0 structs | 5 effectful]
+// [Alien pure view (js) | 160 fns, 0 structs | 5 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -710,33 +710,25 @@ function xaCgSymLit(sname, mod) {
   return xaCgSymLitInto(sname, 0n, mod);
 }
 
-/** True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning). */
+/** True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning. */
 // local
-/** @param {string} s @param {bigint} i @param {bigint} n @returns {boolean} */
-function xaStrNoNulP(s, i, n) {
-  if ((i >= n)) {
+/** @returns {boolean} */
+function xaInitSymsLenOkP(symord) {
+  if ((symord === null)) {
     return true;
-  } else if ((al_at(s, i) === 0n)) {
-    return null;
+  } else if ((al_len(tail(head(symord))) <= 255n)) {
+    return xaInitSymsLenOkP(tail(symord));
   } else {
-    return xaStrNoNulP(s, al_wrap((i + 1n)), n);
+    return null;
   }
 }
 
-/** True when every symbol name in `symord` is free of interior NUL bytes. */
+/** True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes). */
 // local
 /** @returns {boolean} */
-function xaInitSymsNoNulP(symord) {
-  if ((symord === null)) {
-    return true;
-  } else if (al_truthy((() => {
-    const nm = tail(head(symord));
-    return xaStrNoNulP(nm, 0n, al_len(nm));
-  })())) {
-    return xaInitSymsNoNulP(tail(symord));
-  } else {
-    return null;
-  }
+function xaInitSymsLoopP(symord) {
+  const n = xaListLen(symord);
+  return ((n >= 4n) ? ((al_wrap((n * 8n)) <= 2147483640n) ? xaInitSymsLenOkP(symord) : null) : null);
 }
 
 /** Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator. */
@@ -757,19 +749,17 @@ function xaInitSymsUnrolled(symord, objpfx, buf) {
 }
 
 /**
- * Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
- * contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
- * keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+ * Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+ * over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+ * holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
  */
 function xaInitSymsBuf(symord, objpfx, buf) {
-  const n = xaListLen(symord);
-  if (((n >= 4n) && (al_wrap((n * 8n)) <= 2147483640n) && al_truthy(xaInitSymsNoNulP(symord)))) {
+  if (al_truthy(xaInitSymsLoopP(symord))) {
+    const n = xaListLen(symord);
     const id0 = al_str(head(head(symord)));
     const slbl0 = ((al_len(objpfx) === 0n) ? ("xsym_" + id0) : xaCat3(objpfx, "xsym_", id0));
     const nlbl0 = ((al_len(objpfx) === 0n) ? ("xsymn_" + id0) : xaCat3(objpfx, "xsymn_", id0));
     const lLp = (".Lsi_lp_" + objpfx);
-    const lLn = (".Lsi_ln_" + objpfx);
-    const lGo = (".Lsi_go_" + objpfx);
     const lDn = (".Lsi_dn_" + objpfx);
     return xaAsm(
       buf,
@@ -782,17 +772,8 @@ function xaInitSymsBuf(symord, objpfx, buf) {
       movRr(10n, 14n),
       shrRi(10n, 3n),
       addRr(7n, 10n),
-      movRr(10n, 7n),
-      label(lLn),
-      movzxRm8(11n, 10n, 0n),
-      cmpRi(11n, 0n),
-      jcc("e", lGo),
-      addRi(10n, 1n),
-      jmp(lLn),
-      label(lGo),
-      movRr(6n, 10n),
-      subRr(6n, 7n),
-      leaRm(11n, 6n, 1n),
+      movzxRm8(6n, 7n, -1n),
+      leaRm(11n, 6n, 2n),
       shlRi(11n, 3n),
       addRr(14n, 11n),
       call("rt_intern_buf"),
@@ -1400,9 +1381,9 @@ function xaEmitDataSymslots(symord, mod, acc) {
   }
 }
 
-/** Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding. */
+/** Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label. */
 // local
-function xaEmitDataSymstrsLoop(symord, mod, acc) {
+function xaEmitDataSymstrsLoop(symord, mod, pfxP, acc) {
   if ((symord === null)) {
     return xaAsm(acc, align8());
   } else {
@@ -1410,17 +1391,21 @@ function xaEmitDataSymstrsLoop(symord, mod, acc) {
     const sid = head(ent);
     const nm = tail(ent);
     const nlbl = xaObjSym("xsymn_", sid, mod);
-    const buf = xaRtDataPackedCstr(nlbl, nm, acc);
-    return xaEmitDataSymstrsLoop(tail(symord), mod, buf);
+    const __th_1 = (al_truthy(pfxP) ? xaAsm(acc, ascii(bytesByte(al_len(nm)))) : acc);
+    const __th_2 = xaRtDataPackedCstr(nlbl, nm, __th_1);
+    return xaEmitDataSymstrsLoop(tail(symord), mod, pfxP, __th_2);
   }
 }
 
-/** Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned. */
+/**
+ * Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+ * When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
+ */
 function xaEmitDataSymstrs(symord, mod, acc) {
   if ((symord === null)) {
     return acc;
   } else {
-    return xaEmitDataSymstrsLoop(symord, mod, acc);
+    return xaEmitDataSymstrsLoop(symord, mod, xaInitSymsLoopP(symord), acc);
   }
 }
 
@@ -1479,9 +1464,9 @@ function xaEmitDataFnnamesPacked(names, mod, acc) {
   }
 }
 
-/** Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`. */
+/** Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`. */
 // local
-function xaEmitDataFnbclosOnly(names, mod, acc) {
+function xaEmitDataFnbclosSel(names, mod, expM, liveM, acc) {
   if ((names === null)) {
     return acc;
   } else {
@@ -1491,17 +1476,24 @@ function xaEmitDataFnbclosOnly(names, mod, acc) {
     const arity = nth(1n, frec);
     const flbl = xaFnLblOf(fid, fname, mod);
     const clbl = xaCloLblOf(fid, fname, mod);
-    return xaEmitDataFnbclosOnly(tail(names), mod, xaRtDataBclo(clbl, flbl, arity, acc));
+    const keep = ((liveM === null) ? true : al_or(xaSbHasP(fname, expM), () => xaSbHasP(clbl, liveM)));
+    return xaEmitDataFnbclosSel(tail(names), mod, expM, liveM, (al_truthy(keep) ? xaRtDataBclo(clbl, flbl, arity, acc) : acc));
+  }
+}
+
+/** Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`). */
+// local
+function xaEmitDataFnclosSel(names, mod, expM, liveM, acc) {
+  if ((names === null)) {
+    return acc;
+  } else {
+    return xaEmitDataFnbclosSel(names, mod, expM, liveM, xaEmitDataFnnamesPacked(names, mod, acc));
   }
 }
 
 /** Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`). */
 function xaEmitDataFnclos(names, mod, acc) {
-  if ((names === null)) {
-    return acc;
-  } else {
-    return xaEmitDataFnbclosOnly(names, mod, xaEmitDataFnnamesPacked(names, mod, acc));
-  }
+  return xaEmitDataFnclosSel(names, mod, null, null, acc);
 }
 
 /** Filter the module's function order down to names present in the explicit `(export ...)` set. */
@@ -1614,6 +1606,86 @@ function xaEmitDataExportsBody(names, mod, acc) {
 /** Emit the three-qword zero terminator closing an exports or profiling table. */
 function xaEmitExportsTermOnto(acc) {
   return xaAsm(acc, quadData(0n), quadData(0n), quadData(0n));
+}
+
+/** Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword. */
+// local
+function xaEmitExportsBtbl2TermOnto(acc) {
+  return xaAsm(acc, quadData(0n), quadData(1112817987n), quadData(0n));
+}
+
+/** Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed). */
+// local
+function xaEmitDataBtbl2Body(names, mod, acc) {
+  if ((names === null)) {
+    return acc;
+  } else {
+    const fname = head(names);
+    const frec = tail(xaSbGet(fname, xaCmodXcmfuns(mod)));
+    const fid = head(frec);
+    const flbl = xaFnLblOf(fid, fname, mod);
+    const elbl = xaObjSym("xen_", fid, mod);
+    return xaAsm(acc, quadLabel(elbl), quadLabel(flbl), xaEmitDataBtbl2Body(tail(names), mod));
+  }
+}
+
+/**
+ * Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+ * `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+ */
+// local
+function xaEmitDataLamBtbl2Fwd(xs, mod, xenSet, acc) {
+  if ((xs === null)) {
+    return acc;
+  } else {
+    const it = head(xs);
+    const r1 = tail(xs);
+    if ((pairp(it) && al_equal(head(it), 0n) && pairp(tail(it)) && stringp(nth(1n, it)))) {
+      const clbl = nth(1n, it);
+      if (al_equal(clbl, "xa_bt_top_bar_mark")) {
+        return xaAsm(acc, quadData(1n), quadLabel("xa_bt_top_bar"), xaEmitDataLamBtbl2Fwd(r1, mod, xenSet));
+      } else {
+        const fid = xaParseLamBtblFid(clbl, xaCmodXcmobjpfx(mod));
+        if (((!(fid === null)) &&
+          pairp(r1) &&
+          pairp(tail(r1)) &&
+          pairp(head(r1)) &&
+          al_equal(head(head(r1)), 46n) &&
+          al_equal(nth(1n, head(r1)), 10272n) &&
+          pairp(head(tail(r1))) &&
+          al_equal(head(head(tail(r1))), 47n) &&
+          stringp(nth(1n, head(tail(r1)))))) {
+          const elbl = xaObjSym("xen_", fid, mod);
+          const flbl = nth(1n, head(tail(r1)));
+          if (((!(xenSet === null)) && (!(al_truthy(xaSbHasP(elbl, xenSet)))))) {
+            return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc);
+          } else {
+            return xaAsm(acc, quadLabel(elbl), quadLabel(flbl), xaEmitDataLamBtbl2Fwd(r1, mod, xenSet));
+          }
+        } else {
+          return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc);
+        }
+      }
+    } else {
+      return xaEmitDataLamBtbl2Fwd(r1, mod, xenSet, acc);
+    }
+  }
+}
+
+/** Emit the 16-byte zero terminator closing a compact `BTBL2` table. */
+// local
+function xaEmitBtbl2EndOnto(acc) {
+  return xaAsm(acc, quadData(0n), quadData(0n));
+}
+
+/** Build string-set map from list of names `xs`. */
+// local
+function xaStrListToSb(xs, m) {
+  if ((xs === null)) {
+    return m;
+  } else {
+    return xaStrListToSb(tail(xs), xaSbPut(head(xs), true, m));
+  }
 }
 
 /** Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword. */
@@ -1837,10 +1909,15 @@ function xaAirPoolRawData(xs) {
   }
 }
 
-/** Assemble user data, optionally pooling native constants and appending the native backtrace extension. */
-function xaBuildUserDataOpts(mod, poolP, btblP) {
+/**
+ * Assemble user data, optionally pooling native constants and appending the native backtrace extension.
+ * Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+ */
+function xaBuildUserDataOptsLive(mod, poolP, btblP, liveM) {
   const rbigs = reverse(xaCmodXcmbigord(mod));
   const rsyms = reverse(xaCmodXcmsymord(mod));
+  const exps = xaHostExportNamesFor(mod);
+  const expM = ((liveM === null) ? null : xaStrListToSb(exps, new Map()));
   const d0 = xaAsm(null, label("xa_user_globals_start"));
   const d1 = xaAsm(d0, label("xa_const_globals_start"));
   const d2 = xaEmitDataBigslots(rbigs, mod, d1);
@@ -1858,22 +1935,27 @@ function xaBuildUserDataOpts(mod, poolP, btblP) {
     (al_truthy(poolP) ? xaAirPoolRawData(xaCmodXcmdata(mod)) : reverse(xaCmodXcmdata(mod))),
     d8
   );
-  const d9 = xaEmitDataFnclos(xaCmodXcmfunord(mod), mod, d8b);
+  const d9 = xaEmitDataFnclosSel(xaCmodXcmfunord(mod), mod, expM, liveM, d8b);
   const d10 = xaAsm(d9, label("xa_exports_table"));
-  const d11 = xaEmitDataExportsBody(xaHostExportNamesFor(mod), mod, d10);
-  const d12 = (al_truthy(btblP) ? xaEmitDataBtbl(mod, d11) : d11);
+  const d11 = xaEmitDataExportsBody(exps, mod, d10);
+  const d12 = (al_truthy(btblP) ? xaEmitDataBtbl(mod, d11) : xaEmitExportsTermOnto(d11));
   const __th_1 = d12;
-  const __th_2 = xaEmitExportsTermOnto(__th_1);
-  const __th_3 = xaEmitDataProfTable(mod, __th_2);
-  return reverse(__th_3);
+  const __th_2 = xaEmitDataProfTable(mod, __th_1);
+  return reverse(__th_2);
 }
 
-/** Append the metadata used to symbolize native return addresses, after the public export entries. */
+/** Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy). */
+function xaBuildUserDataOpts(mod, poolP, btblP) {
+  return xaBuildUserDataOptsLive(mod, poolP, btblP, null);
+}
+
+/** Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`. */
 function xaEmitDataBtbl(mod, acc) {
   const __th_1 = acc;
-  const __th_2 = xaEmitExportsBtblTermOnto(__th_1);
-  const __th_3 = xaEmitDataExportsBody(xaCmodXcmfunord(mod), mod, __th_2);
-  return xaEmitDataLamBtblLoop(xaCmodXcmdata(mod), mod, __th_3);
+  const __th_2 = xaEmitExportsBtbl2TermOnto(__th_1);
+  const __th_3 = xaEmitDataBtbl2Body(xaCmodXcmfunord(mod), mod, __th_2);
+  const __th_4 = xaEmitDataLamBtbl2Fwd(reverse(xaCmodXcmdata(mod)), mod, null, __th_3);
+  return xaEmitBtbl2EndOnto(__th_4);
 }
 
 /** Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool. */
@@ -2085,15 +2167,16 @@ function xaBuildUserDataShakenFns(mod, liveM, keptFns, keptFlbls) {
     const d7 = xaEmitDataBigstrs(rbigs, mod2, d6);
     const d8 = xaEmitDataStrs(reverse(xaCmodXcmstrord(mod2)), mod2, d7);
     const d8b = xaRevPrepend(xaAirPoolRawData(xdat), d8);
-    const d9 = xaEmitDataFnclos(keptOrd, mod2, d8b);
+    const expM = xaStrListToSb(keptExps, new Map());
+    const d9 = xaEmitDataFnclosSel(keptOrd, mod2, expM, liveM, d8b);
     const d10 = xaAsm(d9, label("xa_exports_table"));
     const d11 = xaEmitDataExportsBody(keptExps, mod2, d10);
     const d12 = (() => {
       const __th_1 = d11;
-      const __th_2 = xaEmitExportsBtblTermOnto(__th_1);
-      const __th_3 = xaEmitDataExportsBody(keptOrd, mod2, __th_2);
-      const __th_4 = xaEmitDataLamBtblLive(xdat, mod2, xenSet, __th_3);
-      return xaEmitExportsTermOnto(__th_4);
+      const __th_2 = xaEmitExportsBtbl2TermOnto(__th_1);
+      const __th_3 = xaEmitDataBtbl2Body(keptOrd, mod2, __th_2);
+      const __th_4 = xaEmitDataLamBtbl2Fwd(reverse(xdat), mod2, xenSet, __th_3);
+      return xaEmitBtbl2EndOnto(__th_4);
     })();
     const d13 = (al_truthy(xaSbHasP("xa_prof_table", liveM)) ? xaEmitDataProfTable(mod2, d12) : d12);
     return reverse(d13);

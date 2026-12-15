@@ -1148,7 +1148,7 @@ pub fn xa_be_x64_emit_export_c_tramps_loop_opt2(exps: Val, lib_pfx: Val, td: Val
         } else {
             lir
         };
-        xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, (if al_truthy(&(used_out_p)) { used_out_p } else { lir.is_none() }), cons(tir, acc))
+        xa_be_x64_emit_export_c_tramps_loop_opt2(tail(exps), lib_pfx, td, fn_lbl_map, idx, out_p, true, cons(tir, acc))
     }
 }
 
@@ -1237,10 +1237,13 @@ pub fn xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx: Val, td: Val, eb_p:
                 xa_append_fast(
                     xa_be_x64_win64_life_wrap0(concat(pfx, "alien_lib_thread_detach"), "rt_lib_thread_detach"),
                     xa_append_fast(
-                        xa_be_x64_win64_life_wrap0(concat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+                        xa_be_x64_win64_life_wrap0(concat(pfx, "alien_lib_thread_trim"), "rt_lib_thread_trim"),
                         xa_append_fast(
-                            xa_be_x64_win64_life_wrap0(concat(pfx, "alien_last_error"), "rt_lib_last_error"),
-                            xa_be_x64_emit_win64_lib_helpers()
+                            xa_be_x64_win64_life_wrap0(concat(pfx, "alien_lib_shutdown"), "rt_lib_shutdown"),
+                            xa_append_fast(
+                                xa_be_x64_win64_life_wrap0(concat(pfx, "alien_last_error"), "rt_lib_last_error"),
+                                xa_be_x64_emit_win64_lib_helpers()
+                            )
                         )
                     )
                 )
@@ -1258,6 +1261,8 @@ pub fn xa_be_x64_emit_lib_lifecycle_wrappers_td_opt(lib_pfx: Val, td: Val, eb_p:
                     vec![7, "rt_lib_init"],
                     vec![0, concat(pfx, "alien_lib_thread_detach")],
                     vec![7, "rt_lib_thread_detach"],
+                    vec![0, concat(pfx, "alien_lib_thread_trim")],
+                    vec![7, "rt_lib_thread_trim"],
                     vec![0, concat(pfx, "alien_lib_shutdown")],
                     vec![7, "rt_lib_shutdown"],
                     vec![0, concat(pfx, "alien_last_error")],

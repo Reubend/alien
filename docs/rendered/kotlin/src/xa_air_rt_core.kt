@@ -320,6 +320,60 @@ private fun xaAirRtCoreIoErrPart1(): Any? {
         ),
         listOf(
             "routine",
+            "rt_bt_scan_tbl2",
+            listOf(
+                listOf("ret_addr", "i64"),
+                listOf("tbl", "i64"),
+                listOf("end_addr", "i64"),
+                listOf("best", "ptr")
+            ),
+            "->",
+            null,
+            listOf("attrs", "noguard"),
+            listOf(
+                "if",
+                listOf("or", listOf("==", "tbl", 0L), listOf("u>=", "ret_addr", "end_addr")),
+                listOf("ret")
+            ),
+            listOf(
+                "let",
+                listOf(
+                    listOf("best_start", "i64", listOf("load", "i64", "best", 0L)),
+                    listOf("best_name", "i64", listOf("load", "i64", "best", 8L)),
+                    listOf("cur", "i64", "tbl")
+                ),
+                listOf(
+                    "while",
+                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "cur"), 0L), 0L),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("name", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 0L)),
+                            listOf("fn_start", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 8L))
+                        ),
+                        listOf(
+                            "if",
+                            listOf(
+                                "and",
+                                listOf("!=", "fn_start", 0L),
+                                listOf("u<", "fn_start", "ret_addr"),
+                                listOf("u>", "fn_start", "best_start")
+                            ),
+                            listOf(
+                                "progn",
+                                listOf("set!", "best_start", "fn_start"),
+                                listOf("set!", "best_name", listOf("if", listOf("==", "name", 1L), 0L, "name"))
+                            )
+                        )
+                    ),
+                    listOf("set!", "cur", listOf("+", "cur", 16L))
+                ),
+                listOf("store", "i64", "best", 0L, "best_start"),
+                listOf("store", "i64", "best", 8L, "best_name")
+            )
+        ),
+        listOf(
+            "routine",
             "rt_bt_scan_any",
             listOf(
                 listOf("ret_addr", "i64"),
@@ -344,10 +398,19 @@ private fun xaAirRtCoreIoErrPart1(): Any? {
                     listOf("set!", "cur", listOf("+", "cur", 24L))
                 ),
                 listOf(
-                    "if",
-                    listOf("==", listOf("load", "i64", listOf("i64->ptr", "cur"), 8L), 1112817986L),
-                    listOf("tailcall", "rt_bt_scan_tbl", "ret_addr", listOf("+", "cur", 24L), "end_addr", "best"),
-                    listOf("tailcall", "rt_bt_scan_tbl", "ret_addr", "tbl", "end_addr", "best")
+                    "let",
+                    listOf(listOf("magic", "i64", listOf("load", "i64", listOf("i64->ptr", "cur"), 8L))),
+                    listOf(
+                        "if",
+                        listOf("==", "magic", 1112817987L),
+                        listOf("tailcall", "rt_bt_scan_tbl2", "ret_addr", listOf("+", "cur", 24L), "end_addr", "best"),
+                        listOf(
+                            "if",
+                            listOf("==", "magic", 1112817986L),
+                            listOf("tailcall", "rt_bt_scan_tbl", "ret_addr", listOf("+", "cur", 24L), "end_addr", "best"),
+                            listOf("tailcall", "rt_bt_scan_tbl", "ret_addr", "tbl", "end_addr", "best")
+                        )
+                    )
                 )
             )
         ),

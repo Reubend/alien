@@ -1584,7 +1584,11 @@ xa_air_m4b_finish_unified_jit(Cmodp, TopFn, UserTasks, TopTask, KUser, IdBase, C
         false -> xa_air_append_chunk_code(TopCres, 4194304, Sstf0)
     end,
     Rtdata = xa_air_m4b_rt_data_opts(BcloRefs, JitSyms),
-    Udata = xa_air_m4b_user_data_qs(Modf, al_cdr(Iq)),
+    XcloLive = xa_air_m4b_collect_udata_lbls(
+        xa_cmod_xcmdata(Modf),
+        xa_air_m4b_collect_codeacc_lbls(al_nth(2, Sstf), #{})
+    ),
+    Udata = xa_air_m4b_user_data_qs_live(Modf, al_cdr(Iq), XcloLive),
     xa_dwarf_finish_elf(
         Modf,
         Sstf,
@@ -1879,7 +1883,11 @@ xa_air_m4b_finish_hmod_par(Cmod0, TopFn, Prof, Hfuncs, ModData, Chk) ->
                         true -> BcloRefs;
                         false -> xa_air_m4b_merge_bclos(BcloRefs, xa_air_m4b_cmod_bclos_tbl(Modf, BcloTbl))
                     end,
-                    Udata = xa_air_m4b_user_data_qs(Modf, al_cdr(Iq)),
+                    XcloLive = xa_air_m4b_collect_udata_lbls(
+                        xa_cmod_xcmdata(Modf),
+                        xa_air_m4b_collect_codeacc_lbls(al_nth(2, Sstf), #{})
+                    ),
+                    Udata = xa_air_m4b_user_data_qs_live(Modf, al_cdr(Iq), XcloLive),
                     Rtdata = xa_air_m4b_rt_data_for_live_tbl(BcloRefsF, JitSyms, UsesJitP, Sstf, Udata, BcloTbl),
                     xa_dwarf_finish_elf(
                         Modf,
@@ -2781,7 +2789,11 @@ xa_compile_air_m4b_cmod_elf_plan(Cmod0, Prof, Chk) ->
                             true -> BcloRefs;
                             false -> xa_air_m4b_merge_bclos(BcloRefs, xa_air_m4b_cmod_bclos_tbl(Modf, BcloTbl))
                         end,
-                        Udata = xa_air_m4b_user_data_qs(Modf, al_cdr(Iq)),
+                        XcloLive = xa_air_m4b_collect_udata_lbls(
+                            xa_cmod_xcmdata(Modf),
+                            xa_air_m4b_collect_codeacc_lbls(al_nth(2, Sstf), #{})
+                        ),
+                        Udata = xa_air_m4b_user_data_qs_live(Modf, al_cdr(Iq), XcloLive),
                         Rtdata = xa_air_m4b_rt_data_for_live_tbl(BcloRefsF, JitSyms, UsesJitP, Sstf, Udata, BcloTbl),
                         xa_dwarf_finish_elf(
                             Modf,

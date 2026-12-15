@@ -1134,12 +1134,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+/// Return the core C lifecycle export names with `--lib-prefix` applied.
 [[nodiscard]] AlVal xa_ffi_lifecycle_names_core(auto lib_pfx) {
   return al_list(
     al_cat(lib_pfx, "alien_abi_version"),
     al_cat(lib_pfx, "alien_lib_init"),
     al_cat(lib_pfx, "alien_lib_thread_detach"),
+    al_cat(lib_pfx, "alien_lib_thread_trim"),
     al_cat(lib_pfx, "alien_lib_shutdown"),
     al_cat(lib_pfx, "alien_last_error")
   );
@@ -3333,6 +3334,9 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         "int32_t ",
         pfx,
         "alien_lib_thread_detach(void);\n",
+        "int64_t ",
+        pfx,
+        "alien_lib_thread_trim(void);\n",
         "int32_t ",
         pfx,
         "alien_lib_shutdown(void);\n",

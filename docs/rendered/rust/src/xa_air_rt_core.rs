@@ -355,6 +355,68 @@ fn xa_air_rt_core_io_err_part_1() -> Val {
         ],
         vec![
             sym("routine"),
+            "rt_bt_scan_tbl2",
+            vec![
+                vec![sym("ret_addr"), sym("i64")],
+                vec![sym("tbl"), sym("i64")],
+                vec![sym("end_addr"), sym("i64")],
+                vec![sym("best"), sym("ptr")]
+            ],
+            sym("->"),
+            None,
+            vec![sym("attrs"), sym("noguard")],
+            vec![
+                sym("if"),
+                vec![sym("or"), vec![sym("=="), sym("tbl"), 0], vec![sym("u>="), sym("ret_addr"), sym("end_addr")]],
+                vec![sym("ret")]
+            ],
+            vec![
+                sym("let"),
+                vec![
+                    vec![sym("best_start"), sym("i64"), vec![sym("load"), sym("i64"), sym("best"), 0]],
+                    vec![sym("best_name"), sym("i64"), vec![sym("load"), sym("i64"), sym("best"), 8]],
+                    vec![sym("cur"), sym("i64"), sym("tbl")]
+                ],
+                vec![
+                    sym("while"),
+                    vec![sym("!="), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 0], 0],
+                    vec![
+                        sym("let"),
+                        vec![
+                            vec![sym("name"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 0]],
+                            vec![
+                                sym("fn_start"),
+                                sym("i64"),
+                                vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 8]
+                            ]
+                        ],
+                        vec![
+                            sym("if"),
+                            vec![
+                                sym("and"),
+                                vec![sym("!="), sym("fn_start"), 0],
+                                vec![sym("u<"), sym("fn_start"), sym("ret_addr")],
+                                vec![sym("u>"), sym("fn_start"), sym("best_start")]
+                            ],
+                            vec![
+                                sym("progn"),
+                                vec![sym("set!"), sym("best_start"), sym("fn_start")],
+                                vec![
+                                    sym("set!"),
+                                    sym("best_name"),
+                                    vec![sym("if"), vec![sym("=="), sym("name"), 1], 0, sym("name")]
+                                ]
+                            ]
+                        ]
+                    ],
+                    vec![sym("set!"), sym("cur"), vec![sym("+"), sym("cur"), 16]]
+                ],
+                vec![sym("store"), sym("i64"), sym("best"), 0, sym("best_start")],
+                vec![sym("store"), sym("i64"), sym("best"), 8, sym("best_name")]
+            ]
+        ],
+        vec![
+            sym("routine"),
             "rt_bt_scan_any",
             vec![
                 vec![sym("ret_addr"), sym("i64")],
@@ -379,17 +441,33 @@ fn xa_air_rt_core_io_err_part_1() -> Val {
                     vec![sym("set!"), sym("cur"), vec![sym("+"), sym("cur"), 24]]
                 ],
                 vec![
-                    sym("if"),
-                    vec![sym("=="), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 8], 1112817986],
+                    sym("let"),
+                    vec![vec![sym("magic"), sym("i64"), vec![sym("load"), sym("i64"), vec![sym("i64->ptr"), sym("cur")], 8]]],
                     vec![
-                        sym("tailcall"),
-                        "rt_bt_scan_tbl",
-                        sym("ret_addr"),
-                        vec![sym("+"), sym("cur"), 24],
-                        sym("end_addr"),
-                        sym("best")
-                    ],
-                    vec![sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+                        sym("if"),
+                        vec![sym("=="), sym("magic"), 1112817987],
+                        vec![
+                            sym("tailcall"),
+                            "rt_bt_scan_tbl2",
+                            sym("ret_addr"),
+                            vec![sym("+"), sym("cur"), 24],
+                            sym("end_addr"),
+                            sym("best")
+                        ],
+                        vec![
+                            sym("if"),
+                            vec![sym("=="), sym("magic"), 1112817986],
+                            vec![
+                                sym("tailcall"),
+                                "rt_bt_scan_tbl",
+                                sym("ret_addr"),
+                                vec![sym("+"), sym("cur"), 24],
+                                sym("end_addr"),
+                                sym("best")
+                            ],
+                            vec![sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+                        ]
+                    ]
                 ]
             ]
         ],

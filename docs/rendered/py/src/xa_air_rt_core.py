@@ -333,6 +333,60 @@ def xa_air_rt_core_io_err_part_1():
         ],
         [
             sym("routine"),
+            "rt_bt_scan_tbl2",
+            [
+                [sym("ret_addr"), sym("i64")],
+                [sym("tbl"), sym("i64")],
+                [sym("end_addr"), sym("i64")],
+                [sym("best"), sym("ptr")]
+            ],
+            sym("->"),
+            None,
+            [sym("attrs"), sym("noguard")],
+            [
+                sym("if"),
+                [sym("or"), [sym("=="), sym("tbl"), 0], [sym("u>="), sym("ret_addr"), sym("end_addr")]],
+                [sym("ret")]
+            ],
+            [
+                sym("let"),
+                [
+                    [sym("best_start"), sym("i64"), [sym("load"), sym("i64"), sym("best"), 0]],
+                    [sym("best_name"), sym("i64"), [sym("load"), sym("i64"), sym("best"), 8]],
+                    [sym("cur"), sym("i64"), sym("tbl")]
+                ],
+                [
+                    sym("while"),
+                    [sym("!="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 0], 0],
+                    [
+                        sym("let"),
+                        [
+                            [sym("name"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 0]],
+                            [sym("fn_start"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8]]
+                        ],
+                        [
+                            sym("if"),
+                            [
+                                sym("and"),
+                                [sym("!="), sym("fn_start"), 0],
+                                [sym("u<"), sym("fn_start"), sym("ret_addr")],
+                                [sym("u>"), sym("fn_start"), sym("best_start")]
+                            ],
+                            [
+                                sym("progn"),
+                                [sym("set!"), sym("best_start"), sym("fn_start")],
+                                [sym("set!"), sym("best_name"), [sym("if"), [sym("=="), sym("name"), 1], 0, sym("name")]]
+                            ]
+                        ]
+                    ],
+                    [sym("set!"), sym("cur"), [sym("+"), sym("cur"), 16]]
+                ],
+                [sym("store"), sym("i64"), sym("best"), 0, sym("best_start")],
+                [sym("store"), sym("i64"), sym("best"), 8, sym("best_name")]
+            ]
+        ],
+        [
+            sym("routine"),
             "rt_bt_scan_any",
             [
                 [sym("ret_addr"), sym("i64")],
@@ -357,17 +411,33 @@ def xa_air_rt_core_io_err_part_1():
                     [sym("set!"), sym("cur"), [sym("+"), sym("cur"), 24]]
                 ],
                 [
-                    sym("if"),
-                    [sym("=="), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8], 1112817986],
+                    sym("let"),
+                    [[sym("magic"), sym("i64"), [sym("load"), sym("i64"), [sym("i64->ptr"), sym("cur")], 8]]],
                     [
-                        sym("tailcall"),
-                        "rt_bt_scan_tbl",
-                        sym("ret_addr"),
-                        [sym("+"), sym("cur"), 24],
-                        sym("end_addr"),
-                        sym("best")
-                    ],
-                    [sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+                        sym("if"),
+                        [sym("=="), sym("magic"), 1112817987],
+                        [
+                            sym("tailcall"),
+                            "rt_bt_scan_tbl2",
+                            sym("ret_addr"),
+                            [sym("+"), sym("cur"), 24],
+                            sym("end_addr"),
+                            sym("best")
+                        ],
+                        [
+                            sym("if"),
+                            [sym("=="), sym("magic"), 1112817986],
+                            [
+                                sym("tailcall"),
+                                "rt_bt_scan_tbl",
+                                sym("ret_addr"),
+                                [sym("+"), sym("cur"), 24],
+                                sym("end_addr"),
+                                sym("best")
+                            ],
+                            [sym("tailcall"), "rt_bt_scan_tbl", sym("ret_addr"), sym("tbl"), sym("end_addr"), sym("best")]
+                        ]
+                    ]
                 ]
             ]
         ],

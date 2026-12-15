@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 153 fns, 0 structs | 5 effectful]
+// [Alien pure view (cpp) | 160 fns, 0 structs | 5 effectful]
 
 #include <any>
 #include <cstddef>
@@ -489,6 +489,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   if (pos < 0 || static_cast<std::size_t>(pos) + pat.size() > s.size()) return false;
   return s.compare(static_cast<std::size_t>(pos), pat.size(), pat) == 0;
 }
+inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<char>(b & 255)); }
 template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(fn())}; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
@@ -524,6 +525,7 @@ using XaCompPred = std::function<bool(A)>;
 [[nodiscard]] AlVal xa_init_emit_qval_cont(auto kstk, auto qenv, auto acc);
 [[nodiscard]] AlVal xa_init_emit_qval_eval(auto qv, auto dst, auto slot, auto qenv, auto acc, auto kstk);
 [[nodiscard]] AlVal xa_init_build_qval_eval(auto qv, auto ctx, auto mod, auto kstk);
+[[nodiscard]] AlVal xa_parse_lam_btbl_fid(auto lbl, auto objpfx);
 [[nodiscard]] AlVal xa_emit_data_btbl(auto mod, auto acc);
 [[nodiscard]] AlVal xa_build_user_data_shaken(auto mod, auto live_m);
 [[nodiscard]] AlVal xa_par_add_event_defs(auto evts, auto tbl, auto acc);
@@ -1224,31 +1226,25 @@ using XaCompPred = std::function<bool(A)>;
   return xa_cg_sym_lit_into(sname, int64_t{0}, mod);
 }
 
-/// True when `s` contains no interior NUL byte (safe for NUL-terminated packed symbol-name scanning).
+/// True when every symbol name in `symord` fits a 1-byte length prefix (`<= 255` bytes) for O(1)-length startup interning.
 // local
-[[nodiscard]] bool xa_str_no_nul_p(std::string s, int64_t i, int64_t n) {
-  if (i >= n) {
+[[nodiscard]] bool xa_init_syms_len_ok_p(auto symord) {
+  if (al_is_null(symord)) {
     return true;
-  } else if (al_at(s, i) == int64_t{0}) {
-    return false;
+  } else if (al_len(al_tail(al_head(symord))) <= int64_t{255}) {
+    return xa_init_syms_len_ok_p(al_tail(symord));
   } else {
-    return xa_str_no_nul_p(s, al_fx_add(i, int64_t{1}), n);
+    return false;
   }
 }
 
-/// True when every symbol name in `symord` is free of interior NUL bytes.
+/// True when `symord` uses the compact length-prefixed startup intern loop (`>= 4` symbols, all `<= 255` bytes).
 // local
-[[nodiscard]] bool xa_init_syms_no_nul_p(auto symord) {
-  if (al_is_null(symord)) {
-    return true;
-  } else if (al_truthy([&]() -> AlVal {
-    const auto nm = al_tail(al_head(symord));
-    return xa_str_no_nul_p(nm, int64_t{0}, al_len(nm));
-  }())) {
-    return xa_init_syms_no_nul_p(al_tail(symord));
-  } else {
-    return false;
-  }
+[[nodiscard]] bool xa_init_syms_loop_p(auto symord) {
+  const auto n = xa_list_len(symord);
+  return ((n >= int64_t{4}) &&
+    (al_fx_mul(n, int64_t{8}) <= int64_t{2147483640}) &&
+    xa_init_syms_len_ok_p(symord));
 }
 
 /// Emit unrolled startup code interning every module symbol literal directly onto a reverse IR accumulator.
@@ -1274,20 +1270,16 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe loop over the
-/// contiguous `xsym_*` slots and packed `xsymn_*` C-strings when `>= 4` NUL-free symbols exist (saves ~24 B/sym),
-/// keeping `rbx` (slot byte offset = fixnum) and `r14` (name byte offset << 3 = fixnum) GC-safe across `rt_intern_buf`.
+/// Emit startup code interning every module symbol literal onto `buf`: uses one compact GC-safe O(1)-length loop
+/// over contiguous `xsym_*` slots and 1-byte length-prefixed packed `xsymn_*` C-strings when `xa-init-syms-loop-p`
+/// holds (zero strlen loop; `rbx` = slot offset and `r14` = byte offset << 3 stay valid fixnums across `rt_intern_buf`).
 [[nodiscard]] AlVal xa_init_syms_buf(auto symord, auto objpfx, auto buf) {
-  const auto n = xa_list_len(symord);
-  if ((n >= int64_t{4}) &&
-    (al_fx_mul(n, int64_t{8}) <= int64_t{2147483640}) &&
-    xa_init_syms_no_nul_p(symord)) {
+  if (xa_init_syms_loop_p(symord)) {
+    const auto n = xa_list_len(symord);
     const auto id0 = al_str(al_head(al_head(symord)));
     const auto slbl0 = al_if((al_len(objpfx) == int64_t{0}), [&]() { return al_cat("xsym_", id0); }, [&]() { return xa_cat3(objpfx, "xsym_", id0); });
     const auto nlbl0 = al_if((al_len(objpfx) == int64_t{0}), [&]() { return al_cat("xsymn_", id0); }, [&]() { return xa_cat3(objpfx, "xsymn_", id0); });
     const auto l_lp = al_cat(".Lsi_lp_", objpfx);
-    const auto l_ln = al_cat(".Lsi_ln_", objpfx);
-    const auto l_go = al_cat(".Lsi_go_", objpfx);
     const auto l_dn = al_cat(".Lsi_dn_", objpfx);
     return xa_asm(
       buf,
@@ -1300,17 +1292,8 @@ using XaCompPred = std::function<bool(A)>;
       mov_rr(int64_t{10}, int64_t{14}),
       shr_ri(int64_t{10}, int64_t{3}),
       add_rr(int64_t{7}, int64_t{10}),
-      mov_rr(int64_t{10}, int64_t{7}),
-      label(l_ln),
-      movzx_rm8(int64_t{11}, int64_t{10}, int64_t{0}),
-      cmp_ri(int64_t{11}, int64_t{0}),
-      jcc("e", l_go),
-      add_ri(int64_t{10}, int64_t{1}),
-      jmp(l_ln),
-      label(l_go),
-      mov_rr(int64_t{6}, int64_t{10}),
-      sub_rr(int64_t{6}, int64_t{7}),
-      lea_rm(int64_t{11}, int64_t{6}, int64_t{1}),
+      movzx_rm8(int64_t{6}, int64_t{7}, int64_t{-1}),
+      lea_rm(int64_t{11}, int64_t{6}, int64_t{2}),
       shl_ri(int64_t{11}, int64_t{3}),
       add_rr(int64_t{14}, int64_t{11}),
       call("rt_intern_buf"),
@@ -2222,9 +2205,9 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) without per-string padding.
+/// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) with optional 1-byte length prefix before each label.
 // local
-[[nodiscard]] AlVal xa_emit_data_symstrs_loop(auto symord, auto mod, auto acc) {
+[[nodiscard]] AlVal xa_emit_data_symstrs_loop(auto symord, auto mod, auto pfx_p, auto acc) {
   if (al_is_null(symord)) {
     return xa_asm(acc, align8());
   } else {
@@ -2232,17 +2215,19 @@ using XaCompPred = std::function<bool(A)>;
     const auto sid = al_head(ent);
     const auto nm = al_tail(ent);
     const auto nlbl = xa_obj_sym("xsymn_", sid, mod);
-    const auto buf = xa_rt_data_packed_cstr(nlbl, nm, acc);
-    return xa_emit_data_symstrs_loop(al_tail(symord), mod, buf);
+    [[maybe_unused]] const auto _x_th_1 = al_if(al_truthy(pfx_p), [&]() { return xa_asm(acc, ascii(al_bytes_byte(al_len(nm)))); }, [&]() { return acc; });
+    [[maybe_unused]] const auto _x_th_2 = xa_rt_data_packed_cstr(nlbl, nm, _x_th_1);
+    return xa_emit_data_symstrs_loop(al_tail(symord), mod, pfx_p, _x_th_2);
   }
 }
 
 /// Emit packed NUL-terminated C-string name buffers (`xsymn_*`) passed to `rt_intern_buf` at startup, ending 8B-aligned.
+/// When `xa-init-syms-loop-p` holds, prefixes each `xsymn_*` label with its 1-byte length for zero-strlen O(1) interning.
 [[nodiscard]] AlVal xa_emit_data_symstrs(auto symord, auto mod, auto acc) {
   if (al_is_null(symord)) {
     return acc;
   } else {
-    return xa_emit_data_symstrs_loop(symord, mod, acc);
+    return xa_emit_data_symstrs_loop(symord, mod, xa_init_syms_loop_p(symord), acc);
   }
 }
 
@@ -2305,9 +2290,9 @@ using XaCompPred = std::function<bool(A)>;
   }
 }
 
-/// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names`.
+/// Emit 8-byte-aligned static closure objects (`xclo_*`) for `names` when exported in `exp-m` or referenced in `live-m`.
 // local
-[[nodiscard]] AlVal xa_emit_data_fnbclos_only(auto names, auto mod, auto acc) {
+[[nodiscard]] AlVal xa_emit_data_fnbclos_sel(auto names, auto mod, auto exp_m, auto live_m, auto acc) {
   if (al_is_null(names)) {
     return acc;
   } else {
@@ -2317,17 +2302,41 @@ using XaCompPred = std::function<bool(A)>;
     const auto arity = al_nth(int64_t{1}, frec);
     const auto flbl = xa_fn_lbl_of(fid, fname, mod);
     const auto clbl = xa_clo_lbl_of(fid, fname, mod);
-    return xa_emit_data_fnbclos_only(al_tail(names), mod, xa_rt_data_bclo(clbl, flbl, arity, acc));
+    const auto keep = al_or(
+      al_is_null(live_m),
+      [&]() -> AlVal {
+        return al_or(xa_sb_has_p(fname, exp_m), [&]() -> AlVal { return xa_sb_has_p(clbl, live_m); });
+      }
+    );
+    return xa_emit_data_fnbclos_sel(
+      al_tail(names),
+      mod,
+      exp_m,
+      live_m,
+      al_if(al_truthy(keep), [&]() { return xa_rt_data_bclo(clbl, flbl, arity, acc); }, [&]() { return acc; })
+    );
+  }
+}
+
+/// Emit static top-level function name C-strings (`xen_*`, tightly packed) and selected static closure objects (`xclo_*`).
+// local
+[[nodiscard]] AlVal xa_emit_data_fnclos_sel(auto names, auto mod, auto exp_m, auto live_m, auto acc) {
+  if (al_is_null(names)) {
+    return acc;
+  } else {
+    return xa_emit_data_fnbclos_sel(
+      names,
+      mod,
+      exp_m,
+      live_m,
+      xa_emit_data_fnnames_packed(names, mod, acc)
+    );
   }
 }
 
 /// Emit static top-level function name C-strings (`xen_*`, tightly packed) and static closure objects (`xclo_*`).
 [[nodiscard]] AlVal xa_emit_data_fnclos(auto names, auto mod, auto acc) {
-  if (al_is_null(names)) {
-    return acc;
-  } else {
-    return xa_emit_data_fnbclos_only(names, mod, xa_emit_data_fnnames_packed(names, mod, acc));
-  }
+  return xa_emit_data_fnclos_sel(names, mod, nullptr, nullptr, acc);
 }
 
 /// Filter the module's function order down to names present in the explicit `(export ...)` set.
@@ -2441,6 +2450,107 @@ using XaCompPred = std::function<bool(A)>;
 /// Emit the three-qword zero terminator closing an exports or profiling table.
 [[nodiscard]] AlVal xa_emit_exports_term_onto(auto acc) {
   return xa_asm(acc, quad_data(int64_t{0}), quad_data(int64_t{0}), quad_data(int64_t{0}));
+}
+
+/// Emit the 24-byte exports terminator carrying the compact 16B `BTBL2` sentinel (`1112817987`) in its second qword.
+// local
+[[nodiscard]] AlVal xa_emit_exports_btbl2_term_onto(auto acc) {
+  return xa_asm(
+    acc,
+    quad_data(int64_t{0}),
+    quad_data(int64_t{1112817987}),
+    quad_data(int64_t{0})
+  );
+}
+
+/// Emit compact 16-byte `(name-ptr, fn-start)` `BTBL2` entries for every function in `names` (no `xclo_*` needed).
+// local
+[[nodiscard]] AlVal xa_emit_data_btbl2_body(auto names, auto mod, auto acc) {
+  if (al_is_null(names)) {
+    return acc;
+  } else {
+    const auto fname = al_head(names);
+    const auto frec = al_tail(xa_sb_get(fname, xa_cmod_xcmfuns(mod)));
+    const auto fid = al_head(frec);
+    const auto flbl = xa_fn_lbl_of(fid, fname, mod);
+    const auto elbl = xa_obj_sym("xen_", fid, mod);
+    return xa_asm(
+      acc,
+      quad_label(elbl),
+      quad_label(flbl),
+      xa_emit_data_btbl2_body(al_tail(names), mod)
+    );
+  }
+}
+
+/// Emit compact 16-byte `BTBL2` entries for lifted lambdas in forward `xcmdata` (reading `flbl` directly from each
+/// `(label clbl) (quad-data 10272) (quad-label flbl)` record), optionally filtered by `xen-set`.
+// local
+[[nodiscard]] AlVal xa_emit_data_lam_btbl2_fwd(auto xs, auto mod, auto xen_set, auto acc) {
+  if (al_is_null(xs)) {
+    return acc;
+  } else {
+    const auto it = al_head(xs);
+    const auto r1 = al_tail(xs);
+    if (al_is_pair(it) &&
+      al_equal(al_head(it), int64_t{0}) &&
+      al_is_pair(al_tail(it)) &&
+      al_is_str(al_nth(int64_t{1}, it))) {
+      const auto clbl = al_nth(int64_t{1}, it);
+      if (al_equal(clbl, "xa_bt_top_bar_mark")) {
+        return xa_asm(
+          acc,
+          quad_data(int64_t{1}),
+          quad_label("xa_bt_top_bar"),
+          xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set)
+        );
+      } else {
+        const auto fid = xa_parse_lam_btbl_fid(clbl, xa_cmod_xcmobjpfx(mod));
+        if ((!al_is_null(fid)) &&
+          al_is_pair(r1) &&
+          al_is_pair(al_tail(r1)) &&
+          al_is_pair(al_head(r1)) &&
+          al_equal(al_head(al_head(r1)), int64_t{46}) &&
+          al_equal(al_nth(int64_t{1}, al_head(r1)), int64_t{10272}) &&
+          al_is_pair(al_head(al_tail(r1))) &&
+          al_equal(al_head(al_head(al_tail(r1))), int64_t{47}) &&
+          al_is_str(al_nth(int64_t{1}, al_head(al_tail(r1))))) {
+          const auto elbl = xa_obj_sym("xen_", fid, mod);
+          const auto flbl = al_nth(int64_t{1}, al_head(al_tail(r1)));
+          if ((!al_is_null(xen_set)) && (!(al_truthy(xa_sb_has_p(elbl, xen_set))))) {
+            return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc);
+          } else {
+            return xa_asm(
+              acc,
+              quad_label(elbl),
+              quad_label(flbl),
+              xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set)
+            );
+          }
+        } else {
+          return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc);
+        }
+      }
+    } else {
+      return xa_emit_data_lam_btbl2_fwd(r1, mod, xen_set, acc);
+    }
+  }
+}
+
+/// Emit the 16-byte zero terminator closing a compact `BTBL2` table.
+// local
+[[nodiscard]] AlVal xa_emit_btbl2_end_onto(auto acc) {
+  return xa_asm(acc, quad_data(int64_t{0}), quad_data(int64_t{0}));
+}
+
+/// Build string-set map from list of names `xs`.
+// local
+[[nodiscard]] AlVal xa_str_list_to_sb(auto xs, auto m) {
+  if (al_is_null(xs)) {
+    return m;
+  } else {
+    return xa_str_list_to_sb(al_tail(xs), xa_sb_put(al_head(xs), true, m));
+  }
 }
 
 /// Emit the 24-byte exports terminator carrying the in-bounds `BTBL` sentinel (`1112817986`) in its second qword.
@@ -2704,9 +2814,12 @@ using XaCompPred = std::function<bool(A)>;
 }
 
 /// Assemble user data, optionally pooling native constants and appending the native backtrace extension.
-[[nodiscard]] AlVal xa_build_user_data_opts(auto mod, auto pool_p, auto btbl_p) {
+/// Build user `.data` with optional constant pooling, compact `BTBL2`, and `live-m` filtering of unreferenced `def-` closures.
+[[nodiscard]] AlVal xa_build_user_data_opts_live(auto mod, auto pool_p, auto btbl_p, auto live_m) {
   const auto rbigs = al_reverse(xa_cmod_xcmbigord(mod));
   const auto rsyms = al_reverse(xa_cmod_xcmsymord(mod));
+  const auto exps = xa_host_export_names_for(mod);
+  const auto exp_m = al_if(al_is_null(live_m), [&]() { return nullptr; }, [&]() { return xa_str_list_to_sb(exps, AlMap{}); });
   const auto d0 = xa_asm(nullptr, label("xa_user_globals_start"));
   const auto d1 = xa_asm(d0, label("xa_const_globals_start"));
   const auto d2 = xa_emit_data_bigslots(rbigs, mod, d1);
@@ -2724,22 +2837,27 @@ using XaCompPred = std::function<bool(A)>;
     al_if(al_truthy(pool_p), [&]() { return xa_air_pool_raw_data(xa_cmod_xcmdata(mod)); }, [&]() { return al_reverse(xa_cmod_xcmdata(mod)); }),
     d8
   );
-  const auto d9 = xa_emit_data_fnclos(xa_cmod_xcmfunord(mod), mod, d8b);
+  const auto d9 = xa_emit_data_fnclos_sel(xa_cmod_xcmfunord(mod), mod, exp_m, live_m, d8b);
   const auto d10 = xa_asm(d9, label("xa_exports_table"));
-  const auto d11 = xa_emit_data_exports_body(xa_host_export_names_for(mod), mod, d10);
-  const auto d12 = al_if(al_truthy(btbl_p), [&]() { return xa_emit_data_btbl(mod, d11); }, [&]() { return d11; });
+  const auto d11 = xa_emit_data_exports_body(exps, mod, d10);
+  const auto d12 = al_if(al_truthy(btbl_p), [&]() { return xa_emit_data_btbl(mod, d11); }, [&]() { return xa_emit_exports_term_onto(d11); });
   [[maybe_unused]] const auto _x_th_1 = d12;
-  [[maybe_unused]] const auto _x_th_2 = xa_emit_exports_term_onto(_x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_emit_data_prof_table(mod, _x_th_2);
-  return al_reverse(_x_th_3);
+  [[maybe_unused]] const auto _x_th_2 = xa_emit_data_prof_table(mod, _x_th_1);
+  return al_reverse(_x_th_2);
 }
 
-/// Append the metadata used to symbolize native return addresses, after the public export entries.
+/// Build user `.data` with optional constant pooling and `BTBL2` backtrace table (retains all closures for JIT/legacy).
+[[nodiscard]] AlVal xa_build_user_data_opts(auto mod, auto pool_p, auto btbl_p) {
+  return xa_build_user_data_opts_live(mod, pool_p, btbl_p, nullptr);
+}
+
+/// Append compact 16-byte `BTBL2` metadata (`1112817987`) symbolizing native return addresses without requiring `xclo_*`.
 [[nodiscard]] AlVal xa_emit_data_btbl(auto mod, auto acc) {
   [[maybe_unused]] const auto _x_th_1 = acc;
-  [[maybe_unused]] const auto _x_th_2 = xa_emit_exports_btbl_term_onto(_x_th_1);
-  [[maybe_unused]] const auto _x_th_3 = xa_emit_data_exports_body(xa_cmod_xcmfunord(mod), mod, _x_th_2);
-  return xa_emit_data_lam_btbl_loop(xa_cmod_xcmdata(mod), mod, _x_th_3);
+  [[maybe_unused]] const auto _x_th_2 = xa_emit_exports_btbl2_term_onto(_x_th_1);
+  [[maybe_unused]] const auto _x_th_3 = xa_emit_data_btbl2_body(xa_cmod_xcmfunord(mod), mod, _x_th_2);
+  [[maybe_unused]] const auto _x_th_4 = xa_emit_data_lam_btbl2_fwd(al_reverse(xa_cmod_xcmdata(mod)), mod, nullptr, _x_th_3);
+  return xa_emit_btbl2_end_onto(_x_th_4);
 }
 
 /// Preserve the original data layout for JIT and other emitters not using the portable AOT constant pool.
@@ -2950,15 +3068,16 @@ using XaCompPred = std::function<bool(A)>;
     const auto d7 = xa_emit_data_bigstrs(rbigs, mod2, d6);
     const auto d8 = xa_emit_data_strs(al_reverse(xa_cmod_xcmstrord(mod2)), mod2, d7);
     const auto d8b = xa_rev_prepend(xa_air_pool_raw_data(xdat), d8);
-    const auto d9 = xa_emit_data_fnclos(kept_ord, mod2, d8b);
+    const auto exp_m = xa_str_list_to_sb(kept_exps, AlMap{});
+    const auto d9 = xa_emit_data_fnclos_sel(kept_ord, mod2, exp_m, live_m, d8b);
     const auto d10 = xa_asm(d9, label("xa_exports_table"));
     const auto d11 = xa_emit_data_exports_body(kept_exps, mod2, d10);
     const auto d12 = [&]() -> AlVal {
       [[maybe_unused]] const auto _x_th_1 = d11;
-      [[maybe_unused]] const auto _x_th_2 = xa_emit_exports_btbl_term_onto(_x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = xa_emit_data_exports_body(kept_ord, mod2, _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = xa_emit_data_lam_btbl_live(xdat, mod2, xen_set, _x_th_3);
-      return xa_emit_exports_term_onto(_x_th_4);
+      [[maybe_unused]] const auto _x_th_2 = xa_emit_exports_btbl2_term_onto(_x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = xa_emit_data_btbl2_body(kept_ord, mod2, _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = xa_emit_data_lam_btbl2_fwd(al_reverse(xdat), mod2, xen_set, _x_th_3);
+      return xa_emit_btbl2_end_onto(_x_th_4);
     }();
     const auto d13 = al_if(al_truthy(xa_sb_has_p("xa_prof_table", live_m)), [&]() { return xa_emit_data_prof_table(mod2, d12); }, [&]() { return d12; });
     return al_reverse(d13);

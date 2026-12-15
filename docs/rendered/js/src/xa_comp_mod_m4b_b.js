@@ -1407,7 +1407,8 @@ function xaAirM4bFinishUnifiedJit(cmodp, topFn, userTasks, topTask, kUser, idBas
   const sstf0 = tail(ipr);
   const sstf = ((topCres === null) ? sstf0 : xaAirAppendChunkCode(topCres, 4194304n, sstf0));
   const rtdata = xaAirM4bRtDataOpts(bcloRefs, jitSyms);
-  const udata = xaAirM4bUserDataQs(modf, tail(iq));
+  const xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2n, sstf), new Map()));
+  const udata = xaAirM4bUserDataQsLive(modf, tail(iq), xcloLive);
   return xaDwarfFinishElf(modf, sstf, rtdata, udata, (al_truthy(jitNoteP) ? ("M4B_X64_" + "JIT_V01") : null));
 }
 
@@ -1600,7 +1601,8 @@ function xaAirM4bFinishHmodPar(cmod0, topFn, prof, hfuncs, modData, chk) {
           ? bcloRefs
           : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
       );
-      const udata = xaAirM4bUserDataQs(modf, tail(iq));
+      const xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2n, sstf), new Map()));
+      const udata = xaAirM4bUserDataQsLive(modf, tail(iq), xcloLive);
       const rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl);
       return xaDwarfFinishElf(modf, sstf, rtdata, udata, (al_truthy(jitNoteP) ? ("M4B_X64_" + "JIT_V01") : null));
     }
@@ -2340,7 +2342,8 @@ function xaCompileAirM4bCmodElfPlan(cmod0, prof, chk) {
             ? bcloRefs
             : xaAirM4bMergeBclos(bcloRefs, xaAirM4bCmodBclosTbl(modf, bcloTbl))
         );
-        const udata = xaAirM4bUserDataQs(modf, tail(iq));
+        const xcloLive = xaAirM4bCollectUdataLbls(xaCmodXcmdata(modf), xaAirM4bCollectCodeaccLbls(nth(2n, sstf), new Map()));
+        const udata = xaAirM4bUserDataQsLive(modf, tail(iq), xcloLive);
         const rtdata = xaAirM4bRtDataForLiveTbl(bcloRefsF, jitSyms, usesJitP, sstf, udata, bcloTbl);
         return xaDwarfFinishElf(modf, sstf, rtdata, udata, (al_truthy(jitNoteP) ? ("M4B_X64_" + "JIT_V01") : null));
       }
