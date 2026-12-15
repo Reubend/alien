@@ -1518,6 +1518,61 @@
     (chk (not (equal h422-64 h420-64)) "flt10 is_422 bias swap differs from 4:2:0")
     (sha256 (cat h422-64 (cat h420-64 h422-63)))))
 
+;; Fills simple fixed-length Huffman code entries into hu8[base..] for direct flt=14/15 bit-buffer masking regression.
+(def- fill-bb-hu8! ((v !u8-vec) (base i64) (i i64) (n i64) (bits i64)) -> !u8-vec
+  (if (fx>= i n)
+    v
+    (fill-bb-hu8! (u8-vec-set-u32 v (fx+ base (fxshl i 2)) (fxor (fxshl bits 16) i)) base (fx+ i 1) n bits)))
+
+;; Builds a valid 18432B flt=15 encoder table (and 4096B hu8) for direct flt=14/15 bit-buffer masking tests.
+(def- mk-bb-etab ((qval i64)) -> (pair u8-vec u8-vec)
+  (let* ((zz (jfdct/zz-to-nat-vec))
+         (qp (jfdct/build-qpack (i64-vec-make 64 qval) zz))
+         ((h0 !u8-vec) (fill-bb-hu8! (u8-vec-make 4096 0) 0 0 16 4))
+         ((h1 !u8-vec) (fill-bb-hu8! h0 1024 0 16 4))
+         ((h2 !u8-vec) (fill-bb-hu8! h1 2048 0 256 8))
+         (hu8 (fill-bb-hu8! h2 3072 0 256 8)))
+    (cons (jfdct/build-r5-enc-tab-u8 qp qp 3 zz hu8) hu8)))
+
+;; Initializes a 16384B output buffer + 256B tail canary (and 0xA5 in out[19]) for flt=14/15 bit-buffer masking tests.
+(def- mk-bb-out ((bb i64) (bc i64) (dc0 i64)) -> !u8-vec
+  (let* (((o0 !u8-vec) (u8-vec-make 16640 165))
+         ((o1 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 o0 0 64) 4 16384) 8 16384))
+         ((o2 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u56 o1 12 bb) 20 bc))
+         ((o3 !u8-vec) (u8-vec-set-u32 o2 24 0)))
+    (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 o3 28 (fx+ dc0 2048)) 32 2048) 36 2048)))
+
+;; Verifies flt=14 and flt=15 (modes 12/13, incl. err=2) strictly mask out[12..19] to low bc bits (0 <= bb < 1<<bc).
+(def- test-flt14-flt15-bb-mask ((hw-on bool)) -> i64
+  (let* ((pr (mk-bb-etab 4))
+         (etab (car pr))
+         (hu8 (cdr pr))
+         (etab1 (car (mk-bb-etab 1)))
+         (raw12 (make-rand-u8 800 9201))
+         (raw13 (make-rand-u8 2400 9202))
+         (raw-err (u8-vec-make 512 255))
+         (chk-bb (lambda ((v u8-vec) (want-hw bool) (msg str)) -> i64
+                   (let ((bc (u8-vec-u32-at v 20))
+                         (blo (u8-vec-u32-at v 12))
+                         (bhi (u8-vec-u32-at v 16)))
+                     (chk-canary v 16384 16640 165 (cat msg " tail"))
+                     (if want-hw
+                       (chk (and (fx<= bc 7) (fx= bhi 0) (fx< blo (fxshl 1 bc)))
+                            (cat msg (cat " dirty bb lo=" (cat (str blo) (cat " hi=" (cat (str bhi) (cat " bc=" (str bc))))))))
+                       0))))
+         ;; flt=15 mode 12 (Y444 strip) & mode 13 (RGB24->Y444 L1, 3 rows) + mode 13 err=2 with 0xA5 in out[19]!
+         (o12 (u8-vec-png-unfilter-row 15 12 (mk-bb-out 16777215 24 -500) 32 raw12 0 etab 0 4))
+         (o13 (u8-vec-png-unfilter-row 15 13 (mk-bb-out 127 7 12) 89 raw13 19 etab 3 3))
+         (oerr (u8-vec-png-unfilter-row 15 13 (mk-bb-out 0 0 -2040) 48 raw-err 0 etab1 1 2))
+         ;; flt=14 token emitter (3 tokens of 8 bits + 3-bit amp => 33 bits, leaves bc=1 < 8 right after 32-bit flush!).
+         (toks (i32-vec-make 3 (fxor (fxshl 515 16) (fxor (fxshl 3 12) 5))))
+         (o14 (u8-vec-png-unfilter-row 14 0 (mk-bb-out 0 0 0) 0 toks 0 hu8 0 3)))
+    (funcall chk-bb o12 hw-on "flt15 mode=12")
+    (funcall chk-bb o13 hw-on "flt15 mode=13")
+    (funcall chk-bb oerr hw-on "flt15 mode=13 err=2")
+    (funcall chk-bb o14 (fx> (u8-vec-u32-at o14 56) 0) "flt14 emit"))
+  0)
+
 ;; Verifies flt=16 modes 0..6, flt=15 modes 12/13, and flt=10 is_422 reject OOB cleanly & preserve mode 1..6 canaries.
 (def- test-flt16-scaled-oob () -> i64 (!try)
   (let* ((tab (u8-vec-make 19456 0))
@@ -1544,7 +1599,8 @@
     (test-flt16-scaled-canary 3 mtab zraw hw-on)
     (test-flt16-scaled-canary 4 mtab zraw hw-on)
     (test-flt16-scaled-canary 5 mtab zraw hw-on)
-    (test-flt16-scaled-canary 6 mtab zraw hw-on))
+    (test-flt16-scaled-canary 6 mtab zraw hw-on)
+    (test-flt14-flt15-bb-mask hw-on))
   0)
 
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
