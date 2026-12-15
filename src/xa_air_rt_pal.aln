@@ -2634,7 +2634,7 @@
       (attrs noguard no-tc)
       (impl
         (static (ret 0))
-        (win64 (ret 0))
+        (windows (ret 0))
         (wasm32 (ret 0))
         (apple
           (let* ((a i64 (and (+ lo 65535) -65536))
@@ -2644,6 +2644,8 @@
             (let ((n i64 (- b a)))
               (if (== (trunc i32 (call-ext-raw "madvise" 0 a n 5)) 0) (ret n) (ret 0)))))
         (portable
+          (if (!= (load i64 (i64->ptr (sym-addr "rt_opt_sbworker")) 0) 0)
+            (ret 0))
           (let* ((a i64 (and (+ lo 65535) -65536))
                  (b i64 (and hi -65536)))
             (if (or (u< a lo) (u<= b a))
@@ -2689,7 +2691,7 @@
       (attrs noguard)
       (impl
         (static (ret))
-        (win64 (ret))
+        (windows (ret))
         (wasm32 (ret))
         (portable
           (let* ((tc i64 (tc-load base))
@@ -2711,9 +2713,10 @@
                  (thr i64 (if (u> thr0 8388608) thr0 8388608))
                  (delta_old i64 (if (u> u_old live0) (- u_old live0) 0))
                  (delta_tot i64 (if (u> u_nur (- 9223372036854775807 delta_old)) 9223372036854775807 (+ u_nur delta_old)))
-                 (need_gc b1 (and (== (tc-load arena-depth) 0) (u> delta_tot thr)))
+                 (ad0 b1 (== (tc-load arena-depth) 0))
+                 (need_gc b1 (and ad0 (u> delta_tot thr)))
                  (ep i64 (+ (+ (tc-load gc-minor-cnt) (tc-load gc-major-cnt)) 1))
-                 (need_trim b1 (and (!= ep (load i64 (i64->ptr (+ tc 70136)) 0))
+                 (need_trim b1 (and ad0 (!= ep (load i64 (i64->ptr (+ tc 70136)) 0))
                                     (or (u> f_nur 8388608) (u> f_old 8388608) (u> f_alt 8388608)))))
             (if (and (not need_gc) (not need_trim))
               (ret))
@@ -2733,18 +2736,21 @@
       (attrs noguard no-tc)
       (impl
         (static (ret 0))
-        (win64 (ret 0))
+        (windows (ret 0))
         (wasm32 (ret 0))
         (portable
+          (call-void "rt_lib_lock_acquire")
           (if (!= (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
-            (ret -1))
+            (progn (call-void "rt_lib_lock_release") (ret -1)))
           (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
                  (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
-            (if (== tc 0) (ret 0))
+            (if (== tc 0)
+              (progn (call-void "rt_lib_lock_release") (ret 0)))
             (if (or (!= (load i64 (i64->ptr (+ tc 70040)) 0) 0)
                     (!= (load i64 (i64->ptr (+ tc 70072)) 0) 0))
-              (ret -1))
+              (progn (call-void "rt_lib_lock_release") (ret -1)))
             (let ((hp i64 (load i64 (i64->ptr (+ tc 70016)) 0)))
+              (call-void "rt_lib_lock_release")
               (ret (call "rt_lib_trim_tc_unused" tc hp 1048576)))))))
    ))
 

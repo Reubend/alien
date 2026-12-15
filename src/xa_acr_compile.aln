@@ -1692,7 +1692,7 @@
                   (exps (if (pairp ffi) (cdr ffi) nil))
                   (cbs (xa-ffi-collect-callbacks cmod0b))
                   (has-ffi (or (not (null exps)) (not (null exts)) (not (null cbs))))
-                  (extra-roots (xa-append-fast (if lib-p (xa-ffi-eb-rt-roots) nil) (xa-append-fast u-refs (xa-obj-rt-roots-for cmod0c lib-p has-ffi bclo-flbls))))
+                  (extra-roots (xa-append-fast (if (pairp exps) (list "rt_lib_exit_maybe_trim") nil) (xa-append-fast (if lib-p (xa-ffi-eb-rt-roots) nil) (xa-append-fast u-refs (xa-obj-rt-roots-for cmod0c lib-p has-ffi bclo-flbls)))))
                   (rt-pr (xa-air-rt-shaken-mod-and-lbl-map-opts td1 nil extra-roots nil))
                   (rt-mod (car rt-pr))
                   (rt-lbl-map (xa-acr-lib-rt-lbls lib-p merged-lbls (cdr rt-pr)))

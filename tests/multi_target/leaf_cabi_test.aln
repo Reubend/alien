@@ -229,15 +229,29 @@
       (and (fx= (nth 0 r-stale8) 0) (fx= (nth 1 r-stale8) 1) (fx= (nth 3 r-stale8) 2)
            (fx= (nth 2 r-xlbl) 1) (fx= (nth 2 r-xjmp) 1)))))
 
+;; True when trampoline IR `ir` calls all 4 Wave S4 outlined SysV shared helpers.
+(def- lc-ir-has-out-calls-p ((ir (? (list any)))) -> bool
+  (and (pairp ir)
+       (member '(9 "__xa_x64_tramp_sysv_entry") ir)
+       (member '(9 "__xa_x64_tramp_sysv_exit") ir)
+       (member '(9 "__xa_x64_tramp_sysv_catch_f") ir)
+       (member '(9 "__xa_x64_tramp_sysv_catch_r") ir)))
+
 ;; Group 2a: the generic tc-r15 trampoline balances ffi-last-err in every emitter path (fast + reentrant arms
-;; after Wave 4B-1, matching gs: SysV 4 clears / 2 catch calls per trampoline); Win64/AArch64 pins hold.
+;; after Wave 4B-1, matching gs: SysV 4 clears / 2 catch calls per trampoline); Wave S4 outlined exports route
+;; through the 4 shared helpers which themselves carry the exact 4 balanced clears and 2 catch calls.
 (def- lc-ir-audit ((st (list i64)) (comp str)) -> (list i64) (!io !fs-ro !exec)
   (let* ((s0 (lc-ir-negatives st))
          (s1 (lc-ir-chk s0 "2a tc-r15 generic xa-be-x64-emit-export-c-tramp-sysv-v2-err: fast + reentrant entry/exit clears"
                (lc-call-ir comp "xa-be-x64-emit-export-c-tramp-sysv-v2-err" "(\"lc2_x\" \"xfn_x\" ((a . i64)) \"i64\" t -9)") 4 2))
-         (s2 (lc-ir-chk s1 "2a tc-r15 outlined-helper export (sysv-v2-opt out-p)"
-               (lc-call-ir comp "xa-be-x64-emit-export-c-tramp-sysv-v2-opt"
-                 "(\"lc2_o\" \"xfn_o\" ((a . i64) (b . f64)) \"f64\" t 0 t)") 4 2))
+         (out-ir (lc-call-ir comp "xa-be-x64-emit-export-c-tramp-sysv-v2-opt"
+                   "(\"lc2_o\" \"xfn_o\" ((a . i64) (b . f64)) \"f64\" t 0 t)"))
+         (s2a (lc-chk s1 "2a tc-r15 outlined-helper export calls all 4 shared SysV helpers with 0 raw clears"
+                (and (lc-ir-ok-p (lc-ir-result out-ir) 0 0) (lc-ir-has-out-calls-p out-ir))))
+         (s2b (lc-ir-chk s2a "2a tc-r15 shared helpers xa-be-x64-tramp-shared-helpers(t)"
+                (lc-call-ir comp "xa-be-x64-tramp-shared-helpers" "(t)") 4 2))
+         (s2 (lc-ir-chk s2b "2a gs: shared helpers xa-be-x64-tramp-shared-helpers(nil)"
+               (lc-call-ir comp "xa-be-x64-tramp-shared-helpers" "(nil)") 4 2))
          (s3 (lc-ir-chk s2 "2a tc-r15 declined export via xa-be-x64-emit-export-c-tramp-lbl-td"
                (lc-call-ir comp "xa-be-x64-emit-export-c-tramp-lbl-td"
                  (cat "((export-c \"lc2_d\" lc2-d ((x . i64)) \"i64\") \"\" \"xfn_d\" " (lc-td-android) ")")) 4 2))
@@ -622,9 +636,30 @@
            (not (lc-dis-ok-p (lc-dis-audit arm-none tc relocs) 1 1))
            (not (lc-dis-ok-p (lc-dis-audit arm-store tc relocs) 1 1))))))
 
-;; Audit one object: every export in `exps` plus every `__alien_cb_*` (exactly `ncb`) carries `want` balanced clears
-;; and `ncat` real catch accounting calls. `leaf` pins lc2_leaf_add1 as the selected TC-free leaf (t) or as declined
-;; to the general trampoline (nil).
+;; True when disassembled symbol `body` calls every helper in `hs`.
+(def- lc-dis-calls-all-p ((body (list any)) (hs (list str))) -> bool
+  (cond
+    ((null hs) t)
+    ((lc-dis-mentions-p body (list (cat "<" (car hs) ">"))) (lc-dis-calls-all-p body (cdr hs)))
+    (t nil)))
+
+;; Audit each outlined export in `syms`: zero stray/unpaired inline writes and calls to all 4 shared SysV helpers.
+(def- lc-dis-out-syms ((st (list i64)) (tag str) (rows (list str)) (syms (list str)) (tc str) (relocs (list str)))
+    -> (list i64) !io
+  (if (null syms)
+    st
+    (let* ((body (lc-dis-body rows (car syms) nil nil))
+           (r (lc-dis-audit body tc relocs))
+           (hs '("__xa_x64_tramp_sysv_entry" "__xa_x64_tramp_sysv_exit"
+                 "__xa_x64_tramp_sysv_catch_f" "__xa_x64_tramp_sysv_catch_r"))
+           (s1 (lc-chk st (cat "2c " tag " " (car syms) ": outlined 4-helper calls, stray=" (str (nth 1 r))
+                               " unpaired-set=" (str (nth 2 r)))
+                 (and (pairp body) (lc-dis-ok-p r 0 0) (lc-dis-calls-all-p body hs)))))
+      (lc-dis-out-syms s1 tag rows (cdr syms) tc relocs))))
+
+;; Audit one object: every outlined export routes through the 4 shared SysV helpers (which themselves carry 4/0/0/2
+;; balanced clears and catch calls) and every inline `__alien_cb_*` (exactly `ncb`) carries `want/0/0/ncat`. `leaf`
+;; pins lc2_leaf_add1 as the selected TC-free leaf (t) or as declined to the general trampoline (nil).
 (def- lc-dis-obj ((st (list i64)) (od str) (tag str) (obj str) (exps (list str)) (ncb i64) (tc str) (want i64) (ncat i64)
                   (leaf bool))
     -> (list i64) (!io !fs-ro !exec)
@@ -644,8 +679,11 @@
                  (fx> slow 0))
                (lc-chk s1 (cat "2c " tag " lc2_leaf_add1: leaf declined; general trampoline from the entry (`pushq %rbx`),"
                                " matching -DLC2_NO_LEAF")
-                 (and (fx< slow 0) (equal (lc-tx-at lbody 0) "I pushq %rbx"))))))
-    (lc-dis-syms s2 tag rows (append exps cbs) tc relocs want ncat)))
+                 (and (fx< slow 0) (equal (lc-tx-at lbody 0) "I pushq %rbx")))))
+         (s3 (lc-dis-out-syms s2 tag rows exps tc relocs))
+         (s4 (lc-dis-syms s3 tag rows '("__xa_x64_tramp_sysv_entry" "__xa_x64_tramp_sysv_exit") tc relocs 2 0))
+         (s5 (lc-dis-syms s4 tag rows '("__xa_x64_tramp_sysv_catch_f" "__xa_x64_tramp_sysv_catch_r") tc relocs 0 1)))
+    (lc-dis-syms s5 tag rows cbs tc relocs want ncat)))
 ;; ---------------------------------------------------------------------------------------------------------------
 ;; 2d. Live C host
 ;; ---------------------------------------------------------------------------------------------------------------

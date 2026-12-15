@@ -1217,6 +1217,23 @@
         (call-void "rt_lib_lock_release")
         (ret 0)))
 
+    ;; Advise unused TC pages on Windows (contract-preserving no-op: returns -1 if uninitialized, reentrant,
+    ;; or on a runtime-owned thread; 0 when unattached or idle).
+    (routine "rt_lib_thread_trim" () -> (i64)
+      (attrs noguard no-tc)
+      (call-void "rt_lib_lock_acquire")
+      (if (!= (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+        (progn (call-void "rt_lib_lock_release") (ret -1)))
+      (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+             (tc i64 (call-ext-raw "TlsGetValue" 0 key)))
+        (if (== tc 0)
+          (progn (call-void "rt_lib_lock_release") (ret 0)))
+        (if (or (!= (load i64 (i64->ptr (+ tc 70040)) 0) 0)
+                (!= (load i64 (i64->ptr (+ tc 70072)) 0) 0))
+          (progn (call-void "rt_lib_lock_release") (ret -1)))
+        (call-void "rt_lib_lock_release")
+        (ret 0)))
+
     ;; Shut down library runtime on Windows, freeing TLS slot via TlsFree.
     (routine "rt_lib_shutdown" () -> (i64)
       (attrs noguard no-tc)

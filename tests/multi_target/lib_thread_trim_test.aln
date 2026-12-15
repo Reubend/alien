@@ -14,6 +14,54 @@
     (progn (print (cat "  [PASS] " msg)) fail)
     (progn (print (cat "  [FAIL] " msg " :: " (s/trunc detail 280 "..."))) (fx+ fail 1))))
 
+;; Regression checks for Win64 COFF zero-pthread_getspecific import, x64/AArch64 --acr --lib linkage,
+;; and linking two --lib .o objects with distinct --lib-prefix values into one C host (no __xa_x64_tramp_* clash).
+(def- check-cross-and-dual ((alien str) (wd str) (cc (? str)) (fail i64)) -> i64 (!io !fs-ro !fs !exec)
+  (let* ((w-aln (sh/path-join wd "x_lib.aln"))
+         (w-obj (sh/path-join wd "x_win64.obj"))
+         (ax-o (sh/path-join wd "x_acr_x64.o"))
+         (aa-o (sh/path-join wd "x_acr_a64.o"))
+         (la-o (sh/path-join wd "dual_a.o"))
+         (la-h (sh/path-join wd "dual_a.h"))
+         (lb-o (sh/path-join wd "dual_b.o"))
+         (lb-h (sh/path-join wd "dual_b.h"))
+         (dc (sh/path-join wd "dual_host.c"))
+         (dbin (sh/path-join wd "dual_host"))
+         (_w1 (write-file w-aln
+                (cat "(def work ((n i64)) -> i64 (let ((v (u8-vec-make n 65))) (u8-vec-ref v (fx- n 1))))\n"
+                     "(export-c \"x_work\" work ((n i64)) -> i64)\n")))
+         (cw (sh/exec-cmd (list alien "--lib" "-O1" "--target" "x86-64-pc-windows-msvc" "--file" w-aln "--out-obj" w-obj) ""))
+         (nm-bin (or (sh/which "nm") (sh/which "llvm-nm")))
+         (wnm (if (and (stringp nm-bin) (fx= (at cw 0) 0)) (sh/exec-cmd (list nm-bin w-obj) "") (vec 0 "" "")))
+         (cax (sh/exec-cmd (list alien "--acr" "--lib" "-O1" "--target" "x86-64-linux-android" "--file" w-aln "--out-obj" ax-o) ""))
+         (caa (sh/exec-cmd (list alien "--acr" "--lib" "-O1" "--target" "aarch64-linux-android" "--file" w-aln "--out-obj" aa-o) ""))
+         (ca-aln (sh/path-join wd "dual_a.aln"))
+         (cb-aln (sh/path-join wd "dual_b.aln"))
+         (_w2 (write-file ca-aln "(def fa ((x i64)) -> i64 (len (str x)))\n(export-c \"dual_fa\" fa ((x i64)) -> i64)\n"))
+         (_w3 (write-file cb-aln "(def fb ((x i64)) -> i64 (len (str x)))\n(export-c \"dual_fb\" fb ((x i64)) -> i64)\n"))
+         (cda (sh/exec-cmd (list alien "--lib" "-O1" "--lib-prefix" "da_" "--emit-header" la-h "--file" ca-aln "--out-obj" la-o) ""))
+         (cdb (sh/exec-cmd (list alien "--lib" "-O1" "--lib-prefix" "db_" "--emit-header" lb-h "--file" cb-aln "--out-obj" lb-o) ""))
+         (_w4 (write-file dc
+                (cat "#include <stdio.h>\n#include <stdint.h>\n#include \"dual_a.h\"\n#include \"dual_b.h\"\n"
+                     "int main(void) {\n"
+                     "  if (da_alien_lib_init() != 0 || db_alien_lib_init() != 0) return 1;\n"
+                     "  if (dual_fa(1234) != 4 || dual_fb(99999) != 5) return 2;\n"
+                     "  if (da_alien_lib_thread_trim() < 0 || db_alien_lib_thread_trim() < 0) return 3;\n"
+                     "  if (da_alien_lib_thread_detach() != 0 || db_alien_lib_thread_detach() != 0) return 4;\n"
+                     "  if (da_alien_lib_shutdown() != 0 || db_alien_lib_shutdown() != 0) return 5;\n"
+                     "  printf(\"DUAL_OK\\n\"); return 0;\n}\n")))
+         (f1 (->> fail
+               (chk (and (fx= (at cw 0) 0) (not (s/contains (at wnm 1) "pthread_getspecific")))
+                 "Win64 COFF --lib compiles with zero pthread_getspecific import" (cat (at cw 2) (at wnm 1)))
+               (chk (fx= (at cax 0) 0) "x86-64 --acr --lib resolves rt_lib_thread_trim + rt_lib_exit_maybe_trim" (at cax 2))
+               (chk (fx= (at caa 0) 0) "AArch64 --acr --lib resolves rt_lib_thread_trim" (at caa 2)))))
+    (if (and (stringp cc) (fx= (at cda 0) 0) (fx= (at cdb 0) 0))
+      (let* ((lcc (sh/exec-cmd (list cc "-std=c11" "-Wall" "-Wextra" "-Werror" "-O2" "-I" wd dc la-o lb-o "-lpthread" "-o" dbin) ""))
+             (lr (if (fx= (at lcc 0) 0) (sh/exec-cmd (list dbin) "") (vec 1 "" "skip"))))
+        (chk (and (fx= (at lcc 0) 0) (fx= (at lr 0) 0) (s/contains (at lr 1) "DUAL_OK"))
+          "dual --lib .o link with distinct --lib-prefix + -Wall -Wextra -Werror" (cat (at lcc 2) (at lr 2)) f1))
+      f1)))
+
 ;; Run all Wave S4 C-ABI trampoline, RSS trim, reentrant/error, no-alloc, tc-r15, and LOS GC checks.
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
   (let* ((repo (sh/cwd))
@@ -143,7 +191,7 @@
                (chk (fx= (at c3 0) 0) "tc-r15 Android x86-64 --lib outlined helpers compile" (at c3 2))
                (chk (and (fx= (at c4 0) 0) (fx= (at r3 0) 0) (s/contains (at r3 1) "LOS_OK"))
                  "single-threaded 300 KiB LOS leaf survives 2+ major GCs under GC64K" (cat (at c4 2) (at r3 1) (at r3 2)))))
-         (fail
+         (fail0
           (if has-cc
             (->> f0
               (chk (and (fx= (at cc1 0) 0) (fx= (at r1 0) 0) (s/contains (at r1 1) "HOST_OK"))
@@ -152,6 +200,7 @@
               (chk (and (fx= (at cc2 0) 0) (fx= (at r2 0) 0) (s/contains (at r2 1) "NOALLOC_OK"))
                 "no-alloc scalar --lib preserves alien_lib_thread_trim() before-init -1" (cat (at cc2 2) (at r2 2))))
             (progn (print "  [SKIP] C-host live RSS/trampoline checks: no cc/gcc/clang on PATH") f0)))
+         (fail (check-cross-and-dual alien wd cc fail0))
          (_rm (sh/rm-rf wd)))
     (if (fx= fail 0)
       (progn (print "=== lib_thread_trim_test: ALL PASSED ===") 0)

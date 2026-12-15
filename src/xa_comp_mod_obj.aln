@@ -132,7 +132,7 @@
                       (t nil)))
          (mode-roots (if lib-p
                        (list "rt_lib_init" "rt_lib_attach_tc" "rt_lib_thread_detach"
-                             "rt_lib_shutdown" "rt_lib_last_error"
+                             "rt_lib_thread_trim" "rt_lib_shutdown" "rt_lib_last_error"
                              "rt_lib_init_globals_on_tc" "rt_lib_tc_destroy"
                              "rt_ffi_cleanup_unwind" "rt_ffi_set_last_err_val")
                        (list "rt_init_main_tc"))))
