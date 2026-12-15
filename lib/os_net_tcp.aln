@@ -331,10 +331,12 @@
   (def os-net-tcp-tw-active-count ((tbl TcpTwTable)) -> i64
     (length (tcptwtable-entries tbl)))
 
-  ;; True iff tbl can atomically reserve one more tombstone slot at active open.
+  ;; True iff tbl can atomically reserve one more tombstone slot at active open (overflow-safe).
   (def os-net-tcp-tw-has-room-p ((tbl TcpTwTable)) -> bool
-    (fx< (fx+ (tcptwtable-reserved tbl) (os-net-tcp-tw-active-count tbl))
-         (tcptwtable-max-entries tbl)))
+    (let ((cap (tcptwtable-max-entries tbl))
+          (res (tcptwtable-reserved tbl))
+          (act (os-net-tcp-tw-active-count tbl)))
+      (and (fx> cap 0) (fx>= res 0) (fx<= act cap) (fx< res (fx- cap act)))))
 
   ;; True iff a tombstone entry matches the full 4-tuple (ifc-id, family, local, peer).
   (def- tw-matches-4tuple-p ((e TcpTwEntry) (ifc-id i64) (family i64)
@@ -512,7 +514,7 @@
                     (tcptwentry-eff-lease-exp-ms ent) ctrl-budget))
              (cons tbl1 nil))
             (t
-             (let* ((cand-exp (fx+ now-ms (TCP-TIME-WAIT-MS)))
+             (let* ((cand-exp (sat-add-ms now-ms (TCP-TIME-WAIT-MS)))
                     (capped-exp (ta/os-net-tcp-min2 cand-exp (tcptwentry-tw-max-exp-ms ent)))
                     (tbl2 (make-tcptwtable
                             (tcptwtable-max-entries tbl1) (tcptwtable-reserved tbl1)
@@ -539,10 +541,20 @@
       (l2/l2l3-rate-window-new 0 (TCP-MAX-CHALLENGE-PER-SEC))
       nil nil nil nil nil nil nil nil 0 nil))
 
-  ;; Payload-only bytes currently in flight (excludes SYN and FIN sequence bytes).
+  ;; Saturating non-negative millisecond timer addition (prevents 61-bit wraparound disabling timers).
+  (def- sat-add-ms ((now-ms i64) (delta i64)) -> i64
+    (let ((hi 1152921504606846975))
+      (cond ((fx<= delta 0) now-ms)
+            ((fx> now-ms (fx- hi delta)) hi)
+            (t (fx+ now-ms delta)))))
+
+  ;; Payload-only bytes currently in flight (excludes SYN and FIN, clamped to tx-buf length).
   (def os-net-tcp-data-in-flight ((c TcpConn)) -> i64
-    (let ((d (fx- (tcpconn-tx-sent-data c) (tcpconn-tx-acked-data c))))
-      (if (fx> d 0) d 0)))
+    (let* ((sent (tcpconn-tx-sent-data c))
+           (acked (tcpconn-tx-acked-data c))
+           (blen (len (tcpconn-tx-buf c)))
+           (d (if (and (fx>= sent acked) (or (fx>= acked 0) (fx< sent 0))) (fx- sent acked) 0)))
+      (cond ((fx<= d 0) 0) ((fx> d blen) blen) (t d))))
 
   ;; Unsent claimed bytes remaining in tx-buf: len(tx-buf) - data_in_flight >= 0.
   (def os-net-tcp-unsent-bytes ((c TcpConn)) -> i64
@@ -783,33 +795,35 @@
            (lim (ta/os-net-tcp-min2 (tcpconn-snd-wnd c) (tcpconn-cwnd c)))
            (avail (fx- lim flight)))
       (cond
-        ((and (fx> unsent 0) (fx> avail 0)
+        ((and (fx> unsent 0) (fx> avail 0) (fx> (tcpconn-mss c) 0)
               (ta/os-net-tcp-new-seq-admit flight 1 (tcpconn-snd-wnd c) (tcpconn-cwnd c)))
          (let* ((raw-len (ta/os-net-tcp-min2 (ta/os-net-tcp-min2 unsent avail) (tcpconn-mss c)))
-                (chunk-len (tx-range-chunk-limit (tcpconn-tx-ranges c) flight raw-len))
-                (seg-data (sub (tcpconn-tx-buf c) flight (fx+ flight chunk-len)))
-                (seq (tcpconn-snd-nxt c))
-                (use-claim (and (fx>= flight new-claim-off) (not (fx= first-out-kind (ta/TCP-OUT-CLAIMED-TX)))))
-                (out-k (if use-claim first-out-kind (ta/TCP-OUT-CLAIMED-TX)))
-                (perm (classify-emit-permit c out-k 1))
-                (c2a (conn-set-core c (tcpconn-state c) (tcpconn-snd-una c) (fx+ seq chunk-len)
-                                    (tcpconn-snd-wnd c) (tcpconn-snd-wl1 c) (tcpconn-snd-wl2 c)
-                                    (tcpconn-max-snd-wnd c) (tcpconn-rcv-nxt c) (tcpconn-rcv-right-edge c)
-                                    (tcpconn-rx-credit-used c) (fx+ (tcpconn-tx-sent-data c) chunk-len)
-                                    (tcpconn-tx-acked-data c) (tcpconn-tx-buf c) (tcpconn-tx-ranges c)
-                                    (tcpconn-rx-buf c) (tcpconn-ooo-segs c)
-                                    (tcpconn-srtt-ms c) (tcpconn-rttvar-ms c) (tcpconn-rto-ms c)
-                                    (tcpconn-cwnd c) (tcpconn-ssthresh c) (tcpconn-dup-acks c)
-                                    now-ms (tcpconn-retx-count c) 0 nil (fx+ now-ms (tcpconn-rto-ms c))
-                                    (tcpconn-challenge-win c) (tcpconn-conn-open c) (tcpconn-read-closed c)
-                                    (tcpconn-fin-queued c) (tcpconn-fin-sent c) (tcpconn-peer-fin c)
-                                    (tcpconn-caller-close-witness c) (tcpconn-hs-bytes-used c)))
-                (c2 (if (fx= (tcpconn-rtt-send-ms c2a) 0) (conn-with-rtt c2a seq now-ms) c2a))
-                (cmd (TcpEmitSeg (tcpconn-tcp-id c2) (tcpconn-tcp-gen c2) (tcpconn-ifc-epoch c2)
-                                 seq (tcpconn-rcv-nxt c2) (fxor (TCP-FLAG-ACK) (TCP-FLAG-PSH))
-                                 (tcpconn-rcv-wnd c2) 0 seg-data perm)))
-           (emit-unsent-loop c2 now-ms (if use-claim (ta/TCP-OUT-CLAIMED-TX) first-out-kind)
-                             new-claim-off (cons cmd cmds-rev))))
+                (chunk-len (tx-range-chunk-limit (tcpconn-tx-ranges c) flight raw-len)))
+           (if (or (fx<= chunk-len 0) (fx> chunk-len unsent))
+             (cons c (reverse cmds-rev))
+             (let* ((seg-data (sub (tcpconn-tx-buf c) flight (fx+ flight chunk-len)))
+                    (seq (tcpconn-snd-nxt c))
+                    (use-claim (and (fx>= flight new-claim-off) (not (fx= first-out-kind (ta/TCP-OUT-CLAIMED-TX)))))
+                    (out-k (if use-claim first-out-kind (ta/TCP-OUT-CLAIMED-TX)))
+                    (perm (classify-emit-permit c out-k 1))
+                    (c2a (conn-set-core c (tcpconn-state c) (tcpconn-snd-una c) (fx+ seq chunk-len)
+                                        (tcpconn-snd-wnd c) (tcpconn-snd-wl1 c) (tcpconn-snd-wl2 c)
+                                        (tcpconn-max-snd-wnd c) (tcpconn-rcv-nxt c) (tcpconn-rcv-right-edge c)
+                                        (tcpconn-rx-credit-used c) (fx+ (tcpconn-tx-sent-data c) chunk-len)
+                                        (tcpconn-tx-acked-data c) (tcpconn-tx-buf c) (tcpconn-tx-ranges c)
+                                        (tcpconn-rx-buf c) (tcpconn-ooo-segs c)
+                                        (tcpconn-srtt-ms c) (tcpconn-rttvar-ms c) (tcpconn-rto-ms c)
+                                        (tcpconn-cwnd c) (tcpconn-ssthresh c) (tcpconn-dup-acks c)
+                                        now-ms (tcpconn-retx-count c) 0 nil (sat-add-ms now-ms (tcpconn-rto-ms c))
+                                        (tcpconn-challenge-win c) (tcpconn-conn-open c) (tcpconn-read-closed c)
+                                        (tcpconn-fin-queued c) (tcpconn-fin-sent c) (tcpconn-peer-fin c)
+                                        (tcpconn-caller-close-witness c) (tcpconn-hs-bytes-used c)))
+                    (c2 (if (fx= (tcpconn-rtt-send-ms c2a) 0) (conn-with-rtt c2a seq now-ms) c2a))
+                    (cmd (TcpEmitSeg (tcpconn-tcp-id c2) (tcpconn-tcp-gen c2) (tcpconn-ifc-epoch c2)
+                                     seq (tcpconn-rcv-nxt c2) (fxor (TCP-FLAG-ACK) (TCP-FLAG-PSH))
+                                     (tcpconn-rcv-wnd c2) 0 seg-data perm)))
+               (emit-unsent-loop c2 now-ms (if use-claim (ta/TCP-OUT-CLAIMED-TX) first-out-kind)
+                                 new-claim-off (cons cmd cmds-rev))))))
         ;; After payload loop: emit queued separate header-only FIN if tx-buf drained and peer window fits FIN.
         ((and (tcpconn-fin-queued c) (not (tcpconn-fin-sent c))
               (fx= (os-net-tcp-unsent-bytes c) 0) (fx< flight (tcpconn-snd-wnd c)))
@@ -822,7 +836,7 @@
                                    (tcpconn-tx-buf c) (tcpconn-tx-ranges c) (tcpconn-rx-buf c) (tcpconn-ooo-segs c)
                                    (tcpconn-srtt-ms c) (tcpconn-rttvar-ms c) (tcpconn-rto-ms c)
                                    (tcpconn-cwnd c) (tcpconn-ssthresh c) (tcpconn-dup-acks c)
-                                   now-ms (tcpconn-retx-count c) 0 nil (fx+ now-ms (tcpconn-rto-ms c))
+                                   now-ms (tcpconn-retx-count c) 0 nil (sat-add-ms now-ms (tcpconn-rto-ms c))
                                    (tcpconn-challenge-win c) (tcpconn-conn-open c) (tcpconn-read-closed c)
                                    t t (tcpconn-peer-fin c)
                                    (tcpconn-caller-close-witness c) (tcpconn-hs-bytes-used c)))
@@ -841,7 +855,7 @@
                                   (tcpconn-srtt-ms c) (tcpconn-rttvar-ms c) (tcpconn-rto-ms c)
                                   (tcpconn-cwnd c) (tcpconn-ssthresh c) (tcpconn-dup-acks c)
                                   (tcpconn-last-tx-ms c) (tcpconn-retx-count c) (tcpconn-zwp-count c)
-                                  t (fx+ now-ms (TCP-ZWP-INIT-MS))
+                                  t (sat-add-ms now-ms (TCP-ZWP-INIT-MS))
                                   (tcpconn-challenge-win c) (tcpconn-conn-open c) (tcpconn-read-closed c)
                                   (tcpconn-fin-queued c) (tcpconn-fin-sent c) (tcpconn-peer-fin c)
                                   (tcpconn-caller-close-witness c) (tcpconn-hs-bytes-used c))))
@@ -899,7 +913,8 @@
         ((or (tcpconn-invalidated c) (not (tcpconn-is-tls c)) (tcpconn-conn-open c)
              (not (fx= (tcpconn-state c) (ta/TCP-ESTABLISHED))))
          (make-tcpstepout c tbl nil "ERR_STATE"))
-        ((fx> (fx+ (tcpconn-hs-bytes-used c) plen) (TCP-TLS-HS-TX-CAP))
+        ((let ((used (tcpconn-hs-bytes-used c)) (cap (TCP-TLS-HS-TX-CAP)))
+           (or (fx< used 0) (fx> used cap) (fx> plen (fx- cap used))))
          (make-tcpstepout c tbl nil "ERR_LIMIT"))
         (t (tx-admit-bytes c tbl payload (ta/TCP-CLS-TLS-HS) record-id
                            (ta/TCP-OUT-TLS-HS) plen now-ms)))))
@@ -1189,15 +1204,18 @@
                                                   nxt-st "")))))
                (make-tcpstepout c2 tbl cmds ""))))))))
 
-  ;; Update RFC 6298 SRTT/RTTVAR/RTO from a non-retransmitted sample (Karn's algorithm).
+  ;; Update RFC 6298 SRTT/RTTVAR/RTO from a non-retransmitted sample (Karn's algorithm, 61-bit overflow-free).
   (def- update-rto-sample ((c TcpConn) (sample-ms i64)) -> (pair i64 (pair i64 i64))
-    (let* ((s (if (fx< sample-ms 1) 1 sample-ms))
-           (old-srtt (tcpconn-srtt-ms c))
+    (let* ((s (cond ((fx< sample-ms 1) 1) ((fx> sample-ms 60000000) 60000000) (t sample-ms)))
+           (raw-srtt (tcpconn-srtt-ms c))
+           (old-srtt (cond ((fx<= raw-srtt 0) 0) ((fx> raw-srtt 60000000) 60000000) (t raw-srtt)))
+           (raw-var (tcpconn-rttvar-ms c))
+           (old-var (cond ((fx< raw-var 0) 0) ((fx> raw-var 60000000) 60000000) (t raw-var)))
            (srtt (if (fx= old-srtt 0) s (fx/ (fx+ (fx* 7 old-srtt) s) 8)))
            (diff (if (fx>= old-srtt s) (fx- old-srtt s) (fx- s old-srtt)))
            (rttvar (if (fx= old-srtt 0)
                      (fx/ s 2)
-                     (fx/ (fx+ (fx* 3 (tcpconn-rttvar-ms c)) diff) 4)))
+                     (fx/ (fx+ (fx* 3 old-var) diff) 4)))
            (rto0 (fx+ srtt (fx* 4 rttvar)))
            (rto (cond
                   ((fx< rto0 (TCP-RTO-MIN-MS)) (TCP-RTO-MIN-MS))
@@ -1250,12 +1268,12 @@
                (cw-idle (and (fx= (tcpconn-state c) (ta/TCP-CLOSE-WAIT))
                              (fx= (len tx2) 0) (fx= (len (tcpconn-rx-buf c)) 0)))
                (texp2 (cond
-                        ((or (fx> rem-flight 0) fin-unacked) (fx+ now-ms new-rto))
+                        ((or (fx> rem-flight 0) fin-unacked) (sat-add-ms now-ms new-rto))
                         ((or persist2 zwp-need)
                          (if (and persist2 (fx> (tcpconn-timer-exp-ms c) 0))
                            (tcpconn-timer-exp-ms c)
-                           (fx+ now-ms (TCP-ZWP-INIT-MS))))
-                        (cw-idle (fx+ now-ms (TCP-CLOSE-WAIT-IDLE-MS)))
+                           (sat-add-ms now-ms (TCP-ZWP-INIT-MS))))
+                        (cw-idle (sat-add-ms now-ms (TCP-CLOSE-WAIT-IDLE-MS)))
                         ((fx= (tcpconn-state c) (ta/TCP-FIN-WAIT-2)) (tcpconn-timer-exp-ms c))
                         (t 0)))
                (c1a (conn-set-core c (tcpconn-state c) seg-ack (tcpconn-snd-nxt c)

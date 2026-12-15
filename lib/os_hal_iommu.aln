@@ -402,12 +402,12 @@
          (if (and (fx>= a 0) (fx< b 0)) (and (fx< a lb) (fx> b (fx- a lb))) (fx< (fx- a b) lb)))
         ((and (fx>= b 0) (fx< a 0)) (and (fx< b la) (fx> a (fx- b la))))
         (t (fx< (fx- b a) la)))))
-  ;; True iff [base, base + size) fits wholly inside some range in rs.
+  ;; True iff [base, base + size) fits wholly inside some non-negative range in rs (61-bit overflow-safe).
   (def- in-any-range-p ((base i64) (size i64) (rs (list IommuRange))) -> bool
     (if (null rs)
       nil
       (let* ((r (car rs)) (rb (iommurange-base r)) (rsz (iommurange-size r)))
-        (if (and (fx>= rsz 0) (fx>= base rb) (fx<= size rsz) (fx<= (fx- base rb) (fx- rsz size)))
+        (if (and (fx>= rb 0) (fx>= base 0) (fx>= rsz 0) (fx>= base rb) (fx<= size rsz) (fx<= (fx- base rb) (fx- rsz size)))
           t
           (in-any-range-p base size (cdr rs))))))
   ;; True iff [base, base + size) is disjoint from every range in rs.
@@ -444,7 +444,7 @@
         ((not (inr (iommucaps-max-doms caps) 2 65536)) (res/Err "ERR_NOSYS"))
         ((and (fx= k (IOMMU-VTD))
               (not (and (iommucaps-sagaw-4level caps) (iommucaps-qi-cap caps) (iommucaps-ir-cap caps)
-                        (fx>= (iommucaps-frcd-base caps) 256)
+                        (inr (iommucaps-frcd-base caps) 256 65536)
                         (fx= (fxand (iommucaps-frcd-base caps) 15) 0)
                         (inr (iommucaps-nfr caps) 1 256))))
          (res/Err "ERR_NOSYS"))
@@ -1359,12 +1359,12 @@
   ;; Remove exact mapping (iova, len) from es, returning (removed-p . rest).
   (def- drop-mapping ((es (list IommuMapEntry)) (iova i64) (len i64)) -> (pair bool (list IommuMapEntry))
     (drop-mapping-loop es iova len nil))
-  ;; True iff any DevInstalled IOVA in ds overlaps [iova, iova + len) (specifically contained in it).
+  ;; True iff any DevInstalled IOVA in ds overlaps [iova, iova + len) (specifically contained in it, overflow-safe).
   (def- iova-matches-any-p ((ds (list hc/DevInstalled)) (iova i64) (len i64)) -> bool
     (if (null ds)
       nil
       (let* ((d (car ds)) (db (hc/devinstalled-base d)) (dl (hc/devinstalled-len d)))
-        (if (and (fx>= db iova) (fx<= dl len) (fx<= (fx- db iova) (fx- len dl)))
+        (if (and (fx>= iova 0) (fx>= db 0) (fx>= db iova) (fx<= dl len) (fx<= (fx- db iova) (fx- len dl)))
           t
           (iova-matches-any-p (cdr ds) iova len)))))
   ;; True iff NO DevInstalled IOVA in ds is still mapped in cur-maps.
@@ -1498,7 +1498,7 @@
       ((or (not (iommuunit-enabled u)) (iommuunit-admit-disabled u)) (res/Err "ERR_STATE"))
       ((iommuunit-bounce-mode u) (res/Err "ERR_STATE"))
       ((not (has (iommuunit-group-domains u) group-id)) (res/Err "ERR_ARG"))
-      ((or (fx<= len 0) (not (fx= (fxand iova 4095) 0)) (not (fx= (fxand len 4095) 0)) (fx< hal-ticket 0))
+      ((or (fx< iova 4096) (fx<= len 0) (not (fx= (fxand iova 4095) 0)) (not (fx= (fxand len 4095) 0)) (fx< hal-ticket 0))
        (res/Err "ERR_ARG"))
       ((not (retire-ticket-ok-p u reg group-id iova len hal-ticket (get-or (iommuunit-mappings u) group-id nil)))
        (res/Err "ERR_RIGHTS"))

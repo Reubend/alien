@@ -1208,6 +1208,21 @@
 ;; 10. Main Entrypoint
 ;; ---------------------------------------------------------------------------
 
+;; Regression: OTP bank slot-cnt cap, and rot-drv negative win-off wrap guard.
+(def- test-otp-rot-hardening () -> (list (pair str bool))
+  (let* ((b-big (otp/otp-bank-make t nil nil nil (put (map) 1 64) 100000 8 3))
+         (reg0 (hc/hal-reg-empty 1 100 1 1 1))
+         (reg1 (hc/halres-reg (hc/hal-add-device reg0 1 (rot/DEV-CLASS-TPM) 1)))
+         (reg2 (hc/halres-reg (hc/hal-attach reg1 1 (rot/DOM-TPM-DRV) 1)))
+         (bad-cap (hc/make-devcaprecord 1 0 0 0 0 1 (rot/DOM-TPM-DRV) 1 1 1 1 (rot/DEV-CLASS-TPM) 3 14 0 -1152921504606846976 4096 0 0 0 0 t))
+         (r-add (hc/hal-add-slot reg2 bad-cap))
+         (cfg (rot/make-tpmdrvcfg 1 1 1 (rot/DOM-TPM-DRV) 1 (tpm/TPM-IF-TIS) 0 (res/None) (res/None) "" 96 64))
+         (r-rot (rot/rot-tpm-install (hc/halres-reg r-add) cfg 4096 4096 3)))
+    (list (ck "otp-bank-make caps slot-cnt <= 4096 in O(N)"
+              (fx= (len (otp/otpbank-slots b-big)) 4096))
+          (ck "negative win-off DevCapRecord rejected at slot admission and rot-tpm-install"
+              (and (not (hc/halres-ok r-add)) (not (hc/halres-ok r-rot)))))))
+
 ;; Run all Root-of-Trust & BOOT-STAGE1 verification sections.
 (def xa-cli-main () -> i64 !io
   (let* ((pg-fuzz (mk-pages-range 0 65536 170 (map)))
@@ -1215,7 +1230,7 @@
          (s1b (section "tis-retire" (test-tis-retire)))
          (s2a (section "crb-core" (test-crb-core)))
          (s2b (section "crb-retire" (test-crb-retire)))
-         (s3r (section "otp-counters" (test-otp-counters)))
+         (s3r (section "otp-counters" (append (test-otp-counters) (test-otp-rot-hardening))))
          (s4r (section "otp-slots-uds" (test-otp-slots-and-uds)))
          (s5r (section "stage1-handoff" (test-stage1)))
          (s6r (section "rot-drv" (test-rot-drv)))

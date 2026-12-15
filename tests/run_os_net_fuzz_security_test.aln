@@ -863,6 +863,38 @@
          "forged-codec-bounds: ALNR/WS/H3/H2/QUIC/L2L3/HTTP1 fail closed with zero OOB or OOM"
          ok)))
 
+;; Build a repeated-byte string of length n.
+(def- rep-a-str ((n i64)) -> str
+  (rep-a-loop (strbuf-new n) n))
+
+;; Push n ASCII 'A' bytes into sb and finalize.
+(def- rep-a-loop ((sb !strbuf) (n i64)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-a-loop (strbuf-push-byte! sb 65) (fx- n 1))))
+
+;; Regression: L2/L3 UDP INT61_MIN MTU underflow & u16 length truncation, ARP expiry saturation, DNS MTU/age wrap.
+(def- test-l2l3-dns-61bit-wrap-guards ((ok bool)) -> bool (!io)
+  (let* ((mn -1152921504606846976)
+         (mx 1152921504606846975)
+         (ip4a (cat (bytes-byte 10) (bytes-byte 0) (bytes-byte 0) (bytes-byte 1)))
+         (ip4b (cat (bytes-byte 10) (bytes-byte 0) (bytes-byte 0) (bytes-byte 2)))
+         (ub-min (l2/l2l3-udp-build ip4a ip4b 1234 5678 "hi" mn))
+         (ub-ok (res/ok-val (l2/l2l3-udp-build ip4a ip4b 1234 5678 "hi" 1500)))
+         (ip-ok (l2/make-ipv4packet ip4a ip4b 17 64 1 0 (fx+ 20 (len ub-ok)) ub-ok))
+         (up-min (l2/l2l3-udp-parse ip-ok mn))
+         (big-pay (rep-a-str 65528))
+         (ub-big (l2/l2l3-udp-build ip4a ip4b 1234 5678 big-pay 70000))
+         (dns-min (ndns/os-net-dns-udp-max-bytes mn))
+         (ev-neg (ndns/make-dnschainttlevidence nil nil 100 (list -5)))
+         (ag-neg (ndns/os-net-dns-apply-http-age ev-neg mx)))
+    (chk (and (res/err-p ub-min) (equal (res/err-err ub-min) "udp_mtu")
+              (res/err-p up-min) (equal (res/err-err up-min) "udp_mtu")
+              (res/err-p ub-big) (equal (res/err-err ub-big) "udp_mtu")
+              (fx= dns-min 0)
+              (not (ndns/dnsageverdict-ok ag-neg))
+              (equal (ndns/dnsageverdict-code ag-neg) "ERR_EXPIRED"))
+         "l2l3/dns 61-bit guards: INT61_MIN MTU underflow, u16 UDP truncation, and negative TTL age wrap rejected"
+         ok)))
+
 ;; Entrypoint running all Track M1 adversarial security & fuzz checks.
 (def xa-cli-main () -> i64 (!io)
   (let* ((ok t)
@@ -876,7 +908,8 @@
          (ok (test-net-61bit-and-stack-regress ok))
          (ok (test-ws-alnr-linear-flood ok))
          (ok (test-h2-quic-linear-flood ok))
-         (ok (test-forged-codec-bounds-and-oom ok)))
+         (ok (test-forged-codec-bounds-and-oom ok))
+         (ok (test-l2l3-dns-61bit-wrap-guards ok)))
     (if ok
       (progn (print "[PASS] run_os_net_fuzz_security_test: S1-S5 & adversarial fuzz checks passed") 0)
       1)))

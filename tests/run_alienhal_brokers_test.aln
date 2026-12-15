@@ -1738,6 +1738,52 @@
 ;; Entry point
 ;; ---------------------------------------------------------------------------
 
+;; Regression: 61-bit overflow, div-by-zero, OOB DrvState, and seqlock parity guards across os_time & os_power.
+(def- test-time-power-hardening () -> (list (pair str bool))
+  (let* ((pl (tm/time-pl031-source 100 50))
+         (pl-st (ht/drvstep-state ((ht/clocksource-step pl) ((ht/clocksource-read-begin pl)) (ht/EvStart))))
+         (pl-wrap ((ht/clocksource-step pl) pl-st (ht/EvRead 1 2305843009213694 0)))
+         (bad-src0 (ht/make-clocksource (tm/CLK-HPET) 0 64 10 nil nil 0 50 (lambda () -> ht/DrvState (ht/make-drvstate 0 (vec) "")) (lambda ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
+         (bad-src-hi (ht/make-clocksource (tm/CLK-HPET) 2251799813685248 64 10 nil nil 0 50 (lambda () -> ht/DrvState (ht/make-drvstate 0 (vec) "")) (lambda ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
+         (mc0 (tm/make-monoclock bad-src0 100 10 nil 0 0 0 0 0))
+         (mc-hi (tm/make-monoclock bad-src-hi 100 10 nil 0 0 0 0 0))
+         (cmos (res/ok-val (tm/time-cmos-rtc-source 100 50 nil 0)))
+         (cm-short ((ht/clocksource-step cmos) (ht/make-drvstate 0 (vec) "") (ht/EvStart)))
+         (cm-rd ((ht/clocksource-step cmos) (ht/make-drvstate 1 (vec -1 0 0 0 0 0 0 0 20 0 0) "") (ht/EvRead 1 128 0)))
+         (hp (res/ok-val (tm/time-hpet-source 10000000 10 50)))
+         (hp-short ((ht/clocksource-step hp) (ht/make-drvstate 1 (vec) "") (ht/EvRead 1 8192 100000000)))
+         (hp-badlo ((ht/clocksource-step hp) (ht/make-drvstate 3 (vec 10000000) "") (ht/EvRead 3 -1 0)))
+         (tcfg (tm/make-timeconfig 1 1700000000000 3600000 3600000 1000 50 t))
+         (tst (tm/make-timestate 1 (tm/TQ-AUTH) 2000000000000 1700005000000 1700005001000 1700000000000 50 1))
+         (tb-back (tm/make-timebroker tcfg tst 1700000000000 0 0 0 0 2000000000000 0 0 nil))
+         (q-coarse (tm/time-query-wall-coarse tb-back))
+         (tp-odd (tm/time-page-begin-write (tm/make-timepageslot 1 1 0 "" nil nil)))
+         ;; os_power: truncated DrvStates, negative SBSA retry, bad FADT fbo.
+         (wops (res/ok-val (pw/power-wdt-sbsa-ops 1000 60000 1000000)))
+         (ws-short ((ht/watchdogops-step wops) (ht/make-drvstate 1 (vec) "") (ht/EvStart)))
+         (ws-nret ((ht/watchdogops-step wops) (ht/make-drvstate 12 (vec -5 1 2) "") (ht/EvRead 3 9 0)))
+         (pops (pw/power-plat-a64-psci-ops (ht/FW-SMC) 65536 t 4))
+         (ps-short ((ht/platformops-step pops) (ht/make-drvstate 1 (vec) "") (ht/EvStart)))
+         (xops (res/ok-val (pw/power-plat-x64-ops-gas 2 0 -1 -1 1 1 0 nil t 4)))
+         (xs-short ((ht/platformops-step xops) (ht/make-drvstate 1 (vec) "") (ht/EvStart)))
+         (xs-fbo ((ht/platformops-step xops) (ht/make-drvstate 1 (vec 2 1 1 99) "") (ht/EvStart))))
+    (list (ck "os_time: pl031 61-bit wrap, mono-extend div0/overflow, 23-day coarse-back-ms, cmos/hpet OOB & odd seqlock guarded"
+              (and (ht/drvstep-done pl-wrap) (equal (ht/dev-outcome-token (ht/drvstep-out pl-wrap)) "ERR_LIMIT")
+                   (res/err-p (tm/time-mono-extend-counter mc0 10))
+                   (res/err-p (tm/time-mono-extend-counter mc-hi 10))
+                   (ht/drvstep-done cm-short) (equal (ht/dev-outcome-token (ht/drvstep-out cm-short)) "ERR_STATE")
+                   (ht/drvstep-done cm-rd) (equal (ht/dev-outcome-token (ht/drvstep-out cm-rd)) "ERR_STATE")
+                   (ht/drvstep-done hp-short) (equal (ht/dev-outcome-token (ht/drvstep-out hp-short)) "ERR_STATE")
+                   (ht/drvstep-done hp-badlo) (equal (ht/dev-outcome-token (ht/drvstep-out hp-badlo)) "ERR_DEV_FAULT")
+                   (res/ok-p q-coarse) (fx<= (car (res/ok-val q-coarse)) 1700005000000)
+                   (res/err-p tp-odd)))
+          (ck "os_power: truncated sbsa/psci/x64 DrvStates, negative wcv retry, and invalid FADT fbo fail closed"
+              (and (ht/drvstep-done ws-short) (equal (ht/dev-outcome-token (ht/drvstep-out ws-short)) "ERR_STATE")
+                   (ht/drvstep-done ws-nret) (equal (ht/dev-outcome-token (ht/drvstep-out ws-nret)) "ERR_DEV_TIMEOUT")
+                   (ht/drvstep-done ps-short) (equal (ht/dev-outcome-token (ht/drvstep-out ps-short)) "ERR_STATE")
+                   (ht/drvstep-done xs-short) (equal (ht/dev-outcome-token (ht/drvstep-out xs-short)) "ERR_STATE")
+                   (ht/drvstep-done xs-fbo) (equal (ht/dev-outcome-token (ht/drvstep-out xs-fbo)) "ERR_NOSYS"))))))
+
 ;; Sum column idx across a list of (checks fails) vectors.
 (def- sum-col ((rs (list (vec i64))) (idx i64) (acc i64)) -> i64
   (if (null rs) acc (sum-col (cdr rs) idx (fx+ acc (at (car rs) idx)))))
@@ -1762,7 +1808,8 @@
          (r6c (section "6c. platform callbacks (PSCI & x86-64)" (test-platform-goldens)))
          (r7 (section "7. deterministic fuzz" (test-fuzz)))
          (r8 (section "8. Typed Alien-S D4b AOSTP1 seqlock native leg" (test-s2-aostp1-seqlock)))
-         (rs (list r1a r1b r2a r2b r3a r3b r4 r5a r5b r5c r5d r5e r5f r6a r6b r6c r7 r8))
+         (r9 (section "9. time & power 61-bit/div0/OOB/seqlock hardening" (test-time-power-hardening)))
+         (rs (list r1a r1b r2a r2b r3a r3b r4 r5a r5b r5c r5d r5e r5f r6a r6b r6c r7 r8 r9))
          (tot (sum-col rs 0 0))
          (fail (sum-col rs 1 0)))
     (print "[SKIP] multi-core weak-memory ARM64 seqlock hardware race leg: requires native SMP Arm64 hardware")

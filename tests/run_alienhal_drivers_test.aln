@@ -3739,7 +3739,22 @@
       (ck "sensor-seqlock-forged-parity-and-in-update-torn-read-refused"
           (and (fx= (sens/permitpageslot-seq sl-odd) 1) (not (sens/permitpageslot-in-update sl-odd))
                (res/err-p (sens/sensor-permit-read-once sl-evu sl-evu))
-               (res/err-p (sens/sensor-permit-finish-write sl-evu p-s)))))))
+               (res/err-p (sens/sensor-permit-finish-write sl-evu p-s))))
+      (ck "hid-i8-decode-masks-byte-and-coalesce-saturates-61bit-deltas"
+          (let* ((mx 1152921504606846975)
+                 (m1 (hid/make-hidevent (hid/HID-EV-PTR-MOVE) 0 mx -1152921504606846976 0 0 100 110 nil))
+                 (m2 (hid/make-hidevent (hid/HID-EV-PTR-MOVE) 0 50 -50 0 0 110 120 nil))
+                 (mc (hid/hid-coalesce-events (list m1 m2) 1000))
+                 (w1 (hid/make-hidevent (hid/HID-EV-PTR-WHEEL) 0 0 0 mx 0 100 110 nil))
+                 (w2 (hid/make-hidevent (hid/HID-EV-PTR-WHEEL) 0 0 0 50 0 110 120 nil))
+                 (wc (hid/hid-coalesce-events (list w1 w2) 1000)))
+            (and (fx= (hid/hid-i8-decode 511) -1)
+                 (fx= (hid/hid-i8-decode 257) 1)
+                 (fx= (length mc) 1)
+                 (fx= (hid/hidevent-dx (car mc)) mx)
+                 (fx= (hid/hidevent-dy (car mc)) -1152921504606846976)
+                 (fx= (length wc) 1)
+                 (fx= (hid/hidevent-wheel (car wc)) mx)))))))
 
 ;; Self-contained USB/HID/inputd/Sensor test entrypoint (unions cleanly with ahal-6-nvme).
 (def run-usb-sensor-tests () -> (vec i64) !io

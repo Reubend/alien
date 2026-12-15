@@ -96,7 +96,8 @@
   (def bpk-store-publish-mount ((sw StoreStatusWord)) -> StoreStatusWord
     (let ((v (storestatusword-version sw)) (g (storestatusword-mount-gen sw))
           (c (storestatusword-claim-seq sw)) (ac (storestatusword-active-claims sw)))
-      (if (or (fx>= (fx+ v 1) (BPK-STORE-VER-MAX)) (fx>= (fx+ g 1) (BPK-MOUNT-GEN-MAX)))
+      (if (or (fx< v 0) (fx< g 0)
+              (fx>= v (fx- (BPK-STORE-VER-MAX) 1)) (fx>= g (fx- (BPK-MOUNT-GEN-MAX) 1)))
           (make-storestatusword (BPK-STORE-VER-MAX) nil (BPK-MOUNT-GEN-MAX) c ac)
         (make-storestatusword (fx+ v 1) t (fx+ g 1) c ac))))
 
@@ -132,7 +133,7 @@
                   (not (fx= v (healthtoken-store-status-version tok)))
                   (not (fx= g (healthtoken-mount-gen tok)))))
          (res/Err (sys/os-err "ERR_STATE" "store status no longer matches live health token")))
-        ((fx>= c (ba/BA-MAX-ID)) (res/Err (sys/os-err "ERR_LIMIT" "submission claim sequence exhausted")))
+        ((or (fx< c 0) (fx>= c (ba/BA-MAX-ID))) (res/Err (sys/os-err "ERR_LIMIT" "submission claim sequence exhausted")))
         ((slot-occupied-p ac slot) (res/Err (sys/os-err "ERR_BUSY" "claim ring slot still unrecorded")))
         (t (let* ((seq1 (fx+ c 1))
                   (cl (make-submissionclaim seq1 step unit (bpk-token-digest tok) target slot))

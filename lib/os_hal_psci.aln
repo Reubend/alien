@@ -298,7 +298,7 @@
   ;; Handle EvRead during CPU_ON (phase 1 CPU_ON return, phase 2 AFFINITY_INFO polling).
   ;; Only explicit no-mutation refusals (-1,-2,-3 and unknown -4) are clean (tag 1); unrecognized replies are tag 3.
   (def- psci-cpu-on-read ((st ht/DrvState) (ws (vec i64)) (ph i64) (rd-id i64) (sret i64)) -> ht/DrvStep
-    (if (fx< (len ws) 10)
+    (if (not (and (cpu-on-args-ok ws) (inr (at ws 8) 0 (at ws 6))))
       (ht/drv-finish st (hc/hal-err (if (psci-mutating-p (OP-CPU-ON) ph) 3 1) "ERR_STATE" 0))
       (let ((cd (at ws 1)) (mpidr (psci-normalize-mpidr (at ws 2))) (known-on (at ws 5))
             (max-polls (at ws 6)) (ack-us (at ws 7)) (polls (at ws 8)))
@@ -376,7 +376,7 @@
                  (match ev
                    ((ht/EvRead rd-id lo _hi) (psci-read st ws rd-id lo))
                    ((ht/EvComplete cid status)
-                    (if (and (fx= op (OP-CPU-ON)) (fx= ph 3))
+                    (if (and (fx= op (OP-CPU-ON)) (fx= ph 3) (cpu-on-args-ok ws))
                       (let ((canon (psci-normalize-mpidr (at ws 2))))
                         (cond
                           ((not (fx= (psci-normalize-mpidr cid) canon))

@@ -144,7 +144,13 @@
         ((not (or (fx= ab 3) (fx= ab 4))) (res/Err "ERR_ARG"))
         ((and (fx> den (SPINOR-LIMIT-3B)) (not (and (fx= ab 4) h4))) (res/Err "ERR_KIND"))
         ((and (fx= ab 4) (not h4)) (res/Err "ERR_KIND"))
-        ((and (not (fx= uop 0)) (or (not (spinor-ro-op-p uop)) (fx<= ulen 0) (fx> ulen 16)))
+        ((or (not (fx= (spinorpart-part-flags part) 0))
+             (fx<= (spinorpart-max-read-us part) 0)
+             (fx> (spinorpart-max-read-us part) 60000000))
+         (res/Err "ERR_ARG"))
+        ((and (not (fx= uop 0))
+              (or (not (spinor-ro-op-p uop)) (fx< (spinorpart-uid-dummy part) 0)
+                  (fx> (spinorpart-uid-dummy part) 16) (fx<= ulen 0) (fx> ulen 16)))
          (res/Err "ERR_ARG"))
         (t (res/Ok t)))))
 
@@ -280,6 +286,10 @@
              (and (fx= (spinorpart-density p) (spinorpart-density lp))
                   (fx= (spinorpart-eblk p) (spinorpart-eblk lp))
                   (fx= (spinorpart-ppage p) (spinorpart-ppage lp))
+                  (fx= (spinorpart-part-flags p) (spinorpart-part-flags lp))
+                  (fx= (spinorpart-max-read-us p) (spinorpart-max-read-us lp))
+                  (fx= (spinorpart-uid-op p) (spinorpart-uid-op lp))
+                  (fx= (spinorpart-uid-dummy p) (spinorpart-uid-dummy lp))
                   (fx= (len uid) (spinorpart-uid-len lp))
                   (fx= ab (spinorpart-addr-bytes lp))
                   (if h4 (spinorpart-has-4b-ops lp) (not (spinorpart-has-4b-ops lp)))
@@ -701,6 +711,26 @@
                 (read-fail st o)
                 (read-done st ws ph (spi-rx-bytes o)))))))))
 
+  ;; O(1) entry guard validating SPI-NOR state words and slice bounds against forged DrvState traps/wrap.
+  (def- spinor-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
+    (let ((ph (ht/drvstate-phase st)) (blen (len (ht/drvstate-bytes st))) (alen (at ws 22))
+          (k (at ws 1)) (w (at ws 2)) (dv (at ws 5)) (pu (at ws 6)) (mp (at ws 7)) (clk (at ws 16)))
+      (and (fx>= k 1) (fx<= k 3) (fx>= w 0) (fx<= w 5) (fx>= dv 2) (fx<= dv 65534)
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (spi/SPI-POLL-MAX))
+           (fx>= clk 200000) (fx<= clk 1000000000)
+           (or (fx= ph 0) (and (fx>= alen 0) (fx<= alen blen)))
+           (cond
+             ((fx= op 2)
+              (cond ((fx= ph 22) (and (fx>= (at ws 26) 36) (fx<= (at ws 26) 64)))
+                    ((fx= ph 24) (and (fx>= (at ws 26) 0) (fx<= (at ws 26) 16) (fx>= (at ws 27) 1) (fx<= (at ws 27) 16)))
+                    (t t)))
+             ((fx= op 3)
+              (let ((dl (at ws 26)) (el (at ws 27)))
+                (and (fx>= (at ws 23) 0) (fx>= (at ws 24) 1) (fx<= (at ws 24) (SPINOR-MAX-READ))
+                     (or (fx= (at ws 25) 0) (fx= (at ws 25) 1))
+                     (fx>= dl 1) (fx<= dl 60000000) (fx>= el 0) (fx<= el dl))))
+             (t t)))))
+
   ;; Total read-only SPI-NOR control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def spinor-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -716,6 +746,7 @@
                                                   ((fx= cid 3) "ERR_STATE")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (spinor-ws-ok-p st ws op)) (ht/drv-finish st (core/hal-err 1 "ERR_STATE" op)))
             ((fx= op 1) (step-status st ws ev))
             ((fx= op 2) (step-id st ws ev))
             ((fx= op 3) (step-read st ws ev))

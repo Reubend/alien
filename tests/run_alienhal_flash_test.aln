@@ -1145,7 +1145,24 @@
                               (ok-p (sim/ramfsres-out raw-all))
                               (fx= (len (dv-bytes (sim/ramfsres-out rd-all))) 32768)
                               (equal (dv-bytes (sim/ramfsres-out rd-all)) (dv-bytes (sim/ramfsres-out raw-all)))
-                              (equal (sub (dv-bytes (sim/ramfsres-out rd-all)) 0 512) pat-v)))))))))
+                              (equal (sub (dv-bytes (sim/ramfsres-out rd-all)) 0 512) pat-v))))
+                   (ck "flash-region-ok-p and flash-ro-region-ok-p reject eb=0 without div0 and reject negative-offset reservations"
+                       (let* ((d-id (lambda () -> ht/DrvState (ht/make-drvstate 0 (vec) "")))
+                              (d-rd (lambda ((o i64) (l i64)) -> ht/DrvState (ht/make-drvstate 0 (vec o l) "")))
+                              (d-st (lambda ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep (ht/drv-finish st (core/hal-err 1 "ERR_STATE" 0))))
+                              (chip0 (ht/make-flashchip 1 1 4096 0 1 256 3 nil 0 0 1000 "" t d-id d-rd d-st))
+                              (chip1 (ht/make-flashchip 1 1 65536 4096 1 256 3 nil 0 0 1000 "" t d-id d-rd d-st))
+                              (r0 (fl/make-flashregion 1 1 0 0 0 0 0))
+                              (ro0 (fro/make-flashroregion 1 1 0 0 0 0 0))
+                              (r-ok (fl/make-flashregion 1 1 0 4096 4096 0 0))
+                              (r-neg (fl/make-flashregion 1 1 1 -1152921504606846976 4096 0 0))
+                              (ro-ok (fro/make-flashroregion 1 1 0 4096 4096 0 0))
+                              (ro-neg (fro/make-flashroregion 1 1 1 -1152921504606846976 4096 0 0)))
+                         (and (not (fl/flash-region-ok-p chip0 r0))
+                              (not (fro/flash-ro-region-ok-p chip0 ro0))
+                              (not (fl/flash-reservation-admit-p chip1 (list r-neg) r-ok))
+                              (not (fro/flash-ro-region-ok-p chip1 ro-neg))
+                              (fro/flash-ro-region-ok-p chip1 ro-ok)))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entrypoint

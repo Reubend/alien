@@ -447,7 +447,7 @@
             ((not (fx= (ht/dev-outcome-tag (ht/drvstep-out step)) 0)) (cons pb-clr (ht/drvstep-out step)))
             ((and (fx= (wdtpending-wdt-kind pend) 1)
                   (or (not (fx= (ht/drvstate-phase st) 13)) (fx< (len ws) 7) (not (fx= (at ws 3) (wdtpending-timeout-ms pend)))
-                      (not (fx= (at ws 5) (wdtpending-freq-hz pend))) (not (fx= (at ws 6) (wdtpending-op-seq pend)))))
+                      (not (inr (at ws 4) 1 4294967295)) (not (fx= (at ws 5) (wdtpending-freq-hz pend))) (not (fx= (at ws 6) (wdtpending-op-seq pend)))))
              (pb-err pb 1 "ERR_STALE"))
             (t (match (ht/dev-outcome-value (ht/drvstep-out step))
                  ((ht/DvBytes b)
@@ -818,7 +818,7 @@
              (if (and chk (not (wcv-valid-p wlo hi2)))
                (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" 0))
                (ht/drv-finish (ht/drvstate-with-phase st dph) (hc/hal-ok (ht/DvBytes (power-wcv-encode wlo hi2)) 0))))
-            ((fx< ret 4)
+            ((and (fx>= ret 0) (fx< ret 4))
              (ht/drv-continue (ht/make-drvstate rph (vec-set ws 0 (fx+ ret 1)) bf) (sbsa-wcv-ops t0)))
             (t (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" 0))))))
 
@@ -827,7 +827,7 @@
     (let ((ph (ht/drvstate-phase st)) (ws (ht/drvstate-words st)) (bf (ht/drvstate-bytes st)))
       (match ev
         ((ht/EvStart)
-         (cond ((fx= ph 1)
+         (cond ((and (fx= ph 1) (fx>= (len ws) 3))
                 (let ((ticks (at ws 1)) (seq (if (fx>= (len ws) 4) (at ws 3) 0)))
                   (if (not (inr ticks 1 4294967295))
                     (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0))
@@ -842,13 +842,13 @@
                ((fx= ph 3) (ht/drv-continue (ht/drvstate-with-phase st 30) (list (ht/MmioRd 0 (SBSA-WCS) 4 7))))
                (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
         ((ht/EvRead tg lo _hi)
-         (cond ((or (and (fx= ph 10) (fx= tg 1)) (and (fx= ph 20) (fx= tg 4)) (and (fx= ph 31) (fx= tg 8)))
+         (cond ((and (fx>= (len ws) 3) (or (and (fx= ph 10) (fx= tg 1)) (and (fx= ph 20) (fx= tg 4)) (and (fx= ph 31) (fx= tg 8))))
                 (ht/drv-continue (ht/make-drvstate (fx+ ph 1) (vec-set ws 1 lo) bf) nil))
-               ((or (and (fx= ph 11) (fx= tg 2)) (and (fx= ph 21) (fx= tg 5)) (and (fx= ph 32) (fx= tg 9)))
+               ((and (fx>= (len ws) 3) (or (and (fx= ph 11) (fx= tg 2)) (and (fx= ph 21) (fx= tg 5)) (and (fx= ph 32) (fx= tg 9))))
                 (ht/drv-continue (ht/make-drvstate (fx+ ph 1) (vec-set ws 2 lo) bf) nil))
-               ((and (fx= ph 12) (fx= tg 3)) (sbsa-wcv-fin st ws bf lo 10 13 1 t))
-               ((and (fx= ph 22) (fx= tg 6)) (sbsa-wcv-fin st ws bf lo 20 23 4 t))
-               ((and (fx= ph 33) (fx= tg 10)) (sbsa-wcv-fin st ws bf lo 31 34 8 nil))
+               ((and (fx>= (len ws) 3) (fx= ph 12) (fx= tg 3)) (sbsa-wcv-fin st ws bf lo 10 13 1 t))
+               ((and (fx>= (len ws) 3) (fx= ph 22) (fx= tg 6)) (sbsa-wcv-fin st ws bf lo 20 23 4 t))
+               ((and (fx>= (len ws) 3) (fx= ph 33) (fx= tg 10)) (sbsa-wcv-fin st ws bf lo 31 34 8 nil))
                ((and (fx= ph 30) (fx= tg 7))
                 (if (not (fx= (fxand lo 1) 1)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" lo))
                   (ht/drv-continue (ht/make-drvstate 31 (vec 0 0 0) bf) (sbsa-wcv-ops 8))))
@@ -858,7 +858,6 @@
         ((ht/EvTimeout _) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" 0)))
         ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
         (_ (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))))))
-
   ;; Start state for SBSA readback (WCS enable check + two 32-bit WCV reads).
   (def- sbsa-readback-begin () -> ht/DrvState (ht/make-drvstate 3 (vec) ""))
   ;; Build a validated SBSA Generic Watchdog WatchdogOps record; rejects zero/invalid/overflowing CNTFRQ with ERR_ARG.
@@ -869,16 +868,16 @@
       (res/Ok (ht/make-watchdogops 1 min-ms max-ms t
                                    (lambda ((to i64)) -> ht/DrvState (ht/make-drvstate 1 (vec to (ms-to-wor-ticks to cntfrq-hz) cntfrq-hz) ""))
                                    (lambda () -> ht/DrvState (ht/make-drvstate 2 (vec cntfrq-hz) "")) sbsa-readback-begin sbsa-wdt-step))))
-
   ;; AArch64 PSCI platform transducer: SYSTEM_RESET and SYSTEM_OFF never return on success (any return is a fault); CPU_ON returns 0 on success.
   (def- psci-plat-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (ws (ht/drvstate-words st)))
       (match ev
         ((ht/EvStart)
-         (cond ((fx= ph 1) (ht/drv-continue (ht/drvstate-with-phase st 10) (list (ht/FwCall (at ws 0) 2214592521 0 0 0 1))))
-               ((fx= ph 2) (ht/drv-continue (ht/drvstate-with-phase st 20) (list (ht/FwCall (at ws 0) 2214592520 0 0 0 2))))
-               ((fx= ph 3) (ht/drv-continue (ht/drvstate-with-phase st 30) (list (ht/FwCall (at ws 0) 3288334339 (at ws 1) (at ws 2) 0 3))))
-               (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
+         (let ((okc (and (fx>= (len ws) 1) (or (fx= (at ws 0) (ht/FW-SMC)) (fx= (at ws 0) (ht/FW-HVC))))))
+           (cond ((and okc (fx= ph 1)) (ht/drv-continue (ht/drvstate-with-phase st 10) (list (ht/FwCall (at ws 0) 2214592521 0 0 0 1))))
+                 ((and okc (fx= ph 2)) (ht/drv-continue (ht/drvstate-with-phase st 20) (list (ht/FwCall (at ws 0) 2214592520 0 0 0 2))))
+                 ((and okc (fx= ph 3) (fx>= (len ws) 3)) (ht/drv-continue (ht/drvstate-with-phase st 30) (list (ht/FwCall (at ws 0) 3288334339 (at ws 1) (at ws 2) 0 3))))
+                 (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))))))
         ((ht/EvRead tg lo _hi)
          (cond ((or (and (fx= ph 10) (fx= tg 1)) (and (fx= ph 20) (fx= tg 2)))
                 (ht/drv-finish (ht/drvstate-with-phase st 98) (hc/hal-err 3 "ERR_DEV_FAULT" lo)))
@@ -901,7 +900,7 @@
 
   ;; Emit the next enabled x86-64 reset method (FADT with u32-split 64-bit GAS -> 0xCF9 2-step -> VMM -> triple-fault), or finish.
   (def- x64-next-reset ((st ht/DrvState) (rem i64) (fval i64) (fw i64) (fbo i64) (started bool)) -> ht/DrvStep
-    (cond ((fx= (fxand rem 2) 2)
+    (cond ((and (fx= (fxand rem 2) 2) (inr fval 0 255) (or (fx= fw 1) (fx= fw 2) (fx= fw 4) (fx= fw 8)) (inr fbo 0 56) (fx= (fxmod fbo 8) 0) (fx<= (fx+ fbo 8) (fx* fw 8)))
            (let ((lo (if (fx< fbo 32) (fxshl fval fbo) 0)) (hi (if (fx>= fbo 32) (fxshl fval (fx- fbo 32)) 0)))
              (ht/drv-continue (ht/make-drvstate 10 (vec (fxand rem (fx- 31 2)) fval fw fbo) "")
                               (list (ht/MmioWr 2 0 fw lo hi) (ht/Fence (ht/FENCE-FULL))))))
@@ -934,8 +933,8 @@
 
   ;; Advance x86-64 reset or power-off fallback chain on settle completion, timeout, or fault.
   (def- x64-fallback ((st ht/DrvState) (ws (vec i64)) (ph i64) (err ht/DevOutcome)) -> ht/DrvStep
-    (cond ((or (fx= ph 10) (fx= ph 11)) (x64-next-reset st (at ws 0) (at ws 1) (at ws 2) (at ws 3) t))
-          ((inr ph 20 24) (x64-next-off st (at ws 0) (at ws 1) (at ws 2) (at ws 3) (at ws 4) (at ws 5) (at ws 6) t))
+    (cond ((and (or (fx= ph 10) (fx= ph 11)) (fx>= (len ws) 4)) (x64-next-reset st (at ws 0) (at ws 1) (at ws 2) (at ws 3) t))
+          ((and (inr ph 20 24) (fx>= (len ws) 7)) (x64-next-off st (at ws 0) (at ws 1) (at ws 2) (at ws 3) (at ws 4) (at ws 5) (at ws 6) t))
           (t (ht/drv-finish st err))))
 
   ;; x86-64 platform transducer: performs masked RMW for SLEEP_CONTROL/PM1_CNT (preserving SCI_EN) and waits 1 s DelayUs settle after EvComplete(0).
@@ -943,19 +942,19 @@
     (let ((ph (ht/drvstate-phase st)) (ws (ht/drvstate-words st)))
       (match ev
         ((ht/EvStart)
-         (cond ((fx= ph 1) (x64-next-reset st (at ws 0) (at ws 1) (at ws 2) (at ws 3) nil))
-               ((fx= ph 2) (x64-next-off st (at ws 0) (at ws 1) (at ws 2) (at ws 3) (at ws 4) (at ws 5) (at ws 6) nil))
+         (cond ((and (fx= ph 1) (fx>= (len ws) 4)) (x64-next-reset st (at ws 0) (at ws 1) (at ws 2) (at ws 3) nil))
+               ((and (fx= ph 2) (fx>= (len ws) 7)) (x64-next-off st (at ws 0) (at ws 1) (at ws 2) (at ws 3) (at ws 4) (at ws 5) (at ws 6) nil))
                (t (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0)))))
         ((ht/EvRead tg lo _hi)
-         (cond ((and (fx= ph 22) (fx= tg 1))
+         (cond ((and (fx= ph 22) (fx= tg 1) (fx>= (len ws) 7) (inr (at ws 1) 0 7))
                 (let ((v (fxor (fxand lo 195) (fxor 32 (fxshl (at ws 1) 2)))))
                   (ht/drv-continue (ht/drvstate-with-phase st 20) (list (ht/MmioWr 3 0 1 v 0) (ht/Fence (ht/FENCE-FULL))))))
-               ((and (fx= ph 23) (fx= tg 2))
+               ((and (fx= ph 23) (fx= tg 2) (fx>= (len ws) 7) (inr (at ws 1) 0 7))
                 (let ((va (fxor (fxand lo 50175) (fxor 8192 (fxshl (at ws 1) 10)))))
                   (if (inr (at ws 2) 0 7)
                     (ht/drv-continue (ht/make-drvstate 24 (vec-push ws va) "") nil)
                     (ht/drv-continue (ht/drvstate-with-phase st 20) (list (ht/MmioWr 1 0 2 va 0) (ht/Fence (ht/FENCE-FULL)))))))
-               ((and (fx= ph 24) (fx= tg 3))
+               ((and (fx= ph 24) (fx= tg 3) (fx>= (len ws) 8) (inr (at ws 2) 0 7))
                 (let ((va (at ws 7)) (vb (fxor (fxand lo 50175) (fxor 8192 (fxshl (at ws 2) 10)))))
                   (ht/drv-continue (ht/drvstate-with-phase st 20)
                                    (list (ht/MmioWr 1 0 2 va 0) (ht/MmioWr 5 0 2 vb 0) (ht/Fence (ht/FENCE-FULL))))))

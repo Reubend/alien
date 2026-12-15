@@ -361,23 +361,26 @@
                   ((res/Err e) (ht/drv-finish st (hc/hal-err 1 e 0)))))))
           ((ht/EvRead rd-id lo _hi)
             (cond
-              ((and (fx= ph 1) (fx= rd-id 40))
+              ((and (fx= ph 1) (fx= rd-id 40) (inr (at ws 0) 32 1019) (inr (at ws 1) 1 100000) (inr (at ws 2) 0 (at ws 1)))
                (cond
                  ((fx= (fxand lo (GICD-CTLR-RWP)) 0)
                   (let ((id0 (at ws 3)))
-                    (ht/drv-continue (ht/make-drvstate 2 (put ws 2 3) "")
-                      (list (ht/MmioRd (GIC-WIN-DIST) (fx+ (GICD-ISENABLER) (fx* 4 (fxshr id0 5))) 4 41)))))
+                    (if (not (gic-spi-valid-p id0 (at ws 0))) (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" id0))
+                      (ht/drv-continue (ht/make-drvstate 2 (put ws 2 3) "")
+                        (list (ht/MmioRd (GIC-WIN-DIST) (fx+ (GICD-ISENABLER) (fx* 4 (fxshr id0 5))) 4 41))))))
                  ((fx>= (at ws 2) (at ws 1)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_TIMEOUT" 1)))
                  (t (ht/drv-continue (ht/make-drvstate 1 (put ws 2 (fx+ (at ws 2) 1)) "")
                       (list (ht/DelayUs 1) (ht/MmioRd (GIC-WIN-DIST) (GICD-CTLR) 4 40))))))
-              ((and (fx= ph 2) (fx= rd-id 41) (inr (at ws 2) 3 (fx- (len ws) 1)))
+              ((and (fx= ph 2) (fx= rd-id 41) (inr (at ws 0) 32 1019) (inr (at ws 2) 3 (fx- (len ws) 1)))
                (let* ((idx (at ws 2)) (id (at ws idx)) (bit (fxshl 1 (fxand id 31))))
                  (cond
+                   ((not (gic-spi-valid-p id (at ws 0))) (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" id)))
                    ((not (fx= (fxand lo bit) 0)) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" id)))
                    ((fx>= (fx+ idx 1) (len ws)) (ht/drv-finish st (hc/hal-ok (ht/DvInt (fx- (len ws) 3)) 0)))
                    (t (let ((nid (at ws (fx+ idx 1))))
-                        (ht/drv-continue (ht/make-drvstate 2 (put ws 2 (fx+ idx 1)) "")
-                          (list (ht/MmioRd (GIC-WIN-DIST) (fx+ (GICD-ISENABLER) (fx* 4 (fxshr nid 5))) 4 41))))))))
+                        (if (not (gic-spi-valid-p nid (at ws 0))) (ht/drv-finish st (hc/hal-err 3 "ERR_STATE" nid))
+                          (ht/drv-continue (ht/make-drvstate 2 (put ws 2 (fx+ idx 1)) "")
+                            (list (ht/MmioRd (GIC-WIN-DIST) (fx+ (GICD-ISENABLER) (fx* 4 (fxshr nid 5))) 4 41)))))))))
               (t (ht/drv-finish st (phase-err ph 1 "ERR_STATE" rd-id)))))
           (_ (gic-err-event st ph 1 ev))))))
 
@@ -449,7 +452,8 @@
              ((not (inr (at ws 0) 1 100000)) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
              (t (ht/drv-continue (ht/drvstate-with-phase st 1)
                   (list (ht/MmioRd (GIC-WIN-DIST) (GICD-TYPER) 4 1))))))
-          ((ht/EvRead rd-id lo _hi) (gicd-init-read st ph rd-id lo))
+          ((ht/EvRead rd-id lo _hi)
+           (if (and (inr (at ws 0) 1 100000) (inr (at ws 2) 0 (at ws 0)) (or (fx< ph 2) (inr (at ws 1) 31 1019))) (gicd-init-read st ph rd-id lo) (ht/drv-finish st (phase-err ph 3 "ERR_STATE" rd-id))))
           (_ (gic-err-event st ph 3 ev))))))
 
   ;; ---------------------------------------------------------------------------
@@ -557,7 +561,9 @@
                     (list (ht/MmioWr (GIC-WIN-DIST) dis-off 4 (fxshl 1 (fxand intid 31)) 0)
                           (ht/Fence (ht/FENCE-FULL)) (ht/MmioRd (GIC-WIN-DIST) (GICD-CTLR) 4 10)))))))
           ((ht/EvRead rd-id lo hi)
-           (if (or (fx<= ph 4) (fx= ph 10)) (spi-cfg-read-a st ph rd-id lo) (spi-cfg-read-b st ph rd-id lo hi)))
+           (cond ((not (and (spi-cfg-args-ok ws) (inr (at ws 10) 0 (at ws 9)))) (ht/drv-finish st (phase-err ph 1 "ERR_STATE" rd-id)))
+                 ((or (fx<= ph 4) (fx= ph 10)) (spi-cfg-read-a st ph rd-id lo))
+                 (t (spi-cfg-read-b st ph rd-id lo hi))))
           (_ (gic-err-event st ph 1 ev))))))
 
   ;; ---------------------------------------------------------------------------
@@ -651,7 +657,7 @@
              ((not (gicr-find-args-ok ws)) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
              (t (ht/drv-continue (gicr-find-next ws 1 0 (at ws 5) 0)
                   (list (ht/MmioRd (GIC-WIN-REDIST) (fx+ (at ws 5) (GICR-TYPER)) 8 20))))))
-          ((ht/EvRead rd-id lo hi) (gicr-find-read st ph rd-id lo hi))
+          ((ht/EvRead rd-id lo hi) (if (and (gicr-find-args-ok ws) (inr (at ws 4) 0 (at ws 2)) (inr (at ws 6) 0 (at ws 3))) (gicr-find-read st ph rd-id lo hi) (ht/drv-finish st (phase-err ph 4 "ERR_STATE" rd-id))))
           (_ (gic-err-event st ph 4 ev))))))
 
   ;; Build start state for SGI/PPI configuration (INTID 0..31, 16-aligned prio 0x00..0xF0) in SGI_base.
@@ -745,7 +751,7 @@
                   (ht/drv-continue (sgi-ppi-next ws 1 0)
                     (list (ht/MmioWr (GIC-WIN-REDIST) (fx+ sgi-base (GICR-ICENABLER0)) 4 (fxshl 1 intid) 0)
                           (ht/Fence (ht/FENCE-FULL)) (ht/MmioRd (GIC-WIN-REDIST) (fx+ foff (GICR-CTLR)) 4 30)))))))
-          ((ht/EvRead rd-id lo _hi) (sgi-ppi-read st ph rd-id lo))
+          ((ht/EvRead rd-id lo _hi) (if (and (sgi-ppi-args-ok ws) (inr (at ws 6) 0 (at ws 5))) (sgi-ppi-read st ph rd-id lo) (ht/drv-finish st (phase-err ph 1 "ERR_STATE" rd-id))))
           (_ (gic-err-event st ph 1 ev))))))
 
   ;; ---------------------------------------------------------------------------
@@ -800,12 +806,12 @@
     (let ((base (gic-classify-iar iar-val max-spi)))
       (if (not (fx= (gicackresult-cls base) (IRQ-CLS-SPI)))
         (cons storm base)
-        (let* ((id (gicackresult-intid base))
-               (same-win (fx<= now-ms (gicstormstate-window-ms storm)))
-               (ncount (if same-win (fx+ (gicstormstate-count storm) 1) 1))
+        (let* ((id (gicackresult-intid base)) (lim (gicstormstate-limit storm)) (cnt (gicstormstate-count storm))
+               (bad-st (or (not (inr lim 1 65535)) (fx< cnt 0))) (same-win (fx<= now-ms (gicstormstate-window-ms storm)))
+               (ncount (cond (bad-st 65536) ((not same-win) 1) ((fx>= cnt lim) (fx+ lim 1)) (t (fx+ cnt 1))))
                (nwin (if same-win (gicstormstate-window-ms storm) now-ms))
-               (tripped (or (gicstormstate-tripped storm) (fx> ncount (gicstormstate-limit storm))))
-               (nstorm (make-gicstormstate nwin ncount (gicstormstate-limit storm) tripped))
+               (tripped (or bad-st (gicstormstate-tripped storm) (fx> ncount lim)))
+               (nstorm (make-gicstormstate nwin ncount (if bad-st 1 lim) tripped))
                (need-mask (or tripped level-trig))
                (mops (if need-mask
                        (match (gic-spi-mask-ops id max-spi) ((res/Ok ops) ops) ((res/Err _e) nil))

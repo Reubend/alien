@@ -854,7 +854,17 @@
                        (not (cm/bootcommitsvc-r0-done (cm/commitres-svc (cdr r0-dead))))
                        (not (fx= (cm/commitres-status (cdr r0-badsw)) 0))
                        (not (cm/bootcommitsvc-r0-done (cm/commitres-svc (cdr r0-badsw)))))
-                  "H2: bpk-health-issue rejects TPM nonce mismatch and C4/C4r/R0 no-op paths refuse dead ClaimPort/store" ok)))
+                  "H2: bpk-health-issue rejects TPM nonce mismatch and C4/C4r/R0 no-op paths refuse dead ClaimPort/store" ok))
+         (sw-ov (cm/bpk-store-publish-mount (cm/make-storestatusword 1152921504606846975 nil 0 0 nil)))
+         (sw-neg (cm/bpk-store-publish-mount (cm/make-storestatusword -5 nil 0 0 nil)))
+         (cl-neg (cm/bpk-claim-publish (cm/make-storestatusword 1 nil 1 -1 nil)
+                                       (cm/make-healthtoken "" 1 0 "" "" "" 0 1 1)
+                                       nil 1 0 "x"))
+         (ok (chk (and (not (cm/storestatusword-eligible sw-ov))
+                       (fx= (cm/storestatusword-version sw-ov) (cm/BPK-STORE-VER-MAX))
+                       (not (cm/storestatusword-eligible sw-neg))
+                       (res/err-p cl-neg))
+                  "H3: bpk-store-publish-mount and bpk-claim-publish guard 61-bit wrap and negative counters" ok)))
     ok))
 
 ;; Main entrypoint.

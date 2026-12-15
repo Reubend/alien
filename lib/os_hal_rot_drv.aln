@@ -130,10 +130,10 @@
              (res/Err "ERR_NOSYS"))))
         (t (res/Err "ERR_ARG")))))
 
-  ;; True iff [map-base, map-base + map-len) fits inside slot c's granted MMIO window.
+  ;; True iff [map-base, map-base + map-len) fits inside slot c's granted non-negative MMIO window (overflow-safe).
   (def- map-in-slot-p ((c hc/DevCapRecord) (map-base i64) (map-len i64)) -> bool
     (let ((woff (hc/devcaprecord-win-off c)) (wlen (hc/devcaprecord-win-len c)))
-      (and (fx>= map-base woff) (fx>= map-len 1) (fx<= map-len wlen)
+      (and (fx>= woff 0) (fx>= map-base 0) (fx>= map-base woff) (fx>= map-len 1) (fx<= map-len wlen)
            (fx<= (fx- map-base woff) (fx- wlen map-len)))))
 
   ;; Install tpm_drv MMIO authority into reg: enforces dom = 37, MMIO-only (V3 in os_dev_profiles
@@ -266,8 +266,8 @@
                                (fx= off (tpm/CRB-CTRL-CMD-SIZE)) (fx= off (tpm/CRB-CTRL-CMD-LADDR))
                                (fx= off (tpm/CRB-CTRL-CMD-HADDR)) (fx= off (tpm/CRB-CTRL-RSP-SIZE)))))
                     (and (not is-wr) (fx= width 8) (fx= off (tpm/CRB-CTRL-RSP-ADDR)))
-                    (and (fx>= off coff) (fx<= width csz) (fx<= off (fx- (fx+ coff csz) width)))
-                    (and (fx>= off roff) (fx<= width rsz) (fx<= off (fx- (fx+ roff rsz) width))))))
+                    (and (fx>= coff 0) (fx>= off coff) (fx>= width 1) (fx<= width csz) (fx<= (fx- off coff) (fx- csz width)))
+                    (and (fx>= roff 0) (fx>= off roff) (fx>= width 1) (fx<= width rsz) (fx<= (fx- off roff) (fx- rsz width))))))
              (t nil)))))
 
   ;; True iff every emitted BusOp in ops is authorized by sess and op (strictly MMIO/Fence/Delay/Wait).

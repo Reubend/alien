@@ -79,13 +79,12 @@
   ;; Base UDP DNS response size ceiling in bytes before MTU adjustment (Section 5.3).
   (def os-net-dns-udp-base-max-bytes () -> i64 1232)
 
-  ;; Computes the UDP DNS response ceiling min(1232, MTU - 28), clamped at 0 for tiny MTUs (Section 5.3).
+  ;; Computes the UDP DNS response ceiling min(1232, MTU - 28), clamped at 0 for tiny/negative MTUs (Section 5.3).
   (def os-net-dns-udp-max-bytes ((mtu i64)) -> i64
-    (let ((by-mtu (fx- mtu 28)))
-      (cond
-        ((fx<= by-mtu 0) 0)
-        ((fx< by-mtu 1232) by-mtu)
-        (t 1232))))
+    (if (fx<= mtu 28)
+      0
+      (let ((by-mtu (fx- mtu 28)))
+        (if (fx< by-mtu 1232) by-mtu 1232))))
 
   ;; Maximum CNAME hops permitted in one answer chain (Section 5.3).
   (def os-net-dns-max-cnames () -> i64 8)
@@ -1004,11 +1003,11 @@
          (let ((mp2 (if (or (fx< mp 0) (fx< raw-ttl mp)) raw-ttl mp)))
            (make-dnschainttlevidence hlz htz mp2 (cons raw-ttl ps)))))))
 
-  ;; Return true iff any positive RR TTL in ps is exhausted by age-s (raw_ttl_s - age_s <= 0).
+  ;; Return true iff any positive RR TTL in ps is invalid or exhausted by age-s (overflow-safe comparison).
   (def- any-pos-ttl-exhausted-p ((ps (list i64)) (age-s i64)) -> bool
     (cond
       ((null ps) nil)
-      ((fx<= (fx- (car ps) age-s) 0) t)
+      ((or (fx<= (car ps) 0) (fx<= (car ps) age-s)) t)
       (t (any-pos-ttl-exhausted-p (cdr ps) age-s))))
 
   ;; Apply RFC 8484 Section 5.1 HTTP Age deduction across EVERY validated chain RR before reduction:
@@ -1027,7 +1026,7 @@
         ((fx< age-s 0) (make-dnsageverdict nil "ERR_ARG" 0 nil))
         (htz (make-dnsageverdict nil "ERR_EXPIRED" 0 nil))
         ((any-pos-ttl-exhausted-p ps age-s) (make-dnsageverdict nil "ERR_EXPIRED" 0 nil))
-        ((and (fx> mp 0) (fx<= (fx- mp age-s) 0)) (make-dnsageverdict nil "ERR_EXPIRED" 0 nil))
+        ((and (fx> mp 0) (fx<= mp age-s)) (make-dnsageverdict nil "ERR_EXPIRED" 0 nil))
         (hlz (make-dnsageverdict t "ok" 0 t))
         ((fx> mp 0)
          (let* ((rem (fx- mp age-s))
