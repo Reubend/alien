@@ -529,11 +529,15 @@
           new-snap-tx (dbreadcap-deadline-ms cap) (dbreadcap-auth-tag cap)))))
 
   ;; Local zero-hop fence check: valid ONLY inside the monitored lease owner's actor loop with a fresh
-  ;; monotonic now-ms sample (true iff snap-tx >= cap.snap-tx and now-ms + margin-ms <= deadline-ms).
+  ;; monotonic now-ms sample (true iff snap-tx >= cap.snap-tx and now-ms + margin-ms <= deadline-ms, overflow-safe).
   (def lease-cap-valid-local-p ((cap DbReadCap) (snap-tx i64) (now-ms i64) (margin-ms i64)) -> bool
-    (and (fx>= snap-tx (dbreadcap-snap-tx cap))
-         (fx>= margin-ms 0)
-         (fx<= (fx+ now-ms margin-ms) (dbreadcap-deadline-ms cap))))
+    (let ((dl (dbreadcap-deadline-ms cap)))
+      (and (fx>= snap-tx (dbreadcap-snap-tx cap))
+           (fx>= margin-ms 0)
+           (fx<= now-ms dl)
+           (if (and (fx< now-ms 0) (fx>= dl 0) (fx> dl (fx+ 1152921504606846975 now-ms)))
+             t
+             (fx<= margin-ms (fx- dl now-ms))))))
 
   ;; Revoke a lease (authorized: owner + valid cap); removes caller first, force-kill=t kills remaining helper readers.
   (def lease-release ((auth (pid LeaseCmd)) (cap DbReadCap) (force-kill bool)) -> (res/Result bool str) (!io !actors)

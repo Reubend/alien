@@ -13,6 +13,7 @@
 (import web.proxy :as proxy)
 (import web.server :as srv)
 (import web.cache_core :as cc)
+(import web.cache_attach :as ca)
 (import web.cache_http :as ch)
 (import web.cache :as wc)
 (import web.ratelimit_core :as rlc)
@@ -92,7 +93,16 @@
          (chk "env-dup-live-first-low-err" (res/err-p e-dup-live-low-first))
          (chk "env-dup-live-first-hi-ok" (res/ok-p e-dup-live-hi-first))
          (chk "rl-env-nil-err" (res/err-p r-nil))
-         (chk "rl-env-low-mbox-err" (res/err-p r-low)))))
+         (chk "rl-env-low-mbox-err" (res/err-p r-low))
+         (chk "cache-attach-guards"
+              (let ((dcfg (cc/cache-cfg-default))
+                    (fcfg (cc/make-cachecfg 100 100000 1152921504606846900 100 10 50 1000 60000 16)))
+                (and (res/err-p (ca/shard-cfg-for dcfg 0))
+                     (res/err-p (ca/shard-cfg-for dcfg -2))
+                     (res/err-p (ca/validate-shell-bounds fcfg 16 100 4000 1000 100 1))
+                     (fx= (ca/shard-index-of "s" "k" 0) 0)
+                     (fx= (ca/shard-index-of "s" "k" -4) 0)
+                     (fx= (ca/slice-ms-until -1000000000000000000 1000000000000000000 nil) 10)))))))
 
 ;; Verify pre-send size validation sends zero tickets and max-inflight-bytes rejects undersized purge bound.
 (def- test-cache-presend-and-inflight () -> bool (!io !actors !fs-ro !try)

@@ -281,13 +281,17 @@
         (let ((remaining (del variants enc)))
           (if (fx= 0 (len remaining)) (del entries path) (put entries path remaining))))))
 
-  ;; Stop serving a discarded representation without changing the base or sibling codings.
+  ;; Stop serving a discarded in-memory representation without clobbering disk-backed manifest variant tags.
   (def static-bundle-drop-encoded ((b StaticBundle) (path str) (encoding str)) -> StaticBundle
-    (let ((enc (wt/ascii-lower (wt/trim-ows encoding))))
+    (let* ((enc (wt/ascii-lower (wt/trim-ows encoding)))
+           (in-mem (get (staticbundle-encoded b) path))
+           (mv (get (staticbundle-manifest-variants b) path))
+           (keep-mv-tag (and (or (null in-mem) (not (has in-mem enc)))
+                             (not (null mv)) (has (cdr mv) enc))))
       (make-staticbundle (staticbundle-assets b) (staticbundle-contents b) (staticbundle-csp-cfg b)
         (staticbundle-sw-scope b) (staticbundle-default-index b)
         (drop-variant-entry (staticbundle-encoded b) path enc)
-        (drop-variant-entry (staticbundle-variant-tags b) path enc)
+        (if keep-mv-tag (staticbundle-variant-tags b) (drop-variant-entry (staticbundle-variant-tags b) path enc))
         (staticbundle-manifest-variants b))))
 
   ;; Attach mandatory nosniff, ETag, Cache-Control, Profile A CSP (no per-request nonce because static HTML is served verbatim), framing, and optional SW scope headers.
@@ -414,7 +418,8 @@
                             (has (staticbundle-assets b) ikey)))
            (use-key (if valid-ikey ikey path))
            (use-enc (if valid-ikey enc nil))
-           (meta (apply-encoding-headers (apply-bundle-headers (wt/resp-empty 200) b path etag) has-variants use-enc))
+           (use-etag (if valid-ikey etag (wt/verifiedasset-etag va)))
+           (meta (apply-encoding-headers (apply-bundle-headers (wt/resp-empty 200) b path use-etag) has-variants use-enc))
            (with-ct (wt/resp-with-header meta "content-type" (wt/verifiedasset-content-type va))))
       (wt/make-webresp 200 (wt/webresp-headers with-ct) nil (wt/RespAssetId use-key) nil)))
 

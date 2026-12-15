@@ -80,54 +80,69 @@
         ((fx< lo 65536) (put16 (strbuf-push-byte! sb (fxor ib 25)) lo))
         (t (put32 (strbuf-push-byte! sb (fxor ib 26)) lo)))))
 
-  ;; Compares n-byte slices s[a..a+n) and s[b..b+n) lexicographically via 32-bit big-endian loads.
-  (def cmp-slices ((s str) (a i64) (b i64) (n i64)) -> i64
+  ;; Inner wordwise slice comparator over pre-validated s[a..a+n) and s[b..b+n).
+  (def- cmp-slices-go ((s str) (a i64) (b i64) (n i64)) -> i64
     (cond
       ((fx>= n 4)
        (let ((x (bytes-u32be-at s a)) (y (bytes-u32be-at s b)))
-         (cond ((fx< x y) -1) ((fx> x y) 1) (t (cmp-slices s (fx+ a 4) (fx+ b 4) (fx- n 4))))))
+         (cond ((fx< x y) -1) ((fx> x y) 1) (t (cmp-slices-go s (fx+ a 4) (fx+ b 4) (fx- n 4))))))
       ((fx<= n 0) 0)
       (t (let ((x (byte s a)) (y (byte s b)))
-           (cond ((fx< x y) -1) ((fx> x y) 1) (t (cmp-slices s (fx+ a 1) (fx+ b 1) (fx- n 1))))))))
+           (cond ((fx< x y) -1) ((fx> x y) 1) (t (cmp-slices-go s (fx+ a 1) (fx+ b 1) (fx- n 1))))))))
 
-  ;; Validates UTF-8 on s[p..p+n) with inline SWAR ASCII short-circuit for <= 32 byte spans.
+  ;; Compares n-byte slices s[a..a+n) and s[b..b+n) lexicographically via 32-bit big-endian loads (O(1) bounds guard).
+  (def cmp-slices ((s str) (a i64) (b i64) (n i64)) -> i64
+    (let ((slen (len s)))
+      (if (or (fx<= n 0) (fx< a 0) (fx< b 0) (fx> a slen) (fx> b slen) (fx> n (fx- slen a)) (fx> n (fx- slen b)))
+        0
+        (cmp-slices-go s a b n))))
+
+  ;; Validates UTF-8 on s[p..p+n) with inline SWAR ASCII short-circuit for <= 32 byte spans (O(1) bounds guard).
   (def cbor-span-utf8? ((s str) (p i64) (n i64)) -> bool
-    (cond
-      ((fx= n 0) t)
-      ((fx<= n 8)
-       (or (cond
-             ((fx>= n 4) (fx= (fxand (fxor (bytes-u32-at s p) (bytes-u32-at s (fx- (fx+ p n) 4))) 2155905152) 0))
-             ((fx= n 2) (fx= (fxand (bytes-u16-at s p) 32896) 0))
-             ((fx= n 3) (fx= (fxand (fxor (bytes-u16-at s p) (byte s (fx+ p 2))) 32896) 0))
-             (t (fx< (byte s p) 128)))
-           (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n))))
-      ((fx<= n 32)
-       (let* ((w0 (fxor (bytes-u32-at s p) (bytes-u32-at s (fx+ p 4))))
-              (w1 (fxor (bytes-u32-at s (fx- (fx+ p n) 8)) (bytes-u32-at s (fx- (fx+ p n) 4))))
-              (w2 (if (fx> n 16) (fxor (bytes-u32-at s (fx+ p 8)) (bytes-u32-at s (fx+ p 12))) 0))
-              (w3 (if (fx> n 24) (fxor (bytes-u32-at s (fx+ p 16)) (bytes-u32-at s (fx+ p 20))) 0)))
-         (or (fx= (fxand (fxor (fxor w0 w1) (fxor w2 w3)) 2155905152) 0)
-             (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n)))))
-      (t (scan/valid-utf8-range-p s p (fx+ p n)))))
+    (let ((slen (len s)))
+      (cond
+        ((or (fx< n 0) (fx< p 0) (fx> p slen) (fx> n (fx- slen p))) nil)
+        ((fx= n 0) t)
+        ((fx<= n 8)
+         (or (cond
+               ((fx>= n 4) (fx= (fxand (fxor (bytes-u32-at s p) (bytes-u32-at s (fx- (fx+ p n) 4))) 2155905152) 0))
+               ((fx= n 2) (fx= (fxand (bytes-u16-at s p) 32896) 0))
+               ((fx= n 3) (fx= (fxand (fxor (bytes-u16-at s p) (byte s (fx+ p 2))) 32896) 0))
+               (t (fx< (byte s p) 128)))
+             (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n))))
+        ((fx<= n 32)
+         (let* ((w0 (fxor (bytes-u32-at s p) (bytes-u32-at s (fx+ p 4))))
+                (w1 (fxor (bytes-u32-at s (fx- (fx+ p n) 8)) (bytes-u32-at s (fx- (fx+ p n) 4))))
+                (w2 (if (fx> n 16) (fxor (bytes-u32-at s (fx+ p 8)) (bytes-u32-at s (fx+ p 12))) 0))
+                (w3 (if (fx> n 24) (fxor (bytes-u32-at s (fx+ p 16)) (bytes-u32-at s (fx+ p 20))) 0)))
+           (or (fx= (fxand (fxor (fxor w0 w1) (fxor w2 w3)) 2155905152) 0)
+               (fx= (scan/scan-utf8 s p (fx+ p n)) (fx+ p n)))))
+        (t (scan/valid-utf8-range-p s p (fx+ p n))))))
 
   ;; Static 512-byte table mapping each byte 0..255 at index 2*b to its 2 lowercase ASCII hex chars.
   (def hex-tbl () -> str
     "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7d8d9dadbdcdddedfe0e1e2e3e4e5e6e7e8e9eaebecedeeeff0f1f2f3f4f5f6f7f8f9fafbfcfdfeff")
 
-  ;; Appends lowercase hex for bytes [i, n) of b, writing 8 hex chars (4 input bytes) per step.
-  (def hex-loop ((sb !strbuf) (b str) (i i64) (n i64) (tbl str)) -> !strbuf
+  ;; Inner hex encoder over validated slice b[i..n) and >=512-byte table tbl.
+  (def- hex-loop-go ((sb !strbuf) (b str) (i i64) (n i64) (tbl str)) -> !strbuf
     (cond
       ((fx<= (fx+ i 4) n)
        (let* ((w (bytes-u32-at b i))
               (h0 (bytes-u16-at tbl (fxshl (fxand w 255) 1))) (h1 (bytes-u16-at tbl (fxshl (fxand (fxshr w 8) 255) 1)))
               (h2 (bytes-u16-at tbl (fxshl (fxand (fxshr w 16) 255) 1))) (h3 (bytes-u16-at tbl (fxshl (fxshr w 24) 1)))
               ((s1 !strbuf) (strbuf-push-u32! sb (fxor h0 (fxshl h1 16)))))
-         (hex-loop (strbuf-push-u32! s1 (fxor h2 (fxshl h3 16))) b (fx+ i 4) n tbl)))
-      ((fx< i n) (hex-loop (strbuf-push-u16! sb (bytes-u16-at tbl (fxshl (byte b i) 1))) b (fx+ i 1) n tbl))
+         (hex-loop-go (strbuf-push-u32! s1 (fxor h2 (fxshl h3 16))) b (fx+ i 4) n tbl)))
+      ((fx< i n) (hex-loop-go (strbuf-push-u16! sb (bytes-u16-at tbl (fxshl (byte b i) 1))) b (fx+ i 1) n tbl))
       (t sb)))
 
-  ;; Decodes hex pairs from offset i of h into sb (8 chars -> 4 bytes per step via SWAR table lookup).
-  (def unhex-loop ((sb !strbuf) (h str) (i i64) (n i64) (utbl str)) -> (? str)
+  ;; Appends lowercase hex for bytes [i, n) of b, writing 8 hex chars (4 input bytes) per step (O(1) bounds guard).
+  (def hex-loop ((sb !strbuf) (b str) (i i64) (n i64) (tbl str)) -> !strbuf
+    (if (or (fx< i 0) (fx< n i) (fx> n (len b)) (fx< (len tbl) 512))
+      sb
+      (hex-loop-go sb b i n tbl)))
+
+  ;; Inner hex decoder over validated even-length slice h[i..n) and >=128-byte lookup table utbl.
+  (def- unhex-loop-go ((sb !strbuf) (h str) (i i64) (n i64) (utbl str)) -> (? str)
     (cond
       ((fx<= (fx+ i 8) n)
        (let ((w0 (bytes-u32-at h i)) (w1 (bytes-u32-at h (fx+ i 4))))
@@ -140,13 +155,19 @@
                (let ((out (fxor (fxor (fxshl a0 4) a1)
                                 (fxor (fxshl (fxor (fxshl a2 4) a3) 8)
                                       (fxor (fxshl (fxor (fxshl b0 4) b1) 16) (fxshl (fxor (fxshl b2 4) b3) 24))))))
-                 (unhex-loop (strbuf-push-u32! sb out) h (fx+ i 8) n utbl)))))))
+                 (unhex-loop-go (strbuf-push-u32! sb out) h (fx+ i 8) n utbl)))))))
       ((fx< i n)
        (let ((c0 (byte h i)) (c1 (byte h (fx+ i 1))))
          (if (fx>= (fxor c0 c1) 128) nil
            (let ((a (fx- (byte utbl c0) 48)) (b (fx- (byte utbl c1) 48)))
-             (if (fx>= (fxor a b) 16) nil (unhex-loop (strbuf-push-byte! sb (fxor (fxshl a 4) b)) h (fx+ i 2) n utbl))))))
+             (if (fx>= (fxor a b) 16) nil (unhex-loop-go (strbuf-push-byte! sb (fxor (fxshl a 4) b)) h (fx+ i 2) n utbl))))))
       (t (strbuf-to-str sb))))
+
+  ;; Decodes hex pairs from offset i of h into sb (O(1) bounds/even-length/table guard before SWAR loop).
+  (def unhex-loop ((sb !strbuf) (h str) (i i64) (n i64) (utbl str)) -> (? str)
+    (if (or (fx< i 0) (fx< n i) (fx> n (len h)) (not (fx= (fxand (fx- n i) 1) 0)) (fx< (len utbl) 128))
+      nil
+      (unhex-loop-go sb h i n utbl)))
 
   ;; Positive infinity.
   (def pos-inf () -> f64 (f64/ 1.0 0.0))
@@ -261,9 +282,9 @@
           (0 (if (and (fx>= (fxshr w 4) 0) (fx= tlen 1) (fx= ck 1) (fx= td 0)) 'uint 'invalid))
           (1 (if (and (fx>= (fxshr w 4) 0) (fx= tlen 1) (fx= ck 1) (fx= td 0)) 'nint 'invalid))
           (2 (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)))
-               (if (and (fx>= off 0) (fx<= (fx+ off n) slen) (fx= tlen 1) (fx= ck 1) (fx= td 0)) 'bytes 'invalid)))
+               (if (and (fx>= off 0) (fx<= off slen) (fx<= n (fx- slen off)) (fx= tlen 1) (fx= ck 1) (fx= td 0)) 'bytes 'invalid)))
           (3 (let* ((n (fxand (fxshr w 4) 268435455)) (off (fxshr w 32)))
-               (if (and (fx>= off 0) (fx<= (fx+ off n) slen) (fx= tlen 1) (fx= ck 1) (fx= td 0) (cbor-span-utf8? src off n)) 'text 'invalid)))
+               (if (and (fx>= off 0) (fx<= off slen) (fx<= n (fx- slen off)) (fx= tlen 1) (fx= ck 1) (fx= td 0) (cbor-span-utf8? src off n)) 'text 'invalid)))
           (4 (let ((c (fxshr w 4)))
                (if (and (fx>= c 0) (fx<= c 33554432) (fx<= c (fx- tlen 1)) (fx>= ck (fx+ c 1)) (fx>= td 1)
                         (or (fx> c 0) (and (fx= tlen 1) (fx= ck 1) (fx= cb 1)))) 'array 'invalid)))

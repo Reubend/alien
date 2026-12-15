@@ -1414,7 +1414,11 @@
     (chk "upstream-status-ctl-del-502" (equal r-ctl "<err 502>"))
     (chk "upstream-1xx-bare-lf-502" (equal r-1xx-lf "<err 502>"))
     (chk "upstream-1xx-clean-ok" (equal r-1xx-ok "ok"))
-    5))
+    (let* ((dc (proxy/drain-coord-start 1))
+           (ok-huge-tmo (proxy/drain-begin-all-and-wait (vec dc) 1152921504606846975)))
+      (proxy/drain-coord-stop dc)
+      (chk "drain-begin-all-huge-timeout-no-wrap" ok-huge-tmo))
+    6))
 
 ;; Run all pure unit tests and live ACR loopback tests for web.proxy and web.unified.
 (def main () -> i64 (!io !fs-ro !actors !try)

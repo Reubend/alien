@@ -228,7 +228,11 @@
   (def sidecar-digest-bytes ((bs str)) -> str
     (sidecar-digest-hex (sidecar-digest-update (sidecar-digest-new) bs)))
 
-  ;; Maximum admitted gzip sidecar byte length for an identity file of n bytes per §6.5 and W8-M5.
+  ;; Maximum admitted gzip sidecar byte length for an identity file of n bytes per §6.5 and W8-M5 (overflow-safe).
   (def sidecar-max-size ((n i64)) -> i64
-    (let ((pieces (if (fx<= n 0) 0 (fx/ (fx+ n 65534) 65535))))
-      (fx+ n (fx+ (fx* 6 pieces) 82)))))
+    (if (fx<= n 0)
+      82
+      (let* ((pieces (fx+ (fx/ (fx- n 1) 65535) 1))
+             (extra (fx+ (fx* 6 pieces) 82))
+             (mx 1152921504606846975))
+        (if (fx> n (fx- mx extra)) mx (fx+ n extra))))))

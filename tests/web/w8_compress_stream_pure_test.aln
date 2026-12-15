@@ -486,7 +486,13 @@
                  (match (is/inflate-stream-out st-m2)
                    ((res/Ok (is/InflateStep c2 _ done)) (and done (equal (cat c1 c2) rep-src)))
                    (_ nil)))
-                (_ nil))))))
+                (_ nil)))
+         (chk "sidecar-max-size clamps negative and saturates 61-bit overflow"
+              (and (fx= (cs/sidecar-max-size -1000) 82)
+                   (fx= (cs/sidecar-max-size 0) 82)
+                   (fx= (cs/sidecar-max-size 1152921504606846950) 1152921504606846975)
+                   (fx= (cs/sidecar-max-size 1152921504606846975) 1152921504606846975))))))
+
 
 ;; Run all pure streaming compression, inflate_stream, E4 digest, and policy checks.
 (def main () -> str

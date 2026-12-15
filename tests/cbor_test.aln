@@ -1455,7 +1455,20 @@
                (bind ((r (? ct/CborTapeRes)) (rc i64)) (ct/cbor-tape-decode-raw "x" 1 nil t 1000000 100) (and (null r) (fx= rc -38)))
                (bind ((r (? ct/CborTapeRes)) (rc i64)) (ct/cbor-tape-decode-raw (bytes-byte 129) 100 nil t 10 100) (and (null r) (fx= rc -38)))
                (fx= (strbuf-len (ct/cbor-tape-emit-top "" (i64-vec-make 1 20) 10 0 10 8 10 (strbuf-new 8))) 0)
-               (fx= (strbuf-len (ct/cbor-tape-emit-top "" (i64-vec-make 1 20) -1 0 10 8 10 (strbuf-new 8))) 0))))))
+               (fx= (strbuf-len (ct/cbor-tape-emit-top "" (i64-vec-make 1 20) -1 0 10 8 10 (strbuf-new 8))) 0)))
+      (ck "cbor_tape exported helpers guard OOB slices, negative spans, odd hex, and short tables"
+          (let ((t128 (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 128) 48) 1 127))))
+            (and (not (ct/cbor-span-utf8? "hi" 0 10))
+                 (not (ct/cbor-span-utf8? "hi" -1 2))
+                 (not (ct/cbor-span-utf8? "hi" 1 fxmax))
+                 (ct/cbor-span-utf8? "hi" 0 2)
+                 (fx= (ct/cmp-slices "hi" 0 0 10) 0)
+                 (fx= (ct/cmp-slices "hi" -1 0 2) 0)
+                 (fx= (strbuf-len (ct/hex-loop (strbuf-new 8) "hi" 0 10 (ct/hex-tbl))) 0)
+                 (fx= (strbuf-len (ct/hex-loop (strbuf-new 8) "hi" 0 2 "short")) 0)
+                 (null (ct/unhex-loop (strbuf-new 8) "abc" 0 3 t128))
+                 (null (ct/unhex-loop (strbuf-new 8) "abcd" 0 10 t128))
+                 (null (ct/unhex-loop (strbuf-new 8) "abcd" 0 4 "short"))))))))
 
 ;; ---------------------------------------------------------------------------
 ;; Entry point

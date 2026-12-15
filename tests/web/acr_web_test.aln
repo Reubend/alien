@@ -473,10 +473,22 @@
          (ins1 (wdata/data-pool-insert-auto pool 10 (dt/make-dbrow 0 (vec (dt/DbInt 0) (dt/DbText "si-ok")))))
          (got1 (wdata/data-pool-get-row pool 10 1 t))
          (stopped (wdata/data-pool-stop pool)))
-    (and (chk "datapool-si-lease-insert-auto-ok" (match ins1 ((res/Ok pk) (fx= pk 1)) (_ nil)))
-         (chk "datapool-si-lease-row-persisted"
-           (match got1 ((res/Ok r) (and (not (null r)) (fx= (dt/dbrow-pk r) 1))) (_ nil)))
-         (chk "datapool-si-lease-stop-ok" stopped))))
+    (and
+      (chk "datapool-si-lease-insert-auto-ok" (match ins1 ((res/Ok pk) (fx= pk 1)) (_ nil)))
+      (chk "datapool-si-lease-row-persisted"
+        (match got1 ((res/Ok r) (and (not (null r)) (fx= (dt/dbrow-pk r) 1))) (_ nil)))
+      (chk "datapool-si-lease-stop-ok" stopped)
+      (let* ((auth (wdata/lease-authority-start))
+             (ok-wrap
+               (match (wdata/lease-acquire auth "t1" "p1" 10 1000)
+                 ((res/Ok cap)
+                  (let ((dl (wdata/dbreadcap-deadline-ms cap)))
+                    (and (not (wdata/lease-cap-valid-local-p cap 10 (fx+ dl 1000) 1152921504606846975))
+                         (not (wdata/lease-cap-valid-local-p cap 10 (fx- dl 10) 1152921504606846975))
+                         (wdata/lease-cap-valid-local-p cap 10 (fx- dl 10) 10))))
+                 ((res/Err _) nil))))
+        (wdata/lease-stop auth)
+        (chk "lease-cap-valid-local-p-no-61bit-wrap-bypass" ok-wrap)))))
 
 (def main () -> i64 (!io !fs-ro !actors !try)
   (if (and (test-qpack-huff)

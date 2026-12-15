@@ -173,9 +173,9 @@
         ((res/Ok s) (res/Ok s))
         ((res/Err e) (res/Err (cat "jsonschema: cannot resolve " (clip ref) ": " e))))))
 
-  ;; At most 128 bytes of s for error messages.
+  ;; At most 128 bytes of s on a UTF-8 boundary for error messages.
   (def- clip ((s str)) -> str
-    (if (fx> (len s) 128) (cat (sub s 0 128) "...") s))
+    (if (fx> (len s) 128) (cat (sub s 0 (fmt/utf8-cut s 128)) "...") s))
 
   ;; Worklist item for iterative DFS indexing so deep schemas up to 512 levels use O(1) call stack.
   (struct IxTask (v jp/JVal) (loc str) (base str) (depth i64))
@@ -1787,15 +1787,15 @@
       ((res/Ok s) s)
       ((res/Err _) t0)))
 
-  ;; Short JSON text of a value for messages (at most 64 bytes).
+  ;; Short JSON text of a value for messages (at most 64 bytes, clipped on a UTF-8 boundary).
   (def show ((v jp/JVal)) -> str
     (match (jp/jval-stringify v)
-      ((res/Ok s) (if (fx> (len s) 64) (cat (sub s 0 61) "...") s))
+      ((res/Ok s) (if (fx> (len s) 64) (cat (sub s 0 (fmt/utf8-cut s 61)) "...") s))
       ((res/Err _) "(value)")))
 
-  ;; Quoted member name for messages (at most 64 bytes).
+  ;; Quoted member name for messages (at most 64 bytes, clipped on a UTF-8 boundary).
   (def qname ((k str)) -> str
-    (show (jp/JStr (if (fx> (len k) 64) (sub k 0 64) k))))
+    (show (jp/JStr (if (fx> (len k) 64) (sub k 0 (fmt/utf8-cut k 64)) k))))
 
   ;; Keyword reported for a false schema: the keyword holding it.
   (def false-kw ((nd Node)) -> str

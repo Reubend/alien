@@ -289,7 +289,18 @@
       (chk "w4-no-vary-without-variants" (null (resp-hdr (sb/static-bundle-serve b1 (mk-req "/app.js" nil) env) "vary")))
       (chk "w4-head-range-ignored" (fx= (wt/webresp-status r-head) 200))
       (chk "w4-if-range-weak-full" (and (fx= (wt/webresp-status r-ir-weak) 200) (equal (resp-body-str r-ir-weak) "0123456789")))
-      (chk "w4-range-fuzz-4000" (fuzz-range-loop 4242 4000)))))
+      (chk "w4-range-fuzz-4000" (fuzz-range-loop 4242 4000))
+      (chk "manifest-variant-etag-preserved-on-drop-encoded"
+        (let* ((mb0 (sb/static-bundle-new))
+               (mb1 (ok-b (sb/static-bundle-add-manifest-asset mb0 "/srv/dist" "/m.js" 100 "\"mbase\"" nil)))
+               (vgz (match (wt/verified-asset-create "/srv/dist" "/m.js.gz" "text/javascript; charset=utf-8" 50 "W/\"mgz-1\"" nil)
+                      ((res/Ok va) va) ((res/Err e) (error e))))
+               (mb2 (ok-b (sb/static-bundle-add-manifest-variant mb1 "/m.js" "deadbeef" vgz)))
+               (mb3 (sb/static-bundle-drop-encoded mb2 "/m.js" "gzip"))
+               (mr (sb/static-bundle-serve mb3 (mk-req "/m.js" (list (cons "accept-encoding" "gzip"))) env)))
+          (and (fx= (wt/webresp-status mr) 200)
+               (equal (resp-hdr mr "content-encoding") "gzip")
+               (equal (resp-hdr mr "etag") "W/\"mgz-1\"")))))))
 
 ;; Run all Range and compression tests for web.static_bundle.
 (def main () -> i64

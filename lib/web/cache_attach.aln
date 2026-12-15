@@ -96,37 +96,44 @@
   ;; 2. Shell & Per-Shard Configuration Validation
   ;; ---------------------------------------------------------------------------
 
-  ;; Build a per-shard CacheCfg by dividing capacities across shards and re-validating.
+  ;; Build a per-shard CacheCfg by dividing capacities across shards (1..16) and re-validating.
   (def shard-cfg-for ((cfg cc/CacheCfg) (shards i64)) -> (res/Result cc/CacheCfg str)
-    (let ((sc (cc/make-cachecfg
-                (fx/ (cc/cachecfg-max-entries cfg) shards)
-                (fx/ (cc/cachecfg-max-bytes cfg) shards)
-                (cc/cachecfg-max-value-bytes cfg)
-                (cc/cachecfg-max-key-bytes cfg)
-                (cc/cachecfg-small-pct cfg)
-                (fx/ (cc/cachecfg-ghost-entries cfg) shards)
-                (cc/cachecfg-default-ttl-ms cfg)
-                (cc/cachecfg-max-ttl-ms cfg)
-                (cc/cachecfg-evict-budget cfg))))
-      (cc/cache-cfg-validate sc)))
+    (if (or (fx< shards 1) (fx> shards 16))
+      (res/Err "cache: shards must be in 1..16")
+      (let ((sc (cc/make-cachecfg
+                  (fx/ (cc/cachecfg-max-entries cfg) shards)
+                  (fx/ (cc/cachecfg-max-bytes cfg) shards)
+                  (cc/cachecfg-max-value-bytes cfg)
+                  (cc/cachecfg-max-key-bytes cfg)
+                  (cc/cachecfg-small-pct cfg)
+                  (fx/ (cc/cachecfg-ghost-entries cfg) shards)
+                  (cc/cachecfg-default-ttl-ms cfg)
+                  (cc/cachecfg-max-ttl-ms cfg)
+                  (cc/cachecfg-evict-budget cfg))))
+        (cc/cache-cfg-validate sc))))
 
-  ;; Validate CacheShellCfg scalar fields against CacheCfg and shard count.
+  ;; Validate CacheShellCfg scalar fields against a validated CacheCfg and shard count (no 61-bit wraparound).
   (def validate-shell-bounds ((cfg cc/CacheCfg) (k i64) (tmo i64) (mib i64) (mpt i64)
                               (pmv i64) (shards i64)) -> (res/Result bool str)
-    (let* ((mk (cc/cachecfg-max-key-bytes cfg))
-           (mv (cc/cachecfg-max-value-bytes cfg))
-           (max-pmv (if (fx< mv (PERSIST-MAX-VALUE-BYTES)) mv (PERSIST-MAX-VALUE-BYTES)))
-           (term1 (fx+ (fx+ mk mv) (CACHE-ENVELOPE-OVERHEAD)))
-           (term2 (fx* shards (fx+ mk (CACHE-ENVELOPE-OVERHEAD))))
-           (need-inflight (fx* k (if (fx> term1 term2) term1 term2))))
-      (cond
-        ((or (fx< shards 1) (fx> shards 16)) (res/Err "cache: shards must be in 1..16"))
-        ((or (fx< k 1) (fx> k 256)) (res/Err "cache: slots must be in 1..256"))
-        ((or (fx< tmo 1) (fx> tmo 1000)) (res/Err "cache: call-timeout-ms must be in 1..1000"))
-        ((or (fx< mpt 1) (fx> mpt 30000)) (res/Err "cache: max-persist-timeout-ms must be in 1..30000"))
-        ((or (fx< pmv 1) (fx> pmv max-pmv)) (res/Err "cache: persist-max-value-bytes out of range"))
-        ((fx< mib need-inflight) (res/Err "cache: max-inflight-bytes below required slot payload bound"))
-        (t (res/Ok t)))))
+    (cond
+      ((or (fx< shards 1) (fx> shards 16)) (res/Err "cache: shards must be in 1..16"))
+      ((or (fx< k 1) (fx> k 256)) (res/Err "cache: slots must be in 1..256"))
+      ((or (fx< tmo 1) (fx> tmo 1000)) (res/Err "cache: call-timeout-ms must be in 1..1000"))
+      ((or (fx< mpt 1) (fx> mpt 30000)) (res/Err "cache: max-persist-timeout-ms must be in 1..30000"))
+      (t
+       (match (cc/cache-cfg-validate cfg)
+         ((res/Err e) (res/Err e))
+         ((res/Ok _)
+          (let* ((mk (cc/cachecfg-max-key-bytes cfg))
+                 (mv (cc/cachecfg-max-value-bytes cfg))
+                 (max-pmv (if (fx< mv (PERSIST-MAX-VALUE-BYTES)) mv (PERSIST-MAX-VALUE-BYTES)))
+                 (term1 (fx+ (fx+ mk mv) (CACHE-ENVELOPE-OVERHEAD)))
+                 (term2 (fx* shards (fx+ mk (CACHE-ENVELOPE-OVERHEAD))))
+                 (need-inflight (fx* k (if (fx> term1 term2) term1 term2))))
+            (cond
+              ((or (fx< pmv 1) (fx> pmv max-pmv)) (res/Err "cache: persist-max-value-bytes out of range"))
+              ((fx< mib need-inflight) (res/Err "cache: max-inflight-bytes below required slot payload bound"))
+              (t (res/Ok t)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 3. FIFO Slot Pool, Shard Hash, Slice Timer & Target Aggregation Helpers
@@ -159,19 +166,21 @@
   (def iota-list ((i i64) (n i64) (acc (list i64))) -> (list i64)
     (if (fx>= i n) (reverse acc) (iota-list (fx+ i 1) n (cons i acc))))
 
-  ;; Compute shard index from salt and encoded key using XXH32 mod n-shards.
+  ;; Compute shard index from salt and encoded key using XXH32 mod n-shards (0 when n-shards <= 0).
   (def shard-index-of ((salt str) (ekey str) (n-shards i64)) -> i64
-    (fxmod (xxh/xxh32 (cat salt ekey)) n-shards))
+    (if (fx<= n-shards 0) 0 (fxmod (xxh/xxh32 (cat salt ekey)) n-shards)))
 
-  ;; Compute next recv-match :after slice in ms (0 if done, else 1..10 ms clamped to remaining time).
+  ;; Compute next recv-match :after slice in ms (0 if done, else 1..10 ms clamped to remaining time, overflow-safe).
   (def slice-ms-until ((now-ns i64) (dl-ns i64) (done bool)) -> i64
-    (if (or done (fx>= now-ns dl-ns))
-      0
-      (let ((rem-ms (fx/ (fx- dl-ns now-ns) 1000000)))
-        (cond
-          ((fx> rem-ms 10) 10)
-          ((fx< rem-ms 1) 1)
-          (t rem-ms)))))
+    (cond
+      ((or done (fx>= now-ns dl-ns)) 0)
+      ((and (fx< now-ns 0) (fx>= dl-ns 0) (fx> dl-ns (fx+ 1152921504606846975 now-ns))) 10)
+      (t
+       (let ((rem-ms (fx/ (fx- dl-ns now-ns) 1000000)))
+         (cond
+           ((fx> rem-ms 10) 10)
+           ((fx< rem-ms 1) 1)
+           (t rem-ms))))))
 
   ;; Per-target-shard phase, write outcome, and persistence deadline tracked by slot-ctl.
   (struct TargetSlot

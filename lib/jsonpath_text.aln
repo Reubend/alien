@@ -179,9 +179,18 @@
                        (strbuf-push-str! sep tok)
                        (escape-tok tok 0 0 (len tok) sep))))))
 
-  ;; Quotes a token for an error message, keeping at most its first 128 bytes so messages stay small.
+  ;; Largest UTF-8 code-point boundary in s at or below lim (never splits a multibyte sequence).
+  (def- utf8-cut ((s str) (lim i64)) -> i64
+    (let ((n (len s)))
+      (cond
+        ((fx<= lim 0) 0)
+        ((fx>= lim n) n)
+        ((fx= (fxand (byte s lim) 192) 128) (utf8-cut s (fx- lim 1)))
+        (t lim))))
+
+  ;; Quotes a token for an error message, keeping at most its first 128 bytes on a UTF-8 boundary so messages stay valid.
   (def- qtok ((tok str)) -> str
-    (if (fx> (len tok) 128) (cat (json/quote-str (sub tok 0 128)) "...") (json/quote-str tok)))
+    (if (fx> (len tok) 128) (cat (json/quote-str (sub tok 0 (utf8-cut tok 128))) "...") (json/quote-str tok)))
 
   ;; Decodes an array token in s[st..en) against length n without allocating a substring.
   (def- arr-index-span ((s str) (st i64) (en i64) (n i64) (end bool)) -> i64
