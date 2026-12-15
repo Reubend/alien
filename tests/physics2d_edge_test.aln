@@ -88,7 +88,30 @@
     (match (p/world-new (vec b b b) (vec) z (p/make-physicslimits 3 0 3 1 8 4))
       ((r/Err e) (error e)) ((r/Ok w) (check (r/err-p (p/world-step w 0.01)) "check budget" 0)))))
 
+;; Unit normalization must return the deterministic (1, 0) fallback for any non-finite or zero Vec2.
+(def- unit-edge-test () -> bool
+  (let* ((nan (f64/ 0.0 0.0))
+         (pinf (f64/ 1.0 0.0))
+         (ninf (f64/ -1.0 0.0))
+         (u1 (g/unit (g/make-vec2 nan 1.0)))
+         (u2 (g/unit (g/make-vec2 1.0 nan)))
+         (u3 (g/unit (g/make-vec2 nan 0.0)))
+         (u4 (g/unit (g/make-vec2 pinf 1.0)))
+         (u5 (g/unit (g/make-vec2 1.0 ninf)))
+         (u6 (g/unit (g/make-vec2 0.0 0.0)))
+         (u7 (g/unit (g/make-vec2 1.0e300 0.0)))
+         (u8 (g/unit (g/make-vec2 0.0 -1.0e-320))))
+    (check (and (f64= (g/Vec2-x u1) 1.0) (f64= (g/Vec2-y u1) 0.0)) "unit(NaN, 1)" 0)
+    (check (and (f64= (g/Vec2-x u2) 1.0) (f64= (g/Vec2-y u2) 0.0)) "unit(1, NaN)" 0)
+    (check (and (f64= (g/Vec2-x u3) 1.0) (f64= (g/Vec2-y u3) 0.0)) "unit(NaN, 0)" 0)
+    (check (and (f64= (g/Vec2-x u4) 1.0) (f64= (g/Vec2-y u4) 0.0)) "unit(+Inf, 1)" 0)
+    (check (and (f64= (g/Vec2-x u5) 1.0) (f64= (g/Vec2-y u5) 0.0)) "unit(1, -Inf)" 0)
+    (check (and (f64= (g/Vec2-x u6) 1.0) (f64= (g/Vec2-y u6) 0.0)) "unit(0, 0)" 0)
+    (check (and (f64= (g/Vec2-x u7) 1.0) (f64= (g/Vec2-y u7) 0.0)) "unit(1e300, 0)" 0)
+    (check (and (f64= (g/Vec2-x u8) 0.0) (f64= (g/Vec2-y u8) -1.0)) "unit(0, -1e-320)" 0)))
+
 ;; The runner checks completion, peak live heap and external wall timeout; a raise cannot print the marker.
 (def main () -> str
   (limits-test)
+  (unit-edge-test)
   (cat "TRIALS=40000 VALID_GEOMETRY=" (str (trial 1977681 0 0)) " RAISES=0 PHYSICS2D_EDGE_OK"))

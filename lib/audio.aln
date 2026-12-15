@@ -282,28 +282,46 @@
   ;; Fresh copy of the first n float lanes as one bounds-checked bulk copy.
   (def- head-f64 ((v f64-vec) (n i64)) -> f64-vec (vec-take v n))
 
-  ;; Sum of the integer lanes of frame f.
-  (def- frame-sum ((v i64-vec) (base i64) (c i64) (ch i64) (acc i64)) -> i64
-    (if (fx>= c ch) acc (frame-sum v base (fx+ c 1) ch (fx+ acc (i64-vec-ref v (fx+ base c))))))
+  ;; Overflow-free integer mean of frame f across ch >= 3 lanes, rounded half away from zero for all 61-bit fixnums.
+  (def- frame-mean-int ((v i64-vec) (base i64) (c i64) (ch i64) (h i64) (qacc i64) (racc i64)) -> i64
+    (if (fx>= c ch)
+      (let* ((dq (fx/ racc ch))
+             (q0 (fx+ qacc dq))
+             (r0 (fx- racc (fx* dq ch)))
+             (q1 (cond ((and (fx> q0 0) (fx< r0 0)) (fx- q0 1))
+                       ((and (fx< q0 0) (fx> r0 0)) (fx+ q0 1))
+                       (t q0)))
+             (r1 (cond ((and (fx> q0 0) (fx< r0 0)) (fx+ r0 ch))
+                       ((and (fx< q0 0) (fx> r0 0)) (fx- r0 ch))
+                       (t r0))))
+        (cond ((and (fx> r1 0) (fx>= (fx+ r1 h) ch)) (fx+ q1 1))
+              ((and (fx< r1 0) (fx<= (fx- r1 h) (fx- 0 ch))) (fx- q1 1))
+              (t q1)))
+      (let* ((x (i64-vec-ref v (fx+ base c)))
+             (qi (fx/ x ch))
+             (ri (fx- x (fx* qi ch))))
+        (frame-mean-int v base (fx+ c 1) ch h (fx+ qacc qi) (fx+ racc ri)))))
 
   ;; Sum of the float lanes of frame f.
   (def- frame-fsum ((v f64-vec) (base i64) (c i64) (ch i64) (acc f64)) -> f64
     (if (fx>= c ch) acc (frame-fsum v base (fx+ c 1) ch (f64+ acc (f64-vec-ref v (fx+ base c))))))
 
-  ;; Stereo integer mean rounded half away from zero branchlessly without division (#505 multi-affine writable-BCE):
-  ;; (s + 1 + (s >> 60)) >> 1 equals (s + 1) >> 1 for s >= 0 and -((-s + 1) >> 1) for s < 0.
+  ;; Stereo integer mean rounded half away from zero branchlessly without division or 61-bit sum overflow
+  ;; (#505 multi-affine writable-BCE): q = floor((a + c) / 2) = (a >> 1) + (c >> 1) + (a & c & 1) never wraps;
+  ;; adding 1 when (a ^ c) & 1 == 1 and q >= 0 rounds positive halves up while negative halves stay at floor.
   (def- mix-int-2 ((v i64-vec) (out !i64-vec) (f i64) (n i64)) -> !i64-vec
     (if (fx>= f n) out
       (let* ((b (fxshl f 1))
-             (s (fx+ (i64-vec-ref v b) (i64-vec-ref v (fx+ b 1))))
-             (q (fxshr (fx+ (fx+ s 1) (fxshr s 60)) 1)))
-        (mix-int-2 v (i64-vec-set out f q) (fx+ f 1) n))))
+             (a (i64-vec-ref v b))
+             (c (i64-vec-ref v (fx+ b 1)))
+             (q (fx+ (fx+ (fxshr a 1) (fxshr c 1)) (fxand (fxand a c) 1)))
+             (q2 (fx+ q (fxand (fxxor a c) (fx+ 1 (fxshr q 60))))))
+        (mix-int-2 v (i64-vec-set out f q2) (fx+ f 1) n))))
 
-  ;; Integer mean of each frame, rounded half away from zero.
+  ;; Integer mean of each frame, rounded half away from zero without 61-bit sum or negation overflow.
   (def- mix-int ((v i64-vec) (out !i64-vec) (f i64) (n i64) (ch i64) (h i64)) -> !i64-vec
     (if (fx>= f n) out
-      (let* ((s (frame-sum v (fx* f ch) 0 ch 0))
-             (q (if (fx< s 0) (fx- (fx/ (fx+ (fx- s) h) ch)) (fx/ (fx+ s h) ch))))
+      (let ((q (frame-mean-int v (fx* f ch) 0 ch h 0 0)))
         (mix-int v (i64-vec-set out f q) (fx+ f 1) n ch h))))
 
   ;; Mono float mixdown starting at +0.0 so -0.0 normalizes to +0.0 identically to frame-fsum (#505 writable-BCE).

@@ -44,9 +44,10 @@
   ;; Absolute value in f64.
   (def- fabs ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
 
-  ;; Clamp f64 x to [lo, hi].
+  ;; Clamp f64 x to [lo, hi], failing closed to lo on NaN.
   (def- clamp64 ((x f64) (lo f64) (hi f64)) -> f64
     (cond
+      ((not (f64= x x)) lo)
       ((f64< x lo) lo)
       ((f64> x hi) hi)
       (t x)))
@@ -63,21 +64,23 @@
            (p (f64- 1.0 (f64* u2 p))))
       (f64* u p)))
 
-  ;; Pure f64 atan2(y, x) in [-pi, +pi] (< 1e-11 rad).
+  ;; Pure f64 atan2(y, x) in [-pi, +pi] (< 1e-11 rad), propagating NaN and handling +/-Inf quadrants.
   (def atan2-f64 ((y f64) (x f64)) -> f64
-    (let* ((ax (fabs x))
-           (ay (fabs y))
-           (m (if (f64> ax ay) ax ay)))
-      (if (f64= m 0.0)
-        0.0
-        (let* ((mn (if (f64< ax ay) ax ay))
-               (t0 (f64/ mn m))
-               (hi (f64> t0 0.41421356237309503))
-               (u (if hi (f64/ (f64- t0 1.0) (f64+ t0 1.0)) t0))
-               (r0 (f64+ (if hi (f64* 0.25 (pi64)) 0.0) (atan-small u)))
-               (r1 (if (f64> ay ax) (f64- (f64* 0.5 (pi64)) r0) r0))
-               (r2 (if (f64< x 0.0) (f64- (pi64) r1) r1)))
-          (if (f64< y 0.0) (f64- 0.0 r2) r2)))))
+    (if (or (not (f64= x x)) (not (f64= y y)))
+      (f64/ 0.0 0.0)
+      (let* ((ax (fabs x))
+             (ay (fabs y))
+             (m (if (f64> ax ay) ax ay)))
+        (if (f64= m 0.0)
+          0.0
+          (let* ((mn (if (f64< ax ay) ax ay))
+                 (t0 (if (and (not (finite-p ax)) (not (finite-p ay))) 1.0 (f64/ mn m)))
+                 (hi (f64> t0 0.41421356237309503))
+                 (u (if hi (f64/ (f64- t0 1.0) (f64+ t0 1.0)) t0))
+                 (r0 (f64+ (if hi (f64* 0.25 (pi64)) 0.0) (atan-small u)))
+                 (r1 (if (f64> ay ax) (f64- (f64* 0.5 (pi64)) r0) r0))
+                 (r2 (if (f64< x 0.0) (f64- (pi64) r1) r1)))
+            (if (f64< y 0.0) (f64- 0.0 r2) r2))))))
 
   ;; Pure f64 acos(x) on [-1, 1] via atan2(sqrt(1 - x^2), x).
   (def- acos-f64 ((x f64)) -> f64

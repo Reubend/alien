@@ -504,14 +504,15 @@
                           (nys (gather-coords ys keep 0 k (i32-vec-make k 0))))
                       (res/Ok (pg/make-gridpath t sc nxs nys (pg/gridpath-expanded p))))))))))))))
 
-  ;; Sums verified directed edge weights along a road path sequence.
+  ;; Sums verified directed edge weights along a road path sequence, rejecting 61-bit i64 overflow.
   (def- sum-road-edges ((g RoadGraph) (nodes i32-vec) (i i64) (n i64) (u i64) (acc i64)) -> (res/Result i64 str)
     (if (fx>= i n) (res/Ok acc)
       (let* ((v (i32-vec-ref nodes i))
              (w (pr/road-edge-weight g u v)))
-        (if (fx< w 0)
-          (res/Err "pathfind: road path traverses missing directed edge")
-          (sum-road-edges g nodes (fx+ i 1) n v (fx+ acc w))))))
+        (cond
+          ((fx< w 0) (res/Err "pathfind: road path traverses missing directed edge"))
+          ((fx> w (fx- 1152921504606846975 acc)) (res/Err "pathfind: road path i64 cost overflow"))
+          (t (sum-road-edges g nodes (fx+ i 1) n v (fx+ acc w)))))))
 
   ;; Independently validates every vertex and edge of a RoadPath and returns its exact scaled i64 cost.
   (def road-path-cost-i64 ((g RoadGraph) (p RoadPath)) -> (res/Result i64 str)
@@ -525,14 +526,17 @@
              (res/Err "pathfind: road path vertex out of bounds")
              (sum-road-edges g nodes 1 (len nodes) s 0)))))))
 
-  ;; Sums verified directed original f64 edge weights along a road path sequence.
+  ;; Sums verified directed original f64 edge weights along a road path sequence, rejecting non-finite overflow.
   (def- sum-road-edges-f64 ((g RoadGraph) (nodes i32-vec) (i i64) (n i64) (u i64) (acc f64)) -> (res/Result f64 str)
     (if (fx>= i n) (res/Ok acc)
       (let* ((v (i32-vec-ref nodes i))
              (w (pr/road-edge-weight-f64 g u v)))
         (if (f64< w 0.0)
           (res/Err "pathfind: road path traverses missing directed edge")
-          (sum-road-edges-f64 g nodes (fx+ i 1) n v (f64+ acc w))))))
+          (let ((next (f64+ acc w)))
+            (if (f64= (f64- next next) 0.0)
+              (sum-road-edges-f64 g nodes (fx+ i 1) n v next)
+              (res/Err "pathfind: road path f64 cost overflow")))))))
 
   ;; Independently validates every vertex and edge of a RoadPath and returns its true unrounded f64 cost.
   (def road-path-cost ((g RoadGraph) (p RoadPath)) -> (res/Result f64 str)

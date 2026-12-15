@@ -216,11 +216,14 @@
                   (stmts-subst (ir/step-body st) act-bk tgt-bk act-st tgt-st nil)))
 
   ;; Exact binary32 linear crossfade mix at frame progress `prog` in `0 .. fade-len - 1`:
-  ;; `w = (float)(prog + 1) / (float)fade-len`, `omw = 1.0f - w`, and exact `yb` handoff when `prog + 1 == fade-len`.
+  ;; `w = (float)(prog + 1) / (float)fade-len`, `omw = 1.0f - w`, exact `yb` when `fade-len <= 0` or
+  ;; `prog >= fade-len - 1` (preventing division by zero and 61-bit `prog + 1` wraparound), and exact `ya` when `prog < 0`.
   (def xf-blend-f32 ((prog i64) (fade-len i64) (ya f64) (yb f64)) -> f64
-    (let ((k (fx+ prog 1)))
-      (if (fx>= k fade-len)
-        (fe/f32-round yb)
-        (let* ((w (fe/f32-div (fe/f32-round (f64 k)) (fe/f32-round (f64 fade-len))))
-               (omw (fe/f32-sub 1.0 w)))
-          (fe/f32-add (fe/f32-mul omw (fe/f32-round ya)) (fe/f32-mul w (fe/f32-round yb))))))))
+    (cond
+      ((or (fx<= fade-len 0) (fx>= prog (fx- fade-len 1))) (fe/f32-round yb))
+      ((fx< prog 0) (fe/f32-round ya))
+      (t
+       (let* ((k (fx+ prog 1))
+              (w (fe/f32-div (fe/f32-round (f64 k)) (fe/f32-round (f64 fade-len))))
+              (omw (fe/f32-sub 1.0 w)))
+         (fe/f32-add (fe/f32-mul omw (fe/f32-round ya)) (fe/f32-mul w (fe/f32-round yb))))))))

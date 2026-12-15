@@ -31,6 +31,7 @@
 (import audio_rt.emit_wasm :as ew)
 (import audio_rt.wasm_audit :as wa)
 (import audio_rt.opt_licm :as licm)
+(import audio_rt.xfade :as xf)
 
 ;; Unwrap lowered graph.
 (def- must-lower ((g gr/Graph)) -> sc/Program
@@ -523,7 +524,21 @@
 (def- first-fail ((xs (list bool)) (i i64)) -> i64
   (cond ((null xs) 0) ((car xs) (first-fail (cdr xs) (fx+ i 1))) (t i)))
 
+;; Adversarial check: xf-blend-f32 must avoid div-by-zero on fade-len <= 0, 61-bit wrap at FX_MAX, and negative prog extrapolation.
+(def- t-xf-blend-bounds () -> bool
+  (let* ((fxmax 1152921504606846975)
+         (fxmin -1152921504606846976)
+         (z0 (xf/xf-blend-f32 -2 0 1.0 2.0))
+         (zn (xf/xf-blend-f32 -5 -10 1.0 2.0))
+         (zm (xf/xf-blend-f32 0 fxmin 1.0 2.0))
+         (hi (xf/xf-blend-f32 fxmax 64 1.0 2.0))
+         (neg (xf/xf-blend-f32 -5 64 1.0 2.0))
+         (mid (xf/xf-blend-f32 1 4 1.0 3.0))
+         (end (xf/xf-blend-f32 3 4 1.0 3.0)))
+    (and (f64= z0 2.0) (f64= zn 2.0) (f64= zm 2.0) (f64= hi 2.0)
+         (f64= neg 1.0) (near mid 2.0 1.0e-6) (f64= end 3.0))))
+
 ;; Main entry point.
 (def main () -> i64
   (first-fail (list (t-crossfade-core) (t-highq-and-phase2-order) (t-delayed-feedback-cycles)
-                    (t-negatives) (t-opt-licm)) 1))
+                    (t-negatives) (t-opt-licm) (t-xf-blend-bounds)) 1))

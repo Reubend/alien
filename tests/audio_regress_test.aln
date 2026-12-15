@@ -437,6 +437,31 @@
                  (cons (res/err-p (fm/parse-streaminfo s34 -1))
                        "w4 parse-streaminfo negative offset must fail closed")))))
 
+;; Regression: integer mixdown (stereo and multi-channel) must not wrap 61-bit fixnums at FX_MAX/FX_MIN.
+(def- check-w5 () -> str
+  (let* ((fxmax 1152921504606846975)
+         (fxmin -1152921504606846976)
+         (p2 (match (pcm/pcm-int 48000 2 16 (i64-vec-from-list (list fxmax fxmax fxmin fxmin fxmax fxmin fxmax (fx+ fxmin 1))))
+               ((res/Ok p) p) ((res/Err e) (error e))))
+         (m2 (pcm/pcm-samples (audio/mixdown p2)))
+         (p3 (match (pcm/pcm-int 48000 3 16 (i64-vec-from-list (list fxmin 0 0 fxmin fxmin 0 fxmin fxmin fxmin fxmax fxmax fxmax)))
+               ((res/Ok p) p) ((res/Err e) (error e))))
+         (m3 (pcm/pcm-samples (audio/mixdown p3)))
+         (p4 (match (pcm/pcm-int 48000 4 16 (i64-vec-from-list (list fxmax fxmax fxmax fxmax 5 -3 0 0 -5 3 0 0)))
+               ((res/Ok p) p) ((res/Err e) (error e))))
+         (m4 (pcm/pcm-samples (audio/mixdown p4))))
+    (fails (list (cons (fx= (i64-vec-ref m2 0) fxmax) "w5 stereo FX_MAX mixdown wrapped")
+                 (cons (fx= (i64-vec-ref m2 1) fxmin) "w5 stereo FX_MIN mixdown wrapped")
+                 (cons (fx= (i64-vec-ref m2 2) -1) "w5 stereo (FX_MAX, FX_MIN) rounding mismatch")
+                 (cons (fx= (i64-vec-ref m2 3) 0) "w5 stereo (FX_MAX, FX_MIN+1) mismatch")
+                 (cons (fx= (i64-vec-ref m3 0) -384307168202282325) "w5 3ch (FX_MIN, 0, 0) wrapped")
+                 (cons (fx= (i64-vec-ref m3 1) -768614336404564651) "w5 3ch (FX_MIN, FX_MIN, 0) rounding mismatch")
+                 (cons (fx= (i64-vec-ref m3 2) fxmin) "w5 3ch all-FX_MIN mismatch")
+                 (cons (fx= (i64-vec-ref m3 3) fxmax) "w5 3ch all-FX_MAX mismatch")
+                 (cons (fx= (i64-vec-ref m4 0) fxmax) "w5 4ch all-FX_MAX wrapped")
+                 (cons (fx= (i64-vec-ref m4 1) 1) "w5 4ch mixed-sign +0.5 mismatch")
+                 (cons (fx= (i64-vec-ref m4 2) -1) "w5 4ch mixed-sign -0.5 mismatch")))))
+
 ;; ---------------------------------------------------------------------------
 ;; Driver
 ;; ---------------------------------------------------------------------------
@@ -447,7 +472,7 @@
                                     ((equal name "h1") (check-h1)) ((equal name "h2") (check-h2)) ((equal name "h4") (check-h4))
                                     ((equal name "h5") (check-h5)) ((equal name "m1") (check-m1)) ((equal name "m3") (check-m3))
                                     ((equal name "l1") (check-l1)) ((equal name "w1") (check-w1)) ((equal name "w2") (check-w2))
-                                    ((equal name "w3") (check-w3)) ((equal name "w4") (check-w4))
+                                    ((equal name "w3") (check-w3)) ((equal name "w4") (check-w4)) ((equal name "w5") (check-w5))
                                     (t "unknown check"))))))
     (cond ((equal name "h3") (check-h3))
           ((eq (at r 0) 'ok) (at r 1))
@@ -455,7 +480,7 @@
 
 ;; All check names.
 (def- names () -> (list str)
-  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "m1" "m3" "l1" "w1" "w2" "w3" "w4"))
+  (list "c1" "c2" "c3" "h1" "h2" "h3" "h4" "h5" "m1" "m3" "l1" "w1" "w2" "w3" "w4" "w5"))
 
 ;; Runs the named checks, printing one line each; returns the failing names.
 (def- run-all ((ns (list str)) (bad (list str))) -> (list str) (!io !try)
