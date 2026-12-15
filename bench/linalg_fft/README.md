@@ -6,88 +6,88 @@ The C (`gcc -O3 -mavx2 -mfma`), Rust (`rustc -O -C target-feature=+avx2,+fma`), 
 
 ## Results
 
-Five interleaved rounds on an AMD EPYC Genoa host (`522a81f4a5`), pinned to CPU 0 (1c) or CPUs 0-7 (8c), with GCC 11.5.0 `-O3 -mavx2 -mfma`, Rust 1.99.1 `-O`, Go 1.27.3, Node v24.19.0, and Python 3.9.25 / NumPy 2.0.2.
-Times are medians in milliseconds. Exact raw timings, tool versions, sanitizer status, and uptime lines are recorded in [results.json](results.json).
+Seven interleaved rounds on an AMD EPYC Genoa host (`29ce4a3056`), pinned to CPU 112 (1c) or CPUs 112-119 (8c), with GCC 15.2.1 `-O3 -mavx2 -mfma` (Clang 21.1.0 C ASan+UBSan+LSan PASS), Rust 1.99.1 `-O`, Go 1.27.3, Node v24.19.0, and Python 3.12.15 / NumPy 2.5.5.
+Times are medians in milliseconds. Exact median timings, tool versions, sanitizer status, and uptime lines are recorded in [results.json](results.json).
 
 ```text
-start: 16:47:39 up 8 days, 22:51,  3 users,  load average: 23.60, 21.17, 23.54
-end:   16:48:32 up 8 days, 22:52,  3 users,  load average: 27.49, 22.87, 24.00
+start: 16:39:09 up 9 days, 22:43,  4 users,  load average: 21.71, 21.66, 25.47
+end:   16:40:12 up 9 days, 22:44,  4 users,  load average: 21.29, 21.58, 25.20
 ```
 
 - **`fft_64k`:**
-  - **Alien -O2:** 2.35
-  - **C -O3 AVX2:** 2.46
-  - **Rust -O AVX2:** 2.72
-  - **Go:** 2.86
-  - **Node:** 4.05
-  - **NumPy:** 1.96
+  - **Alien -O2:** 2.71
+  - **C -O3 AVX2:** 2.54
+  - **Rust -O AVX2:** 2.53
+  - **Go:** 2.70
+  - **Node:** 3.63
+  - **NumPy:** 1.58
 - **`fft_1m`:**
-  - **Alien -O2:** 60.93
-  - **C -O3 AVX2:** 111.28
-  - **Rust -O AVX2:** 116.12
-  - **Go:** 116.27
-  - **Node:** 143.11
-  - **NumPy:** 46.75
+  - **Alien -O2:** 41.71
+  - **C -O3 AVX2:** 96.15
+  - **Rust -O AVX2:** 96.49
+  - **Go:** 103.40
+  - **Node:** 127.25
+  - **NumPy:** 40.77
 - **`rfft_1m`:**
-  - **Alien -O2:** 35.74
-  - **C -O3 AVX2:** 39.29
-  - **Rust -O AVX2:** 42.80
-  - **Go:** 45.32
-  - **Node:** 59.45
-  - **NumPy:** 23.59
+  - **Alien -O2:** 30.27
+  - **C -O3 AVX2:** 34.56
+  - **Rust -O AVX2:** 36.39
+  - **Go:** 39.41
+  - **Node:** 49.64
+  - **NumPy:** 20.71
 - **`fft2_512`:**
-  - **Alien -O2:** 11.29
-  - **C -O3 AVX2:** 9.05
-  - **Rust -O AVX2:** 11.78
-  - **Go:** 16.68
-  - **Node:** 23.55
-  - **NumPy:** 5.86
+  - **Alien -O2:** 7.26
+  - **C -O3 AVX2:** 10.49
+  - **Rust -O AVX2:** 10.82
+  - **Go:** 15.55
+  - **Node:** 20.47
+  - **NumPy:** 5.33
 - **`fft2_512_8c`:**
-  - **Alien -O2:** 8.08
+  - **Alien -O2:** 5.64
 - **`gemm_256_1c`:**
-  - **Alien -O2:** 3.20
-  - **C -O3 AVX2:** 5.22
-  - **Rust -O AVX2:** 9.09
-  - **Go:** 11.90
-  - **Node:** 30.00
-  - **NumPy:** 0.96
+  - **Alien -O2:** 2.94
+  - **C -O3 AVX2:** 4.60
+  - **Rust -O AVX2:** 7.69
+  - **Go:** 10.08
+  - **Node:** 25.44
+  - **NumPy:** 0.98
 - **`gemm_256_8c`:**
-  - **Alien -O2:** 1.09
-  - **C -O3 AVX2:** 1.66
-  - **Rust -O AVX2:** 2.83
-  - **Go:** 3.88
-  - **NumPy:** 11.99
+  - **Alien -O2:** 0.95
+  - **C -O3 AVX2:** 1.14
+  - **Rust -O AVX2:** 1.94
+  - **Go:** 2.66
+  - **NumPy:** 0.35
 - **`gemm_512_1c`:**
-  - **Alien -O2:** 18.05
-  - **C -O3 AVX2:** 47.35
-  - **Rust -O AVX2:** 79.11
-  - **Go:** 99.58
-  - **Node:** 240.87
-  - **NumPy:** 7.88
+  - **Alien -O2:** 17.07
+  - **C -O3 AVX2:** 42.36
+  - **Rust -O AVX2:** 62.91
+  - **Go:** 81.51
+  - **Node:** 197.99
+  - **NumPy:** 7.59
 - **`gemm_512_8c`:**
-  - **Alien -O2:** 5.61
-  - **C -O3 AVX2:** 8.66
-  - **Rust -O AVX2:** 14.09
-  - **Go:** 20.15
-  - **NumPy:** 2.47
+  - **Alien -O2:** 5.00
+  - **C -O3 AVX2:** 8.50
+  - **Rust -O AVX2:** 14.01
+  - **Go:** 20.14
+  - **NumPy:** 2.20
 - **`lu_solve_256`:**
-  - **Alien -O2:** 1.33
-  - **C -O3 AVX2:** 1.63
-  - **Rust -O AVX2:** 1.99
-  - **Go:** 5.89
-  - **Node:** 14.76
-  - **NumPy:** 1.02
+  - **Alien -O2:** 1.58
+  - **C -O3 AVX2:** 1.06
+  - **Rust -O AVX2:** 1.60
+  - **Go:** 4.25
+  - **Node:** 11.79
+  - **NumPy:** 0.78
 - **`chol_256`:**
-  - **Alien -O2:** 0.89
-  - **C -O3 AVX2:** 2.15
-  - **Rust -O AVX2:** 2.65
-  - **Go:** 2.94
-  - **Node:** 4.43
-  - **NumPy:** 0.89
+  - **Alien -O2:** 0.71
+  - **C -O3 AVX2:** 1.96
+  - **Rust -O AVX2:** 2.43
+  - **Go:** 2.60
+  - **Node:** 3.68
+  - **NumPy:** 0.82
 - **`qr_256`:**
-  - **Alien -O2:** 8.60
-  - **C -O3 AVX2:** 11.75
-  - **Rust -O AVX2:** 15.78
-  - **Go:** 27.57
-  - **Node:** 45.81
-  - **NumPy:** 4.84
+  - **Alien -O2:** 4.53
+  - **C -O3 AVX2:** 11.19
+  - **Rust -O AVX2:** 13.86
+  - **Go:** 22.43
+  - **Node:** 34.21
+  - **NumPy:** 4.65

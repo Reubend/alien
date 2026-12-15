@@ -11,11 +11,11 @@
   <rect x="16.0" y="96.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
   <rect x="16.0" y="96.0" width="4.3" height="11.0" rx="4" fill="#475569"/>
   <text x="16.0" y="127.0" font-size="14.5" font-weight="700" fill="#1f2328">Alien -O1 (static, 0 libc)</text>
-  <text x="370.0" y="127.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">325.1 KB</text>
+  <text x="370.0" y="127.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">324.5 KB</text>
   <rect x="16.0" y="134.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
-  <rect x="16.0" y="134.0" width="20.4" height="11.0" rx="4" fill="#0f766e"/>
+  <rect x="16.0" y="134.0" width="20.3" height="11.0" rx="4" fill="#0f766e"/>
   <text x="16.0" y="165.0" font-size="14.5" font-weight="700" fill="#1f2328">Alien -O2 (static, 0 libc)</text>
-  <text x="370.0" y="165.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">341.5 KB</text>
+  <text x="370.0" y="165.0" text-anchor="end" font-size="14.5" font-weight="700" fill="#0f766e">341.0 KB</text>
   <rect x="16.0" y="172.0" width="354.0" height="11.0" rx="4" fill="#eaeef2"/>
   <rect x="16.0" y="172.0" width="21.4" height="11.0" rx="4" fill="#14b8a6"/>
   <text x="16.0" y="203.0" font-size="14.5" font-weight="600" fill="#57606a">Go (go1.27.3, dynamic, 1 lib)</text>
@@ -32,7 +32,7 @@
   <text x="370.0" y="327.5" text-anchor="end" font-size="13.5" font-weight="600" fill="#6e7781">38.0 KB + BEAM VM</text>
   <text x="16.0" y="351.5" font-size="14.0" font-weight="600" fill="#57606a">Node.js (v24)</text>
   <text x="370.0" y="351.5" text-anchor="end" font-size="13.5" font-weight="600" fill="#6e7781">needs V8 VM</text>
-  <text x="16.0" y="375.5" font-size="14.0" font-weight="600" fill="#57606a">Python (CPython 3.14)</text>
+  <text x="16.0" y="375.5" font-size="14.0" font-weight="600" fill="#57606a">Python (CPython 3.12)</text>
   <text x="370.0" y="375.5" text-anchor="end" font-size="13.5" font-weight="600" fill="#6e7781">needs CPython VM</text>
   <rect x="16.0" y="399.5" width="354.0" height="48.0" rx="6" fill="#ccfbf1" stroke="#5eead4" stroke-width="0.9"/>
   <text x="193.0" y="419.0" text-anchor="middle" font-size="13.5" font-weight="700" fill="#0f766e">Alien static ELF64: 94% smaller vs Go</text>
