@@ -275,8 +275,8 @@
            (aa/aot-arm64-err? rc-ios) (aa/aot-arm64-err? rc-and)
            (aa/aot-arm64-err? rap-ios) (aa/aot-arm64-err? rap-and))
        (progn (print "[FAIL] Milestone 2 full MIR lowering returned error") 1))
-      ((> macho-size 86000)
-       (progn (print (cat "[FAIL] AlienPic Mach-O exceeds 86000 B: " (str macho-size))) 1))
+      ((> macho-size 70000)
+       (progn (print (cat "[FAIL] AlienPic Mach-O exceeds 70000 B: " (str macho-size))) 1))
       (t
        (let ((f1 (assert-u32 "counter ios Mach-O magic" (aa/aot-arm64-ok-bytes rc-ios) 0 4277009103))
              (f2 (assert-u16 "counter android ELF EM_AARCH64" (aa/aot-arm64-ok-bytes rc-and) 18 183))
@@ -902,6 +902,124 @@
            (progn (print "[FAIL] o1-stack ARM64 opt or depth guard mismatch") 1)))))))
 
 ;; Top-level test driver: emit for every (target, profile) combination.
+;; Verify compact u32 cumulative-offset cstr/kvec tables, shared cold trap tails,
+;; and sole empty-string literal edge case emit valid deterministic Mach-O + ELF64 objects.
+(def- check-compact-pool-and-empty-cstr () -> i64 (!io !fs-ro)
+  (let* ((src-empty (cat "(def init () -> str \"\")\n"
+                         "(def update ((s str) (ev Event)) (cons \"\" nil))\n"
+                         "(def view ((s str)) (v-node 0 1 nil nil nil nil nil))\n"))
+         (ri1 (aa/aot-arm64-compile-src src-empty "emp_app" (aa/TgtIosArm64) 0))
+         (ri2 (aa/aot-arm64-compile-src src-empty "emp_app" (aa/TgtIosArm64) 0))
+         (ra1 (aa/aot-arm64-compile-src src-empty "emp_app" (aa/TgtAndroidArm64) 0))
+         (ra2 (aa/aot-arm64-compile-src src-empty "emp_app" (aa/TgtAndroidArm64) 0))
+         (src-ap (read-file "examples/alienpic/alienpic.aln"))
+         (fr-ap (fe/fe-compile src-ap)))
+    (cond
+      ((or (aa/aot-arm64-err? ri1) (aa/aot-arm64-err? ra1)
+           (not (equal (aa/aot-arm64-ok-bytes ri1) (aa/aot-arm64-ok-bytes ri2)))
+           (not (equal (aa/aot-arm64-ok-bytes ra1) (aa/aot-arm64-ok-bytes ra2))))
+       (progn (print "[FAIL] compact-pool empty-cstr emit/determinism failed") 1))
+      (t
+       (match fr-ap
+         ((fe/FeErr _ m) (progn (print (cat "[FAIL] compact-pool alienpic fe: " m)) 1))
+         ((fe/FeOk m)
+          (match (mir/compile-mir-to-arm64 m)
+            ((res/Err _) (progn (print "[FAIL] compact-pool alienpic mir failed") 1))
+            ((res/Ok cm)
+             (let ((nrel (len (em/compiledmodule-relocs cm)))
+                   (tlen (len (em/compiledmodule-text cm))))
+               (cond
+                 ((> nrel 50)
+                  (progn (print (cat "[FAIL] compact-pool expected <=50 text relocs on AlienPic, got " (str nrel))) 1))
+                 ((> tlen 60000)
+                  (progn (print (cat "[FAIL] compact-pool expected AlienPic .text <=60000 B, got " (str tlen))) 1))
+                 (t
+                  (progn
+                    (print (cat "[PASS] compact-pool & empty-cstr verified (AlienPic text="
+                                (str tlen) " B, text_relocs=" (str nrel) ", empty_cstr_ios="
+                                (str (len (aa/aot-arm64-ok-bytes ri1))) " B)"))
+                    0))))))))))))
+
+;; Build a framed init with n-arm case (>200 body labels) so cold-tail label allocation
+;; is verified never to collide with body labels (regression guard for epi-st next-lbl seeding).
+(def- build-many-case-arms ((i i64) (n i64) (acc (list fe/MirCaseArm))) -> (list fe/MirCaseArm)
+  (if (>= i n)
+    (reverse acc)
+    (build-many-case-arms (+ i 1) n
+      (cons (fe/make-mircasearm (list i) (fe/MEInt (+ 1000 i))) acc))))
+
+(def- read-u32-le ((s str) (off i64)) -> i64
+  (fxor (byte s off)
+        (fxor (fxshl (byte s (+ off 1)) 8)
+              (fxor (fxshl (byte s (+ off 2)) 16)
+                    (fxshl (byte s (+ off 3)) 24)))))
+
+(def- decode-b26 ((w i64)) -> i64
+  (let ((imm (fxand w 67108863)))
+    (if (>= imm 33554432) (- imm 67108864) imm)))
+
+(def- decode-b19 ((w i64)) -> i64
+  (let ((imm (fxand (fxshr w 5) 524287)))
+    (if (>= imm 262144) (- imm 524288) imm)))
+
+;; Scan `init` instructions `[i..end)`: every `B.LE`/`B.LT` targeting a cold fuel/work arm
+;; (starting with `STR XZR, [X19, #88]` or `STR XZR, [X19, #96]`) must branch forward to a
+;; cold tail (`BL` into stubs, NOT back into body labels < tgt).
+(def- check-cold-fuel-tails ((text str) (i i64) (end i64) (seen i64)) -> i64
+  (if (>= i end)
+    seen
+    (let* ((w (read-u32-le text (* i 4)))
+           (is-bcond (= (fxand w 4278190096) 1409286144)) ; 0x54000000 B.cond
+           (cc (fxand w 15)))
+      (if (and is-bcond (or (= cc 13) (= cc 11))) ; B.LE (fuel) or B.LT (work)
+        (let* ((tgt (+ i (decode-b19 w)))
+               (tw0 (if (and (>= tgt 0) (< (+ tgt 2) end)) (read-u32-le text (* tgt 4)) 0))
+               (is-fuel-zero (or (= tw0 (enc/ins-str-x 31 19 11))
+                                 (= tw0 (enc/ins-str-x 31 19 12)))))
+          (if is-fuel-zero
+            (let* ((tw2 (read-u32-le text (* (+ tgt 2) 4)))
+                   (op2 (fxand tw2 4227858432)))
+              (cond
+                ;; Direct BL STUB-TRAP or forward B to shared BL tail (strictly > tgt, never into body!).
+                ((= op2 2483027968) (check-cold-fuel-tails text (+ i 1) end (+ seen 1)))
+                ((= op2 335544320)
+                 (let ((tl (+ (+ tgt 2) (decode-b26 tw2))))
+                   (if (and (> tl tgt) (< tl end)
+                            (= (fxand (read-u32-le text (* tl 4)) 4227858432) 2483027968))
+                     (check-cold-fuel-tails text (+ i 1) end (+ seen 1))
+                     -1)))
+                (t -1)))
+            (check-cold-fuel-tails text (+ i 1) end seen)))
+        (check-cold-fuel-tails text (+ i 1) end seen)))))
+
+(def- check-large-case-cold-tail-labels () -> i64 (!io)
+  (let* ((arms (build-many-case-arms 0 200 nil))
+         (body (fe/MELet (list (fe/make-mirbind "v" (fe/MECall "id" 3 (list (fe/MEInt 187)) nil nil)))
+                 (fe/MECase (fe/MEVar "v") arms (fe/MEInt 0))))
+         (f-init (fe/make-mirfn "init" 0 nil nil (fe/MTI59) body))
+         (f-upd (fe/make-mirfn "update" 1 nil
+                  (list (fe/make-mirparam "s" (fe/MTI59)) (fe/make-mirparam "ev" (fe/MTAny)))
+                  (fe/MTAny) (fe/MEInt 0)))
+         (f-view (fe/make-mirfn "view" 2 nil (list (fe/make-mirparam "s" (fe/MTI59)))
+                   (fe/MTAny) (fe/MENil)))
+         (f-id (fe/make-mirfn "id" 3 nil (list (fe/make-mirparam "x" (fe/MTI59)))
+                 (fe/MTI59) (fe/MEVar "x")))
+         (m (fe/make-mirmod 0 nil (fe/MTI59) "" "12345678"
+              (list f-init f-upd f-view f-id) 0 1 2 65535 65535)))
+    (match (mir/compile-mir-to-arm64 m)
+      ((res/Err _) (progn (print "[FAIL] large-case cold-tail compile failed") 1))
+      ((res/Ok cm)
+       (let* ((text (em/compiledmodule-text cm))
+              (e-w (/ (em/compiledmodule-off-init cm) 4))
+              (seen (check-cold-fuel-tails text 0 e-w 0)))
+         (if (>= seen 201)
+           (progn (print (cat "[PASS] 200-arm case cold-tail label non-collision verified ("
+                              (str seen) " cold fuel/work tails checked)"))
+                  0)
+           (progn (print (cat "[FAIL] 200-arm case cold-tail label collision or missing tail (seen="
+                              (str seen) ")"))
+                  1)))))))
+
 (def- run-all () -> i64 (!io !fs-ro)
   (let* ((f1 (check-one "ios-legacy" (aa/TgtIosArm64)
                (aa/AM-ARM64-PROFILE-LEGACY-V1) t))
@@ -947,9 +1065,11 @@
          (f28 (check-surface-profile "android-ui-v1 companion @128"
                 (aa/TgtAndroidArm64) 2 128))
          (f29 (check-r2-ios-sim-and-ui-v1))
-         (f30 (check-o1-stack-opt-and-guard)))
+         (f30 (check-o1-stack-opt-and-guard))
+         (f31 (check-compact-pool-and-empty-cstr))
+         (f32 (check-large-case-cold-tail-labels)))
     (sum-fails (list f1 f2 f3 f4 f5 f6 f7 f8 f9 f10 f11 f12 f13 f14 f15 f16 f17 f18 f19 f20 f21
-                     f22 f23 f24 f25 f26 f27 f28 f29 f30))))
+                     f22 f23 f24 f25 f26 f27 f28 f29 f30 f31 f32))))
 
 ;; Entry point: discard SCRATCH_DIR arg if supplied; exit 0 on all-pass.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro)

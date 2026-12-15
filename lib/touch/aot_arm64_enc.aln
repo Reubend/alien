@@ -8,9 +8,10 @@
           ins-ret ins-nop ins-movz ins-movn ins-movk ins-mov
           ins-add-imm ins-sub-imm ins-adds-imm ins-subs-imm
           ins-add-w-imm ins-sub-w-imm ins-subs-w-imm ins-cmp-w-imm ins-cmp-w-reg
-          ins-add-reg ins-sub-reg ins-adds-reg ins-subs-reg ins-add-ext ins-sub-ext
-          ins-and-reg ins-orr-reg ins-orr-lsl ins-eor-reg
+          ins-add-reg ins-add-lsl ins-sub-reg ins-sub-w-reg ins-adds-reg ins-subs-reg ins-add-ext ins-sub-ext
+          ins-and-reg ins-orr-reg ins-orr-lsl ins-eor-reg ins-eor-asr63
           ins-and-7 ins-and-1 ins-and-not7 ins-and-lowbits ins-tst-7 ins-tst-w-7 ins-tst-6
+          ins-tst-top3 ins-tst-top6
           ins-lsl3 ins-asr3 ins-lsr3 ins-lsr4 ins-lsl5 ins-asr5 ins-lsr5 ins-lsl-imm ins-lsr-imm ins-asr61
           ins-asr-imm ins-sub-asr63 ins-lsrv-w
           ins-mul ins-smulh ins-sdiv ins-udiv ins-msub ins-negs
@@ -18,7 +19,7 @@
           ins-ldr-x ins-str-x ins-ldr-w ins-str-w ins-ldrsw ins-ldrh ins-ldrb ins-strb
           ins-ldrb-post1 ins-strb-post1
           ins-ldr-x-post8 ins-str-x-post8 ins-ldr-x-reg-lsl3
-          ins-stp ins-ldp ins-stp-pre ins-ldp-post ins-stp-post
+          ins-stp ins-ldp ins-ldp-w ins-stp-pre ins-ldp-post ins-stp-post
           ins-b ins-bl ins-bcond ins-cbz ins-cbnz ins-tbz ins-tbnz ins-adrp0
           encode-u64-words encode-imm64-words encode-fixnum-words
           emit-chunks-to-bytes)
@@ -95,8 +96,16 @@
   (def ins-add-reg ((rd i64) (rn i64) (rm i64)) -> i64
     (fxor 2332033024 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
 
+  ;; ADD Xd, Xn, Xm, LSL #sh (0 <= sh <= 63).
+  (def ins-add-lsl ((rd i64) (rn i64) (rm i64) (sh i64)) -> i64
+    (fxor 2332033024 (fxor (fxshl rm 16) (fxor (fxshl (fxand sh 63) 10) (fxor (fxshl rn 5) rd)))))
+
   (def ins-sub-reg ((rd i64) (rn i64) (rm i64)) -> i64
     (fxor 3405774848 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
+
+  ;; SUB Wd, Wn, Wm (32-bit, zero-extends result into Xd).
+  (def ins-sub-w-reg ((rd i64) (rn i64) (rm i64)) -> i64
+    (fxor 1258291200 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
 
   (def ins-adds-reg ((rd i64) (rn i64) (rm i64)) -> i64
     (fxor 2868903936 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
@@ -124,6 +133,10 @@
   (def ins-eor-reg ((rd i64) (rn i64) (rm i64)) -> i64
     (fxor 3388997632 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
 
+  ;; EOR Xd, Xn, Xm, ASR #63 (0xCA80FC00): top k bits of Xd are zero iff top k bits of Xn match its sign.
+  (def ins-eor-asr63 ((rd i64) (rn i64) (rm i64)) -> i64
+    (fxor 3397450752 (fxor (fxshl rm 16) (fxor (fxshl rn 5) rd))))
+
   ;; AND Xd, Xn, #7 (tag extraction: N=1 immr=0 imms=2).
   (def ins-and-7 ((rd i64) (rn i64)) -> i64
     (fxor 2453669888 (fxor (fxshl rn 5) rd)))
@@ -148,6 +161,14 @@
   ;; TST Xn, #6 (ANDS XZR, Xn, #6: 0xF27F041F; zero iff tag in {0, 1}).
   (def ins-tst-6 ((rn i64)) -> i64
     (fxor 4068410399 (fxshl rn 5)))
+
+  ;; TST Xn, #0xE000000000000000 (0xF243081F; N=1 immr=3 imms=2): zero iff bits [63:61] are 0.
+  (def ins-tst-top3 ((rn i64)) -> i64
+    (fxor 4064479263 (fxshl rn 5)))
+
+  ;; TST Xn, #0xFC00000000000000 (0xF246141F; N=1 immr=6 imms=5): zero iff bits [63:58] are 0.
+  (def ins-tst-top6 ((rn i64)) -> i64
+    (fxor 4064678943 (fxshl rn 5)))
 
   ;; LSL/ASR/LSR #3 and LSR #4 for tagged fixnums and 16-byte work charges.
   (def ins-lsl3 ((rd i64) (rn i64)) -> i64
@@ -306,6 +327,10 @@
 
   (def ins-ldp ((rt1 i64) (rt2 i64) (rn i64) (simm7 i64)) -> i64
     (fxor 2839543808 (fxor (fxshl (fxand simm7 127) 15) (fxor (fxshl rt2 10) (fxor (fxshl rn 5) rt1)))))
+
+  ;; LDP Wt1, Wt2, [Xn, #simm7*4] (32-bit pair load, zero-extends both into Xt1/Xt2).
+  (def ins-ldp-w ((rt1 i64) (rt2 i64) (rn i64) (simm7 i64)) -> i64
+    (fxor 692060160 (fxor (fxshl (fxand simm7 127) 15) (fxor (fxshl rt2 10) (fxor (fxshl rn 5) rt1)))))
 
   (def ins-stp-pre ((rt1 i64) (rt2 i64) (rn i64) (simm7 i64)) -> i64
     (fxor 2843738112 (fxor (fxshl (fxand simm7 127) 15) (fxor (fxshl rt2 10) (fxor (fxshl rn 5) rt1)))))

@@ -239,9 +239,8 @@
       (list (enc/ins-tst-7 0)
             (enc/ins-asr3 9 0)
             (enc/ins-lsl-imm 11 9 k)
-            (enc/ins-lsl5 13 11)
-            (enc/ins-asr5 13 13)
-            (enc/ins-cmp-reg 13 11)
+            (enc/ins-eor-asr63 13 11 11)
+            (enc/ins-tst-top6 13)
             (enc/ins-lsl3 0 11))
       256)))
 
@@ -260,8 +259,8 @@
        (list (enc/ins-mul 11 9 10)
              (enc/ins-smulh 12 9 10)
              (enc/ins-cmp-asr63 12 11)
-             (enc/ins-lsl5 13 11)
-             (enc/ins-asr5 13 13))
+             (enc/ins-eor-asr63 13 11 11)
+             (enc/ins-tst-top6 13))
        256)
      (fuzz-one "mul-nonpow2 (*3 falls to SMULH)"
        (wrap-mir (i59-view-fn (fe/MEBinOp "*" (fe/MEVar "x") (fe/MEInt 3))))
@@ -275,8 +274,8 @@
     (+ (fuzz-one "div inline SDIV + AM_ERR_DIV_ZERO(-3) + OVERFLOW(-2) stubs"
          (wrap-mir-upd2 (fe/MEBinOp "/" (fe/MEVar "x") (fe/MEVar "y")))
          (list (enc/ins-sdiv 11 9 10)
-               (enc/ins-lsl5 13 11)
-               (enc/ins-asr5 13 13)
+               (enc/ins-eor-asr63 13 11 11)
+               (enc/ins-tst-top6 13)
                divz-w
                ovf-w)
          256)
@@ -291,18 +290,20 @@
 (def- check-branchless-prims () -> i64 (!io)
   (sum-fails
     (list
-      (fuzz-one "mob-abs branchless NEGS+CSEL+asr61"
+      (fuzz-one "mob-abs branchless NEGS+CSEL+eor-tst-top3"
         (wrap-mir (i59-view-fn (fe/MEPrim "mob-abs" (list (fe/MEVar "x")))))
         (list (enc/ins-negs 9 0)
               (enc/ins-cmp-imm 0 0)
               (enc/ins-csel 0 9 0 (enc/cc-lt))
-              (enc/ins-asr61 10 0))
+              (enc/ins-eor-asr63 10 0 0)
+              (enc/ins-tst-top3 10))
         256)
-      (fuzz-one "mob-abs(-2^58) emits asr61 overflow trap"
+      (fuzz-one "mob-abs(-2^58) emits eor-tst-top3 overflow trap"
         (wrap-mir (i59-view-fn (fe/MEPrim "mob-abs" (list (fe/MEInt -288230376151711744)))))
         (list (enc/ins-negs 9 0)
               (enc/ins-csel 0 9 0 (enc/cc-lt))
-              (enc/ins-asr61 10 0))
+              (enc/ins-eor-asr63 10 0 0)
+              (enc/ins-tst-top3 10))
         256)
       (fuzz-one "mob-clamp branchless CMP+CSEL+LDP+bad-range trap"
         (wrap-mir-rrow3
@@ -443,7 +444,17 @@
                               (fe/MEInt 0) (fe/MEInt 0) (fe/MEInt 0) (fe/MEVar "x")))))
           (list (enc/ins-stp 31 31 21 0))
           256)
-        (fuzz-one "STP VarReg packing (let (a x) (b x) (vec a b a b a b x))"
+        (fuzz-one "STP VarReg packing (let (a (+ x 1)) (b (+ x 2)) (vec a b a b a b x))"
+          (wrap-mir (i59-view-fn
+                      (fe/MELet
+                        (list (fe/make-mirbind "a" (fe/MEBinOp "+" (fe/MEVar "x") (fe/MEInt 1)))
+                              (fe/make-mirbind "b" (fe/MEBinOp "+" (fe/MEVar "x") (fe/MEInt 2))))
+                        (fe/MEPrim "vec"
+                          (list (fe/MEVar "a") (fe/MEVar "b") (fe/MEVar "a")
+                                (fe/MEVar "b") (fe/MEVar "a") (fe/MEVar "b") (fe/MEVar "x"))))))
+          (list (enc/ins-stp 24 25 21 0))
+          256)
+        (fuzz-one "immutable MEVar alias zero-copy (let (a x) (b x) (vec a b a b a b x)) -> STP x23,x23"
           (wrap-mir (i59-view-fn
                       (fe/MELet
                         (list (fe/make-mirbind "a" (fe/MEVar "x"))
@@ -451,7 +462,7 @@
                         (fe/MEPrim "vec"
                           (list (fe/MEVar "a") (fe/MEVar "b") (fe/MEVar "a")
                                 (fe/MEVar "b") (fe/MEVar "a") (fe/MEVar "b") (fe/MEVar "x"))))))
-          (list (enc/ins-stp 24 25 21 0))
+          (list (enc/ins-stp 23 23 21 0))
           256)
         (fuzz-one "repeat-literal cache (vec 5 5 5 5 5 5 x) -> STP x12,x12"
           (wrap-mir (i59-view-fn
@@ -521,13 +532,13 @@
                 (enc/ins-stp 14 15 21 2)
                 (enc/ins-stp 0 12 21 4))
           128)
-        (fuzz-one "M5 .rodata kvec const-only vec (vec 0 -1 nil #t #f 2^58-1 -2^58)"
+        (fuzz-one "M5 .rodata kvec const-only vec via STUB-MK-KVEC (vec 0 -1 nil #t #f 2^58-1 -2^58)"
           (wrap-mir (i59-view-fn
                       (fe/MEPrim "vec"
                         (list (fe/MEInt 0) (fe/MEInt -1) (fe/MENil) (fe/MEBool t)
                               (fe/MEBool nil) (fe/MEInt 288230376151711743)
                               (fe/MEInt -288230376151711744)))))
-          (list (enc/ins-adrp0 1) (enc/ins-movz 2 7 0))
+          (list (enc/ins-movz 1 0 0) (enc/ins-ldp-w 9 2 9 0) (enc/ins-sub-w-reg 2 2 9))
           128)
         f-reset))))
 
@@ -554,7 +565,8 @@
         (list (enc/ins-cneg 10 9 (enc/cc-lt))
               (enc/ins-cneg 10 10 (enc/cc-lt))
               (enc/ins-negs 9 0)
-              (enc/ins-asr61 10 0)
+              (enc/ins-eor-asr63 10 0 0)
+              (enc/ins-tst-top3 10)
               (enc/ins-lsl-imm 11 9 3))
         512)
       (fuzz-one "mod-pow2 negative const lhs (-5 % 4)"

@@ -11,7 +11,9 @@
   (import touch.aot_arm64_opt :as opt)
   (import touch.aot_arm64_enc :as enc)
   (import touch.aot_arm64_stubs :as stubs)
-  (export TextReloc TRCallExt TRJumpExt TRAdrpCstr TRAddCstr TRAdrpKvec TRAddKvec CstrEntry
+  (export TextReloc TRCallExt TRJumpExt
+         TRAdrpCstrTab TRAddCstrTab TRAdrpCstrBlob TRAddCstrBlob
+         TRAdrpKvecTab TRAddKvecTab TRAdrpKvecBlob TRAddKvecBlob CstrEntry
          make-cstrentry cstrentry-idx cstrentry-bytes CompiledModule make-compiledmodule
          compiledmodule-text compiledmodule-off-init compiledmodule-off-update
          compiledmodule-off-view compiledmodule-off-render-row compiledmodule-off-migrate
@@ -26,17 +28,19 @@
          fnemit-used-regs fnemit-cold-flags fnemit-nparams fnemit-pool LowRes LowOk LowErr
          ChunkOut make-chunkout chunkout-words chunkout-fcalls chunkout-trelocs chunkout-pool
          StubEmitOut make-stubemitout stubemitout-chunks stubemitout-wlen stubemitout-fn-offs
-         stubemitout-trelocs stubemitout-pool emit-w emit-ws emit-imm64 emit-fixnum mark-cold
+         stubemitout-trelocs stubemitout-scalls stubemitout-pool emit-w emit-ws emit-imm64 emit-fixnum mark-cold
          alloc-lbl bind-lbl emit-lfix emit-b emit-bcond emit-cbz emit-cbnz emit-tbz set-slot
          restore-scope alloc-slots first-free-reg alloc-var emit-load-slot emit-store-slot
          emit-load-loc emit-store-loc emit-slot-addr pool-intern-cstr pool-intern-kvec
-         pool-intern-ext with-pool push-treloc emit-call-ext emit-cstr-addr emit-kvec-addr
+         pool-intern-ext with-pool push-treloc emit-call-ext
          emit-call-fn emit-err-check emit-err-tbz emit-err-w1 emit-br-trap-inv emit-br-trap-ovf
          emit-charge-work1
          emit-trap emit-bool-box emit-br-falsy emit-br-truthy emit-sp-adj emit-save-base
-         emit-save-regs emit-restore-regs emit-ctx-trap-w emit-err-stub emit-cold-stubs emit-cold-stubs-leaf
+         emit-save-regs emit-restore-regs emit-pro-frame emit-epi-frame emit-ctx-trap-w emit-err-stub
+         emit-cold-stubs emit-cold-stubs-leaf
          build-lfix-map build-lfix-map-checked apply-patches shift-trelocs shift-fcalls merge-shifted-labels
          merge-lbl-keys shift-lfix pool-arena-bytes emit-vtable-wrapper build-fcall-map build-fcall-map-checked
+         build-scall-map-checked
          collect-used-stubs intern-stub-relocs append-stubs emit-signed-const-divmod emit-inline-entry
          has-inline-entry?)
 
@@ -46,10 +50,14 @@
   (data TextReloc
     (TRCallExt (off i64) (sym-idx i64))
     (TRJumpExt (off i64) (sym-idx i64))
-    (TRAdrpCstr (off i64) (cstr-idx i64))
-    (TRAddCstr (off i64) (cstr-idx i64))
-    (TRAdrpKvec (off i64) (kvec-idx i64))
-    (TRAddKvec (off i64) (kvec-idx i64)))
+    (TRAdrpCstrTab (off i64))
+    (TRAddCstrTab (off i64))
+    (TRAdrpCstrBlob (off i64))
+    (TRAddCstrBlob (off i64))
+    (TRAdrpKvecTab (off i64))
+    (TRAddKvecTab (off i64))
+    (TRAdrpKvecBlob (off i64))
+    (TRAddKvecBlob (off i64)))
 
   (struct CstrEntry
     (idx i64)
@@ -345,22 +353,6 @@
            (s2 (push-treloc s1 (TRCallExt off (cdr ir)))))
       (emit-w s2 (enc/ins-bl 0))))
 
-  (def emit-cstr-addr ((st FnEmit) (rd i64) (cstr-idx i64)) -> FnEmit
-    (let* ((off0 (* (fnemit-wlen st) 4))
-           (s1 (push-treloc st (TRAdrpCstr off0 cstr-idx)))
-           (s2 (emit-w s1 (enc/ins-adrp0 rd)))
-           (off1 (* (fnemit-wlen s2) 4))
-           (s3 (push-treloc s2 (TRAddCstr off1 cstr-idx))))
-      (emit-w s3 (enc/ins-add-imm rd rd 0))))
-
-  (def emit-kvec-addr ((st FnEmit) (rd i64) (kvec-idx i64)) -> FnEmit
-    (let* ((off0 (* (fnemit-wlen st) 4))
-           (s1 (push-treloc st (TRAdrpKvec off0 kvec-idx)))
-           (s2 (emit-w s1 (enc/ins-adrp0 rd)))
-           (off1 (* (fnemit-wlen s2) 4))
-           (s3 (push-treloc s2 (TRAddKvec off1 kvec-idx))))
-      (emit-w s3 (enc/ins-add-imm rd rd 0))))
-
   (def emit-call-fn ((st FnEmit) (fn-idx i64)) -> FnEmit
     (let* ((fx (make-fncallfixup (fnemit-wlen st) fn-idx))
            (s1 (emit-w st (enc/ins-bl 0))))
@@ -509,15 +501,85 @@
            (p3 (= (fxand used-regs 48) 0)))
       (if p3 s6 (emit-w s6 (enc/ins-ldp 27 28 base off2)))))
 
-  ;; Store the current error locally, then share sticky-trap recording across functions.
+  ;; Compact canonical AAPCS64 frame prologue when frame-bytes <= 504:
+  ;;   stp x29, x30, [sp, #-frame]! ; mov x29, sp ; [stp saved pairs at sp+#16..] ; [add x21, sp, #save_bytes]
+  ;; Falls back to sub sp + emit-save-regs for larger frames (> 504 B, up to 4096 B guard).
+  (def- emit-save-pairs-sp ((st FnEmit) (used-regs i64) (save-locals bool)) -> FnEmit
+    (let* ((s1 (if save-locals (emit-w st (enc/ins-stp 21 22 31 2)) st))
+           (off0 (if save-locals 4 2))
+           (p1 (= (fxand used-regs 3) 0))
+           (off1 (if p1 off0 (+ off0 2)))
+           (s2 (if p1 s1 (emit-w s1 (enc/ins-stp 23 24 31 off0))))
+           (p2 (= (fxand used-regs 12) 0))
+           (off2 (if p2 off1 (+ off1 2)))
+           (s3 (if p2 s2 (emit-w s2 (enc/ins-stp 25 26 31 off1))))
+           (p3 (= (fxand used-regs 48) 0)))
+      (if p3 s3 (emit-w s3 (enc/ins-stp 27 28 31 off2)))))
+
+  (def- emit-restore-pairs-sp ((st FnEmit) (used-regs i64) (save-locals bool)) -> FnEmit
+    (let* ((s1 (if save-locals (emit-w st (enc/ins-ldp 21 22 31 2)) st))
+           (off0 (if save-locals 4 2))
+           (p1 (= (fxand used-regs 3) 0))
+           (off1 (if p1 off0 (+ off0 2)))
+           (s2 (if p1 s1 (emit-w s1 (enc/ins-ldp 23 24 31 off0))))
+           (p2 (= (fxand used-regs 12) 0))
+           (off2 (if p2 off1 (+ off1 2)))
+           (s3 (if p2 s2 (emit-w s2 (enc/ins-ldp 25 26 31 off1))))
+           (p3 (= (fxand used-regs 48) 0)))
+      (if p3 s3 (emit-w s3 (enc/ins-ldp 27 28 31 off2)))))
+
+  (def emit-pro-frame ((st FnEmit) (frame-bytes i64) (slots-bytes i64)
+                       (used-regs i64) (save-locals bool) (need-x21 bool)) -> FnEmit
+    (if (<= frame-bytes 504)
+      (let* ((save-bytes (- frame-bytes slots-bytes))
+             (s1 (emit-w st (enc/ins-stp-pre 29 30 31 (- 0 (/ frame-bytes 8)))))
+             (s2 (emit-w s1 (enc/ins-add-imm 29 31 0)))
+             (s3 (emit-save-pairs-sp s2 used-regs save-locals)))
+        (if need-x21 (emit-w s3 (enc/ins-add-imm 21 31 save-bytes)) s3))
+      (let* ((s1 (emit-sp-adj st frame-bytes t))
+             (s2 (emit-save-regs s1 slots-bytes used-regs save-locals)))
+        (if need-x21 (emit-w s2 (enc/ins-add-imm 21 31 0)) s2))))
+
+  (def emit-epi-frame ((st FnEmit) (frame-bytes i64) (slots-bytes i64)
+                       (used-regs i64) (save-locals bool)) -> FnEmit
+    (if (<= frame-bytes 504)
+      (let ((s1 (emit-restore-pairs-sp st used-regs save-locals)))
+        (emit-w s1 (enc/ins-ldp-post 29 30 31 (/ frame-bytes 8))))
+      (emit-sp-adj (emit-restore-regs st slots-bytes used-regs save-locals) frame-bytes nil)))
+
+  ;; Load error code into w9 and invoke shared STUB-TRAP (*err = w9, sticky ctx->trap, x0=1, w1=1).
   (def emit-ctx-trap-w ((st FnEmit) (code i64)) -> FnEmit
-    (emit-call-fn (emit-w (emit-imm64 st 9 code) (enc/ins-str-w 9 20 0)) (stubs/STUB-TRAP)))
+    (emit-call-fn (emit-imm64 st 9 code) (stubs/STUB-TRAP)))
 
   (def emit-err-stub ((st FnEmit) (lbl i64) (code i64)) -> FnEmit
     (emit-b (emit-ctx-trap-w (bind-lbl st lbl) code) 1))
 
-  ;; Materialize only referenced local error entry points after the normal return.
-  (def emit-cold-stubs ((st FnEmit) (flags i64) (has-tail bool)) -> FnEmit
+  ;; Emit one cold trap entry that jumps to shared trap tail `tail-lbl` (or falls through if `fall?`).
+  (def- emit-cold-arm ((st FnEmit) (lbl i64) (zero-ctx-off i64) (code i64)
+                       (tail-lbl i64) (fall? bool)) -> FnEmit
+    (let* ((s0 (bind-lbl st lbl))
+           (s1 (if (> zero-ctx-off 0) (emit-w s0 (enc/ins-str-x 31 19 zero-ctx-off)) s0))
+           (s2 (emit-imm64 s1 9 code)))
+      (if fall? s2 (emit-b s2 tail-lbl))))
+
+  ;; Emit a non-empty list of cold trap specs `(lbl zero-off code)` sharing one tail (`bl STUB-TRAP; b epi`).
+  (def- emit-cold-group ((st FnEmit) (arms (list (list i64))) (tail-lbl i64) (epi-lbl i64)) -> FnEmit
+    (cond
+      ((null arms) st)
+      ((null (cdr arms))
+       (let* ((a (car arms))
+              (s1 (emit-cold-arm st (nth 0 a) (nth 1 a) (nth 2 a) tail-lbl t))
+              (s2 (bind-lbl s1 tail-lbl))
+              (s3 (emit-call-fn s2 (stubs/STUB-TRAP))))
+         (emit-b s3 epi-lbl)))
+      (t
+       (let* ((a (car arms))
+              (s1 (emit-cold-arm st (nth 0 a) (nth 1 a) (nth 2 a) tail-lbl nil)))
+         (emit-cold-group s1 (cdr arms) tail-lbl epi-lbl)))))
+
+  ;; Materialize only referenced local error entry points after the normal return,
+  ;; sharing ONE `bl STUB-TRAP; b .epi` tail per epilogue (1 tail total for leaf calls).
+  (def emit-cold-stubs ((st FnEmit) (flags i64) (has-tail bool) (has-call bool)) -> FnEmit
     (let* ((need-l3 (not (= (fxand flags 1) 0)))
            (s1 (if (not need-l3)
                  st
@@ -525,56 +587,50 @@
                         (u1 (emit-w u0 (enc/ins-movz 0 1 0)))
                         (u2 (emit-w u1 (enc/ins-movz 1 1 0))))
                    (emit-b u2 1))))
-           (s2 (if (= (fxand flags 2) 0) s1 (emit-err-stub s1 4 (p/AM-ERR-INVALID))))
-           (s3 (if (= (fxand flags 4) 0) s2 (emit-err-stub s2 5 (p/AM-ERR-OVERFLOW))))
-           (s3b (if (= (fxand flags 8) 0) s3 (emit-err-stub s3 10 (p/AM-ERR-DIV-ZERO))))
            (has-inline (not (= (fxand flags 32) 0)))
-           ;; Fuel exhausted on a self-tail backedge or inlined entry: leave the caller.
-           (s4 (if (not (or has-tail has-inline))
-                 s3b
-                 (let* ((t0 (bind-lbl s3b 6))
-                        (t1 (emit-w t0 (enc/ins-str-x 31 19 11)))
-                        (t2 (emit-ctx-trap-w t1 (p/AM-ERR-FUEL))))
-                   (emit-b t2 1))))
-           ;; Fuel exhausted on fn entry (depth not yet incremented -> jump to .epi_noleave).
-           (s5 (let* ((t0 (bind-lbl s4 7))
-                      (t1 (emit-w t0 (enc/ins-str-x 31 19 11)))
-                      (t2 (emit-ctx-trap-w t1 (p/AM-ERR-FUEL))))
-                 (emit-b t2 2)))
-           ;; Stack depth > 256 on fn entry (depth not yet stored -> jump to .epi_noleave).
-           (t0 (bind-lbl s5 8))
-           (t1 (emit-ctx-trap-w t0 (p/AM-ERR-STACK)))
-           (t2 (emit-b t1 2))
-           (t3 (if has-inline (emit-err-stub t2 11 (p/AM-ERR-STACK)) t2)))
-      ;; Work exhausted in body (zero ctx->work & leave caller cleanly).
-      (if (= (fxand flags 64) 0)
-        t3
-        (let* ((w0 (bind-lbl t3 12))
-               (w1 (emit-w w0 (enc/ins-str-x 31 19 12)))
-               (w2 (emit-ctx-trap-w w1 (p/AM-ERR-FUEL))))
-          (emit-b w2 1)))))
+           (b0 (if (= (fxand flags 2) 0) nil (list (list 4 0 (p/AM-ERR-INVALID)))))
+           (b1 (if (= (fxand flags 4) 0) b0 (append b0 (list (list 5 0 (p/AM-ERR-OVERFLOW))))))
+           (b2 (if (= (fxand flags 8) 0) b1 (append b1 (list (list 10 0 (p/AM-ERR-DIV-ZERO))))))
+           (b3 (if (not (or has-tail has-inline)) b2 (append b2 (list (list 6 11 (p/AM-ERR-FUEL))))))
+           (b4 (if (not has-inline) b3 (append b3 (list (list 11 0 (p/AM-ERR-STACK))))))
+           (body-arms (if (= (fxand flags 64) 0) b4 (append b4 (list (list 12 12 (p/AM-ERR-FUEL))))))
+           (ent-arms (list (list 7 11 (p/AM-ERR-FUEL)) (list 8 0 (p/AM-ERR-STACK))))
+           (r1 (alloc-lbl s1))
+           (s2 (car r1)) (tail1 (cdr r1)))
+      (if (not has-call)
+        ;; Leaf functions: lbl 1 and lbl 2 are identical, so merge ALL cold traps into one shared tail.
+        (emit-cold-group s2 (append body-arms ent-arms) tail1 1)
+        (let* ((s3 (emit-cold-group s2 body-arms tail1 1))
+               (r2 (alloc-lbl s3)))
+          (emit-cold-group (car r2) ent-arms (cdr r2) 2)))))
 
-  ;; Leaf-frame-elided trap helper: stores *err, records sticky ctx->trap without BL
-  ;; (preserving x30 and zero stack traffic), sets x0=AM_NIL, w1=1, and returns via RET.
-  (def- emit-leaf-trap-ret ((st FnEmit) (code i64)) -> FnEmit
-    (let* ((skip-lbl (fnemit-next-lbl st))
-           (s0 (make-fnemit (fnemit-words-rev st) (fnemit-wlen st) (fnemit-base-widx st)
-                            (+ skip-lbl 1) (fnemit-labels st) (fnemit-lfix st)
-                            (fnemit-fcalls st) (fnemit-trelocs st)
-                            (fnemit-cur-slot st) (fnemit-max-slot st)
-                            (fnemit-reg-mask st) (fnemit-used-regs st) (fnemit-cold-flags st)
-                            (fnemit-nparams st) (fnemit-pool st)))
-           (s1 (emit-imm64 s0 9 code))
-           (s2 (emit-w s1 (enc/ins-str-w 9 20 0)))
-           (s3 (emit-w s2 (enc/ins-ldr-w 10 19 27)))
-           (s4 (emit-cbnz s3 10 nil skip-lbl))
-           (s5 (emit-w s4 (enc/ins-str-w 9 19 27)))
-           (s6 (bind-lbl s5 skip-lbl))
-           (s7 (emit-w s6 (enc/ins-movz 0 1 0)))
-           (s8 (emit-w s7 (enc/ins-movz 1 1 0))))
-      (emit-w s8 (enc/ins-ret 30))))
+  ;; Emit shared leaf-frame-elided trap tail (zero BLs -> x30 untouched, zero stack traffic).
+  (def- emit-leaf-trap-tail ((st FnEmit) (tail-lbl i64)) -> FnEmit
+    (let* ((r1 (alloc-lbl st))
+           (s0 (bind-lbl (car r1) tail-lbl))
+           (skip-lbl (cdr r1))
+           (s1 (emit-w s0 (enc/ins-str-w 9 20 0)))
+           (s2 (emit-w s1 (enc/ins-ldr-w 10 19 27)))
+           (s3 (emit-cbnz s2 10 nil skip-lbl))
+           (s4 (emit-w s3 (enc/ins-str-w 9 19 27)))
+           (s5 (bind-lbl s4 skip-lbl))
+           (s6 (emit-w s5 (enc/ins-movz 0 1 0)))
+           (s7 (emit-w s6 (enc/ins-movz 1 1 0))))
+      (emit-w s7 (enc/ins-ret 30))))
 
-  ;; Cold trap stubs for leaf-frame-elided functions (zero BLs -> x30 untouched).
+  (def- emit-leaf-cold-group ((st FnEmit) (arms (list (list i64))) (tail-lbl i64)) -> FnEmit
+    (cond
+      ((null arms) st)
+      ((null (cdr arms))
+       (let* ((a (car arms))
+              (s1 (emit-cold-arm st (nth 0 a) (nth 1 a) (nth 2 a) tail-lbl t)))
+         (emit-leaf-trap-tail s1 tail-lbl)))
+      (t
+       (let* ((a (car arms))
+              (s1 (emit-cold-arm st (nth 0 a) (nth 1 a) (nth 2 a) tail-lbl nil)))
+         (emit-leaf-cold-group s1 (cdr arms) tail-lbl)))))
+
+  ;; Cold trap stubs for leaf-frame-elided functions (zero BLs -> x30 untouched), sharing ONE tail.
   (def emit-cold-stubs-leaf ((st FnEmit) (flags i64)) -> FnEmit
     (let* ((s1 (if (= (fxand flags 1) 0)
                  st
@@ -582,14 +638,13 @@
                         (u1 (emit-w u0 (enc/ins-movz 0 1 0)))
                         (u2 (emit-w u1 (enc/ins-movz 1 1 0))))
                    (emit-w u2 (enc/ins-ret 30)))))
-           (s2 (if (= (fxand flags 2) 0) s1 (emit-leaf-trap-ret (bind-lbl s1 4) (p/AM-ERR-INVALID))))
-           (s3 (if (= (fxand flags 4) 0) s2 (emit-leaf-trap-ret (bind-lbl s2 5) (p/AM-ERR-OVERFLOW))))
-           (s4 (if (= (fxand flags 8) 0) s3 (emit-leaf-trap-ret (bind-lbl s3 10) (p/AM-ERR-DIV-ZERO))))
-           (s5 (emit-leaf-trap-ret (emit-w (bind-lbl s4 7) (enc/ins-str-x 31 19 11)) (p/AM-ERR-FUEL)))
-           (s6 (emit-leaf-trap-ret (bind-lbl s5 8) (p/AM-ERR-STACK))))
-      (if (= (fxand flags 64) 0)
-        s6
-        (emit-leaf-trap-ret (emit-w (bind-lbl s6 12) (enc/ins-str-x 31 19 12)) (p/AM-ERR-FUEL)))))
+           (a0 (if (= (fxand flags 2) 0) nil (list (list 4 0 (p/AM-ERR-INVALID)))))
+           (a1 (if (= (fxand flags 4) 0) a0 (append a0 (list (list 5 0 (p/AM-ERR-OVERFLOW))))))
+           (a2 (if (= (fxand flags 8) 0) a1 (append a1 (list (list 10 0 (p/AM-ERR-DIV-ZERO))))))
+           (a3 (append a2 (list (list 7 11 (p/AM-ERR-FUEL)) (list 8 0 (p/AM-ERR-STACK)))))
+           (arms (if (= (fxand flags 64) 0) a3 (append a3 (list (list 12 12 (p/AM-ERR-FUEL))))))
+           (r1 (alloc-lbl s1)))
+      (emit-leaf-cold-group (car r1) arms (cdr r1))))
 
   (def- disp-in-range? ((d i64) (lo i64) (hi i64)) -> bool
     (and (>= d lo) (<= d hi)))
@@ -655,10 +710,14 @@
              (nr (match r
                    ((TRCallExt o s) (TRCallExt (+ o byte-delta) s))
                    ((TRJumpExt o s) (TRJumpExt (+ o byte-delta) s))
-                   ((TRAdrpCstr o c) (TRAdrpCstr (+ o byte-delta) c))
-                   ((TRAddCstr o c) (TRAddCstr (+ o byte-delta) c))
-                   ((TRAdrpKvec o k) (TRAdrpKvec (+ o byte-delta) k))
-                   ((TRAddKvec o k) (TRAddKvec (+ o byte-delta) k)))))
+                   ((TRAdrpCstrTab o) (TRAdrpCstrTab (+ o byte-delta)))
+                   ((TRAddCstrTab o) (TRAddCstrTab (+ o byte-delta)))
+                   ((TRAdrpCstrBlob o) (TRAdrpCstrBlob (+ o byte-delta)))
+                   ((TRAddCstrBlob o) (TRAddCstrBlob (+ o byte-delta)))
+                   ((TRAdrpKvecTab o) (TRAdrpKvecTab (+ o byte-delta)))
+                   ((TRAddKvecTab o) (TRAddKvecTab (+ o byte-delta)))
+                   ((TRAdrpKvecBlob o) (TRAdrpKvecBlob (+ o byte-delta)))
+                   ((TRAddKvecBlob o) (TRAddKvecBlob (+ o byte-delta))))))
         (shift-trelocs (cdr rs) byte-delta (cons nr acc)))))
 
   (def shift-fcalls ((cs (list FnCallFixup)) (wdelta i64) (acc (list FnCallFixup))) -> (list FnCallFixup)
@@ -707,15 +766,15 @@
   (def emit-vtable-wrapper ((kind i64) (target-fn i64) (n-strs i64) (arena-bytes i64)
                              (base-widx i64) (mp ModPool)) -> ChunkOut
     (let* ((s0 (make-fnemit nil 0 base-widx 10 (map) nil nil nil 0 0 0 0 0 0 mp))
-           (s1 (emit-w s0 (enc/ins-sub-imm 31 31 64)))
-           (s2 (emit-w s1 (enc/ins-stp 29 30 31 4)))
-           (s3 (emit-w s2 (enc/ins-stp 19 20 31 6)))
-           (s4 (emit-w s3 (enc/ins-add-imm 29 31 32)))
+           ;; Canonical 64B frame: [sp+0]=fp/lr, [sp+16]=x19/x20, [sp+32]=out_ptr, [sp+40]=err(i32)
+           (s1 (emit-w s0 (enc/ins-stp-pre 29 30 31 -8)))
+           (s2 (emit-w s1 (enc/ins-add-imm 29 31 0)))
+           (s4 (emit-w s2 (enc/ins-stp 19 20 31 2)))
            (out-reg (cond ((= kind 0) 1) ((= kind 1) 3) ((= kind 2) 2) ((= kind 3) 4) (t 3)))
            (s5 (emit-w s4 (enc/ins-mov 19 0)))
-           (s6 (emit-w s5 (enc/ins-str-x out-reg 31 2)))
-           (s7 (emit-w s6 (enc/ins-add-imm 20 31 24)))
-           (s8 (emit-w s7 (enc/ins-str-w 31 31 6)))
+           (s6 (emit-w s5 (enc/ins-str-x out-reg 31 4)))
+           (s7 (emit-w s6 (enc/ins-add-imm 20 31 40)))
+           (s8 (emit-w s7 (enc/ins-str-w 31 31 10)))
            (s10 (if (and (= kind 0) (> n-strs 0))
                   (let* ((t1 (emit-w s8 (enc/ins-mov 0 19)))
                          (t2 (emit-imm64 t1 1 n-strs))
@@ -728,17 +787,16 @@
                   (emit-w (emit-w s10 (enc/ins-lsl3 2 2)) (enc/ins-lsl3 3 3))
                   s10))
            (s14 (emit-call-fn s12 target-fn))
-           (s15 (emit-w s14 (enc/ins-ldrsw 9 31 6)))
+           (s15 (emit-w s14 (enc/ins-ldrsw 9 31 10)))
            (s16 (emit-cbnz s15 9 nil 2))
            (s16b (emit-w s16 (enc/ins-ldrsw 9 19 27)))
            (s16c (emit-cbnz s16b 9 nil 2))
-           (s17 (emit-w (emit-w s16c (enc/ins-ldr-x 10 31 2)) (enc/ins-str-x 0 10 0)))
+           (s17 (emit-w (emit-w s16c (enc/ins-ldr-x 10 31 4)) (enc/ins-str-x 0 10 0)))
            (s18 (bind-lbl s17 2))
            (s19 (emit-w s18 (enc/ins-mov 0 9)))
            (s20 (bind-lbl s19 1))
-           (s21 (emit-w s20 (enc/ins-ldp 29 30 31 4)))
-           (s22 (emit-w s21 (enc/ins-ldp 19 20 31 6)))
-           (s23 (emit-w s22 (enc/ins-add-imm 31 31 64)))
+           (s22 (emit-w s20 (enc/ins-ldp 19 20 31 2)))
+           (s23 (emit-w s22 (enc/ins-ldp-post 29 30 31 8)))
            (s24 (emit-w s23 (enc/ins-ret 30)))
            (pm (build-lfix-map (fnemit-lfix s24) (fnemit-labels s24) (map)))
            (patched (apply-patches (reverse (fnemit-words-rev s24)) 0 pm nil)))
@@ -768,41 +826,89 @@
       ((res/Ok m) m)
       ((res/Err msg) (error msg))))
 
+  ;; Checked patcher for stub-to-stub B/BL fixups.
+  (def build-scall-map-checked ((scs (list stubs/StubCall)) (fn-offs (map i64 i64))
+                                (acc (map i64 i64))) -> (res/Result (map i64 i64) str)
+    (if (null scs)
+      (res/Ok acc)
+      (let* ((sc (car scs))
+             (wi (stubs/stubcall-widx sc))
+             (tid (stubs/stubcall-target sc)))
+        (if (not (has fn-offs tid))
+          (res/Err (cat "aot_arm64: missing stub target: " (str tid)))
+          (let ((d (- (get fn-offs tid) wi)))
+            (if (disp-in-range? d -33554432 33554431)
+              (build-scall-map-checked (cdr scs) fn-offs
+                                       (put acc wi (if (stubs/stubcall-is-jump sc)
+                                                     (enc/ins-b d) (enc/ins-bl d))))
+              (res/Err (cat "aot_arm64: stub branch displacement out of range: " (str d)))))))))
+
+  (def- add-stub-deps ((deps (list i64)) (acc (map i64 i64))) -> (map i64 i64)
+    (if (null deps) acc (add-stub-deps (cdr deps) (put acc (car deps) 1))))
+
   (def collect-used-stubs ((fcs (list FnCallFixup)) (acc (map i64 i64))) -> (map i64 i64)
     (if (null fcs)
       acc
       (let ((id (fncallfixup-fn-idx (car fcs))))
-        (collect-used-stubs (cdr fcs) (if (< id 0) (put acc id 1) acc)))))
+        (collect-used-stubs (cdr fcs)
+                            (if (< id 0) (add-stub-deps (stubs/stub-deps id) (put acc id 1)) acc)))))
 
   (def intern-stub-relocs ((srs (list stubs/StubReloc)) (base-w i64) (mp ModPool)
                             (tr-acc (list TextReloc))) -> (pair ModPool (list TextReloc))
     (if (null srs)
       (cons mp tr-acc)
       (let* ((sr (car srs))
-             (ir (pool-intern-ext mp (stubs/stubreloc-sym sr)))
-             (off (* (+ base-w (stubs/stubreloc-widx sr)) 4))
-             (tr (if (stubs/stubreloc-is-jump sr)
-                   (TRJumpExt off (cdr ir))
-                   (TRCallExt off (cdr ir)))))
-        (intern-stub-relocs (cdr srs) base-w (car ir) (cons tr tr-acc)))))
+             (off (* (+ base-w (stubs/stubreloc-widx sr)) 4)))
+        (match (stubs/stubreloc-kind sr)
+          ((stubs/SRCallExt)
+           (let ((ir (pool-intern-ext mp (stubs/stubreloc-sym sr))))
+             (intern-stub-relocs (cdr srs) base-w (car ir) (cons (TRCallExt off (cdr ir)) tr-acc))))
+          ((stubs/SRJumpExt)
+           (let ((ir (pool-intern-ext mp (stubs/stubreloc-sym sr))))
+             (intern-stub-relocs (cdr srs) base-w (car ir) (cons (TRJumpExt off (cdr ir)) tr-acc))))
+          ((stubs/SRAdrpCstrTab) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAdrpCstrTab off) tr-acc)))
+          ((stubs/SRAddCstrTab) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAddCstrTab off) tr-acc)))
+          ((stubs/SRAdrpCstrBlob) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAdrpCstrBlob off) tr-acc)))
+          ((stubs/SRAddCstrBlob) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAddCstrBlob off) tr-acc)))
+          ((stubs/SRAdrpKvecTab) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAdrpKvecTab off) tr-acc)))
+          ((stubs/SRAddKvecTab) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAddKvecTab off) tr-acc)))
+          ((stubs/SRAdrpKvecBlob) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAdrpKvecBlob off) tr-acc)))
+          ((stubs/SRAddKvecBlob) (intern-stub-relocs (cdr srs) base-w mp (cons (TRAddKvecBlob off) tr-acc)))))))
+
+  (def- shift-scalls ((scs (list stubs/StubCall)) (wdelta i64)
+                      (acc (list stubs/StubCall))) -> (list stubs/StubCall)
+    (if (null scs)
+      acc
+      (let ((sc (car scs)))
+        (shift-scalls (cdr scs) wdelta
+                      (cons (stubs/make-stubcall (+ (stubs/stubcall-widx sc) wdelta)
+                                                 (stubs/stubcall-target sc)
+                                                 (stubs/stubcall-is-jump sc)) acc)))))
 
   (struct StubEmitOut
     (chunks (list (list i64)))
     (wlen i64)
     (fn-offs (map i64 i64))
     (trelocs (list TextReloc))
+    (scalls (list stubs/StubCall))
     (pool ModPool))
+
+  (def- append-stubs-loop ((scs (list stubs/StubChunk)) (widx i64) (fn-offs (map i64 i64))
+                           (mp ModPool) (ws-acc (list (list i64))) (tr-acc (list TextReloc))
+                           (sc-acc (list stubs/StubCall))) -> StubEmitOut
+    (if (null scs)
+      (make-stubemitout (reverse ws-acc) widx fn-offs tr-acc sc-acc mp)
+      (let* ((sc (car scs))
+             (ws (stubs/stubchunk-words sc))
+             (ir (intern-stub-relocs (stubs/stubchunk-relocs sc) widx mp tr-acc))
+             (sc1 (shift-scalls (stubs/stubchunk-calls sc) widx sc-acc)))
+        (append-stubs-loop (cdr scs) (+ widx (len ws))
+                           (put fn-offs (stubs/stubchunk-id sc) widx)
+                           (car ir) (cons ws ws-acc) (cdr ir) sc1))))
 
   (def append-stubs ((scs (list stubs/StubChunk)) (widx i64) (fn-offs (map i64 i64))
                       (mp ModPool) (ws-acc (list (list i64))) (tr-acc (list TextReloc)))
       -> StubEmitOut
-    (if (null scs)
-      (make-stubemitout (reverse ws-acc) widx fn-offs tr-acc mp)
-      (let* ((sc (car scs))
-             (ws (stubs/stubchunk-words sc))
-             (ir (intern-stub-relocs (stubs/stubchunk-relocs sc) widx mp tr-acc)))
-        (append-stubs (cdr scs) (+ widx (len ws))
-                      (put fn-offs (stubs/stubchunk-id sc) widx)
-                      (car ir) (cons ws ws-acc) (cdr ir)))))
+    (append-stubs-loop scs widx fn-offs mp ws-acc tr-acc nil))
 
 )

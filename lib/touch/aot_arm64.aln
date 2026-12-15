@@ -1163,51 +1163,100 @@
 
   (struct FullRodata
     (bytes str)
-    (cstr-offs (list (pair i64 i64)))
-    (kvec-offs (list (pair i64 i64))))
+    (cstr-blob-off i64)
+    (cstr-blob-sz i64)
+    (cstr-tab-off i64)
+    (cstr-tab-sz i64)
+    (kvec-blob-off i64)
+    (kvec-blob-sz i64)
+    (kvec-tab-off i64)
+    (kvec-tab-sz i64))
 
   (def- sb-push-zeros! ((n i64) (sb !strbuf)) -> !strbuf
     (if (<= n 0) sb (sb-push-zeros! (- n 1) (strbuf-push-byte! sb 0))))
 
-  (def- build-full-kvecs-loop ((ks (list em/CstrEntry)) (off i64)
-                               (sb !strbuf) (coffs (list (pair i64 i64)))
-                               (koffs (list (pair i64 i64)))) -> FullRodata
-    (if (null ks)
-      (make-fullrodata (strbuf-to-str sb) coffs (reverse koffs))
-      (let* ((k (car ks))
-             (bs (em/cstrentry-bytes k))
-             (n (len bs)))
-        (build-full-kvecs-loop (cdr ks) (+ off n) (strbuf-push-str! sb bs)
-                               coffs (cons (cons (em/cstrentry-idx k) off) koffs)))))
+  (def- sb-push-u32-le! ((sb !strbuf) (v i64)) -> !strbuf
+    (strbuf-push-byte!
+      (strbuf-push-byte!
+        (strbuf-push-byte!
+          (strbuf-push-byte! sb (fxand v 255))
+          (fxand (fxshr v 8) 255))
+        (fxand (fxshr v 16) 255))
+      (fxand (fxshr v 24) 255)))
 
-  ;; Append interned CstrEntry bytes (NUL-terminated), then 8B-aligned constant AmVal[] kvecs.
-  (def- build-full-rodata-loop ((cs (list em/CstrEntry)) (ks (list em/CstrEntry)) (off i64)
-                                (sb !strbuf) (offs (list (pair i64 i64)))) -> FullRodata
+  ;; Append u32 table entries (cumulative offsets with trailing end sentinel) into !strbuf.
+  (def- sb-push-u32s! ((vs (list i64)) (sb !strbuf)) -> !strbuf
+    (if (null vs) sb (sb-push-u32s! (cdr vs) (sb-push-u32-le! sb (car vs)))))
+
+  ;; Pure cumulative byte-offset pass for cstr_blob: returns (blob-sz . [off0, off1, ..., end]).
+  (def- plan-cstr-offs ((cs (list em/CstrEntry)) (rel i64)
+                        (acc (list i64))) -> (pair i64 (list i64))
     (if (null cs)
-      (let ((pad (if (null ks) 0 (align-pad off 8))))
-        (build-full-kvecs-loop ks (+ off pad) (sb-push-zeros! pad sb) (reverse offs) nil))
-      (let* ((c (car cs))
-             (bs (em/cstrentry-bytes c))
-             (n (len bs)))
-        (build-full-rodata-loop (cdr cs) ks (+ off n 1)
-                                (strbuf-push-byte! (strbuf-push-str! sb bs) 0)
-                                (cons (cons (em/cstrentry-idx c) off) offs)))))
+      (cons (if (= rel 0) 1 rel) (reverse (cons rel acc)))
+      (let ((n (len (em/cstrentry-bytes (car cs)))))
+        (plan-cstr-offs (cdr cs) (+ rel n) (cons rel acc)))))
 
+  ;; Pure cumulative element-offset pass for kvec_blob: returns (blob-sz . [eoff0, eoff1, ..., end]).
+  (def- plan-kvec-offs ((ks (list em/CstrEntry)) (erel i64)
+                        (acc (list i64))) -> (pair i64 (list i64))
+    (if (null ks)
+      (cons (* erel 8) (reverse (cons erel acc)))
+      (let ((ne (/ (len (em/cstrentry-bytes (car ks))) 8)))
+        (plan-kvec-offs (cdr ks) (+ erel ne) (cons erel acc)))))
+
+  ;; Append raw bytes of CstrEntry list into !strbuf (returns !strbuf directly).
+  (def- sb-push-entries! ((es (list em/CstrEntry)) (sb !strbuf)) -> !strbuf
+    (if (null es)
+      sb
+      (sb-push-entries! (cdr es) (strbuf-push-str! sb (em/cstrentry-bytes (car es))))))
+
+  ;; Append one optional rodata pool (blob + align pad + u32 cumulative offset table) into !strbuf.
+  (def- sb-push-ro-pool! ((es (list em/CstrEntry)) (pad-b i64) (pad-t i64)
+                          (offs (list i64)) (empty-1z bool) (sb !strbuf)) -> !strbuf
+    (if (null es)
+      sb
+      (sb-push-u32s! offs
+        (sb-push-zeros! pad-t
+          (if empty-1z
+            (strbuf-push-byte! (sb-push-zeros! pad-b sb) 0)
+            (sb-push-entries! es (sb-push-zeros! pad-b sb)))))))
+
+  ;; Layout .rodata: [profile+schema_desc] [cstr_blob] [4B-aligned u32 cstr_tab] [8B-aligned kvec_blob] [4B-aligned u32 kvec_tab].
+  ;; ABI invariant: cstr_blob stores raw length-delimited UTF-8 without NUL terminators (matching am_rt_const_str/am_rt_mk_str).
+  ;; Emits at most 4 local pool symbols (instead of 1 per string/kvec) and 4-8 relocations total.
   (def- build-full-rodata ((profile i64) (desc str)
                            (cs (list em/CstrEntry)) (ks (list em/CstrEntry))) -> FullRodata
     (let* ((head (rodata-bytes profile desc))
-           (hsz (len head)))
-      (build-full-rodata-loop cs ks hsz (strbuf-push-str! (strbuf-new (+ hsz 1024)) head) nil)))
-
-  ;; Build Mach-O local symbols for cstrs/kvecs in section 2 (__const).
-  (def- macho-ro-syms ((sym-prefix str) (tag str) (rodata-addr i64)
-                       (offs (list (pair i64 i64))) (acc (list McSym))) -> (list McSym)
-    (if (null offs)
-      (reverse acc)
-      (let* ((p0 (car offs))
-             (nm (cat "L_" (cat sym-prefix (cat tag (str (car p0)))))))
-        (macho-ro-syms sym-prefix tag rodata-addr (cdr offs)
-                       (cons (make-mcsym nm 2 (+ rodata-addr (cdr p0))) acc)))))
+           (hsz (len head))
+           (has-c (not (null cs)))
+           (has-k (not (null ks)))
+           (c-plan (if has-c (plan-cstr-offs cs 0 nil) (cons 0 nil)))
+           (c-blob-off hsz)
+           (c-blob-sz (car c-plan))
+           (c-offs (cdr c-plan))
+           (off1 (+ c-blob-off c-blob-sz))
+           (pad-ct (if has-c (align-pad off1 4) 0))
+           (c-tab-off (+ off1 pad-ct))
+           (c-tab-sz (* (len c-offs) 4))
+           (off2 (+ c-tab-off c-tab-sz))
+           (k-plan (if has-k (plan-kvec-offs ks 0 nil) (cons 0 nil)))
+           (pad-kb (if has-k (align-pad off2 8) 0))
+           (k-blob-off (+ off2 pad-kb))
+           (k-blob-sz (car k-plan))
+           (k-offs (cdr k-plan))
+           (off3 (+ k-blob-off k-blob-sz))
+           (pad-kt (if has-k (align-pad off3 4) 0))
+           (k-tab-off (+ off3 pad-kt))
+           (k-tab-sz (* (len k-offs) 4))
+           (total (+ k-tab-off k-tab-sz))
+           (c-raw-empty (and has-c (= (len (em/cstrentry-bytes (car cs))) 0) (= c-blob-sz 1) (null (cdr cs))))
+           (bytes (strbuf-to-str
+                    (sb-push-ro-pool! ks pad-kb pad-kt k-offs nil
+                      (sb-push-ro-pool! cs 0 pad-ct c-offs c-raw-empty
+                        (strbuf-push-str! (strbuf-new total) head))))))
+      (make-fullrodata bytes
+                       c-blob-off c-blob-sz c-tab-off c-tab-sz
+                       k-blob-off k-blob-sz k-tab-off k-tab-sz)))
 
   ;; Build Mach-O undef external symbols: _<ext_name> with n_type=N_EXT (1), n_sect=0.
   (def- macho-undef-syms ((exts (list str)) (acc (list McSym))) -> (list McSym)
@@ -1216,7 +1265,8 @@
       (macho-undef-syms (cdr exts) (cons (make-mcsym (cat "_" (car exts)) 0 0) acc))))
 
   ;; Emit Mach-O text relocations for a CompiledModule.
-  (def- macho-full-text-relocs ((rs (list em/TextReloc)) (cstr-base i64) (kvec-base i64)
+  (def- macho-full-text-relocs ((rs (list em/TextReloc)) (cblob-idx i64) (ctab-idx i64)
+                                (kblob-idx i64) (ktab-idx i64)
                                 (undef-base i64) (acc (list str))) -> (list str)
     (if (null rs)
       acc
@@ -1224,11 +1274,15 @@
              (rec (match r
                     ((em/TRCallExt o s) (macho-reloc o (+ undef-base s) t 2 t 2))
                     ((em/TRJumpExt o s) (macho-reloc o (+ undef-base s) t 2 t 2))
-                    ((em/TRAdrpCstr o c) (macho-reloc o (+ cstr-base c) t 2 t 3))
-                    ((em/TRAddCstr o c) (macho-reloc o (+ cstr-base c) nil 2 t 4))
-                    ((em/TRAdrpKvec o k) (macho-reloc o (+ kvec-base k) t 2 t 3))
-                    ((em/TRAddKvec o k) (macho-reloc o (+ kvec-base k) nil 2 t 4)))))
-        (macho-full-text-relocs (cdr rs) cstr-base kvec-base undef-base (cons rec acc)))))
+                    ((em/TRAdrpCstrTab o) (macho-reloc o ctab-idx t 2 t 3))
+                    ((em/TRAddCstrTab o) (macho-reloc o ctab-idx nil 2 t 4))
+                    ((em/TRAdrpCstrBlob o) (macho-reloc o cblob-idx t 2 t 3))
+                    ((em/TRAddCstrBlob o) (macho-reloc o cblob-idx nil 2 t 4))
+                    ((em/TRAdrpKvecTab o) (macho-reloc o ktab-idx t 2 t 3))
+                    ((em/TRAddKvecTab o) (macho-reloc o ktab-idx nil 2 t 4))
+                    ((em/TRAdrpKvecBlob o) (macho-reloc o kblob-idx t 2 t 3))
+                    ((em/TRAddKvecBlob o) (macho-reloc o kblob-idx nil 2 t 4)))))
+        (macho-full-text-relocs (cdr rs) cblob-idx ctab-idx kblob-idx ktab-idx undef-base (cons rec acc)))))
 
   ;; Emit Mach-O arm64 object for any CompiledModule.
   (def- emit-macho-full ((m fe/MirMod) (cm em/CompiledModule)
@@ -1239,10 +1293,10 @@
            (hash-bytes (fe/mirmod-schema-hash-bytes m))
            (text (em/compiledmodule-text cm))
            (text-size (len text))
-           (ro (build-full-rodata profile desc (em/compiledmodule-cstrs cm) (em/compiledmodule-kvecs cm)))
+           (cstrs (em/compiledmodule-cstrs cm))
+           (kvecs (em/compiledmodule-kvecs cm))
+           (ro (build-full-rodata profile desc cstrs kvecs))
            (rodata-raw (fullrodata-bytes ro))
-           (cstr-offs (fullrodata-cstr-offs ro))
-           (kvec-offs (fullrodata-kvec-offs ro))
            (rodata-size (len rodata-raw))
            (vtable (vtable-bytes cap-mask hash-bytes desc-len))
            (has-rrow (em/compiledmodule-has-render-row cm))
@@ -1260,7 +1314,7 @@
            (vtable-addr (- vtable-off text-off))
            (seg-span (- (+ vtable-off vtable-size) text-off))
            ;; Build local symbols: init(0), update(1), view(2), schema_desc(3),
-           ;; optional render_row, optional migrate, cstrs, then kvecs.
+           ;; optional render_row, optional migrate, optional cstr_blob+cstr_tab, optional kvec_blob+kvec_tab.
            (base-locals (list (make-mcsym (cat "_" (cat sym-prefix "_init")) 1 (em/compiledmodule-off-init cm))
                               (make-mcsym (cat "_" (cat sym-prefix "_update")) 1 (em/compiledmodule-off-update cm))
                               (make-mcsym (cat "_" (cat sym-prefix "_view")) 1 (em/compiledmodule-off-view cm))
@@ -1275,10 +1329,20 @@
                       (append locals1 (list (make-mcsym (cat "_" (cat sym-prefix "_migrate"))
                                                         1 (em/compiledmodule-off-migrate cm))))
                       locals1))
-           (cstr-base (len locals2))
-           (locals3 (append locals2 (macho-ro-syms sym-prefix "_cstr_" rodata-addr cstr-offs nil)))
-           (kvec-base (len locals3))
-           (locals-all (append locals3 (macho-ro-syms sym-prefix "_kvec_" rodata-addr kvec-offs nil)))
+           (cblob-idx (len locals2))
+           (ctab-idx (+ cblob-idx 1))
+           (locals3 (if (null cstrs)
+                      locals2
+                      (append locals2
+                              (list (make-mcsym (cat "L_" (cat sym-prefix "_cstr_blob")) 2 (+ rodata-addr (fullrodata-cstr-blob-off ro)))
+                                    (make-mcsym (cat "L_" (cat sym-prefix "_cstr_tab")) 2 (+ rodata-addr (fullrodata-cstr-tab-off ro)))))))
+           (kblob-idx (len locals3))
+           (ktab-idx (+ kblob-idx 1))
+           (locals-all (if (null kvecs)
+                         locals3
+                         (append locals3
+                                 (list (make-mcsym (cat "L_" (cat sym-prefix "_kvec_blob")) 2 (+ rodata-addr (fullrodata-kvec-blob-off ro)))
+                                       (make-mcsym (cat "L_" (cat sym-prefix "_kvec_tab")) 2 (+ rodata-addr (fullrodata-kvec-tab-off ro)))))))
            (nlocal (len locals-all))
            (pexts (list (make-mcsym (cat "_" (cat sym-prefix "_get_vtable")) 1 (em/compiledmodule-off-getter cm))
                         (make-mcsym (cat "_" (cat sym-prefix "_surface_profile")) 2 rodata-addr)
@@ -1293,7 +1357,7 @@
            (off-get (em/compiledmodule-off-getter cm))
            (getter-rels (list (macho-reloc (+ off-get 4) vtable-sym-idx nil 2 t 4)
                               (macho-reloc off-get vtable-sym-idx t 2 t 3)))
-           (trel-list (macho-full-text-relocs (em/compiledmodule-relocs cm) cstr-base kvec-base undef-base getter-rels))
+           (trel-list (macho-full-text-relocs (em/compiledmodule-relocs cm) cblob-idx ctab-idx kblob-idx ktab-idx undef-base getter-rels))
            (text-nreloc (len trel-list))
            (text-rel-bytes (bytes-concat trel-list))
            (vt-rels0 (list (macho-reloc 48 2 nil 3 t 0)
@@ -1338,20 +1402,6 @@
                           (car lb) (car pb) (car ub) strtab-bytes))))
       (AotArm64Ok image)))
 
-  ;; Build ELF64 local cstr/kvec symbols in .rodata.
-  (def- elf-ro-syms ((sym-prefix str) (tag str) (nul-pad i64)
-                     (offs (list (pair i64 i64))) (cs (list em/CstrEntry))
-                     (acc (list ElfSym))) -> (list ElfSym)
-    (if (null offs)
-      (reverse acc)
-      (let* ((p0 (car offs))
-             (c0 (car cs))
-             (nm (cat ".L_" (cat sym-prefix (cat tag (str (car p0)))))))
-        (elf-ro-syms sym-prefix tag nul-pad (cdr offs) (cdr cs)
-                     (cons (make-elfsym nm (stb-local) (stt-object) (stv-default)
-                                        (shidx-rodata) (cdr p0) (+ (len (em/cstrentry-bytes c0)) nul-pad))
-                           acc)))))
-
   ;; Build ELF64 undefined external function symbols.
   (def- elf-undef-syms ((exts (list str)) (acc (list ElfSym))) -> (list ElfSym)
     (if (null exts)
@@ -1360,7 +1410,8 @@
                       (cons (make-elfsym (car exts) (stb-global) (stt-func) (stv-default) 0 0 0) acc))))
 
   ;; Emit ELF64 .rela.text entries for CompiledModule.
-  (def- elf-full-rela-text ((rs (list em/TextReloc)) (cstr-base i64) (kvec-base i64)
+  (def- elf-full-rela-text ((rs (list em/TextReloc)) (cblob-idx i64) (ctab-idx i64)
+                            (kblob-idx i64) (ktab-idx i64)
                             (undef-base i64) (acc (list str))) -> (list str)
     (if (null rs)
       acc
@@ -1368,11 +1419,15 @@
              (rec (match r
                     ((em/TRCallExt o s) (elf-rela o (+ undef-base s) 283 0))
                     ((em/TRJumpExt o s) (elf-rela o (+ undef-base s) 282 0))
-                    ((em/TRAdrpCstr o c) (elf-rela o (+ cstr-base c) (r-aarch64-adr-prel-pg-hi21) 0))
-                    ((em/TRAddCstr o c) (elf-rela o (+ cstr-base c) (r-aarch64-add-abs-lo12-nc) 0))
-                    ((em/TRAdrpKvec o k) (elf-rela o (+ kvec-base k) (r-aarch64-adr-prel-pg-hi21) 0))
-                    ((em/TRAddKvec o k) (elf-rela o (+ kvec-base k) (r-aarch64-add-abs-lo12-nc) 0)))))
-        (elf-full-rela-text (cdr rs) cstr-base kvec-base undef-base (cons rec acc)))))
+                    ((em/TRAdrpCstrTab o) (elf-rela o ctab-idx (r-aarch64-adr-prel-pg-hi21) 0))
+                    ((em/TRAddCstrTab o) (elf-rela o ctab-idx (r-aarch64-add-abs-lo12-nc) 0))
+                    ((em/TRAdrpCstrBlob o) (elf-rela o cblob-idx (r-aarch64-adr-prel-pg-hi21) 0))
+                    ((em/TRAddCstrBlob o) (elf-rela o cblob-idx (r-aarch64-add-abs-lo12-nc) 0))
+                    ((em/TRAdrpKvecTab o) (elf-rela o ktab-idx (r-aarch64-adr-prel-pg-hi21) 0))
+                    ((em/TRAddKvecTab o) (elf-rela o ktab-idx (r-aarch64-add-abs-lo12-nc) 0))
+                    ((em/TRAdrpKvecBlob o) (elf-rela o kblob-idx (r-aarch64-adr-prel-pg-hi21) 0))
+                    ((em/TRAddKvecBlob o) (elf-rela o kblob-idx (r-aarch64-add-abs-lo12-nc) 0)))))
+        (elf-full-rela-text (cdr rs) cblob-idx ctab-idx kblob-idx ktab-idx undef-base (cons rec acc)))))
 
   ;; Emit ELF64 aarch64 object for any CompiledModule.
   (def- emit-elf-full ((m fe/MirMod) (cm em/CompiledModule)
@@ -1384,10 +1439,10 @@
            (hash-bytes (fe/mirmod-schema-hash-bytes m))
            (text (em/compiledmodule-text cm))
            (text-size (len text))
-           (ro (build-full-rodata profile desc (em/compiledmodule-cstrs cm) (em/compiledmodule-kvecs cm)))
+           (cstrs (em/compiledmodule-cstrs cm))
+           (kvecs (em/compiledmodule-kvecs cm))
+           (ro (build-full-rodata profile desc cstrs kvecs))
            (rodata-raw (fullrodata-bytes ro))
-           (cstr-offs (fullrodata-cstr-offs ro))
-           (kvec-offs (fullrodata-kvec-offs ro))
            (rodata-size (len rodata-raw))
            (vtable (vtable-bytes cap-mask hash-bytes desc-len))
            (vtable-size 72)
@@ -1422,10 +1477,24 @@
                                                    (stv-default) (shidx-text)
                                                    (em/compiledmodule-off-migrate cm) 4)))
                    loc1))
-           (cstr-base (+ 1 (len loc2)))
-           (loc3 (append loc2 (elf-ro-syms sym-prefix "_cstr_" 1 cstr-offs (em/compiledmodule-cstrs cm) nil)))
-           (kvec-base (+ 1 (len loc3)))
-           (loc-all (append loc3 (elf-ro-syms sym-prefix "_kvec_" 0 kvec-offs (em/compiledmodule-kvecs cm) nil)))
+           (cblob-idx (+ 1 (len loc2)))
+           (ctab-idx (+ cblob-idx 1))
+           (loc3 (if (null cstrs)
+                   loc2
+                   (append loc2
+                           (list (make-elfsym (cat ".L_" (cat sym-prefix "_cstr_blob")) (stb-local) (stt-object) (stv-default)
+                                              (shidx-rodata) (fullrodata-cstr-blob-off ro) (fullrodata-cstr-blob-sz ro))
+                                 (make-elfsym (cat ".L_" (cat sym-prefix "_cstr_tab")) (stb-local) (stt-object) (stv-default)
+                                              (shidx-rodata) (fullrodata-cstr-tab-off ro) (fullrodata-cstr-tab-sz ro))))))
+           (kblob-idx (+ 1 (len loc3)))
+           (ktab-idx (+ kblob-idx 1))
+           (loc-all (if (null kvecs)
+                      loc3
+                      (append loc3
+                              (list (make-elfsym (cat ".L_" (cat sym-prefix "_kvec_blob")) (stb-local) (stt-object) (stv-default)
+                                                 (shidx-rodata) (fullrodata-kvec-blob-off ro) (fullrodata-kvec-blob-sz ro))
+                                    (make-elfsym (cat ".L_" (cat sym-prefix "_kvec_tab")) (stb-local) (stt-object) (stv-default)
+                                                 (shidx-rodata) (fullrodata-kvec-tab-off ro) (fullrodata-kvec-tab-sz ro))))))
            (nlocal (+ 1 (len loc-all)))
            (globs (list (make-elfsym (cat sym-prefix "_get_vtable") (stb-global) (stt-func)
                                      (stv-hidden) (shidx-text) off-get 12)
@@ -1444,7 +1513,7 @@
            ;; Relocations
            (gt-rel (list (elf-rela off-get 8 (r-aarch64-adr-prel-pg-hi21) 0)
                          (elf-rela (+ off-get 4) 8 (r-aarch64-add-abs-lo12-nc) 0)))
-           (relatext (bytes-concat (elf-full-rela-text (em/compiledmodule-relocs cm) cstr-base kvec-base undef-base gt-rel)))
+           (relatext (bytes-concat (elf-full-rela-text (em/compiledmodule-relocs cm) cblob-idx ctab-idx kblob-idx ktab-idx undef-base gt-rel)))
            (relatext-size (len relatext))
            (rd0 (list (elf-rela 16 7 (r-aarch64-abs64) 0)
                       (elf-rela 32 4 (r-aarch64-abs64) 0)

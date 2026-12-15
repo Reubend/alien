@@ -21,15 +21,19 @@
   (import touch.aot_arm64_enc :as enc)
   (export STUB-MK-PAIR STUB-MK-VEC STUB-STRUCT-GET STUB-VEC-GET
           STUB-CAR STUB-CDR STUB-VEC-LEN STUB-CSTR STUB-MK-VNODE STUB-STR-CAT
-          StubReloc stubreloc-widx stubreloc-sym stubreloc-is-jump
-          StubChunk stubchunk-id stubchunk-words stubchunk-relocs
+          StubRelocKind SRCallExt SRJumpExt SRAdrpCstrTab SRAddCstrTab SRAdrpCstrBlob SRAddCstrBlob
+          SRAdrpKvecTab SRAddKvecTab SRAdrpKvecBlob SRAddKvecBlob
+          StubReloc stubreloc-widx stubreloc-sym stubreloc-kind stubreloc-is-jump
+          StubCall make-stubcall stubcall-widx stubcall-target stubcall-is-jump
+          StubChunk stubchunk-id stubchunk-words stubchunk-relocs stubchunk-calls
           STUB-TRAP STUB-VAL-EQ STUB-STR-EQ STUB-STR-FROM-INT
           STUB-MK-EFFECT STUB-MK-STRUCT STUB-VEC-SET STUB-VEC-PUSH
           STUB-STR-BYTE-LEN STUB-STRUCT-TAG-OF STUB-STRUCT-PRED STUB-FREEZE
           STUB-MK-VEC1 STUB-MK-VEC2 STUB-MK-VEC3 STUB-MK-VEC4 STUB-MK-VEC5 STUB-MK-VEC6
           STUB-MK-STRUCT1 STUB-MK-STRUCT2 STUB-MK-STRUCT3 STUB-MK-STRUCT4
           STUB-MK-STRUCT5 STUB-MK-STRUCT6
-          emit-used-stubs)
+          STUB-MK-KVEC STUB-MK-KSTRUCT STUB-SPACES-SLOW
+          stub-deps emit-used-stubs)
 
   ;; Negative FnCallFixup IDs for module-local runtime stubs.
   (def STUB-MK-PAIR () -> i64 -1)
@@ -83,16 +87,44 @@
   (def STUB-MK-VEC6 () -> i64 -32)
   (def STUB-MK-STRUCT5 () -> i64 -33)
   (def STUB-MK-STRUCT6 () -> i64 -34)
+  ;; -35: __a64_mk_kvec(x1=kidx) -> loads (x1=ptr, x2=count) from kvec_tab/blob, jumps to STUB-MK-VEC
+  (def STUB-MK-KVEC () -> i64 -35)
+  ;; -36: __a64_mk_kstruct(x1=tag, x2=kidx) -> loads (x2=ptr, x3=count) from kvec_tab/blob, jumps to STUB-MK-STRUCT
+  (def STUB-MK-KSTRUCT () -> i64 -36)
+  ;; -37: __a64_spaces_slow(x9=obj_ptr, w10=rem_count>=1, x19=ctx) -> x12=AmArena* (or 0), x14=rem
+  (def STUB-SPACES-SLOW () -> i64 -37)
+
+  (data StubRelocKind
+    (SRCallExt)
+    (SRJumpExt)
+    (SRAdrpCstrTab)
+    (SRAddCstrTab)
+    (SRAdrpCstrBlob)
+    (SRAddCstrBlob)
+    (SRAdrpKvecTab)
+    (SRAddKvecTab)
+    (SRAdrpKvecBlob)
+    (SRAddKvecBlob))
 
   (struct StubReloc
     (widx i64)
     (sym str)
+    (kind StubRelocKind))
+
+  (def stubreloc-is-jump ((sr StubReloc)) -> bool
+    (match (stubreloc-kind sr) ((SRJumpExt) t) (_ nil)))
+
+  ;; Internal stub-to-stub branch/call fixup (resolved against fn-offs during module linking).
+  (struct StubCall
+    (widx i64)
+    (target i64)
     (is-jump bool))
 
   (struct StubChunk
     (id i64)
     (words (list i64))
-    (relocs (list StubReloc)))
+    (relocs (list StubReloc))
+    (calls (list StubCall)))
 
   ;; Minimal local assembler for branch label patching within one stub.
   (data FixKind
@@ -112,27 +144,28 @@
     (wlen i64)
     (labels (map i64 i64))
     (fixes (list StubFix))
-    (relocs (list StubReloc)))
+    (relocs (list StubReloc))
+    (calls (list StubCall)))
 
   (def- sb-new () -> StubB
-    (make-stubb nil 0 (map) nil nil))
+    (make-stubb nil 0 (map) nil nil nil))
 
   (def- sb-w ((s StubB) (w i64)) -> StubB
     (make-stubb (cons w (stubb-words-rev s)) (+ (stubb-wlen s) 1)
-                (stubb-labels s) (stubb-fixes s) (stubb-relocs s)))
+                (stubb-labels s) (stubb-fixes s) (stubb-relocs s) (stubb-calls s)))
 
   (def- sb-lbl ((s StubB) (l i64)) -> StubB
     (if (not (null (get (stubb-labels s) l)))
       (error (cat "aot_arm64_stubs: duplicate local label " (str l)))
       (make-stubb (stubb-words-rev s) (stubb-wlen s)
                   (put (stubb-labels s) l (stubb-wlen s))
-                  (stubb-fixes s) (stubb-relocs s))))
+                  (stubb-fixes s) (stubb-relocs s) (stubb-calls s))))
 
   (def- sb-fix ((s StubB) (l i64) (k FixKind)) -> StubB
     (make-stubb (cons (enc/ins-nop) (stubb-words-rev s)) (+ (stubb-wlen s) 1)
                 (stubb-labels s)
                 (cons (make-stubfix (stubb-wlen s) l k) (stubb-fixes s))
-                (stubb-relocs s)))
+                (stubb-relocs s) (stubb-calls s)))
 
   (def- sb-b ((s StubB) (l i64)) -> StubB (sb-fix s l (FKB)))
   (def- sb-bcond ((s StubB) (cc i64) (l i64)) -> StubB (sb-fix s l (FKBCond cc)))
@@ -148,7 +181,20 @@
     (make-stubb (cons (if is-jump (enc/ins-b 0) (enc/ins-bl 0)) (stubb-words-rev s))
                 (+ (stubb-wlen s) 1)
                 (stubb-labels s) (stubb-fixes s)
-                (cons (make-stubreloc (stubb-wlen s) sym is-jump) (stubb-relocs s))))
+                (cons (make-stubreloc (stubb-wlen s) sym (if is-jump (SRJumpExt) (SRCallExt))) (stubb-relocs s))
+                (stubb-calls s)))
+
+  (def- sb-data-reloc ((s StubB) (w i64) (k StubRelocKind)) -> StubB
+    (make-stubb (cons w (stubb-words-rev s)) (+ (stubb-wlen s) 1)
+                (stubb-labels s) (stubb-fixes s)
+                (cons (make-stubreloc (stubb-wlen s) "" k) (stubb-relocs s))
+                (stubb-calls s)))
+
+  (def- sb-stub-call ((s StubB) (target-id i64) (is-jump bool)) -> StubB
+    (make-stubb (cons (if is-jump (enc/ins-b 0) (enc/ins-bl 0)) (stubb-words-rev s))
+                (+ (stubb-wlen s) 1)
+                (stubb-labels s) (stubb-fixes s) (stubb-relocs s)
+                (cons (make-stubcall (stubb-wlen s) target-id is-jump) (stubb-calls s))))
 
   (def- build-patch-map ((fs (list StubFix)) (ls (map i64 i64))
                          (acc (map i64 i64))) -> (map i64 i64)
@@ -174,7 +220,7 @@
   (def- sb-finish ((id i64) (s StubB)) -> StubChunk
     (let* ((pm (build-patch-map (stubb-fixes s) (stubb-labels s) (map)))
            (ws (patch-words (reverse (stubb-words-rev s)) 0 pm nil)))
-      (make-stubchunk id ws (reverse (stubb-relocs s)))))
+      (make-stubchunk id ws (reverse (stubb-relocs s)) (reverse (stubb-calls s)))))
 
   ;; Shared provenance scan over ctx->spaces[0..nspaces-1].
   ;; Peels spaces[0] (frame nursery) AND spaces[1] (committed state nursery, >80% of view()
@@ -213,27 +259,39 @@
            (s16i (sb-bcond s16h (enc/cc-lo) (+ loop-lbl 200)))
            (s16j (sb-w s16i (enc/ins-cmp-imm 14 8)))
            (s16k (sb-bcond s16j (enc/cc-hs) hit-lbl))
-           ;; Fallback scan over spaces[2..nspaces-1].
+           ;; Cold fallback over spaces[2..nspaces-1] shared across all stubs via STUB-SPACES-SLOW.
+           ;; Zero hot-path cost on spaces[0]/spaces[1] hits; uses IP1 (x17) to preserve leaf x30.
            (s16l (sb-lbl s16k (+ loop-lbl 200)))
            (s16m (sb-w s16l (enc/ins-subs-w-imm 10 10 1)))
            (s16n (sb-bcond s16m (enc/cc-eq) slow-lbl))
-           (s17 (sb-w s16n (enc/ins-add-imm 11 19 32))) ; x11 = &ctx->spaces[2]
-           (s18 (sb-lbl s17 loop-lbl))
-           (s19 (sb-w s18 (enc/ins-ldr-x-post8 12 11))) ; x12 = *sp++
-           (s20 (sb-cbz s19 12 t (+ loop-lbl 100)))
-           (s21 (sb-w s20 (enc/ins-ldr-x 13 12 0))) ; x13 = s->base
-           (s22 (sb-cbz s21 13 t (+ loop-lbl 100)))
-           (s23 (sb-w s22 (enc/ins-ldr-x 14 12 2))) ; x14 = s->used
-           (s24 (sb-w s23 (enc/ins-subs-reg 15 9 13)))
-           (s25 (sb-bcond s24 (enc/cc-lo) (+ loop-lbl 100)))
-           (s26 (sb-w s25 (enc/ins-subs-reg 14 14 15)))
-           (s27 (sb-bcond s26 (enc/cc-lo) (+ loop-lbl 100)))
-           (s28 (sb-w s27 (enc/ins-cmp-imm 14 8)))
-           (s29 (sb-bcond s28 (enc/cc-hs) hit-lbl))
-           (s30 (sb-lbl s29 (+ loop-lbl 100)))
-           (s31 (sb-w s30 (enc/ins-subs-w-imm 10 10 1)))
-           (s32 (sb-bcond s31 (enc/cc-ne) loop-lbl)))
-      (sb-b s32 slow-lbl)))
+           (s17 (sb-w s16n (enc/ins-mov 17 30)))
+           (s18 (sb-stub-call s17 (STUB-SPACES-SLOW) nil))
+           (s19 (sb-w s18 (enc/ins-mov 30 17)))
+           (s20 (sb-cbnz64 s19 12 hit-lbl)))
+      (sb-b s20 slow-lbl)))
+
+  ;; -37: __a64_spaces_slow(x9=obj_ptr, w10=rem_count>=1, x19=ctx) -> x12=matched AmArena* (or 0), x14=rem.
+  (def- build-spaces-slow () -> StubChunk
+    (let* ((s0 (sb-new))
+           (s1 (sb-w s0 (enc/ins-add-imm 11 19 32))) ; &ctx->spaces[2]
+           (s2 (sb-lbl s1 1))
+           (s3 (sb-w s2 (enc/ins-ldr-x-post8 12 11))) ; x12 = *sp++
+           (s4 (sb-cbz s3 12 t 2))
+           (s5 (sb-w s4 (enc/ins-ldr-x 13 12 0))) ; s->base
+           (s6 (sb-cbz s5 13 t 2))
+           (s7 (sb-w s6 (enc/ins-ldr-x 14 12 2))) ; s->used
+           (s8 (sb-w s7 (enc/ins-subs-reg 15 9 13)))
+           (s9 (sb-bcond s8 (enc/cc-lo) 2))
+           (s10 (sb-w s9 (enc/ins-subs-reg 14 14 15)))
+           (s11 (sb-bcond s10 (enc/cc-lo) 2))
+           (s12 (sb-w s11 (enc/ins-cmp-imm 14 8)))
+           (s13 (sb-bcond s12 (enc/cc-hs) 3))
+           (s14 (sb-lbl s13 2))
+           (s15 (sb-w s14 (enc/ins-subs-w-imm 10 10 1)))
+           (s16 (sb-bcond s15 (enc/cc-ne) 1))
+           (s17 (sb-w s16 (enc/ins-movz 12 0 0)))
+           (s18 (sb-lbl s17 3)))
+      (sb-finish (STUB-SPACES-SLOW) (sb-w s18 (enc/ins-ret 30)))))
 
   ;; Validate the kind and arena ID in one fused little-endian halfword load+compare
   ;; against the matched space (both iOS ARM64 & Android arm64-v8a targets are strictly LE).
@@ -360,20 +418,18 @@
            (s7 (sb-w s6 (enc/ins-ldp 11 12 10 0))) ; x11=base, x12=cap
            (s8 (sb-cbz s7 11 t 1))
            (s9 (sb-w s8 (enc/ins-ldr-x 13 10 2))) ; x13=used
-           (s10 (sb-w s9 (enc/ins-cmp-reg 9 11))) ; src_hdr >= base
+           (s10 (sb-w s9 (enc/ins-subs-reg 14 9 11))) ; off = src_hdr - base
            (s11 (sb-bcond s10 (enc/cc-lo) 1))
-           (s12 (sb-w s11 (enc/ins-sub-reg 14 9 11))) ; off = src_hdr - base
-           (s13 (sb-w s12 (enc/ins-subs-reg 15 13 14))) ; rem = used - off
+           (s13 (sb-w s11 (enc/ins-subs-reg 15 13 14))) ; rem = used - off
            (s14 (sb-bcond s13 (enc/cc-lo) 1))
            (s15 (sb-w s14 (enc/ins-cmp-imm 15 8)))
            (s16 (sb-bcond s15 (enc/cc-lo) 1))
-           ;; Validate kind_tag == 3 and arena_id == arena->arena_id
-           (s17 (sb-w s16 (enc/ins-ldrb 14 9 0)))
-           (s18 (sb-w s17 (enc/ins-cmp-w-imm 14 3)))
-           (s19 (sb-bcond s18 (enc/cc-ne) 1))
-           (s20 (sb-w s19 (enc/ins-ldrb 14 9 1)))
-           (s21 (sb-w s20 (enc/ins-ldrb 16 10 24)))
-           (s22 (sb-w s21 (enc/ins-cmp-w-reg 14 16)))
+           ;; Validate kind_tag == 3 and arena_id == arena->arena_id in one fused halfword compare
+           (s17 (sb-w s16 (enc/ins-ldrh 14 9 0)))
+           (s18 (sb-w s17 (enc/ins-ldrb 16 10 24)))
+           (s19 (sb-w s18 (enc/ins-movz 17 3 0)))
+           (s20 (sb-w s19 (enc/ins-orr-lsl 17 17 16 8)))
+           (s22 (sb-w s20 (enc/ins-cmp-w-reg 14 17)))
            (s23 (sb-bcond s22 (enc/cc-ne) 1))
            ;; payload_len = x14; verify 8B aligned & inside rem & count <= 4094
            (s24 (sb-w s23 (enc/ins-ldr-w 14 9 1)))
@@ -391,10 +447,9 @@
            (s35 (sb-w s34 (enc/ins-subs-reg 17 17 15)))
            (s36 (sb-bcond s35 (enc/cc-lt) 1))
            ;; Check arena room: avail = cap - used >= payload_len + 16 (= new_total)
-           (s37 (sb-w s36 (enc/ins-cmp-reg 12 13)))
+           (s37 (sb-w s36 (enc/ins-subs-reg 15 12 13)))
            (s38 (sb-bcond s37 (enc/cc-lo) 1))
-           (s39 (sb-w s38 (enc/ins-sub-reg 15 12 13))) ; avail
-           (s40 (sb-w s39 (enc/ins-add-imm 12 14 16))) ; new_total = 8 + (payload_len + 8)
+           (s40 (sb-w s38 (enc/ins-add-imm 12 14 16))) ; new_total = 8 + (payload_len + 8)
            (s41 (sb-w s40 (enc/ins-cmp-reg 15 12)))
            (s42 (sb-bcond s41 (enc/cc-lo) 1))
            ;; Commit work & arena->used
@@ -567,7 +622,7 @@
       (sb-finish (STUB-VEC-LEN) s28)))
 
   ;; Helper: validate AM_TAG_STR in val-reg -> hdr-reg (8B aligned), len-reg (payload_len).
-  ;; Clobbers x9..x15; leaves x0, x1 untouched on slow-lbl jump.
+  ;; Clobbers x9..x15, x17; leaves x0, x1 untouched on slow-lbl jump.
   (def- emit-str-validate ((s StubB) (val-reg i64) (hdr-reg i64) (len-reg i64)
                            (loop-lbl i64) (next-lbl i64) (hit-lbl i64) (slow-lbl i64)) -> StubB
     (let* ((s1 (sb-w s (enc/ins-and-7 9 val-reg)))
@@ -608,9 +663,11 @@
            (s13 (sb-b s12 b-lbl)))
       (sb-lbl s13 d-lbl)))
 
-  ;; -8: __a64_cstr(x1=str_idx, x2=utf8, x3=byte_len) -> x0=AM_TAG_STR.
-  ;; Leaf O(1) lookup in ctx->code_slot->strs[str_idx] when nspaces == 4 && spaces[3] == &slot->str_arena;
-  ;; tail-calls am_rt_const_str on first intern, customized spaces, or miss.
+  ;; -8: __a64_cstr(x1=str_idx) -> x0=AM_TAG_STR.
+  ;; Hot cache-hit fast path (words 0..20, unchanged): O(1) lookup in ctx->code_slot->strs[str_idx]
+  ;; when nspaces == 4 && spaces[3] == &slot->str_arena.
+  ;; Cold miss path loads (x2=utf8, x3=byte_len) from compact .rodata cstr_tab/cstr_blob (4 relocs total
+  ;; per module instead of 2 relocs + 1 symbol + 3 insns at every string call site).
   (def- build-cstr-tramp () -> StubChunk
     (let* ((s0 (sb-new))
            (s1 (sb-w s0 (enc/ins-ldr-x 9 19 0))) ; ctx->app
@@ -637,10 +694,45 @@
            (s19 (sb-w s18 (enc/ins-mov 0 12)))
            (s20 (sb-w s19 (enc/ins-ret 30)))
            (s21 (sb-lbl s20 1))
-           (s22 (sb-w s21 (enc/ins-mov 0 19)))
+           ;; Resolve (x2=&cstr_blob[off[x1]], x3=off[x1+1]-off[x1]) from contiguous u32 cstr_tab on cold miss.
+           (s21a (sb-data-reloc s21 (enc/ins-adrp0 9) (SRAdrpCstrTab)))
+           (s21b (sb-data-reloc s21a (enc/ins-add-imm 9 9 0) (SRAddCstrTab)))
+           (s21c (sb-w s21b (enc/ins-add-lsl 9 9 1 2))) ; &cstr_tab[x1]
+           (s21d (sb-w s21c (enc/ins-ldp-w 9 3 9 0))) ; w9=off[i], w3=off[i+1] (both zero-ext)
+           (s21e (sb-w s21d (enc/ins-sub-w-reg 3 3 9))) ; x3 = byte_len = off[i+1] - off[i]
+           (s21f (sb-data-reloc s21e (enc/ins-adrp0 2) (SRAdrpCstrBlob)))
+           (s21g (sb-data-reloc s21f (enc/ins-add-imm 2 2 0) (SRAddCstrBlob)))
+           (s21h (sb-w s21g (enc/ins-add-reg 2 2 9))) ; x2 = &cstr_blob[off[i]]
+           (s22 (sb-w s21h (enc/ins-mov 0 19)))
            (s23 (sb-w s22 (enc/ins-mov 4 20)))
            (s24 (sb-ext s23 "am_rt_const_str" t)))
       (sb-finish (STUB-CSTR) s24)))
+
+  ;; -35: __a64_mk_kvec(x1=kidx) -> loads (x1=elems_ptr, x2=count) from u32 elem-offset kvec_tab and jumps to STUB-MK-VEC.
+  (def- build-mk-kvec () -> StubChunk
+    (let* ((s0 (sb-new))
+           (s1 (sb-data-reloc s0 (enc/ins-adrp0 9) (SRAdrpKvecTab)))
+           (s2 (sb-data-reloc s1 (enc/ins-add-imm 9 9 0) (SRAddKvecTab)))
+           (s3 (sb-w s2 (enc/ins-add-lsl 9 9 1 2))) ; &kvec_tab[kidx]
+           (s4 (sb-w s3 (enc/ins-ldp-w 9 2 9 0))) ; w9=elem_off[i], w2=elem_off[i+1]
+           (s5 (sb-w s4 (enc/ins-sub-w-reg 2 2 9))) ; x2 = count
+           (s6 (sb-data-reloc s5 (enc/ins-adrp0 1) (SRAdrpKvecBlob)))
+           (s7 (sb-data-reloc s6 (enc/ins-add-imm 1 1 0) (SRAddKvecBlob)))
+           (s8 (sb-w s7 (enc/ins-add-lsl 1 1 9 3)))) ; x1 = &kvec_blob[elem_off[i] * 8]
+      (sb-finish (STUB-MK-KVEC) (sb-stub-call s8 (STUB-MK-VEC) t))))
+
+  ;; -36: __a64_mk_kstruct(x1=type_tag, x2=kidx) -> loads (x2=fields_ptr, x3=count) and jumps to STUB-MK-STRUCT.
+  (def- build-mk-kstruct () -> StubChunk
+    (let* ((s0 (sb-new))
+           (s1 (sb-data-reloc s0 (enc/ins-adrp0 9) (SRAdrpKvecTab)))
+           (s2 (sb-data-reloc s1 (enc/ins-add-imm 9 9 0) (SRAddKvecTab)))
+           (s3 (sb-w s2 (enc/ins-add-lsl 9 9 2 2))) ; &kvec_tab[kidx]
+           (s4 (sb-w s3 (enc/ins-ldp-w 9 3 9 0))) ; w9=elem_off[i], w3=elem_off[i+1]
+           (s5 (sb-w s4 (enc/ins-sub-w-reg 3 3 9))) ; x3 = count
+           (s6 (sb-data-reloc s5 (enc/ins-adrp0 2) (SRAdrpKvecBlob)))
+           (s7 (sb-data-reloc s6 (enc/ins-add-imm 2 2 0) (SRAddKvecBlob)))
+           (s8 (sb-w s7 (enc/ins-add-lsl 2 2 9 3)))) ; x2 = &kvec_blob[elem_off[i] * 8]
+      (sb-finish (STUB-MK-KSTRUCT) (sb-stub-call s8 (STUB-MK-STRUCT) t))))
 
   ;; -9: __a64_mk_vnode(x1=args_ptr, x2=argc) -> x0=AM_TAG_VNODE.
   ;; Leaf fast path for argc in 2..6 where optional args[2..argc-1] are all AM_NIL (1)
@@ -950,9 +1042,10 @@
            (s47 (sb-ext s46 "am_rt_str_from_int" t)))
       (sb-finish (STUB-STR-FROM-INT) s47)))
 
-  ;; Record the first sticky trap without replacing the caller's current error.
+  ;; Store *err = w9 and record the first sticky ctx->trap, returning x0=AM_NIL(1), w1=1.
   (def- build-trap () -> StubChunk
-    (let* ((s1 (sb-w (sb-new) (enc/ins-ldr-w 10 19 27)))
+    (let* ((s0 (sb-w (sb-new) (enc/ins-str-w 9 20 0)))
+           (s1 (sb-w s0 (enc/ins-ldr-w 10 19 27)))
            (s2 (sb-cbnz s1 10 1))
            (s3 (sb-w s2 (enc/ins-str-w 9 19 27)))
            (s5 (sb-w (sb-lbl s3 1) (enc/ins-movz 0 1 0)))
@@ -1466,7 +1559,23 @@
       ((= id (STUB-STRUCT-TAG-OF)) (build-struct-tag-of))
       ((= id (STUB-STRUCT-PRED)) (build-struct-pred))
       ((= id (STUB-FREEZE)) (build-freeze))
+      ((= id (STUB-MK-KVEC)) (build-mk-kvec))
+      ((= id (STUB-MK-KSTRUCT)) (build-mk-kstruct))
+      ((= id (STUB-SPACES-SLOW)) (build-spaces-slow))
       (t (build-vec-set))))
+
+  ;; Transitive helper stubs required by stub `id`.
+  (def stub-deps ((id i64)) -> (list i64)
+    (cond
+      ((= id (STUB-MK-KVEC)) (list (STUB-MK-VEC)))
+      ((= id (STUB-MK-KSTRUCT)) (list (STUB-MK-STRUCT)))
+      ((or (= id (STUB-STRUCT-GET)) (= id (STUB-VEC-GET))
+           (= id (STUB-CAR)) (= id (STUB-CDR)) (= id (STUB-VEC-LEN))
+           (= id (STUB-STR-CAT)) (= id (STUB-STR-EQ)) (= id (STUB-MK-EFFECT))
+           (= id (STUB-STR-BYTE-LEN)) (= id (STUB-STRUCT-TAG-OF))
+           (= id (STUB-STRUCT-PRED)))
+       (list (STUB-SPACES-SLOW)))
+      (t nil)))
 
   (def- emit-stubs-loop ((ids (list i64)) (used (map i64 i64))
                          (acc (list StubChunk))) -> (list StubChunk)
@@ -1480,13 +1589,13 @@
   ;; Build only the stubs referenced in the used-id map (in deterministic order).
   (def emit-used-stubs ((used (map i64 i64))) -> (list StubChunk)
     (emit-stubs-loop
-      (list (STUB-MK-PAIR) (STUB-MK-VEC) (STUB-STRUCT-GET) (STUB-VEC-GET)
+      (list (STUB-MK-PAIR) (STUB-MK-VEC) (STUB-MK-KVEC) (STUB-STRUCT-GET) (STUB-VEC-GET)
             (STUB-CAR) (STUB-CDR) (STUB-VEC-LEN)
             (STUB-CSTR) (STUB-MK-VNODE) (STUB-STR-CAT) (STUB-TRAP)
             (STUB-VAL-EQ) (STUB-STR-EQ) (STUB-STR-FROM-INT) (STUB-MK-EFFECT)
-            (STUB-MK-STRUCT) (STUB-VEC-SET) (STUB-VEC-PUSH)
+            (STUB-MK-STRUCT) (STUB-MK-KSTRUCT) (STUB-VEC-SET) (STUB-VEC-PUSH)
             (STUB-STR-BYTE-LEN) (STUB-STRUCT-TAG-OF)
-            (STUB-STRUCT-PRED) (STUB-FREEZE)
+            (STUB-STRUCT-PRED) (STUB-FREEZE) (STUB-SPACES-SLOW)
             (STUB-MK-VEC1) (STUB-MK-VEC2) (STUB-MK-VEC3) (STUB-MK-VEC4) (STUB-MK-VEC5) (STUB-MK-VEC6)
             (STUB-MK-STRUCT1) (STUB-MK-STRUCT2) (STUB-MK-STRUCT3) (STUB-MK-STRUCT4)
             (STUB-MK-STRUCT5) (STUB-MK-STRUCT6))

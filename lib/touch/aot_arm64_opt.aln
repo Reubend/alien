@@ -11,7 +11,7 @@
           LitKey LKInt LKNil LKBool lit-key-eq? expr-lit-key lit-cache-lookup
           all-const-amvals? encode-kvec-bytes
           align16 param-reg-mask save-area-bytes runtime-struct-tag i59-op-id
-          expr-is-nil? expr-is-atom? all-leaf-atoms? trim-vnode-args
+          expr-is-nil? expr-is-atom? expr-is-known-fixnum? all-leaf-atoms? trim-vnode-args
           collect-inline-leaves signed-div-magic)
 
   ;; Key for the 4-entry x12..x15 repeat-literal cache in lower-into-slots.
@@ -533,6 +533,41 @@
 
   (def expr-is-atom? ((e fe/MirExpr)) -> bool
     (match e ((fe/MENil) t) ((fe/MEBool _) t) ((fe/MEInt _) t) ((fe/MEVar _) t) (_ nil)))
+
+  ;; Conservative O(1)-stack check: true ONLY when evaluating `e` without trapping is guaranteed
+  ;; to yield a valid tagged i59 fixnum (tag == 000, in [-2^58, 2^58-1]).
+  (def- known-fixnum-work ((work (list fe/MirExpr))) -> bool
+    (if (null work)
+      t
+      (let ((rest (cdr work)))
+        (match (car work)
+          ((fe/MEInt v) (if (p/am-i-mob-in-range v) (known-fixnum-work rest) nil))
+          ((fe/MEBinOp op _ _)
+           (if (or (equal op "+") (equal op "-") (equal op "*")
+                   (equal op "/") (equal op "%")
+                   (equal op "mob-div-trunc") (equal op "mob-mod-trunc")
+                   (equal op "shl") (equal op "shr-a") (equal op "shr-l")
+                   (equal op "bit-and") (equal op "bit-or") (equal op "bit-xor"))
+             (known-fixnum-work rest)
+             nil))
+          ((fe/MEPrim op _)
+           (if (or (equal op "vec-len") (equal op "mob-min") (equal op "mob-max")
+                   (equal op "mob-abs") (equal op "mob-clamp"))
+             (known-fixnum-work rest)
+             nil))
+          ((fe/MEStrOp op _)
+           (if (or (equal op "byte-len") (equal op "codepoints"))
+             (known-fixnum-work rest)
+             nil))
+          ((fe/MELet _ body) (known-fixnum-work (cons body rest)))
+          ((fe/MEIf _ t-e e-e) (known-fixnum-work (cons t-e (cons e-e rest))))
+          ((fe/MEProgn es)
+           (let ((lst (last-expr es)))
+             (if (null lst) nil (known-fixnum-work (cons lst rest)))))
+          (_ nil)))))
+
+  (def expr-is-known-fixnum? ((e fe/MirExpr)) -> bool
+    (known-fixnum-work (list e)))
 
   (def all-leaf-atoms? ((xs (list fe/MirExpr))) -> bool
     (cond ((null xs) t) ((expr-is-atom? (car xs)) (all-leaf-atoms? (cdr xs))) (t nil)))
