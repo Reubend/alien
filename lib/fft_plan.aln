@@ -386,14 +386,32 @@
          (res/Err "fft: matrix contains non-finite values"))
         (t (res/Ok tot)))))
 
-  ;; Verifies every bit-reversal index is a fixnum in [0, n) to prevent OOB on forged FftPlans.
-  (def- bitrev-in-range? ((br i64-vec) (i i64) (n i64)) -> bool
+  ;; Scalar tail verifying bit-reversal indices br[i..n-1] are fixnums in [0, n).
+  (def- bitrev-in-range-tail? ((br i64-vec) (i i64) (n i64)) -> bool
     (if (fx>= i n)
       t
       (let ((v (i64-vec-ref br i)))
         (if (and (fixnump v) (fx>= v 0) (fx< v n))
-          (bitrev-in-range? br (fx+ i 1) n)
+          (bitrev-in-range-tail? br (fx+ i 1) n)
           nil))))
+
+  ;; 4x-unrolled single-latch loop verifying br[i..n4-1] are fixnums in [0, n).
+  (def- bitrev-in-range4? ((br i64-vec) (i i64) (n4 i64) (n i64)) -> bool
+    (if (fx>= i n4)
+      t
+      (let ((v0 (i64-vec-ref br i)) (v1 (i64-vec-ref br (fx+ i 1)))
+            (v2 (i64-vec-ref br (fx+ i 2))) (v3 (i64-vec-ref br (fx+ i 3))))
+        (if (and (fixnump v0) (fx>= v0 0) (fx< v0 n)
+                 (fixnump v1) (fx>= v1 0) (fx< v1 n)
+                 (fixnump v2) (fx>= v2 0) (fx< v2 n)
+                 (fixnump v3) (fx>= v3 0) (fx< v3 n))
+          (bitrev-in-range4? br (fx+ i 4) n4 n)
+          nil))))
+
+  ;; Verifies every bit-reversal index is a fixnum in [0, n) to prevent OOB on forged FftPlans.
+  (def- bitrev-in-range? ((br i64-vec) (i i64) (n i64)) -> bool
+    (let ((n4 (fx+ i (fxand (fx- n i) -4))))
+      (and (bitrev-in-range4? br i n4 n) (bitrev-in-range-tail? br n4 n))))
 
   ;; Validates FftPlan metadata, table lengths, and bitrev bounds for mode ('complex, 'rfft, or 'irfft).
   (def fft-plan-validate ((plan FftPlan) (mode sym)) -> (res/Result i64 str)

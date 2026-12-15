@@ -760,19 +760,27 @@
       (assert-true (f64< (rel-fro-err axm bm bm) 1.0e-13) "blocked LU boundary mat residual < 1e-13")
       t)))
 
-;; Verifies blocked BLAS-3 LU across nb=60 / mini=4 / L1d-pad boundaries, multi-panel pivoting, and near-singular fallback.
+;; Verifies blocked BLAS-3 LU across pb=12 / nh<=24 / r4-tail / strip-256 / L1d-pad boundaries, pivoting, and near-singular fallback.
 (def- test-blocked-lu-boundaries () -> bool
   (let* ((ns64 (ok-m (la/mat-new 64 64 (f64-vec-set (fill-ns64 0 (f64-vec-make 4096 0.0)) 63 1.0)) "ns64"))
          (b64 (f64-vec-make 64 1.0))
          (ns-res (la/lu-solve ns64 b64))
          (huge64 (ok-m (la/mat-scale (ok-m (la/mat-eye 64) "eye64") 1.0e200) "huge64"))
-         (xh (ok-v (la/lu-solve huge64 (f64-vec-make 64 1.0e200)) "huge64 solve")))
+         (xh (ok-v (la/lu-solve huge64 (f64-vec-make 64 1.0e200)) "huge64 solve"))
+         ;; Tiny pivot <= 1e-300 inside blocked n=28 exercises flat-div! path without inv overflow.
+         (sub28 (ok-m (la/mat-scale (ok-m (la/mat-eye 28) "eye28") 1.0e-305) "sub28"))
+         (xs (ok-v (la/lu-solve sub28 (f64-vec-make 28 2.0e-305)) "sub28 solve")))
     (progn
       (check-lu-boundary-size 1)
       (check-lu-boundary-size 4)
       (check-lu-boundary-size 8)
       (check-lu-boundary-size 16)
       (check-lu-boundary-size 17)
+      (check-lu-boundary-size 24)
+      (check-lu-boundary-size 25)
+      (check-lu-boundary-size 28)
+      (check-lu-boundary-size 36)
+      (check-lu-boundary-size 37)
       (check-lu-boundary-size 59)
       (check-lu-boundary-size 60)
       (check-lu-boundary-size 61)
@@ -780,9 +788,12 @@
       (check-lu-boundary-size 120)
       (check-lu-boundary-size 121)
       (check-lu-boundary-size 124)
+      (check-lu-boundary-size 260)
+      (check-lu-boundary-size 280)
       (check-lu-boundary-size 400)
       (assert-true (match ns-res ((r/Err _e) t) ((r/Ok _v) nil)) "blocked LU near-singular fallback rejects 1e-16 diag")
       (assert-true (f64< (rm/f64-abs (f64- (f64-vec-ref xh 0) 1.0)) 1.0e-13) "blocked LU ||lu||_F^2 overflow fallback finite")
+      (assert-true (f64< (rm/f64-abs (f64- (f64-vec-ref xs 0) 2.0)) 1.0e-13) "blocked LU subnormal 1e-305 flat-div! solve")
       t)))
 
 ;; Copies first cols columns of each row of an m x src-cols matrix into an m x cols flat buffer.

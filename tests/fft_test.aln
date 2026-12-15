@@ -697,6 +697,75 @@
       (check-bt2d-512-oracle)
       t)))
 
+;; Verifies all n <= 65536 power-of-two COBRA / q=4 / packed / constant-shift stage paths, -0.0 sign preservation, and fail-closed checked exec.
+(def- test-pow2-cobra-and-checked-exec () -> bool
+  (let* ((p64 (ok-plan (fft/fft-plan-create 64) "plan 64"))
+         (p16k (ok-plan (fft/fft-plan-create 16384) "plan 16k"))
+         (p32k (ok-plan (fft/fft-plan-create 32768) "plan 32k"))
+         (neg64 (ok-cv (fft/complex-vec-new (f64-vec-make 64 -0.0) (f64-vec-make 64 -0.0)) "neg64"))
+         (fneg64 (ok-cv (fft/fft-with-plan neg64 p64) "fft neg64"))
+         (dc64 (f64-vec-ref (fft/complexvec-re fneg64) 0))
+         (neg16k (ok-cv (fft/complex-vec-new (f64-vec-make 16384 -0.0) (f64-vec-make 16384 -0.0)) "neg16k"))
+         (fneg16k (ok-cv (fft/fft-with-plan neg16k p16k) "fft neg16k"))
+         (dc16k (f64-vec-ref (fft/complexvec-re fneg16k) 0))
+         (neg32k (ok-cv (fft/complex-vec-new (f64-vec-make 32768 -0.0) (f64-vec-make 32768 -0.0)) "neg32k"))
+         (fneg32k (ok-cv (fft/fft-with-plan neg32k p32k) "fft neg32k"))
+         (dc32k (f64-vec-ref (fft/complexvec-re fneg32k) 0))
+         ;; Forged in-range bitrev with br[0] = 63 > step - 8 triggers COBRA fallback safely without OOB.
+         (forged-br (i64-vec-set (i64-vec-make 64 0) 0 63))
+         (forged-p64 (fp/make-fftplan 64 'pow2 (fp/fftplan-tw-re p64) (fp/fftplan-tw-im p64) forged-br 0
+                       (fp/fftplan-chirp-re p64) (fp/fftplan-chirp-im p64) (fp/fftplan-bfft-re p64) (fp/fftplan-bfft-im p64)
+                       (fp/fftplan-real-cos p64) (fp/fftplan-real-sin p64)))
+         (forged-out (ok-cv (fft/fft-with-plan neg64 forged-p64) "forged cobra fallback"))
+         ;; Forged bitrev with tail OOB at i = 63 tests bitrev-in-range4? rejection.
+         (oob-br (i64-vec-set (i64-vec-make 64 0) 63 64))
+         (oob-p64 (fp/make-fftplan 64 'pow2 (fp/fftplan-tw-re p64) (fp/fftplan-tw-im p64) oob-br 0
+                    (fp/fftplan-chirp-re p64) (fp/fftplan-chirp-im p64) (fp/fftplan-bfft-re p64) (fp/fftplan-bfft-im p64)
+                    (fp/fftplan-real-cos p64) (fp/fftplan-real-sin p64)))
+         ;; Non-multiple-of-4 plan (n = 2) with OOB tail at i = 1 tests bitrev-in-range-tail? rejection.
+         (p2 (ok-plan (fft/fft-plan-create 2) "plan 2"))
+         (oob-p2 (fp/make-fftplan 2 'pow2 (fp/fftplan-tw-re p2) (fp/fftplan-tw-im p2) (i64-vec-set (i64-vec-make 2 0) 1 2) 0
+                   (fp/fftplan-chirp-re p2) (fp/fftplan-chirp-im p2) (fp/fftplan-bfft-re p2) (fp/fftplan-bfft-im p2)
+                   (fp/fftplan-real-cos p2) (fp/fftplan-real-sin p2))))
+    (progn
+      ;; Cover every distinct constant-shift and packed-stage dispatch (32, 128, 256, 512, 16384, 32768).
+      (check-lengths-list (list 32 128 256 512 16384 32768) 709 nil)
+      (assert-true (and (f64= dc64 0.0) (f64< (f64/ 1.0 dc64) 0.0)) "COBRA n=64 preserves -0.0 in re[0]")
+      (assert-true (and (f64= dc16k 0.0) (f64< (f64/ 1.0 dc16k) 0.0)) "COBRA+packed n=16384 preserves -0.0 in re[0]")
+      (assert-true (and (f64= dc32k 0.0) (f64< (f64/ 1.0 dc32k) 0.0)) "odd-log2 packed n=32768 preserves -0.0 in re[0]")
+      (assert-true (fx= (f64-vec-len (fft/complexvec-re forged-out)) 64) "forged br COBRA guard falls back safely")
+      (assert-true (r/err-p (fc/fft-exec-fwd-checked (f64-vec-make 64 0.0) (f64-vec-make 64 0.0) oob-p64))
+        "fft-exec-fwd-checked rejects bitrev4 OOB at i=63")
+      (assert-true (r/err-p (fc/fft-exec-fwd-checked (f64-vec-make 2 0.0) (f64-vec-make 2 0.0) oob-p2))
+        "fft-exec-fwd-checked rejects bitrev tail OOB at n=2")
+      (assert-true (r/err-p (fc/fft-exec-fwd-checked (f64-vec-make 32 0.0) (f64-vec-make 32 0.0) p64))
+        "fft-exec-fwd-checked rejects length mismatch")
+      (assert-true (r/err-p (fc/fft-exec-inv-checked (f64-vec-make 32 0.0) (f64-vec-make 32 0.0) p64))
+        "fft-exec-inv-checked rejects length mismatch")
+      (assert-true (r/err-p (fc/fft-exec-real-pairs-checked (f64-vec-make 64 0.0) p64))
+        "fft-exec-real-pairs-checked rejects length != 2*n")
+      ;; Fail-closed overflow parity across all three *-checked APIs with canonical "fft: numerical overflow" message.
+      (let* ((p4 (ok-plan (fft/fft-plan-create 4) "plan 4"))
+             (ov-re (f64-vec-from-list (list 1.0e308 1.0e308 -1.0e308 1.0e308)))
+             (ov-im (f64-vec-from-list (list 1.0e308 -1.0e308 1.0e308 1.0e308)))
+             (ov-x (f64-vec-make 8 1.0e308)))
+        (progn
+          (assert-true (match (fc/fft-exec-fwd-checked ov-re ov-im p4) ((r/Err m) (equal m "fft: numerical overflow")) ((r/Ok _) nil))
+            "fft-exec-fwd-checked returns canonical overflow Err")
+          (assert-true (match (fc/fft-exec-inv-checked ov-re ov-im p4) ((r/Err m) (equal m "fft: numerical overflow")) ((r/Ok _) nil))
+            "fft-exec-inv-checked fails closed on Inf/NaN overflow")
+          (assert-true (match (fc/fft-exec-real-pairs-checked ov-x p4) ((r/Err m) (equal m "fft: numerical overflow")) ((r/Ok _) nil))
+            "fft-exec-real-pairs-checked fails closed on Inf/NaN overflow")))
+      ;; Odd-length rfft near DBL_MAX: only the discarded upper-half bins overflow, so the returned half spectrum stays Ok.
+      (let ((xo (f64-vec-from-list (list 3.695790882584978e+307 -2.610961003656511e+307 -9.87617814525942e+307
+                                         8.271178816433667e+307 -3.8321030004508974e+307))))
+        (progn
+          (assert-true (r/err-p (fft/fft (ok-cv (fft/complex-vec-from-real xo) "xo")))
+            "odd-length rfft regression input overflows only in the full complex spectrum")
+          (assert-true (match (fft/rfft xo) ((r/Ok s) (fx= (fft/complex-vec-len s) 3)) ((r/Err _m) nil))
+            "odd-length rfft returns Ok when only discarded bins overflow")))
+      t)))
+
 ;; Runs all fft tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str
   (progn
@@ -712,4 +781,5 @@
     (test-review-regressions)
     (test-numerical-and-plan-guards)
     (test-bt2d-and-64k)
+    (test-pow2-cobra-and-checked-exec)
     "ALL_TESTS_PASSED"))

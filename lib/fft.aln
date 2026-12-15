@@ -127,17 +127,11 @@
       (res/Ok v)
       (res/Err "fft: numerical overflow")))
 
-  ;; Computes forward 1D DFT using a precomputed FftPlan matching the length of cv.
+  ;; Computes forward 1D DFT using a precomputed FftPlan matching the length of cv (single plan validation, tail-called).
   (def fft-with-plan ((cv fp/ComplexVec) (plan fp/FftPlan)) -> (res/Result fp/ComplexVec str)
     (match (fp/complex-vec-validate cv)
       ((res/Err msg) (res/Err msg))
-      ((res/Ok n)
-       (match (fp/fft-plan-validate plan 'complex)
-         ((res/Err msg) (res/Err msg))
-         ((res/Ok pn)
-          (if (not (fx= n pn))
-            (res/Err "fft: plan length does not match input length")
-            (check-cvec-finite (fc/fft-exec-fwd (fp/complexvec-re cv) (fp/complexvec-im cv) plan))))))))
+      ((res/Ok _n) (fc/fft-exec-fwd-checked (fp/complexvec-re cv) (fp/complexvec-im cv) plan))))
 
   ;; Cold overflow-safe inverse complex FFT: scales by 1/n before the forward butterflies to avoid intermediate overflow.
   (def- ifft-prescaled ((re f64-vec) (im f64-vec) (plan fp/FftPlan) (n i64)) -> (res/Result fp/ComplexVec str)
@@ -154,17 +148,17 @@
         ((res/Ok _) res0)
         ((res/Err _) (ifft-prescaled re im plan n)))))
 
-  ;; Computes inverse 1D DFT (1/N normalized) using a precomputed FftPlan matching the length of cv.
+  ;; Computes inverse 1D DFT (1/N normalized) using a precomputed FftPlan matching the length of cv (single plan validation).
   (def ifft-with-plan ((cv fp/ComplexVec) (plan fp/FftPlan)) -> (res/Result fp/ComplexVec str)
     (match (fp/complex-vec-validate cv)
       ((res/Err msg) (res/Err msg))
       ((res/Ok n)
-       (match (fp/fft-plan-validate plan 'complex)
-         ((res/Err msg) (res/Err msg))
-         ((res/Ok pn)
-          (if (not (fx= n pn))
-            (res/Err "fft: plan length does not match input length")
-            (ifft-exec-checked (fp/complexvec-re cv) (fp/complexvec-im cv) plan n)))))))
+       (match (fc/fft-exec-inv-checked (fp/complexvec-re cv) (fp/complexvec-im cv) plan)
+         ((res/Ok inv) (res/Ok inv))
+         ((res/Err msg)
+          (if (equal msg "fft: numerical overflow")
+            (ifft-prescaled (fp/complexvec-re cv) (fp/complexvec-im cv) plan n)
+            (res/Err msg)))))))
 
   ;; Computes forward 1D DFT of cv for any length N >= 1 (power-of-two Radix-4/Stockham or Bluestein).
   (def fft ((cv fp/ComplexVec)) -> (res/Result fp/ComplexVec str)
@@ -296,29 +290,38 @@
                ((oim1 !f64-vec) (f64-vec-make m1 0.0)))
           (rfft-unpack-fused-safe fre fim ore1 oim1 1 m (fxshr m 1) rw-re rw-im)))))
 
-  ;; Computes rfft of even-length n >= 4 real input using a precomputed length-(n/2) FftPlan.
-  (def- rfft-even-exec ((x f64-vec) (n i64) (plan fp/FftPlan)) -> fp/ComplexVec
-    (let* ((m (fxshr n 1))
-           (pow2-p (eq (fp/fftplan-kind plan) 'pow2))
-           (zf (if pow2-p
-                 (fc/fft-exec-real-pairs x plan)
-                 (fc/fft-exec-fwd (rfft-pack-re x (f64-vec-make m 0.0) 0 m)
-                   (rfft-pack-im x (f64-vec-make m 0.0) 0 m) plan)))
-           (fre (fp/complexvec-re zf))
-           (fim (fp/complexvec-im zf))
-           (m1 (fx+ m 1))
-           (has-avx (and pow2-p
-                         (fx= (f64-vec-len (fp/fftplan-chirp-re plan)) m)
-                         (fx= (f64-vec-len (fp/fftplan-chirp-im plan)) m))))
-      (if has-avx
-        (rfft-unpack-avx fre fim (fp/fftplan-chirp-re plan) (fp/fftplan-chirp-im plan) m)
-        (let* ((z0r (f64-vec-ref fre 0))
-               (z0i (f64-vec-ref fim 0))
-               ((ore0 !f64-vec) (f64-vec-make m1 0.0))
-               ((oim0 !f64-vec) (f64-vec-make m1 0.0)))
-          (rfft-unpack-exact fre fim
-            (f64-vec-set (f64-vec-set ore0 0 (f64+ z0r z0i)) m (f64- z0r z0i))
-            oim0 1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan))))))
+  ;; Computes rfft of even-length n >= 4 real input using a precomputed length-(n/2) FftPlan (single plan validation).
+  (def- rfft-even-exec-checked ((x f64-vec) (n i64) (plan fp/FftPlan)) -> (res/Result fp/ComplexVec str)
+    (let ((m (fxshr n 1)))
+      (if (eq (fp/fftplan-kind plan) 'pow2)
+        (match (fc/fft-exec-real-pairs-checked x plan)
+          ((res/Err msg) (res/Err msg))
+          ((res/Ok zok)
+           (let* ((fre (fp/complexvec-re zok)) (fim (fp/complexvec-im zok)) (m1 (fx+ m 1))
+                  (has-avx (and (fx= (f64-vec-len (fp/fftplan-chirp-re plan)) m)
+                                (fx= (f64-vec-len (fp/fftplan-chirp-im plan)) m))))
+             (check-cvec-finite
+               (if has-avx
+                 (rfft-unpack-avx fre fim (fp/fftplan-chirp-re plan) (fp/fftplan-chirp-im plan) m)
+                 (let* ((z0r (f64-vec-ref fre 0)) (z0i (f64-vec-ref fim 0))
+                        ((ore0 !f64-vec) (f64-vec-make m1 0.0)) ((oim0 !f64-vec) (f64-vec-make m1 0.0)))
+                   (rfft-unpack-exact fre fim
+                     (f64-vec-set (f64-vec-set ore0 0 (f64+ z0r z0i)) m (f64- z0r z0i))
+                     oim0 1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan))))))))
+        (match (fp/fft-plan-validate plan 'rfft)
+          ((res/Err msg) (res/Err msg))
+          ((res/Ok pn)
+           (if (not (fx= pn m))
+             (res/Err "fft: rfft even-length plan must have length n/2")
+             (let* ((zok (fc/fft-exec-fwd (rfft-pack-re x (f64-vec-make m 0.0) 0 m)
+                           (rfft-pack-im x (f64-vec-make m 0.0) 0 m) plan))
+                    (fre (fp/complexvec-re zok)) (fim (fp/complexvec-im zok)) (m1 (fx+ m 1))
+                    (z0r (f64-vec-ref fre 0)) (z0i (f64-vec-ref fim 0))
+                    ((ore0 !f64-vec) (f64-vec-make m1 0.0)) ((oim0 !f64-vec) (f64-vec-make m1 0.0)))
+               (check-cvec-finite
+                 (rfft-unpack-exact fre fim
+                   (f64-vec-set (f64-vec-set ore0 0 (f64+ z0r z0i)) m (f64- z0r z0i))
+                   oim0 1 m (fxshr m 1) (fp/fftplan-real-cos plan) (fp/fftplan-real-sin plan))))))))))
 
   ;; Validates a real f64-vec input for rfft.
   (def- validate-real-vec ((x f64-vec)) -> (res/Result i64 str)
@@ -335,12 +338,7 @@
       ((res/Err msg) (res/Err msg))
       ((res/Ok n)
        (if (and (fx>= n 4) (fx= (fxand n 1) 0))
-         (match (fp/fft-plan-validate plan 'rfft)
-           ((res/Err msg) (res/Err msg))
-           ((res/Ok pn)
-            (if (not (fx= pn (fxshr n 1)))
-              (res/Err "fft: rfft even-length plan must have length n/2")
-              (check-cvec-finite (rfft-even-exec x n plan)))))
+         (rfft-even-exec-checked x n plan)
          (match (fp/fft-plan-validate plan 'complex)
            ((res/Err msg) (res/Err msg))
            ((res/Ok pn)
