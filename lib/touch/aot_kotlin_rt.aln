@@ -1275,7 +1275,7 @@
         un = 0
         break
       }
-      val magBI = java.math.BigInteger.valueOf(if (rem < 0L) -rem else rem)
+      val magBI = java.math.BigInteger.valueOf(rem).abs()
       var viol = 0L
       val targets = LongArray(un)
       for (k in 0 until un) {

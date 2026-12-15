@@ -824,6 +824,7 @@
                     "native_eject_fs copy-assets ."))
          (_ (need (equal (read-file (cat d "/DotCopy/sample.txt")) "asset-ok\n")
                   "dot asset copy failed"))
+         (_ (check-eject-fs-hardening d (cat d "/eject_fs_test")))
          ;; 7. Sol L1: touch_cli.aln + emit_swift/emit_kotlin accept profile aliases (ui, wave3-v1, 2)
          (_ (run-ok (list "build/alien-run" "--lib-dir" "lib" "examples/touch/touch_cli.aln" "build"
                           "bench/touch/workloads/w1_flex500.aln" "--target" "swiftui" "--out" (cat d "/CliSwAlias")
@@ -838,6 +839,43 @@
                           "--app-name" "EmitSw" "--profile" "2" "--mode" "codegen")
                     "emit_swift --profile 2 alias")))
     (print "[PASS] atomic eject, no-replace, --force swap, lock contention, symlink/FIFO/TOCTOU asset defense, and CLI profile aliases")
+    0))
+
+;; Verify native_eject_fs rejects FIFO/dir publish-file, symlink/FIFO staged publish, and self/nested copy-assets.
+(def- check-eject-fs-hardening ((d str) (eject-bin str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((hd (cat d "/hardening"))
+         (_ (run-ok (list "mkdir" "-p" (cat hd "/pf_fifo") (cat hd "/pf_dir/sdir")
+                          (cat hd "/pub_sym/sdir") (cat hd "/pub_fifo/sdir")
+                          (cat hd "/cp_self/src") (cat hd "/cp_nest/src"))
+                    "mkdir hardening dirs"))
+         (_ (run-ok (list "mkfifo" (cat hd "/pf_fifo/sfifo")) "mkfifo pf_fifo"))
+         (r-pf-fifo (sh/exec-cmd (list "timeout" "3" eject-bin "publish-file"
+                                       (cat hd "/pf_fifo/sfifo") (cat hd "/pf_fifo/tgt")) ""))
+         (_ (need (and (not (= (at r-pf-fifo 0) 0)) (not (= (at r-pf-fifo 0) 124)))
+                  "publish-file must reject FIFO immediately without deadlocking"))
+         (r-pf-dir (sh/exec-cmd (list eject-bin "publish-file"
+                                      (cat hd "/pf_dir/sdir") (cat hd "/pf_dir/tgt")) ""))
+         (_ (need (and (not (= (at r-pf-dir 0) 0)) (not (sh/dir-p (cat hd "/pf_dir/tgt"))))
+                  "publish-file must reject directory staged_file"))
+         (_ (run-ok (list "ln" "-s" "/etc/passwd" (cat hd "/pub_sym/sdir/evil")) "ln -s pub_sym"))
+         (r-pub-sym (sh/exec-cmd (list eject-bin "publish"
+                                       (cat hd "/pub_sym/sdir") (cat hd "/pub_sym/tgt")) ""))
+         (_ (need (and (not (= (at r-pub-sym 0) 0)) (not (sh/dir-p (cat hd "/pub_sym/tgt"))))
+                  "publish must reject symlink inside staged_dir"))
+         (_ (run-ok (list "mkfifo" (cat hd "/pub_fifo/sdir/evil_fifo")) "mkfifo pub_fifo"))
+         (r-pub-fifo (sh/exec-cmd (list "timeout" "3" eject-bin "publish"
+                                        (cat hd "/pub_fifo/sdir") (cat hd "/pub_fifo/tgt")) ""))
+         (_ (need (and (not (= (at r-pub-fifo 0) 0)) (not (= (at r-pub-fifo 0) 124))
+                       (not (sh/dir-p (cat hd "/pub_fifo/tgt"))))
+                  "publish must reject FIFO inside staged_dir without deadlocking"))
+         (_ (write-file (cat hd "/cp_self/src/a.txt") "x\n"))
+         (r-self (sh/exec-cmd (list eject-bin "copy-assets"
+                                    (cat hd "/cp_self/src") (cat hd "/cp_self/src")) ""))
+         (_ (need (not (= (at r-self 0) 0)) "copy-assets must reject src == dst"))
+         (_ (write-file (cat hd "/cp_nest/src/a.txt") "x\n"))
+         (r-nest (sh/exec-cmd (list eject-bin "copy-assets"
+                                    (cat hd "/cp_nest/src") (cat hd "/cp_nest/src/sub")) ""))
+         (_ (need (not (= (at r-nest 0) 0)) "copy-assets must reject dst inside src")))
     0))
 
 ;; Edge fixture 1: checked 59-bit I_MOB arithmetic/shift/abs/clamp traps,
@@ -2319,6 +2357,69 @@
     (print "[PASS] Kotlin wide struct (210 JVM slots + rawFields + Builder defensive clone) verified on JVM 21")
     0))
 
+;; Verify hostile Kotlin model names (wide Builder struct/ADT, BooleanArray, IllegalStateException),
+;; Kotlin I_MOB AMST/Utf8String/ATSC bounds, and Swift toQ4 finite clamping against SIGILL.
+(def- check-hostile-codegen-hardening ((work-dir str) (swiftc str) (kotlinc str) (java-bin str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((d (cat work-dir "/hostile_hard"))
+         (_ (run-ok (list "mkdir" "-p" d (cat d "/s1") (cat d "/s2")) "mkdir hostile_hard"))
+         (src1 (cat "(struct Builder (raw-fields i64)" (wide-struct-fields 0 nil) ")\n"
+                    "(struct boolean-array (x i64))\n"
+                    "(struct illegal-state-exception (x i64))\n"
+                    "(def init () -> Builder (make-Builder 77" (wide-struct-args 0 nil) "))\n"
+                    "(def update ((s Builder) (ev Event)) -> (pair Builder (list Effect)) (cons s nil))\n"
+                    "(def view ((s Builder)) -> VNode (v-text 1 (default-style) \"ok\"))\n"))
+         (src2 (cat "(data WideAdt (Empty) (Builder (raw-fields i64)" (wide-struct-fields 0 nil) "))\n"
+                    "(def init () -> WideAdt (Builder 77" (wide-struct-args 0 nil) "))\n"
+                    "(def update ((s WideAdt) (ev Event)) -> (pair WideAdt (list Effect)) (cons s nil))\n"
+                    "(def view ((s WideAdt)) -> VNode (v-text 1 (default-style) \"ok\"))\n"))
+         (k1 (kt/kotlin-ok-files (kt/aot-compile-kotlin-src src1 (nc/make-kotlinemitopts "HostMod" "com.parity.host1" nil nil 2 63))))
+         (k2 (kt/kotlin-ok-files (kt/aot-compile-kotlin-src src2 (nc/make-kotlinemitopts "HostAdt" "com.parity.host2" nil nil 2 63))))
+         (p1 (write-kt-files (cat d "/s1") k1 nil))
+         (p2 (write-kt-files (cat d "/s2") k2 nil))
+         (_ (run-ok (append (list kotlinc "-Werror" "-jvm-target" "21" "-d" (cat d "/h1.jar")) p1) "compile hostile Builder/BooleanArray Kotlin"))
+         (_ (run-ok (append (list kotlinc "-Werror" "-jvm-target" "21" "-d" (cat d "/h2.jar")) p2) "compile hostile WideAdt.Builder Kotlin"))
+         (drv (cat "package com.parity.host1\n"
+                   "fun main() {\n"
+                   "  val ctx = HostModRuntime.ExecCtx(2, 63L, HostModKernel.STR_POOL)\n"
+                   "  val st0 = HostModKernel.entryInit(ctx)\n"
+                   "  val m = HostModModels.fromAlienVal_Builder_2(st0)\n"
+                   "  check(HostModRuntime.valEq(ctx, st0, HostModModels.toAlienVal_Builder_2(ctx, m)))\n"
+                   "  val badInt = HostModRuntime.AlienVal.IntVal(Long.MAX_VALUE)\n"
+                   "  val i59d = byteArrayOf(0, 0, 2)\n"
+                   "  var c1 = 0; try { HostModRuntime.amStateConforms(ctx, badInt, i59d) } catch (t: HostModRuntime.AlienTrap) { c1 = t.code }\n"
+                   "  var c2 = 0; try { HostModRuntime.amstEncode(ctx, badInt, i59d) } catch (t: HostModRuntime.AlienTrap) { c2 = t.code }\n"
+                   "  var c3 = 0; try { HostModUtf8String.fromBytes(ByteArray(65536) { 65 }) } catch (t: HostModRuntime.AlienTrap) { c3 = t.code }\n"
+                   "  check(c1 == -10 && c2 == -10 && c3 == -1)\n"
+                   "  HostModRuntime.HeadlessSession(HostModKernel.callbacks(), 2, 63L).use { sess ->\n"
+                   "    val negCmd = byteArrayOf(65, 84, 83, 67, 0, 0, 0, (-128).toByte())\n"
+                   "    val bigCmd = byteArrayOf(65, 84, 83, 67, (-1).toByte(), (-1).toByte(), (-1).toByte(), 127)\n"
+                   "    var a1 = 0; try { HostModRuntime.AtobSerializer.runAtscScript(sess, negCmd) } catch (t: HostModRuntime.AlienTrap) { a1 = t.code }\n"
+                   "    var a2 = 0; try { HostModRuntime.AtobSerializer.runAtscScript(sess, bigCmd) } catch (t: HostModRuntime.AlienTrap) { a2 = t.code }\n"
+                   "    check(a1 == -1 && a2 == -1)\n"
+                   "  }\n"
+                   "  println(\"HOSTILE_KT_OK\")\n"
+                   "}\n"))
+         (_ (write-file (cat d "/HostDrv.kt") drv))
+         (_ (run-kt-driver kotlinc java-bin (cat d "/h1.jar") (cat d "/HostDrv.kt")
+                           (cat d "/hdrv.jar") "com.parity.host1.HostDrvKt" "hostile Kotlin runtime hardening"))
+         (sw-ui (sw/swift-ok-src (sw/aot-compile-swift-src src1 (nc/make-swiftemitopts "HostSw" t nil 2 63))))
+         (_ (need (s/contains sw-ui "(!s.isFinite || s >= 536870911.0) ? 536870911 : Swift.Int64(s)")
+                  "Swift toQ4 must clamp large finite CGFloat before Int64 conversion"))
+         (sw-probe (cat "import Foundation\n"
+                        "func toQ4(_ pt: Double) -> Int64 {\n"
+                        "  guard pt.isFinite && pt > 0 else { return 0 }\n"
+                        "  let s = floor(pt * 16.0 + 0.5)\n"
+                        "  return (!s.isFinite || s >= 536870911.0) ? 536870911 : Int64(s)\n"
+                        "}\n"
+                        "precondition(toQ4(Double.greatestFiniteMagnitude) == 536870911)\n"
+                        "precondition(toQ4(1e20) == 536870911)\n"
+                        "precondition(toQ4(.infinity) == 0 && toQ4(.nan) == 0 && toQ4(-5.0) == 0)\n"))
+         (_ (write-file (cat d "/sw_toq4.swift") sw-probe))
+         (_ (run-ok (list swiftc "-swift-version" "6" (cat d "/sw_toq4.swift") "-o" (cat d "/sw_toq4")) "compile Swift toQ4 clamp probe"))
+         (_ (run-ok (list (cat d "/sw_toq4")) "run Swift toQ4 clamp probe")))
+    (print "[PASS] hostile codegen hardening (Kotlin Builder/BooleanArray/I_MOB/ATSC + Swift toQ4 finite clamp)")
+    0))
+
 ;; Build ascending integer list 0..n-1.
 (def- iota-list ((i i64) (n i64) (acc (list i64))) -> (list i64)
   (if (>= i n) (reverse acc) (iota-list (+ i 1) n (cons i acc))))
@@ -2613,6 +2714,7 @@
           (assert-turn-status (cat work-dir "/edge_atsc_cap_unk/c11.atob") 1 -1 "edge_atsc_cap_unk unknown op=99"))
         (check-multi-unit work-dir swiftc kotlinc)
         (check-kotlin-wide-struct work-dir kotlinc java-bin)
+        (check-hostile-codegen-hardening work-dir swiftc kotlinc java-bin)
         (check-audit-stress work-dir swiftc kotlinc java-bin)
         (check-ui-store-regressions work-dir swiftc kotlinc java-bin jar-bin)
         (print "[PASS] test_native_codegen_parity: ALL GATES PASSED")

@@ -1496,18 +1496,18 @@
          (cat "  public data class " cname "(" (emit-dc-props fs app-name tnames nil) ")" super-clause "\n"))
         (t
          (let ((wm (emit-wide-members fs 0 app-name tnames nil nil)))
-           (cat "  public class " cname " private constructor(private val _alienRawFields: Array<Any?>)" super-clause " {\n"
+           (cat "  public class " cname " private constructor(private val _alienRawFields: kotlin.Array<kotlin.Any?>)" super-clause " {\n"
                 (car wm)
                 "    public class Builder {\n"
-                "      private val _alienBuf: Array<Any?> = arrayOfNulls(" (str n) ")\n"
-                "      private val _alienSetFlags: BooleanArray = BooleanArray(" (str n) ")\n"
+                "      private val _alienBuf: kotlin.Array<kotlin.Any?> = kotlin.arrayOfNulls(" (str n) ")\n"
+                "      private val _alienSetFlags: kotlin.BooleanArray = kotlin.BooleanArray(" (str n) ")\n"
                 (cdr wm)
                 "      public fun build(): " cname " {\n"
-                "        for (i in 0 until " (str n) ") { if (!_alienSetFlags[i]) throw IllegalStateException(\"unset field \" + i) }\n"
+                "        for (i in 0 until " (str n) ") { if (!_alienSetFlags[i]) throw kotlin.IllegalStateException(\"unset field \" + i) }\n"
                 "        return " cname "(_alienBuf.copyOf())\n      }\n    }\n"
-                "    public override fun equals(other: Any?): Boolean = (other is " cname ") && _alienRawFields.contentEquals(other._alienRawFields)\n"
-                "    public override fun hashCode(): Int = _alienRawFields.contentHashCode()\n"
-                "    public override fun toString(): String = \"" cname "(fields=" (str n) ")\"\n  }\n"))))))
+                "    public override fun equals(other: kotlin.Any?): kotlin.Boolean = (other is " cname ") && _alienRawFields.contentEquals(other._alienRawFields)\n"
+                "    public override fun hashCode(): kotlin.Int = _alienRawFields.contentHashCode()\n"
+                "    public override fun toString(): kotlin.String = \"" cname "(fields=" (str n) ")\"\n  }\n"))))))
 
   ;; Emit field decode assignments for fromAlienVal (supports both data class and wide Builder).
   (def- emit-from-fields ((fs (list (pair str fe/MirType))) (i i64) (app-name str) (tnames (list (pair i64 str)))
@@ -1598,7 +1598,7 @@
     (let* ((rt (cat app-name "Runtime"))
            (tidx (fe/mirtypedef-type-idx td))
            (parts (emit-kt-adt-ctors (fe/mirtypedef-ctors td) tidx tname app-name tnames
-                                     (list tname "Companion") nil nil nil)))
+                                     (list tname "Companion" "Builder") nil nil nil)))
       (cat "  public sealed interface " tname " {\n" (car parts) "  }\n"
            "  public fun fromAlienVal_" tname "(v: " rt ".AlienVal): " tname " {\n"
            "    val so = (v as? " rt ".AlienVal.StructVal)?.s ?: throw " rt ".AlienTrap(-10)\n"
@@ -1629,7 +1629,9 @@
                            (cat app-name "Kernel") (cat app-name "StateHolder")
                            (cat app-name "ViewModel") (cat app-name "Utf8String")
                            (cat app-name "List") (cat app-name "ParityMain")
-                           "Unit" "Boolean" "Long" "Pair" "List" "Any"
+                           "Unit" "Boolean" "Long" "Pair" "List" "Any" "Builder" "Companion"
+                           "BooleanArray" "IntArray" "LongArray" "IllegalStateException"
+                           "ArrayList" "AbstractList" "Charsets"
                            "AlienVal" "AlienTrap" "ExecCtx" "AmLayoutStyle" "AlienVNode"))
            (tnames (alloc-type-names (fe/mirmod-types m) reserved nil))
            (defs (emit-all-typedefs (fe/mirmod-types m) app-name tnames nil))
@@ -1648,9 +1650,13 @@
                  "  public companion object {\n"
                  "    public fun fromBytes(b: ByteArray): " app-name "Utf8String {\n"
                  "      val cp = b.copyOf()\n"
+                 "      if (cp.size > " rt ".STR_MAX_BYTES) throw " rt ".AlienTrap(" rt ".AmStatus.ERR_INVALID)\n"
                  "      if (!" rt ".utf8Valid(cp)) throw " rt ".AlienTrap(" rt ".AmStatus.ERR_UTF8)\n"
                  "      return " app-name "Utf8String(cp)\n    }\n"
-                 "    public fun fromString(s: String): " app-name "Utf8String = " app-name "Utf8String(" rt ".encodeUtf8Strict(s))\n"
+                 "    public fun fromString(s: String): " app-name "Utf8String {\n"
+                 "      val b = " rt ".encodeUtf8Strict(s)\n"
+                 "      if (b.size > " rt ".STR_MAX_BYTES) throw " rt ".AlienTrap(" rt ".AmStatus.ERR_INVALID)\n"
+                 "      return " app-name "Utf8String(b)\n    }\n"
                  "    public fun fromAlienVal(v: " rt ".AlienVal): " app-name "Utf8String {\n"
                  "      val sb = (v as? " rt ".AlienVal.StrVal)?.s ?: throw " rt ".AlienTrap(-10)\n"
                  "      return " app-name "Utf8String(sb.toByteArray())\n    }\n  }\n}\n\n"

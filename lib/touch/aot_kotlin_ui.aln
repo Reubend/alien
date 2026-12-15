@@ -321,9 +321,11 @@ public class " app-name "StateHolder(
     (cat "
   init {
     if ((cb.capMask and hostPolicyMask.inv()) != 0L) {
+      runner.close()
       throw " app-name "Runtime.AlienTrap(" app-name "Runtime.AmStatus.ERR_CAP_DENIED)
     }
-    val initial = runner.runSync {
+    val initial = try {
+      runner.runSync {
       val bootCtx = " app-name "Runtime.ExecCtx(profile, effectiveCapMask, cb.strPool)
       val st = cb.entryInit(bootCtx)
       " app-name "Runtime.amStateConforms(bootCtx, st, cb.schemaDesc)
@@ -371,7 +373,8 @@ public class " app-name "StateHolder(
         " app-name "RevisionSnapshot(storeInstanceId, revision, mountEpoch, committedViewEpoch,
           committedCodeEpoch, modalReopenTick, uiRevision, vt, amst, emptyList(), null)
       }
-    }
+      }
+    } catch (t: Throwable) { runner.close(); throw t }
     _snapshot = MutableStateFlow(initial)
     snapshot = _snapshot.asStateFlow()
     val cbEff = onEffect

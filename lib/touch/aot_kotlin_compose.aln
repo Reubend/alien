@@ -664,8 +664,8 @@ private fun " app-name "FlowBox(
 ) {
   val policy = remember(axisIsVertical, gapQ4, alignItems, justify, alignContent, parentOuterQ4, padStartQ4, padEndQ4, parentMainQ4, kids, reverseLines, rtl, padRightQ4) {
     object : MeasurePolicy {
-      private fun q4Px(q4: Int, d: Double): Int = kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).toInt().coerceAtLeast(0)
-      private fun pxToQ4(px: Int, d: Double): Int = java.lang.Math.round((px.toDouble() / d) * 16.0).toInt().coerceAtLeast(0)
+      private fun q4Px(q4: Int, d: Double): Int = if (!d.isFinite() || d <= 0.0) 0 else kotlin.math.floor((q4.toDouble() / 16.0) * d + 0.5).coerceIn(0.0, 262142.0).toInt()
+      private fun pxToQ4(px: Int, d: Double): Int = if (!d.isFinite() || d <= 0.0 || px <= 0) 0 else kotlin.math.floor((px.toDouble() / d) * 16.0 + 0.5).coerceIn(0.0, 536870911.0).toInt()
       private fun resolveLimQ4(availPx: Int, d: Double): Int {
         val expPx = if (parentOuterQ4 >= 0) {
           (q4Px(parentOuterQ4, d) - q4Px(padStartQ4, d) - q4Px(padEndQ4, d)).coerceAtLeast(0)
