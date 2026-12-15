@@ -201,13 +201,13 @@
         ((not (f64> tau 0.0)) (res/Ok (bs/intrinsic kind s k)))
         (t (crr-run (eq kind 'call) (eq style 'american) s k tau r q sigma steps nil)))))
 
-  ;; Richardson extrapolation of V(n) and V(m), m = floor(n / 2), for an O(1/n) error: 2 V(n) - V(m) for even n and
-  ;; (n V(n) - m V(m)) / (n - m) for odd n, floored at lower (0 for European, the intrinsic value for American).
+  ;; Richardson extrapolation of V(n) and V(m), m = floor(n / 2), for an O(1/n) error in overflow-safe difference form:
+  ;; V(n) + (V(n) - V(m)) for even n and V(n) + (m / (n - m)) (V(n) - V(m)) for odd n, floored at lower.
   (def- richardson ((fine f64) (coarse f64) (n i64) (lower f64)) -> f64
     (let* ((m (fx/ n 2))
            (v (if (fx= (fx* 2 m) n)
-                (f64- (f64* 2.0 fine) coarse)
-                (f64/ (f64- (f64* (f64 n) fine) (f64* (f64 m) coarse)) (f64 (fx- n m))))))
+                (f64+ fine (f64- fine coarse))
+                (f64+ fine (f64* (f64/ (f64 m) (f64 (fx- n m))) (f64- fine coarse))))))
       (if (f64< v lower) lower v)))
 
   ;; Broadie-Detemple BBSR: CRR with Black-Scholes values one step before expiry, Richardson-extrapolated from

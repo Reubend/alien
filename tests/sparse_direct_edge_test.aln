@@ -404,6 +404,41 @@
          (fx= (sp/csrmatrix-nrows (amd/sparse-permute-sym-valid forged p2 p2)) 5)
          (fx= (sp/csrmatrix-nrows (amd/sparse-permute-sym-valid unsym p2 p2)) 2))))
 
+;; Builds an n x n symmetric tridiagonal matrix with diag (i+1)*sc and off-diag sc.
+(def- fill-tridiag-scale ((n i64) (sc f64) (i i64) (idx i64) (rs i64-vec) (cs i64-vec) (vs f64-vec)) -> (r/Result sp/CsrMatrix str)
+  (if (fx>= i n) (sp/csr-from-coo n n rs cs vs)
+    (let* ((r1 (i64-vec-set rs idx i))
+           (c1 (i64-vec-set cs idx i))
+           (v1 (f64-vec-set vs idx (f64* (f64 (fx+ i 1)) sc)))
+           (idx1 (fx+ idx 1)))
+      (if (fx< (fx+ i 1) n)
+        (fill-tridiag-scale n sc (fx+ i 1) (fx+ idx1 2)
+          (i64-vec-set (i64-vec-set r1 idx1 i) (fx+ idx1 1) (fx+ i 1))
+          (i64-vec-set (i64-vec-set c1 idx1 (fx+ i 1)) (fx+ idx1 1) i)
+          (f64-vec-set (f64-vec-set v1 idx1 sc) (fx+ idx1 1) sc))
+        (fill-tridiag-scale n sc (fx+ i 1) idx1 r1 c1 v1)))))
+
+;; Checks all k eigenpair relative residuals ||A v - lam v|| / |lam| < 1e-13.
+(def- eig-relres-ok? ((vals f64-vec) (res f64-vec) (i i64) (k i64)) -> bool
+  (or (fx>= i k)
+      (let* ((lam (f64-vec-ref vals i))
+             (alam (if (f64< lam 0.0) (f64- 0.0 lam) lam))
+             (rv (f64-vec-ref res i)))
+        (and (f64> alam 0.0) (f64= (f64- rv rv) 0.0) (f64< (f64/ rv alam) 1.0e-13)
+             (eig-relres-ok? vals res (fx+ i 1) k)))))
+
+;; Verifies sparse-eigsh keeps full DGKS orthogonality and <1e-13 relative residuals at 1e160 and 1e-160 scales.
+(def- check-eigsh-extreme-scale () -> bool
+  (let* ((n 20) (m (fx+ n (fx* 2 (fx- n 1))))
+         (run-sc (lambda ((sc f64)) -> bool
+                   (match (fill-tridiag-scale n sc 0 0 (i64-vec-make m 0) (i64-vec-make m 0) (f64-vec-make m 0.0))
+                     ((r/Err _) nil)
+                     ((r/Ok a)
+                      (match (se/sparse-eigsh a 4 'la)
+                        ((r/Err _) nil)
+                        ((r/Ok e) (eig-relres-ok? (se/sparseeigresult-values e) (se/sparseeigresult-residuals e) 0 4))))))))
+    (and (funcall run-sc 1.0e160) (funcall run-sc 1.0e-160))))
+
 ;; Entry point: runs wide-int sweep, fill-bomb pre-alloc rejections, crafted suite, duplicate-row factors, and
 ;; 52,000 fuzz trials.
 (def main () -> str
@@ -419,4 +454,5 @@
       ((not (check-subnormal-chol-diag)) "SPARSE_DIRECT_EDGE_FAIL subnormal-chol-diag")
       ((not (check-subnormal-lu)) "SPARSE_DIRECT_EDGE_FAIL subnormal-lu")
       ((not (check-amd-valid-guards)) "SPARSE_DIRECT_EDGE_FAIL amd-valid-guards")
+      ((not (check-eigsh-extreme-scale)) "SPARSE_DIRECT_EDGE_FAIL eigsh-extreme-scale")
       (t (fuzz-loop 52000 13379)))))

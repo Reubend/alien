@@ -106,16 +106,37 @@
        ((r/Ok ch) (fx= (f64-vec-len (at ch 0)) 80))
        ((r/Err _) nil)))))
 
+;; Verifies ADVI rejects flat workspaces exceeding cell-cap or the 33,554,432 packed-vector limit before allocation.
+(def- advi-workspace-cap-ok? ((l n/BayesLimits)) -> bool
+  (let* ((x1 (f64-vec 0.5))
+         (x50 (f64-vec-make 50 0.0))
+         (ok-big
+           (match (a/bayes-advi-options 33554432 1 0.1 1.0 'rmsprop)
+             ((r/Err _) nil)
+             ((r/Ok o)
+              (and (r/err-p (a/bayes-advi-meanfield gauss x1 o 1 l))
+                   (r/err-p (a/bayes-advi-fullrank gauss x1 o 1 l))))))
+         (ok-small
+           (match (n/bayes-limits 100 1000000)
+             ((r/Err _) nil)
+             ((r/Ok ls)
+              (match (a/bayes-advi-options 10 1 0.1 1.0 'rmsprop)
+                ((r/Err _) nil)
+                ((r/Ok o) (r/err-p (a/bayes-advi-meanfield gauss x50 o 1 ls))))))))
+    (and ok-big ok-small)))
+
 ;; Builds bounded options once so fuzzing covers the algorithms, not repeated setup alone.
 (def main () -> str
   (let ((lim (n/bayes-default-limits)))
-    (if (not (nuts-chunk-ok? lim))
-      "BAYES_EDGE_FAIL nuts-chunk-arena"
-      (match (n/bayes-nuts-options 0 3 0.2 0.8 4)
-        ((r/Err msg) msg)
-        ((r/Ok o)
-         (match (a/bayes-advi-options 2 2 0.1 1.0 'adam)
-           ((r/Err msg) msg)
-           ((r/Ok v)
-            (match (s/bayes-smc-options 3 1 0.8 0.1)
-              ((r/Err msg) msg) ((r/Ok p) (trials 0 o v p lim))))))))))
+    (cond
+      ((not (nuts-chunk-ok? lim)) "BAYES_EDGE_FAIL nuts-chunk-arena")
+      ((not (advi-workspace-cap-ok? lim)) "BAYES_EDGE_FAIL advi-workspace-cap")
+      (t
+       (match (n/bayes-nuts-options 0 3 0.2 0.8 4)
+         ((r/Err msg) msg)
+         ((r/Ok o)
+          (match (a/bayes-advi-options 2 2 0.1 1.0 'adam)
+            ((r/Err msg) msg)
+            ((r/Ok v)
+             (match (s/bayes-smc-options 3 1 0.8 0.1)
+               ((r/Err msg) msg) ((r/Ok p) (trials 0 o v p lim)))))))))))

@@ -67,10 +67,11 @@
   (def- diagonal ((l Layout) (i i64)) -> i64
     (fx+ (row-base l i) (if (layout-full l) i 0)))
 
-  ;; Bounds packed parameters, covariance, history and Monte Carlo work together.
+  ;; Bounds packed parameters, covariance, flat optimizer workspace, history and Monte Carlo work together.
   (def- layout-fits? ((n i64) (count i64) (steps i64) (samples i64) (full bool) (l b/BayesLimits)) -> bool
     (let* ((cap (b/cell-cap l)) (work (b/work-cap l)) (sq (if full (fx* n n) 0)))
       (and (fx> n 0) (fx<= count cap) (fx<= sq cap) (fx<= steps cap)
+           (fx<= (fx+ (fx+ (fx+ (fx* 4 count) (fx* 2 n)) steps) 1) cap)
            (b/fits? (fx* count 4) samples work)
            (b/fits? (fx* (fx* count 4) samples) steps work)
            (b/fits? sq n (fx- work (fx* (fx* (fx* count 4) samples) steps))))))
