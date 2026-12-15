@@ -793,6 +793,8 @@
          (engine (if (null e0) nil (sh/abs-path e0)))
          (merr (check-model-specs models nil)))
     (cond
+      ((not (null (get o "_pos")))
+       (cons 'err (cat "unexpected positional arguments: " (string-join (get o "_pos") " "))))
       ((null models) (cons 'err "at least one --model NAME=PATH is required"))
       ((not (null merr)) (cons 'err merr))
       ((fx> (len models) 64) (cons 'err "at most 64 models"))
@@ -800,9 +802,10 @@
       ((not (member bind (list "loopback" "any"))) (cons 'err "--bind must be loopback or any"))
       ((and (equal bind "any") (fx= port 0)) (cons 'err "--bind any needs a nonzero --port"))
       ((not (member (get o "backend") (list "cpu" "cuda"))) (cons 'err "--backend must be cpu or cuda"))
-      ((fx< (get o "threads") 0) (cons 'err "--threads must be >= 0"))
+      ((or (fx< (get o "threads") 0) (fx> (get o "threads") 1024)) (cons 'err "--threads must be 0..1024"))
       ((fx> (get o "max-batch-rows") 65536) (cons 'err "--max-batch-rows must be 1..65536"))
       ((fx> (get o "max-queue-rows") 1048576) (cons 'err "--max-queue-rows must be 1..1048576"))
+      ((fx> (get o "max-body-bytes") 16777216) (cons 'err "--max-body-bytes must be 1..16777216"))
       ((or (fx< (get o "max-batch-delay-ms") 0) (fx>= (get o "max-batch-delay-ms") (get o "request-timeout-ms")))
        (cons 'err "--max-batch-delay-ms must be >= 0 and below --request-timeout-ms"))
       ((or (fx> (get o "request-timeout-ms") 3600000) (fx> (get o "reload-timeout-ms") 3600000)
@@ -983,7 +986,8 @@
        (print-err "aln_serve_daemon: engine pid does not match the spawned child (wrapper engines must exec)")
        (discard-engine h epid)
        2)
-      ((fx> (fx* (fx* (servecfg-max-batch-rows cfg) (widest (at (cdr ready) 1) 0 0)) (value-text-bytes)) (max-line-bytes))
+      ((fx> (widest (at (cdr ready) 1) 0 0)
+            (fx/ (fx/ (max-line-bytes) (value-text-bytes)) (servecfg-max-batch-rows cfg)))
        (print-err "aln_serve_daemon: --max-batch-rows times the widest model input or output is too large")
        (discard-engine h epid)
        2)
@@ -1068,6 +1072,34 @@
     t
     (progn (spawn (lambda () (client-one o i me)) nil) (client-spawn o (fx+ i 1) n me))))
 
+;; Returns t when x is non-empty and has no ASCII control or whitespace bytes (<= 32 or 127).
+(def- token-safe-p ((x str) (i i64) (n i64)) -> bool
+  (cond
+    ((fx= n 0) nil)
+    ((fx>= i n) t)
+    ((let ((b (byte x i))) (or (fx<= b 32) (fx= b 127))) nil)
+    (t (token-safe-p x (fx+ i 1) n))))
+
+;; Validates parsed client options against overflow, invalid ports, extra positionals, and CRLF injection.
+(def- validate-client-opts ((o (map str any))) -> (? str)
+  (let ((pos (get o "_pos"))
+        (port (get o "port"))
+        (conc (get o "concurrency"))
+        (tmo (get o "timeout-ms"))
+        (host (get o "host"))
+        (method (get o "method"))
+        (path (get o "path")))
+    (cond
+      ((not (null pos)) (cat "unexpected positional arguments: " (string-join pos " ")))
+      ((or (fx< port 1) (fx> port 65535)) "--port must be 1..65535")
+      ((or (fx< conc 1) (fx> conc 1024)) "--concurrency must be 1..1024")
+      ((or (fx< tmo 1) (fx> tmo 3600000)) "--timeout-ms must be 1..3600000")
+      ((not (token-safe-p host 0 (len host))) "--host must be non-empty without spaces or control bytes")
+      ((not (token-safe-p method 0 (len method))) "--method must be non-empty without spaces or control bytes")
+      ((or (not (token-safe-p path 0 (len path))) (not (fx= (byte path 0) 47)))
+       "--path must start with '/' without spaces or control bytes")
+      (t nil))))
+
 ;; Runs the client subcommand.
 (def- client-main ((args (list str))) -> i64 (!io !actors)
   (let ((parsed (cli/parse-args args (client-specs))))
@@ -1076,10 +1108,13 @@
       ((get (cdr parsed) "help")
        (progn (print (cli/format-usage "aln_serve_daemon client" "Send HTTP requests and print each status and body." (client-specs))) 0))
       (t
-       (let ((o (cdr parsed))
-             (n (get (cdr parsed) "concurrency")))
-         (client-spawn o 0 n (self))
-         (client-print (client-collect n (fx+ (get o "timeout-ms") 5000) (map)) 0 n 0))))))
+       (let* ((o (cdr parsed))
+              (err (validate-client-opts o)))
+         (if (not (null err))
+           (progn (print-err (cat "aln_serve_daemon client: " err)) 2)
+           (let ((n (get o "concurrency")))
+             (client-spawn o 0 n (self))
+             (client-print (client-collect n (fx+ (get o "timeout-ms") 5000) (map)) 0 n 0))))))))
 
 ;; Entry point: `client ...` runs the client, anything else runs the server.
 (def xa-cli-main () -> i64 (!io !actors !exec !try !fs-ro)

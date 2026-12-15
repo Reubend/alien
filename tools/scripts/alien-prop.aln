@@ -910,19 +910,48 @@
              (if (get opts "json") (print (json-text reps cfg pool)) (print-text reps cfg))
              (if (p/prop-suite-ok-p reps) 0 1))))))))
 
+;; True when raw argv token tok names a run-only option (either --name or --name=val).
+(def- run-opt-token-p (tok names)
+  (cond
+    ((null names) nil)
+    ((or (equal tok (cat "--" (car names))) (s/starts-with tok (cat "--" (car names) "="))) t)
+    (t (run-opt-token-p tok (cdr names)))))
+
+;; First run-only option name explicitly present in raw argv before "--", or nil.
+(def- find-run-opt (args)
+  (let ((names (list "seed" "trials" "suite" "prop" "trial" "max-size" "shrink-budget" "json")))
+    (cond
+      ((or (null args) (equal (car args) "--")) nil)
+      ((run-opt-token-p (car args) names) (car args))
+      (t (find-run-opt (cdr args))))))
+
+;; Validates mutually exclusive modes (--list, --self-test, and run-mode options); returns an error message or nil.
+(def- mode-conflict-err (opts raw-args)
+  (let ((is-list (get opts "list"))
+        (is-self (get opts "self-test"))
+        (run-opt (find-run-opt raw-args)))
+    (cond
+      ((and is-list is-self) "--list and --self-test cannot be combined")
+      ((and is-list run-opt) (cat "--list cannot be combined with " run-opt))
+      ((and is-self run-opt) (cat "--self-test cannot be combined with " run-opt))
+      (t nil))))
+
 ;; Entry point: parses options, then lists suites, runs the self-test, or runs the selected properties.
 (def xa-cli-main () -> i64 (!io !try)
-  (let ((parsed (cli/parse-args (cdr (sys-argv)) (specs))))
+  (let* ((raw-args (cdr (sys-argv)))
+         (parsed (cli/parse-args raw-args (specs))))
     (if (not (cli/ok-p parsed))
       (progn
         (print-err (cat "ERROR: " (cdr parsed)))
         (print-err (usage))
         2)
-      (let ((opts (cdr parsed)))
+      (let* ((opts (cdr parsed))
+             (cerr (mode-conflict-err opts raw-args)))
         (cond
           ((get opts "help") (progn (print (usage)) 0))
           ((not (null (get opts "_pos")))
            (progn (print-err (cat "ERROR: unexpected arguments: " (string-join (get opts "_pos") " "))) 2))
+          ((not (null cerr)) (progn (print-err (cat "ERROR: " cerr)) 2))
           ((get opts "list") (progn (print-list (suites)) 0))
           ((get opts "self-test") (run-self-test))
           (t (run-main opts)))))))

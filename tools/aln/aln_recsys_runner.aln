@@ -814,16 +814,79 @@
     ((and (fx> (len (car targets)) 0) (equal cand (car targets))) t)
     (t (path-collides-p cand (cdr targets)))))
 
-;; Validates an optional output path does not collide with any protected paths.
-(def- check-opt-output-path! ((raw (? str)) (flag str) (protected (list str))) -> (pair sym str) (!fs-ro !exec)
+;; True when p contains any ASCII control byte (< 32 or 127).
+(def- out-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (out-ctrl-p p (fx+ i 1) n))))
+
+;; Splits p on '/' into non-empty segments in order.
+(def- out-split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (out-split-segs p (fx+ i 1) n acc))
+        (t (out-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
+
+;; Joins one path segment onto an absolute directory without duplicating '/'.
+(def- out-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Anchors p onto sys-getcwd when relative, returning "" on error.
+(def- out-abs-of ((p str)) -> str (!fs-ro !try)
+  (if (and (fx> (len p) 0) (fx= (byte p 0) 47)) p
+    (let ((wd (xa-try (lambda () (sys-getcwd)))))
+      (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+        (out-join-seg (at wd 1) p) ""))))
+
+;; Walks lexical prefixes via sys-lstat, rejecting symlink ancestors/leaves, non-dir parents, and non-regular leaves.
+(def- out-safe-loop ((stk (list str)) (segs (list str)) (flag str)) -> (? str) (!fs-ro !try)
+  (if (null segs) nil
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (out-safe-loop stk rem flag))
+        ((equal seg "..") (out-safe-loop (if (null (cdr stk)) stk (cdr stk)) rem flag))
+        (t (let* ((full (out-join-seg (car stk) seg))
+                  (lr (xa-try (lambda () (sys-lstat full)))))
+             (if (not (eq (at lr 0) 'ok))
+               (cat flag " cannot stat output path: " full)
+               (let ((st (at lr 1)))
+                 (cond
+                   ((null st) (out-safe-loop (cons full stk) rem flag))
+                   ((fx= (fxand (nth 2 st) 61440) 40960)
+                    (cat flag " refuses symlinked path: " full))
+                   ((null rem)
+                    (if (fx= (fxand (nth 2 st) 61440) 32768) nil
+                      (cat flag " target is not a regular file: " full)))
+                   ((fx= (fxand (nth 2 st) 61440) 16384)
+                    (out-safe-loop (cons full stk) rem flag))
+                   (t (cat flag " parent is not a directory: " full)))))))))))
+
+;; Validates an output path against empty/control bytes, trailing slash, '.'/'..' leaves, symlinks, and non-regular targets.
+(def- out-path-safe-err! ((flag str) (path str)) -> (? str) (!fs-ro !try)
+  (let ((n (len path)))
+    (if (or (fx= n 0) (fx= (byte path (fx- n 1)) 47) (out-ctrl-p path 0 n)
+            (equal path ".") (equal path "..")
+            (and (fx>= n 2) (equal (sub path (fx- n 2) n) "/."))
+            (and (fx>= n 3) (equal (sub path (fx- n 3) n) "/..")))
+      (cat flag " has invalid output path: " path)
+      (let ((ap (out-abs-of path)))
+        (if (fx= (len ap) 0)
+          (cat flag " cannot resolve current working directory")
+          (out-safe-loop (list "/") (out-split-segs ap 0 (len ap) nil) flag))))))
+
+;; Validates an optional output path is symlink-free and does not collide with any protected paths.
+(def- check-opt-output-path! ((raw (? str)) (flag str) (protected (list str))) -> (pair sym str) (!fs-ro !exec !try)
   (if (null raw)
     (cons 'ok "")
-    (let ((abs (canon-path! raw)))
-      (cond
-        ((null abs) (cons 'err (cat "cannot resolve " flag " path: " raw)))
-        ((path-collides-p abs protected)
-         (cons 'err (cat flag " path conflicts with engine or another input/output path")))
-        (t (cons 'ok abs))))))
+    (let ((serr (out-path-safe-err! flag raw)))
+      (if (not (null serr))
+        (cons 'err serr)
+        (let ((abs (canon-path! raw)))
+          (cond
+            ((null abs) (cons 'err (cat "cannot resolve " flag " path: " raw)))
+            ((path-collides-p abs protected)
+             (cons 'err (cat flag " path conflicts with engine or another input/output path")))
+            (t (cons 'ok abs))))))))
 
 ;; Validates optional input files and rejects --ckpt-save or --out-json clobbering any input or engine.
 (def- validate-io-paths! ((cfg RunnerCfg) (engine-abs str)) -> (pair sym str) (!fs-ro !exec !try)

@@ -8,38 +8,59 @@
 (import result :as r)
 (import sh :as sh)
 
-;; Strip trailing slashes from p while preserving "/".
-(def- strip-slashes ((p str) (n i64)) -> str
-  (if (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))
-    (strip-slashes p (fx- n 1))
-    (sub p 0 n)))
+;; True when p contains any ASCII control byte (< 32 or 127).
+(def- sfx-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (sfx-ctrl-p p (fx+ i 1) n))))
 
-;; Walk every prefix of p via sys-lstat under xa-try; return true (fail closed) on any symlink or stat error.
-(def- symlink-prefix-p ((p str) (i i64) (n i64)) -> bool (!fs-ro !try)
-  (cond
-    ((fx> i n) nil)
-    ((and (fx< i n) (not (fx= (byte p i) 47))) (symlink-prefix-p p (fx+ i 1) n))
-    (t
-     (let ((pfx (sub p 0 i)))
-       (if (or (fx= (len pfx) 0) (equal pfx ".") (equal pfx ".."))
-         (symlink-prefix-p p (fx+ i 1) n)
-         (let ((lr (xa-try (lambda () (sys-lstat pfx)))))
-           (cond
-             ((not (and (vecp lr) (eq (at lr 0) 'ok))) t)
-             ((let ((st (at lr 1))) (and (not (null st)) (fx= (fxand (nth 2 st) 61440) 40960))) t)
-             (t (symlink-prefix-p p (fx+ i 1) n)))))))))
+;; Split path p on '/' into non-empty segments in order.
+(def- sfx-split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (sfx-split-segs p (fx+ i 1) n acc))
+        (t (sfx-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
 
-;; True when out-path is non-empty, NUL-free, not "/" or "." or trailing slash, and has no symlinked prefix.
+;; Join one segment onto an absolute directory without duplicating '/'.
+(def- sfx-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Anchor p onto sys-getcwd when relative, returning "" on error.
+(def- sfx-abs-of ((p str)) -> str (!fs-ro !try)
+  (if (and (fx> (len p) 0) (fx= (byte p 0) 47)) p
+    (let ((wd (xa-try (lambda () (sys-getcwd)))))
+      (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+        (sfx-join-seg (at wd 1) p) ""))))
+
+;; Walk lexical prefixes via sys-lstat, rejecting symlink ancestors/leaves, non-dir parents, and non-regular leaves.
+(def- sfx-safe-loop ((stk (list str)) (segs (list str))) -> bool (!fs-ro !try)
+  (if (null segs) t
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (sfx-safe-loop stk rem))
+        ((equal seg "..") (sfx-safe-loop (if (null (cdr stk)) stk (cdr stk)) rem))
+        (t (let* ((full (sfx-join-seg (car stk) seg))
+                  (lr (xa-try (lambda () (sys-lstat full)))))
+             (if (not (and (vecp lr) (eq (at lr 0) 'ok)))
+               nil
+               (let ((st (at lr 1)))
+                 (cond
+                   ((null st) (sfx-safe-loop (cons full stk) rem))
+                   ((fx= (fxand (nth 2 st) 61440) 40960) nil)
+                   ((null rem) (fx= (fxand (nth 2 st) 61440) 32768))
+                   ((fx= (fxand (nth 2 st) 61440) 16384) (sfx-safe-loop (cons full stk) rem))
+                   (t nil))))))))))
+
+;; True when out-path is non-empty, control-byte-free, not trailing slash or '.'/'..' leaf, and has zero symlinks.
 (def- safe-out-path-p ((p str)) -> bool (!fs-ro !try)
   (let ((n (len p)))
-    (and (fx> n 0)
-         (fx< (bytes-find-byte p 0 0) 0)
-         (not (fx= (byte p (fx- n 1)) 47))
-         (let ((q (strip-slashes p n)))
-           (and (not (equal q "/"))
-                (not (equal q "."))
-                (not (equal q ".."))
-                (not (symlink-prefix-p q (if (fx= (byte q 0) 47) 1 0) (len q))))))))
+    (if (or (fx= n 0) (sfx-ctrl-p p 0 n) (fx= (byte p (fx- n 1)) 47)
+            (equal p ".") (equal p "..")
+            (and (fx>= n 2) (equal (sub p (fx- n 2) n) "/."))
+            (and (fx>= n 3) (equal (sub p (fx- n 3) n) "/..")))
+      nil
+      (let ((ap (sfx-abs-of p)))
+        (and (fx> (len ap) 0) (sfx-safe-loop (list "/") (sfx-split-segs ap 0 (len ap) nil)))))))
 
 ;; Emit and audit the DSP synth Wasm binary, writing atomically after refusing unsafe or symlinked paths/ancestors.
 (def- emit-sfx ((out-path str)) -> i64 (!io !fs !fs-ro !try)
@@ -72,7 +93,7 @@
 (def- parse-sfx-args ((args (list str))) -> (pair sym str)
   (cond
     ((null args) (cons 'ok "build/games/adsp_game_sfx.unshared.wasm"))
-    ((or (equal (car args) "--help") (equal (car args) "-h")) (cons 'help ""))
+    ((and (or (equal (car args) "--help") (equal (car args) "-h")) (null (cdr args))) (cons 'help ""))
     ((and (equal (car args) "--") (not (null (cdr args))) (null (cdr (cdr args))))
      (cons 'ok (car (cdr args))))
     ((not (null (cdr args)))

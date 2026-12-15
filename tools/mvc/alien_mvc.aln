@@ -69,6 +69,48 @@
 (def- mvc-cli-exists-p ((p str)) -> bool (!fs-ro !try)
   (not (null (mvc-cli-stat p))))
 
+;; True iff path contains an ASCII control byte (< 32 or 127).
+(def- mvc-cli-ctrl-p ((p str) (i i64) (n i64)) -> bool
+  (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (mvc-cli-ctrl-p p (fx+ i 1) n))))
+
+;; Split path p on '/' into non-empty segments in order.
+(def- mvc-cli-split-segs ((p str) (i i64) (n i64) (acc args)) -> args
+  (if (fx>= i n) (reverse acc)
+    (let ((sl (bytes-find-byte p i 47)))
+      (cond
+        ((fx< sl 0) (reverse (cons (sub p i n) acc)))
+        ((fx= sl i) (mvc-cli-split-segs p (fx+ i 1) n acc))
+        (t (mvc-cli-split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
+
+;; Join one segment onto an absolute directory without duplicating '/'.
+(def- mvc-cli-join-seg ((dir str) (seg str)) -> str
+  (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+
+;; Anchor path p onto sys-getcwd when relative, returning "" on error.
+(def- mvc-cli-abs-of ((p str)) -> str (!fs-ro !try)
+  (if (and (fx> (len p) 0) (fx= (byte p 0) 47)) p
+    (let ((wd (xa-try (lambda () (sys-getcwd)))))
+      (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+        (mvc-cli-join-seg (at wd 1) p) ""))))
+
+;; Walk every lexical prefix of a directory path via sys-lstat, rejecting any symlink, non-directory, or stat error.
+(def- mvc-cli-safe-dir-loop ((stk args) (segs args)) -> bool (!fs-ro !try)
+  (if (null segs) t
+    (let ((seg (car segs)) (rem (cdr segs)))
+      (cond
+        ((or (equal seg "") (equal seg ".")) (mvc-cli-safe-dir-loop stk rem))
+        ((equal seg "..") (mvc-cli-safe-dir-loop (if (null (cdr stk)) stk (cdr stk)) rem))
+        (t (let* ((full (mvc-cli-join-seg (car stk) seg)) (st (mvc-cli-lstat-raw full)))
+             (and (pairp st) (fx= (fxand (nth 2 st) 61440) 16384)
+                  (mvc-cli-safe-dir-loop (cons full stk) rem))))))))
+
+;; True iff p is a non-empty, control-byte-free path to an existing directory with zero symlinked ancestors or leaf.
+(def- mvc-cli-safe-dir-p ((p str)) -> bool (!fs-ro !try)
+  (let ((n (len p)))
+    (if (or (fx= n 0) (mvc-cli-ctrl-p p 0 n)) nil
+      (let ((ap (mvc-cli-abs-of p)))
+        (and (fx> (len ap) 0) (mvc-cli-safe-dir-loop (list "/") (mvc-cli-split-segs ap 0 (len ap) nil)))))))
+
 ;; Read a regular file safely under xa-try, failing closed on missing, non-regular, EACCES, or ELOOP paths.
 (def- mvc-cli-read-file ((p str)) -> (res/Result str str) (!fs-ro !try)
   (if (not (mvc-cli-file-p p))
@@ -653,12 +695,14 @@
       ((or (not (fx= (len xs) 1)) (not (mvc-cli-name-p name "app")))
        (mvc-cli-error "expected one app name matching [a-z][a-z0-9_-]{0,40}"))
       ((not (or (equal template "mvc") (equal template "web-api"))) (mvc-cli-error "--template must be mvc or web-api"))
-      ((not (mvc-cli-dir-p parent)) (mvc-cli-error (cat "project parent is not a directory: " parent)))
-      ((or (not (null (mvc-cli-lstat-raw dir))) (not (sys-mkdir dir))) (mvc-cli-error (cat "cannot create new project: " dir)))
+      ((not (mvc-cli-safe-dir-p parent)) (mvc-cli-error (cat "project parent is not a safe non-symlink directory: " parent)))
+      ((or (not (null (mvc-cli-lstat-raw dir))) (not (sys-mkdir dir)) (mvc-cli-symlink-p dir))
+       (mvc-cli-error (cat "cannot create new project: " dir)))
       (t (let* ((test-dir (sh/path-join dir "tests")) (api (equal template "web-api"))
                 (tool (mvc-cli-toolchain))
                 (self-path (mvc-cli-local-tool (mvc-cli-bin-dir) "alien-mvc")))
-           (if (not (sys-mkdir test-dir)) (mvc-cli-error (cat "cannot create " test-dir))
+           (if (or (not (sys-mkdir test-dir)) (mvc-cli-symlink-p test-dir))
+             (mvc-cli-error (cat "cannot create " test-dir))
              (progn
                (if prod
                  (progn
@@ -857,6 +901,14 @@
 (def- mvc-cli-proper-len ((xs any)) -> i64
   (mvc-cli-proper-len-loop xs 0))
 
+;; True iff x has a non-empty proper cdr list (safe for append without trapping on dotted tails).
+(def- mvc-cli-proper-cdr-p ((x forms)) -> bool
+  (and (pairp (cdr x)) (fx>= (mvc-cli-proper-len (cdr x)) 0)))
+
+;; True iff x has a non-empty proper cddr list (safe for append without trapping on dotted tails).
+(def- mvc-cli-proper-cddr-p ((x forms)) -> bool
+  (and (pairp (cdr x)) (pairp (cddr x)) (fx>= (mvc-cli-proper-len (cddr x)) 0)))
+
 ;; Use the compiler's reader and real macro expansion rather than maintaining a
 ;; second implementation of resource expansion, scope inheritance and helpers.
 (def- mvc-cli-items ((x any)) -> forms
@@ -884,8 +936,8 @@
       (cond
         ((and (funcall matches head) (pairp (cdr x)) (not (equal (mvc-cli-symbol (cadr x)) "")))
          (mvc-cli-decl-forms (cdr xs) matches (cons (car xs) acc)))
-        ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-decl-forms (append (cdr x) (cdr xs)) matches acc))
-        ((and (equal head "module") (pairp (cdr x)) (pairp (cddr x)))
+        ((and (equal head "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-decl-forms (append (cdr x) (cdr xs)) matches acc))
+        ((and (equal head "module") (mvc-cli-proper-cddr-p x))
          (mvc-cli-decl-forms (append (cddr x) (cdr xs)) matches acc))
         (t (mvc-cli-decl-forms (cdr xs) matches acc))))))
 
@@ -893,7 +945,7 @@
   (if (not (pairp xs)) nil
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x)))
       (cond ((and (equal "def" head) (pairp (cdr x)) (equal (mvc-cli-symbol (cadr x)) name)) t)
-            ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-def-p (append (cdr x) (cdr xs)) name))
+            ((and (equal head "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-def-p (append (cdr x) (cdr xs)) name))
             (t (mvc-cli-def-p (cdr xs) name))))))
 
 ;; Derive the macro's exact table names, including names already ending in -routes.
@@ -910,7 +962,7 @@
     (let* ((x (mvc-cli-items (car xs))) (head (mvc-cli-head x)) (tail (cdr xs)))
       (cond
         ((and (or (mvc-cli-route-form-p head) (equal head ":scope") (equal head ":nested") (equal head ":resources"))
-              (pairp (cdr x)))
+              (mvc-cli-proper-cdr-p x))
          (mvc-cli-targets (append (cdr x) tail) out))
         ((and (s/starts-with head ":") (fx>= (mvc-cli-proper-len x) 3))
          (let ((ref (mvc-cli-items (nth 2 x))))
@@ -953,7 +1005,7 @@
            (xlen (mvc-cli-proper-len x))
            (name (if (fx>= xlen 2) (mvc-cli-symbol (cadr x)) "")))
       (cond
-        ((and (equal head "progn") (pairp (cdr x))) (mvc-cli-route-tables (append (cdr x) (cdr xs)) tables targets acc))
+        ((and (equal head "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-route-tables (append (cdr x) (cdr xs)) tables targets acc))
         ((and (equal head "def") (not (null (member name tables))))
          (let ((body (if (fx>= xlen 6) (mvc-cli-items (nth 5 x)) nil)))
            (if (not (equal (mvc-cli-head body) "list")) (res/Err (cat "unexpected route table body for " name))
@@ -999,13 +1051,18 @@
   (and (pairp xs)
        (let* ((x (mvc-cli-items (car xs))) (h (mvc-cli-head x)))
          (or (equal h "module")
-             (mvc-cli-module-meta-p (if (and (equal h "progn") (pairp (cdr x))) (append (cdr x) (cdr xs)) (cdr xs)))))))
+             (mvc-cli-module-meta-p (if (and (equal h "progn") (mvc-cli-proper-cdr-p x)) (append (cdr x) (cdr xs)) (cdr xs)))))))
+
+;; Push vector elements onto worklist xs so reserved-symbol screening inspects vector literals too.
+(def- mvc-cli-push-vec ((v any) (i i64) (xs forms)) -> forms
+  (if (fx< i 0) xs (mvc-cli-push-vec v (fx- i 1) (cons (at v i) xs))))
 
 ;; Reserve the staging namespace even when the user's import is aliased or selectively opened.
 (def- mvc-cli-reserved-meta-p ((xs forms)) -> bool
   (and (not (null xs))
        (let ((x (car xs)))
          (cond ((pairp x) (mvc-cli-reserved-meta-p (cons (car x) (cons (cdr x) (cdr xs)))))
+               ((vecp x) (mvc-cli-reserved-meta-p (mvc-cli-push-vec x (fx- (len x) 1) (cdr xs))))
                ((and (symbolp x) (or (s/starts-with (str x) "mvc__cli") (s/contains (str x) "/mvc__cli"))) t)
                (t (mvc-cli-reserved-meta-p (cdr xs)))))))
 
@@ -1067,7 +1124,7 @@
   (if (not (pairp work)) (res/Ok t)
     (let* ((x (mvc-cli-items (car work))) (h (mvc-cli-head x)) (tail (cdr work)))
       (cond
-        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-audit-imports (append (cdr x) tail) dir lib seen))
+        ((and (equal h "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-audit-imports (append (cdr x) tail) dir lib seen))
         ((not (equal h "import")) (mvc-cli-audit-imports tail dir lib seen))
         ((mvc-cli-reserved-meta-p (list x)) (res/Err "mvc__cli is reserved for artifact generation"))
         (t (let ((n (if (pairp (cdr x)) (mvc-cli-symbol (cadr x)) "")))
@@ -1102,7 +1159,7 @@
   (if (not (pairp xs)) (res/Ok acc)
     (let* ((x (mvc-cli-items (car xs))) (h (mvc-cli-head x)) (name (mvc-cli-declared-name x)))
       (cond
-        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-inventory (append (cdr x) (cdr xs)) path acc))
+        ((and (equal h "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-inventory (append (cdr x) (cdr xs)) path acc))
         ((or (s/starts-with name "mvc__cli") (s/contains name "/mvc__cli"))
          (res/Err "mvc__cli is reserved for artifact generation"))
         ((or (equal h "module") (equal h "import") (s/contains name "/")) (mvc-cli-inventory (cdr xs) path acc))
@@ -1161,7 +1218,7 @@
            (kind (if (and (mvc-cli-expanded-def-p h) (not (s/contains name "/")))
                    (mvc-cli-extract-kind x name tables api-kinds) 'other)))
       (cond
-        ((and (equal h "progn") (pairp (cdr x))) (mvc-cli-extract (append (cdr x) (cdr xs)) path meta names tables api-kinds seen acc))
+        ((and (equal h "progn") (mvc-cli-proper-cdr-p x)) (mvc-cli-extract (append (cdr x) (cdr xs)) path meta names tables api-kinds seen acc))
         ((eq kind 'other) (mvc-cli-extract (cdr xs) path meta names tables api-kinds seen acc))
         ((has names name) (res/Err (cat "extracted definition " name " from " path " collides with a definition in " meta)))
         ((has seen name) (res/Err (cat "duplicate extracted definition " name)))
@@ -1231,16 +1288,19 @@
 
 ;; Exclusively create a mode-0600 sibling, preserving entry-directory module resolution, and always unlink it.
 (def- mvc-cli-stage-artifact ((tool Toolchain) (meta str) (src str) (check (? str))) -> i64 (!io !fs !fs-ro !exec !try)
-  (let* ((pid (or (sys-readlink "/proc/self") "cli"))
-         (path (sh/path-join (sh/dirname meta) (cat ".alien-mvc-gen-" pid "-" (sh/rand-hex 16) ".aln")))
-         (fd (fd-open path 77 384)))
-    (if (fx< fd 0) (mvc-cli-error "cannot exclusively create staged metadata file")
-      (let* ((wr (xa-try (lambda () -> i64 (fd-pwrite fd src 0)))) (_closed (fd-close fd))
-             (r (xa-try (lambda () -> i64
-                          (if (and (eq (at wr 0) 'ok) (equal (at wr 1) (len src)))
-                            (mvc-cli-run-artifact tool path check) (mvc-cli-error "cannot write staged metadata file")))))
-             (_removed (sys-unlink path)) ((result (res/Result i64 str)) (res/from-try r)))
-        (match result ((res/Ok code) code) ((res/Err e) (mvc-cli-error e)))))))
+  (let ((meta-dir (sh/dirname meta)))
+    (if (not (mvc-cli-safe-dir-p meta-dir))
+      (mvc-cli-error (cat "refusing symlinked metadata directory: " meta-dir))
+      (let* ((pid (or (sys-readlink "/proc/self") "cli"))
+             (path (sh/path-join meta-dir (cat ".alien-mvc-gen-" pid "-" (sh/rand-hex 16) ".aln")))
+             (fd (fd-open path 77 384)))
+        (if (fx< fd 0) (mvc-cli-error "cannot exclusively create staged metadata file")
+          (let* ((wr (xa-try (lambda () -> i64 (fd-pwrite fd src 0)))) (_closed (fd-close fd))
+                 (r (xa-try (lambda () -> i64
+                              (if (and (eq (at wr 0) 'ok) (equal (at wr 1) (len src)))
+                                (mvc-cli-run-artifact tool path check) (mvc-cli-error "cannot write staged metadata file")))))
+                 (_removed (sys-unlink path)) ((result (res/Result i64 str)) (res/from-try r)))
+            (match result ((res/Ok code) code) ((res/Err e) (mvc-cli-error e)))))))))
 
 ;; Read the app's real macro expansion only when requested; never compile or run the effectful app.
 (def- mvc-cli-artifact-extract ((tool Toolchain) (app (? str)) (meta str) (names (map str bool)) (tmp str)) -> (res/Result forms str) (!fs-ro !exec !try)
@@ -1407,7 +1467,7 @@
 
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((argv (cdr (sys-argv))) (xs (if (and (not (null argv)) (equal (car argv) "--")) (cdr argv) argv)))
-    (if (or (null xs) (equal (car xs) "help") (not (null (member "--help" xs))) (equal (car xs) "-h"))
+    (if (or (null xs) (equal xs (list "help")) (equal xs (list "--help")) (equal xs (list "-h")))
       (progn (print (mvc-cli-usage)) 0)
       (let (((result (res/Result i64 str)) (res/from-try (xa-try (lambda () (mvc-cli-dispatch xs))))))
         (match result ((res/Ok code) code) ((res/Err e) (mvc-cli-error e)))))))
