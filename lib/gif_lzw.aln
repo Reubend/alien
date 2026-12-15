@@ -142,12 +142,21 @@
               (encode-loop ctx (fx+ i 1) (fxand v 4095) out bb bits width next tab gen -1))
              (t (encode-loop ctx i pref out bb bits width next tab gen (fxand (fx+ slot 1) 8191)))))))))
 
+  ;; True iff every palette index in src[i..n) is strictly below clear (needed when min-bits < 8).
+  (def- indices-in-range? ((src u8-vec) (i i64) (n i64) (clear i64)) -> bool
+    (cond
+      ((fx>= i n) t)
+      ((fx>= (u8-vec-ref src i) clear) nil)
+      (t (indices-in-range? src (fx+ i 1) n clear))))
+
   ;; Encodes a nonempty vector of validated indices into raw LZW bytes, before GIF framing.
   (def lzw-encode ((src u8-vec) (min-bits i64)) -> str
     (let ((n (u8-vec-len src)))
       (if (or (fx<= n 0) (fx> n 8388608) (fx< min-bits 2) (fx> min-bits 8)) ""
-        (let* ((clear (fxshl 1 min-bits)) (w (fx+ min-bits 1))
-               ((out !strbuf) (strbuf-new (fx+ n 16))))
-          (encode-loop (make-encctx src n clear w) 1 (u8-vec-ref src 0) (flush out clear w)
-                       (fxshr clear (fxand w -8)) (fxand w 7) w (fx+ clear 2)
-                       (i64-vec-make 8192 0) 1 -1))))))
+        (let ((clear (fxshl 1 min-bits)))
+          (if (and (fx< min-bits 8) (not (indices-in-range? src 0 n clear))) ""
+            (let* ((w (fx+ min-bits 1))
+                   ((out !strbuf) (strbuf-new (fx+ n 16))))
+              (encode-loop (make-encctx src n clear w) 1 (u8-vec-ref src 0) (flush out clear w)
+                           (fxshr clear (fxand w -8)) (fxand w 7) w (fx+ clear 2)
+                           (i64-vec-make 8192 0) 1 -1))))))))

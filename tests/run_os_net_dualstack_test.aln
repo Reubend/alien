@@ -556,14 +556,45 @@
 (def- rep-str-10 ((k i64) (sb !strbuf)) -> str
   (if (fx<= k 0) (strbuf-to-str sb) (rep-str-10 (fx- k 1) (strbuf-push-str! sb "XXXXXXXXXX"))))
 
-;; CLI entrypoint: run all 6 dual-stack sections and exit 0 iff every check passes.
+;; Repeat a byte b n times into sb.
+(def- rep-byte ((b i64) (i i64) (n i64) (sb !strbuf)) -> str
+  (if (fx>= i n) (strbuf-to-str sb) (rep-byte b (fx+ i 1) n (strbuf-push-byte! sb b))))
+
+;; Regression checks for RFC 4861 NDP NA target validation and multi-carry IPv6 checksum folding.
+(def- test-d7-ndp-na-and-csum-regressions () -> (list (pair str bool))
+  (let* ((mac-a (l2/l2l3-mac-bytes 2 0 0 0 0 1))
+         (mac-b (l2/l2l3-mac-bytes 2 0 0 0 0 2))
+         (src6 (mk-v6 65152 0 0 0 0 0 0 1))
+         (dst6 (mk-v6 65152 0 0 0 0 0 0 2))
+         (mcast6 (mk-v6 65282 0 0 0 0 0 0 1))
+         (unspec6 (mk-v6 0 0 0 0 0 0 0 0))
+         (lo6 (mk-v6 0 0 0 0 0 0 0 1))
+         (mapped6 (mk-v6 0 0 0 0 0 65535 49152 513))
+         (nat64 (mk-v6 100 65435 0 0 0 0 49152 513))
+         (z16 (mk-v6 0 0 0 0 0 0 0 0))
+         (src-carry (mk-v6 65532 0 0 0 0 0 0 0))
+         (big-ff (rep-byte 255 0 262144 (strbuf-new 262144)))
+         (csum-carry (ip6/os-net-ipv6-pseudo-checksum src-carry z16 0 big-ff)))
+    (list
+      (ck "D7: os-net-ndp-build-na-frame rejects multicast, ::, ::1, ::ffff:0:0/96 & 64:ff9b::/96 targets"
+          (and (res/err-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 mcast6))
+               (res/err-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 unspec6))
+               (res/err-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 lo6))
+               (res/err-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 mapped6))
+               (res/err-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 nat64))
+               (res/ok-p (ip6/os-net-ndp-build-na-frame mac-b mac-a src6 dst6 src6))))
+      (ck "D7: os-net-ipv6-pseudo-checksum folds multi-carry accumulator 0x1FFFF0000 to 0xFFFE"
+          (fx= csum-carry 65534)))))
+
+;; CLI entrypoint: run all 7 dual-stack sections and exit 0 iff every check passes.
 (def xa-cli-main () -> i64 !io
   (let* ((rs (list (section "D1: dual-stack orchestrator & live TCP loopback E2E" (test-d1-dualstack-e2e))
                    (section "D2: exact per-case single-point normalization observations" (test-d2-single-point-normalization))
                    (section "D3: certified off-link IPv4 gateway & 3-case ingress rule" (test-d3-v4-gateway-and-ingress))
                    (section "D4: pending-only NA, PTB/RA/Redirect refusal & 1,280 B PMTU floor" (test-d4-ndp-ptb-and-pmtu))
                    (section "D5: V6_1..V6_6 wrapper-to-root refinement & mutant-kills" (test-d5-v6-refinement-and-mutants))
-                   (section "D6: R314 adversarial dual-stack & IPv6 route regressions" (test-d6-adversarial-regressions))))
+                   (section "D6: R314 adversarial dual-stack & IPv6 route regressions" (test-d6-adversarial-regressions))
+                   (section "D7: RFC 4861 NDP NA target & multi-carry checksum regressions" (test-d7-ndp-na-and-csum-regressions))))
          (tot (sum-at rs 0 0))
          (fails (sum-at rs 1 0)))
     (print (cat "=== os_net_dualstack test: " (str tot) " checks, " (str fails) " failed ==="))
