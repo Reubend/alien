@@ -364,13 +364,15 @@
       (reverse acc)
       (encode-pks-hash-loop pks (fx+ i 1) n (cons (bytes-u32 (pvec-ref pks i)) acc))))
 
-  ;; Read an unsigned 56-bit integer from 7 LE bytes at offset off in s.
+  ;; Read an unsigned 56-bit integer from 7 LE bytes at offset off in s, returning -1 if out of bounds.
   (def dw-u56-from-le8 ((s str) (off i64)) -> i64
-    (let* ((lo (bytes-u32-at s off))
-           (hi24 (fxor (byte s (fx+ off 4))
-                       (fxor (fxshl (byte s (fx+ off 5)) 8)
-                             (fxshl (byte s (fx+ off 6)) 16)))))
-      (fxor lo (fxshl hi24 32))))
+    (if (or (fx< off 0) (fx> off (fx- (len s) 7)))
+      -1
+      (let* ((lo (bytes-u32-at s off))
+             (hi24 (fxor (byte s (fx+ off 4))
+                         (fxor (fxshl (byte s (fx+ off 5)) 8)
+                               (fxshl (byte s (fx+ off 6)) 16)))))
+        (fxor lo (fxshl hi24 32)))))
 
   ;; Read low 60 bits from 8 LE bytes at offset off in s (u60 fixnum).
   (def- u60-from-le8 ((s str) (off i64)) -> i64

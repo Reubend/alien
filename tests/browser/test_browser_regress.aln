@@ -847,7 +847,17 @@
                    "r116-bipc-control-frames-still-fail-closed-on-nonzero-prefix-or-credit" p))
          (p (check (and (err-with? (bp/bipc-reassemble-stream (list ab) 7 4096 "") "ERR_BIPC: stream aborted")
                         (err-with? (bp/bipc-reassemble-stream (list ca) 7 4096 "") "ERR_BIPC: unexpected control"))
-                   "r116-bipc-reassembly-reports-sender-abort-and-stray-credit-ack" p)))
+                   "r116-bipc-reassembly-reports-sender-abort-and-stray-credit-ack" p))
+         (ab-oob (bp/bipc-encode-abort -5 72057594037927936))
+         (p (check (and (equal (bp/bipc-sha256-prefix-le "abc") z8)
+                        (res/err-p (bp/bipc-encode-stream -1 7 "x" 1024))
+                        (res/err-p (bp/bipc-encode-stream 4294967296 7 "x" 1024))
+                        (res/err-p (bp/bipc-encode-credit-ack -1 7 2))
+                        (res/err-p (bp/bipc-encode-credit-ack 5 -1 2))
+                        (res/err-p (bp/bipc-encode-credit-ack 5 72057594037927936 2))
+                        (= (len ab-oob) (bp/BIPC-HDR-BYTES))
+                        (res/ok-p (bp/bipc-decode-frame ab-oob)))
+                   "r1103-bipc-short-prefix-and-encoder-bounds" p)))
     p))
 
 ;; Group 16: pool partition keys are injective although hosts and origins may contain the text "x00".

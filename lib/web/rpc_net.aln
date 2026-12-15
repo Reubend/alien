@@ -109,15 +109,31 @@
       ((res/Err _) nil)
       ((res/Ok wire) (write-all-dl fd wire 0 (len wire) dl-ns))))
 
-  ;; Append a terminal RESP_ERR with a valid code and at most 1030 bytes of payload.
+  ;; Back cut index i off UTF-8 continuation bytes so slicing msg[0..i) never splits a multi-byte scalar.
+  (def- utf8-clip-at ((s str) (i i64)) -> i64
+    (if (and (fx> i 0) (fx= (fxand (byte s i) 192) 128)) (utf8-clip-at s (fx- i 1)) i))
+
+  ;; Truncate msg to at most cap bytes on a UTF-8 boundary.
+  (def- clip-utf8 ((msg str) (cap i64)) -> str
+    (cond
+      ((fx<= cap 0) "")
+      ((fx<= (len msg) cap) msg)
+      (t (sub msg 0 (utf8-clip-at msg cap)))))
+
+  ;; Append a terminal RESP_ERR bounded by max-frame with UTF-8-safe truncation (never raises inside a worker actor).
   (def- append-resp-err! ((sb !strbuf) (sid i64) (code i64) (msg str) (max-frame i64)) -> !strbuf
     (let* ((safe-code (if (and (fx>= code 1) (fx<= code 17)) code (wt/RPC-INTERNAL)))
-           (safe-msg (if (fx> (len msg) 1024) (sub msg 0 1024) msg)))
-      (match (alnr/alnr-encode-resp-err (alnr/make-alnrresperr safe-code safe-msg ""))
-        ((res/Err e) (error e))
+           (room (fx- max-frame 6))
+           (cap (cond ((fx<= room 0) 0) ((fx> room 1024) 1024) (t room)))
+           (safe-msg (clip-utf8 msg cap))
+           (pl-res (match (alnr/alnr-encode-resp-err (alnr/make-alnrresperr safe-code safe-msg ""))
+                     ((res/Ok pl) (res/Ok pl))
+                     ((res/Err _) (alnr/alnr-encode-resp-err (alnr/make-alnrresperr safe-code (clip-utf8 "rpc error" cap) ""))))))
+      (match pl-res
+        ((res/Err _) sb)
         ((res/Ok pl)
          (match (alnr/alnr-encode-frame (alnr/make-alnrframe (alnr/ALNR-K-RESP-ERR) (alnr/ALNR-F-FIN) sid pl) max-frame)
-           ((res/Err e) (error e))
+           ((res/Err _) sb)
            ((res/Ok wire) (strbuf-push-str! sb wire)))))))
 
   ;; Encode a connection GOAWAY frame with authoritative last-sid for a final flush.
@@ -306,7 +322,7 @@
                             ((sb1 !strbuf) (handle-req-open sb0
                                              (alnr/make-alnrframe 1 fl sid (sub buf (fx+ off 16) next)) cfg)))
                        (alnr-conn-loop fd buf next 0 sid cfg sb1)))))
-                 ((and (fx= k (alnr/ALNR-K-PING)) (fx= plen 8))
+                 ((and (fx= k (alnr/ALNR-K-PING)) (fx= plen 8) (fx>= max-frame 8))
                   (let* (((pong !strbuf) (strbuf-push-u64! sb 9901280480321))
                          ((hdr !strbuf) (strbuf-push-u64! pong (fxshl 8 32))))
                     (alnr-conn-loop fd buf next 0 last-sid cfg (strbuf-push-slice! hdr buf (fx+ off 16) next))))

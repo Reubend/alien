@@ -181,21 +181,23 @@
   ;; Big-Endian Binary Readers and OID Utilities
   ;; ---------------------------------------------------------------------------
 
-  ;; Read an unsigned 16-bit big-endian integer from s at byte offset p (caller checks bounds).
+  ;; Read an unsigned 16-bit big-endian integer from s at byte offset p, returning -1 if out of bounds.
   (def be16-at ((s str) (p i64)) -> i64
-    (bytes-u16be-at s p))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 2))) -1 (bytes-u16be-at s p)))
 
-  ;; Read an unsigned 32-bit big-endian integer from s at byte offset p via native big-endian load.
+  ;; Read an unsigned 32-bit big-endian integer from s at byte offset p, returning -1 if out of bounds.
   (def be32-at ((s str) (p i64)) -> i64
-    (bytes-u32be-at s p))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 4))) -1 (bytes-u32be-at s p)))
 
-  ;; Read an unsigned 64-bit big-endian integer from s at p, returning -1 if it exceeds 60-bit fixnum range.
+  ;; Read an unsigned 64-bit big-endian integer from s at p, returning -1 if out of bounds or > 60-bit fixnum range.
   (def be64-at ((s str) (p i64)) -> i64
-    (let ((hi (be32-at s p))
-          (lo (be32-at s (fx+ p 4))))
-      (if (fx>= hi 268435456)
-        -1
-        (fxor (fxshl hi 32) lo))))
+    (if (or (fx< p 0) (fx> p (fx- (len s) 8)))
+      -1
+      (let ((hi (bytes-u32be-at s p))
+            (lo (bytes-u32be-at s (fx+ p 4))))
+        (if (fx>= hi 268435456)
+          -1
+          (fxor (fxshl hi 32) lo)))))
 
   ;; Encode bytes s[i..n) as lowercase hex into sb.
   (def- oid-hex-loop ((sb !strbuf) (s str) (i i64) (n i64)) -> !strbuf
@@ -207,10 +209,10 @@
   (def oid-push-hex! ((sb !strbuf) (oid str)) -> !strbuf
     (oid-hex-loop sb oid 0 (len oid)))
 
-  ;; Encode a raw binary OID (20 bytes for SHA-1, or 32 bytes for SHA-256) as lowercase hex.
+  ;; Encode a raw binary OID (20 bytes for SHA-1, or 32 bytes for SHA-256) as lowercase hex (returns "" if > 32 MiB).
   (def oid-to-hex ((oid str)) -> str
     (let ((n (len oid)))
-      (strbuf-to-str (oid-hex-loop (strbuf-new (fxshl n 1)) oid 0 n))))
+      (if (fx> n 33554432) "" (strbuf-to-str (oid-hex-loop (strbuf-new (fxshl n 1)) oid 0 n)))))
 
   ;; Decode 20 raw bytes from 40 ASCII hex characters at s[pos..pos+40) into sb.
   (def- hex-span-loop ((s str) (pos i64) (i i64) (sb !strbuf)) -> (res/Result str str)
@@ -490,16 +492,23 @@
                            (res/Err "git: empty timezone in ident")
                            (res/Ok (make-gitident (sub s start name-end) (sub s (fx+ lt 1) gt) ts (sub s tz-start tz-end))))))))))))))))
 
-  ;; Extract only the committer timestamp from a Git ident span without allocating name/email/tz strings.
+  ;; Extract only the committer timestamp from a Git ident span, enforcing the same '<'/'>'/tz syntax as parse-ident.
   (def- parse-ident-time-only ((s str) (start i64) (end i64)) -> (res/Result i64 str)
     (let ((gt (rfind-byte s start (fx- end 1) 62)))
       (if (fx< gt 0)
         (res/Err "git: missing '>' in committer")
-        (let* ((ts-start (skip-spaces s (fx+ gt 1) end))
-               (sp (bytes-find-byte-in s ts-start end 32)))
-          (if (fx< sp 0)
-            (res/Err "git: missing timezone in committer")
-            (parse-timestamp s ts-start sp))))))
+        (let ((lt (rfind-byte s start (fx- gt 1) 60)))
+          (if (fx< lt 0)
+            (res/Err "git: missing '<' in committer")
+            (let* ((ts-start (skip-spaces s (fx+ gt 1) end))
+                   (sp (bytes-find-byte-in s ts-start end 32)))
+              (if (fx< sp 0)
+                (res/Err "git: missing timezone in committer")
+                (let* ((tz-start (skip-spaces s (fx+ sp 1) end))
+                       (tz-end (trim-right-spaces s tz-start end)))
+                  (if (fx>= tz-start tz-end)
+                    (res/Err "git: empty timezone in committer")
+                    (parse-timestamp s ts-start sp))))))))))
 
   ;; Accumulate a multi-line commit header whose continuation lines begin with ASCII space (0x20).
   (def- read-cont-lines ((data str) (pos i64) (n i64) (sb !strbuf)) -> (pair str i64)

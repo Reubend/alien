@@ -274,42 +274,84 @@
           ((and (fx>= b 65) (fx<= b 70)) (fx+ 10 (fx- b 65)))
           (t -1)))
 
-  ;; Parse JSON string starting AFTER opening `"` within `[i..end)`, rejecting raw control chars < 32.
-  (def- parse-jstr-body ((s str) (i i64) (end i64) (acc (list str))) -> (res/Result (pair str i64) s/DwErr)
+  ;; Scan forward in s[i..end) to the first quote '"', backslash '\', or raw control byte < 32 (zero allocations).
+  (def- scan-jstr-plain ((s str) (i i64) (end i64)) -> i64
     (if (fx>= i end)
-      (res/Err (s/DwErrCorrupt "unterminated JSON string"))
+      end
       (let ((b (byte s i)))
-        (cond
-          ((fx= b 34) (res/Ok (cons (bytes-concat (reverse acc)) (fx+ i 1))))
-          ((fx< b 32) (res/Err (s/DwErrCorrupt "unescaped control character in JSON string")))
-          ((fx= b 92)
-           (if (fx>= (fx+ i 1) end)
-             (res/Err (s/DwErrCorrupt "truncated JSON escape"))
-             (let ((e (byte s (fx+ i 1))))
-               (cond
-                 ((fx= e 34) (parse-jstr-body s (fx+ i 2) end (cons "\"" acc)))
-                 ((fx= e 92) (parse-jstr-body s (fx+ i 2) end (cons "\\" acc)))
-                 ((fx= e 47) (parse-jstr-body s (fx+ i 2) end (cons "/" acc)))
-                 ((fx= e 110) (parse-jstr-body s (fx+ i 2) end (cons "\n" acc)))
-                 ((fx= e 114) (parse-jstr-body s (fx+ i 2) end (cons "\r" acc)))
-                 ((fx= e 116) (parse-jstr-body s (fx+ i 2) end (cons "\t" acc)))
-                 ((and (fx= e 117) (fx<= (fx+ i 6) end))
-                  (let ((h0 (hex-val (byte s (fx+ i 2)))) (h1 (hex-val (byte s (fx+ i 3))))
-                        (h2 (hex-val (byte s (fx+ i 4)))) (h3 (hex-val (byte s (fx+ i 5)))))
-                    (if (or (fx< h0 0) (fx< h1 0) (fx< h2 0) (fx< h3 0))
-                      (res/Err (s/DwErrCorrupt "invalid \\uXXXX JSON escape"))
-                      (let ((cp (fx+ (fxshl h0 12) (fx+ (fxshl h1 8) (fx+ (fxshl h2 4) h3)))))
-                        (if (fx< cp 128)
-                          (parse-jstr-body s (fx+ i 6) end (cons (sub (bytes-u32 cp) 0 1) acc))
-                          (res/Err (s/DwErrUnsupported "non-ASCII \\uXXXX escape unsupported")))))))
-                 (t (res/Err (s/DwErrCorrupt "unsupported JSON escape")))))))
-          (t (parse-jstr-body s (fx+ i 1) end (cons (sub s i (fx+ i 1)) acc)))))))
+        (if (or (fx= b 34) (fx= b 92) (fx< b 32)) i (scan-jstr-plain s (fx+ i 1) end)))))
 
-  ;; Skip a JSON string literal starting AT opening `"` within `[pos..end)`.
+  ;; Decode one JSON escape starting at backslash index i within [i..end), returning (byte-code . next-i) or Err.
+  (def- decode-jstr-esc ((s str) (i i64) (end i64)) -> (res/Result (pair i64 i64) s/DwErr)
+    (if (fx>= (fx+ i 1) end)
+      (res/Err (s/DwErrCorrupt "truncated JSON escape"))
+      (let ((e (byte s (fx+ i 1))))
+        (cond
+          ((fx= e 34) (res/Ok (cons 34 (fx+ i 2))))
+          ((fx= e 92) (res/Ok (cons 92 (fx+ i 2))))
+          ((fx= e 47) (res/Ok (cons 47 (fx+ i 2))))
+          ((fx= e 110) (res/Ok (cons 10 (fx+ i 2))))
+          ((fx= e 114) (res/Ok (cons 13 (fx+ i 2))))
+          ((fx= e 116) (res/Ok (cons 9 (fx+ i 2))))
+          ((and (fx= e 117) (fx<= (fx+ i 6) end))
+           (let ((h0 (hex-val (byte s (fx+ i 2)))) (h1 (hex-val (byte s (fx+ i 3))))
+                 (h2 (hex-val (byte s (fx+ i 4)))) (h3 (hex-val (byte s (fx+ i 5)))))
+             (if (or (fx< h0 0) (fx< h1 0) (fx< h2 0) (fx< h3 0))
+               (res/Err (s/DwErrCorrupt "invalid \\uXXXX JSON escape"))
+               (let ((cp (fx+ (fxshl h0 12) (fx+ (fxshl h1 8) (fx+ (fxshl h2 4) h3)))))
+                 (if (fx< cp 128)
+                   (res/Ok (cons cp (fx+ i 6)))
+                   (res/Err (s/DwErrUnsupported "non-ASCII \\uXXXX escape unsupported")))))))
+          (t (res/Err (s/DwErrCorrupt "unsupported JSON escape")))))))
+
+  ;; Append bulk unescaped spans and decoded escapes into affine !strbuf until closing '"'.
+  (def- parse-jstr-esc-loop ((s str) (i i64) (end i64) (sb !strbuf)) -> (res/Result (pair str i64) s/DwErr)
+    (let ((j (scan-jstr-plain s i end)))
+      (cond
+        ((fx>= j end) (res/Err (s/DwErrCorrupt "unterminated JSON string")))
+        ((fx= (byte s j) 34)
+         (let (((sb1 !strbuf) (if (fx> j i) (strbuf-push-slice! sb s i j) sb)))
+           (res/Ok (cons (strbuf-to-str sb1) (fx+ j 1)))))
+        ((fx< (byte s j) 32) (res/Err (s/DwErrCorrupt "unescaped control character in JSON string")))
+        (t
+         (match (decode-jstr-esc s j end)
+           ((res/Err e) (res/Err e))
+           ((res/Ok pr)
+            (let* (((sb1 !strbuf) (if (fx> j i) (strbuf-push-slice! sb s i j) sb))
+                   ((sb2 !strbuf) (strbuf-push-byte! sb1 (car pr))))
+              (parse-jstr-esc-loop s (cdr pr) end sb2))))))))
+
+  ;; Parse JSON string starting AFTER opening `"` within `[i..end)`, zero-copy on unescaped spans and O(1) strbuf on escapes.
+  (def- parse-jstr-body ((s str) (i i64) (end i64) (_acc (list str))) -> (res/Result (pair str i64) s/DwErr)
+    (let ((j (scan-jstr-plain s i end)))
+      (cond
+        ((fx>= j end) (res/Err (s/DwErrCorrupt "unterminated JSON string")))
+        ((fx= (byte s j) 34) (res/Ok (cons (sub s i j) (fx+ j 1))))
+        ((fx< (byte s j) 32) (res/Err (s/DwErrCorrupt "unescaped control character in JSON string")))
+        (t
+         (match (decode-jstr-esc s j end)
+           ((res/Err e) (res/Err e))
+           ((res/Ok pr)
+            (let* (((sb0 !strbuf) (strbuf-new (fx+ (fx- j i) 32)))
+                   ((sb1 !strbuf) (if (fx> j i) (strbuf-push-slice! sb0 s i j) sb0))
+                   ((sb2 !strbuf) (strbuf-push-byte! sb1 (car pr))))
+              (parse-jstr-esc-loop s (cdr pr) end sb2))))))))
+
+  ;; Validate and skip a JSON string body in O(1) heap (zero string or list allocations).
+  (def- skip-jstr-loop ((s str) (i i64) (end i64)) -> (res/Result i64 s/DwErr)
+    (let ((j (scan-jstr-plain s i end)))
+      (cond
+        ((fx>= j end) (res/Err (s/DwErrCorrupt "unterminated JSON string")))
+        ((fx= (byte s j) 34) (res/Ok (fx+ j 1)))
+        ((fx< (byte s j) 32) (res/Err (s/DwErrCorrupt "unescaped control character in JSON string")))
+        (t
+         (match (decode-jstr-esc s j end)
+           ((res/Err e) (res/Err e))
+           ((res/Ok pr) (skip-jstr-loop s (cdr pr) end)))))))
+
+  ;; Skip a JSON string literal starting AT opening `"` within `[pos..end)` in O(1) heap.
   (def- skip-jstr ((s str) (pos i64) (end i64)) -> (res/Result i64 s/DwErr)
-    (match (parse-jstr-body s (fx+ pos 1) end nil)
-      ((res/Err e) (res/Err e))
-      ((res/Ok pr) (res/Ok (cdr pr)))))
+    (skip-jstr-loop s (fx+ pos 1) end))
 
   ;; Advance past a run of ASCII digits in s[p..end).
   (def- scan-jdigits ((s str) (p i64) (end i64)) -> i64

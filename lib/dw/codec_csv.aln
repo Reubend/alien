@@ -13,54 +13,75 @@
   (import dw.column :as c)
   (import dw.ref_eval :as re)
 
-  ;; Parse quoted RFC-4180 CSV field starting right after opening '"'.
-  (def- parse-quoted-field ((st str) (i i64) (n i64) (acc (list str))) -> (res/Result (pair str i64) s/DwErr)
+  ;; True iff d is a safe single-byte ASCII CSV delimiter (1..127, excluding LF=10, CR=13, and quote=34).
+  (def- valid-delim-p ((d i64)) -> bool
+    (and (fx>= d 1) (fx<= d 127) (not (fx= d 10)) (not (fx= d 13)) (not (fx= d 34))))
+
+  ;; Parse quoted RFC-4180 CSV field starting right after opening '"' while enforcing max-cell byte budget.
+  (def- parse-quoted-field ((st str) (i i64) (n i64) (acc (list str)) (tot i64) (max-cell i64))
+                           -> (res/Result (pair str i64) s/DwErr)
     (cond
       ((fx>= i n) (res/Err (s/DwErrCorrupt "unterminated quoted CSV field")))
       ((fx= (byte st i) 34)
        (if (and (fx< (fx+ i 1) n) (fx= (byte st (fx+ i 1)) 34))
-         (parse-quoted-field st (fx+ i 2) n (cons "\"" acc))
+         (if (fx> (fx+ tot 1) max-cell)
+           (res/Err (s/DwErrValueTooLarge "CSV quoted cell exceeds DW-MAX-CELL-BYTES"))
+           (parse-quoted-field st (fx+ i 2) n (cons "\"" acc) (fx+ tot 1) max-cell))
          (res/Ok (cons (bytes-concat (reverse acc)) (fx+ i 1)))))
       (t
        (let ((q (bytes-find-byte st i 34)))
-         (if (fx< q 0)
-           (res/Err (s/DwErrCorrupt "unterminated quoted CSV field"))
-           (parse-quoted-field st q n (cons (sub st i q) acc)))))))
+         (cond
+           ((fx< q 0) (res/Err (s/DwErrCorrupt "unterminated quoted CSV field")))
+           ((fx> (fx+ tot (fx- q i)) max-cell)
+            (res/Err (s/DwErrValueTooLarge "CSV quoted cell exceeds DW-MAX-CELL-BYTES")))
+           (t (parse-quoted-field st q n (cons (sub st i q) acc) (fx+ tot (fx- q i)) max-cell)))))))
 
-  ;; Find end of unquoted CSV field up to delim, CR, LF, or EOF.
+  ;; Find end of unquoted CSV field up to delim, CR, LF, or EOF; returns -1 on stray '"' (RFC 4180).
   (def- scan-unquoted ((st str) (i i64) (n i64) (delim i64)) -> i64
     (if (fx>= i n)
       n
       (let ((b (byte st i)))
-        (if (or (fx= b delim) (fx= b 10) (fx= b 13)) i (scan-unquoted st (fx+ i 1) n delim)))))
+        (cond
+          ((or (fx= b delim) (fx= b 10) (fx= b 13)) i)
+          ((fx= b 34) -1)
+          (t (scan-unquoted st (fx+ i 1) n delim))))))
 
-  ;; Parse fields of one CSV record from st[i..n), returning ((pvec str) . next-line-offset).
-  (def- parse-fields-loop ((st str) (i i64) (n i64) (delim i64) (acc (pvec str)))
+  ;; Parse fields of one CSV record from st[i..n) enforcing max-fields and max-cell bounds, returning ((pvec str) . next-off).
+  (def- parse-fields-loop ((st str) (i i64) (n i64) (delim i64) (max-fields i64) (max-cell i64) (acc (pvec str)))
                           -> (res/Result (pair (pvec str) i64) s/DwErr)
-    (if (fx>= i n)
-      (res/Ok (cons (pvec-push acc "") n))
-      (let ((fres (if (fx= (byte st i) 34)
-                    (parse-quoted-field st (fx+ i 1) n nil)
-                    (let ((e (scan-unquoted st i n delim)))
-                      (res/Ok (cons (sub st i e) e))))))
-        (match fres
-          ((res/Err e) (res/Err e))
-          ((res/Ok pr)
-           (let ((acc1 (pvec-push acc (car pr)))
-                 (p (cdr pr)))
-             (cond
-               ((fx>= p n) (res/Ok (cons acc1 n)))
-               ((fx= (byte st p) delim) (parse-fields-loop st (fx+ p 1) n delim acc1))
-               ((fx= (byte st p) 13)
-                (res/Ok (cons acc1 (if (and (fx< (fx+ p 1) n) (fx= (byte st (fx+ p 1)) 10)) (fx+ p 2) (fx+ p 1)))))
-               ((fx= (byte st p) 10) (res/Ok (cons acc1 (fx+ p 1))))
-               (t (res/Err (s/DwErrCorrupt "unexpected character after quoted CSV field"))))))))))
+    (cond
+      ((fx>= (pvec-len acc) max-fields)
+       (res/Err (s/DwErrCorrupt "CSV record exceeds maximum column count")))
+      ((fx>= i n) (res/Ok (cons (pvec-push acc "") n)))
+      (t
+       (let ((fres (if (fx= (byte st i) 34)
+                     (parse-quoted-field st (fx+ i 1) n nil 0 max-cell)
+                     (let ((e (scan-unquoted st i n delim)))
+                       (cond
+                         ((fx< e 0) (res/Err (s/DwErrCorrupt "unescaped quote inside unquoted CSV field")))
+                         ((fx> (fx- e i) max-cell)
+                          (res/Err (s/DwErrValueTooLarge "CSV cell exceeds DW-MAX-CELL-BYTES")))
+                         (t (res/Ok (cons (sub st i e) e))))))))
+         (match fres
+           ((res/Err e) (res/Err e))
+           ((res/Ok pr)
+            (let ((acc1 (pvec-push acc (car pr)))
+                  (p (cdr pr)))
+              (cond
+                ((fx>= p n) (res/Ok (cons acc1 n)))
+                ((fx= (byte st p) delim) (parse-fields-loop st (fx+ p 1) n delim max-fields max-cell acc1))
+                ((fx= (byte st p) 13)
+                 (res/Ok (cons acc1 (if (and (fx< (fx+ p 1) n) (fx= (byte st (fx+ p 1)) 10)) (fx+ p 2) (fx+ p 1)))))
+                ((fx= (byte st p) 10) (res/Ok (cons acc1 (fx+ p 1))))
+                (t (res/Err (s/DwErrCorrupt "unexpected character after quoted CSV field")))))))))))
 
-  ;; Parse a single CSV/TSV line with byte delimiter delim (44=comma, 9=tab).
+  ;; Parse a single CSV/TSV line with validated ASCII byte delimiter delim (44=comma, 9=tab).
   (def dw-csv-parse-line ((line str) (delim i64)) -> (res/Result (pvec str) s/DwErr)
-    (match (parse-fields-loop line 0 (len line) delim (pvec-empty))
-      ((res/Err e) (res/Err e))
-      ((res/Ok pr) (res/Ok (car pr)))))
+    (if (not (valid-delim-p delim))
+      (res/Err (s/DwErrInvalidArg "CSV delimiter must be ASCII 1..127 excluding CR, LF, and quote"))
+      (match (parse-fields-loop line 0 (len line) delim 4096 (s/DW-MAX-CELL-BYTES) (pvec-empty))
+        ((res/Err e) (res/Err e))
+        ((res/Ok pr) (res/Ok (car pr))))))
 
   ;; Parse signed decimal integer string into i64.
   (def- parse-i64-str ((st str)) -> (res/Result i64 s/DwErr)
@@ -162,38 +183,41 @@
         ((res/Err e) (res/Err e))
         ((res/Ok v) (parse-row-cells cols fields (fx+ i 1) n (pvec-push acc v))))))
 
-  ;; Parse all CSV rows from csv-str[pos..n) into a pvec of rows.
+  ;; Parse all CSV rows from csv-str[pos..n) into a pvec of rows enforcing schema column count during lexing.
   (def- parse-csv-rows-loop ((sc s/DwSchema) (csv-str str) (pos i64) (n i64) (delim i64)
                              (acc (pvec (pvec s/DwVal)))) -> (res/Result (pvec (pvec s/DwVal)) s/DwErr)
     (if (fx>= pos n)
       (res/Ok acc)
-      (match (parse-fields-loop csv-str pos n delim (pvec-empty))
-        ((res/Err e) (res/Err e))
-        ((res/Ok pr)
-         (let ((fields (car pr))
-               (nxt (cdr pr))
-               (ncols (s/dw-schema-col-count sc)))
-           (if (not (fx= (pvec-len fields) ncols))
-             (res/Err (s/DwErrCorrupt "CSV column count mismatch"))
-             (match (parse-row-cells (s/dwschema-cols sc) fields 0 ncols (pvec-empty))
-               ((res/Err e) (res/Err e))
-               ((res/Ok row) (parse-csv-rows-loop sc csv-str nxt n delim (pvec-push acc row))))))))))
+      (let ((ncols (s/dw-schema-col-count sc)))
+        (match (parse-fields-loop csv-str pos n delim ncols (s/DW-MAX-CELL-BYTES) (pvec-empty))
+          ((res/Err e) (res/Err e))
+          ((res/Ok pr)
+           (let ((fields (car pr))
+                 (nxt (cdr pr)))
+             (if (not (fx= (pvec-len fields) ncols))
+               (res/Err (s/DwErrCorrupt "CSV column count mismatch"))
+               (match (parse-row-cells (s/dwschema-cols sc) fields 0 ncols (pvec-empty))
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok row) (parse-csv-rows-loop sc csv-str nxt n delim (pvec-push acc row)))))))))))
 
   ;; Parse RFC-4180 CSV/TSV text into a columnar DwTable according to schema sc.
   (def dw-csv-parse-table ((sbbf-t i64-vec) (sc s/DwSchema) (csv-str str) (has-header bool) (delim i64))
                           -> (res/Result c/DwTable s/DwErr)
-    (let* ((n (len csv-str))
-           (start-res (if (and has-header (fx> n 0))
-                        (match (parse-fields-loop csv-str 0 n delim (pvec-empty))
-                          ((res/Err e) (res/Err e))
-                          ((res/Ok pr) (res/Ok (cdr pr))))
-                        (res/Ok 0))))
-      (match start-res
-        ((res/Err e) (res/Err e))
-        ((res/Ok p0)
-         (match (parse-csv-rows-loop sc csv-str p0 n delim (pvec-empty))
-           ((res/Err e) (res/Err e))
-           ((res/Ok rows) (res/Ok (c/dw-build-table-from-rows sbbf-t sc rows 0))))))))
+    (if (not (valid-delim-p delim))
+      (res/Err (s/DwErrInvalidArg "CSV delimiter must be ASCII 1..127 excluding CR, LF, and quote"))
+      (let* ((n (len csv-str))
+             (ncols (s/dw-schema-col-count sc))
+             (start-res (if (and has-header (fx> n 0))
+                          (match (parse-fields-loop csv-str 0 n delim ncols (s/DW-MAX-CELL-BYTES) (pvec-empty))
+                            ((res/Err e) (res/Err e))
+                            ((res/Ok pr) (res/Ok (cdr pr))))
+                          (res/Ok 0))))
+        (match start-res
+          ((res/Err e) (res/Err e))
+          ((res/Ok p0)
+           (match (parse-csv-rows-loop sc csv-str p0 n delim (pvec-empty))
+             ((res/Err e) (res/Err e))
+             ((res/Ok rows) (res/Ok (c/dw-build-table-from-rows sbbf-t sc rows 0)))))))))
 
   ;; Escape a CSV cell if it contains delim, quotes, CR, or LF.
   (def- csv-escape-cell ((st str) (delim i64)) -> str
@@ -238,10 +262,11 @@
       (emit-rows-loop (cdr rows) dstr delim
                       (cons (emit-row-loop (car rows) 0 (pvec-len (car rows)) dstr delim nil) acc))))
 
-  ;; Emit a DwTable as RFC-4180 CSV/TSV text.
+  ;; Emit a DwTable as RFC-4180 CSV/TSV text (sanitizing out-of-range/control delimiters to comma 44).
   (def dw-csv-emit-table ((tbl c/DwTable) (with-header bool) (delim i64)) -> str
     (let* ((sc (c/dwtable-schema tbl))
-           (dstr (bytes-byte delim))
-           (hdr (if with-header (emit-header-loop (s/dwschema-cols sc) 0 (s/dw-schema-col-count sc) dstr delim nil) ""))
-           (body (emit-rows-loop (re/dw-table->rows tbl) dstr delim nil)))
+           (safe-d (if (valid-delim-p delim) delim 44))
+           (dstr (bytes-byte safe-d))
+           (hdr (if with-header (emit-header-loop (s/dwschema-cols sc) 0 (s/dw-schema-col-count sc) dstr safe-d nil) ""))
+           (body (emit-rows-loop (re/dw-table->rows tbl) dstr safe-d nil)))
       (cat hdr body))))

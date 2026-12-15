@@ -45,9 +45,9 @@
   (def- sha256-raw32 ((data str)) -> str
     (sha256 data))
 
-  ;; Return exact 8-byte prefix slice from raw 32-byte digest (bit-exact u64 LE without 61-bit truncation).
+  ;; Return exact 8-byte prefix slice from raw 32-byte digest (fails closed to 8 zero bytes if input is < 8 bytes).
   (def bipc-sha256-prefix-le ((raw32 str)) -> str
-    (sub raw32 0 8))
+    (if (fx< (len raw32) 8) (zero8) (sub raw32 0 8)))
 
   ;; Read unsigned 56-bit LE nav_token from 8 bytes at off (rejects byte 7 != 0 cleanly without 61-bit overflow).
   (def- read-u56-le ((raw str) (off i64)) -> i64
@@ -104,10 +104,11 @@
              (fr (pack-bipc-frame sid nav-tok seq total fl 0 pref8 chunk)))
         (encode-chunks-loop wire (+ off take) wn (+ seq 1) total sid nav-tok pref8 (cons fr acc)))))
 
+  ;; Encode a payload into validated <= 4,096 B BIPC v1 DATA/END frames with 32-byte SHA-256 trailer.
   (def bipc-encode-stream ((stream-id i64) (nav-token i64) (data str) (max-stream-bytes i64))
       -> (res/Result (list str) str)
-    (if (or (< max-stream-bytes 0) (< nav-token 0) (> nav-token 72057594037927935))
-      (res/Err "ERR_BIPC: negative max_stream_bytes or invalid 56-bit nav_token")
+    (if (or (< stream-id 0) (> stream-id 4294967295) (< max-stream-bytes 0) (< nav-token 0) (> nav-token 72057594037927935))
+      (res/Err "ERR_BIPC: invalid stream_id, negative max_stream_bytes, or invalid 56-bit nav_token")
       (let* ((cap (if (> max-stream-bytes 16777216) 16777216 max-stream-bytes))
              (dn (len data)))
         (if (> dn cap)
@@ -123,13 +124,18 @@
 
   ;; Encode a 40-byte BIPC CREDIT_ACK control frame (chunk_len == 0, seq == 0, total_chunks == 1, sha256_prefix == 0).
   (def bipc-encode-credit-ack ((stream-id i64) (nav-token i64) (credit-delta i64)) -> (res/Result str str)
-    (if (or (<= credit-delta 0) (> credit-delta 8))
-      (res/Err "ERR_BIPC: credit_delta must be in 1..8")
-      (res/Ok (pack-bipc-frame stream-id nav-token 0 1 (BIPC-FLAG-CREDIT-ACK) credit-delta (zero8) ""))))
+    (cond
+      ((or (< stream-id 0) (> stream-id 4294967295) (< nav-token 0) (> nav-token 72057594037927935))
+       (res/Err "ERR_BIPC: invalid stream_id or 56-bit nav_token"))
+      ((or (<= credit-delta 0) (> credit-delta 8))
+       (res/Err "ERR_BIPC: credit_delta must be in 1..8"))
+      (t (res/Ok (pack-bipc-frame stream-id nav-token 0 1 (BIPC-FLAG-CREDIT-ACK) credit-delta (zero8) "")))))
 
-  ;; Encode a 40-byte BIPC ABORT control frame.
+  ;; Encode a 40-byte BIPC ABORT control frame, clamping out-of-range stream_id/nav_token to valid wire bounds.
   (def bipc-encode-abort ((stream-id i64) (nav-token i64)) -> str
-    (pack-bipc-frame stream-id nav-token 0 1 (BIPC-FLAG-ABORT) 0 (zero8) ""))
+    (let ((safe-sid (if (or (< stream-id 0) (> stream-id 4294967295)) 0 stream-id))
+          (safe-ntok (if (or (< nav-token 0) (> nav-token 72057594037927935)) 0 nav-token)))
+      (pack-bipc-frame safe-sid safe-ntok 0 1 (BIPC-FLAG-ABORT) 0 (zero8) "")))
 
   ;; Decode and strictly validate a single BIPC v1 frame.
   (def bipc-decode-frame ((raw str)) -> (res/Result BipcFrame str)

@@ -280,9 +280,14 @@
                                     (fx= (prof/row-total (row-of p "[alien-rt]")) 2)))
       (check "perf-unsymbolized" (fx= (prof/row-total (row-of q "[unknown]")) 2)))))
 
+;; Repeat string s n times into sb for nesting-depth regression tests.
+(def- rep-xml ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-xml s (fx- n 1) (strbuf-push-str! sb s))))
+
 ;; XML escaping and the well-formedness checker (accepting and rejecting cases).
 (def- test-xml ((fails (list str))) -> (list str)
-  (let ((fffd (cat (bytes-byte 239) (bytes-byte 191) (bytes-byte 189))))
+  (let ((fffd (cat (bytes-byte 239) (bytes-byte 191) (bytes-byte 189)))
+        (deep520 (cat (rep-xml "<a>" 520 (strbuf-new 1600)) (rep-xml "</a>" 520 (strbuf-new 2100)))))
     (->> fails
       (check "esc-specials" (equal (prof/xml-escape "<script>&\"'") "&lt;script&gt;&amp;&quot;&#39;"))
       (check "esc-plain-identity" (equal (prof/xml-escape "bm-parse-list") "bm-parse-list"))
@@ -313,7 +318,11 @@
       (check "xml-pi-late-xmldecl" (and (xml-bad "<svg><?xml version=\"1.0\"?></svg>")
                                         (xml-bad " <?xml version=\"1.0\"?><svg/>")
                                         (xml-bad "<?XML version=\"1.0\"?><svg/>")))
-      (check "xml-pi-valid" (equal (xml-counts "<?xml version=\"1.0\"?><?pi ok?><?pi2?><svg/>") (cons 1 0))))))
+      (check "xml-pi-valid" (equal (xml-counts "<?xml version=\"1.0\"?><?pi ok?><?pi2?><svg/>") (cons 1 0)))
+      (check "xml-script-data-html" (fx= (cdr (xml-counts "<svg><a href=\"data:text/html,&lt;script&gt;alert(1)&lt;/script&gt;\">x</a></svg>")) 1))
+      (check "xml-script-xlink-data-svg" (fx= (cdr (xml-counts "<svg><a xlink:href=\"data:image/svg+xml;base64,PHN2Zz4=\">x</a></svg>")) 1))
+      (check "xml-script-foreignobject" (fx= (cdr (xml-counts "<svg><foreignObject><div/></foreignObject></svg>")) 1))
+      (check "xml-depth-cap-512" (xml-bad deep520)))))
 
 ;; Option parsing for every mode, including clean usage errors.
 (def- test-cli ((fails (list str))) -> (list str)

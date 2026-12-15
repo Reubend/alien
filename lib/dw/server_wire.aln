@@ -104,19 +104,25 @@
       (let ((b (byte st i)))
         (if (or (fx= b 44) (fx= b 34) (fx= b 10) (fx= b 13)) t (csv-needs-quote-p st (fx+ i 1) n)))))
 
-  ;; Double internal '"' characters and wrap in RFC 4180 double quotes.
-  (def- csv-escape-loop ((st str) (i i64) (n i64) (acc (list str))) -> str
+  ;; Double internal '"' characters in bulk spans into sb and close with RFC 4180 double quote.
+  (def- csv-escape-sb ((st str) (i i64) (n i64) (sb !strbuf)) -> str
     (if (fx>= i n)
-      (bytes-concat (cons "\"" (append (reverse acc) (list "\""))))
-      (let ((b (byte st i)))
-        (csv-escape-loop st (fx+ i 1) n (cons (if (fx= b 34) "\"\"" (bytes-byte b)) acc)))))
+      (strbuf-to-str (strbuf-push-byte! sb 34))
+      (let ((q (bytes-find-byte st i 34)))
+        (if (fx< q 0)
+          (strbuf-to-str (strbuf-push-byte! (strbuf-push-slice! sb st i n) 34))
+          (let* (((sb1 !strbuf) (if (fx> q i) (strbuf-push-slice! sb st i q) sb))
+                 ((sb2 !strbuf) (strbuf-push-str! sb1 "\"\"")))
+            (csv-escape-sb st (fx+ q 1) n sb2))))))
 
-  ;; Format one DwVal cell with RFC 4180 CSV escaping.
+  ;; Format one DwVal cell with RFC 4180 CSV escaping using one affine strbuf (O(n) heap).
   (def- csv-cell ((v s/DwVal)) -> str
     (match v
       (s/DwValNull "")
       (_ (let ((s0 (val->str v)))
-           (if (csv-needs-quote-p s0 0 (len s0)) (csv-escape-loop s0 0 (len s0) nil) s0)))))
+           (if (csv-needs-quote-p s0 0 (len s0))
+             (csv-escape-sb s0 0 (len s0) (strbuf-push-byte! (strbuf-new (fx+ (len s0) 8)) 34))
+             s0)))))
 
   ;; Format one result row as RFC 4180 CSV line.
   (def- row->csv ((r (pvec s/DwVal)) (i i64) (n i64) (acc (list str))) -> str
@@ -246,24 +252,29 @@
              ((res/Ok pqbs) (cons wcat (encode-alnr-reply 0 pqbs))))))
         (t (cons wcat (encode-alnr-reply 1 "unknown ALNR opcode"))))))
 
-  ;; Handle one complete ALNR binary frame against catalog, returning `(pair new-catalog reply-bytes)`.
+  ;; Handle one complete ALNR binary frame against catalog, enforcing max-frame-bytes before dispatch.
   (def dw-alnr-handle-frame ((wcat DwWireCatalog) (frame str)) -> (pair DwWireCatalog str)
-    (let ((flen (len frame)))
-      (if (or (fx< flen 16) (not (string-eq-at frame 0 "ALNR")))
-        (cons wcat (encode-alnr-reply 1 "invalid ALNR frame magic"))
-        (let* ((op (bytes-u32-at frame 4))
-               (alen (bytes-u32-at frame 8)))
-          (if (or (fx< alen 0) (fx> alen 256) (fx> alen (fx- flen 16)))
-            (cons wcat (encode-alnr-reply 1 "invalid ALNR auth length"))
-            (let* ((auth (sub frame 12 (fx+ 12 alen)))
-                   (poff (fx+ 12 alen))
-                   (plen (bytes-u32-at frame poff)))
-              (cond
-                ((or (fx< plen 0) (not (fx= (fx+ poff (fx+ 4 plen)) flen)))
-                 (cons wcat (encode-alnr-reply 1 "invalid ALNR payload length")))
-                ((not (check-auth-ok (dwwirecatalog-cfg wcat) auth))
-                 (cons wcat (encode-alnr-reply 1 "unauthorized: invalid auth token")))
-                (t (dispatch-alnr-op wcat op (sub frame (fx+ poff 4) flen))))))))))
+    (let ((flen (len frame))
+          (mfb (dwservercfg-max-frame-bytes (dwwirecatalog-cfg wcat))))
+      (cond
+        ((fx> flen mfb)
+         (cons wcat (encode-alnr-reply 1 "ALNR frame exceeds max-frame-bytes")))
+        ((or (fx< flen 16) (not (string-eq-at frame 0 "ALNR")))
+         (cons wcat (encode-alnr-reply 1 "invalid ALNR frame magic")))
+        (t
+         (let* ((op (bytes-u32-at frame 4))
+                (alen (bytes-u32-at frame 8)))
+           (if (or (fx< alen 0) (fx> alen 256) (fx> alen (fx- flen 16)))
+             (cons wcat (encode-alnr-reply 1 "invalid ALNR auth length"))
+             (let* ((auth (sub frame 12 (fx+ 12 alen)))
+                    (poff (fx+ 12 alen))
+                    (plen (bytes-u32-at frame poff)))
+               (cond
+                 ((or (fx< plen 0) (not (fx= (fx+ poff (fx+ 4 plen)) flen)))
+                  (cons wcat (encode-alnr-reply 1 "invalid ALNR payload length")))
+                 ((not (check-auth-ok (dwwirecatalog-cfg wcat) auth))
+                  (cons wcat (encode-alnr-reply 1 "unauthorized: invalid auth token")))
+                 (t (dispatch-alnr-op wcat op (sub frame (fx+ poff 4) flen)))))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Hardened HTTP/1.1 + Arrow Flight-Style REST Parser & Handler
@@ -327,57 +338,59 @@
     (clen i64)
     (has-clen bool))
 
-  ;; Parse HTTP header lines starting at `pos` (after request line CRLF) up to `end`.
-  (def- parse-http-hdrs-loop ((hdrs str) (pos i64) (end i64) (max-b i64) (st HttpParsedHdrs))
+  ;; Parse HTTP header lines starting at `pos` (after request line CRLF) up to `end`, capped at 64 headers.
+  (def- parse-http-hdrs-loop ((hdrs str) (pos i64) (end i64) (max-b i64) (cnt i64) (st HttpParsedHdrs))
                              -> (res/Result HttpParsedHdrs str)
-    (if (fx>= pos end)
-      (res/Ok st)
-      (let* ((nl (string-find hdrs "\r\n" pos))
-             (lend (if (or (fx< nl 0) (fx> nl end)) end nl))
-             (next-p (if (fx< lend end) (fx+ lend 2) end))
-             (line (sub hdrs pos lend))
-             (col (bytes-find-byte line 0 58)))
-        (if (fx<= col 0)
-          (res/Err "malformed HTTP header line")
-          (let ((raw-k (sub line 0 col))
-                (raw-v (sub line (fx+ col 1) (len line))))
-            (cond
-              ((not (valid-http-name-p raw-k 0 col))
-               (res/Err "invalid HTTP header name"))
-              ((not (valid-http-val-p raw-v 0 (len raw-v)))
-               (res/Err "invalid control byte in HTTP header value"))
-              (t
-               (let ((k (string-downcase raw-k))
-                     (v (trim-ws raw-v)))
-                 (cond
-                   ((equal k "transfer-encoding")
-                    (res/Err "Transfer-Encoding is not supported"))
-                   ((equal k "content-length")
-                    (if (httpparsedhdrs-has-clen st)
-                      (res/Err "duplicate Content-Length header")
-                      (let ((cv (parse-clen-strict v 0 (len v) 0 max-b)))
-                        (if (fx< cv 0)
-                          (res/Err "invalid or oversized Content-Length")
-                          (parse-http-hdrs-loop hdrs next-p end max-b
-                                                (make-httpparsedhdrs (httpparsedhdrs-auth-tok st)
-                                                                     (httpparsedhdrs-has-auth st)
-                                                                     (httpparsedhdrs-accept-val st) cv t))))))
-                   ((equal k "authorization")
-                    (if (httpparsedhdrs-has-auth st)
-                      (res/Err "duplicate Authorization header")
-                      (let ((tok (if (and (fx>= (len v) 7) (equal (string-downcase (sub v 0 7)) "bearer "))
-                                   (sub v 7 (len v))
-                                   "")))
-                        (parse-http-hdrs-loop hdrs next-p end max-b
-                                              (make-httpparsedhdrs tok t (httpparsedhdrs-accept-val st)
-                                                                   (httpparsedhdrs-clen st) (httpparsedhdrs-has-clen st))))))
-                   ((equal k "accept")
-                    (parse-http-hdrs-loop hdrs next-p end max-b
-                                          (make-httpparsedhdrs (httpparsedhdrs-auth-tok st)
-                                                               (httpparsedhdrs-has-auth st)
-                                                               (string-downcase v)
-                                                               (httpparsedhdrs-clen st) (httpparsedhdrs-has-clen st))))
-                   (t (parse-http-hdrs-loop hdrs next-p end max-b st)))))))))))
+    (cond
+      ((fx>= pos end) (res/Ok st))
+      ((fx>= cnt 64) (res/Err "HTTP request exceeds 64-header limit"))
+      (t
+       (let* ((nl (string-find hdrs "\r\n" pos))
+              (lend (if (or (fx< nl 0) (fx> nl end)) end nl))
+              (next-p (if (fx< lend end) (fx+ lend 2) end))
+              (line (sub hdrs pos lend))
+              (col (bytes-find-byte line 0 58)))
+         (if (fx<= col 0)
+           (res/Err "malformed HTTP header line")
+           (let ((raw-k (sub line 0 col))
+                 (raw-v (sub line (fx+ col 1) (len line))))
+             (cond
+               ((not (valid-http-name-p raw-k 0 col))
+                (res/Err "invalid HTTP header name"))
+               ((not (valid-http-val-p raw-v 0 (len raw-v)))
+                (res/Err "invalid control byte in HTTP header value"))
+               (t
+                (let ((k (string-downcase raw-k))
+                      (v (trim-ws raw-v)))
+                  (cond
+                    ((equal k "transfer-encoding")
+                     (res/Err "Transfer-Encoding is not supported"))
+                    ((equal k "content-length")
+                     (if (httpparsedhdrs-has-clen st)
+                       (res/Err "duplicate Content-Length header")
+                       (let ((cv (parse-clen-strict v 0 (len v) 0 max-b)))
+                         (if (fx< cv 0)
+                           (res/Err "invalid or oversized Content-Length")
+                           (parse-http-hdrs-loop hdrs next-p end max-b (fx+ cnt 1)
+                                                 (make-httpparsedhdrs (httpparsedhdrs-auth-tok st)
+                                                                      (httpparsedhdrs-has-auth st)
+                                                                      (httpparsedhdrs-accept-val st) cv t))))))
+                    ((equal k "authorization")
+                     (if (httpparsedhdrs-has-auth st)
+                       (res/Err "duplicate Authorization header")
+                       (let ((tok (if (and (fx>= (len v) 7) (equal (string-downcase (sub v 0 7)) "bearer "))
+                                    (sub v 7 (len v))
+                                    "")))
+                         (parse-http-hdrs-loop hdrs next-p end max-b (fx+ cnt 1)
+                                               (make-httpparsedhdrs tok t (httpparsedhdrs-accept-val st)
+                                                                    (httpparsedhdrs-clen st) (httpparsedhdrs-has-clen st))))))
+                    ((equal k "accept")
+                     (parse-http-hdrs-loop hdrs next-p end max-b (fx+ cnt 1)
+                                           (make-httpparsedhdrs (httpparsedhdrs-auth-tok st)
+                                                                (httpparsedhdrs-has-auth st)
+                                                                (string-downcase v)
+                                                                (httpparsedhdrs-clen st) (httpparsedhdrs-has-clen st))))
+                    (t (parse-http-hdrs-loop hdrs next-p end max-b (fx+ cnt 1) st))))))))))))
 
   ;; Handle one complete HTTP/1.1 request string against catalog, returning `(pair new-catalog http-response-bytes)`.
   (def dw-http-handle-request ((wcat DwWireCatalog) (req str)) -> (pair DwWireCatalog str)
@@ -398,7 +411,7 @@
             (let ((meth (sub rline 0 sp1))
                   (path (sub rline (fx+ sp1 1) sp2))
                   (hstart (if (fx< rl-end hend) (fx+ rl-end 2) hend)))
-              (match (parse-http-hdrs-loop req hstart hend mfb (make-httpparsedhdrs "" nil "" 0 nil))
+              (match (parse-http-hdrs-loop req hstart hend mfb 0 (make-httpparsedhdrs "" nil "" 0 nil))
                 ((res/Err msg) (cons wcat (http-resp 400 "Bad Request" "text/plain" msg)))
                 ((res/Ok ph)
                  (let* ((bstart (fx+ hend 4))
@@ -407,8 +420,10 @@
                    (cond
                      ((not (check-auth-ok (dwwirecatalog-cfg wcat) (httpparsedhdrs-auth-tok ph)))
                       (cons wcat (http-resp 401 "Unauthorized" "text/plain" "invalid bearer token")))
-                     ((and (httpparsedhdrs-has-clen ph) (fx< avail clen))
-                      (cons wcat (http-resp 400 "Bad Request" "text/plain" "truncated HTTP body")))
+                     ((and (httpparsedhdrs-has-clen ph) (not (fx= avail clen)))
+                      (cons wcat (http-resp 400 "Bad Request" "text/plain" "HTTP body length does not match Content-Length")))
+                     ((and (not (httpparsedhdrs-has-clen ph)) (fx> avail 0))
+                      (cons wcat (http-resp 400 "Bad Request" "text/plain" "unexpected HTTP body without Content-Length")))
                      (t
                       (let ((body (if (httpparsedhdrs-has-clen ph) (sub req bstart (fx+ bstart clen)) ""))
                             (tbls (dwwirecatalog-tables wcat)))
@@ -511,7 +526,7 @@
                 (hend (cdr pr))
                 (rl-end (let ((p (string-find buf "\r\n" 0))) (if (or (fx< p 0) (fx> p hend)) hend p)))
                 (hstart (if (fx< rl-end hend) (fx+ rl-end 2) hend)))
-           (match (parse-http-hdrs-loop buf hstart hend max-b (make-httpparsedhdrs "" nil "" 0 nil))
+           (match (parse-http-hdrs-loop buf hstart hend max-b 0 (make-httpparsedhdrs "" nil "" 0 nil))
              ((res/Err msg) (res/Err (s/DwErrInvalidArg msg)))
              ((res/Ok ph)
               (if (not (check-auth-ok cfg (httpparsedhdrs-auth-tok ph)))

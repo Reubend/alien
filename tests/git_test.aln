@@ -505,7 +505,14 @@
       (check (is-git-err? (g/index-parse bad-v2-ext)) "reject v2 extended flag")
       (check (is-git-err? (g/index-parse (cat (sub v2-raw 0 (fx- (len v2-raw) 1)) "Z"))) "reject index bad sha1")
       (check (is-git-err? (g/index-parse-with v2-raw (obj/limits-with-max-index-entries (g/default-limits) 2)))
-             "reject index max-index-entries"))))
+             "reject index max-index-entries")
+      (check (and (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil "") "")))
+                  (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil "../escape") "")))
+                  (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil "/etc/passwd") "")))
+                  (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil "a//b") "")))
+                  (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil ".git/config") "")))
+                  (is-git-err? (g/index-parse (finish-index 2 1 (make-idx-entry 2 33188 o1 0 nil nil nil nil "sub/.GIT/hooks") ""))))
+             "reject unsafe empty, traversal, absolute, and .git index pathnames"))))
 
 ;; ---------------------------------------------------------------------------
 ;; 5. Pure GitStore: Revwalk, Topo Sort, Merge-Base (Criss-Cross), ls-tree, Tree Diff
@@ -1167,6 +1174,22 @@
                ((res/Err _) nil))
              "diff-trees-with 200-deep two-sided tree O(1) stack"))))
 
+;; Regression checks for git_obj exported be16/be32/be64 OOB bounds and parse-commit-meta ident parity.
+(def- test-r1103-obj-bounds-and-commit-parity () -> bool
+  (let* ((oid20 "01234567890123456789")
+         (bad-comm1 "tree 0123456789abcdef0123456789abcdef01234567\nauthor A <a@b> 0 +0000\ncommitter > 123 +0000\n\nmsg")
+         (bad-comm2 "tree 0123456789abcdef0123456789abcdef01234567\nauthor A <a@b> 0 +0000\ncommitter B <b@b> 123   \n\nmsg"))
+    (and
+      (check (and (fx= (obj/be16-at "a" 0) -1) (fx= (obj/be16-at "ab" -1) -1)
+                  (fx= (obj/be32-at "abc" 0) -1) (fx= (obj/be32-at "abcd" -1) -1)
+                  (fx= (obj/be64-at "abcdefg" 0) -1) (fx= (obj/be64-at "abcdefgh" -1) -1))
+             "git_obj be16/be32/be64 fail closed on OOB and negative offsets")
+      (check (and (is-git-err? (g/parse-commit oid20 bad-comm1))
+                  (is-git-err? (g/parse-commit-meta oid20 bad-comm1))
+                  (is-git-err? (g/parse-commit oid20 bad-comm2))
+                  (is-git-err? (g/parse-commit-meta oid20 bad-comm2)))
+             "parse-commit-meta rejects missing '<' and empty timezone identically to parse-commit"))))
+
 ;; Entry point running all pure --caps none unit and synthetic binary checks.
 (def main () -> str
   (if (and (test-sha1-and-loose)
@@ -1179,6 +1202,7 @@
            (test-r61-review-regressions)
            (test-r65-loose-base-parity)
            (test-leftist-heap-revwalk)
-           (test-wasm32-o1-stack-and-delta-hint))
+           (test-wasm32-o1-stack-and-delta-hint)
+           (test-r1103-obj-bounds-and-commit-parity))
     "ALL_TESTS_PASSED"
     (error "git_test failed")))

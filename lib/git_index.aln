@@ -74,6 +74,36 @@
            (res/Err "git: truncated index extension payload")
            (parse-extensions raw (fx+ body-start esz) data-end (fx+ cnt 1) (cons (cons sig esz) acc)))))))
 
+  ;; True iff byte c is an ASCII lowercase or uppercase match for lowercase letter lo.
+  (def- ascii-ci-eq? ((c i64) (lo i64)) -> bool
+    (or (fx= c lo) (fx= c (fx- lo 32))))
+
+  ;; True iff segment raw[seg-s..seg-e) is ".", "..", or case-insensitive ".git" (blocks CVE-2014-9390 / CVE-2018-11235).
+  (def- bad-index-seg? ((raw str) (seg-s i64) (seg-e i64)) -> bool
+    (let ((slen (fx- seg-e seg-s)))
+      (cond
+        ((fx= slen 0) t)
+        ((and (fx= slen 1) (fx= (byte raw seg-s) 46)) t)
+        ((and (fx= slen 2) (fx= (byte raw seg-s) 46) (fx= (byte raw (fx+ seg-s 1)) 46)) t)
+        ((and (fx= slen 4) (fx= (byte raw seg-s) 46)
+              (ascii-ci-eq? (byte raw (fx+ seg-s 1)) 103)
+              (ascii-ci-eq? (byte raw (fx+ seg-s 2)) 105)
+              (ascii-ci-eq? (byte raw (fx+ seg-s 3)) 116)) t)
+        (t nil))))
+
+  ;; Validate every '/'-delimited segment of raw[pos..end), rejecting empty, leading/trailing '/', '.', '..', or '.git'.
+  (def- valid-index-path-loop ((raw str) (pos i64) (end i64)) -> bool
+    (let ((sl (bytes-find-byte-in raw pos end 47)))
+      (if (fx< sl 0)
+        (not (bad-index-seg? raw pos end))
+        (and (not (bad-index-seg? raw pos sl))
+             (fx< (fx+ sl 1) end)
+             (valid-index-path-loop raw (fx+ sl 1) end)))))
+
+  ;; True iff raw[start..end) is a safe relative Git index pathname (non-empty, no traversal, no .git segment).
+  (def- valid-index-path? ((raw str) (start i64) (end i64)) -> bool
+    (and (fx< start end) (valid-index-path-loop raw start end)))
+
   ;; Decode one DIRC v2/v3 entry starting at pos, returning (entry . next-pos).
   (def- parse-one-entry ((raw str) (version i64) (pos i64) (data-end i64)) -> (res/Result (pair GitIndexEntry i64) str)
     (if (fx> pos (fx- data-end 62))
@@ -102,6 +132,7 @@
                       (next-pos (fx+ pos padded-len)))
                  (cond
                    ((not len-ok) (res/Err "git: index entry name length mismatch"))
+                   ((not (valid-index-path? raw name-start nul)) (res/Err "git: unsafe index entry pathname"))
                    ((fx> next-pos data-end) (res/Err "git: truncated index entry padding"))
                    ((not (_cu/check-nul-pad raw (fx+ nul 1) next-pos))
                     (res/Err "git: non-zero index entry padding byte"))

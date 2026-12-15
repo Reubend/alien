@@ -215,7 +215,7 @@
         (res/Err "ERR_PROTO: malformed HTTP upgrade response")
         (let* ((eol (string-find resp "\r\n" 0))
                (status-line (if (fx< eol 0) "" (sub resp 0 eol)))
-               (hdr-block (if (fx< eol 0) "" (sub resp (fx+ eol 2) sep))))
+               (hdr-block (if (or (fx< eol 0) (fx>= (fx+ eol 2) sep)) "" (sub resp (fx+ eol 2) sep))))
           (match (parse-http-hdrs-go hdr-block 0 (len hdr-block) 0 (map))
             ((res/Err e) (res/Err e))
             ((res/Ok hdrs)
@@ -495,8 +495,20 @@
            (equal (sub ct 0 17) "text/event-stream")
            (or (fx= n 17) (fx= (byte ct 17) 59) (fx= (byte ct 17) 32) (fx= (byte ct 17) 9)))))
 
+  ;; Strictly parse an ASCII decimal Content-Length capped at max-v (returns -1 on empty, non-digit, or overflow).
+  (def- parse-cl-strict ((s str) (i i64) (n i64) (acc i64) (max-v i64)) -> i64
+    (cond
+      ((fx= n 0) -1)
+      ((fx>= i n) acc)
+      (t
+       (let ((b (byte s i)))
+         (if (or (fx< b 48) (fx> b 57))
+           -1
+           (let ((nv (fx+ (fx* acc 10) (fx- b 48))))
+             (if (fx> nv max-v) -1 (parse-cl-strict s (fx+ i 1) n nv max-v))))))))
+
   ;; Exact SSE HTTP 200 + `Content-Type: text/event-stream` + canonical-origin CORS (rejecting opaque `"null"`)
-  ;; + duplicate-ACAO/TE+CL/compound-TE smuggling rejection + chunked decoding.
+  ;; + duplicate-ACAO/TE+CL/compound-TE/Content-Length smuggling rejection + chunked decoding.
   (def v18-sse-validate-http-resp ((raw str) (target-origin str) (page-origin str)) -> (res/Result str str)
     (let ((sep (string-find raw "\r\n\r\n" 0)))
       (if (or (fx< sep 12) (not (wsw/head-framing-ok-p (sub raw 0 sep))))
@@ -509,7 +521,7 @@
              ((res/Ok cpage)
               (let* ((eol (string-find raw "\r\n" 0))
                      (st-line (if (fx< eol 0) "" (sub raw 0 eol)))
-                     (hdr-blk (if (fx< eol 0) "" (sub raw (fx+ eol 2) sep))))
+                     (hdr-blk (if (or (fx< eol 0) (fx>= (fx+ eol 2) sep)) "" (sub raw (fx+ eol 2) sep))))
                 (match (parse-http-hdrs-go hdr-blk 0 (len hdr-blk) 0 (map))
                   ((res/Err e) (res/Err e))
                   ((res/Ok hdrs)
@@ -518,7 +530,9 @@
                           (te (bytes-ascii-downcase (trim-ws (get-or hdrs "transfer-encoding" ""))))
                           (has-te (has hdrs "transfer-encoding"))
                           (has-cl (has hdrs "content-length"))
-                          (cl-dup (equal (get-or hdrs "content-length" "") "__DUP__"))
+                          (cl-raw (trim-ws (get-or hdrs "content-length" "")))
+                          (cl-dup (equal cl-raw "__DUP__"))
+                          (cl-val (if (and has-cl (not cl-dup)) (parse-cl-strict cl-raw 0 (len cl-raw) 0 524288) 0))
                           (st-ok (or (status-line-is? st-line "HTTP/1.1 200")
                                      (status-line-is? st-line "HTTP/1.0 200")))
                           (ct-ok (and (not (equal ct "__DUP__")) (ct-is-sse? ct)))
@@ -530,6 +544,10 @@
                        ((not st-ok) (res/Err "ERR_PROTO: SSE response status is not delimited HTTP 200"))
                        ((and has-te has-cl) (res/Err "ERR_PROTO: conflicting Transfer-Encoding and Content-Length"))
                        (cl-dup (res/Err "ERR_PROTO: duplicate Content-Length header"))
+                       ((and has-cl (fx< cl-val 0))
+                        (res/Err "ERR_PROTO: invalid or oversized Content-Length header on SSE response"))
+                       ((and has-cl (not (fx= (len raw-body) cl-val)))
+                        (res/Err "ERR_PROTO: SSE body length does not match Content-Length"))
                        ((and has-te (not (equal te "chunked")))
                         (res/Err "ERR_PROTO: unsupported or compound Transfer-Encoding on SSE response"))
                        ((not ct-ok) (res/Err "ERR_PROTO: SSE Content-Type is not text/event-stream"))
@@ -657,33 +675,59 @@
           ;; Clean `'eof` (`close_notify`): preserve successor handle `(car rd)` at epoch `e+1` so close-scrub succeeds!
           (t (make-tlsreadres 0 (car rd) ""))))))
 
-  ;; Assemble split TLS records until `\r\n\r\n` arrives under an absolute monotonic deadline (bounded <= 16 reads, <= 64 KiB).
-  (def- read-http-head-go! ((tc tls/TLSConnection) (acc str) (reads i64) (deadline-ns i64))
+  ;; Keep the trailing <= 3 bytes of chunk s to detect CRLFCRLF split across consecutive TLS records in O(1).
+  (def- tail3 ((s str)) -> str
+    (let ((n (len s))) (if (fx<= n 3) s (sub s (fx- n 3) n))))
+
+  ;; Linear-time chunk loop reading TLS records until `\r\n\r\n` arrives (<= 16 reads, <= 64 KiB).
+  (def- read-http-head-chunks! ((tc tls/TLSConnection) (chunks (list str)) (tot i64) (tail str)
+                                (reads i64) (deadline-ns i64))
       -> (res/Result (pair tls/TLSConnection str) (pair tls/TLSConnection str)) !io
     (cond
-      ((fx>= (string-find acc "\r\n\r\n" 0) 0) (res/Ok (cons tc acc)))
-      ((or (fx>= reads 16) (fx>= (len acc) 65536)) (res/Err (cons tc "ERR_PROTO: HTTP headers exceed 64 KiB or 16 TLS records")))
+      ((or (fx>= reads 16) (fx>= tot 65536))
+       (res/Err (cons tc "ERR_PROTO: HTTP headers exceed 64 KiB or 16 TLS records")))
       (t
        (let ((rem (deadline-rem-ms deadline-ns)))
          (if (fx<= rem 0)
            (res/Err (cons tc "ERR_TIMEOUT: absolute deadline expired reading HTTP headers"))
            (let ((r (tls-read-step! tc rem)))
              (if (fx= (tlsreadres-kind r) 1)
-               (read-http-head-go! (tlsreadres-tc r) (cat acc (tlsreadres-data r)) (fx+ reads 1) deadline-ns)
+               (let* ((d (tlsreadres-data r))
+                      (ntc (tlsreadres-tc r))
+                      (nchunks (if (fx= (len d) 0) chunks (cons d chunks)))
+                      (ntot (fx+ tot (len d)))
+                      (probe (if (fx= (len tail) 0) d (cat tail d))))
+                 (if (fx>= (string-find probe "\r\n\r\n" 0) 0)
+                   (res/Ok (cons ntc (bytes-concat (reverse nchunks))))
+                   (read-http-head-chunks! ntc nchunks ntot (tail3 probe) (fx+ reads 1) deadline-ns)))
                (res/Err (cons (tlsreadres-tc r) "ERR_NET: TLS EOF or timeout before HTTP header end")))))))))
 
-  ;; Read remaining SSE HTTP body across multiple TLS records under an absolute monotonic deadline (<= 64 reads, <= 512 KiB).
-  (def- read-http-all-go! ((tc tls/TLSConnection) (acc str) (reads i64) (deadline-ns i64))
+  ;; Assemble split TLS records until `\r\n\r\n` arrives under an absolute monotonic deadline (O(N), <= 16 reads, <= 64 KiB).
+  (def- read-http-head-go! ((tc tls/TLSConnection) (acc str) (reads i64) (deadline-ns i64))
+      -> (res/Result (pair tls/TLSConnection str) (pair tls/TLSConnection str)) !io
+    (if (fx>= (string-find acc "\r\n\r\n" 0) 0)
+      (res/Ok (cons tc acc))
+      (read-http-head-chunks! tc (if (fx= (len acc) 0) nil (list acc)) (len acc) (tail3 acc) reads deadline-ns)))
+
+  ;; Linear-time chunk loop reading remaining SSE HTTP body across TLS records (<= 64 reads, <= 512 KiB).
+  (def- read-http-all-chunks! ((tc tls/TLSConnection) (chunks (list str)) (tot i64) (reads i64) (deadline-ns i64))
       -> (pair tls/TLSConnection str) !io
-    (if (or (fx>= reads 64) (fx>= (len acc) 524288))
-      (cons tc acc)
+    (if (or (fx>= reads 64) (fx>= tot 524288))
+      (cons tc (bytes-concat (reverse chunks)))
       (let ((rem (deadline-rem-ms deadline-ns)))
         (if (fx<= rem 0)
-          (cons tc acc)
+          (cons tc (bytes-concat (reverse chunks)))
           (let ((r (tls-read-step! tc rem)))
             (if (fx= (tlsreadres-kind r) 1)
-              (read-http-all-go! (tlsreadres-tc r) (cat acc (tlsreadres-data r)) (fx+ reads 1) deadline-ns)
-              (cons (tlsreadres-tc r) acc)))))))
+              (let ((d (tlsreadres-data r)))
+                (read-http-all-chunks! (tlsreadres-tc r) (if (fx= (len d) 0) chunks (cons d chunks))
+                                       (fx+ tot (len d)) (fx+ reads 1) deadline-ns))
+              (cons (tlsreadres-tc r) (bytes-concat (reverse chunks)))))))))
+
+  ;; Read remaining SSE HTTP body across multiple TLS records under an absolute monotonic deadline (O(N), <= 64 reads, <= 512 KiB).
+  (def- read-http-all-go! ((tc tls/TLSConnection) (acc str) (reads i64) (deadline-ns i64))
+      -> (pair tls/TLSConnection str) !io
+    (read-http-all-chunks! tc (if (fx= (len acc) 0) nil (list acc)) (len acc) reads deadline-ns))
 
   ;; Close and zeroize TLS session key material via `acr_tls/acr-tls-close-scrub` on every exit path.
   (def v18-ws-close-scrub! ((c WsConnV18)) -> WsConnV18 !io

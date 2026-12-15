@@ -235,6 +235,32 @@
               (assert-true (res/ok-p alive-q1) "worker stays alive after non-fixnum Q1 frame")
               (assert-true (res/ok-p st-ok) "worker stops cleanly")))))))
 
+;; Repeat string s n times into sb for server_wire header-count / frame-size regression tests.
+(def- rep-sw-str ((s str) (n i64) (sb !strbuf)) -> str
+  (if (fx<= n 0) (strbuf-to-str sb) (rep-sw-str s (fx- n 1) (strbuf-push-str! sb s))))
+
+;; Verify dw.server_wire rejects HTTP trailing-body smuggling, body without Content-Length, >64 headers, and >max-frame ALNR.
+(def- test-server-wire-smuggle-and-frame-cap ((tbl c/DwTable)) -> bool !io
+  (let* ((tok "0123456789abcdef0123456789abcdef")
+         (cfg (sw/make-dwservercfg "127.0.0.1" 0 tok 1024))
+         (wcat (sw/make-dwwirecatalog (put (map) "t" tbl) cfg))
+         (r-smug (cdr (sw/dw-http-handle-request wcat
+                        (cat "GET /health HTTP/1.1\r\nAuthorization: Bearer " tok
+                             "\r\nContent-Length: 0\r\n\r\nGET /smuggled HTTP/1.1\r\n\r\n"))))
+         (r-nocl (cdr (sw/dw-http-handle-request wcat
+                        (cat "GET /health HTTP/1.1\r\nAuthorization: Bearer " tok "\r\n\r\nextra"))))
+         (h65 (rep-sw-str "X-Pad: 1\r\n" 65 (strbuf-new 700)))
+         (r-h65 (cdr (sw/dw-http-handle-request wcat
+                       (cat "GET /health HTTP/1.1\r\nAuthorization: Bearer " tok "\r\n" h65 "\r\n"))))
+         (big-pay (rep-sw-str "A" 1200 (strbuf-new 1200)))
+         (r-big (cdr (sw/dw-alnr-handle-frame wcat (sw/dw-alnr-encode-frame (sw/ALNR-OP-PING) tok big-pay))))
+         (big-dec (sw/dw-alnr-decode-reply r-big)))
+    (and (assert-true (string-eq-at r-smug 0 "HTTP/1.1 400 ") "HTTP trailing-body smuggling rejected 400")
+         (assert-true (string-eq-at r-nocl 0 "HTTP/1.1 400 ") "HTTP body without Content-Length rejected 400")
+         (assert-true (string-eq-at r-h65 0 "HTTP/1.1 400 ") "HTTP > 64 headers rejected 400")
+         (assert-true (match big-dec ((res/Ok pr) (fx= (car pr) 1)) ((res/Err _) nil))
+                      "ALNR frame exceeding max-frame-bytes rejected with status 1"))))
+
 ;; Entrypoint for dw_dist_net_test.
 (def main () -> i64 (!io !fs !fs-ro !exec !actors !try)
   (let ((tbl (sample-table)))
@@ -246,6 +272,7 @@
     (test-auth-and-junk-resilience tbl)
     (test-safe-read-capped tbl)
     (test-server-wire-quota tbl)
+    (test-server-wire-smuggle-and-frame-cap tbl)
     (test-alnx-nonfixnum-and-s3-guards tbl)
     (print "DW_DIST_NET_OK ALL_TESTS_PASSED")
     0))
