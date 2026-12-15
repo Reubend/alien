@@ -269,6 +269,21 @@
                (f64> (sc/sdpsolution-primal-obj sol) 1.999)
                (f64< (sc/sdpsolution-primal-obj sol) 2.001))))))))
 
+;; Verifies sdp-solve-ipm handles large-scale primal/dual objective magnitudes without NaN rel-g acceptance.
+(def- large-obj-ipm-ok? ((lim sc/SdpLimits)) -> bool
+  (let* ((c (f64-vec-from-list (list 1.0e90 0.0 0.0 1.0e90)))
+         (a (vec (f64-vec-from-list (list 1.0 0.0 0.0 1.0))))
+         (b (f64-vec-from-list (list 1.0e90))))
+    (match (sc/sdp-problem 2 1 c a b lim)
+      ((r/Err _) nil)
+      ((r/Ok prob)
+       (match (ipm/sdp-solve-ipm prob 1.0e-8 80 lim)
+         ((r/Err _) t)
+         ((r/Ok sol)
+          (and (eq (sc/sdpsolution-status sol) 'optimal)
+               (f64= (f64- (sc/sdpsolution-primal-obj sol) (sc/sdpsolution-primal-obj sol)) 0.0)
+               (f64= (f64- (sc/sdpsolution-dual-obj sol) (sc/sdpsolution-dual-obj sol)) 0.0))))))))
+
 ;; Runs 51,200 hostile, wide-int, forged-struct, and finite-output trials with zero raises.
 (def main () -> str
   (let* ((fx (build-fix))
@@ -276,5 +291,6 @@
          (_l (if (large-sym-ok? (edgefix-lim fx)) t (error "sdp edge: 1e308 symmetric matrix failed")))
          (_s (if (flat-stack-ok? (edgefix-lim fx)) t (error "sdp edge: flat-stack eig/chol/cong failed")))
          (_r (if (small-scale-ruiz-ok? (edgefix-lim fx)) t (error "sdp edge: 1e-170 Ruiz equilibration failed")))
+         (_o (if (large-obj-ipm-ok? (edgefix-lim fx)) t (error "sdp edge: large-obj IPM failed")))
          (_ (fuzz-loop fx 0 987654321 51200)))
     "SDP_EDGE_OK TRIALS=51200 RAISES=0 ALL_TESTS_PASSED"))

@@ -103,12 +103,37 @@
          (ms1 (ok (l/cfd-lbm-run ms0 200 1))))
     (and (= (l/lbmstate-nx st1) 32) (= (l/lbmstate-nx ms1) 16))))
 
+;; Replaces one slot of an opaque struct via an erased vector view under --strict-types.
+(def- (forge-slot a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies O(1) seals reject forged NsState and LbmState records whose scalar or policy fields were tampered.
+(def- forged-seal-checks ((a l/LbmState) (b n/NsState) (l0 c/CfdLimits)) -> bool
+  (let ((nan (bits->f64 9221120237041090560))
+        (alt-lim (lim/make-cfdlimits 1000 10 10)))
+    (and (not (n/cfd-ns-state-valid? (forge-slot b 3 0.0)))
+         (not (n/cfd-ns-state-valid? (forge-slot b 3 nan)))
+         (not (n/cfd-ns-state-valid? (forge-slot b 4 nan)))
+         (not (n/cfd-ns-state-valid? (forge-slot b 5 nan)))
+         (not (n/cfd-ns-state-valid? (forge-slot b 9 (n/Lid nan))))
+         (not (n/cfd-ns-state-valid? (forge-slot b 11 alt-lim)))
+         (bad (n/cfd-ns-step (forge-slot b 3 0.0)))
+         (not (l/cfd-lbm-state-valid? (forge-slot a 5 nan)))
+         (not (l/cfd-lbm-state-valid? (forge-slot a 5 100.0)))
+         (not (l/cfd-lbm-state-valid? (forge-slot a 3 (l/InletOutlet nan 0.0))))
+         (not (l/cfd-lbm-state-valid? (forge-slot a 11 nan)))
+         (not (l/cfd-lbm-state-valid? (forge-slot a 10 alt-lim)))
+         (bad (l/cfd-lbm-step (forge-slot a 5 nan)))
+         (n/cfd-ns-state-valid? b)
+         (l/cfd-lbm-state-valid? a)
+         (lim/cfd-limits-valid? l0))))
+
 ;; Test caps and wide integers through public APIs without any catch/raise capability.
 (def main () -> str
   (let* ((l0 (c/cfd-limits))
          (a (ok (l/cfd-lbm-init 4 4 (l/Periodic) (l/MRT) 0.75 0.0 0.0 0.023 -0.011 (r/None) l0)))
          (b (ok (n/cfd-ns-init 4 4 1.0 0.1 0.11 0.0 0.0 (n/Lid 0.04) (n/Central) l0)))
          (valid (cases 0 20261206 a b l0 0)))
-    (if (lbm-wasm-stack l0)
+    (if (and (forged-seal-checks a b l0) (lbm-wasm-stack l0))
       (cat "CFD_EDGE_OK 56000 trials, zero raises, " (str valid) " finite valid cases")
-      (error "CFD LBM Wasm32 stack regression failed"))))
+      (error "CFD seal/stack regression failed"))))

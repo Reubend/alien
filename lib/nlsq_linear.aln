@@ -22,9 +22,11 @@
        (let ((v (f64-vec-ref r i))) (cost-norm2-loop r (fx+ i 1) m (f64+ acc (f64* (f64* 0.5 v) v)))))
       (t acc)))
 
-  ;; Deterministic half squared residual norm 0.5*||r||^2, identical across x86 SSE2/AVX2, AArch64, and Wasm32.
+  ;; Deterministic half squared residual norm 0.5*||r||^2, identical across x86 SSE2/AVX2, AArch64, and Wasm32 (NaN on OOB m).
   (def cost-half-norm2 ((r &f64-vec) (m i64)) -> f64
-    (cost-norm2-loop r 0 m 0.0))
+    (if (or (fx< m 0) (fx> m (f64-vec-len r)))
+      (f64/ 0.0 0.0)
+      (cost-norm2-loop r 0 m 0.0)))
 
   ;; Unrolled 4-way strided dot product preserving exact left-to-right IEEE summation order.
   (def- column-dot ((a &f64-vec) (b &f64-vec) (ia i64) (ib i64) (sa i64) (sb i64) (m i64) (acc f64)) -> f64
@@ -60,13 +62,26 @@
     (if (fx= i n) out
       (gradient-gen! jac r (fx+ i 1) n m (f64-vec-set out i (column-dot jac r i 0 n 1 m 0.0)))))
 
-  ;; Writes J^T*r into caller-owned workspace out, specializing the 4-column single-pass BCE kernel.
+  ;; Writes J^T*r into caller-owned workspace out, specializing the 4-column single-pass BCE kernel (no-op on invalid shape).
   (def normal-gradient-into! ((jac &f64-vec) (r &f64-vec) (n i64) (m i64) (out !f64-vec)) -> !f64-vec
-    (if (fx= n 4) (grad4-loop! jac r 0 m 0.0 0.0 0.0 0.0 out) (gradient-gen! jac r 0 n m out)))
+    (if (fx= n 4)
+      (if (or (fx< m 0) (fx> m (f64-vec-len r)) (fx> m (fxshr (f64-vec-len jac) 2)) (fx< (f64-vec-len out) 4))
+        out
+        (grad4-loop! jac r 0 m 0.0 0.0 0.0 0.0 out))
+      (let ((mn (lc/checked-mul-max m n (f64-vec-len jac))))
+        (if (or (fx<= n 0) (fx< m 0) (fx< mn 0) (fx< (f64-vec-len r) m) (fx< (f64-vec-len out) n))
+          out
+          (gradient-gen! jac r 0 n m out)))))
 
-  ;; Forms the normal-equation right hand side before box activity is applied.
+  ;; Forms the normal-equation right hand side before box activity is applied (empty on invalid shape).
   (def normal-gradient ((jac f64-vec) (r f64-vec) (n i64) (m i64)) -> f64-vec
-    (normal-gradient-into! jac r n m (f64-vec-make n 0.0)))
+    (let ((mn (lc/checked-mul-max m n (f64-vec-len jac))))
+      (cond
+        ((or (fx<= n 0) (fx> n (normal-max-elems)) (fx< m 0) (fx< mn 0) (fx< (f64-vec-len r) m))
+         (f64-vec-make 0 0.0))
+        ((fx= n 4)
+         (grad4-loop! jac r 0 m 0.0 0.0 0.0 0.0 (f64-vec-make 4 0.0)))
+        (t (gradient-gen! jac r 0 n m (f64-vec-make n 0.0))))))
 
   ;; Single-pass 10-accumulator BCE-clean 4x4 Gram J^T*J (zero bounds checks, zero XMM spills, mirrored).
   (def- gram4-loop! ((jac &f64-vec) (o i64) (end i64) (g00 f64) (g01 f64) (g02 f64) (g03 f64)
@@ -92,15 +107,27 @@
                 ((v !f64-vec) (f64-vec-set out (fx+ (fx* i n) j) d)))
            (gram-gen! jac i (fx+ j 1) n m (if (fx= i j) v (f64-vec-set v (fx+ (fx* j n) i) d)))))))
 
-  ;; Writes J^T*J into caller-owned workspace out, specializing the single-pass 4x4 kernel.
+  ;; Writes J^T*J into caller-owned workspace out, specializing the single-pass 4x4 kernel (no-op on invalid shape).
   (def normal-hessian-into! ((j &f64-vec) (n i64) (m i64) (out !f64-vec)) -> !f64-vec
     (if (fx= n 4)
-      (gram4-loop! j 0 (fx* m 4) 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 out)
-      (gram-gen! j 0 0 n m out)))
+      (if (or (fx< m 0) (fx> m (fxshr (f64-vec-len j) 2)) (fx< (f64-vec-len out) 16))
+        out
+        (gram4-loop! j 0 (fx* m 4) 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 out))
+      (let ((nn (lc/checked-mul-max n n (f64-vec-len out)))
+            (mn (lc/checked-mul-max m n (f64-vec-len j))))
+        (if (or (fx<= n 0) (fx< m 0) (fx< nn 0) (fx< mn 0))
+          out
+          (gram-gen! j 0 0 n m out)))))
 
-  ;; Builds J^T*J after the caller has checked the dense workspace limits.
+  ;; Builds J^T*J after validating dense workspace limits and input length against 61-bit overflow.
   (def normal-hessian ((j f64-vec) (n i64) (m i64)) -> f64-vec
-    (normal-hessian-into! j n m (f64-vec-make (fx* n n) 0.0)))
+    (let ((nn (lc/checked-mul-max n n (normal-max-elems)))
+          (mn (lc/checked-mul-max m n (f64-vec-len j))))
+      (cond
+        ((or (fx<= n 0) (fx< m 0) (fx< nn 0) (fx< mn 0)) (f64-vec-make 0 0.0))
+        ((fx= n 4)
+         (gram4-loop! j 0 (fx* m 4) 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 0.0 (f64-vec-make 16 0.0)))
+        (t (gram-gen! j 0 0 n m (f64-vec-make nn 0.0))))))
 
   ;; Non-inlined register-resident 4x4 damped active-set Cholesky solve (0.0-seeded sums as in chol-factor-loop!/fwd-sub/bwd-sub-ws!).
   (def- chol-step-4! ((a &f64-vec) (g &f64-vec) (active &i32-vec) (mu f64) (out !f64-vec) (guard i64)) -> !f64-vec
@@ -170,7 +197,12 @@
 
   ;; Exported workspace Cholesky factorizer for general n (writes status 1.0/0.0 into lbuf[n*n]).
   (def chol-factor-ws! ((a &f64-vec) (active &i32-vec) (mu f64) (n i64) (lbuf !f64-vec)) -> !f64-vec
-    (chol-factor-loop! a active mu n 0 0 0 0 0 0.0 lbuf))
+    (let* ((ll (f64-vec-len lbuf))
+           (nn (lc/checked-mul-max n n (normal-max-elems))))
+      (if (or (fx<= n 0) (fx< nn 0) (not (fx= (f64-vec-len a) nn)) (not (fx= (i32-vec-len active) n))
+              (fx<= ll nn) (not (f64= (f64- mu mu) 0.0)) (f64< mu 0.0))
+        (if (and (fx>= nn 0) (fx< nn ll)) (f64-vec-set lbuf nn 0.0) lbuf)
+        (chol-factor-loop! a active mu n 0 0 0 0 0 0.0 lbuf))))
 
   ;; Solves L y = -g (with locked coordinates pinned to zero) in place on the affine vector.
   (def- fwd-sub ((l &f64-vec) (g &f64-vec) (active &i32-vec) (n i64) (i i64) (ri i64) (k i64) (acc f64)
@@ -199,26 +231,44 @@
   ;; Zero-alloc damped Cholesky solve writing delta[0..n-1] and status delta[n] (1.0=ok, 0.0=fail); uses lbuf when n != 4.
   (def cholesky-step-ws! ((a &f64-vec) (g &f64-vec) (active &i32-vec) (mu f64) (n i64)
                           (lbuf &f64-vec) (out !f64-vec)) -> !f64-vec
-    (cond
-      ((fx= n 4) (chol-step-4! a g active mu out 0))
-      ((f64> (f64-vec-ref lbuf (fx* n n)) 0.5)
-       (let* ((last (fx- n 1)) (rl (fx* last n)))
-         (bwd-sub-ws! lbuf n last rl n (fx+ rl n) 0.0 (fwd-sub lbuf g active n 0 0 0 0.0 out))))
-      (t (f64-vec-set out n 0.0))))
+    (if (fx= n 4)
+      (cond
+        ((and (fx= (f64-vec-len a) 16) (fx= (f64-vec-len g) 4) (fx= (i32-vec-len active) 4)
+              (fx>= (f64-vec-len out) 5) (f64= (f64- mu mu) 0.0) (not (f64< mu 0.0)))
+         (chol-step-4! a g active mu out 0))
+        ((fx>= (f64-vec-len out) 5) (f64-vec-set out 4 0.0))
+        (t out))
+      (let* ((nn (lc/checked-mul-max n n (normal-max-elems)))
+             (ol (f64-vec-len out)))
+        (cond
+          ((or (fx<= n 0) (fx< nn 0) (not (fx= (f64-vec-len a) nn)) (not (fx= (f64-vec-len g) n))
+               (not (fx= (i32-vec-len active) n)) (fx<= (f64-vec-len lbuf) nn) (fx<= ol n)
+               (not (f64= (f64- mu mu) 0.0)) (f64< mu 0.0))
+           (if (and (fx>= n 0) (fx< n ol)) (f64-vec-set out n 0.0) out))
+          ((f64> (f64-vec-ref lbuf nn) 0.5)
+           (let* ((last (fx- n 1)) (rl (fx* last n)))
+             (bwd-sub-ws! lbuf n last rl n (fx+ rl n) 0.0 (fwd-sub lbuf g active n 0 0 0 0.0 out))))
+          (t (f64-vec-set out n 0.0))))))
 
   ;; Copies the first n lanes of src into a fresh n-element vector.
   (def- copy-n! ((src &f64-vec) (i i64) (n i64) (out !f64-vec)) -> f64-vec
     (if (fx>= i n) out (copy-n! src (fx+ i 1) n (f64-vec-set out i (f64-vec-ref src i)))))
 
-  ;; Returns None for singular pivots, overflow, or a nonfinite trial direction.
+  ;; Returns None for invalid shapes, negative/non-finite damping, singular pivots, overflow, or nonfinite steps.
   (def cholesky-step ((a f64-vec) (g f64-vec) (active i32-vec) (mu f64)) -> (res/Option f64-vec)
-    (let ((n (f64-vec-len g)))
-      (if (fx= n 4)
-        (let (((d !f64-vec) (chol-step-4! a g active mu (f64-vec-make 5 0.0) 0)))
-          (if (f64> (f64-vec-ref d 4) 0.5) (res/Some (copy-n! d 0 4 (f64-vec-make 4 0.0))) (res/None)))
-        (let* (((l !f64-vec) (chol-factor-ws! a active mu n (f64-vec-make (fx+ (fx* n n) 1) 0.0)))
-               ((d !f64-vec) (cholesky-step-ws! a g active mu n l (f64-vec-make (fx+ n 1) 0.0))))
-          (if (f64> (f64-vec-ref d n) 0.5) (res/Some (copy-n! d 0 n (f64-vec-make n 0.0))) (res/None))))))
+    (let* ((n (f64-vec-len g))
+           (nn (lc/checked-mul-max n n (normal-max-elems))))
+      (cond
+        ((or (fx<= n 0) (fx< nn 0) (not (fx= (f64-vec-len a) nn)) (not (fx= (i32-vec-len active) n))
+             (not (f64= (f64- mu mu) 0.0)) (f64< mu 0.0))
+         (res/None))
+        ((fx= n 4)
+         (let (((d !f64-vec) (chol-step-4! a g active mu (f64-vec-make 5 0.0) 0)))
+           (if (f64> (f64-vec-ref d 4) 0.5) (res/Some (copy-n! d 0 4 (f64-vec-make 4 0.0))) (res/None))))
+        (t
+         (let* (((l !f64-vec) (chol-factor-ws! a active mu n (f64-vec-make (fx+ nn 1) 0.0)))
+                ((d !f64-vec) (cholesky-step-ws! a g active mu n l (f64-vec-make (fx+ n 1) 0.0))))
+           (if (f64> (f64-vec-ref d n) 0.5) (res/Some (copy-n! d 0 n (f64-vec-make n 0.0))) (res/None)))))))
 
   ;; Fast 4-column, 2-row-unrolled BCE-clean row dot for exact ||J*p||^2 preserving exact left-to-right summation order.
   (def- image-norm4 ((jac &f64-vec) (p0 f64) (p1 f64) (p2 f64) (p3 f64) (i i64) (m i64) (sum f64)) -> f64
@@ -251,29 +301,41 @@
                              (f64* p2 (f64-vec-ref g 2))) (f64* p3 (f64-vec-ref g 3)))))
         (f64- (f64- 0.0 gp) (f64* 0.5 (image-norm4 jac p0 p1 p2 p3 0 m 0.0))))))
 
-  ;; Borrowed exact predicted decrease -g^T*p - 0.5*||J*p||^2 for the actual projected displacement.
+  ;; Borrowed exact predicted decrease -g^T*p - 0.5*||J*p||^2 for the actual projected displacement (NaN on invalid shape).
   (def predicted-decrease-b ((jac &f64-vec) (p &f64-vec) (g &f64-vec) (m i64) (n i64)) -> f64
     (if (fx= n 4)
-      (pred-dec-4 jac p g m 0)
-      (f64- (f64- 0.0 (column-dot p g 0 0 1 1 n 0.0)) (f64* 0.5 (image-norm jac p 0 m n 0.0)))))
+      (if (or (fx< m 0) (fx> m (fxshr (f64-vec-len jac) 2)) (fx< (f64-vec-len p) 4) (fx< (f64-vec-len g) 4))
+        (f64/ 0.0 0.0)
+        (pred-dec-4 jac p g m 0))
+      (let ((mn (lc/checked-mul-max m n (f64-vec-len jac))))
+        (if (or (fx<= n 0) (fx< m 0) (fx< mn 0) (fx< (f64-vec-len p) n) (fx< (f64-vec-len g) n))
+          (f64/ 0.0 0.0)
+          (f64- (f64- 0.0 (column-dot p g 0 0 1 1 n 0.0)) (f64* 0.5 (image-norm jac p 0 m n 0.0)))))))
 
-  ;; Predicted decrease equals -g^T*p - 0.5*||J*p||^2 for the actual projected displacement.
+  ;; Predicted decrease equals -g^T*p - 0.5*||J*p||^2 for the actual projected displacement (NaN on invalid shape).
   (def predicted-decrease ((jac f64-vec) (p f64-vec) (g f64-vec) (m i64) (n i64)) -> f64
     (predicted-decrease-b jac p g m n))
 
-  ;; General loop for infinity norm.
+  ;; General loop for infinity norm, propagating NaN rather than silently skipping unordered lanes.
   (def- norm-inf-loop ((v &f64-vec) (i i64) (n i64) (acc f64)) -> f64
     (if (fx>= i n) acc
       (let* ((x (f64-vec-ref v i)) (a (if (f64> x 0.0) x (f64- 0.0 x))))
-        (norm-inf-loop v (fx+ i 1) n (if (f64> a acc) a acc)))))
+        (if (f64= a a)
+          (norm-inf-loop v (fx+ i 1) n (if (f64> a acc) a acc))
+          a))))
 
-  ;; A max norm is sufficient for componentwise step and gradient termination, fast-pathing n=4 with the same NaN-skipping order.
+  ;; A max norm for componentwise step and gradient termination (returns NaN on OOB range or NaN lane).
   (def norm-inf ((v &f64-vec) (i i64) (n i64) (acc f64)) -> f64
-    (if (and (fx= i 0) (fx= n 4))
-      (let* ((x0 (f64-vec-ref v 0)) (a0 (if (f64> x0 0.0) x0 (f64- 0.0 x0)))
-             (x1 (f64-vec-ref v 1)) (a1 (if (f64> x1 0.0) x1 (f64- 0.0 x1)))
-             (x2 (f64-vec-ref v 2)) (a2 (if (f64> x2 0.0) x2 (f64- 0.0 x2)))
-             (x3 (f64-vec-ref v 3)) (a3 (if (f64> x3 0.0) x3 (f64- 0.0 x3)))
-             (m0 (if (f64> a0 acc) a0 acc)) (m1 (if (f64> a1 m0) a1 m0)) (m2 (if (f64> a2 m1) a2 m1)))
-        (if (f64> a3 m2) a3 m2))
-      (norm-inf-loop v i n acc))))
+    (cond
+      ((or (fx< i 0) (fx< n i) (fx> n (f64-vec-len v))) (f64/ 0.0 0.0))
+      ((not (f64= acc acc)) acc)
+      ((and (fx= i 0) (fx= n 4))
+       (let* ((x0 (f64-vec-ref v 0)) (a0 (if (f64> x0 0.0) x0 (f64- 0.0 x0)))
+              (x1 (f64-vec-ref v 1)) (a1 (if (f64> x1 0.0) x1 (f64- 0.0 x1)))
+              (x2 (f64-vec-ref v 2)) (a2 (if (f64> x2 0.0) x2 (f64- 0.0 x2)))
+              (x3 (f64-vec-ref v 3)) (a3 (if (f64> x3 0.0) x3 (f64- 0.0 x3)))
+              (m0 (if (f64> a0 acc) a0 acc)) (m1 (if (f64> a1 m0) a1 m0))
+              (m2 (if (f64> a2 m1) a2 m1)) (m3 (if (f64> a3 m2) a3 m2))
+              (s (f64+ (f64+ a0 a1) (f64+ a2 a3))))
+         (if (f64= s s) m3 s)))
+      (t (norm-inf-loop v i n acc)))))
