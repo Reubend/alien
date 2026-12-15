@@ -853,7 +853,10 @@ export function xaAirRtCompactObjAltsExt(uRefs: unknown, extraRoots: unknown, li
       )
       : null
   );
-  const a2e = ((!al_truthy(noFrzP)) ? a2d : (al_truthy(noAllocP) ? cons(cons("rt_freeze_const_globals", "rt_freeze_noop"), a2d) : cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)));
+  const a2e = ((!al_truthy(noFrzP)) ? a2d : (al_truthy(noAllocP) ? cons(
+    cons("rt_freeze_const_globals", "rt_freeze_noop"),
+    cons(cons("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d)
+  ) : cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)));
   if ((!((bits & 16384n) === 0n))) {
     return a2e;
   } else {

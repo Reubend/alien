@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 56 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 60 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_x64_tramp_nil_slots/3, xa_be_x64_tramp_save_tc/4, xa_be_x64_tramp_restore_tc/4, xa_be_x64_tramp_emit_gs_restore/3, xa_be_x64_tramp_save_gprs/3, xa_be_x64_tramp_save_fprs/3, xa_be_x64_tramp_load_alien_args/3, xa_be_x64_tramp_unmarshal_ret/4, xa_be_x64_emit_export_c_tramp_lbl_opts/3, xa_be_x64_emit_export_c_tramp_lbl/3, xa_be_x64_emit_export_c_tramp/2, xa_be_x64_emit_eb_lifecycle_wrappers/1, xa_be_x64_emit_lib_lifecycle_wrappers_opt/2, xa_be_x64_emit_lib_lifecycle_wrappers/1, xa_be_x64_emit_pthread_start_tramp/1, xa_be_x64_emit_pthread_start_tramp_r15/1, xa_be_x64_emit_tc_r15_run_init/0, xa_be_x64_emit_posix_r15_lib_helpers/0, xa_be_x64_emit_win64_lib_helpers/0, xa_be_x64_standalone_cb_enter_sysv_ir/0, xa_be_x64_standalone_cb_enter_tcr15_ir/0, xa_be_x64_sa_anchor_ins/1, xa_be_x64_emit_x64_c_main/2, xa_be_x64_compile_fn_td_nhr/10, xa_be_x64_compile_fn_td_nogc/9, xa_be_x64_compile_fn_td/8, xa_be_x64_param_fty/1, xa_be_x64_tramp_marshal_args_sysv/8, xa_be_x64_tramp_marshal_args_win64/4, xa_be_x64_tramp_unmarshal_ret_off/4, xa_be_x64_win64_save_xmms/2, xa_be_x64_win64_restore_xmms/2, xa_be_x64_tramp_err_ret_onto/3, xa_be_x64_emit_export_c_tramp_win64_err/5, xa_be_x64_tramp_shared_helpers/1, xa_be_x64_tramp_sysv_entry_onto_opt/6, xa_be_x64_tramp_sysv_exit_onto_opt/8, xa_be_x64_tramp_sysv_catch_onto_opt/7, xa_be_x64_emit_export_c_tramp_sysv_v2_opt/7, xa_be_x64_emit_export_c_tramp_sysv_v2_err/6, xa_be_x64_count_param_tys/3, xa_be_x64_emit_export_c_tramp_lbl_td_opt/5, xa_be_x64_emit_export_c_tramp_lbl_td/4, xa_be_x64_tramp_catch_barrier_onto/2, xa_be_x64_tramp_clear_err_onto/2]).
 
@@ -261,6 +261,8 @@ xa_be_x64_emit_lib_lifecycle_wrappers_opt(LibPfx, EbP) ->
             [7, "rt_lib_init"],
             [0, (Pfx ++ "alien_lib_thread_detach")],
             [7, "rt_lib_thread_detach"],
+            [0, (Pfx ++ "alien_lib_thread_trim")],
+            [7, "rt_lib_thread_trim"],
             [0, (Pfx ++ "alien_lib_shutdown")],
             [7, "rt_lib_shutdown"],
             [0, (Pfx ++ "alien_last_error")],
@@ -1759,12 +1761,270 @@ xa_be_x64_tramp_rest_tc_ptr(Offs, Idx, Acc) ->
             xa_be_x64_tramp_rest_tc_ptr(al_cdr(Offs), al_wrap((Idx + 1)), _Th3)
     end.
 
-%% Emit once-per-object shared SysV export-c TC save/restore (and `gs:` restore) leaf helpers.
+%% Shared outlined SysV catch-barrier helper body using `r9` as record pointer and `r8` as saved caller `rsp`
+%% (preserving `rdx`/`rsi`/`rdi` and storing exact caller `rsp` = `rsp + 8` inside `__xa_x64_tramp_sysv_entry`).
+% local
+xa_be_x64_tramp_sh_catch_barrier(TcR15P, Acc) ->
+    A0 = begin
+        _Th1 = Acc,
+        _Th2 = al_cons([70, 1, 208], _Th1),
+        _Th3 = al_cons([10, 1, 0], _Th2),
+        _Th4 = al_cons([5, "e", ".Ltramp_sh_cbz"], _Th3),
+        al_cons([14, 9, 1, 32], _Th4)
+    end,
+    A1 = case al_truthy(TcR15P) of
+        true ->
+            _Th1_1 = A0,
+            al_cons([14, 0, 15, 63392], _Th1_1);
+        false ->
+            _Th1_2 = A0,
+            _Th2_1 = al_cons([70, 0, 0], _Th1_2),
+            al_cons([11, 0, 63392], _Th2_1)
+    end,
+    A2 = begin
+        _Th1_3 = A1,
+        _Th2_2 = al_cons([22, 9, 0], _Th1_3),
+        al_cons([5, "ne", ".Ltramp_sh_cbc"], _Th2_2)
+    end,
+    A3 = case al_truthy(TcR15P) of
+        true ->
+            _Th1_4 = A2,
+            _Th2_3 = al_cons([14, 9, 15, 66624], _Th1_4),
+            _Th3_1 = al_cons([7, ".Ltramp_sh_cbp"], _Th2_3),
+            _Th4_1 = al_cons([0, ".Ltramp_sh_cbc"], _Th3_1),
+            al_cons([14, 0, 15, 69632], _Th4_1);
+        false ->
+            _Th1_5 = A2,
+            _Th2_4 = al_cons([70, 9, 0], _Th1_5),
+            _Th3_2 = al_cons([11, 9, 66624], _Th2_4),
+            _Th4_2 = al_cons([7, ".Ltramp_sh_cbp"], _Th3_2),
+            _Th5 = al_cons([0, ".Ltramp_sh_cbc"], _Th4_2),
+            _Th6 = al_cons([70, 0, 0], _Th5),
+            al_cons([11, 0, 69632], _Th6)
+    end,
+    A4 = begin
+        _Th1_6 = A3,
+        _Th2_5 = al_cons([22, 9, 0], _Th1_6),
+        _Th3_3 = al_cons([5, "ae", "rt_err_catch_depth"], _Th2_5),
+        _Th4_3 = al_cons([7, ".Ltramp_sh_cbp"], _Th3_3),
+        al_cons([0, ".Ltramp_sh_cbz"], _Th4_3)
+    end,
+    A5 = case al_truthy(TcR15P) of
+        true -> al_cons([14, 9, 15, 8704], A4);
+        false -> [[11, 9, 8704] | al_cons([70, 9, 0], A4)]
+    end,
+    _Th1_7 = A5,
+    _Th2_6 = al_cons([0, ".Ltramp_sh_cbp"], _Th1_7),
+    _Th3_4 = al_cons([3, 9, 0, 1], _Th2_6),
+    _Th4_4 = al_cons([3, 9, 8, 5], _Th3_4),
+    _Th5_1 = al_cons([3, 9, 16, 8], _Th4_4),
+    _Th6_1 = al_cons([15, 0, "rt_bad_ret"], _Th5_1),
+    _Th7 = al_cons([3, 9, 24, 0], _Th6_1),
+    al_cons([71, 208, 9], _Th7).
+
+%% Shared outlined SysV entry helper `__xa_x64_tramp_sysv_entry` (`rdi=&rbp[base-off]`, `rsi=l_catch_f`,
+%% `rdx=l_catch_r`, `r10=outer_rsp`, `rbp=tramp_rbp`, `rsp=tramp_rsp-8`).
+% local
+xa_be_x64_tramp_sh_entry(TcR15P, Acc) ->
+    A0 = begin
+        _Th1 = Acc,
+        _Th2 = al_cons([0, "__xa_x64_tramp_sysv_entry"], _Th1),
+        _Th3 = al_cons([14, 8, 4, 8], _Th2),
+        _Th4 = al_cons([70, 0, 70040], _Th3),
+        _Th5 = al_cons([70, 11, 70072], _Th4),
+        _Th6 = al_cons([25, 11, 0], _Th5),
+        _Th7 = al_cons([70, 1, 70064], _Th6),
+        _Th8 = al_cons([25, 11, 1], _Th7),
+        _Th9 = al_cons([5, "ne", ".Ltramp_sh_rin"], _Th8),
+        _Th10 = al_cons([142, 10, 136, 0], _Th9),
+        al_cons([150, 70040, 1], _Th10)
+    end,
+    A1 = xa_be_x64_tramp_clear_err_onto(".Ltramp_sh_clrf", A0),
+    A2 = begin
+        _Th1_1 = A1,
+        _Th2_1 = al_cons([70, 11, 320], _Th1_1),
+        _Th3_1 = al_cons([3, 7, -16, 11], _Th2_1),
+        _Th4_1 = al_cons([70, 11, 504], _Th3_1),
+        _Th5_1 = al_cons([3, 7, -24, 11], _Th4_1),
+        _Th6_1 = al_cons([70, 11, 65496], _Th5_1),
+        _Th7_1 = al_cons([3, 7, -80, 11], _Th6_1),
+        _Th8_1 = al_cons([70, 11, 216], _Th7_1),
+        _Th9_1 = al_cons([3, 7, -96, 11], _Th8_1),
+        _Th10_1 = al_cons([71, 344, 5], _Th9_1),
+        _Th11 = al_cons([71, 352, 8], _Th10_1),
+        al_cons([71, 360, 6], _Th11)
+    end,
+    A3 = case al_truthy(TcR15P) of
+        true -> al_cons([14, 9, 15, 8704], A2);
+        false -> [[11, 9, 8704] | al_cons([70, 9, 0], A2)]
+    end,
+    A4 = begin
+        _Th1_2 = A3,
+        _Th2_2 = al_cons([142, 9, 0, 0], _Th1_2),
+        _Th3_2 = al_cons([3, 9, 8, 5], _Th2_2),
+        _Th4_2 = al_cons([3, 9, 16, 8], _Th3_2),
+        _Th5_2 = al_cons([15, 0, "rt_bad_ret"], _Th4_2),
+        _Th6_2 = al_cons([3, 9, 24, 0], _Th5_2),
+        _Th7_2 = al_cons([71, 208, 9], _Th6_2),
+        _Th8_2 = al_cons([21], _Th7_2),
+        _Th9_2 = al_cons([0, ".Ltramp_sh_rin"], _Th8_2),
+        _Th10_2 = al_cons([142, 10, 136, 1], _Th9_2),
+        _Th11_1 = al_cons([11, 0, 1], _Th10_2),
+        _Th12 = al_cons([71, 70040, 0], _Th11_1),
+        _Th13 = al_cons([9, "__xa_x64_tramp_tc_save"], _Th12),
+        _Th14 = al_cons([150, 63392, 0], _Th13),
+        _Th15 = al_cons([150, 320, 3], _Th14),
+        _Th16 = al_cons([150, 200, 0], _Th15),
+        _Th17 = al_cons([150, 224, 0], _Th16),
+        _Th18 = xa_be_x64_tramp_clear_err_onto(".Ltramp_sh_clrr", _Th17),
+        _Th19 = al_cons([71, 344, 5], _Th18),
+        _Th20 = al_cons([71, 352, 8], _Th19),
+        al_cons([71, 360, 2], _Th20)
+    end,
+    al_cons([21], xa_be_x64_tramp_sh_catch_barrier(TcR15P, A4)).
+
+%% Shared outlined SysV normal-exit helper `__xa_x64_tramp_sysv_exit` (`rdi=&rbp[base-off]`, returns `r10=outer_rsp`).
+%% On outermost fast exit, clears `[rbp-8]=0` (dead marshaled args) and calls `rt_lib_exit_maybe_trim` so transient
+%% >8 MiB C-FFI allocations are reclaimed and `MADV_DONTNEED`-trimmed automatically with zero small-call overhead.
+% local
+xa_be_x64_tramp_sh_exit(Acc) ->
+    _Th1 = Acc,
+    _Th2 = al_cons([0, "__xa_x64_tramp_sysv_exit"], _Th1),
+    _Th3 = al_cons([18, 7], _Th2),
+    _Th4 = al_cons([2, 10, 7, -120], _Th3),
+    _Th5 = al_cons([2, 11, 10, 136], _Th4),
+    _Th6 = al_cons([28, 11, 11], _Th5),
+    _Th7 = al_cons([5, "ne", ".Ltramp_sh_rex"], _Th6),
+    _Th8 = al_cons([70, 11, 70064], _Th7),
+    _Th9 = al_cons([28, 11, 11], _Th8),
+    _Th10 = al_cons([5, "e", ".Ltramp_sh_clnf"], _Th9),
+    _Th11 = al_cons([163, 7, 7], _Th10),
+    _Th12 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th11),
+    _Th13 = al_cons([0, ".Ltramp_sh_clnf"], _Th12),
+    _Th14 = xa_be_x64_tramp_clear_err_onto(".Ltramp_sh_cexf", _Th13),
+    _Th15 = al_cons([142, 5, -8, 0], _Th14),
+    _Th16 = al_cons([9, "rt_lib_exit_maybe_trim"], _Th15),
+    _Th17 = al_cons([150, 208, 0], _Th16),
+    _Th18 = al_cons([150, 200, 0], _Th17),
+    _Th19 = al_cons([150, 224, 0], _Th18),
+    _Th20 = al_cons([2, 7, 4, 0], _Th19),
+    _Th21 = al_cons([2, 11, 7, -16], _Th20),
+    _Th22 = al_cons([71, 320, 11], _Th21),
+    _Th23 = al_cons([2, 11, 7, -24], _Th22),
+    _Th24 = al_cons([71, 504, 11], _Th23),
+    _Th25 = al_cons([2, 11, 7, -80], _Th24),
+    _Th26 = al_cons([71, 65496, 11], _Th25),
+    _Th27 = al_cons([2, 11, 7, -96], _Th26),
+    _Th28 = al_cons([71, 216, 11], _Th27),
+    _Th29 = al_cons([71, 70016, 12], _Th28),
+    _Th30 = al_cons([71, 70024, 13], _Th29),
+    _Th31 = al_cons([150, 70040, 0], _Th30),
+    _Th32 = al_cons([19, 7], _Th31),
+    _Th33 = al_cons([2, 10, 7, -120], _Th32),
+    _Th34 = al_cons([21], _Th33),
+    _Th35 = al_cons([0, ".Ltramp_sh_rex"], _Th34),
+    _Th36 = al_cons([2, 7, 7, -112], _Th35),
+    _Th37 = al_cons([70, 11, 70064], _Th36),
+    _Th38 = al_cons([22, 11, 7], _Th37),
+    _Th39 = al_cons([5, "e", ".Ltramp_sh_clnr"], _Th38),
+    _Th40 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th39),
+    _Th41 = al_cons([0, ".Ltramp_sh_clnr"], _Th40),
+    _Th42 = al_cons([2, 7, 4, 0], _Th41),
+    _Th43 = al_cons([9, "__xa_x64_tramp_tc_rest"], _Th42),
+    _Th44 = xa_be_x64_tramp_clear_err_onto(".Ltramp_sh_cexr", _Th43),
+    _Th45 = al_cons([71, 70016, 12], _Th44),
+    _Th46 = al_cons([71, 70024, 13], _Th45),
+    _Th47 = al_cons([70, 11, 70040], _Th46),
+    _Th48 = al_cons([12, 11, 1], _Th47),
+    _Th49 = al_cons([71, 70040, 11], _Th48),
+    _Th50 = al_cons([19, 7], _Th49),
+    _Th51 = al_cons([2, 10, 7, -120], _Th50),
+    al_cons([21], _Th51).
+
+%% Shared outlined SysV fast & reentrant catch helpers `__xa_x64_tramp_sysv_catch_f` / `_catch_r`
+%% (`rdi=&rbp[base-off]`, `rax=err_val`, returns `r10=outer_rsp`).
+% local
+xa_be_x64_tramp_sh_catch(TcR15P, Acc) ->
+    Af0 = begin
+        _Th1 = Acc,
+        _Th2 = al_cons([0, "__xa_x64_tramp_sysv_catch_f"], _Th1),
+        _Th3 = al_cons([18, 7], _Th2),
+        _Th4 = al_cons([4, 3, 7], _Th3),
+        al_cons([4, 14, 7], _Th4)
+    end,
+    Af1 = case al_truthy(TcR15P) of
+        true -> Af0;
+        false -> al_cons([4, 15, 7], Af0)
+    end,
+    Af = begin
+        _Th1_1 = Af1,
+        _Th2_1 = al_cons([1, 7, 0], _Th1_1),
+        _Th3_1 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_1),
+        _Th4_1 = al_cons([2, 7, 4, 0], _Th3_1),
+        _Th5 = al_cons([2, 7, 7, -80], _Th4_1),
+        _Th6 = al_cons([4, 6, 1], _Th5),
+        _Th7 = al_cons([9, "rt_arena_unwind_to_depth"], _Th6),
+        _Th8 = al_cons([163, 7, 7], _Th7),
+        _Th9 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th8),
+        _Th10 = al_cons([150, 208, 0], _Th9),
+        _Th11 = al_cons([150, 63392, 0], _Th10),
+        _Th12 = al_cons([150, 200, 0], _Th11),
+        _Th13 = al_cons([150, 224, 0], _Th12),
+        _Th14 = al_cons([2, 7, 4, 0], _Th13),
+        _Th15 = al_cons([2, 11, 7, -16], _Th14),
+        _Th16 = al_cons([71, 320, 11], _Th15),
+        _Th17 = al_cons([2, 11, 7, -24], _Th16),
+        _Th18 = al_cons([71, 504, 11], _Th17),
+        _Th19 = al_cons([2, 11, 7, -80], _Th18),
+        _Th20 = al_cons([71, 65496, 11], _Th19),
+        _Th21 = al_cons([2, 11, 7, -96], _Th20),
+        _Th22 = al_cons([71, 216, 11], _Th21),
+        _Th23 = al_cons([71, 70016, 12], _Th22),
+        _Th24 = al_cons([71, 70024, 13], _Th23),
+        _Th25 = al_cons([150, 70040, 0], _Th24),
+        _Th26 = al_cons([19, 7], _Th25),
+        _Th27 = al_cons([2, 10, 7, -120], _Th26),
+        al_cons([21], _Th27)
+    end,
+    Ar0 = begin
+        _Th1_2 = Af,
+        _Th2_2 = al_cons([0, "__xa_x64_tramp_sysv_catch_r"], _Th1_2),
+        _Th3_2 = al_cons([18, 7], _Th2_2),
+        _Th4_2 = al_cons([4, 3, 7], _Th3_2),
+        al_cons([4, 14, 7], _Th4_2)
+    end,
+    Ar1 = case al_truthy(TcR15P) of
+        true -> Ar0;
+        false -> al_cons([4, 15, 7], Ar0)
+    end,
+    _Th1_3 = Ar1,
+    _Th2_3 = al_cons([1, 7, 0], _Th1_3),
+    _Th3_3 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_3),
+    _Th4_3 = al_cons([2, 7, 4, 0], _Th3_3),
+    _Th5_1 = al_cons([2, 7, 7, -80], _Th4_3),
+    _Th6_1 = al_cons([4, 6, 1], _Th5_1),
+    _Th7_1 = al_cons([9, "rt_arena_unwind_to_depth"], _Th6_1),
+    _Th8_1 = al_cons([2, 7, 4, 0], _Th7_1),
+    _Th9_1 = al_cons([2, 7, 7, -112], _Th8_1),
+    _Th10_1 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th9_1),
+    _Th11_1 = al_cons([2, 7, 4, 0], _Th10_1),
+    _Th12_1 = al_cons([9, "__xa_x64_tramp_tc_rest"], _Th11_1),
+    _Th13_1 = al_cons([150, 70048, 1], _Th12_1),
+    _Th14_1 = al_cons([71, 70016, 12], _Th13_1),
+    _Th15_1 = al_cons([71, 70024, 13], _Th14_1),
+    _Th16_1 = al_cons([70, 11, 70040], _Th15_1),
+    _Th17_1 = al_cons([12, 11, 1], _Th16_1),
+    _Th18_1 = al_cons([71, 70040, 11], _Th17_1),
+    _Th19_1 = al_cons([19, 7], _Th18_1),
+    _Th20_1 = al_cons([2, 10, 7, -120], _Th19_1),
+    al_cons([21], _Th20_1).
+
+%% Emit once-per-object shared SysV export-c TC save/restore, entry/exit/catch, and `gs:` restore helpers.
 xa_be_x64_tramp_shared_helpers(TcR15P) ->
     TcOffs = [208, 63392, 320, 504, 344, 352, 360, 376, 384, 392, 65496, 200, 216, 224, 70064],
     A1 = xa_be_x64_tramp_save_tc_ptr(TcOffs, 0, [[0, "__xa_x64_tramp_tc_save"]]),
     A2 = xa_be_x64_tramp_rest_tc_ptr(TcOffs, 0, al_cons([0, "__xa_x64_tramp_tc_rest"], A1)),
-    A3 = case al_truthy(TcR15P) of
+    _Th1 = case al_truthy(TcR15P) of
         true -> A2;
         false ->
             al_cons([21], xa_be_x64_tramp_emit_gs_restore(
@@ -1773,7 +2033,10 @@ xa_be_x64_tramp_shared_helpers(TcR15P) ->
     al_cons([0, "__xa_x64_tramp_gs_rest"], A2)
 ))
     end,
-    lists:reverse(A3).
+    _Th2 = xa_be_x64_tramp_sh_entry(TcR15P, _Th1),
+    _Th3 = xa_be_x64_tramp_sh_exit(_Th2),
+    _Th4 = xa_be_x64_tramp_sh_catch(TcR15P, _Th3),
+    lists:reverse(_Th4).
 
 %% Emit inline or outlined 15-slot TC save onto reversed IR accumulator `acc`.
 % local
@@ -1791,206 +2054,232 @@ xa_be_x64_tramp_rest_tc_opt(TcOffs, BaseOff, OutP, Acc) ->
         false -> xa_be_x64_tramp_restore_tc(TcOffs, 0, BaseOff, Acc)
     end.
 
-%% Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Both `gs:` and `tc-r15`
-%% admit the 4-slot fast path strictly when TC[70040]==TC[70072]==TC[70064]==0 and clear ffi-last-err through
-%% `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced on every export and callback.
+%% Emit SysV FFI v2 TC entry setup with optional outlined shared helper (`out-p`). Both `gs:` and `tc-r15`
+%% admit the 4-slot fast path strictly when `TC[70040]==TC[70072]==TC[70064]==0` and clear ffi-last-err through
+%% `xa-be-x64-tramp-clear-err-onto`, keeping `rt_lib_err_active` balanced on every export and callback.
 xa_be_x64_tramp_sysv_entry_onto_opt(CSym, TcOffs, BaseOff, TcR15P, OutP, Acc) ->
-    LCatchR = (".Ltramp_catr_" ++ CSym),
-    LReentIn = (".Ltramp_rin_" ++ CSym),
-    LBody = (".Ltramp_body_" ++ CSym),
     LCatchF = (".Ltramp_catf_" ++ CSym),
-    AF0 = begin
-        _Th1 = Acc,
-        _Th2 = al_cons([70, 0, 70040], _Th1),
-        _Th3 = al_cons([70, 11, 70072], _Th2),
-        _Th4 = al_cons([25, 11, 0], _Th3),
-        _Th5 = al_cons([70, 1, 70064], _Th4),
-        _Th6 = al_cons([25, 11, 1], _Th5),
-        _Th7 = al_cons([5, "ne", LReentIn], _Th6),
-        _Th8 = al_cons([142, 10, 136, 0], _Th7),
-        al_cons([150, 70040, 1], _Th8)
-    end,
-    AF1 = xa_be_x64_tramp_clear_err_onto((".Ltramp_clrf_" ++ CSym), AF0),
-    AF2 = begin
-        _Th1_1 = AF1,
-        _Th2_1 = al_cons([70, 11, 320], _Th1_1),
-        _Th3_1 = al_cons([3, 5, al_wrap((BaseOff - 16)), 11], _Th2_1),
-        _Th4_1 = al_cons([70, 11, 504], _Th3_1),
-        _Th5_1 = al_cons([3, 5, al_wrap((BaseOff - 24)), 11], _Th4_1),
-        _Th6_1 = al_cons([70, 11, 65496], _Th5_1),
-        _Th7_1 = al_cons([3, 5, al_wrap((BaseOff - 80)), 11], _Th6_1),
-        _Th8_1 = al_cons([70, 11, 216], _Th7_1),
-        _Th9 = al_cons([3, 5, al_wrap((BaseOff - 96)), 11], _Th8_1),
-        _Th10 = al_cons([71, 344, 5], _Th9),
-        _Th11 = al_cons([71, 352, 4], _Th10),
-        _Th12 = al_cons([15, 11, LCatchF], _Th11),
-        al_cons([71, 360, 11], _Th12)
-    end,
-    AF3 = case al_truthy(TcR15P) of
-        true -> al_cons([14, 2, 15, 8704], AF2);
-        false -> [[11, 2, 8704] | al_cons([70, 2, 0], AF2)]
-    end,
-    AR0 = begin
-        _Th1_2 = AF3,
-        _Th2_2 = al_cons([142, 2, 0, 0], _Th1_2),
-        _Th3_2 = al_cons([3, 2, 8, 5], _Th2_2),
-        _Th4_2 = al_cons([3, 2, 16, 4], _Th3_2),
-        _Th5_2 = al_cons([15, 0, "rt_bad_ret"], _Th4_2),
-        _Th6_2 = al_cons([3, 2, 24, 0], _Th5_2),
-        _Th7_2 = al_cons([71, 208, 2], _Th6_2),
-        _Th8_2 = al_cons([7, LBody], _Th7_2),
-        _Th9_1 = al_cons([0, LReentIn], _Th8_2),
-        _Th10_1 = al_cons([142, 10, 136, 1], _Th9_1),
-        _Th11_1 = al_cons([11, 0, 1], _Th10_1),
-        al_cons([71, 70040, 0], _Th11_1)
-    end,
-    AR1 = xa_be_x64_tramp_save_tc_opt(TcOffs, BaseOff, OutP, AR0),
-    AR2 = begin
-        _Th1_3 = AR1,
-        _Th2_3 = al_cons([150, 63392, 0], _Th1_3),
-        _Th3_3 = al_cons([150, 320, 3], _Th2_3),
-        _Th4_3 = al_cons([150, 200, 0], _Th3_3),
-        _Th5_3 = al_cons([150, 224, 0], _Th4_3),
-        xa_be_x64_tramp_clear_err_onto((".Ltramp_clrr_" ++ CSym), _Th5_3)
-    end,
-    _Th1_4 = AR2,
-    _Th2_4 = al_cons([71, 344, 5], _Th1_4),
-    _Th3_4 = al_cons([71, 352, 4], _Th2_4),
-    _Th4_4 = al_cons([15, 11, LCatchR], _Th3_4),
-    _Th5_4 = al_cons([71, 360, 11], _Th4_4),
-    _Th6_3 = xa_be_x64_tramp_catch_barrier_onto(CSym, _Th5_4),
-    al_cons([0, LBody], _Th6_3).
+    LCatchR = (".Ltramp_catr_" ++ CSym),
+    case al_truthy(OutP) of
+        true ->
+            _Th1 = Acc,
+            _Th2 = al_cons([14, 7, 5, BaseOff], _Th1),
+            _Th3 = al_cons([15, 6, LCatchF], _Th2),
+            _Th4 = al_cons([15, 2, LCatchR], _Th3),
+            al_cons([9, "__xa_x64_tramp_sysv_entry"], _Th4);
+        false ->
+            LReentIn = (".Ltramp_rin_" ++ CSym),
+            LBody = (".Ltramp_body_" ++ CSym),
+            AF0 = begin
+                _Th1_1 = Acc,
+                _Th2_1 = al_cons([70, 0, 70040], _Th1_1),
+                _Th3_1 = al_cons([70, 11, 70072], _Th2_1),
+                _Th4_1 = al_cons([25, 11, 0], _Th3_1),
+                _Th5 = al_cons([70, 1, 70064], _Th4_1),
+                _Th6 = al_cons([25, 11, 1], _Th5),
+                _Th7 = al_cons([5, "ne", LReentIn], _Th6),
+                _Th8 = al_cons([142, 10, 136, 0], _Th7),
+                al_cons([150, 70040, 1], _Th8)
+            end,
+            AF1 = xa_be_x64_tramp_clear_err_onto((".Ltramp_clrf_" ++ CSym), AF0),
+            AF2 = begin
+                _Th1_2 = AF1,
+                _Th2_2 = al_cons([70, 11, 320], _Th1_2),
+                _Th3_2 = al_cons([3, 5, al_wrap((BaseOff - 16)), 11], _Th2_2),
+                _Th4_2 = al_cons([70, 11, 504], _Th3_2),
+                _Th5_1 = al_cons([3, 5, al_wrap((BaseOff - 24)), 11], _Th4_2),
+                _Th6_1 = al_cons([70, 11, 65496], _Th5_1),
+                _Th7_1 = al_cons([3, 5, al_wrap((BaseOff - 80)), 11], _Th6_1),
+                _Th8_1 = al_cons([70, 11, 216], _Th7_1),
+                _Th9 = al_cons([3, 5, al_wrap((BaseOff - 96)), 11], _Th8_1),
+                _Th10 = al_cons([71, 344, 5], _Th9),
+                _Th11 = al_cons([71, 352, 4], _Th10),
+                _Th12 = al_cons([15, 11, LCatchF], _Th11),
+                al_cons([71, 360, 11], _Th12)
+            end,
+            AF3 = case al_truthy(TcR15P) of
+                true -> al_cons([14, 2, 15, 8704], AF2);
+                false -> [[11, 2, 8704] | al_cons([70, 2, 0], AF2)]
+            end,
+            AR0 = begin
+                _Th1_3 = AF3,
+                _Th2_3 = al_cons([142, 2, 0, 0], _Th1_3),
+                _Th3_3 = al_cons([3, 2, 8, 5], _Th2_3),
+                _Th4_3 = al_cons([3, 2, 16, 4], _Th3_3),
+                _Th5_2 = al_cons([15, 0, "rt_bad_ret"], _Th4_3),
+                _Th6_2 = al_cons([3, 2, 24, 0], _Th5_2),
+                _Th7_2 = al_cons([71, 208, 2], _Th6_2),
+                _Th8_2 = al_cons([7, LBody], _Th7_2),
+                _Th9_1 = al_cons([0, LReentIn], _Th8_2),
+                _Th10_1 = al_cons([142, 10, 136, 1], _Th9_1),
+                _Th11_1 = al_cons([11, 0, 1], _Th10_1),
+                al_cons([71, 70040, 0], _Th11_1)
+            end,
+            AR1 = xa_be_x64_tramp_save_tc_opt(TcOffs, BaseOff, nil, AR0),
+            AR2 = begin
+                _Th1_4 = AR1,
+                _Th2_4 = al_cons([150, 63392, 0], _Th1_4),
+                _Th3_4 = al_cons([150, 320, 3], _Th2_4),
+                _Th4_4 = al_cons([150, 200, 0], _Th3_4),
+                _Th5_3 = al_cons([150, 224, 0], _Th4_4),
+                xa_be_x64_tramp_clear_err_onto((".Ltramp_clrr_" ++ CSym), _Th5_3)
+            end,
+            _Th1_5 = AR2,
+            _Th2_5 = al_cons([71, 344, 5], _Th1_5),
+            _Th3_5 = al_cons([71, 352, 4], _Th2_5),
+            _Th4_5 = al_cons([15, 11, LCatchR], _Th3_5),
+            _Th5_4 = al_cons([71, 360, 11], _Th4_5),
+            _Th6_3 = xa_be_x64_tramp_catch_barrier_onto(CSym, _Th5_4),
+            al_cons([0, LBody], _Th6_3)
+    end.
 
-%% Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
-%% `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
-%% guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
+%% Emit SysV FFI v2 normal-return TC restoration with optional outlined shared helper (`out-p`).
 xa_be_x64_tramp_sysv_exit_onto_opt(CSym, TcOffs, BaseOff, OuterOff, Nparams, TcR15P, OutP, Acc) ->
-    LClnR = (".Ltramp_clnr_" ++ CSym),
-    LReentEx = (".Ltramp_rex_" ++ CSym),
-    LClnF = (".Ltramp_clnf_" ++ CSym),
-    LEpiOk = (".Ltramp_epok_" ++ CSym),
-    Af0 = begin
-        _Th1 = Acc,
-        _Th2 = al_cons([2, 10, 5, OuterOff], _Th1),
-        _Th3 = al_cons([2, 11, 10, 136], _Th2),
-        _Th4 = al_cons([28, 11, 11], _Th3),
-        _Th5 = al_cons([5, "ne", LReentEx], _Th4),
-        _Th6 = al_cons([70, 11, 70064], _Th5),
-        _Th7 = al_cons([28, 11, 11], _Th6),
-        _Th8 = al_cons([5, "e", LClnF], _Th7),
-        _Th9 = al_cons([163, 7, 7], _Th8),
-        _Th10 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th9),
-        _Th11 = al_cons([0, LClnF], _Th10),
-        _Th12 = xa_be_x64_tramp_clear_err_onto((".Ltramp_cexf_" ++ CSym), _Th11),
-        _Th13 = al_cons([150, 208, 0], _Th12),
-        _Th14 = al_cons([150, 200, 0], _Th13),
-        al_cons([150, 224, 0], _Th14)
-    end,
-    _Th1_2 = begin
-        _Th1_1 = Af0,
-        _Th2_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 16))], _Th1_1),
-        _Th3_1 = al_cons([71, 320, 11], _Th2_1),
-        _Th4_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 24))], _Th3_1),
-        _Th5_1 = al_cons([71, 504, 11], _Th4_1),
-        _Th6_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 80))], _Th5_1),
-        _Th7_1 = al_cons([71, 65496, 11], _Th6_1),
-        _Th8_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 96))], _Th7_1),
-        _Th9_1 = al_cons([71, 216, 11], _Th8_1),
-        _Th10_1 = al_cons([71, 70016, 12], _Th9_1),
-        _Th11_1 = al_cons([71, 70024, 13], _Th10_1),
-        _Th12_1 = al_cons([150, 70040, 0], _Th11_1),
-        _Th13_1 = al_cons([2, 10, 5, OuterOff], _Th12_1),
-        _Th14_1 = al_cons([7, LEpiOk], _Th13_1),
-        _Th15 = al_cons([0, LReentEx], _Th14_1),
-        _Th16 = al_cons([2, 7, 5, al_wrap((BaseOff - 112))], _Th15),
-        _Th17 = al_cons([70, 11, 70064], _Th16),
-        _Th18 = al_cons([22, 11, 7], _Th17),
-        _Th19 = al_cons([5, "e", LClnR], _Th18),
-        _Th20 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th19),
-        al_cons([0, LClnR], _Th20)
-    end,
-    _Th2_2 = xa_be_x64_tramp_rest_tc_opt(TcOffs, BaseOff, OutP, _Th1_2),
-    _Th3_2 = xa_be_x64_tramp_clear_err_onto((".Ltramp_cexr_" ++ CSym), _Th2_2),
-    _Th4_2 = al_cons([71, 70016, 12], _Th3_2),
-    _Th5_2 = al_cons([71, 70024, 13], _Th4_2),
-    _Th6_2 = al_cons([70, 11, 70040], _Th5_2),
-    _Th7_2 = al_cons([12, 11, 1], _Th6_2),
-    _Th8_2 = al_cons([71, 70040, 11], _Th7_2),
-    _Th9_2 = al_cons([2, 10, 5, OuterOff], _Th8_2),
-    al_cons([0, LEpiOk], _Th9_2).
+    case al_truthy(OutP) of
+        true ->
+            _Th1 = Acc,
+            _Th2 = al_cons([14, 7, 5, BaseOff], _Th1),
+            al_cons([9, "__xa_x64_tramp_sysv_exit"], _Th2);
+        false ->
+            LClnR = (".Ltramp_clnr_" ++ CSym),
+            LReentEx = (".Ltramp_rex_" ++ CSym),
+            LClnF = (".Ltramp_clnf_" ++ CSym),
+            LEpiOk = (".Ltramp_epok_" ++ CSym),
+            Af0 = begin
+                _Th1_1 = Acc,
+                _Th2_1 = al_cons([2, 10, 5, OuterOff], _Th1_1),
+                _Th3 = al_cons([2, 11, 10, 136], _Th2_1),
+                _Th4 = al_cons([28, 11, 11], _Th3),
+                _Th5 = al_cons([5, "ne", LReentEx], _Th4),
+                _Th6 = al_cons([70, 11, 70064], _Th5),
+                _Th7 = al_cons([28, 11, 11], _Th6),
+                _Th8 = al_cons([5, "e", LClnF], _Th7),
+                _Th9 = al_cons([163, 7, 7], _Th8),
+                _Th10 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th9),
+                _Th11 = al_cons([0, LClnF], _Th10),
+                _Th12 = xa_be_x64_tramp_clear_err_onto((".Ltramp_cexf_" ++ CSym), _Th11),
+                _Th13 = al_cons([150, 208, 0], _Th12),
+                _Th14 = al_cons([150, 200, 0], _Th13),
+                al_cons([150, 224, 0], _Th14)
+            end,
+            _Th1_3 = begin
+                _Th1_2 = Af0,
+                _Th2_2 = al_cons([2, 11, 5, al_wrap((BaseOff - 16))], _Th1_2),
+                _Th3_1 = al_cons([71, 320, 11], _Th2_2),
+                _Th4_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 24))], _Th3_1),
+                _Th5_1 = al_cons([71, 504, 11], _Th4_1),
+                _Th6_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 80))], _Th5_1),
+                _Th7_1 = al_cons([71, 65496, 11], _Th6_1),
+                _Th8_1 = al_cons([2, 11, 5, al_wrap((BaseOff - 96))], _Th7_1),
+                _Th9_1 = al_cons([71, 216, 11], _Th8_1),
+                _Th10_1 = al_cons([71, 70016, 12], _Th9_1),
+                _Th11_1 = al_cons([71, 70024, 13], _Th10_1),
+                _Th12_1 = al_cons([150, 70040, 0], _Th11_1),
+                _Th13_1 = al_cons([2, 10, 5, OuterOff], _Th12_1),
+                _Th14_1 = al_cons([7, LEpiOk], _Th13_1),
+                _Th15 = al_cons([0, LReentEx], _Th14_1),
+                _Th16 = al_cons([2, 7, 5, al_wrap((BaseOff - 112))], _Th15),
+                _Th17 = al_cons([70, 11, 70064], _Th16),
+                _Th18 = al_cons([22, 11, 7], _Th17),
+                _Th19 = al_cons([5, "e", LClnR], _Th18),
+                _Th20 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th19),
+                al_cons([0, LClnR], _Th20)
+            end,
+            _Th2_3 = xa_be_x64_tramp_rest_tc_opt(TcOffs, BaseOff, nil, _Th1_3),
+            _Th3_2 = xa_be_x64_tramp_clear_err_onto((".Ltramp_cexr_" ++ CSym), _Th2_3),
+            _Th4_2 = al_cons([71, 70016, 12], _Th3_2),
+            _Th5_2 = al_cons([71, 70024, 13], _Th4_2),
+            _Th6_2 = al_cons([70, 11, 70040], _Th5_2),
+            _Th7_2 = al_cons([12, 11, 1], _Th6_2),
+            _Th8_2 = al_cons([71, 70040, 11], _Th7_2),
+            _Th9_2 = al_cons([2, 10, 5, OuterOff], _Th8_2),
+            al_cons([0, LEpiOk], _Th9_2)
+    end.
 
-%% Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
-%% guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
+%% Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined shared helpers (`out-p`).
 xa_be_x64_tramp_sysv_catch_onto_opt(CSym, TcOffs, BaseOff, OuterOff, TcR15P, OutP, Acc) ->
     LCatchF = (".Ltramp_catf_" ++ CSym),
     LCatchR = (".Ltramp_catr_" ++ CSym),
     LEpiEr = (".Ltramp_eper_" ++ CSym),
-    Af0 = begin
-        _Th1 = Acc,
-        _Th2 = al_cons([0, LCatchF], _Th1),
-        _Th3 = al_cons([4, 3, 7], _Th2),
-        al_cons([4, 14, 7], _Th3)
-    end,
-    Af1 = case al_truthy(TcR15P) of
-        true -> Af0;
-        false -> al_cons([4, 15, 7], Af0)
-    end,
-    Af = begin
-        _Th1_1 = Af1,
-        _Th2_1 = al_cons([1, 7, 0], _Th1_1),
-        _Th3_1 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_1),
-        _Th4 = al_cons([2, 7, 5, al_wrap((BaseOff - 80))], _Th3_1),
-        _Th5 = al_cons([4, 6, 1], _Th4),
-        _Th6 = al_cons([9, "rt_arena_unwind_to_depth"], _Th5),
-        _Th7 = al_cons([163, 7, 7], _Th6),
-        _Th8 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th7),
-        _Th9 = al_cons([150, 208, 0], _Th8),
-        _Th10 = al_cons([150, 63392, 0], _Th9),
-        _Th11 = al_cons([150, 200, 0], _Th10),
-        _Th12 = al_cons([150, 224, 0], _Th11),
-        _Th13 = al_cons([2, 11, 5, al_wrap((BaseOff - 16))], _Th12),
-        _Th14 = al_cons([71, 320, 11], _Th13),
-        _Th15 = al_cons([2, 11, 5, al_wrap((BaseOff - 24))], _Th14),
-        _Th16 = al_cons([71, 504, 11], _Th15),
-        _Th17 = al_cons([2, 11, 5, al_wrap((BaseOff - 80))], _Th16),
-        _Th18 = al_cons([71, 65496, 11], _Th17),
-        _Th19 = al_cons([2, 11, 5, al_wrap((BaseOff - 96))], _Th18),
-        _Th20 = al_cons([71, 216, 11], _Th19),
-        _Th21 = al_cons([71, 70016, 12], _Th20),
-        _Th22 = al_cons([71, 70024, 13], _Th21),
-        _Th23 = al_cons([150, 70040, 0], _Th22),
-        _Th24 = al_cons([2, 10, 5, OuterOff], _Th23),
-        al_cons([7, LEpiEr], _Th24)
-    end,
-    Ar0 = begin
-        _Th1_2 = Af,
-        _Th2_2 = al_cons([0, LCatchR], _Th1_2),
-        _Th3_2 = al_cons([4, 3, 7], _Th2_2),
-        al_cons([4, 14, 7], _Th3_2)
-    end,
-    Ar1 = case al_truthy(TcR15P) of
-        true -> Ar0;
-        false -> al_cons([4, 15, 7], Ar0)
-    end,
-    _Th1_4 = begin
-        _Th1_3 = Ar1,
-        _Th2_3 = al_cons([1, 7, 0], _Th1_3),
-        _Th3_3 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_3),
-        _Th4_1 = al_cons([2, 7, 5, al_wrap((BaseOff - 80))], _Th3_3),
-        _Th5_1 = al_cons([4, 6, 1], _Th4_1),
-        _Th6_1 = al_cons([9, "rt_arena_unwind_to_depth"], _Th5_1),
-        _Th7_1 = al_cons([2, 7, 5, al_wrap((BaseOff - 112))], _Th6_1),
-        al_cons([9, "rt_ffi_cleanup_unwind"], _Th7_1)
-    end,
-    _Th2_4 = xa_be_x64_tramp_rest_tc_opt(TcOffs, BaseOff, OutP, _Th1_4),
-    _Th3_4 = al_cons([150, 70048, 1], _Th2_4),
-    _Th4_2 = al_cons([71, 70016, 12], _Th3_4),
-    _Th5_2 = al_cons([71, 70024, 13], _Th4_2),
-    _Th6_2 = al_cons([70, 11, 70040], _Th5_2),
-    _Th7_2 = al_cons([12, 11, 1], _Th6_2),
-    _Th8_1 = al_cons([71, 70040, 11], _Th7_2),
-    _Th9_1 = al_cons([2, 10, 5, OuterOff], _Th8_1),
-    al_cons([0, LEpiEr], _Th9_1).
+    case al_truthy(OutP) of
+        true ->
+            _Th1 = Acc,
+            _Th2 = al_cons([0, LCatchF], _Th1),
+            _Th3 = al_cons([14, 7, 5, BaseOff], _Th2),
+            _Th4 = al_cons([9, "__xa_x64_tramp_sysv_catch_f"], _Th3),
+            _Th5 = al_cons([7, LEpiEr], _Th4),
+            _Th6 = al_cons([0, LCatchR], _Th5),
+            _Th7 = al_cons([14, 7, 5, BaseOff], _Th6),
+            _Th8 = al_cons([9, "__xa_x64_tramp_sysv_catch_r"], _Th7),
+            al_cons([0, LEpiEr], _Th8);
+        false ->
+            Af0 = begin
+                _Th1_1 = Acc,
+                _Th2_1 = al_cons([0, LCatchF], _Th1_1),
+                _Th3_1 = al_cons([4, 3, 7], _Th2_1),
+                al_cons([4, 14, 7], _Th3_1)
+            end,
+            Af1 = case al_truthy(TcR15P) of
+                true -> Af0;
+                false -> al_cons([4, 15, 7], Af0)
+            end,
+            Af = begin
+                _Th1_2 = Af1,
+                _Th2_2 = al_cons([1, 7, 0], _Th1_2),
+                _Th3_2 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_2),
+                _Th4_1 = al_cons([2, 7, 5, al_wrap((BaseOff - 80))], _Th3_2),
+                _Th5_1 = al_cons([4, 6, 1], _Th4_1),
+                _Th6_1 = al_cons([9, "rt_arena_unwind_to_depth"], _Th5_1),
+                _Th7_1 = al_cons([163, 7, 7], _Th6_1),
+                _Th8_1 = al_cons([9, "rt_ffi_cleanup_unwind"], _Th7_1),
+                _Th9 = al_cons([150, 208, 0], _Th8_1),
+                _Th10 = al_cons([150, 63392, 0], _Th9),
+                _Th11 = al_cons([150, 200, 0], _Th10),
+                _Th12 = al_cons([150, 224, 0], _Th11),
+                _Th13 = al_cons([2, 11, 5, al_wrap((BaseOff - 16))], _Th12),
+                _Th14 = al_cons([71, 320, 11], _Th13),
+                _Th15 = al_cons([2, 11, 5, al_wrap((BaseOff - 24))], _Th14),
+                _Th16 = al_cons([71, 504, 11], _Th15),
+                _Th17 = al_cons([2, 11, 5, al_wrap((BaseOff - 80))], _Th16),
+                _Th18 = al_cons([71, 65496, 11], _Th17),
+                _Th19 = al_cons([2, 11, 5, al_wrap((BaseOff - 96))], _Th18),
+                _Th20 = al_cons([71, 216, 11], _Th19),
+                _Th21 = al_cons([71, 70016, 12], _Th20),
+                _Th22 = al_cons([71, 70024, 13], _Th21),
+                _Th23 = al_cons([150, 70040, 0], _Th22),
+                _Th24 = al_cons([2, 10, 5, OuterOff], _Th23),
+                al_cons([7, LEpiEr], _Th24)
+            end,
+            Ar0 = begin
+                _Th1_3 = Af,
+                _Th2_3 = al_cons([0, LCatchR], _Th1_3),
+                _Th3_3 = al_cons([4, 3, 7], _Th2_3),
+                al_cons([4, 14, 7], _Th3_3)
+            end,
+            Ar1 = case al_truthy(TcR15P) of
+                true -> Ar0;
+                false -> al_cons([4, 15, 7], Ar0)
+            end,
+            _Th1_5 = begin
+                _Th1_4 = Ar1,
+                _Th2_4 = al_cons([1, 7, 0], _Th1_4),
+                _Th3_4 = al_cons([9, "rt_ffi_set_last_err_val"], _Th2_4),
+                _Th4_2 = al_cons([2, 7, 5, al_wrap((BaseOff - 80))], _Th3_4),
+                _Th5_2 = al_cons([4, 6, 1], _Th4_2),
+                _Th6_2 = al_cons([9, "rt_arena_unwind_to_depth"], _Th5_2),
+                _Th7_2 = al_cons([2, 7, 5, al_wrap((BaseOff - 112))], _Th6_2),
+                al_cons([9, "rt_ffi_cleanup_unwind"], _Th7_2)
+            end,
+            _Th2_5 = xa_be_x64_tramp_rest_tc_opt(TcOffs, BaseOff, nil, _Th1_5),
+            _Th3_5 = al_cons([150, 70048, 1], _Th2_5),
+            _Th4_3 = al_cons([71, 70016, 12], _Th3_5),
+            _Th5_3 = al_cons([71, 70024, 13], _Th4_3),
+            _Th6_3 = al_cons([70, 11, 70040], _Th5_3),
+            _Th7_3 = al_cons([12, 11, 1], _Th6_3),
+            _Th8_2 = al_cons([71, 70040, 11], _Th7_3),
+            _Th9_1 = al_cons([2, 10, 5, OuterOff], _Th8_2),
+            al_cons([0, LEpiEr], _Th9_1)
+    end.
 
 %% Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
 xa_be_x64_emit_export_c_tramp_sysv_v2_opt(CSym, AlienFn, Params, RetTy, TcR15P, OnErr, OutP) ->

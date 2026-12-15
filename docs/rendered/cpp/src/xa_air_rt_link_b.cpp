@@ -1048,7 +1048,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     if (!al_truthy(no_frz_p)) {
       return a2d;
     } else if (al_truthy(no_alloc_p)) {
-      return al_cons(al_cons("rt_freeze_const_globals", "rt_freeze_noop"), a2d);
+      return al_cons(al_cons("rt_freeze_const_globals", "rt_freeze_noop"), al_cons(al_cons("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d));
     } else {
       return al_cons(al_cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d);
     }

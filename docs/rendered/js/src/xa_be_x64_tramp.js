@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 56 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 60 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -274,6 +274,8 @@ function xaBeX64EmitLibLifecycleWrappersOpt(libPfx, ebP) {
       [7n, "rt_lib_init"],
       [0n, (pfx + "alien_lib_thread_detach")],
       [7n, "rt_lib_thread_detach"],
+      [0n, (pfx + "alien_lib_thread_trim")],
+      [7n, "rt_lib_thread_trim"],
       [0n, (pfx + "alien_lib_shutdown")],
       [7n, "rt_lib_shutdown"],
       [0n, (pfx + "alien_last_error")],
@@ -1614,12 +1616,284 @@ function xaBeX64TrampRestTcPtr(offs, idx, acc) {
   }
 }
 
-/** Emit once-per-object shared SysV export-c TC save/restore (and `gs:` restore) leaf helpers. */
+/**
+ * Shared outlined SysV catch-barrier helper body using `r9` as record pointer and `r8` as saved caller `rsp`
+ * (preserving `rdx`/`rsi`/`rdi` and storing exact caller `rsp` = `rsp + 8` inside `__xa_x64_tramp_sysv_entry`).
+ */
+// local
+function xaBeX64TrampShCatchBarrier(tcR15P, acc) {
+  const a0 = (() => {
+    const __th_1 = acc;
+    const __th_2 = cons([70n, 1n, 208n], __th_1);
+    const __th_3 = cons([10n, 1n, 0n], __th_2);
+    const __th_4 = cons([5n, "e", ".Ltramp_sh_cbz"], __th_3);
+    return cons([14n, 9n, 1n, 32n], __th_4);
+  })();
+  const a1 = (
+    al_truthy(tcR15P)
+      ? (() => {
+        const __th_1 = a0;
+        return cons([14n, 0n, 15n, 63392n], __th_1);
+      })()
+      : (() => {
+        const __th_1 = a0;
+        const __th_2 = cons([70n, 0n, 0n], __th_1);
+        return cons([11n, 0n, 63392n], __th_2);
+      })()
+  );
+  const a2 = (() => {
+    const __th_1 = a1;
+    const __th_2 = cons([22n, 9n, 0n], __th_1);
+    return cons([5n, "ne", ".Ltramp_sh_cbc"], __th_2);
+  })();
+  const a3 = (
+    al_truthy(tcR15P)
+      ? (() => {
+        const __th_1 = a2;
+        const __th_2 = cons([14n, 9n, 15n, 66624n], __th_1);
+        const __th_3 = cons([7n, ".Ltramp_sh_cbp"], __th_2);
+        const __th_4 = cons([0n, ".Ltramp_sh_cbc"], __th_3);
+        return cons([14n, 0n, 15n, 69632n], __th_4);
+      })()
+      : (() => {
+        const __th_1 = a2;
+        const __th_2 = cons([70n, 9n, 0n], __th_1);
+        const __th_3 = cons([11n, 9n, 66624n], __th_2);
+        const __th_4 = cons([7n, ".Ltramp_sh_cbp"], __th_3);
+        const __th_5 = cons([0n, ".Ltramp_sh_cbc"], __th_4);
+        const __th_6 = cons([70n, 0n, 0n], __th_5);
+        return cons([11n, 0n, 69632n], __th_6);
+      })()
+  );
+  const a4 = (() => {
+    const __th_1 = a3;
+    const __th_2 = cons([22n, 9n, 0n], __th_1);
+    const __th_3 = cons([5n, "ae", "rt_err_catch_depth"], __th_2);
+    const __th_4 = cons([7n, ".Ltramp_sh_cbp"], __th_3);
+    return cons([0n, ".Ltramp_sh_cbz"], __th_4);
+  })();
+  const a5 = (
+    al_truthy(tcR15P)
+      ? cons([14n, 9n, 15n, 8704n], a4)
+      : cons([11n, 9n, 8704n], cons([70n, 9n, 0n], a4))
+  );
+  const __th_1 = a5;
+  const __th_2 = cons([0n, ".Ltramp_sh_cbp"], __th_1);
+  const __th_3 = cons([3n, 9n, 0n, 1n], __th_2);
+  const __th_4 = cons([3n, 9n, 8n, 5n], __th_3);
+  const __th_5 = cons([3n, 9n, 16n, 8n], __th_4);
+  const __th_6 = cons([15n, 0n, "rt_bad_ret"], __th_5);
+  const __th_7 = cons([3n, 9n, 24n, 0n], __th_6);
+  return cons([71n, 208n, 9n], __th_7);
+}
+
+/**
+ * Shared outlined SysV entry helper `__xa_x64_tramp_sysv_entry` (`rdi=&rbp[base-off]`, `rsi=l_catch_f`,
+ * `rdx=l_catch_r`, `r10=outer_rsp`, `rbp=tramp_rbp`, `rsp=tramp_rsp-8`).
+ */
+// local
+function xaBeX64TrampShEntry(tcR15P, acc) {
+  const a0 = (() => {
+    const __th_1 = acc;
+    const __th_2 = cons([0n, "__xa_x64_tramp_sysv_entry"], __th_1);
+    const __th_3 = cons([14n, 8n, 4n, 8n], __th_2);
+    const __th_4 = cons([70n, 0n, 70040n], __th_3);
+    const __th_5 = cons([70n, 11n, 70072n], __th_4);
+    const __th_6 = cons([25n, 11n, 0n], __th_5);
+    const __th_7 = cons([70n, 1n, 70064n], __th_6);
+    const __th_8 = cons([25n, 11n, 1n], __th_7);
+    const __th_9 = cons([5n, "ne", ".Ltramp_sh_rin"], __th_8);
+    const __th_10 = cons([142n, 10n, 136n, 0n], __th_9);
+    return cons([150n, 70040n, 1n], __th_10);
+  })();
+  const a1 = xaBeX64TrampClearErrOnto(".Ltramp_sh_clrf", a0);
+  const a2 = (() => {
+    const __th_1 = a1;
+    const __th_2 = cons([70n, 11n, 320n], __th_1);
+    const __th_3 = cons([3n, 7n, -16n, 11n], __th_2);
+    const __th_4 = cons([70n, 11n, 504n], __th_3);
+    const __th_5 = cons([3n, 7n, -24n, 11n], __th_4);
+    const __th_6 = cons([70n, 11n, 65496n], __th_5);
+    const __th_7 = cons([3n, 7n, -80n, 11n], __th_6);
+    const __th_8 = cons([70n, 11n, 216n], __th_7);
+    const __th_9 = cons([3n, 7n, -96n, 11n], __th_8);
+    const __th_10 = cons([71n, 344n, 5n], __th_9);
+    const __th_11 = cons([71n, 352n, 8n], __th_10);
+    return cons([71n, 360n, 6n], __th_11);
+  })();
+  const a3 = (
+    al_truthy(tcR15P)
+      ? cons([14n, 9n, 15n, 8704n], a2)
+      : cons([11n, 9n, 8704n], cons([70n, 9n, 0n], a2))
+  );
+  const a4 = (() => {
+    const __th_1 = a3;
+    const __th_2 = cons([142n, 9n, 0n, 0n], __th_1);
+    const __th_3 = cons([3n, 9n, 8n, 5n], __th_2);
+    const __th_4 = cons([3n, 9n, 16n, 8n], __th_3);
+    const __th_5 = cons([15n, 0n, "rt_bad_ret"], __th_4);
+    const __th_6 = cons([3n, 9n, 24n, 0n], __th_5);
+    const __th_7 = cons([71n, 208n, 9n], __th_6);
+    const __th_8 = cons([21n], __th_7);
+    const __th_9 = cons([0n, ".Ltramp_sh_rin"], __th_8);
+    const __th_10 = cons([142n, 10n, 136n, 1n], __th_9);
+    const __th_11 = cons([11n, 0n, 1n], __th_10);
+    const __th_12 = cons([71n, 70040n, 0n], __th_11);
+    const __th_13 = cons([9n, "__xa_x64_tramp_tc_save"], __th_12);
+    const __th_14 = cons([150n, 63392n, 0n], __th_13);
+    const __th_15 = cons([150n, 320n, 3n], __th_14);
+    const __th_16 = cons([150n, 200n, 0n], __th_15);
+    const __th_17 = cons([150n, 224n, 0n], __th_16);
+    const __th_18 = xaBeX64TrampClearErrOnto(".Ltramp_sh_clrr", __th_17);
+    const __th_19 = cons([71n, 344n, 5n], __th_18);
+    const __th_20 = cons([71n, 352n, 8n], __th_19);
+    return cons([71n, 360n, 2n], __th_20);
+  })();
+  return cons([21n], xaBeX64TrampShCatchBarrier(tcR15P, a4));
+}
+
+/**
+ * Shared outlined SysV normal-exit helper `__xa_x64_tramp_sysv_exit` (`rdi=&rbp[base-off]`, returns `r10=outer_rsp`).
+ * On outermost fast exit, clears `[rbp-8]=0` (dead marshaled args) and calls `rt_lib_exit_maybe_trim` so transient
+ * >8 MiB C-FFI allocations are reclaimed and `MADV_DONTNEED`-trimmed automatically with zero small-call overhead.
+ */
+// local
+function xaBeX64TrampShExit(acc) {
+  const __th_1 = acc;
+  const __th_2 = cons([0n, "__xa_x64_tramp_sysv_exit"], __th_1);
+  const __th_3 = cons([18n, 7n], __th_2);
+  const __th_4 = cons([2n, 10n, 7n, -120n], __th_3);
+  const __th_5 = cons([2n, 11n, 10n, 136n], __th_4);
+  const __th_6 = cons([28n, 11n, 11n], __th_5);
+  const __th_7 = cons([5n, "ne", ".Ltramp_sh_rex"], __th_6);
+  const __th_8 = cons([70n, 11n, 70064n], __th_7);
+  const __th_9 = cons([28n, 11n, 11n], __th_8);
+  const __th_10 = cons([5n, "e", ".Ltramp_sh_clnf"], __th_9);
+  const __th_11 = cons([163n, 7n, 7n], __th_10);
+  const __th_12 = cons([9n, "rt_ffi_cleanup_unwind"], __th_11);
+  const __th_13 = cons([0n, ".Ltramp_sh_clnf"], __th_12);
+  const __th_14 = xaBeX64TrampClearErrOnto(".Ltramp_sh_cexf", __th_13);
+  const __th_15 = cons([142n, 5n, -8n, 0n], __th_14);
+  const __th_16 = cons([9n, "rt_lib_exit_maybe_trim"], __th_15);
+  const __th_17 = cons([150n, 208n, 0n], __th_16);
+  const __th_18 = cons([150n, 200n, 0n], __th_17);
+  const __th_19 = cons([150n, 224n, 0n], __th_18);
+  const __th_20 = cons([2n, 7n, 4n, 0n], __th_19);
+  const __th_21 = cons([2n, 11n, 7n, -16n], __th_20);
+  const __th_22 = cons([71n, 320n, 11n], __th_21);
+  const __th_23 = cons([2n, 11n, 7n, -24n], __th_22);
+  const __th_24 = cons([71n, 504n, 11n], __th_23);
+  const __th_25 = cons([2n, 11n, 7n, -80n], __th_24);
+  const __th_26 = cons([71n, 65496n, 11n], __th_25);
+  const __th_27 = cons([2n, 11n, 7n, -96n], __th_26);
+  const __th_28 = cons([71n, 216n, 11n], __th_27);
+  const __th_29 = cons([71n, 70016n, 12n], __th_28);
+  const __th_30 = cons([71n, 70024n, 13n], __th_29);
+  const __th_31 = cons([150n, 70040n, 0n], __th_30);
+  const __th_32 = cons([19n, 7n], __th_31);
+  const __th_33 = cons([2n, 10n, 7n, -120n], __th_32);
+  const __th_34 = cons([21n], __th_33);
+  const __th_35 = cons([0n, ".Ltramp_sh_rex"], __th_34);
+  const __th_36 = cons([2n, 7n, 7n, -112n], __th_35);
+  const __th_37 = cons([70n, 11n, 70064n], __th_36);
+  const __th_38 = cons([22n, 11n, 7n], __th_37);
+  const __th_39 = cons([5n, "e", ".Ltramp_sh_clnr"], __th_38);
+  const __th_40 = cons([9n, "rt_ffi_cleanup_unwind"], __th_39);
+  const __th_41 = cons([0n, ".Ltramp_sh_clnr"], __th_40);
+  const __th_42 = cons([2n, 7n, 4n, 0n], __th_41);
+  const __th_43 = cons([9n, "__xa_x64_tramp_tc_rest"], __th_42);
+  const __th_44 = xaBeX64TrampClearErrOnto(".Ltramp_sh_cexr", __th_43);
+  const __th_45 = cons([71n, 70016n, 12n], __th_44);
+  const __th_46 = cons([71n, 70024n, 13n], __th_45);
+  const __th_47 = cons([70n, 11n, 70040n], __th_46);
+  const __th_48 = cons([12n, 11n, 1n], __th_47);
+  const __th_49 = cons([71n, 70040n, 11n], __th_48);
+  const __th_50 = cons([19n, 7n], __th_49);
+  const __th_51 = cons([2n, 10n, 7n, -120n], __th_50);
+  return cons([21n], __th_51);
+}
+
+/**
+ * Shared outlined SysV fast & reentrant catch helpers `__xa_x64_tramp_sysv_catch_f` / `_catch_r`
+ * (`rdi=&rbp[base-off]`, `rax=err_val`, returns `r10=outer_rsp`).
+ */
+// local
+function xaBeX64TrampShCatch(tcR15P, acc) {
+  const af0 = (() => {
+    const __th_1 = acc;
+    const __th_2 = cons([0n, "__xa_x64_tramp_sysv_catch_f"], __th_1);
+    const __th_3 = cons([18n, 7n], __th_2);
+    const __th_4 = cons([4n, 3n, 7n], __th_3);
+    return cons([4n, 14n, 7n], __th_4);
+  })();
+  const af1 = (al_truthy(tcR15P) ? af0 : cons([4n, 15n, 7n], af0));
+  const af = (() => {
+    const __th_1 = af1;
+    const __th_2 = cons([1n, 7n, 0n], __th_1);
+    const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
+    const __th_4 = cons([2n, 7n, 4n, 0n], __th_3);
+    const __th_5 = cons([2n, 7n, 7n, -80n], __th_4);
+    const __th_6 = cons([4n, 6n, 1n], __th_5);
+    const __th_7 = cons([9n, "rt_arena_unwind_to_depth"], __th_6);
+    const __th_8 = cons([163n, 7n, 7n], __th_7);
+    const __th_9 = cons([9n, "rt_ffi_cleanup_unwind"], __th_8);
+    const __th_10 = cons([150n, 208n, 0n], __th_9);
+    const __th_11 = cons([150n, 63392n, 0n], __th_10);
+    const __th_12 = cons([150n, 200n, 0n], __th_11);
+    const __th_13 = cons([150n, 224n, 0n], __th_12);
+    const __th_14 = cons([2n, 7n, 4n, 0n], __th_13);
+    const __th_15 = cons([2n, 11n, 7n, -16n], __th_14);
+    const __th_16 = cons([71n, 320n, 11n], __th_15);
+    const __th_17 = cons([2n, 11n, 7n, -24n], __th_16);
+    const __th_18 = cons([71n, 504n, 11n], __th_17);
+    const __th_19 = cons([2n, 11n, 7n, -80n], __th_18);
+    const __th_20 = cons([71n, 65496n, 11n], __th_19);
+    const __th_21 = cons([2n, 11n, 7n, -96n], __th_20);
+    const __th_22 = cons([71n, 216n, 11n], __th_21);
+    const __th_23 = cons([71n, 70016n, 12n], __th_22);
+    const __th_24 = cons([71n, 70024n, 13n], __th_23);
+    const __th_25 = cons([150n, 70040n, 0n], __th_24);
+    const __th_26 = cons([19n, 7n], __th_25);
+    const __th_27 = cons([2n, 10n, 7n, -120n], __th_26);
+    return cons([21n], __th_27);
+  })();
+  const ar0 = (() => {
+    const __th_1 = af;
+    const __th_2 = cons([0n, "__xa_x64_tramp_sysv_catch_r"], __th_1);
+    const __th_3 = cons([18n, 7n], __th_2);
+    const __th_4 = cons([4n, 3n, 7n], __th_3);
+    return cons([4n, 14n, 7n], __th_4);
+  })();
+  const ar1 = (al_truthy(tcR15P) ? ar0 : cons([4n, 15n, 7n], ar0));
+  const __th_1 = ar1;
+  const __th_2 = cons([1n, 7n, 0n], __th_1);
+  const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
+  const __th_4 = cons([2n, 7n, 4n, 0n], __th_3);
+  const __th_5 = cons([2n, 7n, 7n, -80n], __th_4);
+  const __th_6 = cons([4n, 6n, 1n], __th_5);
+  const __th_7 = cons([9n, "rt_arena_unwind_to_depth"], __th_6);
+  const __th_8 = cons([2n, 7n, 4n, 0n], __th_7);
+  const __th_9 = cons([2n, 7n, 7n, -112n], __th_8);
+  const __th_10 = cons([9n, "rt_ffi_cleanup_unwind"], __th_9);
+  const __th_11 = cons([2n, 7n, 4n, 0n], __th_10);
+  const __th_12 = cons([9n, "__xa_x64_tramp_tc_rest"], __th_11);
+  const __th_13 = cons([150n, 70048n, 1n], __th_12);
+  const __th_14 = cons([71n, 70016n, 12n], __th_13);
+  const __th_15 = cons([71n, 70024n, 13n], __th_14);
+  const __th_16 = cons([70n, 11n, 70040n], __th_15);
+  const __th_17 = cons([12n, 11n, 1n], __th_16);
+  const __th_18 = cons([71n, 70040n, 11n], __th_17);
+  const __th_19 = cons([19n, 7n], __th_18);
+  const __th_20 = cons([2n, 10n, 7n, -120n], __th_19);
+  return cons([21n], __th_20);
+}
+
+/** Emit once-per-object shared SysV export-c TC save/restore, entry/exit/catch, and `gs:` restore helpers. */
 function xaBeX64TrampSharedHelpers(tcR15P) {
   const tcOffs = [208n, 63392n, 320n, 504n, 344n, 352n, 360n, 376n, 384n, 392n, 65496n, 200n, 216n, 224n, 70064n];
   const a1 = xaBeX64TrampSaveTcPtr(tcOffs, 0n, [[0n, "__xa_x64_tramp_tc_save"]]);
   const a2 = xaBeX64TrampRestTcPtr(tcOffs, 0n, cons([0n, "__xa_x64_tramp_tc_rest"], a1));
-  const a3 = (
+  const __th_1 = (
     al_truthy(tcR15P)
       ? a2
       : cons(
@@ -1627,7 +1901,10 @@ function xaBeX64TrampSharedHelpers(tcR15P) {
         xaBeX64TrampEmitGsRestore(".Ltramp_sh_gsp", ".Ltramp_sh_gsd", cons([0n, "__xa_x64_tramp_gs_rest"], a2))
       )
   );
-  return reverse(a3);
+  const __th_2 = xaBeX64TrampShEntry(tcR15P, __th_1);
+  const __th_3 = xaBeX64TrampShExit(__th_2);
+  const __th_4 = xaBeX64TrampShCatch(tcR15P, __th_3);
+  return reverse(__th_4);
 }
 
 /** Emit inline or outlined 15-slot TC save onto reversed IR accumulator `acc`. */
@@ -1651,208 +1928,227 @@ function xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, acc) {
 }
 
 /**
- * Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Both `gs:` and `tc-r15`
- * admit the 4-slot fast path strictly when TC[70040]==TC[70072]==TC[70064]==0 and clear ffi-last-err through
- * `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced on every export and callback.
+ * Emit SysV FFI v2 TC entry setup with optional outlined shared helper (`out-p`). Both `gs:` and `tc-r15`
+ * admit the 4-slot fast path strictly when `TC[70040]==TC[70072]==TC[70064]==0` and clear ffi-last-err through
+ * `xa-be-x64-tramp-clear-err-onto`, keeping `rt_lib_err_active` balanced on every export and callback.
  */
 function xaBeX64TrampSysvEntryOntoOpt(cSym, tcOffs, baseOff, tcR15P, outP, acc) {
-  const lCatchR = (".Ltramp_catr_" + cSym);
-  const lReentIn = (".Ltramp_rin_" + cSym);
-  const lBody = (".Ltramp_body_" + cSym);
   const lCatchF = (".Ltramp_catf_" + cSym);
-  const aF0 = (() => {
+  const lCatchR = (".Ltramp_catr_" + cSym);
+  if (al_truthy(outP)) {
     const __th_1 = acc;
-    const __th_2 = cons([70n, 0n, 70040n], __th_1);
-    const __th_3 = cons([70n, 11n, 70072n], __th_2);
-    const __th_4 = cons([25n, 11n, 0n], __th_3);
-    const __th_5 = cons([70n, 1n, 70064n], __th_4);
-    const __th_6 = cons([25n, 11n, 1n], __th_5);
-    const __th_7 = cons([5n, "ne", lReentIn], __th_6);
-    const __th_8 = cons([142n, 10n, 136n, 0n], __th_7);
-    return cons([150n, 70040n, 1n], __th_8);
-  })();
-  const aF1 = xaBeX64TrampClearErrOnto((".Ltramp_clrf_" + cSym), aF0);
-  const aF2 = (() => {
-    const __th_1 = aF1;
-    const __th_2 = cons([70n, 11n, 320n], __th_1);
-    const __th_3 = cons([3n, 5n, al_wrap((baseOff - 16n)), 11n], __th_2);
-    const __th_4 = cons([70n, 11n, 504n], __th_3);
-    const __th_5 = cons([3n, 5n, al_wrap((baseOff - 24n)), 11n], __th_4);
-    const __th_6 = cons([70n, 11n, 65496n], __th_5);
-    const __th_7 = cons([3n, 5n, al_wrap((baseOff - 80n)), 11n], __th_6);
-    const __th_8 = cons([70n, 11n, 216n], __th_7);
-    const __th_9 = cons([3n, 5n, al_wrap((baseOff - 96n)), 11n], __th_8);
-    const __th_10 = cons([71n, 344n, 5n], __th_9);
-    const __th_11 = cons([71n, 352n, 4n], __th_10);
-    const __th_12 = cons([15n, 11n, lCatchF], __th_11);
-    return cons([71n, 360n, 11n], __th_12);
-  })();
-  const aF3 = (
-    al_truthy(tcR15P)
-      ? cons([14n, 2n, 15n, 8704n], aF2)
-      : cons([11n, 2n, 8704n], cons([70n, 2n, 0n], aF2))
-  );
-  const aR0 = (() => {
-    const __th_1 = aF3;
-    const __th_2 = cons([142n, 2n, 0n, 0n], __th_1);
-    const __th_3 = cons([3n, 2n, 8n, 5n], __th_2);
-    const __th_4 = cons([3n, 2n, 16n, 4n], __th_3);
-    const __th_5 = cons([15n, 0n, "rt_bad_ret"], __th_4);
-    const __th_6 = cons([3n, 2n, 24n, 0n], __th_5);
-    const __th_7 = cons([71n, 208n, 2n], __th_6);
-    const __th_8 = cons([7n, lBody], __th_7);
-    const __th_9 = cons([0n, lReentIn], __th_8);
-    const __th_10 = cons([142n, 10n, 136n, 1n], __th_9);
-    const __th_11 = cons([11n, 0n, 1n], __th_10);
-    return cons([71n, 70040n, 0n], __th_11);
-  })();
-  const aR1 = xaBeX64TrampSaveTcOpt(tcOffs, baseOff, outP, aR0);
-  const aR2 = (() => {
-    const __th_1 = aR1;
-    const __th_2 = cons([150n, 63392n, 0n], __th_1);
-    const __th_3 = cons([150n, 320n, 3n], __th_2);
-    const __th_4 = cons([150n, 200n, 0n], __th_3);
-    const __th_5 = cons([150n, 224n, 0n], __th_4);
-    return xaBeX64TrampClearErrOnto((".Ltramp_clrr_" + cSym), __th_5);
-  })();
-  const __th_1 = aR2;
-  const __th_2 = cons([71n, 344n, 5n], __th_1);
-  const __th_3 = cons([71n, 352n, 4n], __th_2);
-  const __th_4 = cons([15n, 11n, lCatchR], __th_3);
-  const __th_5 = cons([71n, 360n, 11n], __th_4);
-  const __th_6 = xaBeX64TrampCatchBarrierOnto(cSym, __th_5);
-  return cons([0n, lBody], __th_6);
+    const __th_2 = cons([14n, 7n, 5n, baseOff], __th_1);
+    const __th_3 = cons([15n, 6n, lCatchF], __th_2);
+    const __th_4 = cons([15n, 2n, lCatchR], __th_3);
+    return cons([9n, "__xa_x64_tramp_sysv_entry"], __th_4);
+  } else {
+    const lReentIn = (".Ltramp_rin_" + cSym);
+    const lBody = (".Ltramp_body_" + cSym);
+    const aF0 = (() => {
+      const __th_1 = acc;
+      const __th_2 = cons([70n, 0n, 70040n], __th_1);
+      const __th_3 = cons([70n, 11n, 70072n], __th_2);
+      const __th_4 = cons([25n, 11n, 0n], __th_3);
+      const __th_5 = cons([70n, 1n, 70064n], __th_4);
+      const __th_6 = cons([25n, 11n, 1n], __th_5);
+      const __th_7 = cons([5n, "ne", lReentIn], __th_6);
+      const __th_8 = cons([142n, 10n, 136n, 0n], __th_7);
+      return cons([150n, 70040n, 1n], __th_8);
+    })();
+    const aF1 = xaBeX64TrampClearErrOnto((".Ltramp_clrf_" + cSym), aF0);
+    const aF2 = (() => {
+      const __th_1 = aF1;
+      const __th_2 = cons([70n, 11n, 320n], __th_1);
+      const __th_3 = cons([3n, 5n, al_wrap((baseOff - 16n)), 11n], __th_2);
+      const __th_4 = cons([70n, 11n, 504n], __th_3);
+      const __th_5 = cons([3n, 5n, al_wrap((baseOff - 24n)), 11n], __th_4);
+      const __th_6 = cons([70n, 11n, 65496n], __th_5);
+      const __th_7 = cons([3n, 5n, al_wrap((baseOff - 80n)), 11n], __th_6);
+      const __th_8 = cons([70n, 11n, 216n], __th_7);
+      const __th_9 = cons([3n, 5n, al_wrap((baseOff - 96n)), 11n], __th_8);
+      const __th_10 = cons([71n, 344n, 5n], __th_9);
+      const __th_11 = cons([71n, 352n, 4n], __th_10);
+      const __th_12 = cons([15n, 11n, lCatchF], __th_11);
+      return cons([71n, 360n, 11n], __th_12);
+    })();
+    const aF3 = (
+      al_truthy(tcR15P)
+        ? cons([14n, 2n, 15n, 8704n], aF2)
+        : cons([11n, 2n, 8704n], cons([70n, 2n, 0n], aF2))
+    );
+    const aR0 = (() => {
+      const __th_1 = aF3;
+      const __th_2 = cons([142n, 2n, 0n, 0n], __th_1);
+      const __th_3 = cons([3n, 2n, 8n, 5n], __th_2);
+      const __th_4 = cons([3n, 2n, 16n, 4n], __th_3);
+      const __th_5 = cons([15n, 0n, "rt_bad_ret"], __th_4);
+      const __th_6 = cons([3n, 2n, 24n, 0n], __th_5);
+      const __th_7 = cons([71n, 208n, 2n], __th_6);
+      const __th_8 = cons([7n, lBody], __th_7);
+      const __th_9 = cons([0n, lReentIn], __th_8);
+      const __th_10 = cons([142n, 10n, 136n, 1n], __th_9);
+      const __th_11 = cons([11n, 0n, 1n], __th_10);
+      return cons([71n, 70040n, 0n], __th_11);
+    })();
+    const aR1 = xaBeX64TrampSaveTcOpt(tcOffs, baseOff, null, aR0);
+    const aR2 = (() => {
+      const __th_1 = aR1;
+      const __th_2 = cons([150n, 63392n, 0n], __th_1);
+      const __th_3 = cons([150n, 320n, 3n], __th_2);
+      const __th_4 = cons([150n, 200n, 0n], __th_3);
+      const __th_5 = cons([150n, 224n, 0n], __th_4);
+      return xaBeX64TrampClearErrOnto((".Ltramp_clrr_" + cSym), __th_5);
+    })();
+    const __th_1 = aR2;
+    const __th_2 = cons([71n, 344n, 5n], __th_1);
+    const __th_3 = cons([71n, 352n, 4n], __th_2);
+    const __th_4 = cons([15n, 11n, lCatchR], __th_3);
+    const __th_5 = cons([71n, 360n, 11n], __th_4);
+    const __th_6 = xaBeX64TrampCatchBarrierOnto(cSym, __th_5);
+    return cons([0n, lBody], __th_6);
+  }
 }
 
-/**
- * Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
- * `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
- * guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
- */
+/** Emit SysV FFI v2 normal-return TC restoration with optional outlined shared helper (`out-p`). */
 function xaBeX64TrampSysvExitOntoOpt(cSym, tcOffs, baseOff, outerOff, nparams, tcR15P, outP, acc) {
-  const lClnR = (".Ltramp_clnr_" + cSym);
-  const lReentEx = (".Ltramp_rex_" + cSym);
-  const lClnF = (".Ltramp_clnf_" + cSym);
-  const lEpiOk = (".Ltramp_epok_" + cSym);
-  const af0 = (() => {
+  if (al_truthy(outP)) {
     const __th_1 = acc;
-    const __th_2 = cons([2n, 10n, 5n, outerOff], __th_1);
-    const __th_3 = cons([2n, 11n, 10n, 136n], __th_2);
-    const __th_4 = cons([28n, 11n, 11n], __th_3);
-    const __th_5 = cons([5n, "ne", lReentEx], __th_4);
-    const __th_6 = cons([70n, 11n, 70064n], __th_5);
-    const __th_7 = cons([28n, 11n, 11n], __th_6);
-    const __th_8 = cons([5n, "e", lClnF], __th_7);
-    const __th_9 = cons([163n, 7n, 7n], __th_8);
-    const __th_10 = cons([9n, "rt_ffi_cleanup_unwind"], __th_9);
-    const __th_11 = cons([0n, lClnF], __th_10);
-    const __th_12 = xaBeX64TrampClearErrOnto((".Ltramp_cexf_" + cSym), __th_11);
-    const __th_13 = cons([150n, 208n, 0n], __th_12);
-    const __th_14 = cons([150n, 200n, 0n], __th_13);
-    return cons([150n, 224n, 0n], __th_14);
-  })();
-  const __th_1 = (() => {
-    const __th_1 = af0;
-    const __th_2 = cons([2n, 11n, 5n, al_wrap((baseOff - 16n))], __th_1);
-    const __th_3 = cons([71n, 320n, 11n], __th_2);
-    const __th_4 = cons([2n, 11n, 5n, al_wrap((baseOff - 24n))], __th_3);
-    const __th_5 = cons([71n, 504n, 11n], __th_4);
-    const __th_6 = cons([2n, 11n, 5n, al_wrap((baseOff - 80n))], __th_5);
-    const __th_7 = cons([71n, 65496n, 11n], __th_6);
-    const __th_8 = cons([2n, 11n, 5n, al_wrap((baseOff - 96n))], __th_7);
-    const __th_9 = cons([71n, 216n, 11n], __th_8);
-    const __th_10 = cons([71n, 70016n, 12n], __th_9);
-    const __th_11 = cons([71n, 70024n, 13n], __th_10);
-    const __th_12 = cons([150n, 70040n, 0n], __th_11);
-    const __th_13 = cons([2n, 10n, 5n, outerOff], __th_12);
-    const __th_14 = cons([7n, lEpiOk], __th_13);
-    const __th_15 = cons([0n, lReentEx], __th_14);
-    const __th_16 = cons([2n, 7n, 5n, al_wrap((baseOff - 112n))], __th_15);
-    const __th_17 = cons([70n, 11n, 70064n], __th_16);
-    const __th_18 = cons([22n, 11n, 7n], __th_17);
-    const __th_19 = cons([5n, "e", lClnR], __th_18);
-    const __th_20 = cons([9n, "rt_ffi_cleanup_unwind"], __th_19);
-    return cons([0n, lClnR], __th_20);
-  })();
-  const __th_2 = xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, __th_1);
-  const __th_3 = xaBeX64TrampClearErrOnto((".Ltramp_cexr_" + cSym), __th_2);
-  const __th_4 = cons([71n, 70016n, 12n], __th_3);
-  const __th_5 = cons([71n, 70024n, 13n], __th_4);
-  const __th_6 = cons([70n, 11n, 70040n], __th_5);
-  const __th_7 = cons([12n, 11n, 1n], __th_6);
-  const __th_8 = cons([71n, 70040n, 11n], __th_7);
-  const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
-  return cons([0n, lEpiOk], __th_9);
+    const __th_2 = cons([14n, 7n, 5n, baseOff], __th_1);
+    return cons([9n, "__xa_x64_tramp_sysv_exit"], __th_2);
+  } else {
+    const lClnR = (".Ltramp_clnr_" + cSym);
+    const lReentEx = (".Ltramp_rex_" + cSym);
+    const lClnF = (".Ltramp_clnf_" + cSym);
+    const lEpiOk = (".Ltramp_epok_" + cSym);
+    const af0 = (() => {
+      const __th_1 = acc;
+      const __th_2 = cons([2n, 10n, 5n, outerOff], __th_1);
+      const __th_3 = cons([2n, 11n, 10n, 136n], __th_2);
+      const __th_4 = cons([28n, 11n, 11n], __th_3);
+      const __th_5 = cons([5n, "ne", lReentEx], __th_4);
+      const __th_6 = cons([70n, 11n, 70064n], __th_5);
+      const __th_7 = cons([28n, 11n, 11n], __th_6);
+      const __th_8 = cons([5n, "e", lClnF], __th_7);
+      const __th_9 = cons([163n, 7n, 7n], __th_8);
+      const __th_10 = cons([9n, "rt_ffi_cleanup_unwind"], __th_9);
+      const __th_11 = cons([0n, lClnF], __th_10);
+      const __th_12 = xaBeX64TrampClearErrOnto((".Ltramp_cexf_" + cSym), __th_11);
+      const __th_13 = cons([150n, 208n, 0n], __th_12);
+      const __th_14 = cons([150n, 200n, 0n], __th_13);
+      return cons([150n, 224n, 0n], __th_14);
+    })();
+    const __th_1 = (() => {
+      const __th_1 = af0;
+      const __th_2 = cons([2n, 11n, 5n, al_wrap((baseOff - 16n))], __th_1);
+      const __th_3 = cons([71n, 320n, 11n], __th_2);
+      const __th_4 = cons([2n, 11n, 5n, al_wrap((baseOff - 24n))], __th_3);
+      const __th_5 = cons([71n, 504n, 11n], __th_4);
+      const __th_6 = cons([2n, 11n, 5n, al_wrap((baseOff - 80n))], __th_5);
+      const __th_7 = cons([71n, 65496n, 11n], __th_6);
+      const __th_8 = cons([2n, 11n, 5n, al_wrap((baseOff - 96n))], __th_7);
+      const __th_9 = cons([71n, 216n, 11n], __th_8);
+      const __th_10 = cons([71n, 70016n, 12n], __th_9);
+      const __th_11 = cons([71n, 70024n, 13n], __th_10);
+      const __th_12 = cons([150n, 70040n, 0n], __th_11);
+      const __th_13 = cons([2n, 10n, 5n, outerOff], __th_12);
+      const __th_14 = cons([7n, lEpiOk], __th_13);
+      const __th_15 = cons([0n, lReentEx], __th_14);
+      const __th_16 = cons([2n, 7n, 5n, al_wrap((baseOff - 112n))], __th_15);
+      const __th_17 = cons([70n, 11n, 70064n], __th_16);
+      const __th_18 = cons([22n, 11n, 7n], __th_17);
+      const __th_19 = cons([5n, "e", lClnR], __th_18);
+      const __th_20 = cons([9n, "rt_ffi_cleanup_unwind"], __th_19);
+      return cons([0n, lClnR], __th_20);
+    })();
+    const __th_2 = xaBeX64TrampRestTcOpt(tcOffs, baseOff, null, __th_1);
+    const __th_3 = xaBeX64TrampClearErrOnto((".Ltramp_cexr_" + cSym), __th_2);
+    const __th_4 = cons([71n, 70016n, 12n], __th_3);
+    const __th_5 = cons([71n, 70024n, 13n], __th_4);
+    const __th_6 = cons([70n, 11n, 70040n], __th_5);
+    const __th_7 = cons([12n, 11n, 1n], __th_6);
+    const __th_8 = cons([71n, 70040n, 11n], __th_7);
+    const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
+    return cons([0n, lEpiOk], __th_9);
+  }
 }
 
-/**
- * Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
- * guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
- */
+/** Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined shared helpers (`out-p`). */
 function xaBeX64TrampSysvCatchOntoOpt(cSym, tcOffs, baseOff, outerOff, tcR15P, outP, acc) {
   const lCatchF = (".Ltramp_catf_" + cSym);
   const lCatchR = (".Ltramp_catr_" + cSym);
   const lEpiEr = (".Ltramp_eper_" + cSym);
-  const af0 = (() => {
+  if (al_truthy(outP)) {
     const __th_1 = acc;
     const __th_2 = cons([0n, lCatchF], __th_1);
-    const __th_3 = cons([4n, 3n, 7n], __th_2);
-    return cons([4n, 14n, 7n], __th_3);
-  })();
-  const af1 = (al_truthy(tcR15P) ? af0 : cons([4n, 15n, 7n], af0));
-  const af = (() => {
-    const __th_1 = af1;
-    const __th_2 = cons([1n, 7n, 0n], __th_1);
-    const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
-    const __th_4 = cons([2n, 7n, 5n, al_wrap((baseOff - 80n))], __th_3);
-    const __th_5 = cons([4n, 6n, 1n], __th_4);
-    const __th_6 = cons([9n, "rt_arena_unwind_to_depth"], __th_5);
-    const __th_7 = cons([163n, 7n, 7n], __th_6);
-    const __th_8 = cons([9n, "rt_ffi_cleanup_unwind"], __th_7);
-    const __th_9 = cons([150n, 208n, 0n], __th_8);
-    const __th_10 = cons([150n, 63392n, 0n], __th_9);
-    const __th_11 = cons([150n, 200n, 0n], __th_10);
-    const __th_12 = cons([150n, 224n, 0n], __th_11);
-    const __th_13 = cons([2n, 11n, 5n, al_wrap((baseOff - 16n))], __th_12);
-    const __th_14 = cons([71n, 320n, 11n], __th_13);
-    const __th_15 = cons([2n, 11n, 5n, al_wrap((baseOff - 24n))], __th_14);
-    const __th_16 = cons([71n, 504n, 11n], __th_15);
-    const __th_17 = cons([2n, 11n, 5n, al_wrap((baseOff - 80n))], __th_16);
-    const __th_18 = cons([71n, 65496n, 11n], __th_17);
-    const __th_19 = cons([2n, 11n, 5n, al_wrap((baseOff - 96n))], __th_18);
-    const __th_20 = cons([71n, 216n, 11n], __th_19);
-    const __th_21 = cons([71n, 70016n, 12n], __th_20);
-    const __th_22 = cons([71n, 70024n, 13n], __th_21);
-    const __th_23 = cons([150n, 70040n, 0n], __th_22);
-    const __th_24 = cons([2n, 10n, 5n, outerOff], __th_23);
-    return cons([7n, lEpiEr], __th_24);
-  })();
-  const ar0 = (() => {
-    const __th_1 = af;
-    const __th_2 = cons([0n, lCatchR], __th_1);
-    const __th_3 = cons([4n, 3n, 7n], __th_2);
-    return cons([4n, 14n, 7n], __th_3);
-  })();
-  const ar1 = (al_truthy(tcR15P) ? ar0 : cons([4n, 15n, 7n], ar0));
-  const __th_1 = (() => {
-    const __th_1 = ar1;
-    const __th_2 = cons([1n, 7n, 0n], __th_1);
-    const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
-    const __th_4 = cons([2n, 7n, 5n, al_wrap((baseOff - 80n))], __th_3);
-    const __th_5 = cons([4n, 6n, 1n], __th_4);
-    const __th_6 = cons([9n, "rt_arena_unwind_to_depth"], __th_5);
-    const __th_7 = cons([2n, 7n, 5n, al_wrap((baseOff - 112n))], __th_6);
-    return cons([9n, "rt_ffi_cleanup_unwind"], __th_7);
-  })();
-  const __th_2 = xaBeX64TrampRestTcOpt(tcOffs, baseOff, outP, __th_1);
-  const __th_3 = cons([150n, 70048n, 1n], __th_2);
-  const __th_4 = cons([71n, 70016n, 12n], __th_3);
-  const __th_5 = cons([71n, 70024n, 13n], __th_4);
-  const __th_6 = cons([70n, 11n, 70040n], __th_5);
-  const __th_7 = cons([12n, 11n, 1n], __th_6);
-  const __th_8 = cons([71n, 70040n, 11n], __th_7);
-  const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
-  return cons([0n, lEpiEr], __th_9);
+    const __th_3 = cons([14n, 7n, 5n, baseOff], __th_2);
+    const __th_4 = cons([9n, "__xa_x64_tramp_sysv_catch_f"], __th_3);
+    const __th_5 = cons([7n, lEpiEr], __th_4);
+    const __th_6 = cons([0n, lCatchR], __th_5);
+    const __th_7 = cons([14n, 7n, 5n, baseOff], __th_6);
+    const __th_8 = cons([9n, "__xa_x64_tramp_sysv_catch_r"], __th_7);
+    return cons([0n, lEpiEr], __th_8);
+  } else {
+    const af0 = (() => {
+      const __th_1 = acc;
+      const __th_2 = cons([0n, lCatchF], __th_1);
+      const __th_3 = cons([4n, 3n, 7n], __th_2);
+      return cons([4n, 14n, 7n], __th_3);
+    })();
+    const af1 = (al_truthy(tcR15P) ? af0 : cons([4n, 15n, 7n], af0));
+    const af = (() => {
+      const __th_1 = af1;
+      const __th_2 = cons([1n, 7n, 0n], __th_1);
+      const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
+      const __th_4 = cons([2n, 7n, 5n, al_wrap((baseOff - 80n))], __th_3);
+      const __th_5 = cons([4n, 6n, 1n], __th_4);
+      const __th_6 = cons([9n, "rt_arena_unwind_to_depth"], __th_5);
+      const __th_7 = cons([163n, 7n, 7n], __th_6);
+      const __th_8 = cons([9n, "rt_ffi_cleanup_unwind"], __th_7);
+      const __th_9 = cons([150n, 208n, 0n], __th_8);
+      const __th_10 = cons([150n, 63392n, 0n], __th_9);
+      const __th_11 = cons([150n, 200n, 0n], __th_10);
+      const __th_12 = cons([150n, 224n, 0n], __th_11);
+      const __th_13 = cons([2n, 11n, 5n, al_wrap((baseOff - 16n))], __th_12);
+      const __th_14 = cons([71n, 320n, 11n], __th_13);
+      const __th_15 = cons([2n, 11n, 5n, al_wrap((baseOff - 24n))], __th_14);
+      const __th_16 = cons([71n, 504n, 11n], __th_15);
+      const __th_17 = cons([2n, 11n, 5n, al_wrap((baseOff - 80n))], __th_16);
+      const __th_18 = cons([71n, 65496n, 11n], __th_17);
+      const __th_19 = cons([2n, 11n, 5n, al_wrap((baseOff - 96n))], __th_18);
+      const __th_20 = cons([71n, 216n, 11n], __th_19);
+      const __th_21 = cons([71n, 70016n, 12n], __th_20);
+      const __th_22 = cons([71n, 70024n, 13n], __th_21);
+      const __th_23 = cons([150n, 70040n, 0n], __th_22);
+      const __th_24 = cons([2n, 10n, 5n, outerOff], __th_23);
+      return cons([7n, lEpiEr], __th_24);
+    })();
+    const ar0 = (() => {
+      const __th_1 = af;
+      const __th_2 = cons([0n, lCatchR], __th_1);
+      const __th_3 = cons([4n, 3n, 7n], __th_2);
+      return cons([4n, 14n, 7n], __th_3);
+    })();
+    const ar1 = (al_truthy(tcR15P) ? ar0 : cons([4n, 15n, 7n], ar0));
+    const __th_1 = (() => {
+      const __th_1 = ar1;
+      const __th_2 = cons([1n, 7n, 0n], __th_1);
+      const __th_3 = cons([9n, "rt_ffi_set_last_err_val"], __th_2);
+      const __th_4 = cons([2n, 7n, 5n, al_wrap((baseOff - 80n))], __th_3);
+      const __th_5 = cons([4n, 6n, 1n], __th_4);
+      const __th_6 = cons([9n, "rt_arena_unwind_to_depth"], __th_5);
+      const __th_7 = cons([2n, 7n, 5n, al_wrap((baseOff - 112n))], __th_6);
+      return cons([9n, "rt_ffi_cleanup_unwind"], __th_7);
+    })();
+    const __th_2 = xaBeX64TrampRestTcOpt(tcOffs, baseOff, null, __th_1);
+    const __th_3 = cons([150n, 70048n, 1n], __th_2);
+    const __th_4 = cons([71n, 70016n, 12n], __th_3);
+    const __th_5 = cons([71n, 70024n, 13n], __th_4);
+    const __th_6 = cons([70n, 11n, 70040n], __th_5);
+    const __th_7 = cons([12n, 11n, 1n], __th_6);
+    const __th_8 = cons([71n, 70040n, 11n], __th_7);
+    const __th_9 = cons([2n, 10n, 5n, outerOff], __th_8);
+    return cons([0n, lEpiEr], __th_9);
+  }
 }
 
 /** Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`). */

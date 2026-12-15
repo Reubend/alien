@@ -2875,7 +2875,7 @@
 (def- xa-ffi-cstr-emit-tramp (c-sym flbl params ret-ty on-err l-cl0 clones)
   (let* ((l-slow (cat ".Ltramp_slow_" c-sym))
          (l-bail (cat ".Lcz_bail_" c-sym))
-         (slow0 (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym flbl params ret-ty nil on-err))
+         (slow0 (xa-be-x64-emit-export-c-tramp-sysv-v2-opt c-sym flbl params ret-ty nil on-err t))
          (ng (xa-list-len params))
          (nc (xa-ffi-cstr-cnt-cstr params 0))
          (one-cstr (and (fx= ng 1) (fx= nc 1)))

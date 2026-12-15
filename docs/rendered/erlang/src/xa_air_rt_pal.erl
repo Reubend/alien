@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 40 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 41 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_pal_open_flag_bit/1, xa_air_rt_pal_zeros/2, xa_air_rt_pal_concat_rev/2, xa_air_rt_pal_concat/1, xa_air_rt_pal_u64_bytes/3, xa_air_rt_pal_u64s_bytes/2, xa_air_rt_pal_data/0, xa_air_rt_pal_ext_names_loop/2, xa_air_rt_pal_import_names/0, xa_air_rt_pal_core_routines/0, xa_air_rt_pal_sync_net_routines/0, xa_air_rt_pal_compat_routines/0, xa_air_rt_pal_a64_pthread_tramp_ir/0, xa_air_rt_pal_x64_pthread_tramp_ir/0, xa_air_rt_pal_drop_fallback_tramp/2, xa_air_rt_pal_routines/0]).
 
@@ -244,6 +244,7 @@ xa_air_rt_pal_import_names() ->
                 xa_air_rt_pal_compat_routines(),
                 xa_air_rt_pal_mut_bytes_core(),
                 xa_air_rt_pal_mut_bytes_write(),
+                xa_air_rt_pal_lib_trim_routines(),
                 xa_air_rt_pal_lib_routines()
             ]
         ),
@@ -5088,6 +5089,224 @@ xa_air_rt_pal_mut_bytes_write() ->
         ]
     ].
 
+%% Pure-OSS C-FFI attached-thread RSS/VMA page trimming (`MADV_DONTNEED` / `MADV_FREE`) routines.
+% local
+xa_air_rt_pal_lib_trim_routines() ->
+    [
+        [
+            routine,
+            "rt_pal_madvise_dontneed_inward",
+            [[lo, i64], [hi, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            [
+                impl,
+                [static, [ret, 0]],
+                [win64, [ret, 0]],
+                [wasm32, [ret, 0]],
+                [
+                    apple,
+                    [
+                        'let*',
+                        [[a, i64, ['and', ['+', lo, 65535], -65536]], [b, i64, ['and', hi, -65536]]],
+                        ['if', ['or', ['u<', a, lo], ['u<=', b, a]], [ret, 0]],
+                        [
+                            'let',
+                            [[n, i64, ['-', b, a]]],
+                            ['if', ['==', [trunc, i32, ['call-ext-raw', "madvise", 0, a, n, 5]], 0], [ret, n], [ret, 0]]
+                        ]
+                    ]
+                ],
+                [
+                    portable,
+                    [
+                        'let*',
+                        [[a, i64, ['and', ['+', lo, 65535], -65536]], [b, i64, ['and', hi, -65536]]],
+                        ['if', ['or', ['u<', a, lo], ['u<=', b, a]], [ret, 0]],
+                        ['let', [[n, i64, ['-', b, a]]], ['if', ['==', [sys, madvise, a, n, 4], 0], [ret, n], [ret, 0]]]
+                    ]
+                ]
+            ]
+        ],
+        [
+            routine,
+            "rt_lib_trim_tc_unused",
+            [[tc, i64], [hp, i64], [keep_floor, i64]],
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            ['if', ['==', tc, 0], [ret, 0]],
+            [
+                'let',
+                [
+                    [tot, i64, 0],
+                    [as0, i64, [load, i64, ['i64->ptr', ['+', tc, 64]], 0]],
+                    [ae, i64, [load, i64, ['i64->ptr', ['+', tc, 72]], 0]],
+                    [os, i64, [load, i64, ['i64->ptr', ['+', tc, 40]], 0]],
+                    [oe, i64, [load, i64, ['i64->ptr', ['+', tc, 48]], 0]],
+                    [ob, i64, [load, i64, ['i64->ptr', ['+', tc, 56]], 0]],
+                    [ns, i64, [load, i64, ['i64->ptr', ['+', tc, 16]], 0]],
+                    [ne, i64, [load, i64, ['i64->ptr', ['+', tc, 24]], 0]]
+                ],
+                [
+                    'let',
+                    [[as, i64, ['and', as0, -2]]],
+                    [
+                        'if',
+                        ['and', ['!=', as, 0], ['u>', ae, as]],
+                        ['set!', tot, ['+', tot, [call, "rt_pal_madvise_dontneed_inward", as, ae]]]
+                    ]
+                ],
+                [
+                    'if',
+                    ['and', ['!=', os, 0], ['u>=', ob, os], ['u<=', ob, oe]],
+                    [
+                        'let*',
+                        [
+                            [ofl, i64, ['+', os, keep_floor]],
+                            [olo, i64, ['if', ['and', ['u>=', ofl, os], ['u>', ofl, ob]], ofl, ob]]
+                        ],
+                        [
+                            'if',
+                            ['u>', oe, olo],
+                            ['set!', tot, ['+', tot, [call, "rt_pal_madvise_dontneed_inward", olo, oe]]]
+                        ]
+                    ]
+                ],
+                [
+                    'if',
+                    ['and', ['!=', ns, 0], ['u>=', hp, ns], ['u<=', hp, ne]],
+                    [
+                        'let*',
+                        [
+                            [nfl, i64, ['+', ns, keep_floor]],
+                            [nlo, i64, ['if', ['and', ['u>=', nfl, ns], ['u>', nfl, hp]], nfl, hp]]
+                        ],
+                        [
+                            'if',
+                            ['u>', ne, nlo],
+                            ['set!', tot, ['+', tot, [call, "rt_pal_madvise_dontneed_inward", nlo, ne]]]
+                        ]
+                    ]
+                ],
+                [ret, tot]
+            ]
+        ],
+        [
+            routine,
+            "rt_lib_exit_maybe_trim",
+            nil,
+            '->',
+            nil,
+            [attrs, noguard],
+            [
+                impl,
+                [static, [ret]],
+                [win64, [ret]],
+                [wasm32, [ret]],
+                [
+                    portable,
+                    [
+                        'let*',
+                        [
+                            [tc, i64, ['tc-load', base]],
+                            [hp, i64, ['hp-get']],
+                            [ns, i64, ['tc-load', 'nursery-start']],
+                            [ne, i64, ['tc-load', 'nursery-end']],
+                            [os, i64, ['tc-load', 'old-start']],
+                            [oe, i64, ['tc-load', 'old-end']],
+                            [ob, i64, ['tc-load', 'old-bump']],
+                            [as, i64, ['and', ['tc-load', 'old-alt-start'], -2]],
+                            [ae, i64, ['tc-load', 'old-alt-end']],
+                            [u_nur, i64, ['if', ['and', ['!=', ns, 0], ['u>=', hp, ns], ['u<=', hp, ne]], ['-', hp, ns], 0]],
+                            [u_old, i64, ['if', ['and', ['!=', os, 0], ['u>=', ob, os], ['u<=', ob, oe]], ['-', ob, os], 0]],
+                            [f_nur, i64, ['if', ['and', ['!=', ns, 0], ['u>=', hp, ns], ['u<=', hp, ne]], ['-', ne, hp], 0]],
+                            [f_old, i64, ['if', ['and', ['!=', os, 0], ['u>=', ob, os], ['u<=', ob, oe]], ['-', oe, ob], 0]],
+                            [f_alt, i64, ['if', ['and', ['!=', as, 0], ['u>', ae, as]], ['-', ae, as], 0]],
+                            [live0, i64, ['tc-load', 'gc-bytes-live']],
+                            [thr0, i64, ['if', ['u>', live0, 4611686018427387903], 4611686018427387903, [shl, live0, 1]]],
+                            [thr, i64, ['if', ['u>', thr0, 8388608], thr0, 8388608]],
+                            [delta_old, i64, ['if', ['u>', u_old, live0], ['-', u_old, live0], 0]],
+                            [
+                                delta_tot,
+                                i64,
+                                [
+                                    'if',
+                                    ['u>', u_nur, ['-', 9223372036854775807, delta_old]],
+                                    9223372036854775807,
+                                    ['+', u_nur, delta_old]
+                                ]
+                            ],
+                            [need_gc, b1, ['and', ['==', ['tc-load', 'arena-depth'], 0], ['u>', delta_tot, thr]]],
+                            [ep, i64, ['+', ['+', ['tc-load', 'gc-minor-cnt'], ['tc-load', 'gc-major-cnt']], 1]],
+                            [
+                                need_trim,
+                                b1,
+                                [
+                                    'and',
+                                    ['!=', ep, [load, i64, ['i64->ptr', ['+', tc, 70136]], 0]],
+                                    ['or', ['u>', f_nur, 8388608], ['u>', f_old, 8388608], ['u>', f_alt, 8388608]]
+                                ]
+                            ]
+                        ],
+                        ['if', ['and', ['not', need_gc], ['not', need_trim]], [ret]],
+                        ['if', need_gc, [progn, ['tc-store', 'is-major', 1], ['call-void', "rt_gc_run"]]],
+                        [
+                            'let',
+                            [
+                                ['_n', i64, [call, "rt_lib_trim_tc_unused", tc, ['hp-get'], 2097152]],
+                                [ep2, i64, ['+', ['+', ['tc-load', 'gc-minor-cnt'], ['tc-load', 'gc-major-cnt']], 1]]
+                            ],
+                            [store, i64, ['i64->ptr', ['+', tc, 70136]], 0, ep2],
+                            [ret]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            routine,
+            "rt_lib_thread_trim",
+            nil,
+            '->',
+            [i64],
+            [attrs, noguard, 'no-tc'],
+            [
+                impl,
+                [static, [ret, 0]],
+                [win64, [ret, 0]],
+                [wasm32, [ret, 0]],
+                [
+                    portable,
+                    ['if', ['!=', ['load-acq', i64, ['i64->ptr', ['sym-addr', "rt_lib_init_state"]], 0], 1], [ret, -1]],
+                    [
+                        'let*',
+                        [
+                            [key, i64, [load, i64, ['i64->ptr', ['sym-addr', "rt_lib_tc_key"]], 0]],
+                            [tc, i64, ['call-ext-raw', "pthread_getspecific", 0, key]]
+                        ],
+                        ['if', ['==', tc, 0], [ret, 0]],
+                        [
+                            'if',
+                            [
+                                'or',
+                                ['!=', [load, i64, ['i64->ptr', ['+', tc, 70040]], 0], 0],
+                                ['!=', [load, i64, ['i64->ptr', ['+', tc, 70072]], 0], 0]
+                            ],
+                            [ret, -1]
+                        ],
+                        [
+                            'let',
+                            [[hp, i64, [load, i64, ['i64->ptr', ['+', tc, 70016]], 0]]],
+                            [ret, [call, "rt_lib_trim_tc_unused", tc, hp, 1048576]]
+                        ]
+                    ]
+                ]
+            ]
+        ]
+    ].
+
 %% Return the complete list of Alien-S v2 PAL, FFI, and --lib lifecycle runtime routines.
 xa_air_rt_pal_routines() ->
     xa_air_rt_pal_concat(
@@ -5102,6 +5321,7 @@ xa_air_rt_pal_routines() ->
             xa_air_rt_pal_ffi_scan_routines(),
             xa_air_rt_pal_mut_bytes_core(),
             xa_air_rt_pal_mut_bytes_write(),
+            xa_air_rt_pal_lib_trim_routines(),
             xa_air_rt_pal_lib_routines()
         ]
     ).

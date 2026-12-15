@@ -126,6 +126,8 @@
         (list 'b "rt_lib_init")
         (list 'lbl (cat pfx "alien_lib_thread_detach"))
         (list 'b "rt_lib_thread_detach")
+        (list 'lbl (cat pfx "alien_lib_thread_trim"))
+        (list 'b "rt_lib_thread_trim")
         (list 'lbl (cat pfx "alien_lib_shutdown"))
         (list 'b "rt_lib_shutdown")
         (list 'lbl (cat pfx "alien_last_error"))

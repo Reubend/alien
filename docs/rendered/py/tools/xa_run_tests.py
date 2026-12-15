@@ -2509,6 +2509,7 @@ def xrt_mt_ml_jobs(cfg):
         xrt_cmd_job("leaf-cabi", "", xrt_aln_script(repo, "tests/multi_target/leaf_cabi_test.aln", None), env, wd, 180),
         xrt_cmd_job("export-c-zerocopy-cstr", "", xrt_aln_script(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", None), env, wd, 180),
         xrt_cmd_job("export-c-mut-bytes", "", xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", None), env, wd, 180),
+        xrt_cmd_job("lib-thread-trim", "", xrt_aln_script(repo, "tests/multi_target/lib_thread_trim_test.aln", None), env, wd, 180),
         xrt_cmd_job("a64-os-size-and-tramp", "", xrt_aln_script(repo, "tests/multi_target/a64_os_size_and_tramp_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-core", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-e2e", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", None), env, wd, 180),

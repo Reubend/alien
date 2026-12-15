@@ -146,7 +146,8 @@
     (xa-air-rt-pal-concat
       (list (xa-air-rt-pal-vdso-resolver) (xa-air-rt-pal-vdso-clock) (xa-air-rt-pal-core-routines)
             (xa-air-rt-pal-fs-routines) (xa-air-rt-pal-sync-net-routines) (xa-air-rt-pal-compat-routines)
-            (xa-air-rt-pal-mut-bytes-core) (xa-air-rt-pal-mut-bytes-write) (xa-air-rt-pal-lib-routines)))
+            (xa-air-rt-pal-mut-bytes-core) (xa-air-rt-pal-mut-bytes-write)
+            (xa-air-rt-pal-lib-trim-routines) (xa-air-rt-pal-lib-routines)))
     nil))
 
 ;; Probe FSGSBASE and translate PAL open flags to native flag bits.
@@ -2623,6 +2624,130 @@
                     (memcpy (i64->ptr dp) (i64->ptr sp) cnt))))
               (ret v))))))))
 
+;; Pure-OSS C-FFI attached-thread RSS/VMA page trimming (`MADV_DONTNEED` / `MADV_FREE`) routines.
+(def- xa-air-rt-pal-lib-trim-routines ()
+  '(
+    ;; Inward-align `[lo, hi)` to 64 KiB boundaries (safe across 4K, 16K Apple/Android15, and 64K OS pages) and advise
+    ;; the kernel that the interior pages are unused (`MADV_DONTNEED` on Linux/Android, `MADV_FREE` on Apple).
+    ;; Returns advised byte count (`>= 0`) on success, or `0` when range is empty / unsupported / failed.
+    (routine "rt_pal_madvise_dontneed_inward" ((lo i64) (hi i64)) -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (win64 (ret 0))
+        (wasm32 (ret 0))
+        (apple
+          (let* ((a i64 (and (+ lo 65535) -65536))
+                 (b i64 (and hi -65536)))
+            (if (or (u< a lo) (u<= b a))
+              (ret 0))
+            (let ((n i64 (- b a)))
+              (if (== (trunc i32 (call-ext-raw "madvise" 0 a n 5)) 0) (ret n) (ret 0)))))
+        (portable
+          (let* ((a i64 (and (+ lo 65535) -65536))
+                 (b i64 (and hi -65536)))
+            (if (or (u< a lo) (u<= b a))
+              (ret 0))
+            (let ((n i64 (- b a)))
+              (if (== (sys madvise a n 4) 0) (ret n) (ret 0)))))))
+
+    ;; Trim strictly unallocated / zero-live-object heap pages of `--lib` TC `tc` past `keep_floor` bytes in active
+    ;; nursery (`hp`..`ne`) and old-gen (`ob`..`oe`), plus the entire inactive `old-alt` semi-space (`as`..`ae`).
+    ;; Never touches live objects below `hp` or `ob`; returns total advised bytes (`>= 0`).
+    (routine "rt_lib_trim_tc_unused" ((tc i64) (hp i64) (keep_floor i64)) -> (i64)
+      (attrs noguard no-tc)
+      (if (== tc 0) (ret 0))
+      (let ((tot i64 0)
+            (as0 i64 (load i64 (i64->ptr (+ tc 64)) 0))
+            (ae i64 (load i64 (i64->ptr (+ tc 72)) 0))
+            (os i64 (load i64 (i64->ptr (+ tc 40)) 0))
+            (oe i64 (load i64 (i64->ptr (+ tc 48)) 0))
+            (ob i64 (load i64 (i64->ptr (+ tc 56)) 0))
+            (ns i64 (load i64 (i64->ptr (+ tc 16)) 0))
+            (ne i64 (load i64 (i64->ptr (+ tc 24)) 0)))
+        (let ((as i64 (and as0 -2)))
+          (if (and (!= as 0) (u> ae as))
+            (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" as ae)))))
+        (if (and (!= os 0) (u>= ob os) (u<= ob oe))
+          (let* ((ofl i64 (+ os keep_floor))
+                 (olo i64 (if (and (u>= ofl os) (u> ofl ob)) ofl ob)))
+            (if (u> oe olo)
+              (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" olo oe))))))
+        (if (and (!= ns 0) (u>= hp ns) (u<= hp ne))
+          (let* ((nfl i64 (+ ns keep_floor))
+                 (nlo i64 (if (and (u>= nfl ns) (u> nfl hp)) nfl hp)))
+            (if (u> ne nlo)
+              (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" nlo ne))))))
+        (ret tot)))
+
+    ;; Fast-path automatic post-call trim on outermost `--lib` C-FFI exit (runs on TC with `[rbp-8] == 0` so dead
+    ;; marshaled args are not rooted and the outer catch barrier is still active; safe because `xa-be-x64-tramp-unmarshal-ret`
+    ;; only returns scalar C values, never raw Alien heap pointers). O(1) amortized with zero thrashing: triggers major GC
+    ;; only when newly allocated bytes `(u_nur + delta_old)` exceed `max(8 MiB, 2 * gc-bytes-live)` (backing off both nursery
+    ;; and old-gen against retained live data), and runs `MADV_DONTNEED` at most once per GC epoch (cached in free slot `TC+70136`).
+    (routine "rt_lib_exit_maybe_trim" () -> ()
+      (attrs noguard)
+      (impl
+        (static (ret))
+        (win64 (ret))
+        (wasm32 (ret))
+        (portable
+          (let* ((tc i64 (tc-load base))
+                 (hp i64 (hp-get))
+                 (ns i64 (tc-load nursery-start))
+                 (ne i64 (tc-load nursery-end))
+                 (os i64 (tc-load old-start))
+                 (oe i64 (tc-load old-end))
+                 (ob i64 (tc-load old-bump))
+                 (as i64 (and (tc-load old-alt-start) -2))
+                 (ae i64 (tc-load old-alt-end))
+                 (u_nur i64 (if (and (!= ns 0) (u>= hp ns) (u<= hp ne)) (- hp ns) 0))
+                 (u_old i64 (if (and (!= os 0) (u>= ob os) (u<= ob oe)) (- ob os) 0))
+                 (f_nur i64 (if (and (!= ns 0) (u>= hp ns) (u<= hp ne)) (- ne hp) 0))
+                 (f_old i64 (if (and (!= os 0) (u>= ob os) (u<= ob oe)) (- oe ob) 0))
+                 (f_alt i64 (if (and (!= as 0) (u> ae as)) (- ae as) 0))
+                 (live0 i64 (tc-load gc-bytes-live))
+                 (thr0 i64 (if (u> live0 4611686018427387903) 4611686018427387903 (shl live0 1)))
+                 (thr i64 (if (u> thr0 8388608) thr0 8388608))
+                 (delta_old i64 (if (u> u_old live0) (- u_old live0) 0))
+                 (delta_tot i64 (if (u> u_nur (- 9223372036854775807 delta_old)) 9223372036854775807 (+ u_nur delta_old)))
+                 (need_gc b1 (and (== (tc-load arena-depth) 0) (u> delta_tot thr)))
+                 (ep i64 (+ (+ (tc-load gc-minor-cnt) (tc-load gc-major-cnt)) 1))
+                 (need_trim b1 (and (!= ep (load i64 (i64->ptr (+ tc 70136)) 0))
+                                    (or (u> f_nur 8388608) (u> f_old 8388608) (u> f_alt 8388608)))))
+            (if (and (not need_gc) (not need_trim))
+              (ret))
+            (if need_gc
+              (progn
+                (tc-store is-major 1)
+                (call-void "rt_gc_run")))
+            (let ((_n i64 (call "rt_lib_trim_tc_unused" tc (hp-get) 2097152))
+                  (ep2 i64 (+ (+ (tc-load gc-minor-cnt) (tc-load gc-major-cnt)) 1)))
+              (store i64 (i64->ptr (+ tc 70136)) 0 ep2)
+              (ret))))))
+
+    ;; Public C-ABI `<pfx>alien_lib_thread_trim()`: advises unused nursery/old-gen/alt-space pages of the calling
+    ;; thread's attached `--lib` TC back to the OS (`MADV_DONTNEED` / `MADV_FREE`), keeping a 1 MiB warm floor.
+    ;; Returns advised byte count (`>= 0`), `0` if unattached, or `-1` if uninitialized / reentrant / runtime thread.
+    (routine "rt_lib_thread_trim" () -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (win64 (ret 0))
+        (wasm32 (ret 0))
+        (portable
+          (if (!= (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+            (ret -1))
+          (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+                 (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
+            (if (== tc 0) (ret 0))
+            (if (or (!= (load i64 (i64->ptr (+ tc 70040)) 0) 0)
+                    (!= (load i64 (i64->ptr (+ tc 70072)) 0) 0))
+              (ret -1))
+            (let ((hp i64 (load i64 (i64->ptr (+ tc 70016)) 0)))
+              (ret (call "rt_lib_trim_tc_unused" tc hp 1048576)))))))
+   ))
+
 ;; Return the complete list of Alien-S v2 PAL, FFI, and --lib lifecycle runtime routines.
 (def xa-air-rt-pal-routines ()
   (xa-air-rt-pal-concat
@@ -2636,4 +2761,5 @@
           (xa-air-rt-pal-ffi-scan-routines)
           (xa-air-rt-pal-mut-bytes-core)
           (xa-air-rt-pal-mut-bytes-write)
+          (xa-air-rt-pal-lib-trim-routines)
           (xa-air-rt-pal-lib-routines))))

@@ -681,7 +681,7 @@ xa_air_rt_compact_obj_alts_ext(URefs, ExtraRoots, LibP, HasFfi, AllValP, FfiFltP
     A2e = case (not al_truthy(NoFrzP)) of
         true -> A2d;
         false -> case al_truthy(NoAllocP) of
-            true -> al_cons(["rt_freeze_const_globals" | "rt_freeze_noop"], A2d);
+            true -> [["rt_freeze_const_globals" | "rt_freeze_noop"] | al_cons(["rt_lib_exit_maybe_trim" | "rt_freeze_noop"], A2d)];
             false -> al_cons(["rt_freeze_const_globals" | "rt_freeze_soft_init"], A2d)
         end
     end,

@@ -3561,6 +3561,7 @@ function xaBeWasmGenHelpers(mc, libPfx) {
         ]
     ),
     [(pfx + "alien_lib_thread_detach"), null, [127n], null, xaObjWasmI32Const(0n, null)],
+    [(pfx + "alien_lib_thread_trim"), null, [126n], null, xaBeWasmAsm(null, i64(0n))],
     [(pfx + "alien_lib_shutdown"), null, [127n], null, xaObjWasmI32Const(0n, null)]
   ];
 }
@@ -4196,7 +4197,7 @@ function xaBeWasmCompileModOptsV(cmod, lmod, topFn, fnLblMap, dataMap, libP, lib
   const r3 = xaBeWasmRegAir(ownFns, tail(r2), head(r2), null);
   const gspecs = xaBeWasmGenSpecs(libP, exps);
   const r5 = xaBeWasmRegNamed(gspecs, tail(r3), head(r3));
-  const helpersN = 14n;
+  const helpersN = 15n;
   const genBase = tail(r3);
   const thunkBase = al_wrap((tail(r5) + helpersN));
   const lbl2 = xaBeWasmRtLblMap(rtLblMap, mapKeys(rtLblMap), xaBeWasmLblMap(fnLblMap, mapKeys(fnLblMap), mapPut(new Map(), "xa_init_program", "xa_init_program")));

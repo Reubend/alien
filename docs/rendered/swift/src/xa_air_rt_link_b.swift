@@ -443,7 +443,7 @@ func xaAirRtCompactObjAltsExt(_ uRefs: Any?, _ extraRoots: Any?, _ libP: Any?, _
         if !(noFrzP != nil) {
             return a2d
         } else if noAllocP != nil {
-            return (("rt_freeze_const_globals", "rt_freeze_noop"), a2d)
+            return (("rt_freeze_const_globals", "rt_freeze_noop"), (("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d))
         } else {
             return (("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)
         }

@@ -860,7 +860,10 @@ pub fn xa_air_rt_compact_obj_alts_ext(u_refs: Val, extra_roots: Val, lib_p: Val,
     } else {
         None
     };
-    let a2e = (if (!al_truthy(&(no_frz_p))) { a2d } else { (if al_truthy(&(no_alloc_p)) { cons(cons("rt_freeze_const_globals", "rt_freeze_noop"), a2d) } else { cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d) }) });
+    let a2e = (if (!al_truthy(&(no_frz_p))) { a2d } else { (if al_truthy(&(no_alloc_p)) { cons(
+        cons("rt_freeze_const_globals", "rt_freeze_noop"),
+        cons(cons("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d)
+    ) } else { cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d) }) });
     if (!((bits & 16384) == 0)) {
         a2e
     } else {

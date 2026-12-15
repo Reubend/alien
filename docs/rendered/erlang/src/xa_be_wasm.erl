@@ -3225,6 +3225,7 @@ xa_be_wasm_gen_helpers(Mc, LibPfx) ->
                 ]
         end,
         [(Pfx ++ "alien_lib_thread_detach"), nil, [127], nil, xa_obj_wasm_i32_const(0, nil)],
+        [(Pfx ++ "alien_lib_thread_trim"), nil, [126], nil, xa_be_wasm_asm(nil, [i64(0)])],
         [(Pfx ++ "alien_lib_shutdown"), nil, [127], nil, xa_obj_wasm_i32_const(0, nil)]
     ].
 
@@ -3981,7 +3982,7 @@ xa_be_wasm_compile_mod_opts_v(Cmod, Lmod, TopFn, FnLblMap, DataMap, LibP, LibPfx
     R3 = xa_be_wasm_reg_air(OwnFns, al_cdr(R2), al_car(R2), nil),
     Gspecs = xa_be_wasm_gen_specs(LibP, Exps),
     R5 = xa_be_wasm_reg_named(Gspecs, al_cdr(R3), al_car(R3)),
-    HelpersN = 14,
+    HelpersN = 15,
     GenBase = al_cdr(R3),
     ThunkBase = al_wrap((al_cdr(R5) + HelpersN)),
     Lbl2 = xa_be_wasm_rt_lbl_map(

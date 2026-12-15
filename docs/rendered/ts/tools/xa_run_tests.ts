@@ -2880,6 +2880,7 @@ export function xrtMtMlJobs(cfg: unknown): unknown {
     xrtCmdJob("leaf-cabi", "", xrtAlnScript(repo, "tests/multi_target/leaf_cabi_test.aln", null), env, wd, 180n),
     xrtCmdJob("export-c-zerocopy-cstr", "", xrtAlnScript(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", null), env, wd, 180n),
     xrtCmdJob("export-c-mut-bytes", "", xrtAlnScript(repo, "tests/multi_target/export_c_mut_bytes_test.aln", null), env, wd, 180n),
+    xrtCmdJob("lib-thread-trim", "", xrtAlnScript(repo, "tests/multi_target/lib_thread_trim_test.aln", null), env, wd, 180n),
     xrtCmdJob("a64-os-size-and-tramp", "", xrtAlnScript(repo, "tests/multi_target/a64_os_size_and_tramp_test.aln", null), env, wd, 180n),
     xrtCmdJob("alien-s-freestanding-core", "", xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", null), env, wd, 180n),
     xrtCmdJob("alien-s-freestanding-e2e", "", xrtAlnScript(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", null), env, wd, 180n),

@@ -641,7 +641,7 @@
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (lir (if (null idx) nil (xa-ffi-cstr-leaf-or-scalar d flbl fn-lbl-map idx td)))
            (tir (if (null lir) (xa-be-x64-emit-export-c-tramp-lbl-td-opt d lib-pfx flbl td out-p) lir)))
-      (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p (or used-out-p (null lir)) (cons tir acc)))))
+      (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p t (cons tir acc)))))
 
 ;; Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 ;; qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
@@ -690,9 +690,10 @@
          (list (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21))
          (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_init") "rt_lib_init")
            (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_detach") "rt_lib_thread_detach")
-             (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
-               (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
-                 (xa-be-x64-emit-win64-lib-helpers)))))))
+             (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_trim") "rt_lib_thread_trim")
+               (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
+                 (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
+                   (xa-be-x64-emit-win64-lib-helpers))))))))
       (tc-r15-p
        (xa-append-fast
          (xa-append-fast
@@ -701,6 +702,7 @@
              (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21)
              (list 0 (cat pfx "alien_lib_init")) (list 7 "rt_lib_init")
              (list 0 (cat pfx "alien_lib_thread_detach")) (list 7 "rt_lib_thread_detach")
+             (list 0 (cat pfx "alien_lib_thread_trim")) (list 7 "rt_lib_thread_trim")
              (list 0 (cat pfx "alien_lib_shutdown")) (list 7 "rt_lib_shutdown")
              (list 0 (cat pfx "alien_last_error")) (list 7 "rt_lib_last_error")))
          (xa-be-x64-emit-posix-r15-lib-helpers)))

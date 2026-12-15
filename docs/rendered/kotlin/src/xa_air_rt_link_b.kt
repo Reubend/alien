@@ -465,7 +465,7 @@ fun xaAirRtCompactObjAltsExt(uRefs: Any?, extraRoots: Any?, libP: Any?, hasFfi: 
                 a2d
             }
             noAllocP != null -> {
-                Pair(Pair("rt_freeze_const_globals", "rt_freeze_noop"), a2d)
+                Pair(Pair("rt_freeze_const_globals", "rt_freeze_noop"), Pair(Pair("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d))
             }
             else -> {
                 Pair(Pair("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)

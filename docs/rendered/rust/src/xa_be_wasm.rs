@@ -3597,6 +3597,7 @@ pub fn xa_be_wasm_gen_helpers(mc: Val, lib_pfx: Val) -> Val {
             ]
         },
         vec![concat(pfx, "alien_lib_thread_detach"), None, vec![127], None, xa_obj_wasm_i32_const(0, None)],
+        vec![concat(pfx, "alien_lib_thread_trim"), None, vec![126], None, xa_be_wasm_asm(None, i64(0))],
         vec![concat(pfx, "alien_lib_shutdown"), None, vec![127], None, xa_obj_wasm_i32_const(0, None)]
     ]
 }
@@ -4257,7 +4258,7 @@ pub fn xa_be_wasm_compile_mod_opts_v(cmod: Val, lmod: Val, top_fn: Val, fn_lbl_m
     let r3 = xa_be_wasm_reg_air(own_fns, tail(r2), head(r2), None);
     let gspecs = xa_be_wasm_gen_specs(lib_p, exps);
     let r5 = xa_be_wasm_reg_named(gspecs, tail(r3), head(r3));
-    let helpers_n = 14;
+    let helpers_n = 15;
     let gen_base = tail(r3);
     let thunk_base = al_wrap((tail(r5) + helpers_n));
     let lbl2 = xa_be_wasm_rt_lbl_map(rt_lbl_map, map_keys(rt_lbl_map), xa_be_wasm_lbl_map(fn_lbl_map, map_keys(fn_lbl_map), map_put(HashMap::new(), "xa_init_program", "xa_init_program")));

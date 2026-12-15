@@ -4562,6 +4562,7 @@ fun xaBeWasmGenHelpers(mc: Any?, libPfx: Any?): Any? {
             }
         },
         listOf(pfx + "alien_lib_thread_detach", null, listOf(127L), null, xaObjWasmI32Const(0L, null)),
+        listOf(pfx + "alien_lib_thread_trim", null, listOf(126L), null, xaBeWasmAsm(null, i64(0L))),
         listOf(pfx + "alien_lib_shutdown", null, listOf(127L), null, xaObjWasmI32Const(0L, null))
     )
 }
@@ -5283,7 +5284,7 @@ fun xaBeWasmCompileModOptsV(cmod: Any?, lmod: Any?, topFn: Any?, fnLblMap: Any?,
     val r3 = xaBeWasmRegAir(ownFns, r2.second, r2.first, null)
     val gspecs = xaBeWasmGenSpecs(libP, exps)
     val r5 = xaBeWasmRegNamed(gspecs, r3.second, r3.first)
-    val helpersN = 14L
+    val helpersN = 15L
     val genBase = r3.second
     val thunkBase = r5.second + helpersN
     val lbl2 = xaBeWasmRtLblMap(

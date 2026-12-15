@@ -322,7 +322,9 @@
          (no-frz-p (and (not par-p) no-consts (or (not lib-p) (and no-sym-p (null (xa-cmod-xcmtops cmod))))))
          (a2e (cond
                 ((not no-frz-p) a2d)
-                (no-alloc-p (cons '("rt_freeze_const_globals" . "rt_freeze_noop") a2d))
+                (no-alloc-p
+                 (cons '("rt_freeze_const_globals" . "rt_freeze_noop")
+                   (cons '("rt_lib_exit_maybe_trim" . "rt_freeze_noop") a2d)))
                 (t (cons '("rt_freeze_const_globals" . "rt_freeze_soft_init") a2d)))))
     (if (not (fx= (fxand bits 16384) 0))
       a2e

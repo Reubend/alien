@@ -52824,11 +52824,12 @@
       (error (cat "FFI error in " (cat ctx (cat ": too many parameters (" (cat (str n) ", max 16)")))))
       t)))
 
-;; Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+;; Return the core C lifecycle export names with `--lib-prefix` applied.
 (def xa-ffi-lifecycle-names-core (lib-pfx)
   (list (cat lib-pfx "alien_abi_version")
         (cat lib-pfx "alien_lib_init")
         (cat lib-pfx "alien_lib_thread_detach")
+        (cat lib-pfx "alien_lib_thread_trim")
         (cat lib-pfx "alien_lib_shutdown")
         (cat lib-pfx "alien_last_error")))
 
@@ -54076,6 +54077,7 @@
                           "uint32_t " pfx "alien_abi_version(void);\n"
                           "int32_t " pfx "alien_lib_init(void);\n"
                           "int32_t " pfx "alien_lib_thread_detach(void);\n"
+                          "int64_t " pfx "alien_lib_thread_trim(void);\n"
                           "int32_t " pfx "alien_lib_shutdown(void);\n"
                           "const char *" pfx "alien_last_error(void);\n"
                           eb-life)
@@ -66541,7 +66543,9 @@
          (no-frz-p (and (not par-p) no-consts (or (not lib-p) (and no-sym-p (null (xa-cmod-xcmtops cmod))))))
          (a2e (cond
                 ((not no-frz-p) a2d)
-                (no-alloc-p (cons '("rt_freeze_const_globals" . "rt_freeze_noop") a2d))
+                (no-alloc-p
+                 (cons '("rt_freeze_const_globals" . "rt_freeze_noop")
+                   (cons '("rt_lib_exit_maybe_trim" . "rt_freeze_noop") a2d)))
                 (t (cons '("rt_freeze_const_globals" . "rt_freeze_soft_init") a2d)))))
     (if (not (fx= (fxand bits 16384) 0))
       a2e
@@ -67389,7 +67393,8 @@
     (xa-air-rt-pal-concat
       (list (xa-air-rt-pal-vdso-resolver) (xa-air-rt-pal-vdso-clock) (xa-air-rt-pal-core-routines)
             (xa-air-rt-pal-fs-routines) (xa-air-rt-pal-sync-net-routines) (xa-air-rt-pal-compat-routines)
-            (xa-air-rt-pal-mut-bytes-core) (xa-air-rt-pal-mut-bytes-write) (xa-air-rt-pal-lib-routines)))
+            (xa-air-rt-pal-mut-bytes-core) (xa-air-rt-pal-mut-bytes-write)
+            (xa-air-rt-pal-lib-trim-routines) (xa-air-rt-pal-lib-routines)))
     nil))
 
 ;; Probe FSGSBASE and translate PAL open flags to native flag bits.
@@ -69866,6 +69871,130 @@
                     (memcpy (i64->ptr dp) (i64->ptr sp) cnt))))
               (ret v))))))))
 
+;; Pure-OSS C-FFI attached-thread RSS/VMA page trimming (`MADV_DONTNEED` / `MADV_FREE`) routines.
+(def- xa-air-rt-pal-lib-trim-routines ()
+  '(
+    ;; Inward-align `[lo, hi)` to 64 KiB boundaries (safe across 4K, 16K Apple/Android15, and 64K OS pages) and advise
+    ;; the kernel that the interior pages are unused (`MADV_DONTNEED` on Linux/Android, `MADV_FREE` on Apple).
+    ;; Returns advised byte count (`>= 0`) on success, or `0` when range is empty / unsupported / failed.
+    (routine "rt_pal_madvise_dontneed_inward" ((lo i64) (hi i64)) -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (win64 (ret 0))
+        (wasm32 (ret 0))
+        (apple
+          (let* ((a i64 (and (+ lo 65535) -65536))
+                 (b i64 (and hi -65536)))
+            (if (or (u< a lo) (u<= b a))
+              (ret 0))
+            (let ((n i64 (- b a)))
+              (if (== (trunc i32 (call-ext-raw "madvise" 0 a n 5)) 0) (ret n) (ret 0)))))
+        (portable
+          (let* ((a i64 (and (+ lo 65535) -65536))
+                 (b i64 (and hi -65536)))
+            (if (or (u< a lo) (u<= b a))
+              (ret 0))
+            (let ((n i64 (- b a)))
+              (if (== (sys madvise a n 4) 0) (ret n) (ret 0)))))))
+
+    ;; Trim strictly unallocated / zero-live-object heap pages of `--lib` TC `tc` past `keep_floor` bytes in active
+    ;; nursery (`hp`..`ne`) and old-gen (`ob`..`oe`), plus the entire inactive `old-alt` semi-space (`as`..`ae`).
+    ;; Never touches live objects below `hp` or `ob`; returns total advised bytes (`>= 0`).
+    (routine "rt_lib_trim_tc_unused" ((tc i64) (hp i64) (keep_floor i64)) -> (i64)
+      (attrs noguard no-tc)
+      (if (== tc 0) (ret 0))
+      (let ((tot i64 0)
+            (as0 i64 (load i64 (i64->ptr (+ tc 64)) 0))
+            (ae i64 (load i64 (i64->ptr (+ tc 72)) 0))
+            (os i64 (load i64 (i64->ptr (+ tc 40)) 0))
+            (oe i64 (load i64 (i64->ptr (+ tc 48)) 0))
+            (ob i64 (load i64 (i64->ptr (+ tc 56)) 0))
+            (ns i64 (load i64 (i64->ptr (+ tc 16)) 0))
+            (ne i64 (load i64 (i64->ptr (+ tc 24)) 0)))
+        (let ((as i64 (and as0 -2)))
+          (if (and (!= as 0) (u> ae as))
+            (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" as ae)))))
+        (if (and (!= os 0) (u>= ob os) (u<= ob oe))
+          (let* ((ofl i64 (+ os keep_floor))
+                 (olo i64 (if (and (u>= ofl os) (u> ofl ob)) ofl ob)))
+            (if (u> oe olo)
+              (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" olo oe))))))
+        (if (and (!= ns 0) (u>= hp ns) (u<= hp ne))
+          (let* ((nfl i64 (+ ns keep_floor))
+                 (nlo i64 (if (and (u>= nfl ns) (u> nfl hp)) nfl hp)))
+            (if (u> ne nlo)
+              (set! tot (+ tot (call "rt_pal_madvise_dontneed_inward" nlo ne))))))
+        (ret tot)))
+
+    ;; Fast-path automatic post-call trim on outermost `--lib` C-FFI exit (runs on TC with `[rbp-8] == 0` so dead
+    ;; marshaled args are not rooted and the outer catch barrier is still active; safe because `xa-be-x64-tramp-unmarshal-ret`
+    ;; only returns scalar C values, never raw Alien heap pointers). O(1) amortized with zero thrashing: triggers major GC
+    ;; only when newly allocated bytes `(u_nur + delta_old)` exceed `max(8 MiB, 2 * gc-bytes-live)` (backing off both nursery
+    ;; and old-gen against retained live data), and runs `MADV_DONTNEED` at most once per GC epoch (cached in free slot `TC+70136`).
+    (routine "rt_lib_exit_maybe_trim" () -> ()
+      (attrs noguard)
+      (impl
+        (static (ret))
+        (win64 (ret))
+        (wasm32 (ret))
+        (portable
+          (let* ((tc i64 (tc-load base))
+                 (hp i64 (hp-get))
+                 (ns i64 (tc-load nursery-start))
+                 (ne i64 (tc-load nursery-end))
+                 (os i64 (tc-load old-start))
+                 (oe i64 (tc-load old-end))
+                 (ob i64 (tc-load old-bump))
+                 (as i64 (and (tc-load old-alt-start) -2))
+                 (ae i64 (tc-load old-alt-end))
+                 (u_nur i64 (if (and (!= ns 0) (u>= hp ns) (u<= hp ne)) (- hp ns) 0))
+                 (u_old i64 (if (and (!= os 0) (u>= ob os) (u<= ob oe)) (- ob os) 0))
+                 (f_nur i64 (if (and (!= ns 0) (u>= hp ns) (u<= hp ne)) (- ne hp) 0))
+                 (f_old i64 (if (and (!= os 0) (u>= ob os) (u<= ob oe)) (- oe ob) 0))
+                 (f_alt i64 (if (and (!= as 0) (u> ae as)) (- ae as) 0))
+                 (live0 i64 (tc-load gc-bytes-live))
+                 (thr0 i64 (if (u> live0 4611686018427387903) 4611686018427387903 (shl live0 1)))
+                 (thr i64 (if (u> thr0 8388608) thr0 8388608))
+                 (delta_old i64 (if (u> u_old live0) (- u_old live0) 0))
+                 (delta_tot i64 (if (u> u_nur (- 9223372036854775807 delta_old)) 9223372036854775807 (+ u_nur delta_old)))
+                 (need_gc b1 (and (== (tc-load arena-depth) 0) (u> delta_tot thr)))
+                 (ep i64 (+ (+ (tc-load gc-minor-cnt) (tc-load gc-major-cnt)) 1))
+                 (need_trim b1 (and (!= ep (load i64 (i64->ptr (+ tc 70136)) 0))
+                                    (or (u> f_nur 8388608) (u> f_old 8388608) (u> f_alt 8388608)))))
+            (if (and (not need_gc) (not need_trim))
+              (ret))
+            (if need_gc
+              (progn
+                (tc-store is-major 1)
+                (call-void "rt_gc_run")))
+            (let ((_n i64 (call "rt_lib_trim_tc_unused" tc (hp-get) 2097152))
+                  (ep2 i64 (+ (+ (tc-load gc-minor-cnt) (tc-load gc-major-cnt)) 1)))
+              (store i64 (i64->ptr (+ tc 70136)) 0 ep2)
+              (ret))))))
+
+    ;; Public C-ABI `<pfx>alien_lib_thread_trim()`: advises unused nursery/old-gen/alt-space pages of the calling
+    ;; thread's attached `--lib` TC back to the OS (`MADV_DONTNEED` / `MADV_FREE`), keeping a 1 MiB warm floor.
+    ;; Returns advised byte count (`>= 0`), `0` if unattached, or `-1` if uninitialized / reentrant / runtime thread.
+    (routine "rt_lib_thread_trim" () -> (i64)
+      (attrs noguard no-tc)
+      (impl
+        (static (ret 0))
+        (win64 (ret 0))
+        (wasm32 (ret 0))
+        (portable
+          (if (!= (load-acq i64 (i64->ptr (sym-addr "rt_lib_init_state")) 0) 1)
+            (ret -1))
+          (let* ((key i64 (load i64 (i64->ptr (sym-addr "rt_lib_tc_key")) 0))
+                 (tc i64 (call-ext-raw "pthread_getspecific" 0 key)))
+            (if (== tc 0) (ret 0))
+            (if (or (!= (load i64 (i64->ptr (+ tc 70040)) 0) 0)
+                    (!= (load i64 (i64->ptr (+ tc 70072)) 0) 0))
+              (ret -1))
+            (let ((hp i64 (load i64 (i64->ptr (+ tc 70016)) 0)))
+              (ret (call "rt_lib_trim_tc_unused" tc hp 1048576)))))))
+   ))
+
 ;; Return the complete list of Alien-S v2 PAL, FFI, and --lib lifecycle runtime routines.
 (def xa-air-rt-pal-routines ()
   (xa-air-rt-pal-concat
@@ -69879,6 +70008,7 @@
           (xa-air-rt-pal-ffi-scan-routines)
           (xa-air-rt-pal-mut-bytes-core)
           (xa-air-rt-pal-mut-bytes-write)
+          (xa-air-rt-pal-lib-trim-routines)
           (xa-air-rt-pal-lib-routines))))
 
 ;;; Foreign ABI marshaling and checked foreign-memory routines for the runtime PAL.
@@ -142150,12 +142280,12 @@ SH U28 ^QHiA !SH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgjUiNhNTL2B @iA MlYXQnUgDDAACAATJ2
 
 ;; BEGIN GENERATED AIR-M4B RUNTIME pal
 ;; Regenerate with make templates (tests/run_air_m4b_gen_templates.aln); never edit or merge by hand.
-;; Templates for 338 of 338 pal portable runtime routines (9 with an -O2 variant).
+;; Templates for 342 of 342 pal portable runtime routines (9 with an -O2 variant).
 ;; Returns the x86-64 template table for the pal portable runtime routines (format in src/xa_air_rt_x64_tmpl.aln).
 (def xa-air-m4b-tmpl-text-pal ()
-  "rt_b_sys_time_ns rt_pal_vdso_gettime rt_u64_to_val rt_w1s_chk_cap rt_sb_stack_err rt_b_sys_wall_seconds rt_pal_vdso_ehdr rt_cli_envp rt_pal_vdso_copy rt_pal_vdso_symbol rt_d_vdso_clock_a64 rt_d_vdso_clock_x64 xbx_dr_ xbx_dr_75 xbx_dr_76 rt_pal_vdso_lookup rt_pal_vdso_probe rt_pal_vdso_gettime_raw rt_call_clo rt_vdso_clock_clo xbx_dr_8 rt_pal_init_fsgsbase rt_pal_map_open_flags rt_pal_map_os_errno rt_pal_neg_errno rt_pal_neg_errno_raw rt_pal_mmap_anon rt_pal_mmap_anon_raw rt_pal_munmap rt_pal_munmap_raw rt_pal_mprotect rt_pal_madvise rt_pal_mlock rt_pal_mmap_file_ro rt_pal_jit_wx rt_pal_jit_alloc rt_pal_jit_write_protect rt_pal_jit_icache_invalidate rt_pal_open rt_pal_close rt_pal_read rt_pal_write rt_pal_stat rt_w1s_stat_path rt_pal_fstat rt_w1s_stat_fd rt_pal_mkdir rt_pal_unlink rt_pal_rename rt_pal_readlink rt_pal_getcwd rt_pal_chmod rt_pal_fcntl_nonblock rt_pal_fcntl_cloexec rt_pal_clock_ns rt_pal_nanosleep rt_div_zero rt_pal_getrandom rt_pal_exit rt_pal_pipe rt_pal_self_exe rt_pal_dir_list rt_pal_posix_spawn rt_pal_spawn_exec rt_pal_spawn_exec_search rt_pal_thread_spawn rt_clone_thread rt_pal_spawn_thread rt_pal_thread_handle rt_pal_thread_tryjoin rt_pal_thread_join rt_pal_pthread_trampoline_prep rt_pal_pthread_trampoline_fini rt_pal_pthread_trampoline rt_pal_thread_spawn_tc_opts rt_pal_thread_spawn_tc rt_pal_thread_spawn_tc_lib rt_pal_auxv_query rt_pal_tid rt_pal_stack_limit rt_main_stk_limit rt_pal_stack_limit_raw rt_pal_sched_yield rt_pal_futex_table_init rt_pal_futex_table_destroy rt_pal_futex_wait rt_pal_futex_wake rt_pal_sockaddr_to_darwin rt_pal_sun_path_too_long rt_pal_sockaddr_len_darwin rt_pal_sockaddr_from_darwin rt_pal_socket rt_pal_bind rt_pal_listen rt_pal_accept rt_pal_connect rt_pal_sendto rt_pal_sendmsg rt_pal_recvfrom rt_pal_darwin_so_opt rt_pal_setsockopt rt_pal_getsockopt rt_pal_getsockname rt_pal_getpeername rt_pal_shutdown rt_pal_poll rt_pal_sys_mmap rt_pal_sys_openat rt_pal_sys_getrandom rt_pal_sys_clock_gettime rt_pal_sys_nanosleep rt_pal_sys_futex rt_pal_sys_fcntl rt_pal_sys_accept4 rt_pal_sys_ppoll rt_pal_sys_pipe2 rt_pal_sys_mkdirat rt_pal_sys_unlinkat rt_pal_sys_renameat rt_pal_sys_readlinkat rt_pal_sys_fchmod rt_pal_sys_fchmodat rt_pal_sys_wait4 rt_pal_waitid_exited_nowait rt_pal_waitid_exited_nowait_nohang rt_pal_sys_kill rt_pal_sys_dup3 rt_pal_sys_ioctl rt_pal_sys_enosys0 rt_pal_sys_enosys1 rt_pal_sys_enosys2 rt_pal_sys_enosys3 rt_pal_sys_enosys4 rt_pal_sys_enosys5 rt_pal_sys_enosys6 rt_pal_map_rlimit_res rt_pal_map_sig rt_pal_unmap_sig rt_pal_xlate_sigmask rt_pal_sys_sigaction rt_pal_sys_getrlimit rt_pal_sys_prlimit64 rt_pal_sys_fstatat rt_pal_sys_statx rt_ffi_sb_cap_val rt_sb_cap_err rt_ffi_sb_cap_i64 rt_ffi_trap_msg rt_fatal_str rt_ffi_i64_to_val rt_i64_to_val rt_ffi_u64_to_val rt_ffi_val_to_i64 rt_val_to_raw_i64 rt_ffi_val_to_u64 rt_d_ffi_int_ovf rt_err_not_num xstr_17 rt_ffi_val_to_i32 xstr_5 rt_ffi_val_to_u32 xstr_4 rt_ffi_val_to_f64 rt_f64_unbox rt_ffi_val_to_f32 rt_ffi_val_to_bool rt_ffi_box_f64 rt_f64_box rt_ffi_bool_to_val rt_val_t rt_ffi_cstr_to_val rt_d_ffi_ptr_ovf rt_d_ffi_cstr_term rt_str_alloc rt_d_ffi_null_ptr xstr_19 xstr_20 xstr_26 rt_ffi_cbytes_to_val rt_ffi_ptr_add_raw rt_d_ffi_oob xstr_16 rt_ffi_val_to_cstr_buf rt_err_not_str rt_d_ffi_cstr_nul rt_gc_oom xstr_33 xstr_44 rt_ffi_cleanup_free_node rt_ffi_cleanup_pop_one rt_ffi_cleanup_unwind rt_lib_err_active_add rt_ffi_set_last_err rt_ffi_clear_last_err rt_ffi_set_last_err_val rt_d_ffi_generic_err rt_ffi_handle_poison_busy xstr_10 xstr_11 rt_ffi_ptr_add rt_ffi_read_bytes rt_alloc xstr_21 rt_ffi_write_bytes rt_ffi_write_bytes_slow rt_ffi_memcpy_raw rt_d_ffi_not_u8v_or_str xstr_27 xstr_28 xstr_34 rt_ffi_read_str rt_ffi_read_cstr xstr_24 xstr_25 xstr_31 rt_ffi_read_i64 xstr_18 rt_ffi_write_i64 rt_ffi_read_f64 rt_ffi_write_f64 rt_ffi_read_i64_fx rt_ffi_read_i32 rt_ffi_read_u32 rt_ffi_write_i32 xstr_22 rt_ffi_secret_alloc rt_ffi_zeroize xstr_23 rt_ffi_read_u8 rt_ffi_write_u8 rt_ffi_memcpy rt_ffi_memcpy_slow rt_ffi_memset rt_ffi_read_f64_vec rt_ffi_read_f64_vec_into rt_w1d_err_not_f64v_val rt_fbip_ffi_read_f64_vec_into rt_ffi_write_f64_vec rt_ffi_read_i64_vec rt_ffi_write_i64_vec rt_w1d_err_not_i64v_val rt_pal_f64_dot_avx rt_fma_soft_v4f32 rt_fma_soft_v2f64 rt_pal_f64_dot_sse rt_pal_f64_dot_norm_avx rt_pal_f64_dot_norm_sse rt_pal_f64_box2 rt_ffi_f64_dot_ptr_u rt_has_avx2_fma xstr_30 rt_ffi_f64_dot_ptr rt_ffi_f64_dot_norm_ptr xq_32 xq_33 xq_34 xq_35 rt_ffi_alloc_buf rt_ffi_free_buf xstr_9 rt_ffi_state_get rt_ffi_state_root rt_d_ffi_state_thread xstr_6 rt_ffi_state_set xstr_12 rt_b_sys_fd_read_ptr rt_b_sys_fd_read_exact_ptr rt_b_sys_fd_write_ptr rt_ffi_find_json_special rt_ffi_scan_slow rt_w1d_json_special xbx_vb16_ xbx_vb16_19 xbx_vb16_20 xbx_vb16_21 rt_ffi_skip_json_ws rt_w1d_skip_ws_rest rt_ffi_span_eq rt_ffi_span_eq_slow rt_w1d_eq_bytes_val rt_ffi_copy_at rt_ffi_copy_at_slow xstr_13 xstr_14 xstr_15 rt_ffi_scan_copy_json_str rt_ffi_scan_copy_json_str_slow rt_ffi_scan_copy_json_str_long xbx_vb16_34 xbx_vb16_35 xbx_vb16_36 rt_ffi_json_copy_span xbx_vb16_24 xbx_vb16_25 xbx_vb16_26 rt_ffi_parse_f64_to rt_ffi_parse_f64_to_slow rt_ffi_parse_f64_core rt_d_pow10_16 xbx_dr_54 xstr_8 xbx_dfk_ xbx_dfk_160 xbx_dfk_161 xbx_dfk_162 xbx_dfk_163 xbx_dfk_164 xbx_dfk_165 xbx_dfk_166 xbx_dfk_167 xbx_dfk_168 xbx_dfk_169 rt_ffi_parse_i64_to rt_ffi_parse_i64_to_slow rt_ffi_memeq_slow rt_ffi_memeq rt_ffi_read_leb128_core rt_ffi_bmi2_probe rt_ffi_leb128_dec_bmi2 rt_d_ffi_bmi2_flags xbx_dr_45 rt_ffi_read_leb128_slow rt_ffi_read_leb128_to rt_ffi_read_zigzag_to rt_ffi_write_leb128_core rt_ffi_leb128_enc_bmi2 xbx_dr_24 rt_ffi_write_leb128_slow rt_ffi_write_leb128 rt_ffi_write_zigzag rt_ffi_write_zigzag_from_slow rt_ffi_write_zigzag_from rt_ffi_read_zigzag_arr_core xbx_dr_53 rt_ffi_read_zigzag_arr_slow rt_ffi_read_zigzag_array rt_ffi_write_zigzag_arr_core xbx_dr_28 rt_ffi_write_zigzag_arr_slow rt_ffi_write_zigzag_array rt_ffi_write_i64_dec_core rt_ffi_write_i64_dec_slow rt_ffi_write_i64_dec rt_ffi_read_f32 rt_ffi_write_f32 rt_w1d_val_to_f32_bits rt_ffi_read_u32_be rt_ffi_write_u32_be rt_ffi_read_u64_be rt_ffi_write_u64_be rt_ffi_cmutbytes_to_val rt_d_mb_cap rt_mut_bytes_gen rt_ext_bytes_state xstr_29 rt_mut_bytes_resolve rt_err_type rt_d_mb_wrong_thr rt_d_mb_revoked rt_mut_bytes_p rt_mut_bytes_len rt_mut_bytes_u8_at rt_prim_oob rt_mut_bytes_u16_at rt_mut_bytes_u32_at rt_mut_bytes_i64_at rt_mut_bytes_set_u8 rt_mut_bytes_set_u16 rt_mut_bytes_set_u32 rt_mut_bytes_set_i64 rt_mut_bytes_fill rt_mut_bytes_src_resolve rt_ext_bytes_resolve rt_mut_bytes_copy_from rt_lib_abi_version rt_lib_lock_acquire rt_lib_lock_release rt_lib_set_init_err rt_lib_free_perm_slabs rt_lib_free_scratch rt_w2p_poa_drop rt_lib_release_msgs rt_lib_drain_orphans rt_lib_free_orphans_raw rt_lib_actor_detach rt_lib_actor_detach_nopar rt_lib_tc_free rt_w1s_fut_weak_release_all rt_w2p_sbin_release_all_tc rt_lib_eb_revoke_slot rt_lib_tc_destroy rt_lib_alloc_tc_raw rt_init_main_tc rt_semi_size rt_cli_argc rt_cli_argv rt_hash_seed rt_sym_buckets rt_val_empty_str rt_str_empty rt_d_sym_t rt_intern_buf rt_lib_init_globals_on_tc rt_freeze_const_globals xa_init_program rt_lib_release_globals rt_lib_init_rollback rt_lib_do_init rt_lib_ensure_init rt_lib_init rt_lib_attach_tc_slow rt_lib_attach_tc rt_lib_thread_detach rt_pal_sched_yield_raw rt_lib_thr_key_set rt_lib_thr_key_clear rt_lib_stop_check rt_lib_wake_actors rt_lib_evict_handshakes rt_lib_reap_all rt_lib_free_msg_slabs rt_msg_slab_cnt rt_msg_slab_head rt_lib_free_xf_blks rt_xf_blk_cnt rt_xf_blk_head rt_lib_stop_pool rt_lib_stop_threads rt_lib_stop_threads_nopar rt_ffi_handle_bad_thread rt_d_ffi_handle_thread xstr_2 rt_ffi_handle_new rt_ffi_handle_next_gen rt_ffi_handle_get rt_ffi_handle_set rt_ffi_handle_take rt_ffi_handle_put rt_ffi_handle_poison rt_ffi_handle_free rt_ffi_handle_valid_p rt_lib_eb_reg rt_ext_bytes_default_reg rt_ext_bytes_reg_ptr rt_lib_eb_lock rt_lib_eb_unlock rt_lib_eb_pagesz rt_lib_eb_peek_tc rt_lib_eb_get_tc rt_lib_eb_ensure_f_cap rt_lib_eb_ensure_r_cap rt_lib_ext_bytes_registry_init rt_lib_ext_bytes_bind_registry rt_lib_ext_bytes_disable_host_reg rt_lib_ext_bytes_set_va_cap rt_lib_ext_bytes_va_reserve rt_lib_eb_mark_used rt_lib_eb_reclaim_private rt_lib_ext_bytes_va_release rt_lib_ext_bytes_va_quarantine_raw rt_lib_eb_prep_slot rt_lib_eb_check_overlap rt_lib_ext_bytes_register rt_lib_eb_f_update rt_lib_ext_bytes_pin rt_lib_ext_bytes_unpin rt_lib_ext_bytes_revoke rt_lib_ext_bytes_force_revoke_tag rt_lib_ext_bytes_force_revoke_thread rt_lib_cstr_len rt_lib_cstr_find_byte_raw rt_lib_cstr_find_multi rt_lib_cstr_find rt_lib_cstr_eq_at rt_lib_cstr_find_byte rt_lib_cstr_find_byte_in rt_lib_cstr_skip_ws rt_lib_cstr_find_json_special xbx_vb16_37 xbx_vb16_38 xbx_vb16_39 rt_lib_cstr_find_html_special xbx_vb16_27 xbx_vb16_28 xbx_vb16_29 xbx_vb16_30 xbx_vb16_31 rt_lib_shutdown rt_lib_last_error
+  "rt_b_sys_time_ns rt_pal_vdso_gettime rt_u64_to_val rt_w1s_chk_cap rt_sb_stack_err rt_b_sys_wall_seconds rt_pal_vdso_ehdr rt_cli_envp rt_pal_vdso_copy rt_pal_vdso_symbol rt_d_vdso_clock_a64 rt_d_vdso_clock_x64 xbx_dr_ xbx_dr_75 xbx_dr_76 rt_pal_vdso_lookup rt_pal_vdso_probe rt_pal_vdso_gettime_raw rt_call_clo rt_vdso_clock_clo xbx_dr_8 rt_pal_init_fsgsbase rt_pal_map_open_flags rt_pal_map_os_errno rt_pal_neg_errno rt_pal_neg_errno_raw rt_pal_mmap_anon rt_pal_mmap_anon_raw rt_pal_munmap rt_pal_munmap_raw rt_pal_mprotect rt_pal_madvise rt_pal_mlock rt_pal_mmap_file_ro rt_pal_jit_wx rt_pal_jit_alloc rt_pal_jit_write_protect rt_pal_jit_icache_invalidate rt_pal_open rt_pal_close rt_pal_read rt_pal_write rt_pal_stat rt_w1s_stat_path rt_pal_fstat rt_w1s_stat_fd rt_pal_mkdir rt_pal_unlink rt_pal_rename rt_pal_readlink rt_pal_getcwd rt_pal_chmod rt_pal_fcntl_nonblock rt_pal_fcntl_cloexec rt_pal_clock_ns rt_pal_nanosleep rt_div_zero rt_pal_getrandom rt_pal_exit rt_pal_pipe rt_pal_self_exe rt_pal_dir_list rt_pal_posix_spawn rt_pal_spawn_exec rt_pal_spawn_exec_search rt_pal_thread_spawn rt_clone_thread rt_pal_spawn_thread rt_pal_thread_handle rt_pal_thread_tryjoin rt_pal_thread_join rt_pal_pthread_trampoline_prep rt_pal_pthread_trampoline_fini rt_pal_pthread_trampoline rt_pal_thread_spawn_tc_opts rt_pal_thread_spawn_tc rt_pal_thread_spawn_tc_lib rt_pal_auxv_query rt_pal_tid rt_pal_stack_limit rt_main_stk_limit rt_pal_stack_limit_raw rt_pal_sched_yield rt_pal_futex_table_init rt_pal_futex_table_destroy rt_pal_futex_wait rt_pal_futex_wake rt_pal_sockaddr_to_darwin rt_pal_sun_path_too_long rt_pal_sockaddr_len_darwin rt_pal_sockaddr_from_darwin rt_pal_socket rt_pal_bind rt_pal_listen rt_pal_accept rt_pal_connect rt_pal_sendto rt_pal_sendmsg rt_pal_recvfrom rt_pal_darwin_so_opt rt_pal_setsockopt rt_pal_getsockopt rt_pal_getsockname rt_pal_getpeername rt_pal_shutdown rt_pal_poll rt_pal_sys_mmap rt_pal_sys_openat rt_pal_sys_getrandom rt_pal_sys_clock_gettime rt_pal_sys_nanosleep rt_pal_sys_futex rt_pal_sys_fcntl rt_pal_sys_accept4 rt_pal_sys_ppoll rt_pal_sys_pipe2 rt_pal_sys_mkdirat rt_pal_sys_unlinkat rt_pal_sys_renameat rt_pal_sys_readlinkat rt_pal_sys_fchmod rt_pal_sys_fchmodat rt_pal_sys_wait4 rt_pal_waitid_exited_nowait rt_pal_waitid_exited_nowait_nohang rt_pal_sys_kill rt_pal_sys_dup3 rt_pal_sys_ioctl rt_pal_sys_enosys0 rt_pal_sys_enosys1 rt_pal_sys_enosys2 rt_pal_sys_enosys3 rt_pal_sys_enosys4 rt_pal_sys_enosys5 rt_pal_sys_enosys6 rt_pal_map_rlimit_res rt_pal_map_sig rt_pal_unmap_sig rt_pal_xlate_sigmask rt_pal_sys_sigaction rt_pal_sys_getrlimit rt_pal_sys_prlimit64 rt_pal_sys_fstatat rt_pal_sys_statx rt_ffi_sb_cap_val rt_sb_cap_err rt_ffi_sb_cap_i64 rt_ffi_trap_msg rt_fatal_str rt_ffi_i64_to_val rt_i64_to_val rt_ffi_u64_to_val rt_ffi_val_to_i64 rt_val_to_raw_i64 rt_ffi_val_to_u64 rt_d_ffi_int_ovf rt_err_not_num xstr_17 rt_ffi_val_to_i32 xstr_5 rt_ffi_val_to_u32 xstr_4 rt_ffi_val_to_f64 rt_f64_unbox rt_ffi_val_to_f32 rt_ffi_val_to_bool rt_ffi_box_f64 rt_f64_box rt_ffi_bool_to_val rt_val_t rt_ffi_cstr_to_val rt_d_ffi_ptr_ovf rt_d_ffi_cstr_term rt_str_alloc rt_d_ffi_null_ptr xstr_19 xstr_20 xstr_26 rt_ffi_cbytes_to_val rt_ffi_ptr_add_raw rt_d_ffi_oob xstr_16 rt_ffi_val_to_cstr_buf rt_err_not_str rt_d_ffi_cstr_nul rt_gc_oom xstr_33 xstr_44 rt_ffi_cleanup_free_node rt_ffi_cleanup_pop_one rt_ffi_cleanup_unwind rt_lib_err_active_add rt_ffi_set_last_err rt_ffi_clear_last_err rt_ffi_set_last_err_val rt_d_ffi_generic_err rt_ffi_handle_poison_busy xstr_10 xstr_11 rt_ffi_ptr_add rt_ffi_read_bytes rt_alloc xstr_21 rt_ffi_write_bytes rt_ffi_write_bytes_slow rt_ffi_memcpy_raw rt_d_ffi_not_u8v_or_str xstr_27 xstr_28 xstr_34 rt_ffi_read_str rt_ffi_read_cstr xstr_24 xstr_25 xstr_31 rt_ffi_read_i64 xstr_18 rt_ffi_write_i64 rt_ffi_read_f64 rt_ffi_write_f64 rt_ffi_read_i64_fx rt_ffi_read_i32 rt_ffi_read_u32 rt_ffi_write_i32 xstr_22 rt_ffi_secret_alloc rt_ffi_zeroize xstr_23 rt_ffi_read_u8 rt_ffi_write_u8 rt_ffi_memcpy rt_ffi_memcpy_slow rt_ffi_memset rt_ffi_read_f64_vec rt_ffi_read_f64_vec_into rt_w1d_err_not_f64v_val rt_fbip_ffi_read_f64_vec_into rt_ffi_write_f64_vec rt_ffi_read_i64_vec rt_ffi_write_i64_vec rt_w1d_err_not_i64v_val rt_pal_f64_dot_avx rt_fma_soft_v4f32 rt_fma_soft_v2f64 rt_pal_f64_dot_sse rt_pal_f64_dot_norm_avx rt_pal_f64_dot_norm_sse rt_pal_f64_box2 rt_ffi_f64_dot_ptr_u rt_has_avx2_fma xstr_30 rt_ffi_f64_dot_ptr rt_ffi_f64_dot_norm_ptr xq_32 xq_33 xq_34 xq_35 rt_ffi_alloc_buf rt_ffi_free_buf xstr_9 rt_ffi_state_get rt_ffi_state_root rt_d_ffi_state_thread xstr_6 rt_ffi_state_set xstr_12 rt_b_sys_fd_read_ptr rt_b_sys_fd_read_exact_ptr rt_b_sys_fd_write_ptr rt_ffi_find_json_special rt_ffi_scan_slow rt_w1d_json_special xbx_vb16_ xbx_vb16_19 xbx_vb16_20 xbx_vb16_21 rt_ffi_skip_json_ws rt_w1d_skip_ws_rest rt_ffi_span_eq rt_ffi_span_eq_slow rt_w1d_eq_bytes_val rt_ffi_copy_at rt_ffi_copy_at_slow xstr_13 xstr_14 xstr_15 rt_ffi_scan_copy_json_str rt_ffi_scan_copy_json_str_slow rt_ffi_scan_copy_json_str_long xbx_vb16_34 xbx_vb16_35 xbx_vb16_36 rt_ffi_json_copy_span xbx_vb16_24 xbx_vb16_25 xbx_vb16_26 rt_ffi_parse_f64_to rt_ffi_parse_f64_to_slow rt_ffi_parse_f64_core rt_d_pow10_16 xbx_dr_54 xstr_8 xbx_dfk_ xbx_dfk_160 xbx_dfk_161 xbx_dfk_162 xbx_dfk_163 xbx_dfk_164 xbx_dfk_165 xbx_dfk_166 xbx_dfk_167 xbx_dfk_168 xbx_dfk_169 rt_ffi_parse_i64_to rt_ffi_parse_i64_to_slow rt_ffi_memeq_slow rt_ffi_memeq rt_ffi_read_leb128_core rt_ffi_bmi2_probe rt_ffi_leb128_dec_bmi2 rt_d_ffi_bmi2_flags xbx_dr_45 rt_ffi_read_leb128_slow rt_ffi_read_leb128_to rt_ffi_read_zigzag_to rt_ffi_write_leb128_core rt_ffi_leb128_enc_bmi2 xbx_dr_24 rt_ffi_write_leb128_slow rt_ffi_write_leb128 rt_ffi_write_zigzag rt_ffi_write_zigzag_from_slow rt_ffi_write_zigzag_from rt_ffi_read_zigzag_arr_core xbx_dr_53 rt_ffi_read_zigzag_arr_slow rt_ffi_read_zigzag_array rt_ffi_write_zigzag_arr_core xbx_dr_28 rt_ffi_write_zigzag_arr_slow rt_ffi_write_zigzag_array rt_ffi_write_i64_dec_core rt_ffi_write_i64_dec_slow rt_ffi_write_i64_dec rt_ffi_read_f32 rt_ffi_write_f32 rt_w1d_val_to_f32_bits rt_ffi_read_u32_be rt_ffi_write_u32_be rt_ffi_read_u64_be rt_ffi_write_u64_be rt_ffi_cmutbytes_to_val rt_d_mb_cap rt_mut_bytes_gen rt_ext_bytes_state xstr_29 rt_mut_bytes_resolve rt_err_type rt_d_mb_wrong_thr rt_d_mb_revoked rt_mut_bytes_p rt_mut_bytes_len rt_mut_bytes_u8_at rt_prim_oob rt_mut_bytes_u16_at rt_mut_bytes_u32_at rt_mut_bytes_i64_at rt_mut_bytes_set_u8 rt_mut_bytes_set_u16 rt_mut_bytes_set_u32 rt_mut_bytes_set_i64 rt_mut_bytes_fill rt_mut_bytes_src_resolve rt_ext_bytes_resolve rt_mut_bytes_copy_from rt_pal_madvise_dontneed_inward rt_lib_trim_tc_unused rt_lib_exit_maybe_trim rt_lib_thread_trim rt_lib_abi_version rt_lib_lock_acquire rt_lib_lock_release rt_lib_set_init_err rt_lib_free_perm_slabs rt_lib_free_scratch rt_w2p_poa_drop rt_lib_release_msgs rt_lib_drain_orphans rt_lib_free_orphans_raw rt_lib_actor_detach rt_lib_actor_detach_nopar rt_lib_tc_free rt_w1s_fut_weak_release_all rt_w2p_sbin_release_all_tc rt_lib_eb_revoke_slot rt_lib_tc_destroy rt_lib_alloc_tc_raw rt_init_main_tc rt_semi_size rt_cli_argc rt_cli_argv rt_hash_seed rt_sym_buckets rt_val_empty_str rt_str_empty rt_d_sym_t rt_intern_buf rt_lib_init_globals_on_tc rt_freeze_const_globals xa_init_program rt_lib_release_globals rt_lib_init_rollback rt_lib_do_init rt_lib_ensure_init rt_lib_init rt_lib_attach_tc_slow rt_lib_attach_tc rt_lib_thread_detach rt_pal_sched_yield_raw rt_lib_thr_key_set rt_lib_thr_key_clear rt_lib_stop_check rt_lib_wake_actors rt_lib_evict_handshakes rt_lib_reap_all rt_lib_free_msg_slabs rt_msg_slab_cnt rt_msg_slab_head rt_lib_free_xf_blks rt_xf_blk_cnt rt_xf_blk_head rt_lib_stop_pool rt_lib_stop_threads rt_lib_stop_threads_nopar rt_ffi_handle_bad_thread rt_d_ffi_handle_thread xstr_2 rt_ffi_handle_new rt_ffi_handle_next_gen rt_ffi_handle_get rt_ffi_handle_set rt_ffi_handle_take rt_ffi_handle_put rt_ffi_handle_poison rt_ffi_handle_free rt_ffi_handle_valid_p rt_lib_eb_reg rt_ext_bytes_default_reg rt_ext_bytes_reg_ptr rt_lib_eb_lock rt_lib_eb_unlock rt_lib_eb_pagesz rt_lib_eb_peek_tc rt_lib_eb_get_tc rt_lib_eb_ensure_f_cap rt_lib_eb_ensure_r_cap rt_lib_ext_bytes_registry_init rt_lib_ext_bytes_bind_registry rt_lib_ext_bytes_disable_host_reg rt_lib_ext_bytes_set_va_cap rt_lib_ext_bytes_va_reserve rt_lib_eb_mark_used rt_lib_eb_reclaim_private rt_lib_ext_bytes_va_release rt_lib_ext_bytes_va_quarantine_raw rt_lib_eb_prep_slot rt_lib_eb_check_overlap rt_lib_ext_bytes_register rt_lib_eb_f_update rt_lib_ext_bytes_pin rt_lib_ext_bytes_unpin rt_lib_ext_bytes_revoke rt_lib_ext_bytes_force_revoke_tag rt_lib_ext_bytes_force_revoke_thread rt_lib_cstr_len rt_lib_cstr_find_byte_raw rt_lib_cstr_find_multi rt_lib_cstr_find rt_lib_cstr_eq_at rt_lib_cstr_find_byte rt_lib_cstr_find_byte_in rt_lib_cstr_skip_ws rt_lib_cstr_find_json_special xbx_vb16_37 xbx_vb16_38 xbx_vb16_39 rt_lib_cstr_find_html_special xbx_vb16_27 xbx_vb16_28 xbx_vb16_29 xbx_vb16_30 xbx_vb16_31 rt_lib_shutdown rt_lib_last_error
 lx0icUC+BAAAMlD3PYI VhUilrGAINI7Y9bAAAAAoD lh0xEUC4AAAAAAAAAgUis31w xAMSDCO+lh0xEUC4AAAAAAAAAgUis31w xAcZIlIBlAOAAAww lh0xEUC4AAAAAAAAAMM xAcMSH0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASL2F8MtYdoz0i9BOTLWG2MtYbQjUis31w xAMSJyeXDD xAcZIlIBlAOAAAASJyeXDD IlYRQjUj4hASLeASFCcdFgO IVIw+xDSLWE0INIyEg0iNBOSLWF2M1IW8Hk9DfQdVx0iYxQSDuvA1tESJ+MSJadSJKMTLiFBB9/0INGwIVIw0FCSL2H4ItYdYjL5AAAAPUQZIdMBlAOAAAAAAAAAIlI7dNM 4eAAAAww 4eAAAAQZIdMBlAOAAAAAAAAADD IVIw1pESLWE8MtYXon0iLkICxkciIRQSLuECIlISIk0iLBBSJiEEIdMQYAAAAAQSLuEGIlISgk0iLBCSJiEKxAcZIlIBlAOAAAASJyeXDD IdMwa////XGSHTQJgDAAAAAAAAww 4qLAAAwDFUGSHTQJgDAAAAAAAAww IdMwq////XGSHTQJgDAAAAAAAAASJyeXDD IdMw/////PM IdMw/////XGSHTQJgDAAAAAAAAww 4yAAAAQZIdMBlAOAAAAAAAAADD 4eBAAAQZIdMBlAOAAAAAAAAADD 4KBAAAQZIdMBlAOAAAAAAAAADD 4GBAAAQZIdMBlAOAAAAAAAAADD 4OBAAAQZIdMBlAOAAAAAAAAADD 4SBAAAQZIdMBlAOAAAAAAAAADD 4+BAAAQZIdMBlAOAAAAAAAAADD 4qAAAAQZIdMBlAOAAAAAAAAADD VhUilrGAINI7IgO 4eAAAAQZIdMBlAOAAAAAAAAAIlI7dNM IN4xCgO lh0iEUCQBAAAINI+C8Ah J1IeQwUiOjUiCjUhA7nUIlYwINI+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98kGTyBhITAARSNCEElh0xEUC4AAAAAAAAAgUis31w 4eAAAAQZIdMBlAOAAAAAAAAAItYXwjUis31w IlYRojUifjO ItYfojUiGjO IlIylh0xEUC4AAAAAAAAAg0idBPSJyeXDD VhUilrWATh0gsDCSJOP6 VhUilrmATFkV INI7YgUiznUiWjO IlYRgjUifjO ItYfgj0iFhNSNCHEItYVQjUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0iFBNSBD+Alh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNM 4eAAAAQZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDD VhUilrWATh0gsDBSJOP6 IlYRojUhAX3KI1YP Il4x+iAAAAA6 ItYXwjUis3V6 ItYfgjUiGjO IlYRYjUifjO ItYfYjUiGjO IlYRgzUi3jO IlYRYzUi3jO ItYRgjUwgPATNiFEMlYXYzUifjO ItYXwz0i1hOSJyeXpD VhUilr2ATFkV 4eAAAAQZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4IlI7dNM ItYXwz0i1hOTL2H4IlI7dlO NV42P44eAAAAMlo3IFs5Dg0i9BO6 ItYfgj0iFhNSNCHEItYVQjUwiPASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTKSL2H0ItYXwz0i1hOSJyeXpD y/AEHI/DQYh8Pklwy/AWIb2DvFMuHAAAAUGSHTQJgDAAAAAAAAww INI7ggUi7nUi2nUiXXGSLSQJAFAAAgUhATnC/CgAAAA6 ItYdIjUwmPASL2H0oD m9w7Aj7BAAAAlh0xEUC4AAAAAAAAAg0idBPTLWH6MtYfgjUis31w 4eAAAAguHAAAAE0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASL2F8MtYdoz0i9BOSJyeXDD Nt4WDYWSP42wMtYH Nt4WDYWSP42yItYXwz0i1hOTL2H4IlI7dlO x8PSL2F8MtYdojUis3V6 Id8x3////j0idBPTLWH6IlI7dlO INI7ogUiznUiWjO xAMSDCO+lh0xEUC4AAAAAAAAAMM VhUilrGBTFkV qdASDyOKIl48Jlo1Jl4zMlYRYjO IlYRQjUifjO IlYRIzUi3jO IlYRAzUi/jO IlYR4i0i9hN6 IlYRwy0idBdTFu9DEuPAAAATL2FwNV42PQo7AAAAIVIwPgosAAAAI1DAAAAEPcopAAAAItYfQj0i1hM6 IlYRQj0i9BMSLWHuoD IlYRIz0idBdTFuNdIhUhAT3QMtYXw2Uhb7XGItYfQzUiejO ItYfIj0i1BL6 ItYfQj0i1hMSLWFsItYXwz0i1hOTL2H4IlI7dlO IdMw4////j0ggjfZIdMBlAOAAAAAAAAADD IdMww////j0ggjfZIdMBlAOAAAAAAAAADD IlYRIjUifjO IlYRAzUi3jO IlYR4yUi/jO IlYRwi0i9hN6 IlYRgy0idhcTFu9DE6RAAAATL2FsNV42PQYEBAAA ItYRAz0idhLT5g9DH2MAAAA JF4+AAAAQ8whADAAAg0iFhKTL2FoMlD2Pc4rAAAAJF4+AAAAQ8whiCAAAg0i9hMSLWHuoD ItYRoy0idBKT5gNdTg0iFBLTL2FqK9gtEgBSDivI0lCSHDM8////INI44XGSHTQJgDAAAAAAAAASL2F8MtYdoz0i9BOSJyeXDD ItYfIz0idBMTB8NSLWHuMli3ItYToi0gBHATL2EqJNYwBg0iVBLTLWEoItYXwz0i1hOTL2H4IlI7dlO IlYRwy0idBdTFu9DEWKAAAA MtYX42Uhb/AhYCAAAg0iFhMTL2FwMlD23lQSBuPAAAAE2NDSN2D ItYf4i0i1BL6 IlYR4iUiH7LCAAAAoD ItYfQj0i1hMSLWFwItYT4i0idBPTLWH6MtYfgjUis3V6 y/QWKbvwCQHDz/wbVA y/QWKbvwEQHDz/wbVA y/QWKbvwIQHDz/wbVA y/QWKbvwQQHDz/wbVA y/QWKbvwgQHDz/wbVA y/QWKbvwARHDz/wbVA y/QWKj09CDIAAAAdMM/DvVB IdMww////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4IlI7dNM IdMww////j0ggjfZIdMBlAOAAAAAAAAAIlI7dNM IlYRwy0idBdTFu9DE+SAAAATL2FwNV42PQoIBAAAIVIwPgo5AAAAI1DAAAAEPco2AAAAItYfQj0i1hM6 IlYRIz0idBdTFu9DEiHAAAASFCMdzx0idBbTFutfZg0i9BNTJ6N6 MtYXw2UhbXXJItYB lh0xEUC4AAAAAAAAAg0idBPTLWH6MtYfgjUis31w ItYfQzUiej0iVhMTJmNSL2F8MtYdoz0i9BOSJyeXpD IlYRIj0iAgUhAXnDx8P6 IdMw4////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDD IlYRoy0idhcTFu9DEWPAAAA MtYXw2Uhb/AhoDAAAw0idBcTFu9DIiKAAAATJiNTL2FuMlD2PcImAAAAJF4+AAAAQ8whLCAAAg0i9hMTJ6N6 IlYRwiUhAX3MI1YP ItYfIj0i1BMSLWFuItYTwy0iFBNSL2F8MtYdoz0i9BOSJyeXpD IlYRwy0idBdTFu9DE+PAAAATL2FwNV42PQo8AAAAMtYX42Uhb/AiyCAAAwUiYz0idBLT5g9DHKKAAAQSBuPAAAAEPcYlAAAA IlYRQjUhAX3MI1YP ItYRQj0iAgUjMAASBj/PIFTwItYfAj0i1hLSLWFsItYXwz0i1hOTL2H4IlI7dlO IlYRwy0idBdTFu9DEOMAAAATL2FuNV42PQotAAAAMtYXI3Uhb/Ai2BAAAwUiYz0idBMT5g9dqlUg7DAAAAxdhx0idBbTFuNeYlUg7DAAAIwdPh0i9BNSLWHwoD MtYXw2Uhb7HEMlo3IFs5Dg0i9hL6 ItYfQj0i1hMSLWFwItYT4y0iFBLSL2F8MtYdoz0i9BOSJyeXpD IlYRwy0idBdTFu9DEOMAAAATL2FwNV42PQotAAAAMtYXI3Uhb/Ai2BAAAkUg7DAAAIwdtx0idhbTFuNekxUiYz0idBLT5g9dYlUg7DAAAAxdPx0idhcTFutfQwUiejUwmPASL2H0oD IFs6Uk0u/BAAA8HAAAAThoNSBHOEIlm0BAAn/jUARj0aRfG IdMw4////j0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDD 4GAAAAA8J9QwDA xAcMSH0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASJyeXDD VhUilrGAINI7IhUi1BPQ2b8BPUIlAAAAlh0xEUC4AAAAAAAAAgO 4eAAAAASJyeXDD VhUilrGAINI7YgUi9BP6 MtYXwzUiYgUjFA JtbF8p0f5m3NeyUiY8LAQIAAoD INYwCgUiIgUjFA I1IeQ4bAAAAAoD lh0iEUCAAAAAlh0iMUCEBAAAINY+C8Ah ItIiIAeAAgUhJ/Qh IdMw9////jUis31w IdMw+////jUis31w VhUilrGAINI7Ig0iFA IdMw7////jUis31w IdMw/////jUis31w IdMw0////jUis31w VhUilrGAINI7IgUi9BP6 zj0D8KMSNSQADD IFs5DgUiwPM zj0D8CMSBYMSBb+AIlI8DD IdMw4////PM 4+AAAAww INI7wgUiznUiWnUiPzUiFhNSHXE+EAAAAgO
-=GAIAJAPAQABARAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqAsAuAvAwAxAyAzA0A1A2A3A5A6A7A8A9A+A/AABBBDBEBFBGBHBIBJBKBLBMBNBOBPBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/BACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCSCTCVCXCYCaCeCgCiCkClCmCoCqCyC2C8C9C+C/CADBDCDzCHDIDLDMDSDTDXDZDaDbDcDdDeDfDhDiDkDlDmDoDpDqDsDtDuDvDxD0D1D2D3D4D7D8DBECEEEIEKELEMENDNEUEWEZEOEXEaEnDeEfEgEkEoEpEqE5E6E7E8E9ECFDFEFFFIFJFKFLFMFNFPFQFRFTFUFVFWFXFYFZFbFcFdFeFfFkFoFpFqFsFtFuFvFwFxFyFzF0F2F3F4F5F6F7F8F+F/FAGBGCGDGHGIGJGTGWGXGYGZGaGbGcGdGeGfGgGhGiGjGkGlGoGrGsGtGuGEDxGzG0G1G2G3G4G5G6G9G+G/GAHBHCHDHEHFHGHHHIHKHJHLHMHNHOHPHQHGGRHSHTHUHVHWHXHYHZHaHbHcHdHeHiHoHpH
+=GAIAJAPAQABARAVAWAXAYAZAaAbAcAdAeAfAgAhAiAjAkAlAmAnAoApAqAsAuAvAwAxAyAzA0A1A2A3A5A6A7A8A9A+A/AABBBDBEBFBGBHBIBJBKBLBMBNBOBPBRBSBTBUBVBWBXBYBZBaBbBcBdBeBfBgBhBiBjBkBlBmBnBoBpBqBrBsBtBuBvBwBxByBzB0B1B2B3B4B5B6B7B8B9B+B/BACBCCCDCECFCGCHCICJCKCLCMCNCOCPCQCSCTCVCXCYCaCeCgCiCkClCmCoCqCyC2C8C9C+C/CADBDCDzCHDIDLDMDSDTDXDZDaDbDcDdDeDfDhDiDkDlDmDoDpDqDsDtDuDvDxD0D1D2D3D4D7D8DBECEEEIEKELEMENDNEUEWEZEOEXEaEnDeEfEgEkEoEpEqE5E6E7E8E9ECFDFEFFFIFJFKFLFMFNFPFQFRFTFUFVFWFXFYFZFbFcFdFeFfFkFoFpFqFsFtFuFvFwFxFyFzF0F2F3F4F5F6F7F8F9F+F/FAGCGDGEGFGGGHGLGMGNGXGaGbGcGdGeGfGgGhGiGjGkGlGmGnGoGpGsGvGwGxGyGED1G3G4G5G6G7G8G9G+GBHCHDHEHFHGHHHIHJHKHLHMHOHNHPHQHRHSHTHUHKGVHWHXHYHZHaHbHcHdHeHfHgHhHiHmHsHtH
 (fpre rt_pal_f64_dot_avx avx2-fma)
 (fpre rt_pal_f64_dot_norm_avx avx2-fma)
 AA U12 ^BACADA !AA0 #AA @EA #BA @DA I1YRgiUiFBPSJa8vBAAAAgO @BA IVIwPUYnAAAAItYRwj0iAg0iNBPSLmECJtLB9FcJCAAAAwUOYf3ZIFY+Aosm7MnXMlD21lASBm//XLvM/BFSpBMAKr5OI1IPIgUh/jHEIlI+IFM4DgUw4PAS5gPdXgO @CA #CA IF85DgUi4XGSHTQJgDAAAAAAAAASJyeXDD #DA #DA
@@ -142411,91 +142541,95 @@ yF U10 ^cCrFZCkF !yF0 #lA INI7YhUi7nUiWjUi1BOQ2b8BPU43AAAAlh0xEUC4AAAAAAAAAgO @k
 zF U20 ^cCrFkF !zF0 VhUilrWATh0gsDGSJuPSJWH6IlYVgjUiNhNSJiMSJANSJAPqH8QhPFAAAUGSHTQJgDAAAAAAAAA6 @kF lx0icUC4AAAAJlz41BCSJWEwlx0icUC2AAAA4eAAAAQSDufAI9gTQj0iFB86Fo7BAAAAFFz2lxUicUC4AAAAItYTojUw5PASLWH4IFs/Dg0i9hNSB//AIVYyPgYvAAAAIVo9PgItAAAAIlT0Pc4qAAAAIliyIlj1Pc4nAAAAIF4//DAAA8whSCAAAgUh2/gjwBAAAgUAIj0D++MSJeMSJKPSJ6MSFKtfbh0g6jAfsgUgm/PAAAAS4GQABEQABEQAI9wrGj0g6D0clgUiHg0gHjASDqOCINo+I037IVo00RCQIeDSDecAINo6BU38rXBSJGNSBn+Azj0qINo4HQXBIlY0zrKSJidZIdMBlAOAAAAAAAAAItYXwjUis31woD @rF #gA oD @cC #gA
 0F U13 ^kF1FlF !0F0 VhUilrGAINI7IgUi4j0ggfASDivA0NGSDifBPUogAAAAIt4R7jUJ4DAAAgUP4DAAAQnHINI+gR3DINI+AVHZIlI7dlO @1F IlI7dlO @kF I14RLg0iXNQQ7KAAAAQZMlIHlgNAAAATN2FElxUicUC4AAAAIlI7dNMSNekDIt4VGE0uCAAAAUGTJyRJYDAAAwUjdBRZMlIHlAOAAAASJyeXDjO @lF #+B
 2F A36 ^cCrF0FkF !2F0 #lA INI7ohUi7nUiWjUi1BOSJ2E2MlYRQzUiAjUCIjUCwj6BPUIRCAAAlh0xEUC4AAAAAAAAAgO @kF lx0icUC4AAAAJlz41hCSJWEslx0icUC2AAAA4eAAAAQSDufAI9gTQjUiVBMTL2FsMlYXIvODIlYRIj0xFB8BAAAAFFz2lxUicUC4AAAAMl49oD @0F lx0icUC4AAAAJlz41BCSJWEslx0icUC2AAAA4eAAAAQSDufAI9gTQj0iFB76Fo7BAAAAFFz2lxUicUC4AAAAItYTgjUw5PASLWH2IFs/Dg0i9BNSB//AIVYyPgIWBAAAIVo9Pg4TBAAAIV4/PgoRBAAAMtYXAzUOZ/wh5EAAA0UiYnUKIzUOH/whqEAAAgUOW/whhEAAAgUKyjUOX/whVEAAAgUh//gjSDAAAw0idhMTBkNSBAPS5E8DEyNAAAgdPgUiKjUKCjUO6/ggHCAAAgUiGjUi6jUiPjUhS/gjcCAAAgUiRj0g6D0c7gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4H8AhvBAAAw0D26BRI+BSDacAIN4xBg0gqHQdrvOWIFc6DMPSli0gifAdLhUiRPPprTkZu8wHECAAAAAAP8BQAg0gvjASNSROItIN4gUiyg0g/jQfrvuGm9wHECAAAAAAIN47Bg0D2SBOI9gvSDEiUkDSF+/fqjUiYXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31wIlI2lh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNM6 @rF #pA oD @cC #pA
-3F U2 ^ !3F0 4GAAAAww
-4F U2 ^ !4F0 #LA
-5F U2 ^ !5F0 #LA
-6F U2 ^ !6F0 #LA
-7F U2 ^ !7F0 #LA
-8F U27 ^dA9F !8F0 IV4/PQobBAAAVhUilrGAINI74gUi9BPSJiPSL+DSLCHEMtIWYwUidhOTLiFIMlYXgz0iYBDTJ2F2MtIW4wUidBNTLiJaIAAAMlYXIjUh/THDIVo9/Jw6FgO @dA MtYXo3UhbTnGItYRgzUOYfnAr/ASLWH4Mli3Ml43oD @dA MtYXY3UhbT3GMtYXQ3Uhb/nArDBTJ6NSBb+AItYfYjO @dA ItYfwjUgHDnCAAA6 @9F MtYXIn0g7DkdIg0xFhMQAAAAIdcRoDAAAAQMAz0idhMT5gdfAh0iFBPSFAHCAAASL2E6I1IBIj0i4gUh/TXEIdMAAAAAA4LAABAAoD @dA ItYRoj0gAHASJWE6MtYXIzUOYzHwItYRwj0xAAAAAAASHDECAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEMAAAAAg0xAhDAAAAAIdMgYhAAAAAAAAASHDIYIAAAAAAAAg0xAiGCAAAAAAAA4eAAAAASJyeXDD #LA
+3F U2 ^ !3F0 xA8w
+4F U33 ^3F !4F0 IV4/PQoQBAAAVhUilrGAIFI7ICAAAgUi1BPSJWF6It4RAh0i3hETL+FKMlYXgz0ifBDTJ2F2Mt4X4wUidBNTL+FEMlYXIz0ifhBTJ2FwIl4xIN45+TXBIlj/3pASHXEuAAAAAseCoD @3F IlYR4y0idBeTFu9DEeGAAAASJWEoItYRQzUOYj0iFBqcWh0iFBNTL2F2MlD2ItYRganArPESL2H4MtYXozUAfz0idBOT58tcJw0idBNT589dEg0i9BNTL2F2Jlz+3ZASLWEur/ATJ6N6 @3F MtYX4yUAYjUiFhLTL2FyNV420JBSLWE8MlD2ylATL2FwMlD22lASLWEuIlI7dNMSL2HyMtYXozUAfz0idhMT58tcJw0idBPT589dEg0i9BPTL2FwJlz+3ZASLWEur/ATJ6N6 @3F MtYX4yUAYjUis31wxA8w
+5F U2 ^ !5F0 #MA
+6F U2 ^ !6F0 xA8w
+7F U2 ^ !7F0 4GAAAAww
+8F U2 ^ !8F0 #LA
+9F U2 ^ !9F0 #LA
 +F U2 ^ !+F0 #LA
-/F U2 ^ !/F0 #MA
-AG U2 ^ !AG0 #LA
-BG U2 ^ !BG0 #LA
+/F U2 ^ !/F0 #LA
+AG U27 ^dABG !AG0 IV4/PQobBAAAVhUilrGAINI74gUi9BPSJiPSL+DSLCHEMtIWYwUidhOTLiFIMlYXgz0iYBDTJ2F2MtIW4wUidBNTLiJaIAAAMlYXIjUh/THDIVo9/Jw6FgO @dA MtYXo3UhbTnGItYRgzUOYfnAr/ASLWH4Mli3Ml43oD @dA MtYXY3UhbT3GMtYXQ3Uhb/nArDBTJ6NSBb+AItYfYjO @dA ItYfwjUgHDnCAAA6 @BG MtYXIn0g7DkdIg0xFhMQAAAAIdcRoDAAAAQMAz0idhMT5gdfAh0iFBPSFAHCAAASL2E6I1IBIj0i4gUh/TXEIdMAAAAAA4LAABAAoD @dA ItYRoj0gAHASJWE6MtYXIzUOYzHwItYRwj0xAAAAAAASHDECAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEMAAAAAg0xAhDAAAAAIdMgYhAAAAAAAAASHDIYIAAAAAAAAg0xAiGCAAAAAAAA4eAAAAASJyeXDD #LA
 CG U2 ^ !CG0 #LA
-DG A60 ^dA8FEGFGBG/CGG !DG0 IV4/PQo+CAAAVhUilrGAINI7ogUi9BPSJiPSL+ICgEAAIlYToz0ifCBIBAATJ2F4IVYyPQYfAAAANV42P4IdAAAAIdcRYDAAAAASLWE2MtYXgzUOY3nTItYRYjUwgbATL2F6KtIBYgUJ/DAAAg0g4HAdGg0g4PQdXg0i9BPSLWH26GAAAAQuBAAAAgO @GG ItYRYj0gAHASJWE2MtYXgzUOYznsItYdgjUwmbASL2H6oD @dA MtYXo3UhbXHEItYRwj0iACAIBAASFCMdwg0iFBPSHDIAgEAAAAAAAg0xAiAIBAAAAAAAIdMgQASAAAAAAAASHDIGgEAAAAAAAg0iFBPSLCI4fEAAIVIw1BBSLWE8ItIgo/RAAgUhAT3TItYRwj0xAC+HBAAAAAAAIdMgo/RAAAAAAAQMAv+KP8BAItYTwjUgBDAHBAASJKMSBLOBIFQ0IdcAHAAAAg0xBhAAAAAAINIwBg0g47DfSj0iFBPSLCIoREAAIVIw0tBSLWE8IdMggGRAAAAAAAASHf8/////oD @/C ItYRwj0i4iQAAAASF+PdQg0iHhCSFCcdCseBoD @BG ItYRwj0xAiQAAAAAAAAAItIuwGRAAgUiBj0xBCbEBAAAAAAAIdcgwHSAAAAAAAASF+PdCx0ifwUidhOSLeHCINo/BUnGId8RQAAAAAASHfEGAAAAAg0xHBCAAAAAr7ASB6PAQAAAyVA6 @dA ItYfojUh/XnvItYfw7bAAAAAoD @FG ItYfw7bAAAAAoD @EG ItYRwj0i4iAEBAA6 @8F ItYRwj0i4hHSLCIiAAAAIV4/0NBSFC8fCsODIloxIFs5DgO @dA ItYRwj0i4hCSLCEMIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYRwj0i4BESLCESIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYRwj0i4BBSLCEGIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYfw7LAAIAAoD @dA #AC #LA
-HG U2 ^ !HG0 #LA
-IG U10 ^dAbARB !IG0 #BC @RB IlYRoj0g4//DEmLAAAwvAAgAAgO @bA IlYRgjUhA/gjbCAAAgUPAA////whPCAAA8LAAAEAoD @bA IVIw+tGS9AA8///djh0iNBOSJmASJGEEI1IkAAAQAgUiRhBSHHEIAAAQAg0xBBFAAAEAMtYXwzUiZCRAAAASHHIQBAAADAAAAw0idhOTJmJ+BAAAIlYgAGRAAgUBAAAQAgUiBiYEBAASJiMSJyeXDj0i9BuvAAgAAgO @dA #HA #HA #HA
-JG U11 ^6AKGLGMGNGOGbAPGQGpCRGSG $10:0B !JG0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiXjO @bA IlYRYjUhA7HCI1DAw///2pwvBAAAAgO @6A I1YB @KG MtYXgzUiYg0iFhNTBgNTL2F2lxUicUCEAAAAlhUiEUCGAAAAMtYXgXGTJyRJgAAAAUGTJyRJQBAAAw0idhdZMlIHlAYEBAQZIlIBlgYEBAQTJydSJWMSNWA @LG #CC @MG MtYXozUiYgUjFA @NG #DC @bA IlYRwjUhA7HCI1DAw///2pwvBAAAAgO @6A I1YB @OG #CC @PG I1YD @QG #EC @FD #FC @SG IlYB @pC lxUikUCgREAAlxUisUCiREAAlh0xEUCuREAABAAAAg7BAAAAlh0xEUC4AAAAAAAAAgUis31w
-TG U6 ^UGVGpCRGSGPGQG5COGbANG $5:0B !TG0 VhUilrGAINI7IgUjFA @NG #DC @bA IVIw+FGS9AA8///dZhUiFA @OG I1YB @PG I1YD @QG #EC @fC #FC @SG IlYB @pC oD @VG oD @UG #cA oD @5C #cA
-WG U2 ^ !WG0 #LA
-XG U2 ^ !XG0 #RA
-YG U2 ^ !YG0 #RA
-ZG U2 ^ !ZG0 #RA
-aG U2 ^ZG !aG0 pD @ZG
-bG U2 ^ !bG0 xA8w
-cG U2 ^ !cG0 xA8w
-dG U2 ^ !dG0 xA8w
-eG U2 ^ !eG0 4iBAAAwDFg7BAAAADD
-fG U2 ^ !fG0 #LA
-gG U2 ^ !gG0 #LA
-hG U2 ^ !hG0 #MA
-iG U2 ^ !iG0 #LA
+DG U2 ^ !DG0 #MA
+EG U2 ^ !EG0 #LA
+FG U2 ^ !FG0 #LA
+GG U2 ^ !GG0 #LA
+HG A60 ^dAAGIGJGFG/CKG !HG0 IV4/PQo+CAAAVhUilrGAINI7ogUi9BPSJiPSL+ICgEAAIlYToz0ifCBIBAATJ2F4IVYyPQYfAAAANV42P4IdAAAAIdcRYDAAAAASLWE2MtYXgzUOY3nTItYRYjUwgbATL2F6KtIBYgUJ/DAAAg0g4HAdGg0g4PQdXg0i9BPSLWH26GAAAAQuBAAAAgO @KG ItYRYj0gAHASJWE2MtYXgzUOYznsItYdgjUwmbASL2H6oD @dA MtYXo3UhbXHEItYRwj0iACAIBAASFCMdwg0iFBPSHDIAgEAAAAAAAg0xAiAIBAAAAAAAIdMgQASAAAAAAAASHDIGgEAAAAAAAg0iFBPSLCI4fEAAIVIw1BBSLWE8ItIgo/RAAgUhAT3TItYRwj0xAC+HBAAAAAAAIdMgo/RAAAAAAAQMAv+KP8BAItYTwjUgBDAHBAASJKMSBLOBIFQ0IdcAHAAAAg0xBhAAAAAAINIwBg0g47DfSj0iFBPSLCIoREAAIVIw0tBSLWE8IdMggGRAAAAAAAASHf8/////oD @/C ItYRwj0i4iQAAAASF+PdQg0iHhCSFCcdCseBoD @FG ItYRwj0xAiQAAAAAAAAAItIuwGRAAgUiBj0xBCbEBAAAAAAAIdcgwHSAAAAAAAASF+PdCx0ifwUidhOSLeHCINo/BUnGId8RQAAAAAASHfEGAAAAAg0xHBCAAAAAr7ASB6PAQAAAyVA6 @dA ItYfojUh/XnvItYfw7bAAAAAoD @JG ItYfw7bAAAAAoD @IG ItYRwj0i4iAEBAA6 @AG ItYRwj0i4hHSLCIiAAAAIV4/0NBSFC8fCsODIloxIFs5DgO @dA ItYRwj0i4hCSLCEMIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYRwj0i4BESLCESIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYRwj0i4BBSLCEGIV4/0JBS5g/dCs+CIloxIli/oD @dA ItYfw7LAAIAAoD @dA #AC #LA
+LG U2 ^ !LG0 #LA
+MG U10 ^dAbARB !MG0 #BC @RB IlYRoj0g4//DEmLAAAwvAAgAAgO @bA IlYRgjUhA/gjbCAAAgUPAA////whPCAAA8LAAAEAoD @bA IVIw+tGS9AA8///djh0iNBOSJmASJGEEI1IkAAAQAgUiRhBSHHEIAAAQAg0xBBFAAAEAMtYXwzUiZCRAAAASHHIQBAAADAAAAw0idhOTJmJ+BAAAIlYgAGRAAgUBAAAQAgUiBiYEBAASJiMSJyeXDj0i9BuvAAgAAgO @dA #HA #HA #HA
+NG U11 ^6AOGPGQGRGSGbATGUGpCVGWG $10:0B !NG0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiXjO @bA IlYRYjUhA7HCI1DAw///2pwvBAAAAgO @6A I1YB @OG MtYXgzUiYg0iFhNTBgNTL2F2lxUicUCEAAAAlhUiEUCGAAAAMtYXgXGTJyRJgAAAAUGTJyRJQBAAAw0idhdZMlIHlAYEBAQZIlIBlgYEBAQTJydSJWMSNWA @PG #CC @QG MtYXozUiYgUjFA @RG #DC @bA IlYRwjUhA7HCI1DAw///2pwvBAAAAgO @6A I1YB @SG #CC @TG I1YD @UG #EC @FD #FC @WG IlYB @pC lxUikUCgREAAlxUisUCiREAAlh0xEUCuREAABAAAAg7BAAAAlh0xEUC4AAAAAAAAAgUis31w
+XG U6 ^YGZGpCVGWGTGUG5CSGbARG $5:0B !XG0 VhUilrGAINI7IgUjFA @RG #DC @bA IVIw+FGS9AA8///dZhUiFA @SG I1YB @TG I1YD @UG #EC @fC #FC @WG IlYB @pC oD @ZG oD @YG #cA oD @5C #cA
+aG U2 ^ !aG0 #LA
+bG U2 ^ !bG0 #RA
+cG U2 ^ !cG0 #RA
+dG U2 ^ !dG0 #RA
+eG U2 ^dG !eG0 pD @dG
+fG U2 ^ !fG0 xA8w
+gG U2 ^ !gG0 xA8w
+hG U2 ^ !hG0 xA8w
+iG U2 ^ !iG0 4iBAAAwDFg7BAAAADD
 jG U2 ^ !jG0 #LA
 kG U2 ^ !kG0 #LA
-lG A8 ^mGdAnG !lG0 VhUilrGAINI7YgUjFA @nG FFz2JN4+Bg0xFBPAQAAAItIOIdMAAAAAAgUjFA @mG IdMAAAAAAsuGm9wHEBAAMt4HMlYXoj0i1BP6 @dA ItYfojUh/X354eAAAAASJyeXDD
-oG A9 ^pGdAqG !oG0 VhUilrGAINI7Yg0xFBPAAAAAFFz2JN4+F8QjzBAAAgUjFA @qG K1IBYzUiZjU0hH0uAAQAAk00jzUidhOSLiDSHDAAAAAAI1YB @pG MtYXwrUjEgNSHDAAAAAArXBkMt4HMlYXgj0i1hO6 @dA ItYfgjUh/X35ItYRwj0gAHASJWE8Jl4wJN4+F8AjN+///D #AC
-rG U2 ^ !rG0 #LA
-sG U2 ^ !sG0 xA8w
-tG U2 ^ !tG0 xA8w
-uG U3 ^vGTC $2:GZUS6AiZmlWLoFmbkxWZtoCIpNHIu9GdgMXdwB3byRXZkBybuBSQDJFInJXZl5GIhNGdvJ3cg8mcgAXYy1Ccv9Gbgc3bytWZyNnC !uG0 VhUilrGAINI7IgUj9A @wG #dA @TC #cA
+lG U2 ^ !lG0 #MA
+mG U2 ^ !mG0 #LA
+nG U2 ^ !nG0 #LA
+oG U2 ^ !oG0 #LA
+pG A8 ^qGdArG !pG0 VhUilrGAINI7YgUjFA @rG FFz2JN4+Bg0xFBPAQAAAItIOIdMAAAAAAgUjFA @qG IdMAAAAAAsuGm9wHEBAAMt4HMlYXoj0i1BP6 @dA ItYfojUh/X354eAAAAASJyeXDD
+sG A9 ^tGdAuG !sG0 VhUilrGAINI7Yg0xFBPAAAAAFFz2JN4+F8QjzBAAAgUjFA @uG K1IBYzUiZjU0hH0uAAQAAk00jzUidhOSLiDSHDAAAAAAI1YB @tG MtYXwrUjEgNSHDAAAAAArXBkMt4HMlYXgj0i1hO6 @dA ItYfgjUh/X35ItYRwj0gAHASJWE8Jl4wJN4+F8AjN+///D #AC
+vG U2 ^ !vG0 #LA
+wG U2 ^ !wG0 xA8w
+xG U2 ^ !xG0 xA8w
+yG U3 ^zGTC $2:GZUS6AiZmlWLoFmbkxWZtoCIpNHIu9GdgMXdwB3byRXZkBybuBSQDJFInJXZl5GIhNGdvJ3cg8mcgAXYy1Ccv9Gbgc3bytWZyNnC !yG0 VhUilrGAINI7IgUj9A @0G #dA @TC #cA
 ED A10 ^ !ED0 lh0iEUCAAAAAItIko/RAAgUhS/AhKCAAAg0xAi+HBAAAAAAAItIsg/RAAEz/rTFkIlY+BtbAAAAAJN94MVo205DSNiIAcEAAJlI+JFM4EwUABz0iBhASHHwBAAAAJNI47n0gILATJGECIlY+BtbAAAAAJN94MlY2INY8/jUIOj0gHHASD+vP8dKSJCL4fEAA4eAAAAQZIdMBlAOAAAAAAAAADD #MA
-xG A23 ^uGyGQC !xG0 #eA @QC #GC @uG #HC @uG VhUilrGAINI7YgUidBPTJWH6I1IiAwRAAEj0r3xDfAEAIlo1IFs5EgUj0EDTLaECBZPwBQ3DINowBg0g67Dfhn+xAAAAM1YH @yG 5GAAAAA8J9QwLg0gBHQS7+///////DAAMFS20VQSJi86GEEuBAAAAUGSLyQJY/PAAgUhJ73LM1IiAfPAAUUMSvuHP8BAMl40IF84FkUjckBTLOHEJNozBwUizBRSDKcAJljy8BOSJ6DTJGMSBHOCINYyBgUiOhASLCL4fEAAIlY0BtbAAAAAJN94Mlg3IlIsg/RAAkUwgjASDKcAJlA0JFM4DwUiAXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31wxAMSDCO+lh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNc6 @QC pD @uG
-zG U17 ^uGQC !zG0 lh0iEUCQBAAAINI+C8AhnDAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEOMAAAASLiICgHAAIVYyPU4sAAAAAZ/xH8QhWCAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+vflhUhJjHYINY++0nWIVo00VFSFAAHBAASBHOBIFAyItISIgUjx9PQ2b8B1dCSBnOCJt7///////PAAwUIZjUORXXEItIAlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @uG FFz2pD @QC
-0G A23 ^uGQC !0G0 lh0iEUCQBAAAINI+C8AhrFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEeUAAAASLiICgHAAIVYyPU4NBAAAAZ/xH8QhZEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOOOAAAASFm8DIqNAAAASDmvPP0I0AAAAIVo0PQ4xAAAAI1IuAwRAAgUwhTASB8MSL+ECM1YQ/Hk9AfwDFOJAAAASBnOCJt7///////PAAwUIZjUOR/Qh5BAAAUGSLyQJY/PAAgUhJ7nCIVAw3DAAxI96ChUi3gLCAAAAINI44XGSHTQJgDAAAAAAAAwwm5yDfQIAAAAAA8wHAkUiQnUwgXgTNSAANtISQk0gJHQTJiEEINowBgUOKzH4Il4N4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @uG FFz2pD @QC
-1G U17 ^uGQC !1G0 lh0iEUCQBAAAINI+C8AhgEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEyPAAAASLiICgHAAIVYyPUI7AAAAAZ/xH8QhPDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOqJAAAASFm8DIGJAAAASDmvPP04hAAAAIVo0PQofAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCM14R/Hk9AfQdMlUi4nUwojQS7+///////DAANFC2JlD01NDSD+MBIlofIg0iQi+HBAQQ7GAAAAQSTPOTJoNSJCJ6fEAAItoBlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @uG FFz2pD @QC
-2G A28 ^uGQC !2G0 #eA @QC #GC @uG #HC @uG AZ/xH8QhwEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOKSAAAASFm8DImRAAAASDmvPP04DBAAAIVo0PQoBBAAAI1IuAwRAAkUiInUwgTATBcMTLeECN1IS7Hk9BfwDFePAAAQTJGcSBnOCJt7///////PAA0UIZnUOR/QhaDAAAUFSJWuaAg0gsjBSJ2F8MlYdoXGSLSRJY/PAAgUhS7XOM1IiAfPAAUUMSvOKm5yDfQIAAAAAA8wHAwUiTjUwjXQSNyRGMt4cQk0gOHATJOHEJNowBkUOSzH4Il4NJNI47zUiHhASLCJ6fEAABtbAAAAAJN94MlY2INY8/jUIKjUiQi+HBAAuIAAAAg0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDnO @QC pD @uG #EB #EB #EB
-3G U17 ^uGQC !3G0 lh0iEUCQBAAAINI+C8AhiFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE6TAAAASLiICgHAAIVYyPUoLBAAAAZ/xH8QhQEAAAgUw/PASJmPSBG+/AAAAI1YU/jUi5jUwpjASF+/DOqNAAAASFK9DIGNAAAASDqvPP04xAAAAIVYyPQovAAAAI1IsAwRAAgUiXjUwnTASB4PSL6HCAZ/xB8AhLCAAAkUi4nUwojQS7+///////DAANFC2JlDy1JHSHbwBAAAAIN457j0gPLASJ6HCItIsg/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL4fEAAItIso/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL6fEAA4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @uG FFz2pD @QC
-4G U18 ^uGQC !4G0 lh0iEUCQBAAAINI+C8Ah5EAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEWRAAAASLiICgHAAIVYyPUYBBAAAAZ/xH8QhnDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOGLAAAASFm8DIiKAAAASDmvPP0onAAAAIVo0PQYlAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCAZ/xBQnZAZ/xEUHYJlI+JFM6Ik0u////////AAQThgdS5AddHh0xGcAAAAASDeO+IlofIg0iQC+HBAQQ7GAAAAQSTPOTJmNSDG//IFiyIlIkg/RAAgLCAAAAINI44XGSHTQJgDAAAAAAAAww #EB #EB #EB FFz2pD @uG FFz2pD @QC
-5G U21 ^uGQC !5G0 lh0iEUCQBAAAINI+C8AhzEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE+QAAAASLiICgHAAIVYyPU4/AAAAAZ/xH8QhhDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOuKAAAASFm8DIKKAAAASDmvPP0ImAAAAIVo0PQ4jAAAAIVAAcEAAIFc4Eg0iEhACoGAdohUiBjUwpjQS7+///////DAAMFS2IlT019EqCUnMoSQdXgLCAAAAINI44XGSHTQJgDAAAAAAAAww4CBAAAASDCO+lh0xEUC4AAAAAAAAAMM #QB #EB #EB #EB FFz2pD @uG FFz2pD @QC
-6G U4 ^7G8G !6G0 ItYB @8G IVIw1hASNWA @7G DPM
-9G U6 ^eG !9G0 VhUilrGAINI7IgUi9BPSLWE8M1IWQkbAAAAAxAM8J9QsLQ3BoD @eG rPOuHAAAAgUis31w
-+G U2 ^ !+G0 IN4xQg0xHAAAAAAuHAAAAMM
-/G U2 ^ !/G0 4CAEAAww
-AH U2 ^ !AH0 #RA
-BH U2 ^ !BH0 xA8w
-CH A27 ^dAbA !CH0 IlI+Mt4RolUOw/wg3EAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6FEAAAw0iQhFSLiEYNVo0PQ4aAAAAIVYy/VQ6hBAAAwUifzUiWj0aRDDSFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKddax0idBPTJiFWMlISoFDwIlI7dNMSrlPMIlYRozUiFBOTJ2E2oD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf3kUg7DA8///DGGz///P #IC JtG8wgUiFhOTJ2E4Ml41oD @dA ItYRoz0iNB+6Ii0xA3////PSJyeXDnUiJvuixA8w
-DH A27 ^dAbA !DH0 IlI+Mt4RIlUOw/wgGFAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6REAAAw0iQhDSLiEQNVo0PQobAAAAIVYy/VQ6kBAAAwUifzUiWjUiKjUwiTASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKdddx0idBPTJiFOMlISIFDwIlI7dNMSBHOBIlYRozUiFBOTJ2E2Il4zoD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf9kUg7DA8///DGuy///PSHDc/////IlI7dNcSBDOBIlYRozUiNBOTJeNTJaM6 @dA ItYRoz0iNBe6/9///j0xA3////PSJyeXDnUiJnuf////xA8w
-EH U13 ^ !EH0 Alo0IV4/PQY0AAAAIFo/ACAAA8QhEDAAAg0g6HwDFqLAAAQSJqfQ4iVRyIVSBDOIJFIyUllQUh0iHwUOA/AhSCAAAEj96CIAAAASBa+/AAAAIhbABEQABEQABg0DvaMSDqPQzVCSJeASDeMCINo6Ig0g6jQfvjUhSTnJAh4NIN4xBg0gqHQdzv+F5CIAAAASBn+Azj0qINo4HQXBIlY0zraS7GAAAAAgAAAANloWIk0xChRAAAAAJdsQgEAAAAQSHLEKAAAAgk0xCBVAAAAANloAxA8wIdMw+////PM #RA
-FH U21 ^eG8GiF !FH0 IV4/PQI2AAAA5iVRyIFSBHOIIFYyUllQUh0iXgUOK/QhEDAAAg0iPhQS7GAAAAAgAAAAMlT2PUYrAAAAIt4TYgUhJ/AhgCAAAg0iPBCSFm8DEOJAAAASLeEeIVIwPUohAAAAVhUilrGAINI7IhUi9BPSLWA @iF oiAdHgO @eG rLCSFCcdNxUjdA @iF IlYTgnLCAAAAxAM8J9QsLg0iNBOdNg0iFA @iF oiQdMve0I1YB @8G #CC @iF IdMABAAAAEDwIlI7dNM #JC #RA #RA
-GH U11 ^eGiF !GH0 #KC @iF oiAdHgO @eG rnBqGUXKI1YD @iF IlowINoyEAPSPEbE01ASLWA @iF oiQdVvu2xAMSJyeXDD #JC
-HH U2 ^9G+G6G !HH0 #BC @6G IlYRojUiHjO @9G ItYRoz0idBPTJiFKIl4xoD @+G #HA
-IH U22 ^9G+GCHDH6G/GJH !IH0 IVo9PQIxBAAAIV4/P44uBAAAIF4/AAAAA9whuGAAAUFSJWuaAg0gsjDSJ2H8IlYdojO @JH IVIwPUogBAAAoD @/G INI6Bg0xB/////PSpEMTL2F8JlzyPcoVBAAAJ1IDDg0gw/PShEMSJ2E8oD @6G IlYRgjUiHjO @9G ItYRgj0iAhCSL2E4MtYWwwUidhNSFC8DEWQAAAATL2F8JlzwPcI+AAAAMlC2MtYXYnUOD/whoDAAAg0iBBGTLmFQMlYXQrUj0hRAIl4zoD @CH IVIwPUYsAAAAItYdQj0gGHASL2H4oD @DH IVIwPUogAAAAItYRgz0iYBFTJ2FyNV4201VSDu//0dVSNuUAIlISQh0iAhDSL2E0IFc4EgUAIzUiYw0idBPTJiFCItYRgj0iNBNSDGcAIlISAh0iNhNTBkNSJiEMIl4xoD @+G ItYRoz0idhMTJiRMAjUis31wIl4xoD @+G #LC ItYfgjO @+G #IC ItYfgjO @+G #IC Il4zoD @+G IdMw8////jUis31w #LC #MC #RA
-KH U17 ^9GdA+G7G8G !KH0 ItYB @8G IVIwPUI1AAAAVhUilrGAINI7YwUjdA @7G MlYXwzUifjO @9G ItYRwj0iABESFC8DFOJAAAASLWE8ItIQghUhATXBpHIAAAASLWE8ItIe4g0iAhESL2E8MtYWYxUidhOTLmFaMlYXgjUh/T3JIVIw/Jw6ggUiGjUwmTA6 @dA ItYRwj0xAhDAAAAAIdMQIBAAAAATL2F6NV420xCTL2F4NV42/Jw6hk0azDDSL2H6oD @dA ItYRwj0xAhFAAAAAIdMQoBAAAAASL2H8oD @+G #AC #LA
-JH U14 ^eGiF !JH0 #KC @iF oiAdHgO @eG r3BqEUHNoKQdpgUjNA @iF IlowINoyCAPSPEbE01ASLWA @iF oiQdRvu1xAMSJyeXDD #HA #MC
-LH A13 ^9G+G6G !LH0 IV4/PQosAAAAVhUilrGAINI7YgUi9BP6 @6G IlYRojUiHjO @9G ItYRoj0iIhDSLCFQxY/6j8wHECAAAAAAIl49IF85EgUj8kDTLeATL2F8NlD20tASDacAIlj18B+6Ex0iHhASDqeAIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISwwUKBjUiIBDSL2H6oD @+G #HA ItYfojO @+G #MC #RA
-MH A16 ^9G+G6G !MH0 IV4/PQYIBAAAIlj1PMIGBAAAVhUilrGAINI7ogUi9BPSJWH6IlYVgjO @6G IlYRYjUiHjO @9G ItYRYj0iIhDSLCFQxY/6i8wHACAAAAASJePSBfOBI1IP5w0iHw0idBfT5gNdOg0gGHAS5YNfgnOoAAAAMt4RIg0gqHATL2E4MtYXo3UKZ3UOBX3cIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISgh0iQhFSrFPMIFg8IdsAAAAAAg0xChAAAAAAMtYXozUiaBBTL2F4MloWYwUiCBCSHLEKNAAAAg0gBHASJiEYItYfYjO @+G #HA ItYfYjO @+G #MC ItYfYjO @+G #MC #RA
-NH A34 ^bAdA !NH0 VhUilrGAINI7ogUi9BPSLeIAgEAAIVIw1RUMJvOMmBJSNaEGItIEIVo0PQ4kBAAAINo+//AhJGAAAgUj6FQSJOMSJCN8J9Qs7U3AIlY0IVYy01MSLWE8IlIiAASAAg0iFBPSLiICgEAAIlYToz0iYCBIBAATJ2F4Jl4yNV42PQ4CBAAAxA86k8wHECAAAAAAIlYwIFc4Gw0idhuSLyQGIdfw/DAAAQ3DINIwBw0idBOT5gNfbveBIlI7dNcSBuPAQAAAP0oEBAAAJF94MlYXYzUifjUwnbA6 @bA IlYRQjUhA/gjmDAAAgUPAA////whaDAAAgUiHj0i1hOSLWF4IFs4GgUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0i1BOSBbuBItYfojO @dA ItYRwz0idBNTJiJCgEAAMtYXYzUiYCBIBAASLWE4IlI7dN8vAABAAgO @bA IVIw+lES9AA8///dBh0iNBPSJGICgEAAIdcgQASAAAEAAAQMAjUis31wIdMw4////jUis31w #IC IdMwy////jUis31w #IC
-OH A16 ^ !OH0 BZFSLeEWIt4fgVUMJneWAAAAm5yDfQIAAAAAA8wHABQTrFNMO1IFQ00iaBRTLKHGMlj8zJTS5s8ctk0g4HAd/00iahSTJ6dSDa+AJF86Ck0gjPQSD6fA0xRSDu/A0ZRTLKRS5IPdOk0gBHQS5kPfwGDwB51wIdMw5////HkXDj0xAn////fQeNM
-PH A58 ^JH9G+GOHCH6GNH/GBH !PH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgzUiFhdQJuMTJ2F0IV4/PQ4JEAAAIVo9P4oHEAAAIFo/AAAAA9whRQAAA0UhbTnCJN4+B8QhCQAAAgO @JH IVIwPUI6DAAAoD @BH IlYRIjUhA/AhKPAAAgO @/G INI6Bw0idBdSDufA01DTL2F2NV42PUYYDAAAIdMw/////z0idBPTpgNTL2F6JlzwPcoODAAAItYRwzUAYjUiFBMSHXEuAAAAAs+XMtYXY3Uhb/AhhNAAAg0iNBPSFG8DFi0AAAASHH8/////IlSwMtYXonUOL/whlMAAAkUjMMASDC//IFSwIdMw/////z0idBPTpgNS5E8DHevAAAQSNSwCIlYRAjUiNhL6 @6G IlYRwi0i9hMSJaM6 @NH IlYRoiUhA/AifKAAAg0iFhMTLiJAgEAAMlYXgi0i9BL6 @9G MtYXQn0g7HwDFapAAAASLWEsItIQ4g0iNBLSLmEQIdsw/////Hj9rriZu8wHECAAAAAAP8BRAAASJePSBfOBI1IP4w0iHw0idhdT5gNdLg0gGHAS54MfgvOEIt4RIw0idhLT5gddDgUiyjUhS/Ai/HAAAgUiVhNSL2HsItYdgi0iVBPSL2EwMtYRQjO @OH IVIwPUIxBAAAMtYXQ3UhbX3JItYRwi0iABGSL2EsItYSAhUj0hQAItYfwiO @CH IVIwPU4fBAAAItYRwy0iYBCTJ2FmNV42PQYVBAAAMlI2Jt7///////PAAwUOY/wg/EAAAg0iFBLSL2EmINYwBgUiIBCTL2F0JN4+BUHSItYRwi0iAhDSL2EsItYSAh0gpHATL2F2Jlzy9NCTJqNSBLOBI1IFQgUiOjUwmTASBAPSLCDSJKDSLCECIloQIg0iFBLSJiEQItIQgh0iNBLSLmEWItG0wgUARz0idBKTJmBTL2FqMlYWIw0idBPTJmFEMtYXAzUiZhBTL2FuMlYWgw0idBNTJmFKItYTwi0gAHASJGEYIl4zoD @+G ItYRIj0iAiAIBAASL2EqIFc4GgUAIz0idBPTJiFCMtYXozUiYBBSHDEGBAAAAw0idBOTJiFIMtYXQzUiYhCTL2FuMlIWwg0xAhDAAAAAItYTYiUwhjASDmcAIlICItYRIj0iIiBIBAASDGcAIlIiYASAAg0iFhJSBDODMtYXoyUCYjUis31wItYfwiO @+G IdMw3////jUis31wItYfwiO @+G #IC ItYfwiO @+G IdMw5////jUis31wItYfwiO @+G #MC IlI7dNM #LC #MC IdcRY/////f6G3///j0xAv////PSJyeXDD #LC IdMw6////jUis31w #MC #MC #MC #MC
-QH A17 ^+G9G !QH0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiNhNTJWE0oD @9G ItYRwj0iIhFSLCFYFFDwrfiZu8wHECAAAAAAmBZSrBPMI1INxgUi3j0i2w0idhOT54NdOk0gAHQS5ANfgn+qAAAAIt4dIw0idBOT54ddlz0idhdTFu9DEqHAAAQSDufA0FCSHfAAAAAAId8RIAAAAAASLeEKINI4Dg0gIzASJeEKrrGSLeHIM1oS/j0iQBDSpIPSJCFMNlDy9VTSrFNMIFQ0MtYGMl4HMtYWIwUifhATLmFEMl4XQw0iZhBTJ+FGMtYWgwUifBCTLmFKMl4XowUiIB26Xg0iHhCSDC+AItYTQjUwhLASJgMSJeEKItYfwjO @+G #AC
-GG U17 ^QHdA6G !GG0 VhUilrGAINI7IhUi9BPSJWH6IlYVgjUiNhNSLeICgEAAIlY8IFc4GwUjcgATJ2F0Jt4AJl4wJF44/DAAAwUidhMSBjOCIlYRAz0ifCAIBAATJ2FuoD @6G IlYRwy0idhcSDufA0xQSDu/APUomBAAArbETL2F4NV421FBSLWE0ItIQYgUhA/QhdGAAAg0iFBNSL2EwIFc4Ig0gJLASJiASL2HsItYd4i0iVheMJHEuBAAAAgO @QH ItYRQj0i4hASLCHEItIQog0g4HwDESUAAAQ6+CAAAw0idhdTFudd4g0iFBNSL2EwIFc4Ig0gJPASJiASL2HsItYd4i0iVheMJHEuCAAAAgO @QH IdMwz////jUis31wItYfwi0i1hLSLWF65KAAAAQQ4OAAAAA6 @QH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAg0xAP////PSJyeXDj0i9BLSLWHuItYVonbAAAAAFFDwoD @QH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAEDwIlI7dNM #NC oD @dA IVIwPU4s+///pz2///PSHDc9////IlI7dNM
-RH U12 ^AH !RH0 #OC @AH IVIwP4oiAAAAMtYXw3Uhb/gj9BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdNhUOBPHSIFc4GgUAOj0iGgUwijASDqcAIlD01VCSLaEGINI+/T3DINIwBgUiGhRMAjUis31w #LC #NC #NC #NC
-SH U12 ^AH !SH0 #OC @AH IVIwP4YiAAAAMtYXw3Uhb/gj8BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdMhUOBP3RIFc4GgUAOj0iGgUwijASDqcAIlD01RCSLaEGIVIw09ASDieAIloRYEDwIlI7dNM #LC #NC #NC #NC
-TH U17 ^GGAH !TH0 #OC @AH IVIwPgowAAAAPQIsAAAAItIiYGRAAgUhJ/QhUCAAAw0idBfTFu9DOuHAAAATJ6NSBa+/PAAAMlY2IFc6Mg0iQiAIBAASLiLEgEAAIVo00tES54/cGhUi3jUwnbASLShOIl41IF45/DAAAgUwqjAS5ocdcg0g/HAdGg0g/PQdQgUiHHj0xkMSJyeXpD @GG #NC #NC #NC IdMw2////jUis31w #NC #MC
-UH U25 ^GGAH !UH0 VhUilrGAINI74gUi9BfQJOPTJ2F6NV420pQSDufAPU4EBAAAoD @AH IlYRgnUiDjUhA/AiyDAAA8AhSDAAAg0iAiZEBAASFC8DFCNAAAATJidSLuICgEAAIlYTYz0iYCBIBAATJ2F0IVYyPQYmAAAAIdcRIDAAAAASHXEwAAAAAEDwMlD2P04tAAAAItYRAjUwgbATL2F2MFA2ItICIFY4/DAAAg0g5HAdGg0g5PQdug0iABCTL2F8MlD21FCSL2H4ItYdAj0iNhuuBAAAAgO @GG IVIw11DSLWEyrTASLWEyItYTAj0gBHASJWEyIlYTAjUiIz0idBNT5g9DMm4////6+gUis31w #HA IlI7dNMSHD88////rTMSHDs9////IlI7dNM #MC #MC ItYRIvOv
-VH U24 ^GGAH !VH0 VhUilrGAINI74EUi7zUidBfTFuNdKk0g7HwDF+PAAAA6 @AH IlYRonUiDjUhA/AieDAAA8Ah+CAAAg0iAiZEBAASFC8DFyLAAAATJidSLuICgEAAIlYTgz0iYCBIBAATJ2F2IVYyPQYhAAAAIdcRQDAAAAASHXEyAAAAAEDwMlD2P04oAAAAItYRIjUwgbATL2F4KtIBYgUJ/DAAAg0g4HAdMg0g4PAdGg0iFB96fg0i9hOSLWHyItYTwrbAAAAAoD @GG IVIw1NDSLWE0ItYTIj0gBHASJWE0IlYTIjUiIz0idhNT5gNfduuPIlI7dNM #HA IlI7dNMSHD88////rjMSHDs9////IlI7dNM #MC #MC ItYRQvOv
-WH A34 ^ !WH0 IV4/PQYDBAAAIlI+INI4wj0gn/gZP8Owz/wbIY2D0hsZE9w1ZjUi5n00r3Uhb/QhUDAAAkLEAAAAIlS+z/wbIBhZPQHym9w1RjUhS/QhsCAAAg0gADCSDGMEoCBdMN/DvhgZPQHym9w1RjUhS/QhBCAAAg0gADBSDGMEr3yDfAw8P8GCm9AdIP/DvBFEm9AdQb2DvltZPsu2m9w1TjUhSXXGINIwgg0gBDCSBmPAAAQA81MSHD8/////Db2DXHMSFCcdbg0gBDhZPctwBtLQAAAAI9AvAn0DENMSBE86IMPSPwLwIFQwIFY+AAAAB0nHIlIyDD #PC #PC zn0D8O8w #RA #RA
-XH A44 ^ !XH0 I1oRQgUOQ/gjICAAAg0g6DRfwseGm5yDfQIAAAAAAAJSPYLB3gUOITXEINoxBgUOWzX7IdMw4////PM #QC INo6QkUiLnUgj/PAAAQTptdABEQAml0DuNsZPAHwAM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC Jl4yJF44/DAAA0UabHQABEgZJ9gbDb2DwBMAz/wbMcjZPQHym9w1BjUhA/QhiDAAAg0gGDx6s8wHABw8P8GD3Y2D0h88P8GV3AhZPQH0m9wbZb2DrrtZPc9wIVIw19ASDaMII1oRggUOQ73zrrjZPcdwIVIw1FCSDaMEm9w1CH0uABAAAg0D8CcSPQ0wIFgxIFs5DgUiwPM #RC I1oRQgUOQ/nFz/wbMcjZPQHym9w1BjUhAXHQINoxQgUOW33HINo6QM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC #RC #RC
-YH A57 ^ !YH0 IlizJlD8P84tCAAAVhUiljmVaplWINI74hUidBPTJWH6MlYfgzUilhNTJ2G0I1YQ/z0D2qBTJ2FyM9gtUpw/J1IWPgUOz/wjOJAAAgUiFBaSBO+/AAAAIhbABEQABEQABw0DvitZJ9gbDb2DsBMSLWEoNl40JF44/DAAA0UabHQABEgZJ9gbLb2DwlMAprRAAAgZu8wHECAAAAAAP8BQAMvQP8GFHY2D0BtZPct2N1INAMvQP8GF3Y2D0FtZE9w1yzUIznOlAAAAP8BgAAAAAMPTPw78P1INwg0g5LwDEWKAAAQQ/GAAAAQQ8GAAAAw6kYmLP8BhAAAAAAwDfQEAA8UjsQjTLyyLOtIDi0UONXHEJNIxI0UjsRCCJlTx+F+6DUUM/3Uh/THKrzxDfQEAA8UjMQjTPYLDP40D2yiINlT61tQSDScAJlDx8R+6DUUM/3Uh/XnEM14S/zUILjUhb/Qhq9///vOQJFs5DwUiwj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSBb+AMlI8ItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDn0gADRSNi1DIlz8P445+///pzNAAAgZQ60D2ywBMtYXI3UOZ/QhEDAAA0UjMAgTPYLDP0UOR/QhyCAAAg0g5LwDEiIAAAQQ5GAAAAwuBAAAAsuGP8BRAAQTNSDGOtIN3w0i8oRT54fdPg0gDjATNOHCJljx+J+6DUUMJ3UhJTXKr3hZP8BRAAQTNSDGO9gt0cDTPYLPa0UO+X3CIN4wBgUODzH5rPQRxkcTFmMdAlUwgPATJCMSL2F8MtYdoz0i9BOTLWG2MtYbQjUis31wJFM4DwUiAj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSDCcAJlD8P4YH////IdMw4////j0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNM #SC
-ZH U22 ^XHYH !ZH0 IlI+INI8CgUixj0gxLASJgMSJANqH8QhACAAAg0iHZASL6kBIFs+DknAxINSFmMdWx0iH5PTL6k/NVIw4ZASDesDrTASL+nDNVYy4ZASDasDrTASLanDINY+BUHHIljw8hASHDM+////Dj0D26ASJaNSJKc6 @XH JlI0Ilo8IloxpD @YH Iljw/hASBL+AIlI0DD #SC #TC
-aH A30 ^pC !aH0 IlI+INI8CgUiRj0gxLASJgMSJAPqH8QhmFAAAgUw+PASLekBItoSGgUOI/AjLFAAAgUKIjUOG/wh/EAAAg0iFA @pC Mt4R+z0iK5fTFCMeGg0gH7w6Eg0i/5ASBcfTFmMeGg0gC7w6Eg0iS5ASDmPE8JWM2veKm9wHECAAAAAAz/wbEcz8P8GDyY2D0FsZE9w1AnUg4///AAQdPg0gGDBTNaEEJlDy+d96Gg7BAAAADP/DvR0DwP/DvxkCwb2D0FsZPcNyIFY+//PAAUXADD #LA INY+I8Qj3BAAAg0g5TQfMh0g5LQfcg0g5HAdBMMSPY7DI9gtSgUORr7BAAAAI9QRCPMSPc7NM9wtCwUMGj0D3y3D+j0gpLASPcLDKgUMPjUC+r7BAAAAI9QRCP8i3Q0iCwUMGD0i89A/INY6EA0iMoASx8MSJ4vuHAAAAg0DFJ8wIt4NMtoAMFjxItIfPgPSDmOCItIDKgUMPjUC+r7BAAAAI9QRCPM #LA #TC
-bH U11 ^XH !bH0 IlI+INI8CgUixjUCRjUCIj6B1xESB7/AIt4RGgUh2jXOIljx9xCSL+k/IVYy4ZASN+kDrTASL+kDIl4zIFs+DgUiRjUgh/PAAAASJKc6 @XH #SC #TC #TC
-cH U21 ^XH !cH0 IlI+INI8CgUCwnUiQnUCIzUCAj6B1pFSLekBIFs/DgUw6PQeCEj0Iljw+NASJKMSFafeCEj9Ilj1+NASJaNS5YNdmg0iH5PSFCMeGgUjH5w6Eg0iH5ASJeMSBn/AIFY4/DAAAkO @XH #SC #TC
-dH A19 ^ !dH0 IlI+INI8CgUCwj6BPUIbAAAAIFs/Dg0iHZASFa/DIWFAAAAS5YcfLh0iP5PSFmMeGgUjP5w6yg0iP5w6s8wHAg0D2SRMINo+gQnGINo+JQHFINo+KQnDINo+NQHCIFs5DgUiwPMSDacAIljx8JNSBD+ADjUwgPww #TC #TC
-eH A42 ^ &37:QE &38:QE &39:QE !eH0 .A .LfH .N2314885530818453536 .N2314885530818453536 .A .LgH .N2459565876494606882 .N2459565876494606882 .A .LhH .N6655295901103053916 .N6655295901103053916 IlI+INI8CgUixjUCRjUCIj6BPU4ABAAAIt4RGgUw+PASBr/A5JQMSjUOC/3AIlI0IVo95JQM2jUOG73AIloxIljxPQozAAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyJAAAw8P8WB @fH z/wbNA @gH z/wbVA @hH rzjZu8wHECAAAAAAP8BQAM/DvxRMm9wbgb2DkNuZP826m9Adpb2D0ptZPs+6m9w6lb2DXTNSFKddPg0gGDBSNaFEIljw+l867MPSPwrwIFgxIFs5DgUiwP86p8wHEBAAI9gtUEDSDqPI8NCSBqPgAAAA9pBSDqvI0RBSDqPX05ASDacAIljx8dNSBD+ADD #QC IFM4DMM #TC
-iH A34 ^ &27:QE &28:QE &29:QE &30:QE &31:QE !iH0 .A .LjH .N2459565876494606882 .N2459565876494606882 .A .LkH .N72340172838076673 .N72340172838076673 .A .LlH .N2821266740684990247 .N2821266740684990247 .A .LmH .N144680345676153346 .N144680345676153346 .A .LnH .N4485090715960753726 .N4485090715960753726 IlI+INI8CgUCwj6BPUYEBAAAIFs/Dg0iHZASFafeCEj9IljxP0Y8AAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyLAAAw8P8WB @jH z/wbNA @kH z/wbVA @lH z/wbdA @mH z/wblA @nH rLkZu8wHECAAAAAAmB58P8GLxY2DvVvZPQH8m9wb9b2DrnvZPQn+m9w6rb2D0xuZPse/m9w63b2DXbNSFKddPg0gGDBSNaFEIljw+F86FNPSPwrwIFgxIFs5DgUiwP86zYmLP8BhAAAAAAwDfAASPYLFxg0g6LCdogUiXj0gPHASD+/J0tBSDqsAINo++QXEINoxBgUOGzX1IdMw4////PM #QC #SC #TC
-oH U2 ^ !oH0 xA8w
-pH U2 ^ !pH0 xA8w
+1G A23 ^yG2GQC !1G0 #eA @QC #GC @yG #HC @yG VhUilrGAINI7YgUidBPTJWH6I1IiAwRAAEj0r3xDfAEAIlo1IFs5EgUj0EDTLaECBZPwBQ3DINowBg0g67Dfhn+xAAAAM1YH @2G 5GAAAAA8J9QwLg0gBHQS7+///////DAAMFS20VQSJi86GEEuBAAAAUGSLyQJY/PAAgUhJ73LM1IiAfPAAUUMSvuHP8BAMl40IF84FkUjckBTLOHEJNozBwUizBRSDKcAJljy8BOSJ6DTJGMSBHOCINYyBgUiOhASLCL4fEAAIlY0BtbAAAAAJN94Mlg3IlIsg/RAAkUwgjASDKcAJlA0JFM4DwUiAXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31wxAMSDCO+lh0xEUC4AAAAAAAAAg0idBPTLWH6IlI7dNc6 @QC pD @yG
+3G U17 ^yGQC !3G0 lh0iEUCQBAAAINI+C8AhnDAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEOMAAAASLiICgHAAIVYyPU4sAAAAAZ/xH8QhWCAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+vflhUhJjHYINY++0nWIVo00VFSFAAHBAASBHOBIFAyItISIgUjx9PQ2b8B1dCSBnOCJt7///////PAAwUIZjUORXXEItIAlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @yG FFz2pD @QC
+4G A23 ^yGQC !4G0 lh0iEUCQBAAAINI+C8AhrFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEeUAAAASLiICgHAAIVYyPU4NBAAAAZ/xH8QhZEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOOOAAAASFm8DIqNAAAASDmvPP0I0AAAAIVo0PQ4xAAAAI1IuAwRAAgUwhTASB8MSL+ECM1YQ/Hk9AfwDFOJAAAASBnOCJt7///////PAAwUIZjUOR/Qh5BAAAUGSLyQJY/PAAgUhJ7nCIVAw3DAAxI96ChUi3gLCAAAAINI44XGSHTQJgDAAAAAAAAwwm5yDfQIAAAAAA8wHAkUiQnUwgXgTNSAANtISQk0gJHQTJiEEINowBgUOKzH4Il4N4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @yG FFz2pD @QC
+5G U17 ^yGQC !5G0 lh0iEUCQBAAAINI+C8AhgEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEyPAAAASLiICgHAAIVYyPUI7AAAAAZ/xH8QhPDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOqJAAAASFm8DIGJAAAASDmvPP04hAAAAIVo0PQofAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCM14R/Hk9AfQdMlUi4nUwojQS7+///////DAANFC2JlD01NDSD+MBIlofIg0iQi+HBAQQ7GAAAAQSTPOTJoNSJCJ6fEAAItoBlh0xEUC4AAAAAAAAAMM #MA #MA #MA FFz2pD @yG FFz2pD @QC
+6G A28 ^yGQC !6G0 #eA @QC #GC @yG #HC @yG AZ/xH8QhwEAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOKSAAAASFm8DImRAAAASDmvPP04DBAAAIVo0PQoBBAAAI1IuAwRAAkUiInUwgTATBcMTLeECN1IS7Hk9BfwDFePAAAQTJGcSBnOCJt7///////PAA0UIZnUOR/QhaDAAAUFSJWuaAg0gsjBSJ2F8MlYdoXGSLSRJY/PAAgUhS7XOM1IiAfPAAUUMSvOKm5yDfQIAAAAAA8wHAwUiTjUwjXQSNyRGMt4cQk0gOHATJOHEJNowBkUOSzH4Il4NJNI47zUiHhASLCJ6fEAABtbAAAAAJN94MlY2INY8/jUIKjUiQi+HBAAuIAAAAg0ggjfZIdMBlAOAAAAAAAAAItYXwz0i1hOSJyeXDnO @QC pD @yG #EB #EB #EB
+7G U17 ^yGQC !7G0 lh0iEUCQBAAAINI+C8AhiFAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE6TAAAASLiICgHAAIVYyPUoLBAAAAZ/xH8QhQEAAAgUw/PASJmPSBG+/AAAAI1YU/jUi5jUwpjASF+/DOqNAAAASFK9DIGNAAAASDqvPP04xAAAAIVYyPQovAAAAI1IsAwRAAgUiXjUwnTASB4PSL6HCAZ/xB8AhLCAAAkUi4nUwojQS7+///////DAANFC2JlDy1JHSHbwBAAAAIN457j0gPLASJ6HCItIsg/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL4fEAAItIso/RAAgUiRH0uBAAAAk00jzUiZj0gx/PSh4MSJCL6fEAA4iAAAAASDCO+lh0xEUC4AAAAAAAAAMM #EB #EB #EB FFz2pD @yG FFz2pD @QC
+8G U18 ^yGQC !8G0 lh0iEUCQBAAAINI+C8Ah5EAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDEWRAAAASLiICgHAAIVYyPUYBBAAAAZ/xH8QhnDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOGLAAAASFm8DIiKAAAASDmvPP0onAAAAIVo0PQYlAAAAI1IsAwRAAgUiPjUwnTASB4PSL6HCAZ/xBQnZAZ/xEUHYJlI+JFM6Ik0u////////AAQThgdS5AddHh0xGcAAAAASDeO+IlofIg0iQC+HBAQQ7GAAAAQSTPOTJmNSDG//IFiyIlIkg/RAAgLCAAAAINI44XGSHTQJgDAAAAAAAAww #EB #EB #EB FFz2pD @yG FFz2pD @QC
+9G U21 ^yGQC !9G0 lh0iEUCQBAAAINI+C8AhzEAAAUGSLSQJAAAAAUGSLyQJQEAAAg0g5LwDE+QAAAASLiICgHAAIVYyPU4/AAAAAZ/xH8QhhDAAAgUw/PASJmPSBG+/AAAAINY6BgUi6jUwqjASF+/DOuKAAAASFm8DIKKAAAASDmvPP0ImAAAAIVo0PQ4jAAAAIVAAcEAAIFc4Eg0iEhACoGAdohUiBjUwpjQS7+///////DAAMFS2IlT019EqCUnMoSQdXgLCAAAAINI44XGSHTQJgDAAAAAAAAww4CBAAAASDCO+lh0xEUC4AAAAAAAAAMM #QB #EB #EB #EB FFz2pD @yG FFz2pD @QC
++G U4 ^/GAH !+G0 ItYB @AH IVIw1hASNWA @/G DPM
+BH U6 ^iG !BH0 VhUilrGAINI7IgUi9BPSLWE8M1IWQkbAAAAAxAM8J9QsLQ3BoD @iG rPOuHAAAAgUis31w
+CH U2 ^ !CH0 IN4xQg0xHAAAAAAuHAAAAMM
+DH U2 ^ !DH0 4CAEAAww
+EH U2 ^ !EH0 #RA
+FH U2 ^ !FH0 xA8w
+GH A27 ^dAbA !GH0 IlI+Mt4RolUOw/wg3EAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6FEAAAw0iQhFSLiEYNVo0PQ4aAAAAIVYy/VQ6hBAAAwUifzUiWj0aRDDSFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKddax0idBPTJiFWMlISoFDwIlI7dNMSrlPMIlYRozUiFBOTJ2E2oD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf3kUg7DA8///DGGz///P #IC JtG8wgUiFhOTJ2E4Ml41oD @dA ItYRoz0iNB+6Ii0xA3////PSJyeXDnUiJvuixA8w
+HH A27 ^dAbA !HH0 IlI+Mt4RIlUOw/wgGFAAAUFSJWuaAg0gsjSTFCMdFwUiBv+D5CEAAAw6I8wHEBAAIFd4IlT8yhf6REAAAw0iQhDSLiEQNVo0PQobAAAAIVYy/VQ6kBAAAwUifzUiWjUiKjUwiTASFKtfShUiRj0g6D0c3gUwpPAdUw0iewUifg0gGjASDeMCINY6BUH7INo4HQXKM9gteQEifg0gGHASDecAINo6BU36rLBSBn+AzjUpINo4HQXBIlY0zTaTFKdddx0idBPTJiFOMlISIFDwIlI7dNMSBHOBIlYRozUiFBOTJ2E2Il4zoD @bA IlYRwj0iFhOTLWE4MtYTYz0idBfTFutf9kUg7DA8///DGuy///PSHDc/////IlI7dNcSBDOBIlYRozUiNBOTJeNTJaM6 @dA ItYRoz0iNBe6/9///j0xA3////PSJyeXDnUiJnuf////xA8w
+IH U13 ^ !IH0 Alo0IV4/PQY0AAAAIFo/ACAAA8QhEDAAAg0g6HwDFqLAAAQSJqfQ4iVRyIVSBDOIJFIyUllQUh0iHwUOA/AhSCAAAEj96CIAAAASBa+/AAAAIhbABEQABEQABg0DvaMSDqPQzVCSJeASDeMCINo6Ig0g6jQfvjUhSTnJAh4NIN4xBg0gqHQdzv+F5CIAAAASBn+Azj0qINo4HQXBIlY0zraS7GAAAAAgAAAANloWIk0xChRAAAAAJdsQgEAAAAQSHLEKAAAAgk0xCBVAAAAANloAxA8wIdMw+////PM #RA
+JH U21 ^iGAHiF !JH0 IV4/PQI2AAAA5iVRyIFSBHOIIFYyUllQUh0iXgUOK/QhEDAAAg0iPhQS7GAAAAAgAAAAMlT2PUYrAAAAIt4TYgUhJ/AhgCAAAg0iPBCSFm8DEOJAAAASLeEeIVIwPUohAAAAVhUilrGAINI7IhUi9BPSLWA @iF oiAdHgO @iG rLCSFCcdNxUjdA @iF IlYTgnLCAAAAxAM8J9QsLg0iNBOdNg0iFA @iF oiQdMve0I1YB @AH #CC @iF IdMABAAAAEDwIlI7dNM #JC #RA #RA
+KH U11 ^iGiF !KH0 #KC @iF oiAdHgO @iG rnBqGUXKI1YD @iF IlowINoyEAPSPEbE01ASLWA @iF oiQdVvu2xAMSJyeXDD #JC
+LH U2 ^BHCH+G !LH0 #BC @+G IlYRojUiHjO @BH ItYRoz0idBPTJiFKIl4xoD @CH #HA
+MH U22 ^BHCHGHHH+GDHNH !MH0 IVo9PQIxBAAAIV4/P44uBAAAIF4/AAAAA9whuGAAAUFSJWuaAg0gsjDSJ2H8IlYdojO @NH IVIwPUogBAAAoD @DH INI6Bg0xB/////PSpEMTL2F8JlzyPcoVBAAAJ1IDDg0gw/PShEMSJ2E8oD @+G IlYRgjUiHjO @BH ItYRgj0iAhCSL2E4MtYWwwUidhNSFC8DEWQAAAATL2F8JlzwPcI+AAAAMlC2MtYXYnUOD/whoDAAAg0iBBGTLmFQMlYXQrUj0hRAIl4zoD @GH IVIwPUYsAAAAItYdQj0gGHASL2H4oD @HH IVIwPUogAAAAItYRgz0iYBFTJ2FyNV4201VSDu//0dVSNuUAIlISQh0iAhDSL2E0IFc4EgUAIzUiYw0idBPTJiFCItYRgj0iNBNSDGcAIlISAh0iNhNTBkNSJiEMIl4xoD @CH ItYRoz0idhMTJiRMAjUis31wIl4xoD @CH #LC ItYfgjO @CH #IC ItYfgjO @CH #IC Il4zoD @CH IdMw8////jUis31w #LC #MC #RA
+OH U17 ^BHdACH/GAH !OH0 ItYB @AH IVIwPUI1AAAAVhUilrGAINI7YwUjdA @/G MlYXwzUifjO @BH ItYRwj0iABESFC8DFOJAAAASLWE8ItIQghUhATXBpHIAAAASLWE8ItIe4g0iAhESL2E8MtYWYxUidhOTLmFaMlYXgjUh/T3JIVIw/Jw6ggUiGjUwmTA6 @dA ItYRwj0xAhDAAAAAIdMQIBAAAAATL2F6NV420xCTL2F4NV42/Jw6hk0azDDSL2H6oD @dA ItYRwj0xAhFAAAAAIdMQoBAAAAASL2H8oD @CH #AC #LA
+NH U14 ^iGiF !NH0 #KC @iF oiAdHgO @iG r3BqEUHNoKQdpgUjNA @iF IlowINoyCAPSPEbE01ASLWA @iF oiQdRvu1xAMSJyeXDD #HA #MC
+PH A13 ^BHCH+G !PH0 IV4/PQosAAAAVhUilrGAINI7YgUi9BP6 @+G IlYRojUiHjO @BH ItYRoj0iIhDSLCFQxY/6j8wHECAAAAAAIl49IF85EgUj8kDTLeATL2F8NlD20tASDacAIlj18B+6Ex0iHhASDqeAIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISwwUKBjUiIBDSL2H6oD @CH #HA ItYfojO @CH #MC #RA
+QH A16 ^BHCH+G !QH0 IV4/PQYIBAAAIlj1PMIGBAAAVhUilrGAINI7ogUi9BPSJWH6IlYVgjO @+G IlYRYjUiHjO @BH ItYRYj0iIhDSLCFQxY/6i8wHACAAAAASJePSBfOBI1IP5w0iHw0idBfT5gNdOg0gGHAS5YNfgnOoAAAAMt4RIg0gqHATL2E4MtYXo3UKZ3UOBX3cIlj19hBSJaNSBbOBIFQ8ItYMIl4NItYSIgUiPhASJCFQItISgh0iQhFSrFPMIFg8IdsAAAAAAg0xChAAAAAAMtYXozUiaBBTL2F4MloWYwUiCBCSHLEKNAAAAg0gBHASJiEYItYfYjO @CH #HA ItYfYjO @CH #MC ItYfYjO @CH #MC #RA
+RH A34 ^bAdA !RH0 VhUilrGAINI7ogUi9BPSLeIAgEAAIVIw1RUMJvOMmBJSNaEGItIEIVo0PQ4kBAAAINo+//AhJGAAAgUj6FQSJOMSJCN8J9Qs7U3AIlY0IVYy01MSLWE8IlIiAASAAg0iFBPSLiICgEAAIlYToz0iYCBIBAATJ2F4Jl4yNV42PQ4CBAAAxA86k8wHECAAAAAAIlYwIFc4Gw0idhuSLyQGIdfw/DAAAQ3DINIwBw0idBOT5gNfbveBIlI7dNcSBuPAQAAAP0oEBAAAJF94MlYXYzUifjUwnbA6 @bA IlYRQjUhA/gjmDAAAgUPAA////whaDAAAgUiHj0i1hOSLWF4IFs4GgUhS7nUIlY0INo+AN3NIFc6DQHFMtoHMl4HINoxIg0gHjASDmeA1xOSDK+B0lCTPYrHEh4HINoxBg0gHHASDqeA1t+6SgUwpPw8IVKSDK+B0VASJG98ki0i1BOSBbuBItYfojO @dA ItYRwz0idBNTJiJCgEAAMtYXYzUiYCBIBAASLWE4IlI7dN8vAABAAgO @bA IVIw+lES9AA8///dBh0iNBPSJGICgEAAIdcgQASAAAEAAAQMAjUis31wIdMw4////jUis31w #IC IdMwy////jUis31w #IC
+SH A16 ^ !SH0 BZFSLeEWIt4fgVUMJneWAAAAm5yDfQIAAAAAA8wHABQTrFNMO1IFQ00iaBRTLKHGMlj8zJTS5s8ctk0g4HAd/00iahSTJ6dSDa+AJF86Ck0gjPQSD6fA0xRSDu/A0ZRTLKRS5IPdOk0gBHQS5kPfwGDwB51wIdMw5////HkXDj0xAn////fQeNM
+TH A58 ^NHBHCHSHGH+GRHDHFH !TH0 VhUilrGAINI7ohUi9BPSJWH6IlYVgzUiFhdQJuMTJ2F0IV4/PQ4JEAAAIVo9P4oHEAAAIFo/AAAAA9whRQAAA0UhbTnCJN4+B8QhCQAAAgO @NH IVIwPUI6DAAAoD @FH IlYRIjUhA/AhKPAAAgO @DH INI6Bw0idBdSDufA01DTL2F2NV42PUYYDAAAIdMw/////z0idBPTpgNTL2F6JlzwPcoODAAAItYRwzUAYjUiFBMSHXEuAAAAAs+XMtYXY3Uhb/AhhNAAAg0iNBPSFG8DFi0AAAASHH8/////IlSwMtYXonUOL/whlMAAAkUjMMASDC//IFSwIdMw/////z0idBPTpgNS5E8DHevAAAQSNSwCIlYRAjUiNhL6 @+G IlYRwi0i9hMSJaM6 @RH IlYRoiUhA/AifKAAAg0iFhMTLiJAgEAAMlYXgi0i9BL6 @BH MtYXQn0g7HwDFapAAAASLWEsItIQ4g0iNBLSLmEQIdsw/////Hj9rriZu8wHECAAAAAAP8BRAAASJePSBfOBI1IP4w0iHw0idhdT5gNdLg0gGHAS54MfgvOEIt4RIw0idhLT5gddDgUiyjUhS/Ai/HAAAgUiVhNSL2HsItYdgi0iVBPSL2EwMtYRQjO @SH IVIwPUIxBAAAMtYXQ3UhbX3JItYRwi0iABGSL2EsItYSAhUj0hQAItYfwiO @GH IVIwPU4fBAAAItYRwy0iYBCTJ2FmNV42PQYVBAAAMlI2Jt7///////PAAwUOY/wg/EAAAg0iFBLSL2EmINYwBgUiIBCTL2F0JN4+BUHSItYRwi0iAhDSL2EsItYSAh0gpHATL2F2Jlzy9NCTJqNSBLOBI1IFQgUiOjUwmTASBAPSLCDSJKDSLCECIloQIg0iFBLSJiEQItIQgh0iNBLSLmEWItG0wgUARz0idBKTJmBTL2FqMlYWIw0idBPTJmFEMtYXAzUiZhBTL2FuMlYWgw0idBNTJmFKItYTwi0gAHASJGEYIl4zoD @CH ItYRIj0iAiAIBAASL2EqIFc4GgUAIz0idBPTJiFCMtYXozUiYBBSHDEGBAAAAw0idBOTJiFIMtYXQzUiYhCTL2FuMlIWwg0xAhDAAAAAItYTYiUwhjASDmcAIlICItYRIj0iIiBIBAASDGcAIlIiYASAAg0iFhJSBDODMtYXoyUCYjUis31wItYfwiO @CH IdMw3////jUis31wItYfwiO @CH #IC ItYfwiO @CH IdMw5////jUis31wItYfwiO @CH #MC IlI7dNM #LC #MC IdcRY/////f6G3///j0xAv////PSJyeXDD #LC IdMw6////jUis31w #MC #MC #MC #MC
+UH A17 ^CHBH !UH0 VhUilrGAINI7ogUi9BPSJWH6IlYVgjUiNhNTJWE0oD @BH ItYRwj0iIhFSLCFYFFDwrfiZu8wHECAAAAAAmBZSrBPMI1INxgUi3j0i2w0idhOT54NdOk0gAHQS5ANfgn+qAAAAIt4dIw0idBOT54ddlz0idhdTFu9DEqHAAAQSDufA0FCSHfAAAAAAId8RIAAAAAASLeEKINI4Dg0gIzASJeEKrrGSLeHIM1oS/j0iQBDSpIPSJCFMNlDy9VTSrFNMIFQ0MtYGMl4HMtYWIwUifhATLmFEMl4XQw0iZhBTJ+FGMtYWgwUifBCTLmFKMl4XowUiIB26Xg0iHhCSDC+AItYTQjUwhLASJgMSJeEKItYfwjO @CH #AC
+KG U17 ^UHdA+G !KG0 VhUilrGAINI7IhUi9BPSJWH6IlYVgjUiNhNSLeICgEAAIlY8IFc4GwUjcgATJ2F0Jt4AJl4wJF44/DAAAwUidhMSBjOCIlYRAz0ifCAIBAATJ2FuoD @+G IlYRwy0idhcSDufA0xQSDu/APUomBAAArbETL2F4NV421FBSLWE0ItIQYgUhA/QhdGAAAg0iFBNSL2EwIFc4Ig0gJLASJiASL2HsItYd4i0iVheMJHEuBAAAAgO @UH ItYRQj0i4hASLCHEItIQog0g4HwDESUAAAQ6+CAAAw0idhdTFudd4g0iFBNSL2EwIFc4Ig0gJPASJiASL2HsItYd4i0iVheMJHEuCAAAAgO @UH IdMwz////jUis31wItYfwi0i1hLSLWF65KAAAAQQ4OAAAAA6 @UH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAg0xAP////PSJyeXDj0i9BLSLWHuItYVonbAAAAAFFDwoD @UH ItYRQj0iNBMSBHOCIlICIdMQIAAAAAASHDEEAAAAAg0xAhBAAAAAIdMQgAAAAAASHDEKAAAAAg0xABDAAAAAItYRwj0iIiBIBAASDmeAIlIiYASAAEDwIlI7dNM #NC oD @dA IVIwPU4s+///pz2///PSHDc9////IlI7dNM
+VH U12 ^EH !VH0 #OC @EH IVIwP4oiAAAAMtYXw3Uhb/gj9BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdNhUOBPHSIFc4GgUAOj0iGgUwijASDqcAIlD01VCSLaEGINI+/T3DINIwBgUiGhRMAjUis31w #LC #NC #NC #NC
+WH U12 ^EH !WH0 #OC @EH IVIwP4YiAAAAMtYXw3Uhb/gj8BAAAwUiZjUgh//DAAATJqNSBrODItIsIASAAg0iACBIBAASFaPdMhUOBP3RIFc4GgUAOj0iGgUwijASDqcAIlD01RCSLaEGIVIw09ASDieAIloRYEDwIlI7dNM #LC #NC #NC #NC
+XH U17 ^KGEH !XH0 #OC @EH IVIwPgowAAAAPQIsAAAAItIiYGRAAgUhJ/QhUCAAAw0idBfTFu9DOuHAAAATJ6NSBa+/PAAAMlY2IFc6Mg0iQiAIBAASLiLEgEAAIVo00tES54/cGhUi3jUwnbASLShOIl41IF45/DAAAgUwqjAS5ocdcg0g/HAdGg0g/PQdQgUiHHj0xkMSJyeXpD @KG #NC #NC #NC IdMw2////jUis31w #NC #MC
+YH U25 ^KGEH !YH0 VhUilrGAINI74gUi9BfQJOPTJ2F6NV420pQSDufAPU4EBAAAoD @EH IlYRgnUiDjUhA/AiyDAAA8AhSDAAAg0iAiZEBAASFC8DFCNAAAATJidSLuICgEAAIlYTYz0iYCBIBAATJ2F0IVYyPQYmAAAAIdcRIDAAAAASHXEwAAAAAEDwMlD2P04tAAAAItYRAjUwgbATL2F2MFA2ItICIFY4/DAAAg0g5HAdGg0g5PQdug0iABCTL2F8MlD21FCSL2H4ItYdAj0iNhuuBAAAAgO @KG IVIw11DSLWEyrTASLWEyItYTAj0gBHASJWEyIlYTAjUiIz0idBNT5g9DMm4////6+gUis31w #HA IlI7dNMSHD88////rTMSHDs9////IlI7dNM #MC #MC ItYRIvOv
+ZH U24 ^KGEH !ZH0 VhUilrGAINI74EUi7zUidBfTFuNdKk0g7HwDF+PAAAA6 @EH IlYRonUiDjUhA/AieDAAA8Ah+CAAAg0iAiZEBAASFC8DFyLAAAATJidSLuICgEAAIlYTgz0iYCBIBAATJ2F2IVYyPQYhAAAAIdcRQDAAAAASHXEyAAAAAEDwMlD2P04oAAAAItYRIjUwgbATL2F4KtIBYgUJ/DAAAg0g4HAdMg0g4PAdGg0iFB96fg0i9hOSLWHyItYTwrbAAAAAoD @KG IVIw1NDSLWE0ItYTIj0gBHASJWE0IlYTIjUiIz0idhNT5gNfduuPIlI7dNM #HA IlI7dNMSHD88////rjMSHDs9////IlI7dNM #MC #MC ItYRQvOv
+aH A34 ^ !aH0 IV4/PQYDBAAAIlI+INI4wj0gn/gZP8Owz/wbIY2D0hsZE9w1ZjUi5n00r3Uhb/QhUDAAAkLEAAAAIlS+z/wbIBhZPQHym9w1RjUhS/QhsCAAAg0gADCSDGMEoCBdMN/DvhgZPQHym9w1RjUhS/QhBCAAAg0gADBSDGMEr3yDfAw8P8GCm9AdIP/DvBFEm9AdQb2DvltZPsu2m9w1TjUhSXXGINIwgg0gBDCSBmPAAAQA81MSHD8/////Db2DXHMSFCcdbg0gBDhZPctwBtLQAAAAI9AvAn0DENMSBE86IMPSPwLwIFQwIFY+AAAAB0nHIlIyDD #PC #PC zn0D8O8w #RA #RA
+bH A44 ^ !bH0 I1oRQgUOQ/gjICAAAg0g6DRfwseGm5yDfQIAAAAAAAJSPYLB3gUOITXEINoxBgUOWzX7IdMw4////PM #QC INo6QkUiLnUgj/PAAAQTptdABEQAml0DuNsZPAHwAM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC Jl4yJF44/DAAA0UabHQABEgZJ9gbDb2DwBMAz/wbMcjZPQHym9w1BjUhA/QhiDAAAg0gGDx6s8wHABw8P8GD3Y2D0h88P8GV3AhZPQH0m9wbZb2DrrtZPc9wIVIw19ASDaMII1oRggUOQ73zrrjZPcdwIVIw1FCSDaMEm9w1CH0uABAAAg0D8CcSPQ0wIFgxIFs5DgUiwPM #RC I1oRQgUOQ/nFz/wbMcjZPQHym9w1BjUhAXHQINoxQgUOW33HINo6QM/DvxwFm9AdIb2DXHMSJGPSpENSTjOSFCcdIg0xAj/////w #RC #RC #RC
+cH A57 ^ !cH0 IlizJlD8P84tCAAAVhUiljmVaplWINI74hUidBPTJWH6MlYfgzUilhNTJ2G0I1YQ/z0D2qBTJ2FyM9gtUpw/J1IWPgUOz/wjOJAAAgUiFBaSBO+/AAAAIhbABEQABEQABw0DvitZJ9gbDb2DsBMSLWEoNl40JF44/DAAA0UabHQABEgZJ9gbLb2DwlMAprRAAAgZu8wHECAAAAAAP8BQAMvQP8GFHY2D0BtZPct2N1INAMvQP8GF3Y2D0FtZE9w1yzUIznOlAAAAP8BgAAAAAMPTPw78P1INwg0g5LwDEWKAAAQQ/GAAAAQQ8GAAAAw6kYmLP8BhAAAAAAwDfQEAA8UjsQjTLyyLOtIDi0UONXHEJNIxI0UjsRCCJlTx+F+6DUUM/3Uh/THKrzxDfQEAA8UjMQjTPYLDP40D2yiINlT61tQSDScAJlDx8R+6DUUM/3Uh/XnEM14S/zUILjUhb/Qhq9///vOQJFs5DwUiwj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSBb+AMlI8ItYXwz0i1hOTL2H4MtYZYz0itBNSJyeXDn0gADRSNi1DIlz8P445+///pzNAAAgZQ60D2ywBMtYXI3UOZ/QhEDAAA0UjMAgTPYLDP0UOR/QhyCAAAg0g5LwDEiIAAAQQ5GAAAAwuBAAAAsuGP8BRAAQTNSDGOtIN3w0i8oRT54fdPg0gDjATNOHCJljx+J+6DUUMJ3UhJTXKr3hZP8BRAAQTNSDGO9gt0cDTPYLPa0UO+X3CIN4wBgUODzH5rPQRxkcTFmMdAlUwgPATJCMSL2F8MtYdoz0i9BOTLWG2MtYbQjUis31wJFM4DwUiAj0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNcSDCcAJlD8P4YH////IdMw4////j0idBPTLWH6MtYfgz0ilhNTL2G0IlI7dNM #SC
+dH U22 ^bHcH !dH0 IlI+INI8CgUixj0gxLASJgMSJANqH8QhACAAAg0iHZASL6kBIFs+DknAxINSFmMdWx0iH5PTL6k/NVIw4ZASDesDrTASL+nDNVYy4ZASDasDrTASLanDINY+BUHHIljw8hASHDM+////Dj0D26ASJaNSJKc6 @bH JlI0Ilo8IloxpD @cH Iljw/hASBL+AIlI0DD #SC #TC
+eH A30 ^pC !eH0 IlI+INI8CgUiRj0gxLASJgMSJAPqH8QhmFAAAgUw+PASLekBItoSGgUOI/AjLFAAAgUKIjUOG/wh/EAAAg0iFA @pC Mt4R+z0iK5fTFCMeGg0gH7w6Eg0i/5ASBcfTFmMeGg0gC7w6Eg0iS5ASDmPE8JWM2veKm9wHECAAAAAAz/wbEcz8P8GDyY2D0FsZE9w1AnUg4///AAQdPg0gGDBTNaEEJlDy+d96Gg7BAAAADP/DvR0DwP/DvxkCwb2D0FsZPcNyIFY+//PAAUXADD #LA INY+I8Qj3BAAAg0g5TQfMh0g5LQfcg0g5HAdBMMSPY7DI9gtSgUORr7BAAAAI9QRCPMSPc7NM9wtCwUMGj0D3y3D+j0gpLASPcLDKgUMPjUC+r7BAAAAI9QRCP8i3Q0iCwUMGD0i89A/INY6EA0iMoASx8MSJ4vuHAAAAg0DFJ8wIt4NMtoAMFjxItIfPgPSDmOCItIDKgUMPjUC+r7BAAAAI9QRCPM #LA #TC
+fH U11 ^bH !fH0 IlI+INI8CgUixjUCRjUCIj6B1xESB7/AIt4RGgUh2jXOIljx9xCSL+k/IVYy4ZASN+kDrTASL+kDIl4zIFs+DgUiRjUgh/PAAAASJKc6 @bH #SC #TC #TC
+gH U21 ^bH !gH0 IlI+INI8CgUCwnUiQnUCIzUCAj6B1pFSLekBIFs/DgUw6PQeCEj0Iljw+NASJKMSFafeCEj9Ilj1+NASJaNS5YNdmg0iH5PSFCMeGgUjH5w6Eg0iH5ASJeMSBn/AIFY4/DAAAkO @bH #SC #TC
+hH A19 ^ !hH0 IlI+INI8CgUCwj6BPUIbAAAAIFs/Dg0iHZASFa/DIWFAAAAS5YcfLh0iP5PSFmMeGgUjP5w6yg0iP5w6s8wHAg0D2SRMINo+gQnGINo+JQHFINo+KQnDINo+NQHCIFs5DgUiwPMSDacAIljx8JNSBD+ADjUwgPww #TC #TC
+iH A42 ^ &37:QE &38:QE &39:QE !iH0 .A .LjH .N2314885530818453536 .N2314885530818453536 .A .LkH .N2459565876494606882 .N2459565876494606882 .A .LlH .N6655295901103053916 .N6655295901103053916 IlI+INI8CgUixjUCRjUCIj6BPU4ABAAAIt4RGgUw+PASBr/A5JQMSjUOC/3AIlI0IVo95JQM2jUOG73AIloxIljxPQozAAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyJAAAw8P8WB @jH z/wbNA @kH z/wbVA @lH rzjZu8wHECAAAAAAP8BQAM/DvxRMm9wbgb2DkNuZP826m9Adpb2D0ptZPs+6m9w6lb2DXTNSFKddPg0gGDBSNaFEIljw+l867MPSPwrwIFgxIFs5DgUiwP86p8wHEBAAI9gtUEDSDqPI8NCSBqPgAAAA9pBSDqvI0RBSDqPX05ASDacAIljx8dNSBD+ADD #QC IFM4DMM #TC
+mH A34 ^ &27:QE &28:QE &29:QE &30:QE &31:QE !mH0 .A .LnH .N2459565876494606882 .N2459565876494606882 .A .LoH .N72340172838076673 .N72340172838076673 .A .LpH .N2821266740684990247 .N2821266740684990247 .A .LqH .N144680345676153346 .N144680345676153346 .A .LrH .N4485090715960753726 .N4485090715960753726 IlI+INI8CgUCwj6BPUYEBAAAIFs/Dg0iHZASFafeCEj9IljxP0Y8AAAAIt4T+jUhJjnBI14TOsOBIt4TOgUjWBBS5I8DPyLAAAw8P8WB @nH z/wbNA @oH z/wbVA @pH z/wbdA @qH z/wblA @rH rLkZu8wHECAAAAAAmB58P8GLxY2DvVvZPQH8m9wb9b2DrnvZPQn+m9w6rb2D0xuZPse/m9w63b2DXbNSFKddPg0gGDBSNaFEIljw+F86FNPSPwrwIFgxIFs5DgUiwP86zYmLP8BhAAAAAAwDfAASPYLFxg0g6LCdogUiXj0gPHASD+/J0tBSDqsAINo++QXEINoxBgUOGzX1IdMw4////PM #QC #SC #TC
+sH U2 ^ !sH0 xA8w
+tH U2 ^ !tH0 xA8w
 *RA U11 &8:MA !RA0 .A .LUA .N8224 .N0 .N2 .N0 VhUilrGAINI7ogUi9BOSJWH2I1YB @UA #JA @QA #KA #CA IlYTojUiVBPSJesvCAAAAg0xFhvAAAAAI1YVojO @SA Bt7BAAAAMlYXwzUidh+6UC
 *aE U16 $14:GZUS6Aib1xGbgA3bp5GdlJnC $15:GZUS6ACbl52Z0hGIvJHIjFGchNWa0lHIvVHdg8mZgI2b15GZzpA !aE0 #1A BdF #UC @aC #HB @YC #IB @aC #JB @YC #KB @YC #LB @zC #MB @zC #NB @zC #OB @zC #PB @ND I1YP @cE #dA @TC #2A I1YP @dE #dA @TC #2A I1YP @cE #dA @TC #2A
 *fE U15 $13:GZUS6ACbl52Z0hGIvJHIjFGchNWa0lHIvVHdg8mZgI2b15GZzpA $14:GZUS6Aib1xGbgA3bp5GdlJnC !fE0 #1A BdFSDyOQIl48Jlo1Jl4zMlYRYzUiNBNSHXE+FAAAAgO @aC #SB @YC #TB @YC #UB @aC #VB @YC IlYRoi0i9BN6 @YC #WB #XB #YB @zC ItYfwi0i1BK6 @zC #ZB #aB @gE I1YP @bE #dA @TC #2A I1YP @cE #dA @TC #2A
@@ -234564,6 +234698,8 @@ pH U2 ^ !pH0 xA8w
       (list 7 "rt_lib_init")
       (list 0 (cat pfx "alien_lib_thread_detach"))
       (list 7 "rt_lib_thread_detach")
+      (list 0 (cat pfx "alien_lib_thread_trim"))
+      (list 7 "rt_lib_thread_trim")
       (list 0 (cat pfx "alien_lib_shutdown"))
       (list 7 "rt_lib_shutdown")
       (list 0 (cat pfx "alien_last_error"))
@@ -235644,15 +235780,230 @@ pH U2 ^ !pH0 xA8w
       (cons (list 71 (car offs) 11))
       (xa-be-x64-tramp-rest-tc-ptr (cdr offs) (fx+ idx 1)))))
 
-;; Emit once-per-object shared SysV export-c TC save/restore (and `gs:` restore) leaf helpers.
+;; Shared outlined SysV catch-barrier helper body using `r9` as record pointer and `r8` as saved caller `rsp`
+;; (preserving `rdx`/`rsi`/`rdi` and storing exact caller `rsp` = `rsp + 8` inside `__xa_x64_tramp_sysv_entry`).
+(def- xa-be-x64-tramp-sh-catch-barrier (tc-r15-p acc)
+  (let* ((a0 (->> acc
+               (cons (list 70 1 208))
+               (cons (list 10 1 0))
+               (cons (list 5 "e" ".Ltramp_sh_cbz"))
+               (cons (list 14 9 1 32))))
+         (a1 (if tc-r15-p
+               (->> a0 (cons (list 14 0 15 63392)))
+               (->> a0 (cons (list 70 0 0)) (cons (list 11 0 63392)))))
+         (a2 (->> a1
+               (cons (list 22 9 0))
+               (cons (list 5 "ne" ".Ltramp_sh_cbc"))))
+         (a3 (if tc-r15-p
+               (->> a2 (cons (list 14 9 15 66624)) (cons (list 7 ".Ltramp_sh_cbp"))
+                    (cons (list 0 ".Ltramp_sh_cbc")) (cons (list 14 0 15 69632)))
+               (->> a2 (cons (list 70 9 0)) (cons (list 11 9 66624)) (cons (list 7 ".Ltramp_sh_cbp"))
+                    (cons (list 0 ".Ltramp_sh_cbc")) (cons (list 70 0 0)) (cons (list 11 0 69632)))))
+         (a4 (->> a3
+               (cons (list 22 9 0))
+               (cons (list 5 "ae" "rt_err_catch_depth"))
+               (cons (list 7 ".Ltramp_sh_cbp"))
+               (cons (list 0 ".Ltramp_sh_cbz"))))
+         (a5 (if tc-r15-p
+               (cons (list 14 9 15 8704) a4)
+               (cons (list 11 9 8704) (cons (list 70 9 0) a4)))))
+    (->> a5
+      (cons (list 0 ".Ltramp_sh_cbp"))
+      (cons (list 3 9 0 1))
+      (cons (list 3 9 8 5))
+      (cons (list 3 9 16 8))
+      (cons (list 15 0 "rt_bad_ret"))
+      (cons (list 3 9 24 0))
+      (cons (list 71 208 9)))))
+
+;; Shared outlined SysV entry helper `__xa_x64_tramp_sysv_entry` (`rdi=&rbp[base-off]`, `rsi=l_catch_f`,
+;; `rdx=l_catch_r`, `r10=outer_rsp`, `rbp=tramp_rbp`, `rsp=tramp_rsp-8`).
+(def- xa-be-x64-tramp-sh-entry (tc-r15-p acc)
+  (let* ((a0 (->> acc
+               (cons '(0 "__xa_x64_tramp_sysv_entry"))
+               (cons (list 14 8 4 8))
+               (cons (list 70 0 70040))
+               (cons (list 70 11 70072))
+               (cons (list 25 11 0))
+               (cons (list 70 1 70064))
+               (cons (list 25 11 1))
+               (cons (list 5 "ne" ".Ltramp_sh_rin"))
+               (cons (list 142 10 136 0))
+               (cons (list 150 70040 1))))
+         (a1 (xa-be-x64-tramp-clear-err-onto ".Ltramp_sh_clrf" a0))
+         (a2 (->> a1
+               (cons (list 70 11 320))
+               (cons (list 3 7 -16 11))
+               (cons (list 70 11 504))
+               (cons (list 3 7 -24 11))
+               (cons (list 70 11 65496))
+               (cons (list 3 7 -80 11))
+               (cons (list 70 11 216))
+               (cons (list 3 7 -96 11))
+               (cons (list 71 344 5))
+               (cons (list 71 352 8))
+               (cons (list 71 360 6))))
+         (a3 (if tc-r15-p
+               (cons (list 14 9 15 8704) a2)
+               (cons (list 11 9 8704) (cons (list 70 9 0) a2))))
+         (a4 (->> a3
+               (cons (list 142 9 0 0))
+               (cons (list 3 9 8 5))
+               (cons (list 3 9 16 8))
+               (cons (list 15 0 "rt_bad_ret"))
+               (cons (list 3 9 24 0))
+               (cons (list 71 208 9))
+               (cons '(21))
+               (cons (list 0 ".Ltramp_sh_rin"))
+               (cons (list 142 10 136 1))
+               (cons (list 11 0 1))
+               (cons (list 71 70040 0))
+               (cons '(9 "__xa_x64_tramp_tc_save"))
+               (cons (list 150 63392 0))
+               (cons (list 150 320 3))
+               (cons (list 150 200 0))
+               (cons (list 150 224 0))
+               (xa-be-x64-tramp-clear-err-onto ".Ltramp_sh_clrr")
+               (cons (list 71 344 5))
+               (cons (list 71 352 8))
+               (cons (list 71 360 2)))))
+    (cons '(21) (xa-be-x64-tramp-sh-catch-barrier tc-r15-p a4))))
+
+;; Shared outlined SysV normal-exit helper `__xa_x64_tramp_sysv_exit` (`rdi=&rbp[base-off]`, returns `r10=outer_rsp`).
+;; On outermost fast exit, clears `[rbp-8]=0` (dead marshaled args) and calls `rt_lib_exit_maybe_trim` so transient
+;; >8 MiB C-FFI allocations are reclaimed and `MADV_DONTNEED`-trimmed automatically with zero small-call overhead.
+(def- xa-be-x64-tramp-sh-exit (acc)
+  (->> acc
+    (cons '(0 "__xa_x64_tramp_sysv_exit"))
+    (cons (list 18 7))
+    (cons (list 2 10 7 -120))
+    (cons (list 2 11 10 136))
+    (cons (list 28 11 11))
+    (cons (list 5 "ne" ".Ltramp_sh_rex"))
+    (cons (list 70 11 70064))
+    (cons (list 28 11 11))
+    (cons (list 5 "e" ".Ltramp_sh_clnf"))
+    (cons (list 163 7 7))
+    (cons (list 9 "rt_ffi_cleanup_unwind"))
+    (cons (list 0 ".Ltramp_sh_clnf"))
+    (xa-be-x64-tramp-clear-err-onto ".Ltramp_sh_cexf")
+    (cons (list 142 5 -8 0))
+    (cons (list 9 "rt_lib_exit_maybe_trim"))
+    (cons (list 150 208 0))
+    (cons (list 150 200 0))
+    (cons (list 150 224 0))
+    (cons (list 2 7 4 0))
+    (cons (list 2 11 7 -16))
+    (cons (list 71 320 11))
+    (cons (list 2 11 7 -24))
+    (cons (list 71 504 11))
+    (cons (list 2 11 7 -80))
+    (cons (list 71 65496 11))
+    (cons (list 2 11 7 -96))
+    (cons (list 71 216 11))
+    (cons (list 71 70016 12))
+    (cons (list 71 70024 13))
+    (cons (list 150 70040 0))
+    (cons (list 19 7))
+    (cons (list 2 10 7 -120))
+    (cons '(21))
+    (cons (list 0 ".Ltramp_sh_rex"))
+    (cons (list 2 7 7 -112))
+    (cons (list 70 11 70064))
+    (cons (list 22 11 7))
+    (cons (list 5 "e" ".Ltramp_sh_clnr"))
+    (cons (list 9 "rt_ffi_cleanup_unwind"))
+    (cons (list 0 ".Ltramp_sh_clnr"))
+    (cons (list 2 7 4 0))
+    (cons '(9 "__xa_x64_tramp_tc_rest"))
+    (xa-be-x64-tramp-clear-err-onto ".Ltramp_sh_cexr")
+    (cons (list 71 70016 12))
+    (cons (list 71 70024 13))
+    (cons (list 70 11 70040))
+    (cons (list 12 11 1))
+    (cons (list 71 70040 11))
+    (cons (list 19 7))
+    (cons (list 2 10 7 -120))
+    (cons '(21))))
+
+;; Shared outlined SysV fast & reentrant catch helpers `__xa_x64_tramp_sysv_catch_f` / `_catch_r`
+;; (`rdi=&rbp[base-off]`, `rax=err_val`, returns `r10=outer_rsp`).
+(def- xa-be-x64-tramp-sh-catch (tc-r15-p acc)
+  (let* ((af0 (->> acc
+                (cons '(0 "__xa_x64_tramp_sysv_catch_f"))
+                (cons (list 18 7))
+                (cons (list 4 3 7))
+                (cons (list 4 14 7))))
+         (af1 (if tc-r15-p af0 (cons (list 4 15 7) af0)))
+         (af (->> af1
+               (cons (list 1 7 0))
+               (cons (list 9 "rt_ffi_set_last_err_val"))
+               (cons (list 2 7 4 0))
+               (cons (list 2 7 7 -80))
+               (cons (list 4 6 1))
+               (cons (list 9 "rt_arena_unwind_to_depth"))
+               (cons (list 163 7 7))
+               (cons (list 9 "rt_ffi_cleanup_unwind"))
+               (cons (list 150 208 0))
+               (cons (list 150 63392 0))
+               (cons (list 150 200 0))
+               (cons (list 150 224 0))
+               (cons (list 2 7 4 0))
+               (cons (list 2 11 7 -16))
+               (cons (list 71 320 11))
+               (cons (list 2 11 7 -24))
+               (cons (list 71 504 11))
+               (cons (list 2 11 7 -80))
+               (cons (list 71 65496 11))
+               (cons (list 2 11 7 -96))
+               (cons (list 71 216 11))
+               (cons (list 71 70016 12))
+               (cons (list 71 70024 13))
+               (cons (list 150 70040 0))
+               (cons (list 19 7))
+               (cons (list 2 10 7 -120))
+               (cons '(21))))
+         (ar0 (->> af
+                (cons '(0 "__xa_x64_tramp_sysv_catch_r"))
+                (cons (list 18 7))
+                (cons (list 4 3 7))
+                (cons (list 4 14 7))))
+         (ar1 (if tc-r15-p ar0 (cons (list 4 15 7) ar0))))
+    (->> ar1
+      (cons (list 1 7 0))
+      (cons (list 9 "rt_ffi_set_last_err_val"))
+      (cons (list 2 7 4 0))
+      (cons (list 2 7 7 -80))
+      (cons (list 4 6 1))
+      (cons (list 9 "rt_arena_unwind_to_depth"))
+      (cons (list 2 7 4 0))
+      (cons (list 2 7 7 -112))
+      (cons (list 9 "rt_ffi_cleanup_unwind"))
+      (cons (list 2 7 4 0))
+      (cons '(9 "__xa_x64_tramp_tc_rest"))
+      (cons (list 150 70048 1))
+      (cons (list 71 70016 12))
+      (cons (list 71 70024 13))
+      (cons (list 70 11 70040))
+      (cons (list 12 11 1))
+      (cons (list 71 70040 11))
+      (cons (list 19 7))
+      (cons (list 2 10 7 -120))
+      (cons '(21)))))
+
+;; Emit once-per-object shared SysV export-c TC save/restore, entry/exit/catch, and `gs:` restore helpers.
 (def xa-be-x64-tramp-shared-helpers (tc-r15-p)
   (let* ((tc-offs '(208 63392 320 504 344 352 360 376 384 392 65496 200 216 224 70064))
          (a1 (xa-be-x64-tramp-save-tc-ptr tc-offs 0 '((0 "__xa_x64_tramp_tc_save"))))
-         (a2 (xa-be-x64-tramp-rest-tc-ptr tc-offs 0 (cons '(0 "__xa_x64_tramp_tc_rest") a1)))
-         (a3 (if tc-r15-p a2
-               (cons '(21) (xa-be-x64-tramp-emit-gs-restore ".Ltramp_sh_gsp" ".Ltramp_sh_gsd"
-                             (cons '(0 "__xa_x64_tramp_gs_rest") a2))))))
-    (reverse a3)))
+         (a2 (xa-be-x64-tramp-rest-tc-ptr tc-offs 0 (cons '(0 "__xa_x64_tramp_tc_rest") a1))))
+    (->>
+      (if tc-r15-p a2
+        (cons '(21) (xa-be-x64-tramp-emit-gs-restore ".Ltramp_sh_gsp" ".Ltramp_sh_gsd"
+                      (cons '(0 "__xa_x64_tramp_gs_rest") a2))))
+      (xa-be-x64-tramp-sh-entry tc-r15-p)
+      xa-be-x64-tramp-sh-exit
+      (xa-be-x64-tramp-sh-catch tc-r15-p)
+      reverse)))
 
 ;; Emit inline or outlined 15-slot TC save onto reversed IR accumulator `acc`.
 (def- xa-be-x64-tramp-save-tc-opt (tc-offs base-off out-p acc)
@@ -235666,185 +236017,198 @@ pH U2 ^ !pH0 xA8w
     (cons '(9 "__xa_x64_tramp_tc_rest") (cons (list 14 7 5 base-off) acc))
     (xa-be-x64-tramp-restore-tc tc-offs 0 base-off acc)))
 
-;; Emit SysV FFI v2 TC entry setup with optional outlined TC-save helper (`out-p`). Both `gs:` and `tc-r15`
-;; admit the 4-slot fast path strictly when TC[70040]==TC[70072]==TC[70064]==0 and clear ffi-last-err through
-;; `xa-be-x64-tramp-clear-err-onto`, keeping rt_lib_err_active balanced on every export and callback.
+;; Emit SysV FFI v2 TC entry setup with optional outlined shared helper (`out-p`). Both `gs:` and `tc-r15`
+;; admit the 4-slot fast path strictly when `TC[70040]==TC[70072]==TC[70064]==0` and clear ffi-last-err through
+;; `xa-be-x64-tramp-clear-err-onto`, keeping `rt_lib_err_active` balanced on every export and callback.
 (def xa-be-x64-tramp-sysv-entry-onto-opt (c-sym tc-offs base-off tc-r15-p out-p acc)
-  (let* ((l-catch-r (cat ".Ltramp_catr_" c-sym))
-         (l-reent-in (cat ".Ltramp_rin_" c-sym))
-         (l-body (cat ".Ltramp_body_" c-sym))
-         (l-catch-f (cat ".Ltramp_catf_" c-sym))
-         (a-f0 (->> acc
-                 (cons (list 70 0 70040))
-                 (cons (list 70 11 70072))
-                 (cons (list 25 11 0))
-                 (cons (list 70 1 70064))
-                 (cons (list 25 11 1))
-                 (cons (list 5 "ne" l-reent-in))
-                 ;; Fast non-reentrant host entry: 4 minimal TC slots + direct catch barrier at TC+8704
-                 (cons (list 142 10 136 0))
-                 (cons (list 150 70040 1))))
-         (a-f1 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrf_" c-sym) a-f0))
-         (a-f2 (->> a-f1
-                 (cons (list 70 11 320))
-                 (cons (list 3 5 (fx- base-off 16) 11))
-                 (cons (list 70 11 504))
-                 (cons (list 3 5 (fx- base-off 24) 11))
-                 (cons (list 70 11 65496))
-                 (cons (list 3 5 (fx- base-off 80) 11))
-                 (cons (list 70 11 216))
-                 (cons (list 3 5 (fx- base-off 96) 11))
-                 (cons (list 71 344 5))
-                 (cons (list 71 352 4))
-                 (cons (list 15 11 l-catch-f))
-                 (cons (list 71 360 11))))
-         (a-f3 (if tc-r15-p
-                 (cons (list 14 2 15 8704) a-f2)
-                 (cons (list 11 2 8704) (cons (list 70 2 0) a-f2))))
-         (a-r0 (->> a-f3
-                 (cons (list 142 2 0 0))
-                 (cons (list 3 2 8 5))
-                 (cons (list 3 2 16 4))
-                 (cons (list 15 0 "rt_bad_ret"))
-                 (cons (list 3 2 24 0))
-                 (cons (list 71 208 2))
-                 (cons (list 7 l-body))
-                 ;; Reentrant / actor-thread entry: full 15-slot TC save + full barrier
-                 (cons (list 0 l-reent-in))
-                 (cons (list 142 10 136 1))
-                 (cons (list 11 0 1))
-                 (cons (list 71 70040 0))))
-         (a-r1 (xa-be-x64-tramp-save-tc-opt tc-offs base-off out-p a-r0))
-         (a-r2 (->> a-r1
-                 (cons (list 150 63392 0))
-                 (cons (list 150 320 3))
-                 (cons (list 150 200 0))
-                 (cons (list 150 224 0))
-                 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrr_" c-sym)))))
-    (->> a-r2
-      (cons (list 71 344 5))
-      (cons (list 71 352 4))
-      (cons (list 15 11 l-catch-r))
-      (cons (list 71 360 11))
-      (xa-be-x64-tramp-catch-barrier-onto c-sym)
-      (cons (list 0 l-body)))))
+  (let ((l-catch-f (cat ".Ltramp_catf_" c-sym))
+        (l-catch-r (cat ".Ltramp_catr_" c-sym)))
+    (if out-p
+      (->> acc
+        (cons (list 14 7 5 base-off))
+        (cons (list 15 6 l-catch-f))
+        (cons (list 15 2 l-catch-r))
+        (cons '(9 "__xa_x64_tramp_sysv_entry")))
+      (let* ((l-reent-in (cat ".Ltramp_rin_" c-sym))
+             (l-body (cat ".Ltramp_body_" c-sym))
+             (a-f0 (->> acc
+                     (cons (list 70 0 70040))
+                     (cons (list 70 11 70072))
+                     (cons (list 25 11 0))
+                     (cons (list 70 1 70064))
+                     (cons (list 25 11 1))
+                     (cons (list 5 "ne" l-reent-in))
+                     (cons (list 142 10 136 0))
+                     (cons (list 150 70040 1))))
+             (a-f1 (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrf_" c-sym) a-f0))
+             (a-f2 (->> a-f1
+                     (cons (list 70 11 320))
+                     (cons (list 3 5 (fx- base-off 16) 11))
+                     (cons (list 70 11 504))
+                     (cons (list 3 5 (fx- base-off 24) 11))
+                     (cons (list 70 11 65496))
+                     (cons (list 3 5 (fx- base-off 80) 11))
+                     (cons (list 70 11 216))
+                     (cons (list 3 5 (fx- base-off 96) 11))
+                     (cons (list 71 344 5))
+                     (cons (list 71 352 4))
+                     (cons (list 15 11 l-catch-f))
+                     (cons (list 71 360 11))))
+             (a-f3 (if tc-r15-p
+                     (cons (list 14 2 15 8704) a-f2)
+                     (cons (list 11 2 8704) (cons (list 70 2 0) a-f2))))
+             (a-r0 (->> a-f3
+                     (cons (list 142 2 0 0))
+                     (cons (list 3 2 8 5))
+                     (cons (list 3 2 16 4))
+                     (cons (list 15 0 "rt_bad_ret"))
+                     (cons (list 3 2 24 0))
+                     (cons (list 71 208 2))
+                     (cons (list 7 l-body))
+                     (cons (list 0 l-reent-in))
+                     (cons (list 142 10 136 1))
+                     (cons (list 11 0 1))
+                     (cons (list 71 70040 0))))
+             (a-r1 (xa-be-x64-tramp-save-tc-opt tc-offs base-off nil a-r0))
+             (a-r2 (->> a-r1
+                     (cons (list 150 63392 0))
+                     (cons (list 150 320 3))
+                     (cons (list 150 200 0))
+                     (cons (list 150 224 0))
+                     (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_clrr_" c-sym)))))
+        (->> a-r2
+          (cons (list 71 344 5))
+          (cons (list 71 352 4))
+          (cons (list 15 11 l-catch-r))
+          (cons (list 71 360 11))
+          (xa-be-x64-tramp-catch-barrier-onto c-sym)
+          (cons (list 0 l-body)))))))
 
-;; Emit SysV FFI v2 normal-return TC restoration with optional outlined TC-restore helper (`out-p`). Both `gs:` and
-;; `tc-r15` run the 4-slot fast exit (inline TC[70064]==0 guard) or 15-slot reentrant exit (inline TC[70064]==saved
-;; guard), clearing ffi-last-err through `xa-be-x64-tramp-clear-err-onto`.
+;; Emit SysV FFI v2 normal-return TC restoration with optional outlined shared helper (`out-p`).
 (def xa-be-x64-tramp-sysv-exit-onto-opt (c-sym tc-offs base-off outer-off nparams tc-r15-p out-p acc)
-  (let* ((l-cln-r (cat ".Ltramp_clnr_" c-sym))
-         (l-reent-ex (cat ".Ltramp_rex_" c-sym))
-         (l-cln-f (cat ".Ltramp_clnf_" c-sym))
-         (l-epi-ok (cat ".Ltramp_epok_" c-sym))
-         (af0 (->> acc
-                (cons (list 2 10 5 outer-off))
-                (cons (list 2 11 10 136))
-                (cons (list 28 11 11))
-                (cons (list 5 "ne" l-reent-ex))
-                ;; Fast normal exit: inline TC[70064]==0 guard, minimal 4-slot TC restore
-                (cons (list 70 11 70064))
-                (cons (list 28 11 11))
-                (cons (list 5 "e" l-cln-f))
-                (cons (list 163 7 7))
-                (cons (list 9 "rt_ffi_cleanup_unwind"))
-                (cons (list 0 l-cln-f))
-                (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexf_" c-sym))
-                (cons (list 150 208 0))
-                (cons (list 150 200 0))
-                (cons (list 150 224 0)))))
-    (->>
-      (->> af0
-        (cons (list 2 11 5 (fx- base-off 16)))
-        (cons (list 71 320 11))
-        (cons (list 2 11 5 (fx- base-off 24)))
-        (cons (list 71 504 11))
-        (cons (list 2 11 5 (fx- base-off 80)))
-        (cons (list 71 65496 11))
-        (cons (list 2 11 5 (fx- base-off 96)))
-        (cons (list 71 216 11))
+  (if out-p
+    (->> acc
+      (cons (list 14 7 5 base-off))
+      (cons '(9 "__xa_x64_tramp_sysv_exit")))
+    (let* ((l-cln-r (cat ".Ltramp_clnr_" c-sym))
+           (l-reent-ex (cat ".Ltramp_rex_" c-sym))
+           (l-cln-f (cat ".Ltramp_clnf_" c-sym))
+           (l-epi-ok (cat ".Ltramp_epok_" c-sym))
+           (af0 (->> acc
+                  (cons (list 2 10 5 outer-off))
+                  (cons (list 2 11 10 136))
+                  (cons (list 28 11 11))
+                  (cons (list 5 "ne" l-reent-ex))
+                  (cons (list 70 11 70064))
+                  (cons (list 28 11 11))
+                  (cons (list 5 "e" l-cln-f))
+                  (cons (list 163 7 7))
+                  (cons (list 9 "rt_ffi_cleanup_unwind"))
+                  (cons (list 0 l-cln-f))
+                  (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexf_" c-sym))
+                  (cons (list 150 208 0))
+                  (cons (list 150 200 0))
+                  (cons (list 150 224 0)))))
+      (->>
+        (->> af0
+          (cons (list 2 11 5 (fx- base-off 16)))
+          (cons (list 71 320 11))
+          (cons (list 2 11 5 (fx- base-off 24)))
+          (cons (list 71 504 11))
+          (cons (list 2 11 5 (fx- base-off 80)))
+          (cons (list 71 65496 11))
+          (cons (list 2 11 5 (fx- base-off 96)))
+          (cons (list 71 216 11))
+          (cons (list 71 70016 12))
+          (cons (list 71 70024 13))
+          (cons (list 150 70040 0))
+          (cons (list 2 10 5 outer-off))
+          (cons (list 7 l-epi-ok))
+          (cons (list 0 l-reent-ex))
+          (cons (list 2 7 5 (fx- base-off 112)))
+          (cons (list 70 11 70064))
+          (cons (list 22 11 7))
+          (cons (list 5 "e" l-cln-r))
+          (cons (list 9 "rt_ffi_cleanup_unwind"))
+          (cons (list 0 l-cln-r)))
+        (xa-be-x64-tramp-rest-tc-opt tc-offs base-off nil)
+        (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexr_" c-sym))
         (cons (list 71 70016 12))
         (cons (list 71 70024 13))
-        (cons (list 150 70040 0))
+        (cons (list 70 11 70040))
+        (cons (list 12 11 1))
+        (cons (list 71 70040 11))
         (cons (list 2 10 5 outer-off))
-        (cons (list 7 l-epi-ok))
-        ;; Reentrant / actor normal exit: inline TC[70064]==saved guard, full 15-slot restore
-        (cons (list 0 l-reent-ex))
-        (cons (list 2 7 5 (fx- base-off 112)))
-        (cons (list 70 11 70064))
-        (cons (list 22 11 7))
-        (cons (list 5 "e" l-cln-r))
-        (cons (list 9 "rt_ffi_cleanup_unwind"))
-        (cons (list 0 l-cln-r)))
-      (xa-be-x64-tramp-rest-tc-opt tc-offs base-off out-p)
-      (xa-be-x64-tramp-clear-err-onto (cat ".Ltramp_cexr_" c-sym))
-      (cons (list 71 70016 12))
-      (cons (list 71 70024 13))
-      (cons (list 70 11 70040))
-      (cons (list 12 11 1))
-      (cons (list 71 70040 11))
-      (cons (list 2 10 5 outer-off))
-      (cons (list 0 l-epi-ok)))))
+        (cons (list 0 l-epi-ok))))))
 
-;; Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined TC-restore helper (`out-p`);
-;; guards `mov r15, 7` on `(not tc-r15-p)` in BOTH fast and reentrant catch arms so r15=TC is never clobbered.
+;; Emit SysV FFI v2 nogc fast and reentrant catch handlers with optional outlined shared helpers (`out-p`).
 (def xa-be-x64-tramp-sysv-catch-onto-opt (c-sym tc-offs base-off outer-off tc-r15-p out-p acc)
   (let* ((l-catch-f (cat ".Ltramp_catf_" c-sym))
          (l-catch-r (cat ".Ltramp_catr_" c-sym))
-         (l-epi-er (cat ".Ltramp_eper_" c-sym))
-         (af0 (->> acc
-                (cons (list 0 l-catch-f))
-                (cons (list 4 3 7))
-                (cons (list 4 14 7))))
-         (af1 (if tc-r15-p af0 (cons (list 4 15 7) af0)))
-         (af (->> af1
-               (cons (list 1 7 0))
-               (cons (list 9 "rt_ffi_set_last_err_val"))
-               (cons (list 2 7 5 (fx- base-off 80)))
-               (cons (list 4 6 1))
-               (cons (list 9 "rt_arena_unwind_to_depth"))
-               (cons (list 163 7 7))
-               (cons (list 9 "rt_ffi_cleanup_unwind"))
-               (cons (list 150 208 0))
-               (cons (list 150 63392 0))
-               (cons (list 150 200 0))
-               (cons (list 150 224 0))
-               (cons (list 2 11 5 (fx- base-off 16)))
-               (cons (list 71 320 11))
-               (cons (list 2 11 5 (fx- base-off 24)))
-               (cons (list 71 504 11))
-               (cons (list 2 11 5 (fx- base-off 80)))
-               (cons (list 71 65496 11))
-               (cons (list 2 11 5 (fx- base-off 96)))
-               (cons (list 71 216 11))
-               (cons (list 71 70016 12))
-               (cons (list 71 70024 13))
-               (cons (list 150 70040 0))
-               (cons (list 2 10 5 outer-off))
-               (cons (list 7 l-epi-er))))
-         (ar0 (->> af
-                (cons (list 0 l-catch-r))
-                (cons (list 4 3 7))
-                (cons (list 4 14 7))))
-         (ar1 (if tc-r15-p ar0 (cons (list 4 15 7) ar0))))
-    (->>
-      (->> ar1
-        (cons (list 1 7 0))
-        (cons (list 9 "rt_ffi_set_last_err_val"))
-        (cons (list 2 7 5 (fx- base-off 80)))
-        (cons (list 4 6 1))
-        (cons (list 9 "rt_arena_unwind_to_depth"))
-        (cons (list 2 7 5 (fx- base-off 112)))
-        (cons (list 9 "rt_ffi_cleanup_unwind")))
-      (xa-be-x64-tramp-rest-tc-opt tc-offs base-off out-p)
-      (cons (list 150 70048 1))
-      (cons (list 71 70016 12))
-      (cons (list 71 70024 13))
-      (cons (list 70 11 70040))
-      (cons (list 12 11 1))
-      (cons (list 71 70040 11))
-      (cons (list 2 10 5 outer-off))
-      (cons (list 0 l-epi-er)))))
+         (l-epi-er (cat ".Ltramp_eper_" c-sym)))
+    (if out-p
+      (->> acc
+        (cons (list 0 l-catch-f))
+        (cons (list 14 7 5 base-off))
+        (cons '(9 "__xa_x64_tramp_sysv_catch_f"))
+        (cons (list 7 l-epi-er))
+        (cons (list 0 l-catch-r))
+        (cons (list 14 7 5 base-off))
+        (cons '(9 "__xa_x64_tramp_sysv_catch_r"))
+        (cons (list 0 l-epi-er)))
+      (let* ((af0 (->> acc
+                    (cons (list 0 l-catch-f))
+                    (cons (list 4 3 7))
+                    (cons (list 4 14 7))))
+             (af1 (if tc-r15-p af0 (cons (list 4 15 7) af0)))
+             (af (->> af1
+                   (cons (list 1 7 0))
+                   (cons (list 9 "rt_ffi_set_last_err_val"))
+                   (cons (list 2 7 5 (fx- base-off 80)))
+                   (cons (list 4 6 1))
+                   (cons (list 9 "rt_arena_unwind_to_depth"))
+                   (cons (list 163 7 7))
+                   (cons (list 9 "rt_ffi_cleanup_unwind"))
+                   (cons (list 150 208 0))
+                   (cons (list 150 63392 0))
+                   (cons (list 150 200 0))
+                   (cons (list 150 224 0))
+                   (cons (list 2 11 5 (fx- base-off 16)))
+                   (cons (list 71 320 11))
+                   (cons (list 2 11 5 (fx- base-off 24)))
+                   (cons (list 71 504 11))
+                   (cons (list 2 11 5 (fx- base-off 80)))
+                   (cons (list 71 65496 11))
+                   (cons (list 2 11 5 (fx- base-off 96)))
+                   (cons (list 71 216 11))
+                   (cons (list 71 70016 12))
+                   (cons (list 71 70024 13))
+                   (cons (list 150 70040 0))
+                   (cons (list 2 10 5 outer-off))
+                   (cons (list 7 l-epi-er))))
+             (ar0 (->> af
+                    (cons (list 0 l-catch-r))
+                    (cons (list 4 3 7))
+                    (cons (list 4 14 7))))
+             (ar1 (if tc-r15-p ar0 (cons (list 4 15 7) ar0))))
+        (->>
+          (->> ar1
+            (cons (list 1 7 0))
+            (cons (list 9 "rt_ffi_set_last_err_val"))
+            (cons (list 2 7 5 (fx- base-off 80)))
+            (cons (list 4 6 1))
+            (cons (list 9 "rt_arena_unwind_to_depth"))
+            (cons (list 2 7 5 (fx- base-off 112)))
+            (cons (list 9 "rt_ffi_cleanup_unwind")))
+          (xa-be-x64-tramp-rest-tc-opt tc-offs base-off nil)
+          (cons (list 150 70048 1))
+          (cons (list 71 70016 12))
+          (cons (list 71 70024 13))
+          (cons (list 70 11 70040))
+          (cons (list 12 11 1))
+          (cons (list 71 70040 11))
+          (cons (list 2 10 5 outer-off))
+          (cons (list 0 l-epi-er)))))))
 
 ;; Emit SysV x86-64 FFI v2 (0..16 params) export-c / callback trampoline with optional outlined cold helpers (`out-p`).
 (def xa-be-x64-emit-export-c-tramp-sysv-v2-opt (c-sym alien-fn params ret-ty tc-r15-p on-err out-p)
@@ -236668,7 +237032,7 @@ pH U2 ^ !pH0 xA8w
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (lir (if (null idx) nil (xa-ffi-cstr-leaf-or-scalar d flbl fn-lbl-map idx td)))
            (tir (if (null lir) (xa-be-x64-emit-export-c-tramp-lbl-td-opt d lib-pfx flbl td out-p) lir)))
-      (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p (or used-out-p (null lir)) (cons tir acc)))))
+      (xa-be-x64-emit-export-c-tramps-loop-opt2 (cdr exps) lib-pfx td fn-lbl-map idx out-p t (cons tir acc)))))
 
 ;; Emit the export-c trampolines of an x86-64 relocatable object for target td: on x86-64 Linux --lib objects every
 ;; qualifying export gets the TC-free leaf entry in front of its general trampoline, and non-Win64 objects share
@@ -236717,9 +237081,10 @@ pH U2 ^ !pH0 xA8w
          (list (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21))
          (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_init") "rt_lib_init")
            (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_detach") "rt_lib_thread_detach")
-             (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
-               (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
-                 (xa-be-x64-emit-win64-lib-helpers)))))))
+             (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_thread_trim") "rt_lib_thread_trim")
+               (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_lib_shutdown") "rt_lib_shutdown")
+                 (xa-append-fast (xa-be-x64-win64-life-wrap0 (cat pfx "alien_last_error") "rt_lib_last_error")
+                   (xa-be-x64-emit-win64-lib-helpers))))))))
       (tc-r15-p
        (xa-append-fast
          (xa-append-fast
@@ -236728,6 +237093,7 @@ pH U2 ^ !pH0 xA8w
              (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21)
              (list 0 (cat pfx "alien_lib_init")) (list 7 "rt_lib_init")
              (list 0 (cat pfx "alien_lib_thread_detach")) (list 7 "rt_lib_thread_detach")
+             (list 0 (cat pfx "alien_lib_thread_trim")) (list 7 "rt_lib_thread_trim")
              (list 0 (cat pfx "alien_lib_shutdown")) (list 7 "rt_lib_shutdown")
              (list 0 (cat pfx "alien_last_error")) (list 7 "rt_lib_last_error")))
          (xa-be-x64-emit-posix-r15-lib-helpers)))
@@ -250710,7 +251076,7 @@ pH U2 ^ !pH0 xA8w
          (stk-cls (if (fx> (vec-len cl) 5) (vec-ref cl 5) nil))
          (slow0 (if win64-p
                   (xa-be-x64-emit-export-c-tramp-win64-err c-sym alien-fn params ret-ty on-err)
-                  (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym alien-fn params ret-ty tc-r15-p on-err)))
+                  (xa-be-x64-emit-export-c-tramp-sysv-v2-opt c-sym alien-fn params ret-ty tc-r15-p on-err t)))
          (g0 (->> (list (list 0 c-sym) (list 51))
                (cons (list 16 11 "rt_lib_init_state"))))
          (ga (if (not (null stk-cls))
@@ -300165,6 +300531,8 @@ pH U2 ^ !pH0 xA8w
         (list 'b "rt_lib_init")
         (list 'lbl (cat pfx "alien_lib_thread_detach"))
         (list 'b "rt_lib_thread_detach")
+        (list 'lbl (cat pfx "alien_lib_thread_trim"))
+        (list 'b "rt_lib_thread_trim")
         (list 'lbl (cat pfx "alien_lib_shutdown"))
         (list 'b "rt_lib_shutdown")
         (list 'lbl (cat pfx "alien_last_error"))
@@ -303116,6 +303484,7 @@ pH U2 ^ !pH0 xA8w
         (list (cat pfx "alien_lib_init") nil (list 127) (xa-be-wasm-state-locals)
           (xa-be-wasm-helper-guard 0 127 (xa-be-wasm-asm nil (call init) (i32 0)) (xa-obj-wasm-i32-const -1 nil) mc)))
       (list (cat pfx "alien_lib_thread_detach") nil (list 127) nil (xa-obj-wasm-i32-const 0 nil))
+      (list (cat pfx "alien_lib_thread_trim") nil (list 126) nil (xa-be-wasm-asm nil (i64 0)))
       (list (cat pfx "alien_lib_shutdown") nil (list 127) nil (xa-obj-wasm-i32-const 0 nil)))))
 
 ;;; ============================================================================
@@ -303536,7 +303905,7 @@ pH U2 ^ !pH0 xA8w
          (gspecs (xa-be-wasm-gen-specs lib-p exps))
          (r5 (xa-be-wasm-reg-named gspecs (cdr r3) (car r3)))
          ;; function slots of xa-be-wasm-gen-helpers, which sit between the generated exports and the closure thunks
-         (helpers-n 14)
+         (helpers-n 15)
          (gen-base (cdr r3))
          (thunk-base (fx+ (cdr r5) helpers-n))
          (lbl2 (xa-be-wasm-rt-lbl-map rt-lbl-map (map-keys rt-lbl-map)
@@ -448433,7 +448802,7 @@ pH U2 ^ !pH0 xA8w
 (def- xa-ffi-cstr-emit-tramp (c-sym flbl params ret-ty on-err l-cl0 clones)
   (let* ((l-slow (cat ".Ltramp_slow_" c-sym))
          (l-bail (cat ".Lcz_bail_" c-sym))
-         (slow0 (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym flbl params ret-ty nil on-err))
+         (slow0 (xa-be-x64-emit-export-c-tramp-sysv-v2-opt c-sym flbl params ret-ty nil on-err t))
          (ng (xa-list-len params))
          (nc (xa-ffi-cstr-cnt-cstr params 0))
          (one-cstr (and (fx= ng 1) (fx= nc 1)))
@@ -460366,6 +460735,7 @@ pH U2 ^ !pH0 xA8w
     (list
       (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21)
       (list 0 (cat pfx "alien_lib_thread_detach")) (list 27 0 0) (list 21)
+      (list 0 (cat pfx "alien_lib_thread_trim")) (list 27 0 0) (list 21)
       ;; alien_last_error: decode single atomic word (2->ovf, 5->shut, 4|6->uninit, 0|1|3->NULL)
       (list 0 (cat pfx "alien_last_error"))
       (list 16 11 "rt_lib_fs_guard")
@@ -460916,6 +461286,7 @@ pH U2 ^ !pH0 xA8w
   (let ((pfx (if (stringp lib-pfx) lib-pfx "")))
     (list (list 'lbl (cat pfx "alien_abi_version")) '(movz 0 1 0) '(ret)
       (list 'lbl (cat pfx "alien_lib_thread_detach")) '(movz 0 0 0) '(ret)
+      (list 'lbl (cat pfx "alien_lib_thread_trim")) '(movz 0 0 0) '(ret)
       (list 'lbl (cat pfx "alien_last_error"))
       '(adr-lbl 9 "rt_lib_fs_guard") '(ldar-x 10 9)
       '(cmp-i 10 2) '(bcond "eq" ".Lfs_a64_le_ovf")

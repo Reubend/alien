@@ -1328,7 +1328,7 @@
          (stk-cls (if (fx> (vec-len cl) 5) (vec-ref cl 5) nil))
          (slow0 (if win64-p
                   (xa-be-x64-emit-export-c-tramp-win64-err c-sym alien-fn params ret-ty on-err)
-                  (xa-be-x64-emit-export-c-tramp-sysv-v2-err c-sym alien-fn params ret-ty tc-r15-p on-err)))
+                  (xa-be-x64-emit-export-c-tramp-sysv-v2-opt c-sym alien-fn params ret-ty tc-r15-p on-err t)))
          (g0 (->> (list (list 0 c-sym) (list 51))
                (cons (list 16 11 "rt_lib_init_state"))))
          (ga (if (not (null stk-cls))

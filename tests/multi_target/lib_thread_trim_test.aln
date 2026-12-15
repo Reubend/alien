@@ -1,0 +1,158 @@
+#!/usr/bin/env alien-run
+;;; tests/multi_target/lib_thread_trim_test.aln -- Regression gate for Wave S4:
+;;; 1. Outlined SysV C-ABI trampolines (fast, reentrant callback, error catch_f & catch_r, tc-r15 Android x64)
+;;; 2. Automatic post-burst RSS trim & public C-ABI alien_lib_thread_trim() (before-init -1, unattached 0,
+;;;    reentrant -1, 48 MiB transient RSS drop, 2000-call zero-thrash, no-alloc scalar-only before-init -1)
+;;; 3. Single-threaded LOS (>= 256 KiB leaf inside cons) survival across multiple major GCs (no sbin UAF)
+
+(import sh :as sh)
+(import str :as s)
+
+;; Print one [PASS]/[FAIL] check and update failure count.
+(def- chk ((ok bool) (msg str) (detail str) (fail i64)) -> i64 !io
+  (if ok
+    (progn (print (cat "  [PASS] " msg)) fail)
+    (progn (print (cat "  [FAIL] " msg " :: " (s/trunc detail 280 "..."))) (fx+ fail 1))))
+
+;; Run all Wave S4 C-ABI trampoline, RSS trim, reentrant/error, no-alloc, tc-r15, and LOS GC checks.
+(def xa-cli-main () -> i64 (!io !fs-ro !fs !exec)
+  (let* ((repo (sh/cwd))
+         (alien (sh/path-join repo "build/alien"))
+         (wd (sh/mktemp-dir "lib-trim-test"))
+         (lib-aln (sh/path-join wd "trim_lib.aln"))
+         (lib-o (sh/path-join wd "trim_lib.o"))
+         (lib-h (sh/path-join wd "trim_lib.h"))
+         (noalloc-aln (sh/path-join wd "noalloc_lib.aln"))
+         (noalloc-o (sh/path-join wd "noalloc_lib.o"))
+         (tcr15-o (sh/path-join wd "trim_tcr15.o"))
+         (host-c (sh/path-join wd "host.c"))
+         (host-bin (sh/path-join wd "host"))
+         (na-c (sh/path-join wd "na_host.c"))
+         (na-bin (sh/path-join wd "na_host"))
+         (los-aln (sh/path-join wd "los_gc.aln"))
+         (los-bin (sh/path-join wd "los_gc"))
+         (_w1
+          (write-file lib-aln
+            (cat
+              "(extern-c host-reent-cb \"host_reent_cb\" ((mode i64)) -> i64)\n"
+              "(def make-big ((n i64)) -> i64\n"
+              "  (let* ((v1 (u8-vec-make n 65))\n"
+              "         (v2 (u8-vec-make n 66)))\n"
+              "    (fx+ (u8-vec-ref v1 (fx- n 1)) (u8-vec-ref v2 (fx- n 1)))))\n"
+              "(def small-work ((x i64)) -> i64\n"
+              "  (let ((v (u8-vec-make 64 7))) (fx+ x (u8-vec-ref v 0))))\n"
+              "(def boom ((x i64)) -> i64\n"
+              "  (if (fx= x 0) (error \"s4_boom_err\") (fx+ x 1)))\n"
+              "(def call-cb ((mode i64)) -> i64 !ffi (host-reent-cb mode))\n"
+              "(export-c \"c_make_big\" make-big ((n i64)) -> i64)\n"
+              "(export-c \"c_small_work\" small-work ((x i64)) -> i64)\n"
+              "(export-c \"c_boom\" boom ((x i64)) -> i64)\n"
+              "(export-c \"c_call_cb\" call-cb ((mode i64)) -> i64)\n")))
+         (_w2
+          (write-file noalloc-aln
+            (cat
+              "(def add1 ((x i64)) -> i64 (fx+ x 1))\n"
+              "(export-c \"c_add1\" add1 ((x i64)) -> i64)\n")))
+         (_w3
+          (write-file host-c
+            (cat
+              "#include <stdio.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <time.h>\n"
+              "#include \"trim_lib.h\"\n"
+              "static long rss_kib(void) {\n"
+              "  FILE *f = fopen(\"/proc/self/smaps_rollup\", \"r\"); if (!f) return -1;\n"
+              "  char buf[256]; long r = -1;\n"
+              "  while (fgets(buf, sizeof(buf), f)) { if (strncmp(buf, \"Rss:\", 4) == 0) { r = strtol(buf + 4, NULL, 10); break; } }\n"
+              "  fclose(f); return r;\n"
+              "}\n"
+              "static long now_us(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec*1000000L + ts.tv_nsec/1000L; }\n"
+              "int64_t host_reent_cb(int64_t mode) {\n"
+              "  if (alien_lib_thread_trim() != -1) return -100;\n"
+              "  if (mode == 1) return c_small_work(10);\n"
+              "  if (mode == 2) { int64_t r = c_boom(0); const char *e = alien_last_error(); return (r == 0 && e && strstr(e, \"s4_boom_err\")) ? 77 : -200; }\n"
+              "  return 0;\n"
+              "}\n"
+              "int main(void) {\n"
+              "  if (alien_lib_thread_trim() != -1) { fprintf(stderr, \"before-init\\n\"); return 1; }\n"
+              "  if (alien_lib_init() != 0) return 2;\n"
+              "  if (alien_lib_thread_trim() != 0) { fprintf(stderr, \"unattached\\n\"); return 3; }\n"
+              "  long r0 = rss_kib();\n"
+              "  if (c_make_big(24 * 1024 * 1024) != 131) return 4;\n"
+              "  long r1 = rss_kib();\n"
+              "  int64_t tr = alien_lib_thread_trim();\n"
+              "  if (tr < 0) return 5;\n"
+              "  long t0 = now_us(); int64_t acc = 0;\n"
+              "  for (int i = 0; i < 2000; i++) acc += c_small_work(i);\n"
+              "  long dt = now_us() - t0;\n"
+              "  long r2 = rss_kib();\n"
+              "  if (acc != 2013000 || dt > 100000) { fprintf(stderr, \"thrash dt=%ld\\n\", dt); return 6; }\n"
+              "  if (r0 < 0 || r1 < 0 || r2 < 0 || r1 > r0 + 16384 || r2 > r0 + 16384) { fprintf(stderr, \"rss r0=%ld r1=%ld r2=%ld\\n\", r0, r1, r2); return 7; }\n"
+              "  if (c_call_cb(1) != 17) { fprintf(stderr, \"reent ok\\n\"); return 8; }\n"
+              "  if (c_call_cb(2) != 77) { fprintf(stderr, \"reent catch_r\\n\"); return 9; }\n"
+              "  if (c_boom(0) != 0 || !alien_last_error() || !strstr(alien_last_error(), \"s4_boom_err\")) { fprintf(stderr, \"catch_f\\n\"); return 10; }\n"
+              "  if (c_small_work(5) != 12 || alien_last_error() != NULL) { fprintf(stderr, \"err clear\\n\"); return 11; }\n"
+              "  if (alien_lib_thread_detach() != 0) return 12;\n"
+              "  if (alien_lib_shutdown() != 0) return 13;\n"
+              "  printf(\"HOST_OK r0=%ld r1=%ld r2=%ld trim=%ld dt=%ldus\\n\", r0, r1, r2, (long)tr, dt);\n"
+              "  return 0;\n"
+              "}\n")))
+         (_w4
+          (write-file na-c
+            (cat
+              "#include <stdio.h>\n#include <stdint.h>\n"
+              "extern int32_t alien_lib_init(void);\nextern int64_t alien_lib_thread_trim(void);\n"
+              "extern int32_t alien_lib_thread_detach(void);\nextern int32_t alien_lib_shutdown(void);\n"
+              "extern int64_t c_add1(int64_t x);\n"
+              "int main(void) {\n"
+              "  if (alien_lib_thread_trim() != -1) return 1;\n"
+              "  if (alien_lib_init() != 0) return 2;\n"
+              "  if (alien_lib_thread_trim() != 0) return 3;\n"
+              "  if (c_add1(41) != 42) return 4;\n"
+              "  if (alien_lib_thread_trim() != 0) return 5;\n"
+              "  if (alien_lib_thread_detach() != 0) return 6;\n"
+              "  if (alien_lib_shutdown() != 0) return 7;\n"
+              "  printf(\"NOALLOC_OK\\n\"); return 0;\n"
+              "}\n")))
+         (_w5
+          (write-file los-aln
+            (cat
+              "(def- churn ((n i64) (acc list)) -> i64\n"
+              "  (if (fx<= n 0) (len acc) (churn (fx- n 1) (cons n (if (fx> (len acc) 256) nil acc)))))\n"
+              "(def xa-cli-main () -> i64 !io\n"
+              "  (let* ((box (cons (u8-vec-make 300000 42) nil))\n"
+              "         (_c1 (churn 600000 nil))\n"
+              "         (_c2 (churn 600000 nil))\n"
+              "         (v (car box))\n"
+              "         (ok (and (fx= (u8-vec-len v) 300000) (fx= (u8-vec-ref v 0) 42) (fx= (u8-vec-ref v 299999) 42))))\n"
+              "    (print (if ok \"LOS_OK\" \"LOS_BAD\")) (if ok 0 1)))\n")))
+         (cc (or (sh/which "cc") (sh/which "gcc") (sh/which "clang")))
+         (has-cc (stringp cc))
+         (c1 (sh/exec-cmd (list alien "--lib" "-O1" "--caps" "ffi" "--emit-header" lib-h "--file" lib-aln "--out-obj" lib-o) ""))
+         (c2 (sh/exec-cmd (list alien "--lib" "-O1" "--file" noalloc-aln "--out-obj" noalloc-o) ""))
+         (c3 (sh/exec-cmd (list alien "--lib" "-O1" "--caps" "ffi" "--target" "x86-64-linux-android" "--file" lib-aln "--out-obj" tcr15-o) ""))
+         (c4 (sh/exec-cmd (list alien "-O1" "--file" los-aln "--bin" los-bin) ""))
+         (hdr (if (sh/file-p lib-h) (read-file lib-h) ""))
+         (cc1 (if (and has-cc (fx= (at c1 0) 0)) (sh/exec-cmd (list cc "-O2" "-I" wd host-c lib-o "-lpthread" "-o" host-bin) "") (vec 1 "" "skip")))
+         (cc2 (if (and has-cc (fx= (at c2 0) 0)) (sh/exec-cmd (list cc "-O2" na-c noalloc-o "-lpthread" "-o" na-bin) "") (vec 1 "" "skip")))
+         (r1 (if (fx= (at cc1 0) 0) (sh/exec-cmd (list host-bin) "") (vec 1 "" "skip")))
+         (r2 (if (fx= (at cc2 0) 0) (sh/exec-cmd (list na-bin) "") (vec 1 "" "skip")))
+         (r3 (if (fx= (at c4 0) 0) (sh/exec-cmd (list los-bin "--gc-size" "65536") "") (vec 1 "" "skip")))
+         (f0 (->> 0
+               (chk (and (fx= (at c1 0) 0) (s/contains hdr "int64_t alien_lib_thread_trim(void);"))
+                 "x64 --lib compiles + emits alien_lib_thread_trim in header" (cat (at c1 2) hdr))
+               (chk (fx= (at c2 0) 0) "no-alloc scalar --lib compiles" (at c2 2))
+               (chk (fx= (at c3 0) 0) "tc-r15 Android x86-64 --lib outlined helpers compile" (at c3 2))
+               (chk (and (fx= (at c4 0) 0) (fx= (at r3 0) 0) (s/contains (at r3 1) "LOS_OK"))
+                 "single-threaded 300 KiB LOS leaf survives 2+ major GCs under GC64K" (cat (at c4 2) (at r3 1) (at r3 2)))))
+         (fail
+          (if has-cc
+            (->> f0
+              (chk (and (fx= (at cc1 0) 0) (fx= (at r1 0) 0) (s/contains (at r1 1) "HOST_OK"))
+                (cat "outlined trampolines + 48 MiB RSS trim + reentrant/catch_f/catch_r: " (s/trim (at r1 1)))
+                (cat (at cc1 2) (at r1 2)))
+              (chk (and (fx= (at cc2 0) 0) (fx= (at r2 0) 0) (s/contains (at r2 1) "NOALLOC_OK"))
+                "no-alloc scalar --lib preserves alien_lib_thread_trim() before-init -1" (cat (at cc2 2) (at r2 2))))
+            (progn (print "  [SKIP] C-host live RSS/trampoline checks: no cc/gcc/clang on PATH") f0)))
+         (_rm (sh/rm-rf wd)))
+    (if (fx= fail 0)
+      (progn (print "=== lib_thread_trim_test: ALL PASSED ===") 0)
+      (progn (print (cat "=== lib_thread_trim_test: FAIL=" (str fail) " ===")) 1))))

@@ -2199,6 +2199,7 @@
         (list (cat pfx "alien_lib_init") nil (list 127) (xa-be-wasm-state-locals)
           (xa-be-wasm-helper-guard 0 127 (xa-be-wasm-asm nil (call init) (i32 0)) (xa-obj-wasm-i32-const -1 nil) mc)))
       (list (cat pfx "alien_lib_thread_detach") nil (list 127) nil (xa-obj-wasm-i32-const 0 nil))
+      (list (cat pfx "alien_lib_thread_trim") nil (list 126) nil (xa-be-wasm-asm nil (i64 0)))
       (list (cat pfx "alien_lib_shutdown") nil (list 127) nil (xa-obj-wasm-i32-const 0 nil)))))
 
 ;;; ============================================================================
@@ -2619,7 +2620,7 @@
          (gspecs (xa-be-wasm-gen-specs lib-p exps))
          (r5 (xa-be-wasm-reg-named gspecs (cdr r3) (car r3)))
          ;; function slots of xa-be-wasm-gen-helpers, which sit between the generated exports and the closure thunks
-         (helpers-n 14)
+         (helpers-n 15)
          (gen-base (cdr r3))
          (thunk-base (fx+ (cdr r5) helpers-n))
          (lbl2 (xa-be-wasm-rt-lbl-map rt-lbl-map (map-keys rt-lbl-map)

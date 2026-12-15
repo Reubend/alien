@@ -874,7 +874,10 @@ def xa_air_rt_compact_obj_alts_ext(u_refs, extra_roots, lib_p, has_ffi, all_val_
         if (not al_truthy(par_p))
         else None
     )
-    a2e = (a2d if (not al_truthy(no_frz_p)) else (cons(cons("rt_freeze_const_globals", "rt_freeze_noop"), a2d) if al_truthy(no_alloc_p) else cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)))
+    a2e = (a2d if (not al_truthy(no_frz_p)) else (cons(
+        cons("rt_freeze_const_globals", "rt_freeze_noop"),
+        cons(cons("rt_lib_exit_maybe_trim", "rt_freeze_noop"), a2d)
+    ) if al_truthy(no_alloc_p) else cons(cons("rt_freeze_const_globals", "rt_freeze_soft_init"), a2d)))
     if (not al_num_eq((bits & 16384), 0)):
         return a2e
     else:

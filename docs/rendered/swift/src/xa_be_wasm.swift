@@ -3975,6 +3975,7 @@ func xaBeWasmGenHelpers(_ mc: Any?, _ libPfx: Any?) -> Any? {
             }
         }()),
         [pfx + "alien_lib_thread_detach", nil, [127], nil, xaObjWasmI32Const(0, nil)],
+        [pfx + "alien_lib_thread_trim", nil, [126], nil, xaBeWasmAsm(nil, i64(0))],
         [pfx + "alien_lib_shutdown", nil, [127], nil, xaObjWasmI32Const(0, nil)]
     ]
 }
@@ -4628,7 +4629,7 @@ func xaBeWasmCompileModOptsV(_ cmod: Any?, _ lmod: Any?, _ topFn: Any?, _ fnLblM
     let r3 = xaBeWasmRegAir(ownFns, r2.1, r2.0, nil)
     let gspecs = xaBeWasmGenSpecs(libP, exps)
     let r5 = xaBeWasmRegNamed(gspecs, r3.1, r3.0)
-    let helpersN = 14
+    let helpersN = 15
     let genBase = r3.1
     let thunkBase = r5.1 + helpersN
     let lbl2 = xaBeWasmRtLblMap(

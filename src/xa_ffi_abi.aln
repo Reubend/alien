@@ -420,11 +420,12 @@
       (error (cat "FFI error in " (cat ctx (cat ": too many parameters (" (cat (str n) ", max 16)")))))
       t)))
 
-;; Return the 5 core C lifecycle export names with `--lib-prefix` applied (used on Win64 and Wasm32).
+;; Return the core C lifecycle export names with `--lib-prefix` applied.
 (def xa-ffi-lifecycle-names-core (lib-pfx)
   (list (cat lib-pfx "alien_abi_version")
         (cat lib-pfx "alien_lib_init")
         (cat lib-pfx "alien_lib_thread_detach")
+        (cat lib-pfx "alien_lib_thread_trim")
         (cat lib-pfx "alien_lib_shutdown")
         (cat lib-pfx "alien_last_error")))
 
@@ -1672,6 +1673,7 @@
                           "uint32_t " pfx "alien_abi_version(void);\n"
                           "int32_t " pfx "alien_lib_init(void);\n"
                           "int32_t " pfx "alien_lib_thread_detach(void);\n"
+                          "int64_t " pfx "alien_lib_thread_trim(void);\n"
                           "int32_t " pfx "alien_lib_shutdown(void);\n"
                           "const char *" pfx "alien_last_error(void);\n"
                           eb-life)

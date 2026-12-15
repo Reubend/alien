@@ -6427,6 +6427,13 @@ inline std::string al_string_downcase(std::string s) {
       xa_obj_wasm_i32_const(int64_t{0}, nullptr)
     ),
     al_list(
+      al_cat(pfx, "alien_lib_thread_trim"),
+      nullptr,
+      al_list(int64_t{126}),
+      nullptr,
+      xa_be_wasm_asm(nullptr, i64(int64_t{0}))
+    ),
+    al_list(
       al_cat(pfx, "alien_lib_shutdown"),
       nullptr,
       al_list(int64_t{127}),
@@ -7301,7 +7308,7 @@ inline std::string al_string_downcase(std::string s) {
   const auto r3 = xa_be_wasm_reg_air(own_fns, al_tail(r2), al_head(r2), nullptr);
   const auto gspecs = xa_be_wasm_gen_specs(lib_p, exps);
   const auto r5 = xa_be_wasm_reg_named(gspecs, al_tail(r3), al_head(r3));
-  const auto helpers_n = int64_t{14};
+  const auto helpers_n = int64_t{15};
   const auto gen_base = al_tail(r3);
   const auto thunk_base = al_fx_add(al_tail(r5), helpers_n);
   const auto lbl2 = xa_be_wasm_rt_lbl_map(

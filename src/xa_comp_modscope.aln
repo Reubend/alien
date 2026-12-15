@@ -1007,6 +1007,7 @@
     (list
       (list 0 (cat pfx "alien_abi_version")) (list 4 0 1) (list 21)
       (list 0 (cat pfx "alien_lib_thread_detach")) (list 27 0 0) (list 21)
+      (list 0 (cat pfx "alien_lib_thread_trim")) (list 27 0 0) (list 21)
       ;; alien_last_error: decode single atomic word (2->ovf, 5->shut, 4|6->uninit, 0|1|3->NULL)
       (list 0 (cat pfx "alien_last_error"))
       (list 16 11 "rt_lib_fs_guard")
@@ -1557,6 +1558,7 @@
   (let ((pfx (if (stringp lib-pfx) lib-pfx "")))
     (list (list 'lbl (cat pfx "alien_abi_version")) '(movz 0 1 0) '(ret)
       (list 'lbl (cat pfx "alien_lib_thread_detach")) '(movz 0 0 0) '(ret)
+      (list 'lbl (cat pfx "alien_lib_thread_trim")) '(movz 0 0 0) '(ret)
       (list 'lbl (cat pfx "alien_last_error"))
       '(adr-lbl 9 "rt_lib_fs_guard") '(ldar-x 10 9)
       '(cmp-i 10 2) '(bcond "eq" ".Lfs_a64_le_ovf")
