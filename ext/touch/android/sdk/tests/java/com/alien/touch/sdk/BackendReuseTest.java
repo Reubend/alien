@@ -326,11 +326,13 @@ public final class BackendReuseTest extends Instrumentation {
         backend.setPropString(410, AmProtocol.PROP_A11Y_ROLE, "chrome:chip_active");
         backend.setPropString(411, AmProtocol.PROP_ASSET_ID, "icon:heart");
         backend.endApplyBatch();
-        check(mountedIcon.getImageTintList() != null,
-            "chrome:chip_active tints mounted icon ImageView even when icon: arrives after role");
+        backend.onCommitPublished(1L, 0L, 1L);
+        check(mountedIcon.getImageTintList() == AndroidViewTypes.M3_TINT_LIGHT,
+            "chrome:chip_active tints mounted icon ImageView at commit when icon: arrives after role");
         backend.beginApplyBatch();
         backend.setPropString(410, AmProtocol.PROP_A11Y_ROLE, "chrome:chip");
         backend.endApplyBatch();
+        backend.onCommitPublished(1L, 0L, 2L);
         check(mountedIcon.getImageTintList() == null,
             "clearing chrome:chip_active clears mounted icon ImageView tint");
         backend.removeChild(410, 411);
