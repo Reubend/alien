@@ -1469,7 +1469,8 @@
       (mk-flt16-mini-q (fx+ i 1) (u8-vec-set-u32 d0 (fx+ 16640 (fxshl i 2)) w)))))
 
 ;; Positive write-bounds canary test for flt=16 modes 1..6 (1/2, 1/4, 1/8, 4:4:4, 4:2:2, Gray) with 256B gap + 64B tail.
-(def- test-flt16-scaled-canary ((mode i64) (tab u8-vec) (raw str)) -> i64
+;; Asserts done == nmcu whenever mode=0 HW is active (hw-on) so a silent no-op regression fails immediately.
+(def- test-flt16-scaled-canary ((mode i64) (tab u8-vec) (raw str) (hw-on bool)) -> i64
   (let* ((sh (cond ((fx<= mode 3) (fx- 4 mode)) ((fx= mode 5) 4) (t 3)))
          (ms (fxshl 1 sh))
          (nmcu 3)
@@ -1495,17 +1496,36 @@
          (stat (u8-vec-u32-at out (fx+ st-off 56))))
     (chk-canary out used st-off 165 (cat "flt16 mode=" (cat (str mode) " gap canary")))
     (chk-canary out (fx+ st-off 64) tot 165 (cat "flt16 mode=" (cat (str mode) " tail canary")))
-    (chk (or (fx= done 0) (and (fx= done nmcu) (fx= stat 0) (fx= (u8-vec-ref out 0) 128)
-                               (fx= (u8-vec-ref out (fx- used 1)) 128)))
+    (chk (if hw-on
+           (and (fx= done nmcu) (fx= stat 0) (fx= (u8-vec-ref out 0) 128)
+                (fx= (u8-vec-ref out (fx- used 1)) 128))
+           (fx= done 0))
          (cat "flt16 mode=" (cat (str mode) " dc=128 exact"))))
   0)
 
+;; Non-constant SIMD-vs-scalar parity for Wave M1A flt=10 is_422 (dmode=3 bias swap, w=64 & w=63).
+(def- test-m1a-r5-parity () -> str
+  (let* ((st64 (make-rand-u8 (fx+ (fx* 16 64) (fx* 16 32)) 9101))
+         (c422 (fxor (fxshl 8 8) (fxor 131072 (fxshl 64 24))))
+         (c420 (fxor (fxshl 8 8) (fxshl 64 24)))
+         (o422-64 (u8-vec-png-unfilter-row 10 11 (u8-vec-make (fx* 8 (fx* 64 3)) 0) 0 st64 c422 (u8-vec-make 0 0) 32 64))
+         (o420-64 (u8-vec-png-unfilter-row 10 11 (u8-vec-make (fx* 8 (fx* 64 3)) 0) 0 st64 c420 (u8-vec-make 0 0) 32 64))
+         (o422-63 (u8-vec-png-unfilter-row 10 11 (u8-vec-make (fx* 8 (fx* 63 3)) 0) 0 st64 c422 (u8-vec-make 0 0) 32 63))
+         (h422-64 (sha256 (u8->str o422-64)))
+         (h420-64 (sha256 (u8->str o420-64)))
+         (h422-63 (sha256 (u8->str o422-63))))
+    ;; Deleting dmode=3 (+1/+2 vs +8/+7) bias swap collapses is_422 output onto 4:2:0!
+    (chk (not (equal h422-64 h420-64)) "flt10 is_422 bias swap differs from 4:2:0")
+    (sha256 (cat h422-64 (cat h420-64 h422-63)))))
+
 ;; Verifies flt=16 modes 0..6, flt=15 modes 12/13, and flt=10 is_422 reject OOB cleanly & preserve mode 1..6 canaries.
 (def- test-flt16-scaled-oob () -> i64 (!try)
-  (let ((tab (u8-vec-make 19456 0))
-        (mtab (mk-flt16-mini-tab 0 (u8-vec-make 19456 0)))
-        (raw "abcdefgh")
-        (zraw (bytes-from-tvec (u8-vec-make 32 0) 0 32)))
+  (let* ((tab (u8-vec-make 19456 0))
+         (mtab (mk-flt16-mini-tab 0 (u8-vec-make 19456 0)))
+         (raw "abcdefgh")
+         (zraw (bytes-from-tvec (u8-vec-make 32 0) 0 32))
+         (p0 (u8-vec-png-unfilter-row 16 0 (u8-vec-make 448 0) 16 zraw 32 mtab 384 1))
+         (hw-on (fx= (u8-vec-u32-at p0 432) 1)))
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 7 (u8-vec-make 512 0) 16 raw 8 tab 384 1)) "flt16 mode=7 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 1 (u8-vec-make 512 0) 12 raw 8 tab 288 1)) "flt16 mode=1 unaligned pw=12 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 2 (u8-vec-make 256 0) 8 raw 8 tab 95 2)) "flt16 mode=2 short st_off=95 < 96 OOB")
@@ -1519,12 +1539,12 @@
              "flt10 is_422 r1=9 > 8 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 10 11 (u8-vec-make 4096 0) 0 (u8-vec-make 512 0) (fxor (fxshl 8 8) (fxor 196608 (fxshl 16 24))) (u8-vec-make 64 0) 8 16))
              "flt10 is_422 hprev=1 OOB")
-    (test-flt16-scaled-canary 1 mtab zraw)
-    (test-flt16-scaled-canary 2 mtab zraw)
-    (test-flt16-scaled-canary 3 mtab zraw)
-    (test-flt16-scaled-canary 4 mtab zraw)
-    (test-flt16-scaled-canary 5 mtab zraw)
-    (test-flt16-scaled-canary 6 mtab zraw))
+    (test-flt16-scaled-canary 1 mtab zraw hw-on)
+    (test-flt16-scaled-canary 2 mtab zraw hw-on)
+    (test-flt16-scaled-canary 3 mtab zraw hw-on)
+    (test-flt16-scaled-canary 4 mtab zraw hw-on)
+    (test-flt16-scaled-canary 5 mtab zraw hw-on)
+    (test-flt16-scaled-canary 6 mtab zraw hw-on))
   0)
 
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
@@ -1538,8 +1558,9 @@
          (d6 (test-w18-ext))
          (d7 (test-w39-w40-neon))
          (d8 (test-media-dispatch-parity))
+         (d9 (test-m1a-r5-parity))
          (gcs (test-gc-clone-loop 0 (make-rand-u8 4096 501) (make-rand-i32 1024 502)
                                   (i64-vec-make 160 12) (i64-vec-make 64 4) 0))
-         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 d7 d8 (str gcs))))
+         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 d7 d8 d9 (str gcs))))
          (hex (to-hex-loop tr 0 (len tr) (strbuf-new 64))))
     (cat "MEDIA_R5_SIMD_OK " hex)))

@@ -1475,7 +1475,7 @@
     a7))
 
 ;; Emit flt 15 (fused MCU-row pure-VEX AVX2 FDCT + 16-bit vpmulhuw quant + 64-bit Huffman/Token encoder).
-;; Modes: 0=Gray8 fast, 1=Y420 fast, 4=Gray8 opt, 5=Y420 opt, 11=Fused RGB24->L1-Y420 fast, 15=Fused RGB24->L1-Y420 opt!
+;; Modes: 0=Gray8 fast, 1=Y420 fast, 4=Gray8 opt, 5=Y420 opt, 11=Fused RGB24->Y420 fast, 12=Y444 strip, 13=Fused RGB24->Y444, 15=Fused RGB24->Y420 opt!
 (def- xa-r5x-jpeg-enc-row-onto (acc)
   (let* ((a0 (xa-r5x-st32s (xa-asm acc
                (label "Lr5j_enc_row")

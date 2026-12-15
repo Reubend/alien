@@ -499,7 +499,6 @@
   '(routine "rt_w1r5_color420_dir_sw"
      ((dp i64) (yp i64) (cb0p i64) (cb1p i64) (cr0p i64) (cr1p i64) (rb_raw i64) (x0 i64) (x1 i64)) -> ()
      (let ((rb i64 (and rb_raw 16777215))
-           (is_422 i64 (shr rb_raw 24))
            (cw i64 (shr (+ (and rb_raw 16777215) 1) 1))
            (be i64 (if (!= (shr rb_raw 24) 0) 7 8))
            (bo i64 (if (!= (shr rb_raw 24) 0) 8 7))

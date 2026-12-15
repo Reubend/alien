@@ -2,7 +2,7 @@
 ;;; Pure vanilla Stage-0 English32 ALIEN (xa-r5a-* / xa-a64-r5-* prefix, zero non-tail self-recursion).
 ;;; Placed immediately after src/xa_be_a64_r5_leaf.aln in COMPILER_MODULES so it shares all xa-r5a-* helpers.
 ;;; Covers: flt 9/10/11 single-row & RGB420 strip NEON color, flt 16 modes 0..6 baseline/scaled JPEG decode,
-;;; flt 15 modes 0/1/2/10/11 fused JPEG encode, and top-level xa-a64-r5-media-leaf-ir dispatch.
+;;; flt 15 modes 0/1/11/12/13 fused JPEG encode, and top-level xa-a64-r5-media-leaf-ir dispatch.
 
 ;; Shared NEON BT.601 RGB->YCbCr 4-pixel helper (R=v3, G=v4, B=v5 8h -> Y=v28, Cb=v29, Cr=v30 8h).
 ;; Hoisted constants: v20=19595, v21=38470, v22=7471, v23=-27439, v24=32768, v25=8421375, v26=-11059, v27=-21709, v31=-5329.
@@ -346,7 +346,7 @@
                       ".Lr5a_j4p1" 32 2048 12)
                  (cons '(b ".Lr5a_jitr0")) (cons '(lbl ".Lr5a_jdi_2")))
                ".Lr5a_j2p1" 32 4096 13))
-         ;; Pure NEON 4x4 block transpose [sp+0..255] -> [sp+256..511] (2 quadrants for 4x4/2x2, 4 for 8x8 — zero loops!).
+         ;; Pure NEON 4x4 block transpose [sp+0..255] -> [sp+256..511] (2 quadrants for 4x4/2x2, 4 for 8x8, zero loops).
          (a4 (->> (xa-r5a-trn-quad
                     (xa-r5a-trn-quad
                       (->> (xa-r5a-trn-quad
@@ -366,7 +366,7 @@
                  (cons '(b ".Lr5a_jist0")) (cons '(lbl ".Lr5a_jdi_2b")))
                ".Lr5a_j2p2" 16 524288 20)))
     (->>
-      ;; Pure NEON transpose + 128 + sqxtn/sqxtun clamp + str-d/str-s store (8x8 / 4x4 / 2x2 — zero scalar clamp loop!).
+      ;; Pure NEON transpose + 128 + sqxtn/sqxtun clamp + str-d/str-s store (8x8 / 4x4 / 2x2, zero scalar clamp loop).
       (->> (xa-r5a-idct-st8-half
              (xa-r5a-idct-st8-half
                (->> a5
@@ -452,7 +452,7 @@
     (cons '(sub-i 12 12 1)) (cons '(cbnz 12 ".Lr5a_r16lp"))
     (cons '(b ".Lr5a_je_nrgb"))))
 
-;; Emit inline NEON 8x8 RGB24 -> 192B L1 stack [sp+640..831] (Y[64]|Cb[64]|Cr[64]) for flt 15 mode=10 (exact 24B/row ld3!).
+;; Emit inline NEON 8x8 RGB24 -> 192B L1 stack [sp+640..831] (Y[64]|Cb[64]|Cr[64]) for flt 15 mode=13 (exact 24B/row ld3!).
 (def- xa-r5a-jenc-rgb8 (acc)
   (->> acc
     (cons '(lbl ".Lr5a_je_rgb8"))
@@ -472,7 +472,7 @@
     (cons '(sub-i 12 12 1)) (cons '(cbnz 12 ".Lr5a_r8lp"))
     (cons '(b ".Lr5a_je_nrgb"))))
 
-;; Emit AArch64 NEON `flt 15 mode=0/1/2/10/11` fused JPEG fast encoder (Gray8, Y420, Y444, RGB24->Y444, RGB24->Y420).
+;; Emit AArch64 NEON `flt 15 mode=0/1/11/12/13` fused JPEG fast encoder (Gray8, Y420, RGB24->Y420, Y444, RGB24->Y444).
 (def- xa-r5a-jenc-row-onto (acc)
   (let* ((a0 (->> acc
                (cons '(lbl ".Lr5a_jenc_row"))
@@ -516,7 +516,7 @@
                (cons '(cmp-i 7 4)) (cons '(bcond "eq" ".Lr5a_jeb_s1cb")) (cons '(add-r-lsl 6 6 8 2))
                (cons '(lbl ".Lr5a_jeb_s1cb"))
                (cons '(ubfm 8 8 1 63)) (cons '(sub-i 0 7 3)) (cons '(str-x 0 31 1064)) (cons '(b ".Lr5a_jeb_ld"))
-               ;; mode 2 (Y444 strip) & mode 10 (RGB24->Y444 L1 [sp+640..831]): 3 blocks (Y, Cb, Cr).
+               ;; mode 12 (Y444 strip) & mode 13 (RGB24->Y444 L1 [sp+640..831]): 3 blocks (Y, Cb, Cr).
                (cons '(lbl ".Lr5a_jeb_s2"))
                (cons '(ldr-x 8 31 1032)) (cons '(add-r-lsl 6 20 26 3))
                (cons '(cbz 7 ".Lr5a_jeb_s2g")) (cons '(add-r-lsl 6 6 8 3))
@@ -586,7 +586,7 @@
       (cons '(lbl ".Lr5a_jd_z")) (cons '(movz 0 0 0))
       (cons '(lbl ".Lr5a_jd_r")) (cons '(str-x 31 28 224)) (cons '(ret)))))
 
-;; Top-level AArch64 NEON fused JPEG encoder leaf (`rt_r5_jenc_hw`: flt 15 modes 0/1/2/10/11).
+;; Top-level AArch64 NEON fused JPEG encoder leaf (`rt_r5_jenc_hw`: flt 15 modes 0/1/11/12/13).
 (def- xa-r5a-jenc-ir (lbl)
   (reverse
     (->> (list (list 'lbl lbl))

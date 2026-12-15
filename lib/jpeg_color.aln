@@ -268,13 +268,6 @@
                (t (row-4comp-sb sb planes geom ybases tabs t w y 0)))))
         (render-slow-sb-loop planes geom ybases tabs mode w (fx+ y 1) ye s1))))
 
-  ;; Builds strip ranges (y0 . y1) for parallel or chunked color conversion.
-  (def- make-ranges ((y i64) (h i64) (step i64) (acc (list (pair i64 i64)))) -> (vec (pair i64 i64))
-    (if (fx>= y h)
-      (let ((rev (reverse acc))) (if (null rev) (vec) (apply vec rev)))
-      (let ((ye (imin h (fx+ y step))))
-        (make-ranges ye h step (cons (cons y ye) acc)))))
-
   ;; Concatenates string strips into one contiguous u8-vec using native u8-vec-copy-str (memcpy speed).
   (def concat-str-strips ((dst !u8-vec) (strips (vec str)) (i i64) (n i64) (off i64)) -> u8-vec
     (if (fx>= i n)
@@ -1005,27 +998,33 @@
       ((res/Err e) (res/Err e))
       ((res/Ok pr) (res/Ok (car pr)))))
 
-  ;; Renders rows r..rend-1 of one scaled 4:2:0 MCU strip (1:1 Y, Cb, Cr) straight to RGB24 via flt=9 bpp=3.
-  (def- render-420-scaled-rows! ((dst !u8-vec) (cur-s &u8-vec) (cpack !u8-vec) (my i64) (r i64) (rend i64)
-                                 (ms i64) (sw i64) (pw i64)) -> !u8-vec
+  ;; Renders rows r..rend-1 of one scaled 4:2:0 / 4:4:4 MCU strip straight to RGB24 via flt=9 bpp=3, then tail-continues MCU rows.
+  (def- render-420-scaled-rows! ((cfg JdecR5Cfg) (mode i64) (ms i64) (my i64) (r i64) (rend i64)
+                                 (cur-s !u8-vec) (cpack !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
     (if (fx>= r rend)
-      dst
-      (let* ((y (fx+ (fx* my ms) r))
+      (let ((st-off (jdecr5cfg-st-off cfg)))
+        (jdec-420-scaled-r5-rows cfg mode ms (fx+ my 1)
+                                 (get-s64-le cur-s st-off) (get-s64-le cur-s (fx+ st-off 8))
+                                 (get-s64-le cur-s (fx+ st-off 16)) (get-s64-le cur-s (fx+ st-off 24))
+                                 (get-s64-le cur-s (fx+ st-off 32)) (get-s64-le cur-s (fx+ st-off 40))
+                                 cur-s cpack dst))
+      (let* ((sw (jdecr5cfg-w cfg)) (pw (jdecr5cfg-pw cfg))
+             (y (fx+ (fx* my ms) r))
              (doff (fx* y (fx* sw 3)))
              (yoff (fx* r pw))
              (cboff (fx+ (fx* ms pw) (fx* r (fxshl pw 1)))))
         (if (fx= pw sw)
           (let (((d1 !u8-vec) (u8-vec-png-unfilter-row 9 3 dst doff cur-s yoff cur-s cboff sw)))
-            (render-420-scaled-rows! d1 cur-s cpack my (fx+ r 1) rend ms sw pw))
+            (render-420-scaled-rows! cfg mode ms my (fx+ r 1) rend cur-s cpack d1))
           (let* (((cp1 !u8-vec) (u8-vec-copy cpack 0 cur-s cboff sw))
                  ((cp2 !u8-vec) (u8-vec-copy cp1 sw cur-s (fx+ cboff pw) sw))
                  ((d1 !u8-vec) (u8-vec-png-unfilter-row 9 3 dst doff cur-s yoff cp2 0 sw)))
-            (render-420-scaled-rows! d1 cur-s cp2 my (fx+ r 1) rend ms sw pw))))))
+            (render-420-scaled-rows! cfg mode ms my (fx+ r 1) rend cur-s cp2 d1))))))
 
-  ;; Zero-alloc streaming scaled 4:2:0 MCU-row loop (mode 1=1/2, 2=1/4, 3=1/8; reuses ONE L1-hot strip).
+  ;; Zero-alloc streaming scaled 4:2:0 / 4:4:4 MCU-row loop (modes 1..4; reuses ONE L1-hot strip + ONE row scratch cp0).
   (def- jdec-420-scaled-r5-rows ((cfg JdecR5Cfg) (mode i64) (ms i64) (my i64)
                                  (pos i64) (bb i64) (bc i64) (dc0 i64) (dc1 i64) (dc2 i64)
-                                 (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
+                                 (cur-s !u8-vec) (cp0 !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
     (let ((mrows (jdecr5cfg-mrows cfg)))
       (if (fx>= my mrows)
         (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg))
@@ -1048,17 +1047,9 @@
                (stat (get-s64-le s6 (fx+ st-off 56))))
           (if (or (not (fx= done mc)) (not (fx= stat 0)))
             (res/Err "")
-            (let* ((pos1 (get-s64-le s6 st-off))
-                   (bb1 (get-s64-le s6 (fx+ st-off 8)))
-                   (bc1 (get-s64-le s6 (fx+ st-off 16)))
-                   (dc01 (get-s64-le s6 (fx+ st-off 24)))
-                   (dc11 (get-s64-le s6 (fx+ st-off 32)))
-                   (dc21 (get-s64-le s6 (fx+ st-off 40)))
-                   ((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* (fx* sw sh) 3) 0) dst))
-                   (rend (imin ms (fx- sh (fx* my ms))))
-                   ((cp0 !u8-vec) (u8-vec-make (if (fx= pw sw) 0 (fxshl sw 1)) 0))
-                   ((d1 !u8-vec) (render-420-scaled-rows! d0 s6 cp0 my 0 rend ms sw pw)))
-              (jdec-420-scaled-r5-rows cfg mode ms (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 s6 d1)))))))
+            (let* (((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* (fx* sw sh) 3) 0) dst))
+                   (rend (imin ms (fx- sh (fx* my ms)))))
+              (render-420-scaled-rows! cfg mode ms my 0 rend s6 cp0 d0)))))))
 
   ;; Direct single-pass streaming Baseline 4:4:4 YCbCr->RGB24 decoder (flt=16 mode=4 + flt=9 bpp=3; zero full-frame planes).
   (def decode-444-r5-direct-work ((data str) (pos i64) (end i64) (w i64) (h i64) (max-bytes i64)
@@ -1082,6 +1073,7 @@
                  (cfg (make-jdecr5cfg data end w h pw pw h mc mrows st-off tab)))
             (jdec-420-scaled-r5-rows cfg 4 8 0 pos 0 0 0 0 0
                                      (u8-vec-make (fx+ st-off 64) 0)
+                                     (u8-vec-make (if (fx= pw w) 0 (fxshl w 1)) 0)
                                      (u8-vec-make 0 0)))))))
 
   ;; Zero-alloc streaming Baseline 4:2:2 MCU-row loop (flt=16 mode=5 + single-call 8-row flt=10 bpp=11 is_422=1!).
@@ -1243,6 +1235,7 @@
                    (cfg (make-jdecr5cfg data end sw sh pw pw sh mc mrows st-off tab)))
               (jdec-420-scaled-r5-rows cfg mode ms 0 pos 0 0 0 0 0
                                        (u8-vec-make (fx+ st-off 64) 0)
+                                       (u8-vec-make (if (fx= pw sw) 0 (fxshl sw 1)) 0)
                                        (u8-vec-make 0 0))))))))
 
   ;; ---------------------------------------------------------------------------

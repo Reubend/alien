@@ -1242,6 +1242,82 @@
   (test-w40-c0-case 11 1024 64 255)
   (test-w40-bc60-boundary))
 
+;; Emits n deterministic non-zero AC blocks (DC cat 5 + 3 non-zero AC coeffs + EOB) for 4:2:2 R5 SIMD-vs-scalar parity.
+(def- m1a-ac-blks ((i i64) (n i64) (s str) (bb i64) (bc i64)) -> (values str i64 i64)
+  (if (fx>= i n)
+    (values s bb bc)
+    (let ((dcv (fxand (fx+ (fx* i 13) 7) 31))
+          (ac1 (fxand (fx+ (fx* i 5) 3) 15))
+          (ac2 (fxand (fx+ (fx* i 9) 1) 15)))
+      (bind ((s1 str) (b1 i64) (c1 i64)) (w40-put-bits s bb bc (fxor (fxshl 2 5) dcv) 7)
+        (bind ((s2 str) (b2 i64) (c2 i64)) (w40-put-bits s1 b1 c1 (fxor (fxshl 2 4) ac1) 6)
+          (bind ((s3 str) (b3 i64) (c3 i64)) (w40-put-bits s2 b2 c2 (fxor (fxshl 6 4) ac2) 7)
+            (bind ((s4 str) (b4 i64) (c4 i64)) (w40-put-bits s3 b3 c3 0 1)
+              (m1a-ac-blks (fx+ i 1) n s4 b4 c4))))))))
+
+;; Builds a valid baseline 4:2:2 JPEG (H1=2, V1=1, no DRI) with rich non-zero AC blocks exercising flt=16 mode=5 + dmode=3.
+(def- m1a-mk-422-jpg ((w i64) (h i64)) -> str
+  (let* ((b1 (lambda ((x i64)) -> str (bytes-byte x)))
+         (be16 (lambda ((x i64)) -> str (cat (bytes-byte (fxshr x 8)) (bytes-byte (fxand x 255)))))
+         (dc-dht (cat (b1 255) (b1 196) (be16 21) (b1 0) (b1 1) (b1 1) (w40-rep-b 0 14 (strbuf-new 14))
+                      (b1 0) (b1 5)))
+         (ac-dht (cat (b1 255) (b1 196) (be16 22) (b1 16) (b1 1) (b1 1) (b1 1) (w40-rep-b 0 13 (strbuf-new 13))
+                      (b1 0) (b1 4) (b1 20)))
+         (nblks (fx* (fx* (fxshr (fx+ w 15) 4) (fxshr (fx+ h 7) 3)) 4)))
+    (bind ((es str) (bb i64) (bc i64)) (m1a-ac-blks 0 nblks "" 0 0)
+      (cat (b1 255) (b1 216)
+           (b1 255) (b1 219) (be16 67) (b1 0) (w40-rep-b 4 64 (strbuf-new 64))
+           dc-dht ac-dht
+           (b1 255) (b1 192) (be16 17) (b1 8) (be16 h) (be16 w) (b1 3)
+           (b1 1) (b1 33) (b1 0) (b1 2) (b1 17) (b1 0) (b1 3) (b1 17) (b1 0)
+           (b1 255) (b1 218) (be16 12) (b1 3)
+           (b1 1) (b1 0) (b1 2) (b1 0) (b1 3) (b1 0) (b1 0) (b1 63) (b1 0)
+           (w40-flush-bits es bb bc) (b1 255) (b1 217)))))
+
+;; Fills a non-constant RGB24 or Gray8 buffer with steep high-frequency AC gradients for Wave M1A bit-exact parity.
+(def- m1a-fill-img ((v !u8-vec) (i i64) (n i64)) -> !u8-vec
+  (if (fx>= i n) v
+    (m1a-fill-img (u8-vec-set v i (fxand (fx+ (fx* i 37) (fxshr (fx* i i) 5)) 255)) (fx+ i 1) n)))
+
+;; Checks exact 4-byte SHA-256 prefix+suffix of raw bytes s against expected values (catches any +-1 rounding drift).
+(def- chk-sha4 ((s str) (b0 i64) (b1 i64) (b30 i64) (b31 i64) (msg str)) -> i64
+  (let ((dg (sha256 s)))
+    (chk (and (fx= (byte dg 0) b0) (fx= (byte dg 1) b1) (fx= (byte dg 30) b30) (fx= (byte dg 31) b31))
+         (cat msg " got=" (str (byte dg 0)) "," (str (byte dg 1)) "," (str (byte dg 30)) "," (str (byte dg 31))))))
+
+;; Helper constructing a high-AC gradient Image (unwrapping Result).
+(def- m1a-mk-im ((w i64) (h i64) (c i64)) -> img/Image
+  (match (img/image-make w h c 8 (m1a-fill-img (u8-vec-make (fx* (fx* w h) c) 0) 0 (fx* (fx* w h) c)))
+    ((res/Ok im) im)
+    ((res/Err e) (error e))))
+
+;; Runs Wave M1A byte-exact parity for 4:4:4 (mode 13 + mode 12 + mode 4), Gray (mode 6), and 4:2:2 (mode 5 + dmode=3).
+(def- test-m1a-subsampling-parity () -> i64
+  (let* ((im64 (m1a-mk-im 64 16 3))
+         (im61 (m1a-mk-im 61 19 3))
+         (ig64 (m1a-mk-im 64 16 1))
+         (ig63 (m1a-mk-im 63 17 1))
+         (o444 (je/jpeg-enc-opts 85 'y444 nil 0 1048576))
+         (ogry (je/jpeg-enc-opts 85 'gray nil 0 1048576))
+         (e64 (match (je/jpeg-encode-opts im64 o444) ((res/Ok s) s) ((res/Err e) (error e))))
+         (e61 (match (je/jpeg-encode-opts im61 o444) ((res/Ok s) s) ((res/Err e) (error e))))
+         (eg64 (match (je/jpeg-encode-opts ig64 ogry) ((res/Ok s) s) ((res/Err e) (error e))))
+         (eg63 (match (je/jpeg-encode-opts ig63 ogry) ((res/Ok s) s) ((res/Err e) (error e))))
+         (d444-64 (match (jd/jpeg-decode-image e64) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e))))
+         (d444-61 (match (jd/jpeg-decode-image e61) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e))))
+         (dg64 (match (jd/jpeg-decode-image eg64) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e))))
+         (dg63 (match (jd/jpeg-decode-image eg63) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e))))
+         (d422-64 (match (jd/jpeg-decode-image (m1a-mk-422-jpg 64 16)) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e))))
+         (d422-63 (match (jd/jpeg-decode-image (m1a-mk-422-jpg 63 17)) ((res/Ok im) (let ((p (img/image-bytes im))) (bytes-from-tvec p 0 (u8-vec-len p)))) ((res/Err e) (error e)))))
+    (chk-sha4 e64 82 58 244 152 "m1a y444 enc64")
+    (chk-sha4 e61 141 47 137 1 "m1a y444 enc61")
+    (chk-sha4 d444-64 121 185 255 188 "m1a y444 dec64")
+    (chk-sha4 d444-61 124 224 103 226 "m1a y444 dec61")
+    (chk-sha4 dg64 241 2 159 48 "m1a gray dec64")
+    (chk-sha4 dg63 96 152 57 170 "m1a gray dec63")
+    (chk-sha4 d422-64 18 198 73 125 "m1a 422 dec64")
+    (chk-sha4 d422-63 196 232 233 63 "m1a 422 dec63")))
+
 ;; Main entrypoint: runs all JPEG encoder tests and prints MEDIA_JPEG_ENC_OK.
 (def main () -> str
   (test-opts-api)
@@ -1259,6 +1335,7 @@
   (test-r5-tight-max-output)
   (test-raw-str-parity)
   (test-w40-jdec-regressions)
+  (test-m1a-subsampling-parity)
   (test-boundary-dims (list (cons 1 1) (cons 7 5) (cons 8 8) (cons 9 7) (cons 15 15) (cons 16 16)
                             (cons 17 13) (cons 31 19) (cons 63 65) (cons 64 64) (cons 65 63) (cons 127 95)))
   "MEDIA_JPEG_ENC_OK")

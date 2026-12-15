@@ -682,9 +682,7 @@
       (cons '(v-sub s4 0 20 24)) (cons (xa-r4a-r2 sshr-base 0 0)) (cons '(str-q 0 7 32))
       (cons '(add-i 6 6 16)) (cons (list 'cmp-i 6 ncol-b)) (cons (list 'bcond "lo" lhead)))))
 
-;; Emit AArch64 NEON `flt 15 bpp=2` (Baseline 4:2:0 JPEG MCU-row decoder: fused Huffman + DC-only + NEON 8x8/4x4/2x2/1x1 IDCT!).
-;; Entry: x1=dp, x2=rp, x3=pp(tab 19456B), x4=st_off, x15=fbm>>12 (bits 0..1=mode, bits 4..27=pw, bits 28..51=nmcu).
-;; Emit AArch64 NEON `flt 16` Baseline 4:2:0/4:4:4/4:2:2/Gray decoder moved to src/xa_be_a64_r5_leaf_b.aln.
+;; AArch64 NEON flt 16 baseline/scaled JPEG decoder lives in src/xa_be_a64_r5_leaf_b.aln.
 
 ;; Emit AArch64 64-bit JPEG Huffman bit-packer `put64` (x0=bits, x1=nbits 1..27 -> x24=bb, x25=bc, x22=out_ptr).
 ;; Uses SWAR 8-byte zero-0xFF fast path (`rev x0, x24` + 1x `str-x`), falling back to byte-stuffing on any 0xFF!

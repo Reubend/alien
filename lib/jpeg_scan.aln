@@ -1470,13 +1470,6 @@
            (ybases (i64-vec-set yb2 3 (cdr p3))))
       (jcol/render-color-strip-u8 planes geom ybases tabs mode w drow y0 y1)))
 
-  ;; Builds strip ranges (y0 . y1) aligned to step pixel rows.
-  (def- make-strip-ranges ((y i64) (h i64) (step i64) (acc (list (pair i64 i64)))) -> (vec (pair i64 i64))
-    (if (fx>= y h)
-      (let ((rev (reverse acc))) (if (null rev) (vec) (apply vec rev)))
-      (let ((ye (imin h (fx+ y step))))
-        (make-strip-ranges ye h step (cons (cons y ye) acc)))))
-
   ;; Streams > 256 MiB progressive JPEG output into <= 32 MiB row-aligned chunks sequentially (minimal peak RAM).
   (def- render-prog-chunked ((w i64) (h i64) (nf i64) (coefs (vec i32-vec)) (qts (vec i64-vec))
                              (comp-bw i64-vec) (comp-bh i64-vec) (comp-v i64-vec) (max-v i64)
@@ -1490,7 +1483,7 @@
                              (cons uv acc)))))
 
   ;; Fused progressive IDCT + upsampling + color conversion returning (tuple bytes chunks chunk-rows).
-  ;; Never materializes full-frame 8-bit component planes: peaks at 16-bit coefs + output + ~8-16 MiB strip scratch.
+  ;; Runs sequentially without internal pmap-vec to avoid mobile pthread/pool oversubscription and coefs IPC copies.
   (def assemble-prog-image ((w i64) (h i64) (nf i64) (cs sym) (coefs (vec i32-vec)) (qts (vec i64-vec))
                             (comp-bw i64-vec) (comp-bh i64-vec) (comp-v i64-vec) (max-v i64)
                             (geom i64-vec)) -> (tuple u8-vec (vec u8-vec) i64)
@@ -1499,8 +1492,7 @@
            (mode (jcol/pick-color-mode nf cs geom))
            (tabs (jcol/make-ycc-tabs))
            (zz (make-zz-slots))
-           (mcu-h (fxshl max-v 3))
-           (max-srows (imax mcu-h (fx* (imax 1 (fx/ (fx/ 16777216 drow) mcu-h)) mcu-h))))
+           (mcu-h (fxshl max-v 3)))
       (if (fx<= tot (ops/max-u8-vec-bytes))
         (vec (render-prog-strip w nf coefs qts comp-bw comp-bh comp-v max-v geom tabs zz mode 0 h drow) (vec) 0)
         (let ((crows (imax mcu-h (fx* (imax 1 (fx/ (fx/ 33554432 drow) mcu-h)) mcu-h))))
