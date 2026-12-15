@@ -89,7 +89,7 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - `elf_wx_segments`: writable and executable PT_LOAD segments, counted in the compiler, every selected x86-64/AArch64 output ELF, the runtime builds and the `build/` tools the startup set runs.
   - `elf_exec_stack`: executable PT_GNU_STACK segments.
   - `elf_dynamic`: PT_INTERP or PT_DYNAMIC segments, since outputs must be fully static with no `DT_NEEDED` dependency.
-  - `elf_unreadable`: files that are not readable ELF64. This covers 64-bit fields that do not fit, program headers or segments that run past the end of the file, and PT_LOADs with more file than memory bytes or a misaligned offset.
+  - `elf_unreadable`: files that are not readable ELF64. This covers 64-bit fields that do not fit, program headers or segments that run past the end of the file, and PT_LOADs with more file than memory bytes, an offset not congruent to the address modulo 4 KiB, or an invalid alignment.
   - `disasm_bad`: `(bad)` lines when objdump disassembles the executable segment of the x86-64 `hello` and `mini` outputs, from the entry point, as raw x86-64.
     - `objdump -d` sees nothing in section-less Alien ELFs, which is why the raw form is used.
     - Fewer than 100 decoded instructions is a harness error.
@@ -107,7 +107,7 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - A runtime, domain, actor or startup program fails above `+3%`.
 - **Sizes** fail above `+2%`. **Memory** fails above `+5%`. **Invariants** fail on any violation.
 - **Wall time** is recorded for every metric.
-  - It fails above `+10%` only when perf instruction counts are unavailable and the pinned cores were quiet, and then only on a median of 3 or more samples. A quick run re-measures just the regressed jobs twice before deciding.
+  - It fails above `+10%` only when perf instruction counts are unavailable and the pinned cores were quiet, and then only on a median of 3 or more samples. A quick run re-measures just the regressed jobs twice before deciding. Startup walls never fail (see Startup), and a time under 50 µs is never recorded.
   - Otherwise a wall regression prints `[WARN]`.
   - Every task runs with `LC_ALL=C`, so perf output parses the same under any host locale.
 - **Host profiles:** instruction, wall and memory budgets are stored per host profile.

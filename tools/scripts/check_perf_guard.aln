@@ -16,7 +16,7 @@
 ;;;     leaf C-ABI workloads;
 ;;;   - invariants (budget 0): ELF hygiene, (bad) disassembly, src/ file cap, browser Wasm32 ceiling, Stage-2 fixed point.
 ;;; Rules: compile insns +5%, runtime insns +3%, sizes +2%, memory +5%, any invariant violation. Wall time fails above
-;;; +10% only without perf on quiet cores and on a median of 3 or more samples; otherwise it warns. Tiers: --quick
+;;; +10% only without perf on quiet cores and on a median of 3 or more samples (startup walls always only warn). Tiers: --quick
 ;;; (developers), --full (CI and the commit watchdog), --heavy (with --full: the Stage-2 self-compile).
 ;;; Host-dependent budgets live in per-host profiles (CPU model and ISA features); sizes and invariants are host
 ;;; independent. --ratchet only tightens. Loosening a budget is a reviewed hand edit of budgets.json with a reason.
@@ -882,8 +882,8 @@
     (t (link-tools cfg (cdr rs)))))
 
 ;; Wraps a task's argv for CPU cpu (nil = unpinned): taskset, then for measured tasks perf stat when perf works, else a
-;; /bin/sh shim that writes the command's elapsed nanoseconds to the task's .ns file (the same fork-to-exit window perf
-;; reports, without the runner's own spawn overhead).
+;; /bin/sh shim that writes the command's elapsed nanoseconds to the task's .ns file (close to perf's window but it also
+;; includes the date fork and exec, about 0.2 ms; startup walls therefore only warn).
 (def- wrap-argv ((cfg any) (tk (vec any)) (cpu any)) -> (list str)
   (let* ((measured (at tk 4))
          (cmd (if (and measured (rss-task-p cfg (at tk 1)))
@@ -1001,13 +1001,14 @@
   (put st "errors" (cons msg (get st "errors"))))
 
 ;; Folds one measured task's result into state st: instructions and wall time from perf, else from the timing shim,
-;; else from the runner's spawn-to-exit time.
+;; else from the runner's spawn-to-exit time. A perf or shim time under 50 us is not a real fork-to-exit window (no exec
+;; is that fast), so it falls through to the next source instead of being recorded and possibly ratcheted.
 (def- absorb-perf ((cfg any) (st any) (id str) (metric-base str) (r any)) -> any (!fs-ro !try)
   (let* ((pf (perf-file cfg id))
          (pp (if (and (get cfg "perf") (sh/file-p pf)) (parse-perf (read-file pf)) (vec -1 -1)))
          (nf (ns-file cfg id))
          (ns (if (sh/file-p nf) (at (scan-uint (s/trim (read-file nf)) 0 0 0) 0) 0))
-         (us (cond ((fx> (at pp 1) 0) (at pp 1)) ((fx> ns 0) (fx/ ns 1000)) (t (fx* (at r 4) 1000))))
+         (us (cond ((fx>= (at pp 1) 50) (at pp 1)) ((fx>= ns 50000) (fx/ ns 1000)) (t (fx* (at r 4) 1000))))
          (st1 (if (and (get cfg "perf") (fx<= (at pp 0) 0))
                 (add-err st (cat metric-base ": perf produced no instruction count (" id ")"))
                 st))
@@ -1252,16 +1253,17 @@
 (def- segs-valid-p ((segs (list any)) (n i64)) -> bool
   (cond
     ((null segs) t)
-    ((let ((sg (car segs))) (or (fx< (at sg 2) 0) (fx< (at sg 3) 0) (fx< (at sg 4) 0) (fx< (at sg 5) 0)
+    ((let ((sg (car segs))) (or (fx< (at sg 2) 0) (fx< (at sg 3) 0) (fx< (at sg 4) 0) (fx< (at sg 5) 0) (fx< (at sg 6) 0)
                                 (fx> (fx+ (at sg 4) (at sg 2)) n) (and (fx= (at sg 0) 1) (fx> (at sg 2) (at sg 3)))
                                 (and (fx= (at sg 0) 1) (not (load-aligned-p (at sg 4) (at sg 5) (at sg 6))))))
      nil)
     (t (segs-valid-p (cdr segs) n))))
 
-;; True for a PT_LOAD alignment that is 0, 1 or a power of two with offset and virtual address congruent modulo it
-;; (the loader maps offset and address page by page).
+;; True when a PT_LOAD's offset and virtual address are congruent modulo the 4 KiB page (required whatever p_align
+;; says, since the loader maps page by page) and p_align is 0, 1 or a power of two that they are also congruent to.
 (def- load-aligned-p ((off i64) (va i64) (al i64)) -> bool
-  (or (fx<= al 1) (and (fx= (fxand al (fx- al 1)) 0) (fx= (fxmod off al) (fxmod va al)))))
+  (and (fx>= al 0) (fx= (fxmod off 4096) (fxmod va 4096))
+       (or (fx<= al 1) (and (fx= (fxand al (fx- al 1)) 0) (fx= (fxmod off al) (fxmod va al))))))
 
 ;; Entry point (e_entry) of an ELF64 image, or -1.
 (def- elf-entry ((b str)) -> i64
@@ -2056,7 +2058,9 @@
         "v2 metric categories")
       (st-check (and (null (elf-segments (st-elf (list (vec 1 5 5000 5000))))) (null (elf-segments (st-elf (list (vec 1 5 72057594037927936 1)))))
                      (null (elf-segments (st-elf (list (vec 1 5 100 10)))))
-                     (load-aligned-p 4096 4198400 4096) (not (load-aligned-p 1 4194304 65536)) (not (load-aligned-p 0 0 24)))
+                     (load-aligned-p 4096 4198400 4096) (not (load-aligned-p 1 4194304 65536)) (not (load-aligned-p 0 0 24))
+                     (not (load-aligned-p 1 4194304 1)) (not (load-aligned-p 1 4194304 0)) (load-aligned-p 0 4194304 1)
+                     (not (segs-valid-p (list (vec 1 5 10 10 0 0 -1)) 100)))
         "segments past the end of the file or with an oversized field are rejected")
       (st-check (and (equal (exec-range (list (vec 1 5 1000 1000 0 4194304)) 4194496) (vec 192 1000))
                      (null (exec-range (list (vec 1 6 1000 1000 0 4194304)) 4194496)))
