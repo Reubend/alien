@@ -69,7 +69,8 @@
 
   (def ambs-flags-for ((chunk-idx i64) (total-chunks i64) (full-reset bool)) -> i64
     (fx+ (if full-reset (AMBS-FLAG-FULL-RESET) 0)
-       (if (< (fx+ chunk-idx 1) total-chunks) (AMBS-FLAG-CONTINUES) 0)))
+       (if (and (fx>= chunk-idx 0) (fx> total-chunks 0) (fx< chunk-idx (fx- total-chunks 1)))
+         (AMBS-FLAG-CONTINUES) 0)))
 
   (def ambs-validate-chunk ((c AmbsChunk)) -> bool
     (let* ((fl (ambschunk-flags c))
@@ -78,7 +79,7 @@
            (ops (ambschunk-op-count c))
            (pb (ambschunk-payload-bytes c))
            (has-cont (not (= (fxand fl (AMBS-FLAG-CONTINUES)) 0)))
-           (exp-cont (< (fx+ idx 1) tot))
+           (exp-cont (and (fx>= idx 0) (fx> tot 0) (fx< idx (fx- tot 1))))
            (has-rst (not (= (fxand fl (AMBS-FLAG-FULL-RESET)) 0))))
       (and (>= fl 0)
            (= (fxand fl (AMBS-FLAG-MASK)) fl)
@@ -103,6 +104,10 @@
   (def ambs-reader-feed ((r AmbsReader) (c AmbsChunk)) -> AmbsReader
     (cond
       ((or (ambsreader-aborted r) (ambsreader-complete r)) (ambs-abort r))
+      ((or (fx< (ambsreader-dst-cap r) 0) (fx< (ambsreader-dst-used r) 0)
+           (fx> (ambsreader-dst-used r) (ambsreader-dst-cap r))
+           (fx< (ambsreader-total-ops r) 0) (fx> (ambsreader-total-ops r) (AM-MAX-PATCH-OPS)))
+       (ambs-abort r))
       ((not (ambs-validate-chunk c)) (ambs-abort r))
       (t
        (let* ((started (ambsreader-started r))

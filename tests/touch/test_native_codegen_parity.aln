@@ -4,6 +4,8 @@
 ;;; bytecode limit, and atomic eject security test suite for Backends #5 & #6.
 
 (import touch.aot_native_common :as nc)
+(import touch.codec :as codec)
+(import result :as res)
 (import touch.aot_c11 :as c11)
 (import touch.aot_arm64 :as arm64)
 (import touch.bc_emit :as bc)
@@ -301,6 +303,26 @@
         "parse-java-major-version failed on 21+35")
   (need (= (nc/parse-java-major-version "no version header here \"99\"") -1)
         "parse-java-major-version accepted non-version quoted string")
+  ;; Regression: >18-digit version numbers must not trap with 61-bit i64 overflow.
+  (need (= (nc/parse-java-major-version "openjdk version \"999999999999999999999999999999\"") -1)
+        "parse-java-major-version overflowing digits must return -1")
+  (need (= (nc/parse-java-major-version "bad version \"999999999999999999999999999999\"\nopenjdk version \"21.0.5\"") 21)
+        "parse-java-major-version must fall through after overflowing line")
+  ;; Regression: truncated/OOB ATOB v2 binary readers must return -1 instead of trapping OOB.
+  (need (= (nc/atob-rd-u16 "x" 0) -1) "atob-rd-u16 short buffer must return -1")
+  (need (= (nc/atob-rd-u16 "ab" -1) -1) "atob-rd-u16 negative offset must return -1")
+  (need (= (nc/atob-rd-u32 "xxx" 0) -1) "atob-rd-u32 short buffer must return -1")
+  (need (= (nc/atob-skip-turn "short" 0) -1) "atob-skip-turn truncated buffer must return -1")
+  (need (= (nc/atob-turn-main-pos "short" 0) -1) "atob-turn-main-pos truncated buffer must return -1")
+  (need (= (nc/atob-find-kind "short" 0 1 1) -1) "atob-find-kind truncated buffer must return -1")
+  ;; Regression: encode-amsd-desc root state-type depth matches touch.codec/amsd-valid? (max depth 64).
+  (let* ((mk-nested (lambda (self d) (if (fx<= d 0) (fe/MTI59) (fe/MTList (self self (fx- d 1))))))
+         (r63 (nc/encode-amsd-desc nil (mk-nested mk-nested 63)))
+         (r64 (nc/encode-amsd-desc nil (mk-nested mk-nested 64))))
+    (need (match r63 ((res/Ok d) (codec/amsd-valid? d)) ((res/Err _) nil))
+          "encode-amsd-desc 63 nested lists (depth 64) must emit amsd-valid? bytes")
+    (need (match r64 ((res/Err _) t) ((res/Ok _) nil))
+          "encode-amsd-desc 64 nested lists (depth 65) must reject"))
   (print "[PASS] admission, direct-MIR negative, & path validation tests")
   0)
 
