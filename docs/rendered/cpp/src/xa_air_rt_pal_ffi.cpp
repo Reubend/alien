@@ -2349,51 +2349,67 @@ template <typename C> inline auto al_reverse(const C& xs) {
     );
   } else {
     const auto el = al_head(pending);
-    const auto nel = al_if(al_is_sym(el), [&]() { return xa_air_rt_alist_val(el, ps); }, [&]() { return el; });
+    const auto nel = al_if(((!al_is_null(el)) && al_is_sym(el)), [&]() { return xa_air_rt_alist_val(el, ps); }, [&]() { return el; });
     return xa_air_rt_sub_walk(al_tail(pending), al_cons(nel, done), stk, ps);
   }
 }
 
 /// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+/// Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 [[nodiscard]] AlVal xa_air_rt_pal_ffi_sub(auto form, auto pairs) {
   if (al_is_null(pairs)) {
     return form;
   } else if (!al_is_pair(form)) {
-    if (al_is_sym(form)) {
+    if ((!al_is_null(form)) && al_is_sym(form)) {
       return xa_air_rt_alist_val(form, al_reverse(pairs));
     } else {
       return form;
     }
   } else if (al_is_null(al_tail(pairs))) {
     const auto p1 = al_head(pairs);
-    return xa_air_rt_sub1_walk(form, nullptr, nullptr, al_head(p1), al_tail(p1));
+    const auto k1 = al_head(p1);
+    if ((!al_is_null(k1)) && al_is_sym(k1)) {
+      return xa_air_rt_sub1_walk(form, nullptr, nullptr, k1, al_tail(p1));
+    } else {
+      return form;
+    }
   } else if (al_is_null(al_tail(al_tail(pairs)))) {
     const auto p1 = al_head(pairs);
     const auto p2 = al_head(al_tail(pairs));
-    return xa_air_rt_sub2_walk(
-      form,
-      nullptr,
-      nullptr,
-      al_head(p2),
-      al_tail(p2),
-      al_head(p1),
-      al_tail(p1)
-    );
+    const auto k1 = al_head(p1);
+    const auto k2 = al_head(p2);
+    if ((!al_is_null(k1)) && al_is_sym(k1) && (!al_is_null(k2)) && al_is_sym(k2)) {
+      return xa_air_rt_sub2_walk(form, nullptr, nullptr, k2, al_tail(p2), k1, al_tail(p1));
+    } else {
+      return xa_air_rt_sub_walk(form, nullptr, nullptr, al_reverse(pairs));
+    }
   } else if (al_is_null(al_tail(al_tail(al_tail(pairs))))) {
     const auto p1 = al_head(pairs);
     const auto p2 = al_head(al_tail(pairs));
     const auto p3 = al_head(al_tail(al_tail(pairs)));
-    return xa_air_rt_sub3_walk(
-      form,
-      nullptr,
-      nullptr,
-      al_head(p3),
-      al_tail(p3),
-      al_head(p2),
-      al_tail(p2),
-      al_head(p1),
-      al_tail(p1)
-    );
+    const auto k1 = al_head(p1);
+    const auto k2 = al_head(p2);
+    const auto k3 = al_head(p3);
+    if ((!al_is_null(k1)) &&
+      al_is_sym(k1) &&
+      (!al_is_null(k2)) &&
+      al_is_sym(k2) &&
+      (!al_is_null(k3)) &&
+      al_is_sym(k3)) {
+      return xa_air_rt_sub3_walk(
+        form,
+        nullptr,
+        nullptr,
+        k3,
+        al_tail(p3),
+        k2,
+        al_tail(p2),
+        k1,
+        al_tail(p1)
+      );
+    } else {
+      return xa_air_rt_sub_walk(form, nullptr, nullptr, al_reverse(pairs));
+    }
   } else {
     return xa_air_rt_sub_walk(form, nullptr, nullptr, al_reverse(pairs));
   }
@@ -2437,36 +2453,61 @@ template <typename C> inline auto al_reverse(const C& xs) {
       throw std::runtime_error(al_str("xa-air-rt-sub-rows: row arity mismatch"));
     } else {
       const auto built = [&]() -> AlVal {
-        if (!al_is_pair(tmpl)) {
-          if (al_is_sym(tmpl)) {
+        if (klen == int64_t{0}) {
+          return tmpl;
+        } else if (!al_is_pair(tmpl)) {
+          if ((!al_is_null(tmpl)) && al_is_sym(tmpl)) {
             return xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, nullptr));
           } else {
             return tmpl;
           }
         } else if (klen == int64_t{1}) {
-          return xa_air_rt_sub1_walk(tmpl, nullptr, nullptr, al_head(keys), al_head(vals));
+          const auto k1 = al_head(keys);
+          if ((!al_is_null(k1)) && al_is_sym(k1)) {
+            return xa_air_rt_sub1_walk(tmpl, nullptr, nullptr, k1, al_head(vals));
+          } else {
+            return tmpl;
+          }
         } else if (klen == int64_t{2}) {
-          return xa_air_rt_sub2_walk(
-            tmpl,
-            nullptr,
-            nullptr,
-            al_nth(int64_t{1}, keys),
-            al_nth(int64_t{1}, vals),
-            al_head(keys),
-            al_head(vals)
-          );
+          const auto k1 = al_head(keys);
+          const auto k2 = al_nth(int64_t{1}, keys);
+          if ((!al_is_null(k1)) && al_is_sym(k1) && (!al_is_null(k2)) && al_is_sym(k2)) {
+            return xa_air_rt_sub2_walk(
+              tmpl,
+              nullptr,
+              nullptr,
+              k2,
+              al_nth(int64_t{1}, vals),
+              k1,
+              al_head(vals)
+            );
+          } else {
+            return xa_air_rt_sub_walk(tmpl, nullptr, nullptr, xa_air_rt_zip_alist(keys, vals, nullptr));
+          }
         } else if (klen == int64_t{3}) {
-          return xa_air_rt_sub3_walk(
-            tmpl,
-            nullptr,
-            nullptr,
-            al_nth(int64_t{2}, keys),
-            al_nth(int64_t{2}, vals),
-            al_nth(int64_t{1}, keys),
-            al_nth(int64_t{1}, vals),
-            al_head(keys),
-            al_head(vals)
-          );
+          const auto k1 = al_head(keys);
+          const auto k2 = al_nth(int64_t{1}, keys);
+          const auto k3 = al_nth(int64_t{2}, keys);
+          if ((!al_is_null(k1)) &&
+            al_is_sym(k1) &&
+            (!al_is_null(k2)) &&
+            al_is_sym(k2) &&
+            (!al_is_null(k3)) &&
+            al_is_sym(k3)) {
+            return xa_air_rt_sub3_walk(
+              tmpl,
+              nullptr,
+              nullptr,
+              k3,
+              al_nth(int64_t{2}, vals),
+              k2,
+              al_nth(int64_t{1}, vals),
+              k1,
+              al_head(vals)
+            );
+          } else {
+            return xa_air_rt_sub_walk(tmpl, nullptr, nullptr, xa_air_rt_zip_alist(keys, vals, nullptr));
+          }
         } else {
           return xa_air_rt_sub_walk(tmpl, nullptr, nullptr, xa_air_rt_zip_alist(keys, vals, nullptr));
         }

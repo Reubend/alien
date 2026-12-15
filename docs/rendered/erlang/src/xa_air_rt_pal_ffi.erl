@@ -1049,7 +1049,7 @@ xa_air_rt_sub_walk(Pending, Done, Stk, Ps) ->
         false -> case al_pairp(al_car(Pending)) of
             true -> xa_air_rt_sub_walk(al_car(Pending), nil, al_cons(al_cons(al_cdr(Pending), Done), Stk), Ps);
             false -> El = al_car(Pending),
-            Nel = case is_atom(El) of
+            Nel = case ((not (El =:= nil orelse El =:= [])) andalso is_atom(El)) of
                 true -> xa_air_rt_alist_val(El, Ps);
                 false -> El
             end,
@@ -1058,36 +1058,50 @@ xa_air_rt_sub_walk(Pending, Done, Stk, Ps) ->
     end.
 
 %% Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+%% Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 xa_air_rt_pal_ffi_sub(Form, Pairs) ->
     case (Pairs =:= nil orelse Pairs =:= []) of
         true -> Form;
         false -> case (not (is_list(Form) andalso Form =/= [])) of
-            true -> case is_atom(Form) of
+            true -> case ((not (Form =:= nil orelse Form =:= [])) andalso is_atom(Form)) of
                 true -> xa_air_rt_alist_val(Form, lists:reverse(Pairs));
                 false -> Form
             end;
             false -> case al_null(al_cdr(Pairs)) of
                 true -> P1 = al_car(Pairs),
-                xa_air_rt_sub1_walk(Form, nil, nil, al_car(P1), al_cdr(P1));
+                K1 = al_car(P1),
+                case ((not (K1 =:= nil orelse K1 =:= [])) andalso is_atom(K1)) of
+                    true -> xa_air_rt_sub1_walk(Form, nil, nil, K1, al_cdr(P1));
+                    false -> Form
+                end;
                 false -> case al_null(al_cdr(al_cdr(Pairs))) of
                     true -> P1_1 = al_car(Pairs),
                     P2 = al_car(al_cdr(Pairs)),
-                    xa_air_rt_sub2_walk(Form, nil, nil, al_car(P2), al_cdr(P2), al_car(P1_1), al_cdr(P1_1));
+                    K1_1 = al_car(P1_1),
+                    K2 = al_car(P2),
+                    case ((not (K1_1 =:= nil orelse K1_1 =:= [])) andalso
+                        is_atom(K1_1) andalso
+                        (not (K2 =:= nil orelse K2 =:= [])) andalso
+                        is_atom(K2)) of
+                        true -> xa_air_rt_sub2_walk(Form, nil, nil, K2, al_cdr(P2), K1_1, al_cdr(P1_1));
+                        false -> xa_air_rt_sub_walk(Form, nil, nil, lists:reverse(Pairs))
+                    end;
                     false -> case al_null(al_cdr(al_cdr(al_cdr(Pairs)))) of
                         true -> P1_2 = al_car(Pairs),
                         P2_1 = al_car(al_cdr(Pairs)),
                         P3 = al_car(al_cdr(al_cdr(Pairs))),
-                        xa_air_rt_sub3_walk(
-                            Form,
-                            nil,
-                            nil,
-                            al_car(P3),
-                            al_cdr(P3),
-                            al_car(P2_1),
-                            al_cdr(P2_1),
-                            al_car(P1_2),
-                            al_cdr(P1_2)
-                        );
+                        K1_2 = al_car(P1_2),
+                        K2_1 = al_car(P2_1),
+                        K3 = al_car(P3),
+                        case ((not (K1_2 =:= nil orelse K1_2 =:= [])) andalso
+                            is_atom(K1_2) andalso
+                            (not (K2_1 =:= nil orelse K2_1 =:= [])) andalso
+                            is_atom(K2_1) andalso
+                            (not (K3 =:= nil orelse K3 =:= [])) andalso
+                            is_atom(K3)) of
+                            true -> xa_air_rt_sub3_walk(Form, nil, nil, K3, al_cdr(P3), K2_1, al_cdr(P2_1), K1_2, al_cdr(P1_2));
+                            false -> xa_air_rt_sub_walk(Form, nil, nil, lists:reverse(Pairs))
+                        end;
                         false -> xa_air_rt_sub_walk(Form, nil, nil, lists:reverse(Pairs))
                     end
                 end
@@ -1123,28 +1137,44 @@ xa_air_rt_sub_rows(Tmpl, Keys, Rows, Acc) ->
             case (not (al_len(Vals) == Klen)) of
                 true -> error("xa-air-rt-sub-rows: row arity mismatch");
                 false ->
-                    Built = case (not (is_list(Tmpl) andalso Tmpl =/= [])) of
-                        true -> case is_atom(Tmpl) of
-                            true -> xa_air_rt_alist_val(Tmpl, xa_air_rt_zip_alist(Keys, Vals, nil));
-                            false -> Tmpl
-                        end;
-                        false -> case (Klen =:= 1) of
-                            true -> xa_air_rt_sub1_walk(Tmpl, nil, nil, al_car(Keys), al_car(Vals));
-                            false -> case (Klen =:= 2) of
-                                true -> xa_air_rt_sub2_walk(Tmpl, nil, nil, al_nth(1, Keys), al_nth(1, Vals), al_car(Keys), al_car(Vals));
-                                false -> case (Klen =:= 3) of
-                                    true -> xa_air_rt_sub3_walk(
-                                        Tmpl,
-                                        nil,
-                                        nil,
-                                        al_nth(2, Keys),
-                                        al_nth(2, Vals),
-                                        al_nth(1, Keys),
-                                        al_nth(1, Vals),
-                                        al_car(Keys),
-                                        al_car(Vals)
-                                    );
-                                    false -> xa_air_rt_sub_walk(Tmpl, nil, nil, xa_air_rt_zip_alist(Keys, Vals, nil))
+                    Built = case (Klen =:= 0) of
+                        true -> Tmpl;
+                        false -> case (not (is_list(Tmpl) andalso Tmpl =/= [])) of
+                            true -> case ((not (Tmpl =:= nil orelse Tmpl =:= [])) andalso is_atom(Tmpl)) of
+                                true -> xa_air_rt_alist_val(Tmpl, xa_air_rt_zip_alist(Keys, Vals, nil));
+                                false -> Tmpl
+                            end;
+                            false -> case (Klen =:= 1) of
+                                true -> K1 = al_car(Keys),
+                                case ((not (K1 =:= nil orelse K1 =:= [])) andalso is_atom(K1)) of
+                                    true -> xa_air_rt_sub1_walk(Tmpl, nil, nil, K1, al_car(Vals));
+                                    false -> Tmpl
+                                end;
+                                false -> case (Klen =:= 2) of
+                                    true -> K1_1 = al_car(Keys),
+                                    K2 = al_nth(1, Keys),
+                                    case ((not (K1_1 =:= nil orelse K1_1 =:= [])) andalso
+                                        is_atom(K1_1) andalso
+                                        (not (K2 =:= nil orelse K2 =:= [])) andalso
+                                        is_atom(K2)) of
+                                        true -> xa_air_rt_sub2_walk(Tmpl, nil, nil, K2, al_nth(1, Vals), K1_1, al_car(Vals));
+                                        false -> xa_air_rt_sub_walk(Tmpl, nil, nil, xa_air_rt_zip_alist(Keys, Vals, nil))
+                                    end;
+                                    false -> case (Klen =:= 3) of
+                                        true -> K1_2 = al_car(Keys),
+                                        K2_1 = al_nth(1, Keys),
+                                        K3 = al_nth(2, Keys),
+                                        case ((not (K1_2 =:= nil orelse K1_2 =:= [])) andalso
+                                            is_atom(K1_2) andalso
+                                            (not (K2_1 =:= nil orelse K2_1 =:= [])) andalso
+                                            is_atom(K2_1) andalso
+                                            (not (K3 =:= nil orelse K3 =:= [])) andalso
+                                            is_atom(K3)) of
+                                            true -> xa_air_rt_sub3_walk(Tmpl, nil, nil, K3, al_nth(2, Vals), K2_1, al_nth(1, Vals), K1_2, al_car(Vals));
+                                            false -> xa_air_rt_sub_walk(Tmpl, nil, nil, xa_air_rt_zip_alist(Keys, Vals, nil))
+                                        end;
+                                        false -> xa_air_rt_sub_walk(Tmpl, nil, nil, xa_air_rt_zip_alist(Keys, Vals, nil))
+                                    end
                                 end
                             end
                         end

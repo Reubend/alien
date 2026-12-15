@@ -1364,20 +1364,21 @@ private fun xaAirRtSubWalk(pending: Any?, done: Any?, stk: Any?, ps: Any?): Any?
         }
         else -> {
             val el = pending.first
-            val nel = if (symbolp(el)) xaAirRtAlistVal(el, ps) else el
+            val nel = if (el != null && symbolp(el)) xaAirRtAlistVal(el, ps) else el
             return xaAirRtSubWalk(pending.second, Pair(nel, done), stk, ps)
         }
     }
 }
 
 // Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+// Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 fun xaAirRtPalFfiSub(form: Any?, pairs: Any?): Any? {
     when {
         pairs == null -> {
             return form
         }
         !pairp(form) -> {
-            if (symbolp(form)) {
+            if (form != null && symbolp(form)) {
                 return xaAirRtAlistVal(form, reverse(pairs))
             } else {
                 return form
@@ -1385,18 +1386,36 @@ fun xaAirRtPalFfiSub(form: Any?, pairs: Any?): Any? {
         }
         pairs.second == null -> {
             val p1 = pairs.first
-            return xaAirRtSub1Walk(form, null, null, p1.first, p1.second)
+            val k1 = p1.first
+            if (k1 != null && symbolp(k1)) {
+                return xaAirRtSub1Walk(form, null, null, k1, p1.second)
+            } else {
+                return form
+            }
         }
         pairs.second.second == null -> {
             val p1 = pairs.first
             val p2 = pairs.second.first
-            return xaAirRtSub2Walk(form, null, null, p2.first, p2.second, p1.first, p1.second)
+            val k1 = p1.first
+            val k2 = p2.first
+            if (k1 != null && symbolp(k1) && k2 != null && symbolp(k2)) {
+                return xaAirRtSub2Walk(form, null, null, k2, p2.second, k1, p1.second)
+            } else {
+                return xaAirRtSubWalk(form, null, null, reverse(pairs))
+            }
         }
         pairs.second.second.second == null -> {
             val p1 = pairs.first
             val p2 = pairs.second.first
             val p3 = pairs.second.second.first
-            return xaAirRtSub3Walk(form, null, null, p3.first, p3.second, p2.first, p2.second, p1.first, p1.second)
+            val k1 = p1.first
+            val k2 = p2.first
+            val k3 = p3.first
+            if (k1 != null && symbolp(k1) && k2 != null && symbolp(k2) && k3 != null && symbolp(k3)) {
+                return xaAirRtSub3Walk(form, null, null, k3, p3.second, k2, p2.second, k1, p1.second)
+            } else {
+                return xaAirRtSubWalk(form, null, null, reverse(pairs))
+            }
         }
         else -> {
             return xaAirRtSubWalk(form, null, null, reverse(pairs))
@@ -1438,31 +1457,42 @@ fun xaAirRtSubRows(tmpl: Any?, keys: Any?, rows: Any?, acc: Any?): Any? {
         } else {
             val built = run {
                 when {
+                    klen == 0L -> {
+                        tmpl
+                    }
                     !pairp(tmpl) -> {
-                        if (symbolp(tmpl)) {
+                        if (tmpl != null && symbolp(tmpl)) {
                             xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, null))
                         } else {
                             tmpl
                         }
                     }
                     klen == 1L -> {
-                        xaAirRtSub1Walk(tmpl, null, null, keys.first, vals.first)
+                        val k1 = keys.first
+                        if (k1 != null && symbolp(k1)) {
+                            xaAirRtSub1Walk(tmpl, null, null, k1, vals.first)
+                        } else {
+                            tmpl
+                        }
                     }
                     klen == 2L -> {
-                        xaAirRtSub2Walk(tmpl, null, null, nth(1L, keys), nth(1L, vals), keys.first, vals.first)
+                        val k1 = keys.first
+                        val k2 = nth(1L, keys)
+                        if (k1 != null && symbolp(k1) && k2 != null && symbolp(k2)) {
+                            xaAirRtSub2Walk(tmpl, null, null, k2, nth(1L, vals), k1, vals.first)
+                        } else {
+                            xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null))
+                        }
                     }
                     klen == 3L -> {
-                        xaAirRtSub3Walk(
-                            tmpl,
-                            null,
-                            null,
-                            nth(2L, keys),
-                            nth(2L, vals),
-                            nth(1L, keys),
-                            nth(1L, vals),
-                            keys.first,
-                            vals.first
-                        )
+                        val k1 = keys.first
+                        val k2 = nth(1L, keys)
+                        val k3 = nth(2L, keys)
+                        if (k1 != null && symbolp(k1) && k2 != null && symbolp(k2) && k3 != null && symbolp(k3)) {
+                            xaAirRtSub3Walk(tmpl, null, null, k3, nth(2L, vals), k2, nth(1L, vals), k1, vals.first)
+                        } else {
+                            xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null))
+                        }
                     }
                     else -> {
                         xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null))

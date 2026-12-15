@@ -1102,33 +1102,52 @@ private func xaAirRtSubWalk(_ pending: Any?, _ done: Any?, _ stk: Any?, _ ps: An
         return xaAirRtSubWalk(pending.0, nil, ((pending.1, done), stk), ps)
     } else {
         let el = pending.0
-        let nel = (symbolp(el) ? xaAirRtAlistVal(el, ps) : el)
+        let nel = ((el != nil && symbolp(el)) ? xaAirRtAlistVal(el, ps) : el)
         return xaAirRtSubWalk(pending.1, (nel, done), stk, ps)
     }
 }
 
 /// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+/// Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 func xaAirRtPalFfiSub(_ form: Any?, _ pairs: Any?) -> Any? {
     if pairs == nil {
         return form
     } else if !pairp(form) {
-        if symbolp(form) {
+        if (form != nil && symbolp(form)) {
             return xaAirRtAlistVal(form, reverse(pairs))
         } else {
             return form
         }
     } else if pairs.1 == nil {
         let p1 = pairs.0
-        return xaAirRtSub1Walk(form, nil, nil, p1.0, p1.1)
+        let k1 = p1.0
+        if (k1 != nil && symbolp(k1)) {
+            return xaAirRtSub1Walk(form, nil, nil, k1, p1.1)
+        } else {
+            return form
+        }
     } else if pairs.1.1 == nil {
         let p1 = pairs.0
         let p2 = pairs.1.0
-        return xaAirRtSub2Walk(form, nil, nil, p2.0, p2.1, p1.0, p1.1)
+        let k1 = p1.0
+        let k2 = p2.0
+        if (k1 != nil && symbolp(k1) && k2 != nil && symbolp(k2)) {
+            return xaAirRtSub2Walk(form, nil, nil, k2, p2.1, k1, p1.1)
+        } else {
+            return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
+        }
     } else if pairs.1.1.1 == nil {
         let p1 = pairs.0
         let p2 = pairs.1.0
         let p3 = pairs.1.1.0
-        return xaAirRtSub3Walk(form, nil, nil, p3.0, p3.1, p2.0, p2.1, p1.0, p1.1)
+        let k1 = p1.0
+        let k2 = p2.0
+        let k3 = p3.0
+        if (k1 != nil && symbolp(k1) && k2 != nil && symbolp(k2) && k3 != nil && symbolp(k3)) {
+            return xaAirRtSub3Walk(form, nil, nil, k3, p3.1, k2, p2.1, k1, p1.1)
+        } else {
+            return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
+        }
     } else {
         return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
     }
@@ -1157,28 +1176,38 @@ func xaAirRtSubRows(_ tmpl: Any?, _ keys: Any?, _ rows: Any?, _ acc: Any?) -> An
             fatalError("xa-air-rt-sub-rows: row arity mismatch")
         } else {
             let built = ({
-                if !pairp(tmpl) {
-                    if symbolp(tmpl) {
+                if klen == 0 {
+                    return tmpl
+                } else if !pairp(tmpl) {
+                    if (tmpl != nil && symbolp(tmpl)) {
                         return xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, nil))
                     } else {
                         return tmpl
                     }
                 } else if klen == 1 {
-                    return xaAirRtSub1Walk(tmpl, nil, nil, keys.0, vals.0)
+                    let k1 = keys.0
+                    if (k1 != nil && symbolp(k1)) {
+                        return xaAirRtSub1Walk(tmpl, nil, nil, k1, vals.0)
+                    } else {
+                        return tmpl
+                    }
                 } else if klen == 2 {
-                    return xaAirRtSub2Walk(tmpl, nil, nil, nth(1, keys), nth(1, vals), keys.0, vals.0)
+                    let k1 = keys.0
+                    let k2 = nth(1, keys)
+                    if (k1 != nil && symbolp(k1) && k2 != nil && symbolp(k2)) {
+                        return xaAirRtSub2Walk(tmpl, nil, nil, k2, nth(1, vals), k1, vals.0)
+                    } else {
+                        return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
+                    }
                 } else if klen == 3 {
-                    return xaAirRtSub3Walk(
-                        tmpl,
-                        nil,
-                        nil,
-                        nth(2, keys),
-                        nth(2, vals),
-                        nth(1, keys),
-                        nth(1, vals),
-                        keys.0,
-                        vals.0
-                    )
+                    let k1 = keys.0
+                    let k2 = nth(1, keys)
+                    let k3 = nth(2, keys)
+                    if (k1 != nil && symbolp(k1) && k2 != nil && symbolp(k2) && k3 != nil && symbolp(k3)) {
+                        return xaAirRtSub3Walk(tmpl, nil, nil, k3, nth(2, vals), k2, nth(1, vals), k1, vals.0)
+                    } else {
+                        return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
+                    }
                 } else {
                     return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
                 }

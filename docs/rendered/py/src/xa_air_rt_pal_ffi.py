@@ -1391,30 +1391,51 @@ def xa_air_rt_sub_walk(pending, done, stk, ps):
         return xa_air_rt_sub_walk(head(pending), None, cons(cons(tail(pending), done), stk), ps)
     else:
         el = head(pending)
-        nel = (xa_air_rt_alist_val(el, ps) if symbolp(el) else el)
+        nel = (xa_air_rt_alist_val(el, ps) if ((not (el is None)) and symbolp(el)) else el)
         return xa_air_rt_sub_walk(tail(pending), cons(nel, done), stk, ps)
 
 # Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+# Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 def xa_air_rt_pal_ffi_sub(form, pairs):
     if (pairs is None):
         return form
     elif (not pairp(form)):
-        if symbolp(form):
+        if ((not (form is None)) and symbolp(form)):
             return xa_air_rt_alist_val(form, reverse(pairs))
         else:
             return form
     elif (tail(pairs) is None):
         p1 = head(pairs)
-        return xa_air_rt_sub1_walk(form, None, None, head(p1), tail(p1))
+        k1 = head(p1)
+        if ((not (k1 is None)) and symbolp(k1)):
+            return xa_air_rt_sub1_walk(form, None, None, k1, tail(p1))
+        else:
+            return form
     elif (tail(tail(pairs)) is None):
         p1 = head(pairs)
         p2 = head(tail(pairs))
-        return xa_air_rt_sub2_walk(form, None, None, head(p2), tail(p2), head(p1), tail(p1))
+        k1 = head(p1)
+        k2 = head(p2)
+        if ((not (k1 is None)) and symbolp(k1) and (not (k2 is None)) and symbolp(k2)):
+            return xa_air_rt_sub2_walk(form, None, None, k2, tail(p2), k1, tail(p1))
+        else:
+            return xa_air_rt_sub_walk(form, None, None, reverse(pairs))
     elif (tail(tail(tail(pairs))) is None):
         p1 = head(pairs)
         p2 = head(tail(pairs))
         p3 = head(tail(tail(pairs)))
-        return xa_air_rt_sub3_walk(form, None, None, head(p3), tail(p3), head(p2), tail(p2), head(p1), tail(p1))
+        k1 = head(p1)
+        k2 = head(p2)
+        k3 = head(p3)
+        if ((not (k1 is None)) and
+            symbolp(k1) and
+            (not (k2 is None)) and
+            symbolp(k2) and
+            (not (k3 is None)) and
+            symbolp(k3)):
+            return xa_air_rt_sub3_walk(form, None, None, k3, tail(p3), k2, tail(p2), k1, tail(p1))
+        else:
+            return xa_air_rt_sub_walk(form, None, None, reverse(pairs))
     else:
         return xa_air_rt_sub_walk(form, None, None, reverse(pairs))
 
@@ -1447,7 +1468,37 @@ def xa_air_rt_sub_rows(tmpl, keys, rows, acc):
         if (not al_num_eq(al_len(vals), klen)):
             raise RuntimeError("xa-air-rt-sub-rows: row arity mismatch")
         else:
-            built = ((xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, None)) if symbolp(tmpl) else tmpl) if (not pairp(tmpl)) else (xa_air_rt_sub1_walk(tmpl, None, None, head(keys), head(vals)) if al_num_eq(klen, 1) else (xa_air_rt_sub2_walk(tmpl, None, None, nth(1, keys), nth(1, vals), head(keys), head(vals)) if al_num_eq(klen, 2) else (xa_air_rt_sub3_walk(tmpl, None, None, nth(2, keys), nth(2, vals), nth(1, keys), nth(1, vals), head(keys), head(vals)) if al_num_eq(klen, 3) else xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None))))))
+            built = (tmpl if al_num_eq(klen, 0) else ((
+                xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, None))
+                if ((not (tmpl is None)) and symbolp(tmpl))
+                else tmpl
+            ) if (not pairp(tmpl)) else ((
+                lambda k1:
+                    (
+                        xa_air_rt_sub1_walk(tmpl, None, None, k1, head(vals))
+                        if ((not (k1 is None)) and symbolp(k1))
+                        else tmpl
+                    )
+            )(head(keys)) if al_num_eq(klen, 1) else ((
+                lambda k1, k2:
+                    (
+                        xa_air_rt_sub2_walk(tmpl, None, None, k2, nth(1, vals), k1, head(vals))
+                        if ((not (k1 is None)) and symbolp(k1) and (not (k2 is None)) and symbolp(k2))
+                        else xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None))
+                    )
+            )(head(keys), nth(1, keys)) if al_num_eq(klen, 2) else ((
+                lambda k1, k2, k3:
+                    (
+                        xa_air_rt_sub3_walk(tmpl, None, None, k3, nth(2, vals), k2, nth(1, vals), k1, head(vals))
+                        if ((not (k1 is None)) and
+                            symbolp(k1) and
+                            (not (k2 is None)) and
+                            symbolp(k2) and
+                            (not (k3 is None)) and
+                            symbolp(k3))
+                        else xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None))
+                    )
+            )(head(keys), nth(1, keys), nth(2, keys)) if al_num_eq(klen, 3) else xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None)))))))
             return xa_air_rt_sub_rows(tmpl, keys, tail(rows), cons(built, acc))
 
 # Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).

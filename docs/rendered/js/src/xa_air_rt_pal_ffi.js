@@ -1426,33 +1426,59 @@ function xaAirRtSubWalk(pending, done, stk, ps) {
     return xaAirRtSubWalk(head(pending), null, cons(cons(tail(pending), done), stk), ps);
   } else {
     const el = head(pending);
-    const nel = (symbolp(el) ? xaAirRtAlistVal(el, ps) : el);
+    const nel = (((!(el === null)) && symbolp(el)) ? xaAirRtAlistVal(el, ps) : el);
     return xaAirRtSubWalk(tail(pending), cons(nel, done), stk, ps);
   }
 }
 
-/** Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys). */
+/**
+ * Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+ * Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
+ */
 function xaAirRtPalFfiSub(form, pairs) {
   if ((pairs === null)) {
     return form;
   } else if ((!pairp(form))) {
-    if (symbolp(form)) {
+    if (((!(form === null)) && symbolp(form))) {
       return xaAirRtAlistVal(form, reverse(pairs));
     } else {
       return form;
     }
   } else if ((tail(pairs) === null)) {
     const p1 = head(pairs);
-    return xaAirRtSub1Walk(form, null, null, head(p1), tail(p1));
+    const k1 = head(p1);
+    if (((!(k1 === null)) && symbolp(k1))) {
+      return xaAirRtSub1Walk(form, null, null, k1, tail(p1));
+    } else {
+      return form;
+    }
   } else if ((tail(tail(pairs)) === null)) {
     const p1 = head(pairs);
     const p2 = head(tail(pairs));
-    return xaAirRtSub2Walk(form, null, null, head(p2), tail(p2), head(p1), tail(p1));
+    const k1 = head(p1);
+    const k2 = head(p2);
+    if (((!(k1 === null)) && symbolp(k1) && (!(k2 === null)) && symbolp(k2))) {
+      return xaAirRtSub2Walk(form, null, null, k2, tail(p2), k1, tail(p1));
+    } else {
+      return xaAirRtSubWalk(form, null, null, reverse(pairs));
+    }
   } else if ((tail(tail(tail(pairs))) === null)) {
     const p1 = head(pairs);
     const p2 = head(tail(pairs));
     const p3 = head(tail(tail(pairs)));
-    return xaAirRtSub3Walk(form, null, null, head(p3), tail(p3), head(p2), tail(p2), head(p1), tail(p1));
+    const k1 = head(p1);
+    const k2 = head(p2);
+    const k3 = head(p3);
+    if (((!(k1 === null)) &&
+      symbolp(k1) &&
+      (!(k2 === null)) &&
+      symbolp(k2) &&
+      (!(k3 === null)) &&
+      symbolp(k3))) {
+      return xaAirRtSub3Walk(form, null, null, k3, tail(p3), k2, tail(p2), k1, tail(p1));
+    } else {
+      return xaAirRtSubWalk(form, null, null, reverse(pairs));
+    }
   } else {
     return xaAirRtSubWalk(form, null, null, reverse(pairs));
   }
@@ -1491,7 +1517,40 @@ function xaAirRtSubRows(tmpl, keys, rows, acc) {
     if ((!(al_len(vals) === klen))) {
       throw new Error("xa-air-rt-sub-rows: row arity mismatch");
     } else {
-      const built = ((!pairp(tmpl)) ? (symbolp(tmpl) ? xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, null)) : tmpl) : ((klen === 1n) ? xaAirRtSub1Walk(tmpl, null, null, head(keys), head(vals)) : ((klen === 2n) ? xaAirRtSub2Walk(tmpl, null, null, nth(1n, keys), nth(1n, vals), head(keys), head(vals)) : ((klen === 3n) ? xaAirRtSub3Walk(tmpl, null, null, nth(2n, keys), nth(2n, vals), nth(1n, keys), nth(1n, vals), head(keys), head(vals)) : xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null))))));
+      const built = ((klen === 0n) ? tmpl : ((!pairp(tmpl)) ? (
+        ((!(tmpl === null)) && symbolp(tmpl))
+          ? xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, null))
+          : tmpl
+      ) : ((klen === 1n) ? (() => {
+        const k1 = head(keys);
+        if (((!(k1 === null)) && symbolp(k1))) {
+          return xaAirRtSub1Walk(tmpl, null, null, k1, head(vals));
+        } else {
+          return tmpl;
+        }
+      })() : ((klen === 2n) ? (() => {
+        const k1 = head(keys);
+        const k2 = nth(1n, keys);
+        if (((!(k1 === null)) && symbolp(k1) && (!(k2 === null)) && symbolp(k2))) {
+          return xaAirRtSub2Walk(tmpl, null, null, k2, nth(1n, vals), k1, head(vals));
+        } else {
+          return xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null));
+        }
+      })() : ((klen === 3n) ? (() => {
+        const k1 = head(keys);
+        const k2 = nth(1n, keys);
+        const k3 = nth(2n, keys);
+        if (((!(k1 === null)) &&
+          symbolp(k1) &&
+          (!(k2 === null)) &&
+          symbolp(k2) &&
+          (!(k3 === null)) &&
+          symbolp(k3))) {
+          return xaAirRtSub3Walk(tmpl, null, null, k3, nth(2n, vals), k2, nth(1n, vals), k1, head(vals));
+        } else {
+          return xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null));
+        }
+      })() : xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null)))))));
       return xaAirRtSubRows(tmpl, keys, tail(rows), cons(built, acc));
     }
   }

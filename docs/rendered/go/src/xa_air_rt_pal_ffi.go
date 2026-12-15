@@ -1823,43 +1823,57 @@ func xaAirRtSubWalk(pending any, done any, stk any, ps any) any {
 		return xaAirRtSubWalk(alHead(pending), nil, alCons(alCons(alTail(pending), done), stk), ps)
 	} else {
 		el := alHead(pending)
-		nel := func() any { if symbolp(el) { return xaAirRtAlistVal(el, ps) }; return el }()
+		nel := func() any { if ((!(el == nil)) && symbolp(el)) { return xaAirRtAlistVal(el, ps) }; return el }()
 		return xaAirRtSubWalk(alTail(pending), alCons(nel, done), stk, ps)
 	}
 }
 
 // Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+// Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 func xaAirRtPalFfiSub(form any, pairs any) any {
 	if (pairs == nil) {
 		return form
 	} else if (!pairp(form)) {
-		if symbolp(form) {
+		if ((!(form == nil)) && symbolp(form)) {
 			return xaAirRtAlistVal(form, reverse(pairs))
 		} else {
 			return form
 		}
 	} else if (alTail(pairs) == nil) {
 		p1 := alHead(pairs)
-		return xaAirRtSub1Walk(form, nil, nil, alHead(p1), alTail(p1))
+		k1 := alHead(p1)
+		if ((!(k1 == nil)) && symbolp(k1)) {
+			return xaAirRtSub1Walk(form, nil, nil, k1, alTail(p1))
+		} else {
+			return form
+		}
 	} else if (alTail(alTail(pairs)) == nil) {
 		p1 := alHead(pairs)
 		p2 := alHead(alTail(pairs))
-		return xaAirRtSub2Walk(form, nil, nil, alHead(p2), alTail(p2), alHead(p1), alTail(p1))
+		k1 := alHead(p1)
+		k2 := alHead(p2)
+		if ((!(k1 == nil)) && symbolp(k1) && (!(k2 == nil)) && symbolp(k2)) {
+			return xaAirRtSub2Walk(form, nil, nil, k2, alTail(p2), k1, alTail(p1))
+		} else {
+			return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
+		}
 	} else if (alTail(alTail(alTail(pairs))) == nil) {
 		p1 := alHead(pairs)
 		p2 := alHead(alTail(pairs))
 		p3 := alHead(alTail(alTail(pairs)))
-		return xaAirRtSub3Walk(
-			form,
-			nil,
-			nil,
-			alHead(p3),
-			alTail(p3),
-			alHead(p2),
-			alTail(p2),
-			alHead(p1),
-			alTail(p1),
-		)
+		k1 := alHead(p1)
+		k2 := alHead(p2)
+		k3 := alHead(p3)
+		if ((!(k1 == nil)) &&
+			symbolp(k1) &&
+			(!(k2 == nil)) &&
+			symbolp(k2) &&
+			(!(k3 == nil)) &&
+			symbolp(k3)) {
+			return xaAirRtSub3Walk(form, nil, nil, k3, alTail(p3), k2, alTail(p2), k1, alTail(p1))
+		} else {
+			return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
+		}
 	} else {
 		return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
 	}
@@ -1899,28 +1913,43 @@ func xaAirRtSubRows(tmpl any, keys any, rows any, acc any) any {
 			panic("xa-air-rt-sub-rows: row arity mismatch")
 		} else {
 			built := func() any {
-				if (!pairp(tmpl)) {
-					if symbolp(tmpl) {
+				if (klen == 0) {
+					return tmpl
+				} else if (!pairp(tmpl)) {
+					if ((!(tmpl == nil)) && symbolp(tmpl)) {
 						return xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, nil))
 					} else {
 						return tmpl
 					}
 				} else if (klen == 1) {
-					return xaAirRtSub1Walk(tmpl, nil, nil, alHead(keys), alHead(vals))
+					k1 := alHead(keys)
+					if ((!(k1 == nil)) && symbolp(k1)) {
+						return xaAirRtSub1Walk(tmpl, nil, nil, k1, alHead(vals))
+					} else {
+						return tmpl
+					}
 				} else if (klen == 2) {
-					return xaAirRtSub2Walk(tmpl, nil, nil, nth(1, keys), nth(1, vals), alHead(keys), alHead(vals))
+					k1 := alHead(keys)
+					k2 := nth(1, keys)
+					if ((!(k1 == nil)) && symbolp(k1) && (!(k2 == nil)) && symbolp(k2)) {
+						return xaAirRtSub2Walk(tmpl, nil, nil, k2, nth(1, vals), k1, alHead(vals))
+					} else {
+						return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
+					}
 				} else if (klen == 3) {
-					return xaAirRtSub3Walk(
-						tmpl,
-						nil,
-						nil,
-						nth(2, keys),
-						nth(2, vals),
-						nth(1, keys),
-						nth(1, vals),
-						alHead(keys),
-						alHead(vals),
-					)
+					k1 := alHead(keys)
+					k2 := nth(1, keys)
+					k3 := nth(2, keys)
+					if ((!(k1 == nil)) &&
+						symbolp(k1) &&
+						(!(k2 == nil)) &&
+						symbolp(k2) &&
+						(!(k3 == nil)) &&
+						symbolp(k3)) {
+						return xaAirRtSub3Walk(tmpl, nil, nil, k3, nth(2, vals), k2, nth(1, vals), k1, alHead(vals))
+					} else {
+						return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
+					}
 				} else {
 					return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
 				}

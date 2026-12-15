@@ -1458,33 +1458,57 @@ fn xa_air_rt_sub_walk(pending: Val, done: Val, stk: Val, ps: Val) -> Val {
         xa_air_rt_sub_walk(head(pending), None, cons(cons(tail(pending), done), stk), ps)
     } else {
         let el = head(pending);
-        let nel = (if symbolp(el) { xa_air_rt_alist_val(el, ps) } else { el });
+        let nel = (if ((!el.is_none()) && symbolp(el)) { xa_air_rt_alist_val(el, ps) } else { el });
         xa_air_rt_sub_walk(tail(pending), cons(nel, done), stk, ps)
     }
 }
 
 /// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
+/// Non-symbol or `nil` keys are ignored across all arities so proper list terminators and integer literals stay intact.
 pub fn xa_air_rt_pal_ffi_sub(form: Val, pairs: Val) -> Val {
     if pairs.is_none() {
         form
     } else if (!pairp(form)) {
-        if symbolp(form) {
+        if ((!form.is_none()) && symbolp(form)) {
             xa_air_rt_alist_val(form, reverse(pairs))
         } else {
             form
         }
     } else if tail(pairs).is_none() {
         let p1 = head(pairs);
-        xa_air_rt_sub1_walk(form, None, None, head(p1), tail(p1))
+        let k1 = head(p1);
+        if ((!k1.is_none()) && symbolp(k1)) {
+            xa_air_rt_sub1_walk(form, None, None, k1, tail(p1))
+        } else {
+            form
+        }
     } else if tail(tail(pairs)).is_none() {
         let p1 = head(pairs);
         let p2 = head(tail(pairs));
-        xa_air_rt_sub2_walk(form, None, None, head(p2), tail(p2), head(p1), tail(p1))
+        let k1 = head(p1);
+        let k2 = head(p2);
+        if ((!k1.is_none()) && symbolp(k1) && (!k2.is_none()) && symbolp(k2)) {
+            xa_air_rt_sub2_walk(form, None, None, k2, tail(p2), k1, tail(p1))
+        } else {
+            xa_air_rt_sub_walk(form, None, None, reverse(pairs))
+        }
     } else if tail(tail(tail(pairs))).is_none() {
         let p1 = head(pairs);
         let p2 = head(tail(pairs));
         let p3 = head(tail(tail(pairs)));
-        xa_air_rt_sub3_walk(form, None, None, head(p3), tail(p3), head(p2), tail(p2), head(p1), tail(p1))
+        let k1 = head(p1);
+        let k2 = head(p2);
+        let k3 = head(p3);
+        if ((!k1.is_none()) &&
+            symbolp(k1) &&
+            (!k2.is_none()) &&
+            symbolp(k2) &&
+            (!k3.is_none()) &&
+            symbolp(k3)) {
+            xa_air_rt_sub3_walk(form, None, None, k3, tail(p3), k2, tail(p2), k1, tail(p1))
+        } else {
+            xa_air_rt_sub_walk(form, None, None, reverse(pairs))
+        }
     } else {
         xa_air_rt_sub_walk(form, None, None, reverse(pairs))
     }
@@ -1521,11 +1545,40 @@ pub fn xa_air_rt_sub_rows(tmpl: Val, keys: Val, rows: Val, acc: Val) -> Val {
         if (!(vals.len() == klen)) {
             panic!("{}", "xa-air-rt-sub-rows: row arity mismatch");
         } else {
-            let built = (if (!pairp(tmpl)) { if symbolp(tmpl) {
+            let built = (if (klen == 0) { tmpl } else { (if (!pairp(tmpl)) { if ((!tmpl.is_none()) && symbolp(tmpl)) {
                 xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, None))
             } else {
                 tmpl
-            } } else { (if (klen == 1) { xa_air_rt_sub1_walk(tmpl, None, None, head(keys), head(vals)) } else { (if (klen == 2) { xa_air_rt_sub2_walk(tmpl, None, None, nth(1, keys), nth(1, vals), head(keys), head(vals)) } else { (if (klen == 3) { xa_air_rt_sub3_walk(tmpl, None, None, nth(2, keys), nth(2, vals), nth(1, keys), nth(1, vals), head(keys), head(vals)) } else { xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None)) }) }) }) });
+            } } else { (if (klen == 1) { {
+                let k1 = head(keys);
+                if ((!k1.is_none()) && symbolp(k1)) {
+                    xa_air_rt_sub1_walk(tmpl, None, None, k1, head(vals))
+                } else {
+                    tmpl
+                }
+            } } else { (if (klen == 2) { {
+                let k1 = head(keys);
+                let k2 = nth(1, keys);
+                if ((!k1.is_none()) && symbolp(k1) && (!k2.is_none()) && symbolp(k2)) {
+                    xa_air_rt_sub2_walk(tmpl, None, None, k2, nth(1, vals), k1, head(vals))
+                } else {
+                    xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None))
+                }
+            } } else { (if (klen == 3) { {
+                let k1 = head(keys);
+                let k2 = nth(1, keys);
+                let k3 = nth(2, keys);
+                if ((!k1.is_none()) &&
+                    symbolp(k1) &&
+                    (!k2.is_none()) &&
+                    symbolp(k2) &&
+                    (!k3.is_none()) &&
+                    symbolp(k3)) {
+                    xa_air_rt_sub3_walk(tmpl, None, None, k3, nth(2, vals), k2, nth(1, vals), k1, head(vals))
+                } else {
+                    xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None))
+                }
+            } } else { xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None)) }) }) }) }) });
             xa_air_rt_sub_rows(tmpl, keys, tail(rows), cons(built, acc))
         }
     }
