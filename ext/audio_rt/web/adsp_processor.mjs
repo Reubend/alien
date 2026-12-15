@@ -363,18 +363,18 @@ export function createAdspProcessorClass(BaseClass, getSampleRate, getCurrentFra
 
       const chIn = m.channels_in;
       const chOut = m.channels_out;
-      const inAddrs = new Int32Array(chIn);
-      const outAddrs = new Int32Array(chOut);
+      const inAddrs = new Uint32Array(chIn);
+      const outAddrs = new Uint32Array(chOut);
       for (let i = 0; i < chIn; i++) {
-        const a = ex.io_in_offset(i) | 0;
-        if (a < 0 || a !== m.wasm_offsets.io_in[i]) {
+        const a = ex.io_in_offset(i) >>> 0;
+        if (a !== m.wasm_offsets.io_in[i]) {
           return { ok: false, code: "IO_IN_ADDR", message: `io_in_offset(${i}) mismatch` };
         }
         inAddrs[i] = a;
       }
       for (let i = 0; i < chOut; i++) {
-        const a = ex.io_out_offset(i) | 0;
-        if (a < 0 || a !== m.wasm_offsets.io_out[i]) {
+        const a = ex.io_out_offset(i) >>> 0;
+        if (a !== m.wasm_offsets.io_out[i]) {
           return { ok: false, code: "IO_OUT_ADDR", message: `io_out_offset(${i}) mismatch` };
         }
         outAddrs[i] = a;
@@ -385,11 +385,10 @@ export function createAdspProcessorClass(BaseClass, getSampleRate, getCurrentFra
         return { ok: false, code: "TABLE_META", message: "manifest table metadata mismatch" };
       }
       for (let t = 0; t < nTables; t++) {
-        const off = ex.table_stage_offset(t) | 0;
+        const off = ex.table_stage_offset(t) >>> 0;
         const mOff = m.wasm_offsets.table_stage[t];
         const tb = m.tables[t];
         if (
-          off < 0 ||
           off !== mOff ||
           !tb || tb.id !== t || tb.stage_offset !== mOff ||
           !Number.isInteger(tb.length) || tb.length <= 0 ||
@@ -404,11 +403,10 @@ export function createAdspProcessorClass(BaseClass, getSampleRate, getCurrentFra
         return { ok: false, code: "BANK_META", message: "manifest bank metadata mismatch" };
       }
       for (let b = 0; b < nBanks; b++) {
-        const off = ex.bank_stage_offset(b) | 0;
+        const off = ex.bank_stage_offset(b) >>> 0;
         const mOff = m.wasm_offsets.bank_stage[b];
         const bk = m.banks[b];
         if (
-          off < 0 ||
           off !== mOff ||
           !bk || bk.id !== b ||
           !Number.isInteger(bk.size) || bk.size <= 0 ||

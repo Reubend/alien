@@ -422,7 +422,46 @@ async function testWasiOpenAndRgb8() {
   return whash;
 }
 
+function testLoaderInputAndPtrGuards() {
+  const mem = new WebAssembly.Memory({ initial: 2 });
+  const mock = new AmpkWasm.AmpkInstance({
+    exports: {
+      memory: mem,
+      ampk_wasm_ctl_buf: () => 0,
+      ampk_wasm_stage: () => 4096,
+      ampk_logits: (_m, vp) => { new DataView(mem.buffer).setUint32(vp, 4, true); return -2147483648; },
+      ampk_token_bytes: (_m, id, pp, lp) => {
+        const dv = new DataView(mem.buffer);
+        dv.setUint32(pp, mem.buffer.byteLength - 2, true);
+        dv.setUint32(lp, 8, true);
+        return id === 0 ? 0 : 1;
+      },
+      ampk_prefill: () => 0,
+      ampk_append: () => 0,
+      ampk_sample: () => 0,
+      ampk_reset: () => 0,
+    },
+  }, 'wasm_simd128', 1 << 30);
+  const mustCode = (fn, want, lbl) => {
+    try { fn(); } catch (e) { assert(e && e.code === want, lbl + ' expected code ' + want + ', got ' + (e && e.code)); return; }
+    fail(lbl + ' did not throw');
+  };
+  mustCode(() => mock.logits(), 2, 'logits >=2GiB / OOB ptr rejected with FORMAT');
+  mustCode(() => mock.tokenBytes(NaN), 1, 'tokenBytes(NaN) rejected');
+  mustCode(() => mock.tokenBytes(4294967296), 1, 'tokenBytes(2^32) rejected');
+  mustCode(() => mock.tokenBytes(-1), 1, 'tokenBytes(-1) rejected');
+  mustCode(() => mock.tokenBytes(1.5), 1, 'tokenBytes(1.5) rejected');
+  mustCode(() => mock.tokenBytes(0), 2, 'tokenBytes OOB slice rejected with FORMAT');
+  mustCode(() => mock.prefill([NaN]), 1, 'prefill([NaN]) rejected');
+  mustCode(() => mock.append(1.5), 1, 'append(1.5) rejected');
+  mustCode(() => mock.budgetPrefix(new Uint8Array(1152), NaN), 1, 'budgetPrefix(NaN) rejected');
+  mustCode(() => mock.budgetPrefix(new Uint8Array(1152), -1), 1, 'budgetPrefix(-1) rejected');
+  mustCode(() => mock.sample({ seed: -1 }), 1, 'sample(seed:-1) rejected');
+  mustCode(() => mock.reset(-1), 1, 'reset(-1) rejected');
+}
+
 (async () => {
+  testLoaderInputAndPtrGuards();
   const detected = await testFeatureAndDefaults();
   const rSimd = await testProtocolNegativesAndReuse('simd128');
   let relMsg = 'skipped (engine lacks relaxed SIMD)';

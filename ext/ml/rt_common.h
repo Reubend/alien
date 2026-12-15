@@ -1036,6 +1036,7 @@ typedef struct {
     size_t alloc_bytes;
     bool is_cuda;
     bool is_kv_pool;
+    bool is_vocab;
     /* CR1-W3 begin */
     bool arena_owned;
     /* CR1-W3 end */

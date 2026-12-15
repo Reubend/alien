@@ -215,6 +215,7 @@ static RtVulkanStatus rt_vk_create_instance(RtVulkanCtx *ctx) {
     bool port = false;
     if (ctx->fn.vkEnumerateInstanceExtensionProperties) {
         VkResult er = ctx->fn.vkEnumerateInstanceExtensionProperties(NULL, &n_ext, ext);
+        if (n_ext > RT_VK_MAX_EXTS) n_ext = RT_VK_MAX_EXTS;
         port = (er == VK_SUCCESS || er == VK_INCOMPLETE) && rt_vk_has_ext(ext, n_ext, portability);
     }
     free(ext);
@@ -264,6 +265,7 @@ static uint32_t rt_vk_compute_family(RtVulkanCtx *ctx, VkPhysicalDevice pd) {
     ctx->fn.vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, NULL);
     if (nq > RT_VK_MAX_QFAM) nq = RT_VK_MAX_QFAM;
     ctx->fn.vkGetPhysicalDeviceQueueFamilyProperties(pd, &nq, q);
+    if (nq > RT_VK_MAX_QFAM) nq = RT_VK_MAX_QFAM;
     for (uint32_t i = 0; i < nq; ++i) {
         if ((q[i].queueFlags & VK_QUEUE_COMPUTE_BIT) && q[i].queueCount > 0) return i;
     }
@@ -339,6 +341,7 @@ static RtVulkanStatus rt_vk_create_device(RtVulkanCtx *ctx) {
     if (!ext) return RT_VULKAN_ERR_OOM;
     uint32_t n_ext = RT_VK_MAX_EXTS;
     VkResult er = ctx->fn.vkEnumerateDeviceExtensionProperties(ctx->phys, NULL, &n_ext, ext);
+    if (n_ext > RT_VK_MAX_EXTS) n_ext = RT_VK_MAX_EXTS;
     bool need_subset = (er == VK_SUCCESS || er == VK_INCOMPLETE) && rt_vk_has_ext(ext, n_ext, subset);
     free(ext);
     float prio = 1.0f;

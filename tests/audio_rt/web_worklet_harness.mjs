@@ -964,6 +964,12 @@ async function runFunctional(spec) {
     // Clean up remaining handles.
     await h.retire();
     await hRep2.retire();
+
+    // Regression: adsp_processor.mjs uses unsigned Wasm32 offsets (Uint32Array / >>> 0) so >=2 GiB addresses do not wrap negative.
+    const procSrc = fs.readFileSync(new URL("../../ext/audio_rt/web/adsp_processor.mjs", import.meta.url), "utf8");
+    assert("u32_in_addrs", procSrc.includes("new Uint32Array(chIn)") && procSrc.includes("new Uint32Array(chOut)"), "inAddrs/outAddrs must be Uint32Array");
+    assert("u32_io_offsets", procSrc.includes("ex.io_in_offset(i) >>> 0") && procSrc.includes("ex.io_out_offset(i) >>> 0"), "io offsets must normalize with >>> 0");
+    assert("u32_stage_offsets", procSrc.includes("ex.table_stage_offset(t) >>> 0") && procSrc.includes("ex.bank_stage_offset(b) >>> 0"), "stage offsets must normalize with >>> 0");
   }
 
   console.log(`[OK] web_worklet (${engine}): all functional, conformance, retirement & §8.5 capture scenarios PASSED`);

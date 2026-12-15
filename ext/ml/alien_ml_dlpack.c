@@ -78,6 +78,7 @@ static int32_t dlp_alloc_external_slot(RtState *st, RtDtype dt, int64_t numel, b
     s->alloc_bytes = 0;
     s->is_cuda = is_cuda;
     s->is_kv_pool = false;
+    s->is_vocab = false;
     s->arena_owned = false;
     s->is_mmap = false;
     s->mmap_writable = false;

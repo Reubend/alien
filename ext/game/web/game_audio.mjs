@@ -251,10 +251,12 @@ export class AlienAudioRtEngine {
     this.dspEx.param_set(1, Math.min(0.45, (freq * 1.498) / sr));
     this.dspEx.param_set(65, 0.55);
 
-    const out0 = Number(this.dspEx.io_out_offset(0));
-    const out1 = Number(this.dspEx.io_out_offset(1));
+    const raw0 = this.dspEx.io_out_offset(0);
+    const raw1 = this.dspEx.io_out_offset(1);
+    const out0 = Number.isInteger(raw0) ? (raw0 >>> 0) : -1;
+    const out1 = Number.isInteger(raw1) ? (raw1 >>> 0) : -1;
     const blockBytes = block * 4;
-    if (!Number.isInteger(out0) || !Number.isInteger(out1) || out0 < 0 || out1 < 0 || (out0 & 3) !== 0 || (out1 & 3) !== 0) {
+    if (out0 < 0 || out1 < 0 || (out0 & 3) !== 0 || (out1 & 3) !== 0) {
       return null;
     }
     const relStart = Math.floor(totalFrames * 0.45);

@@ -545,11 +545,10 @@ static void fp_hash_worker(void *ctx, int tid, int nt) {
 }
 
 /* The table is stored in a u64 tensor: magic, dense count, then (key, index+1)
- * entries. Zero denotes an empty entry; keys use all 64 bits. A type tag keyed
- * by slot generation distinguishes built tables from ordinary u64 tensors.
- * There is one RtState per daemon process; slot recycling invalidates old tags. */
+ * entries. Zero denotes an empty entry; keys use all 64 bits. A per-slot flag
+ * (RtSlot.is_vocab) distinguishes built tables from ordinary u64 tensors,
+ * keeping independent in-process FFI sessions isolated without shared globals. */
 #define FP_VOCAB_MAGIC UINT64_C(0x4650564f43414231)
-static uint64_t fp_vocab_gen[RT_MAX_SLOTS];
 
 static bool fp_table_capacity(size_t n, size_t entry_size, size_t *cap) {
     size_t need, bytes;
@@ -590,7 +589,7 @@ static bool fp_vocab_build(RtState *st, const RtSlot *ids, const RtSlot *counts,
     }
     base[0] = FP_VOCAB_MAGIC;
     base[1] = count;
-    fp_vocab_gen[slot] = st->slots[slot].gen;
+    st->slots[slot].is_vocab = true;
     return true;
 }
 
@@ -1415,7 +1414,7 @@ static bool fp_exec(const FpRpc *r, char **s, int nt) {
         if (!a) return false;
         RtSlot *v = fp_ref(r, s[2]);
         if (!v) return false;
-        if (a->dtype != DT_I64 || v->dtype != DT_U64 || fp_vocab_gen[v - st->slots] != v->gen ||
+        if (a->dtype != DT_I64 || v->dtype != DT_U64 || !v->is_vocab ||
             v->numel < 4 || (v->numel & 1)) goto invalid;
         size_t cap = (size_t)(v->numel - 2) / 2;
         const uint64_t *p = v->host_ptr;

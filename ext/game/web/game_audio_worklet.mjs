@@ -164,9 +164,11 @@ class AlienAudioRtWorkletProcessor extends AudioWorkletProcessor {
       return true;
     }
     const block = Math.max(1, Math.min(frames, rawMax));
-    const out0 = Number(this.ex.io_out_offset(0));
-    const out1 = Number(this.ex.io_out_offset(1));
-    if (!Number.isInteger(out0) || !Number.isInteger(out1) || out0 < 0 || out1 < 0 || (out0 & 3) !== 0 || (out1 & 3) !== 0) {
+    const raw0 = this.ex.io_out_offset(0);
+    const raw1 = this.ex.io_out_offset(1);
+    const out0 = Number.isInteger(raw0) ? (raw0 >>> 0) : -1;
+    const out1 = Number.isInteger(raw1) ? (raw1 >>> 0) : -1;
+    if (out0 < 0 || out1 < 0 || (out0 & 3) !== 0 || (out1 & 3) !== 0) {
       chL.fill(0);
       if (chR !== chL) chR.fill(0);
       return true;

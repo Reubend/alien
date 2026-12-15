@@ -199,9 +199,15 @@ export class SlabRegistry {
   }
   alloc(name, size) {
     this.free(name);
+    if (!Number.isInteger(size) || size < 0 || size > 0x7ffffff0) {
+      throw new Error(`SlabRegistry: invalid size for ${name} (${size} B)`);
+    }
     const cap = Math.max(16, (size + 15) & ~15);
-    const ptr = this.ex.alien_wasm_alloc(cap);
-    if (!ptr) throw new Error(`SlabRegistry: alloc failed for ${name} (${cap} B)`);
+    const ptr = this.ex.alien_wasm_alloc(cap) >>> 0;
+    const memLen = this.ex.memory?.buffer?.byteLength ?? 0;
+    if (!ptr || ptr + cap > memLen) {
+      throw new Error(`SlabRegistry: alloc failed for ${name} (${cap} B)`);
+    }
     this.slabs.set(name, { ptr, cap });
     return this.slabs.get(name);
   }
@@ -352,7 +358,11 @@ export class AlienGameHost {
       rc = fn(slab.ptr, slab.cap);
     }
     if (rc < 0) return { rc, bytes: null };
-    const view = new Uint8Array(ex.memory.buffer, slab.ptr, rc);
+    const buf = ex.memory.buffer;
+    if (rc > slab.cap || slab.ptr + rc > buf.byteLength) {
+      return { rc: AG_ERR_CORRUPT, bytes: null };
+    }
+    const view = new Uint8Array(buf, slab.ptr, rc);
     return { rc, bytes: new Uint8Array(view) };
   }
 

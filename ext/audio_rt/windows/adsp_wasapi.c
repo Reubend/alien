@@ -327,6 +327,7 @@ int32_t adsp_wasapi_pump_once(struct adsp_wasapi_shim *sh) {
   }
 
   if (avail == 0u) {
+    if (gap) adsp_gate_mark_gap(&ctx->gate);
     adsp_gate_exit(&ctx->gate);
     ADSP_RT_SCOPE_LEAVE();
     return ADSP_WASAPI_S_EMPTY;
@@ -361,6 +362,11 @@ int32_t adsp_wasapi_pump_once(struct adsp_wasapi_shim *sh) {
         if (ctx->has_validity_ch) {
           adsp_stat_add(&sh->stats.gap_frames_marked, chunk - popped);
         }
+      }
+      if (gap && off == 0u && ctx->has_validity_ch && popped > 0u) {
+        /* Prior gate discontinuity: invalidate frame 0 capture_validity (Section 8.5). */
+        ctx->in_chunk_buf[ci - 1u] = 0.0f;
+        adsp_stat_inc(&sh->stats.gap_frames_marked);
       }
     }
 

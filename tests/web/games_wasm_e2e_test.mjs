@@ -5,6 +5,7 @@ import zlib from 'node:zlib';
 import path from 'node:path';
 import {
   AlienGameHost,
+  SlabRegistry,
   AG_ABI_VERSION,
   AG_ERR_BUF_TOO_SMALL,
   AG_ERR_CORRUPT,
@@ -12,6 +13,8 @@ import {
   encodeAgin,
   validateAgdl,
 } from '../../ext/game/web/alien_game_host.mjs';
+import { encodeReplayShareUrl, decodeReplayFromLocation } from '../../ext/game/web/game_share.mjs';
+import { renderAgdlToCanvas2D } from '../../ext/game/web/game_render_gl.mjs';
 
 const ROOT = path.resolve(import.meta.dirname, '..', '..');
 const WASM_PATH = path.join(ROOT, 'build', 'games', 'saucer_breaker.wasm');
@@ -115,6 +118,46 @@ async function main() {
   hostA.destroy();
   hostB.destroy();
   assert.equal(hostA.wasmCache.size, 0, 'wasmCache must release all entries on destroy');
+
+  // 7. JS/Wasm bridge bounds & NaN guards (SlabRegistry, _readExportBytes, game_share, renderAgdlToCanvas2D)
+  const smallMem = new WebAssembly.Memory({ initial: 1 });
+  const badSlabs = new SlabRegistry({
+    memory: smallMem,
+    alien_wasm_alloc: (cap) => (cap === 32 ? smallMem.buffer.byteLength - 8 : -2147483648),
+    alien_wasm_free: () => {},
+  });
+  assert.throws(() => badSlabs.alloc('neg', -1), /invalid size/);
+  assert.throws(() => badSlabs.alloc('oob', 32), /alloc failed/);
+  assert.throws(() => badSlabs.alloc('hiptr', 16), /alloc failed/);
+  const okSlabs = new SlabRegistry({
+    memory: smallMem,
+    alien_wasm_alloc: () => 64,
+    alien_wasm_free: () => {},
+  });
+  okSlabs.alloc('meta', 32);
+  const probeHost = new AlienGameHost();
+  const overRes = probeHost._readExportBytes({ memory: smallMem }, okSlabs, 'meta', () => 128, 256);
+  assert.equal(overRes.rc, AG_ERR_CORRUPT, '_readExportBytes must reject rc > slab.cap');
+  assert.equal(overRes.bytes, null);
+
+  const shareUrl = encodeReplayShareUrl('https://example.com/', 42, [[0, 0, 10, 20, NaN]]);
+  const decoded = decodeReplayFromLocation(new URL(shareUrl).search);
+  assert.equal(decoded.inputs[0].dtUs, 16670, 'NaN dtUs must default to 16670 us');
+
+  const rec2 = new Uint8Array(40 + 28);
+  const dv2 = new DataView(rec2.buffer);
+  dv2.setUint32(40, 2 | (0 << 8) | (160 << 16), true);
+  dv2.setFloat32(44, NaN, true); dv2.setFloat32(48, 0, true); dv2.setFloat32(52, 10, true); dv2.setFloat32(56, 10, true);
+  let badDraws = 0;
+  const mockCtx = {
+    beginPath() {}, roundRect() { badDraws++; }, rect() { badDraws++; },
+    fill() {}, stroke() {}, fillRect() { badDraws++; },
+  };
+  renderAgdlToCanvas2D(mockCtx, { dv: dv2, bytes: rec2, cmdCount: 1, vw: 360, vh: 640, totalBytes: rec2.length, commitSeq: 1 });
+  const rec7 = new Uint8Array(40 + 20);
+  new DataView(rec7.buffer).setUint32(40, 7 | (0 << 8) | (4 << 16), true);
+  renderAgdlToCanvas2D(mockCtx, { dv: new DataView(rec7.buffer), bytes: rec7, cmdCount: 1, vw: 360, vh: 0, totalBytes: rec7.length, commitSeq: 2 });
+  assert.equal(badDraws, 0, 'NaN op=2 rect and vh=0 op=7 starfield must skip drawing');
 
   console.log(
     `[PASS] games_wasm_e2e: 12 exports, 0 imports, 300-tick bit-exact determinism (${avgStepUs.toFixed(1)} us/frame), ` +
