@@ -410,7 +410,17 @@
                  (equal (ser (h/html-parse "<!DOCTYPE html><html><head></head><body><p>x</p></body></html>\n"))
                         "<!DOCTYPE html><html><head></head><body><p>x</p>\n</body></html>")
                  (equal (ser (h/html-parse "<!DOCTYPE html><html><head></head><body class=\"page-template-default\"><p>x</p></body></html>"))
-                        "<!DOCTYPE html><html><head></head><body class=\"page-template-default\"><p>x</p></body></html>"))))))))
+                        "<!DOCTYPE html><html><head></head><body class=\"page-template-default\"><p>x</p></body></html>")
+                 ;; Near-EOF id="" within 14 bytes of EOF must preserve id bloom bits in HtmlDoc.order (no has15 skip)
+                 (let ((want (h/html-id-bits "" 0 0))
+                       (cls-last (lambda ((src str)) -> i64
+                                   (match (h/html-parse src)
+                                     ((res/Err _) -1)
+                                     ((res/Ok d)
+                                      (let ((ord (h/html-doc-order-raw d)) (olen (h/html-doc-order-len d)))
+                                        (if (fx>= olen 3) (at ord (fx- olen 2)) -1)))))))
+                   (and (fx= (cls-last "<!DOCTYPE html><html><head></head><body><br id=\"\"></body>") want)
+                        (fx= (cls-last "<!DOCTYPE html><html><head></head><body id=\"\"></body>") want))))))))))
 
 ;; Runs every finding's checks and reports the failures by id.
 (def main () -> str (!io !try)

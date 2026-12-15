@@ -291,20 +291,37 @@
               (compensated-into riw z1 nz 0 (fxshl (fx+ n 1) 2) 4 ix iy 0.0 0.0 0.0 0.0))
             (compensated-into riw z1 nz (fxshl n 2) -4 -4 x y 0.0 0.0 0.0 0.0))))))
 
+  ;; Cold 1-way Horner fallback preserving full mantissa when 2-way z^2 or sparse terms approach subnormal bd < 1e-290.
+  (def- eval-horner1-into ((p Poly) (z !f64-vec) (nz i64) (x f64) (y f64) (outer bool)) -> !f64-vec
+    (let ((end (fxshl (fx+ (poly-deg p) 1) 2)))
+      (if outer
+        (let* ((s (magmax-m x y)) (a (f64/ x s)) (b (f64/ y s))
+               (q (f64+ (f64* a a) (f64* b b))) (u (f64/ (f64/ a q) s)) (v (f64/ (f64/ (f64- 0.0 b) q) s)))
+          (horner1-asc (poly-riw p) z 0 end nz u v (mag-m u v) 0.0 0.0 0.0 0.0 0.0))
+        (horner1-asc (poly-rev p) z 0 end nz x y (mag-m x y) 0.0 0.0 0.0 0.0 0.0))))
+
+  ;; Cold out-of-line handler for extreme-scale (bd <= 1e-100 or bd >= 1e+100) Horner evaluation and refinement.
+  (def- robust-horner-cold ((p Poly) (z0 !f64-vec) (nz i64) (x f64) (y f64) (outer bool) (bd0 f64)) -> !f64-vec
+    (if (fx< nz 0) (robust-horner-cold p z0 0 x y outer bd0)
+      (let* (((z1 !f64-vec) (if (f64< bd0 1.0e-290) (eval-horner1-into p z0 nz x y outer) z0))
+             (pr (f64-vec-ref z1 nz)) (pi (f64-vec-ref z1 (fx+ nz 1)))
+             (bd (f64-vec-ref z1 (fx+ nz 4)))
+             (small? (or (not (f64> bd 0.0)) (f64< (f64/ (mag-m pr pi) bd) 1.0e-10))))
+        (if (not small?) z1
+          (let ((dr (f64-vec-ref z1 (fx+ nz 2))) (di (f64-vec-ref z1 (fx+ nz 3))))
+            (refine-horner-into p z1 nz x y outer pr pi dr di bd))))))
+
   ;; Evaluates polynomial, derivative and majorant into z[nz..nz+4]; refines value only on cancellation (zero sqrt fast test).
   (def- robust-horner-into ((p Poly) (z !f64-vec) (nz i64) (x f64) (y f64) (outer bool)) -> !f64-vec
-    (let* (((z1 !f64-vec) (eval-scaled-into p z nz x y outer))
-           (pr (f64-vec-ref z1 nz)) (pi (f64-vec-ref z1 (fx+ nz 1)))
-           (bd (f64-vec-ref z1 (fx+ nz 4)))
-           (small? (cond
-                     ((not (f64> bd 0.0)) t)
-                     ((and (f64> bd 1.0e-100) (f64< bd 1.0e+100))
-                      (let ((t10 (f64* 1.0e-10 bd)))
-                        (f64< (f64+ (f64* pr pr) (f64* pi pi)) (f64* t10 t10))))
-                     (t (f64< (f64/ (mag-m pr pi) bd) 1.0e-10)))))
-      (if (not small?) z1
-        (let ((dr (f64-vec-ref z1 (fx+ nz 2))) (di (f64-vec-ref z1 (fx+ nz 3))))
-          (refine-horner-into p z1 nz x y outer pr pi dr di bd)))))
+    (let* (((z0 !f64-vec) (eval-scaled-into p z nz x y outer))
+           (bd0 (f64-vec-ref z0 (fx+ nz 4))))
+      (if (and (f64> bd0 1.0e-100) (f64< bd0 1.0e+100))
+        (let* ((pr (f64-vec-ref z0 nz)) (pi (f64-vec-ref z0 (fx+ nz 1)))
+               (t10 (f64* 1.0e-10 bd0)))
+          (if (not (f64< (f64+ (f64* pr pr) (f64* pi pi)) (f64* t10 t10))) z0
+            (let ((dr (f64-vec-ref z0 (fx+ nz 2))) (di (f64-vec-ref z0 (fx+ nz 3))))
+              (refine-horner-into p z0 nz x y outer pr pi dr di bd0))))
+        (robust-horner-cold p z0 nz x y outer bd0))))
 
   ;; Computes the scaled residual for independent verification, including exact zero roots.
   (def poly-root-residual ((re f64-vec) (im f64-vec) (x f64) (y f64)) -> (res/Result f64 str)
@@ -553,23 +570,22 @@
          (repel-out-leaf z1 (fx+ i 2) nz nz x y s1 t1)))
       (t (repel-in-all z i nz x y))))
 
-  ;; Tests |p|/bd <= tol without sqrt or division on the common (1e-100, 1e+100) scale window.
+  ;; Tests |p|/bd <= tol without sqrt or division when tb = tol*bd stays in (1e-150, 1e+150) (guards tb^2 underflow).
   (def- res-ok? ((pr f64) (pi f64) (bd f64) (tol f64)) -> bool
-    (cond
-      ((not (f64> bd 0.0)) t)
-      ((and (f64> bd 1.0e-100) (f64< bd 1.0e+100))
-       (let ((tb (f64* tol bd)))
-         (fle-m (f64+ (f64* pr pr) (f64* pi pi)) (f64* tb tb))))
-      (t (fle-m (f64/ (mag-m pr pi) bd) tol))))
+    (if (f64= bd 0.0) t
+      (let ((tb (f64* tol bd)))
+        (if (and (f64> tb 1.0e-150) (f64< tb 1.0e+150))
+          (fle-m (f64+ (f64* pr pr) (f64* pi pi)) (f64* tb tb))
+          (fle-m (f64/ (mag-m pr pi) bd) tol)))))
 
-  ;; Inline complex division writing (u, v) into let bindings with 1 divsd on the safe (1e-100, 1e+100) scale window.
+  ;; Scaled complex division fallback using direct division so subnormal or extreme denominators never overflow inv-cs.
   (def- cdiv-scaled ((pr f64) (pi f64) (cr f64) (ci f64) (z !f64-vec) (nz i64)) -> !f64-vec
-    (let* ((cs (magmax-m cr ci)) (inv-cs (f64/ 1.0 cs))
-           (cu (f64* cr inv-cs)) (cv (f64* ci inv-cs))
-           (px0 (f64* pr inv-cs)) (py0 (f64* pi inv-cs))
-           (inv-cn (f64/ 1.0 (f64+ (f64* cu cu) (f64* cv cv)))))
-      (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64* (f64+ (f64* px0 cu) (f64* py0 cv)) inv-cn))
-                   (fx+ nz 6) (f64* (f64- (f64* py0 cu) (f64* px0 cv)) inv-cn))))
+    (let* ((cs (magmax-m cr ci))
+           (cu (f64/ cr cs)) (cv (f64/ ci cs))
+           (px0 (f64/ pr cs)) (py0 (f64/ pi cs))
+           (cn (f64+ (f64* cu cu) (f64* cv cv))))
+      (f64-vec-set (f64-vec-set z (fx+ nz 5) (f64/ (f64+ (f64* px0 cu) (f64* py0 cv)) cn))
+                   (fx+ nz 6) (f64/ (f64- (f64* py0 cu) (f64* px0 cv)) cn))))
 
   ;; Zero-allocation Gauss-Seidel Aberth-Ehrlich loop updating unique z[0..nz) in place with tail scratch z[nz..nz+7].
   (def- gs-sweep ((p Poly) (z !f64-vec) (i i64) (nz i64) (tol f64) (done bool) (left i64)) -> (res/Result f64-vec str)
