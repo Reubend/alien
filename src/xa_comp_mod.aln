@@ -1720,8 +1720,9 @@
               (xa-air-m4b-sexp-mv-esc-p
                 (if (pairp tl) (cons (car tl) (xa-air-m4b-push-case-bodies (cdr tl) rem)) rem) m0))
              ((eq hd 'lambda)
-              (let ((lb (if (pairp tl) (cdr tl) nil)))
-                (if (xa-air-m4b-sexp-has-mv-prod-p (xa-air-m4b-push-all lb nil))
+              (let* ((lb (if (pairp tl) (cdr tl) nil))
+                     (lbstk (xa-air-m4b-push-all lb nil)))
+                (if (or (xa-air-m4b-sexp-has-mv-prod-p lbstk) (xa-air-m4b-sexp-calls-mvm-p lbstk m0))
                   t
                   (xa-air-m4b-sexp-mv-esc-p (xa-air-m4b-push-all lb rem) m0))))
              ((or (eq hd 'let) (eq hd 'let*) (eq hd 'letrec))
@@ -1810,13 +1811,12 @@
         (equal nm "vec-set") (equal nm "i64-vec-ref") (equal nm "i32-vec-ref") (equal nm "u8-vec-ref")
         (equal nm "f64-vec-ref") (equal nm "f32-vec-ref"))))
 
-;; Extract a bound variable name string from a parameter/binding entry (`sym` or `(sym type ...)`), else `nil`.
+;; Extract a bound variable name string from a parameter/binding entry (`sym`, `(sym T)`, or `((sym T) init)`), else `nil`.
 (def- xa-air-m4b-bvar-name (b)
   (cond
     ((stringp b) b)
     ((symbolp b) (str b))
-    ((and (pairp b) (stringp (car b))) (car b))
-    ((and (pairp b) (symbolp (car b))) (str (car b)))
+    ((pairp b) (xa-air-m4b-bvar-name (car b)))
     (t nil)))
 
 ;; Add every variable name in parameter/binding list `xs` into `m`.

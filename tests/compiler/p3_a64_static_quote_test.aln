@@ -169,18 +169,18 @@
     "                  (equal ws '(15 16 17 18 19 20 21 22)))))\n"
     "    (if ok 42 1)))\n"))
 
-;; Build an eager-only fixture (all quotes < 16 cons cells, plus vectors and f64s) for zero-bloat negative checks.
+;; Build an eager-only fixture (all quotes < 4 cons cells, plus vectors and f64s) for zero-bloat negative checks.
 (def- eager-only-fixture () -> str
   (cat
     "(def eq1 () '(1 2 3))\n"
     "(def eq2 () '(4 5 6))\n"
-    "(def eq3 () '(7 8 9 10))\n"
-    "(def eq4 () '(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14))\n"
+    "(def eq3 () '(7 8))\n"
+    "(def eq4 () '(9))\n"
     "(def eq5 () #(10 20 30 40))\n"
-    "(def eq6 () '(\"a\" \"b\" \"c\" 1.5 -2.5))\n"
+    "(def eq6 () '(\"a\" 1.5 -2.5))\n"
     "(def main ()\n"
     "  (let ((n (fx+ (len (eq1)) (fx+ (len (eq2)) (fx+ (len (eq3)) (fx+ (len (eq4)) (fx+ (len (eq5)) (len (eq6)))))))))"
-    "    (if (fx= n 34) 42 1)))\n"))
+    "    (if (fx= n 16) 42 1)))\n"))
 
 ;; Build a `--lib` fixture containing a static quote (20+ cells) and an exported C99 entrypoint.
 (def- lib-qs-fixture () -> str

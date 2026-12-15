@@ -598,13 +598,13 @@
             t
             (xa-air-ipa-svnm-insts-mv-p insts (fx+ i 1) n)))))))
 
-;; True when any block of `blks[b..nb)` returns >1 values or executes a multi-value call.
+;; True when any block of `blks[b..nb)` returns >1 values (`ret` or `h.catch-ret`) or executes a multi-value call.
 (def- xa-air-ipa-svnm-blks-mv-p (blks (b i64) (nb i64)) -> bool
   (if (fx>= b nb)
     nil
     (let* ((blk (vec-ref blks b)) (tm (xa-air-blk-term blk))
            (top (if (null tm) "" (str (xa-air-term-op tm)))))
-      (if (and (equal top "ret") (fx> (xa-list-len (xa-air-term-args tm)) 1))
+      (if (and (or (equal top "ret") (equal top "h.catch-ret")) (fx> (xa-list-len (xa-air-term-args tm)) 1))
         t
         (let ((ins (xa-air-blk-insts blk)))
           (if (xa-air-ipa-svnm-insts-mv-p ins 0 (vec-len ins))

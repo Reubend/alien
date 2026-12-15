@@ -219,7 +219,7 @@
           -1
           (parse-u64-loop txt st (len txt) 0))))))
 
-;; Check compiler init-prefix headroom on Linux x86-64 (`xa-qs-min-cells == 16`, `ALLOC_BYTES <= 1200000`).
+;; Check compiler init-prefix headroom on Linux x86-64 (`xa-qs-min-cells == 4`, `ALLOC_BYTES <= 1200000`).
 (def- check-init-prefix ((comp str)) -> i64 (!io !exec)
   (let ((un (sh/exec-cmd (list "uname" "-sm") "")))
     (if (not (and (fx= (at un 0) 0) (equal (s/trim (at un 1)) "Linux x86_64")))
@@ -227,8 +227,8 @@
       (let* ((r (sh/exec-cmd (list comp "--gc-stats" "--call" "xa-qs-min-cells") ""))
              (mc (s/trim (at r 1)))
              (ab (extract-u64-after (at r 2) "ALLOC_BYTES=")))
-        (+ (ck (and (fx= (at r 0) 0) (equal mc "16"))
-               (cat "xa-qs-min-cells == 16 (got " mc ")") (at r 2))
+        (+ (ck (and (fx= (at r 0) 0) (equal mc "4"))
+               (cat "xa-qs-min-cells == 4 (got " mc ")") (at r 2))
            (ck (and (fx>= ab 0) (fx<= ab 1200000))
                (cat "compiler init-prefix headroom (" (str ab) " B <= 1200000 B)") (at r 2)))))))
 

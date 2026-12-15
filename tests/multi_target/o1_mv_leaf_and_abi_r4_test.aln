@@ -322,7 +322,87 @@
     (fx+ (fx+ (fx+ f0 (fx+ f0v f0p)) (fx+ f1 f2))
          (fx+ (fx+ f3 f4) (fx+ (fx+ f5 f6) (fx+ (fx+ fbt1 fbt2) (fx+ f7 (fx+ f8 f9))))))))
 
-;; Execute all 4 compiler regression suites and exit 0 only when every check passes.
+;; Build `n` live non-tail chained functions so neither tree-shaking nor tail-elision removes their return clears.
+(def- chain-fns ((i i64) (n i64) (acc str)) -> str
+  (if (fx>= i n)
+    acc
+    (let ((body (if (fx= i 0) "(fx+ (fx* x 3) 1)" (cat "(fx+ (ch-" (str (fx- i 1)) " x) (fx+ x " (str i) "))"))))
+      (chain-fns (fx+ i 1) n (cat acc "(def ch-" (str i) " (x) " body ")\n")))))
+
+;; Count exact 13-byte x86-64 `mov qword gs:[224], 0` (`65 48 c7 04 25 e0 00 00 00 00 00 00 00`) occurrences in `b`.
+(def- count-gs224-clr ((b str) (i i64) (lim i64) (acc i64)) -> i64
+  (if (fx> i lim)
+    acc
+    (let ((hit (and (fx= (at b i) 101) (fx= (at b (fx+ i 1)) 72) (fx= (at b (fx+ i 2)) 199)
+                    (fx= (at b (fx+ i 3)) 4) (fx= (at b (fx+ i 4)) 37) (fx= (at b (fx+ i 5)) 224)
+                    (fx= (at b (fx+ i 6)) 0) (fx= (at b (fx+ i 7)) 0) (fx= (at b (fx+ i 8)) 0)
+                    (fx= (at b (fx+ i 9)) 0) (fx= (at b (fx+ i 10)) 0) (fx= (at b (fx+ i 11)) 0)
+                    (fx= (at b (fx+ i 12)) 0))))
+      (count-gs224-clr b (fx+ i (if hit 13 1)) lim (if hit (fx+ acc 1) acc)))))
+
+;; Count `mov qword gs:[224], 0` clears inside ELF file `path`, or -1 when too short.
+(def- elf-gs224-clr-count ((path str)) -> i64 !fs-ro
+  (let ((b (read-file path)))
+    (if (fx< (len b) 13) -1 (count-gs224-clr b 0 (fx- (len b) 13) 0))))
+
+;; Verify `sv-clean-x64` fails closed on both escaping MV-calling lambdas (>=64-fn par-fused) and MV `h.catch-ret` (<64-fn par-small).
+(def- test-sv-clean-failclosed ((tmp str)) -> i64 (!io !fs !fs-ro !exec)
+  (let* ((s1 (cat tmp "/sv_lam_esc.aln"))
+         (b10 (cat tmp "/sv_lam_esc_o0"))
+         (b11 (cat tmp "/sv_lam_esc_o1"))
+         (b12 (cat tmp "/sv_lam_esc_o2"))
+         (_w1 (write-file s1
+                (cat (chain-fns 0 65 "")
+                  "(def mv-prod (x) (values x (fx+ x 100)))\n"
+                  "(def make-lam () (let ((f (lambda (x) (mv-prod x)))) (cons f nil)))\n"
+                  "(def run-clo (p x) (funcall (car p) x))\n"
+                  "(def clean-after-clo (p x) (let ((u (run-clo p x))) (fx+ u 1)))\n"
+                  "(def xa-cli-main () -> i64 !io\n"
+                  "  (let ((p (make-lam)))\n"
+                  "    (print (list (ch-64 5) (clean-after-clo p 5)\n"
+                  "                 (bind (a b) (run-clo p 5) (list a b))\n"
+                  "                 (bind (a b) (clean-after-clo p 5) (list a b)))) 0))\n")))
+         (c10 (sh/exec-cmd (list "./build/alien" "-O0" "--file" s1 "--bin" b10) ""))
+         (c11 (sh/exec-cmd (list "./build/alien" "-O1" "--file" s1 "--bin" b11) ""))
+         (c12 (sh/exec-cmd (list "./build/alien" "-O2" "--verify-ir" "--file" s1 "--bin" b12) ""))
+         (n10 (if (fx= (at c10 0) 0) (elf-gs224-clr-count b10) -1))
+         (n11 (if (fx= (at c11 0) 0) (elf-gs224-clr-count b11) -2))
+         (w1 "(2416 6 (5 105) (6 nil))")
+         (f1a (ck (and (fx= (at c10 0) 0) (fx= (at c11 0) 0) (fx= (at c12 0) 0) (fx> n10 0) (fx= n11 n10))
+                "sv-clean-x64 >=64-fn fails closed when lambda wraps MV producer call"
+                (cat "o0=" (str n10) " o1=" (str n11))))
+         (f1b (run-parity "sv-clean-x64 >=64-fn escaping MV lambda -O1 parity" (list "true") (list b11) w1))
+         (f1c (run-parity "sv-clean-x64 >=64-fn escaping MV lambda -O2 --verify-ir parity" (list "true") (list b12) w1))
+         (f1d (run-parity "sv-clean-x64 >=64-fn escaping MV lambda GC64K parity" (list "true") (list b11 "--gc-size" "65536") w1))
+         (s2 (cat tmp "/sv_catch_ret_mv.aln"))
+         (b20 (cat tmp "/sv_catch_ret_mv_o0"))
+         (b21 (cat tmp "/sv_catch_ret_mv_o1"))
+         (b22 (cat tmp "/sv_catch_ret_mv_o2"))
+         (_w2 (write-file s2
+                (cat (chain-fns 0 10 "")
+                  "(def throw-mv (x) (return-val (values x (fx+ x 10))))\n"
+                  "(def throw-sv (x) (return-val (fx+ x 1)))\n"
+                  "(def clean-fn (x) (fx+ x 99))\n"
+                  "(def xa-cli-main () -> i64 !io\n"
+                  "  (print (list (ch-9 7) (catch-return (throw-mv 7))\n"
+                  "               (bind (a b) (catch-return (throw-mv 7)) (list a b))\n"
+                  "               (bind (a b) (catch-return (throw-sv 7)) (list a b))\n"
+                  "               (bind (a b) (catch-return (clean-fn 7)) (list a b)))) 0)\n")))
+         (c20 (sh/exec-cmd (list "./build/alien" "-O0" "--file" s2 "--bin" b20) ""))
+         (c21 (sh/exec-cmd (list "./build/alien" "-O1" "--file" s2 "--bin" b21) ""))
+         (c22 (sh/exec-cmd (list "./build/alien" "-O2" "--verify-ir" "--file" s2 "--bin" b22) ""))
+         (n20 (if (fx= (at c20 0) 0) (elf-gs224-clr-count b20) -1))
+         (n21 (if (fx= (at c21 0) 0) (elf-gs224-clr-count b21) -2))
+         (w2 "(130 7 (7 17) (8 nil) (106 nil))")
+         (f2a (ck (and (fx= (at c20 0) 0) (fx= (at c21 0) 0) (fx= (at c22 0) 0) (fx> n20 0) (fx= n21 n20))
+                "sv-clean-x64 <64-fn fails closed on multi-value h.catch-ret"
+                (cat "o0=" (str n20) " o1=" (str n21))))
+         (f2b (run-parity "sv-clean-x64 <64-fn MV h.catch-ret -O1 parity" (list "true") (list b21) w2))
+         (f2c (run-parity "sv-clean-x64 <64-fn MV h.catch-ret -O2 --verify-ir parity" (list "true") (list b22) w2))
+         (f2d (run-parity "sv-clean-x64 <64-fn MV h.catch-ret GC64K parity" (list "true") (list b21 "--gc-size" "65536") w2)))
+    (fx+ (fx+ (fx+ f1a f1b) (fx+ f1c f1d)) (fx+ (fx+ f2a f2b) (fx+ f2c f2d)))))
+
+;; Execute all 5 compiler regression suites and exit 0 only when every check passes.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
   (let* ((tmp (sh/mktemp-dir "o1_mv_leaf_abi_r4"))
          (js (cat tmp "/wasi.mjs"))
@@ -332,7 +412,8 @@
          (f1 (test-bug1 tmp js qemu node))
          (f2 (test-bug2 tmp))
          (f3 (test-o1-mv-and-leaf tmp js qemu node))
-         (tot (fx+ f1 (fx+ f2 f3))))
+         (f4 (test-sv-clean-failclosed tmp))
+         (tot (fx+ (fx+ f1 f2) (fx+ f3 f4))))
     (sh/rm-rf tmp)
     (print (cat "o1_mv_leaf_and_abi_r4_test: FAIL=" (str tot)))
     (if (fx= tot 0) 0 1)))
