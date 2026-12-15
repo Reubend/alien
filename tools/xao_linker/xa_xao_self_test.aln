@@ -1247,11 +1247,11 @@
            (cat "Self-test failed: valid EFF_ESCAPE + CAP_EXPORT !dyn(256) rejected: " err-dyn-ok))
           (t nil))))))
 
-;; Create a mode-0700 private temporary directory for linker self-tests.
+;; Create a mode-0700 private temporary directory for linker self-tests, validating absolute TMPDIR and passing `--`.
 (def xal-mktemp-dir ((pfx str)) !exec
   (let* ((ex (sys-exec
                (list "/bin/sh" "-c"
-                     "PATH=/usr/bin:/bin; d=$(mktemp -d \"${TMPDIR:-/tmp}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\""
+                     "PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/${1}.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\""
                      "_" pfx)
                ""))
          (rc (car ex))
@@ -1764,3 +1764,22 @@
       ((not (equal err4 want))
        (cat "comp-err-order self-test (--workers 4): expected " want ", got " (or err4 "nil")))
       (t nil))))
+
+;; Verify CLI hardening: --acr/--acr-coop conflict in both orders, --self-test rejecting build-only flags, and absolute TMPDIR fallback.
+(def xal-st-cli-hardening () -> (? str) (!io !fs !exec !try)
+  (bind (o1 e1) (xal-parse-cli (list "--acr" "--acr-coop") (xal-default-cli-opts))
+    (bind (o2 e2) (xal-parse-cli (list "--acr-coop" "--acr") (xal-default-cli-opts))
+      (let* ((bin (car (sys-argv)))
+             (r-man (sys-exec (list bin "--self-test" "--manifest" "/nonexistent") ""))
+             (r-o2 (sys-exec (list bin "--self-test" "-O2") ""))
+             (r-tmp (sys-exec (list "/bin/sh" "-c"
+                                    "TMPDIR=rel_bad_tmpdir; export TMPDIR; PATH=/usr/bin:/bin; td=${TMPDIR:-/tmp}; case \"$td\" in /*) ;; *) td=/tmp;; esac; d=$(mktemp -d -- \"${td%/}/xal_st_tmp.XXXXXX\") && chmod 700 \"$d\" && printf %s \"$d\" && rm -rf -- \"$d\"")
+                              "")))
+        (cond
+          ((or (not (null o1)) (null e1)) "cli-hardening self-test: --acr --acr-coop was not rejected")
+          ((or (not (null o2)) (null e2)) "cli-hardening self-test: --acr-coop --acr was not rejected")
+          ((fx= (car r-man) 0) "cli-hardening self-test: --self-test --manifest was not rejected")
+          ((fx= (car r-o2) 0) "cli-hardening self-test: --self-test -O2 was not rejected")
+          ((or (not (fx= (car r-tmp) 0)) (fx< (string-find (cadr r-tmp) "/tmp/xal_st_tmp." 0) 0))
+           "cli-hardening self-test: relative TMPDIR did not fall back to /tmp")
+          (t nil))))))

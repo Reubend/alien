@@ -254,6 +254,18 @@
   (and (or (xav-amir-adr-reg-p r amask aux fpm cd) (xav-amir-nfx-ptr-p nfx cd r))
        (null (xav-fp-base-ea r rsp framed fpm)) (null (xav-fpm-tc-prov fpm r))))
 
+;; True when any aligned 8-byte stack slot in `[o, end)` may hold an address, pointer, header word, or uninit/clob data
+;; (only slots <= -16 explicitly marked plain non-address raw `t`, `'fx`, or `'nfx-nil` are proven address-free).
+(def- xav-amir-adr-span-bad-p ((o i64) (end i64) (rslots xai-rslots-map)) -> bool
+  (cond
+    ((fx>= o end) nil)
+    ((fx> o -16) t)
+    (t
+     (let ((rt (xav-rs-get rslots o)))
+       (if (or (eq rt t) (eq rt 'fx) (eq rt 'nfx-nil))
+         (xav-amir-adr-span-bad-p (fx+ o 8) end rslots)
+         t)))))
+
 ;; Update `cd.adr`/`cd.ptr60` for GPR loads (`2`/`38`/`135`/`143`) using at most 6 register arguments and one `rslots` lookup.
 (def- xav-amir-adr-cd-load ((ins list) (op i64) (st xai-amir-st) (cd i64) (wmask i64)) -> i64
   (let* ((rsp (at st 0))
@@ -280,8 +292,15 @@
        (let ((roff (fx+ (fx+ be (xav-i3 ins)) 8))
              (db (fxand wmask 65487)))
          (cond
-           ((or (not (fx= (fxand roff 7) 0)) (and (fx>= roff -8) (fx< roff 16)))
+           ((and (fx>= roff -8) (fx< roff 16))
             (fxor (fxand cd (fxxor clr -1)) (fxshl db 21)))
+           ((not (fx= (fxand roff 7) 0))
+            (let ((w (case op (38 1) ((143 245) 2) ((135 261) 4) (else 8))))
+              (cond
+                ((xav-amir-adr-span-bad-p (xav-align-down-8 roff) (fx+ roff w) rslots)
+                 (fxor (fxand cd (fxxor clr -1)) (fxshl db 21)))
+                ((fx= (fxand cd clr) 0) cd)
+                (t (fxand cd (fxxor clr -1))))))
            (t
             (let* ((rt (xav-rs-get rslots roff))
                    (bad-ld (or (eq rt 'adr) (eq rt 'clob)
@@ -342,6 +361,20 @@
           ((and framed (xav-cd-np60-p cd) (fx<= poff -16) (eq rtag 'nfx)) (fxor (fxand cd (fxxor clr -1)) (fxshl db 37)))
           (t (if (fx= (fxand cd clr) 0) cd (fxand cd (fxxor clr -1)))))))))
 
+;; True when `shl d, cnt` (op 34) immediately after `(2 d base disp)` shifts out every byte outside address-free
+;; stack slots (the x64 `v.extract-mem` lane idiom: only bytes `[roff, roff + 8 - cnt/8)` survive in `d`).
+(def- xav-amir-adr-lane-clear-p ((d i64) (cnt i64) prev-ins (st xai-amir-st)) -> bool
+  (and (not (null prev-ins)) (fx= (car prev-ins) 2) (equal (xav-i1 prev-ins) d)
+       (not (equal (xav-i2 prev-ins) d))
+       (fixnump cnt) (fx> cnt 0) (fx< cnt 64) (fx= (fxand cnt 7) 0)
+       (xav-flag-pm (at st 2) 1)
+       (let ((be (xav-fp-base-ea (xav-i2 prev-ins) (at st 0) t (at st 10))))
+         (and (numberp be)
+              (let* ((roff (fx+ (fx+ be (xav-i3 prev-ins)) 8))
+                     (keep (fx- 8 (fxshr cnt 3))))
+                (and (fx<= roff -16)
+                     (not (xav-amir-adr-span-bad-p (xav-align-down-8 roff) (fx+ roff keep) (at st 6)))))))))
+
 ;; Update `cd.adr`/`cd.ptr60` for immediate add/sub/or/xor/shifts and `lea-rm` (`11`/`12`/`14`/`32`/`33`/`34`/`35`/`36`).
 (def- xav-amir-adr-cd-add-lea ((ins list) prev-ins (op i64) (st xai-amir-st) (cd i64) (code-lbls xai-str-set)) -> i64
   (let ((d (xav-i1 ins)))
@@ -382,7 +415,8 @@
           (else
            (let* ((cnt (xav-i2 ins))
                   (keep-p60 (if (fx= op 34) (fx= (fxand cnt 63) 0) (fx= cnt 0)))
-                  (set-adr (if (xav-amir-adr-reg-p d amask aux fpm cd) (fxshl db 21) 0))
+                  (lane-clr (and (fx= op 34) (xav-amir-adr-lane-clear-p d cnt prev-ins st)))
+                  (set-adr (if (and (not lane-clr) (xav-amir-adr-reg-p d amask aux fpm cd)) (fxshl db 21) 0))
                   (set-p60 (if (and keep-p60 (not (fx= (fxand (xav-cd-ptr60 cd) db) 0))) (fxshl db 37) 0)))
              (fxor base-cd (fxor set-adr set-p60)))))))))
 

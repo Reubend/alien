@@ -210,28 +210,29 @@
 
 ;; Verify and re-encode the exact same parsed MIR, rejecting AIR-only dumps or unresolved external symbols.
 (def xav-elf-bind-form ((elf str) form0 (comp str) (td str)) -> str (!fs !exec)
-  (let ((ri (if (pairp form0) (xav-mir-dump-root-info (car form0)) nil))
-        (form (if (pairp form0) (list 'xa-air-mir-dump (nth 1 form0) (nth 2 form0) (nth 3 form0)
-                                      (xav-mir-dump-strip-ev-fns (nth 4 form0))) form0)))
-  (cond
-    ((and (pairp ri) (fx= (xav-list-len form0) 6)) "rt-air-v1 requires linked-image verification, not packed ELF binding")
-    ((fx= (car (xav-elf-packed-layout elf)) 0) "unsupported ELF layout (expected closed packed x86-64 ELF)")
-    ((not (and (pairp form0) (pairp ri) (xav-mir-dump-len-ok-p ri form0) (equal (nth 0 ri) "x64") (pairp (nth 4 form0))))
-     "ELF binding requires a nonempty x86-64 MIR dump")
-    ((not (null (xav-mir-dump-ev-err (nth 1 ri) (nth 4 form0)))) (str (xav-mir-dump-ev-err (nth 1 ri) (nth 4 form0))))
-    (t
-     (bind (ok msg _af _mf _mi) (xav-verify-air-form-rt form (xav-make-rt-tables-opts t))
-       (let ((dead (if ok (xav-elf-dead-code-err (nth 4 form)) "")))
-         (cond
-           ((not ok) msg)
-           ((not (equal dead "")) dead)
-           (t
-            (bind (planned code data) (xav-elf-plan (nth 4 form) (list '(0 "_start")) nil)
-              (if (not planned)
-                "MIR is not in the closed packed ELF profile"
-                (let ((out (xav-path-join td "elf-bind-expected")))
-                  (bind (encoded why) (xav-elf-encode comp td code data out)
-                    (if encoded (xav-elf-bind-bytes elf (read-file out)) why)))))))))))))
+  (let ((ri (if (pairp form0) (xav-mir-dump-root-info (car form0)) nil)))
+    (cond
+      ((not (and (pairp form0) (pairp ri) (xav-mir-dump-len-ok-p ri form0) (equal (nth 0 ri) "x64")))
+       "ELF binding requires a nonempty x86-64 MIR dump")
+      ((fx= (xav-list-len form0) 6) "rt-air-v1 requires linked-image verification, not packed ELF binding")
+      ((fx= (car (xav-elf-packed-layout elf)) 0) "unsupported ELF layout (expected closed packed x86-64 ELF)")
+      ((not (pairp (nth 4 form0))) "ELF binding requires a nonempty x86-64 MIR dump")
+      ((not (null (xav-mir-dump-ev-err (nth 1 ri) (nth 4 form0)))) (str (xav-mir-dump-ev-err (nth 1 ri) (nth 4 form0))))
+      (t
+       (let ((form (list 'xa-air-mir-dump (nth 1 form0) (nth 2 form0) (nth 3 form0)
+                         (xav-mir-dump-strip-ev-fns (nth 4 form0)))))
+         (bind (ok msg _af _mf _mi) (xav-verify-air-form-rt form (xav-make-rt-tables-opts t))
+           (let ((dead (if ok (xav-elf-dead-code-err (nth 4 form)) "")))
+             (cond
+               ((not ok) msg)
+               ((not (equal dead "")) dead)
+               (t
+                (bind (planned code data) (xav-elf-plan (nth 4 form) (list '(0 "_start")) nil)
+                  (if (not planned)
+                    "MIR is not in the closed packed ELF profile"
+                    (let ((out (xav-path-join td "elf-bind-expected")))
+                      (bind (encoded why) (xav-elf-encode comp td code data out)
+                        (if encoded (xav-elf-bind-bytes elf (read-file out)) why))))))))))))))
 
 ;; Parse a single dump snapshot and bind it to a single candidate snapshot; I/O or reader errors reject.
 (def xav-elf-bind-files ((elf-path str) (mir-path str) (comp str) (td str)) -> str (!fs !exec !try)
