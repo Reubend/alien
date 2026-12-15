@@ -159,16 +159,20 @@
       dst
       (copy-i32-loop (i32-vec-set dst i (i32-vec-ref src i)) src (fx+ i 1) n)))
 
-  ;; Computes doubled growth capacity >= need, clamped to hard-max so doubling never overshoots container lane limits.
+  ;; Computes doubled growth capacity >= need, clamped to hard-max without 61-bit fixnum wraparound.
   (def grow-cap-clamped ((cur-cap i64) (need i64) (hard-max i64)) -> i64
-    (let* ((dbl (if (fx> cur-cap 0) (fxshl cur-cap 1) 16))
+    (let* ((dbl (cond
+                  ((fx<= cur-cap 0) 16)
+                  ((or (fx>= cur-cap 576460752303423488) (fx>= cur-cap (fxshr hard-max 1))) hard-max)
+                  (t (fxshl cur-cap 1))))
            (cand (max-i64 dbl need)))
       (min-i64 cand hard-max)))
 
-  ;; Allocates a new !i32-vec of size new-len (filled with fill) and copies the first copy-n lanes of src.
+  ;; Allocates a new !i32-vec of size max(0, new-len) (filled with fill) and copies the first copy-n lanes of src.
   (def grow-i32-vec ((src &i32-vec) (copy-n i64) (new-len i64) (fill i64)) -> !i32-vec
-    (let ((n (min-i64 copy-n (min-i64 (i32-vec-len src) new-len))))
-      (copy-i32-loop (i32-vec-make new-len fill) src 0 n)))
+    (let* ((nl (if (fx<= new-len 0) 0 new-len))
+           (n (min-i64 (max-i64 copy-n 0) (min-i64 (i32-vec-len src) nl))))
+      (copy-i32-loop (i32-vec-make nl fill) src 0 n)))
 
   ;; Copies the first n bytes from src into dst (#505 writable-BCE + #508 AVX2 auto-vectorization).
   (def- copy-u8-loop ((dst !u8-vec) (src &u8-vec) (i i64) (n i64)) -> !u8-vec
@@ -176,10 +180,11 @@
       dst
       (copy-u8-loop (u8-vec-set dst i (u8-vec-ref src i)) src (fx+ i 1) n)))
 
-  ;; Allocates a new !u8-vec of size new-len (filled with fill) and copies the first copy-n bytes of src.
+  ;; Allocates a new !u8-vec of size max(0, new-len) (filled with fill) and copies the first copy-n bytes of src.
   (def grow-u8-vec ((src &u8-vec) (copy-n i64) (new-len i64) (fill i64)) -> !u8-vec
-    (let ((n (min-i64 copy-n (min-i64 (u8-vec-len src) new-len))))
-      (copy-u8-loop (u8-vec-make new-len fill) src 0 n)))
+    (let* ((nl (if (fx<= new-len 0) 0 new-len))
+           (n (min-i64 (max-i64 copy-n 0) (min-i64 (u8-vec-len src) nl))))
+      (copy-u8-loop (u8-vec-make nl fill) src 0 n)))
 
   ;; Copies the first n lanes from src into dst (#505 writable-BCE + #508 AVX2 auto-vectorization).
   (def- copy-f64-loop ((dst !f64-vec) (src &f64-vec) (i i64) (n i64)) -> !f64-vec

@@ -156,12 +156,19 @@
   (def last-idx ((bp i64) (sl i64) (i i64) (acc (list i64))) -> (list i64)
     (if (fx>= i bp) (reverse acc) (last-idx bp sl (fx+ i 1) (cons (fx- (fx* (fx+ i 1) sl) 1) acc))))
 
-  ;; Pure stdlib helper `nth-i64`.
+  ;; Returns the idx-th element of xs, or 0 when idx is negative or past the end of xs.
   (def nth-i64 ((xs (list i64)) (idx i64)) -> i64
-    (if (fx= idx 0) (car xs) (nth-i64 (cdr xs) (fx- idx 1))))
+    (cond
+      ((or (null xs) (fx< idx 0)) 0)
+      ((fx= idx 0) (car xs))
+      (t (nth-i64 (cdr xs) (fx- idx 1)))))
 
-  ;; Pure helper `iabs`: `((x i64)) -> i64`.
-  (def iabs ((x i64)) -> i64 (if (fx< x 0) (fx- 0 x) x))
+  ;; Absolute value of a 61-bit fixnum, saturating MIN_FIXNUM (-2^60) to MAX_FIXNUM (2^60 - 1).
+  (def iabs ((x i64)) -> i64
+    (cond
+      ((fx= x -1152921504606846976) 1152921504606846975)
+      ((fx< x 0) (fx- 0 x))
+      (t x)))
 
   ;; Pure helper `elem-mask`: `((dt sym)) -> i64`.
   (def elem-mask ((dt sym)) -> i64 (if (eq dt 'f32) 3 1))
@@ -198,9 +205,12 @@
   ;; Pure helper `hex-nib`: `((v i64)) -> i64`.
   (def hex-nib ((v i64)) -> i64 (if (fx< v 10) (fx+ 48 v) (fx+ 87 v)))
 
-  ;; Pure helper `next-pow2`: `((cap i64) (p i64)) -> i64`.
+  ;; Smallest power of two >= cap starting from p (or 1 if p <= 0), capped at 2^59 without wraparound.
   (def next-pow2 ((cap i64) (p i64)) -> i64
-    (if (fx>= p cap) p (next-pow2 cap (fxshl p 1))))
+    (cond
+      ((fx<= p 0) (next-pow2 cap 1))
+      ((or (fx>= p cap) (fx>= p 576460752303423488)) p)
+      (t (next-pow2 cap (fxshl p 1)))))
 
   ;; Pure helper `last-slash`: `((p str) (i i64)) -> i64`.
   (def last-slash ((p str) (i i64)) -> i64
@@ -419,9 +429,12 @@
       ((fx= (i64-vec-ref ks sl) k) sl)
       (t (grp-hash-probe-i64 ks us k (fxand (fx+ sl 1) mask) mask))))
 
-  ;; Pure helper `next-pow2-2`: `((n i64) (p i64)) -> i64`.
+  ;; Smallest power of two >= n starting from p (or 1 if p <= 0), capped at 2^59 without wraparound.
   (def next-pow2-2 ((n i64) (p i64)) -> i64
-    (if (or (fx>= p n) (fx>= p 576460752303423488)) p (next-pow2-2 n (fxshl p 1))))
+    (cond
+      ((fx<= p 0) (next-pow2-2 n 1))
+      ((or (fx>= p n) (fx>= p 576460752303423488)) p)
+      (t (next-pow2-2 n (fxshl p 1)))))
 
   ;; Pure stdlib helper `ptr-params`.
   (def ptr-params ((names (list str))) -> (list str)
@@ -474,9 +487,12 @@
           (cat "  and.b64 %rd30, " rp ", " (str mask) "; setp.ne.u64 %p0, %rd30, 0; @%p0 trap;")
           (cat "  setp.lt.u64 %p0, " rl ", " req "; @%p0 trap;")))
 
-  ;; Pure helper `next-pow2-3`: `((n i64) (p i64)) -> i64`.
+  ;; Smallest power of two >= n starting from p (or 1 if p <= 0), capped at 2^59 without wraparound.
   (def next-pow2-3 ((n i64) (p i64)) -> i64
-    (if (fx>= p n) p (next-pow2-3 n (fx* p 2))))
+    (cond
+      ((fx<= p 0) (next-pow2-3 n 1))
+      ((or (fx>= p n) (fx>= p 576460752303423488)) p)
+      (t (next-pow2-3 n (fxshl p 1)))))
 
   ;; Pure helper `id-start?`: `((b i64)) -> bool`.
   (def id-start? ((b i64)) -> bool
@@ -534,9 +550,9 @@
   (def list-index ((xs (list i64)) (x i64) (i i64)) -> i64
     (cond ((null xs) -1) ((fx= (car xs) x) i) (t (list-index (cdr xs) x (fx+ i 1)))))
 
-  ;; Pure helper `power2`: `((n i64) (x int) (a int)) -> int`.
+  ;; Computes a * x^n by binary exponentiation (returns a immediately when n <= 0).
   (def power2 ((n i64) (x int) (a int)) -> int
-    (cond ((fx= n 0) a) ((fx= n 1) (* a x))
+    (cond ((fx<= n 0) a) ((fx= n 1) (* a x))
           (t (power2 (fxshr n 1) (* x x) (if (fx= (fxand n 1) 0) a (* a x))))))
 
   ;; Pure helper `ds-char-ok?`: `((b i64)) -> bool`.
@@ -559,10 +575,11 @@
     (list (cat "  ld.param.u64 " rp ", [p" (str idx) "];")
           (cat "  ld.param.u64 " rl ", [n" (str idx) "];")))
 
-  ;; Pure helper `count-sub-lp`: `((s str) (pat str) (pos i64) (acc i64)) -> i64`.
+  ;; Counts non-overlapping occurrences of non-empty pat in s from pos (returns acc on empty pat).
   (def count-sub-lp ((s str) (pat str) (pos i64) (acc i64)) -> i64
-    (let ((idx (string-find s pat pos)))
-      (if (fx< idx 0) acc (count-sub-lp s pat (fx+ idx (len pat)) (fx+ acc 1)))))
+    (if (fx<= (len pat) 0) acc
+      (let ((idx (string-find s pat pos)))
+        (if (fx< idx 0) acc (count-sub-lp s pat (fx+ idx (len pat)) (fx+ acc 1))))))
 
   ;; Pure helper `dt-esz`: `((dt sym)) -> i64`.
   (def dt-esz ((dt sym)) -> i64 (if (eq dt 'f32) 4 2))

@@ -894,14 +894,23 @@
           (make-seriesdata (groupbucket-labels gb)
                            (g/make-samples (i64-vec-from-list sorted) (f64-vec-from-list (acc-values m sorted c nil))))))))
 
+  ;; True when every series in ds has equal timestamp and value vector lengths.
+  (def- all-samples-ok-p ((ds (list SeriesData))) -> bool
+    (if (null ds) t
+      (let ((sm (seriesdata-samples (car ds))))
+        (and (fx= (i64-vec-len (g/samples-ts sm)) (f64-vec-len (g/samples-vals sm)))
+             (all-samples-ok-p (cdr ds))))))
+
   ;; Aggregates query results across series grouped by the label names by (sum, avg, min, max or count of the
   ;; values sharing a timestamp, folded in series order), one output series per group in first-seen order.
   (def tsdb-group-by ((ds (list SeriesData)) (by (list str)) (agg sym)) -> (r/Result (list SeriesData) str)
     (let ((c (cond ((eq agg 'sum) 0) ((eq agg 'avg) 1) ((eq agg 'min) 2) ((eq agg 'max) 3) ((eq agg 'count) 4) (t -1))))
-      (if (fx< c 0) (r/Err "tsdb: unknown group aggregation")
-        (let (((gs0 (!map str GroupBucket)) (map)))
-          (bind ((gs (map str GroupBucket)) (order (list str))) (partition-groups ds by gs0 nil)
-            (r/Ok (groups-out gs (reverse order) c (canon-nan) nil)))))))
+      (cond
+        ((fx< c 0) (r/Err "tsdb: unknown group aggregation"))
+        ((not (all-samples-ok-p ds)) (r/Err "tsdb: mismatched sample timestamp and value lengths"))
+        (t (let (((gs0 (!map str GroupBucket)) (map)))
+             (bind ((gs (map str GroupBucket)) (order (list str))) (partition-groups ds by gs0 nil)
+               (r/Ok (groups-out gs (reverse order) c (canon-nan) nil))))))))
 
   ;; Output series for the group keys in order.
   (def- groups-out ((gs (map str GroupBucket)) (ks (list str)) (c i64) (nan f64) (acc (list SeriesData))) -> (list SeriesData)

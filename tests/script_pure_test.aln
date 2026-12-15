@@ -653,7 +653,13 @@
                            (and (s/contains norm-usage "(default: 8080)")
                                 (not (s/contains norm-usage "(default: \"8080\")")))))
          (_43 (assert-true "R28 usage formats normalized int f64 default as float"
-                           (s/contains norm-usage "(default: 5.0)"))))
+                           (s/contains norm-usage "(default: 5.0)")))
+         (_44 (assert-err "int BigInt default rejected"
+                (cli/parse-args nil (list (list "big" 'int "-b" 99999999999999999999 "Big")))))
+         (_45 (assert-err "pos-int BigInt default rejected"
+                (cli/parse-args nil (list (list "bigp" 'pos-int "-p" 99999999999999999999 "BigP")))))
+         (_46 (assert-err "int negative BigInt default rejected"
+                (cli/parse-args nil (list (list "bign" 'int "-n" -99999999999999999999 "BigN"))))))
     'wave1-cli-ok))
 
 ;; Dispatches a closed cli/CliTag via Wave-T12 exhaustive bare-key case (no catch-all arm).

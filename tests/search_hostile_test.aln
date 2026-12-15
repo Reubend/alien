@@ -7,6 +7,7 @@
 ;;;   <bin> --call main --args "(100000 20261206 25)"
 
 (import result :as res)
+(import common_util :as cu)
 (import search_limits :as lim)
 (import bm25 :as bm25)
 (import bm25_core :as bm25c)
@@ -471,8 +472,22 @@
                       (f64> (bm25/bm25-idf 10 10) 0.0)))
          (slice-ok (and (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" -1 100) -1)
                         (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" 4 1) -1)
-                        (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" 0 100) -1))))
-    (and h2-ok h3-ok l1-ok np2-ok idf-ok slice-ok)))
+                        (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" 0 100) -1)))
+         ;; search_limits and common_util 61-bit wraparound, negative length, and infinite-loop regressions.
+         (grow-ok (and (fx= (lim/grow-cap-clamped 576460752303423488 100 1000000000) 1000000000)
+                       (fx= (lim/grow-cap-clamped 576460752303423488 100 1152921504606846975) 1152921504606846975)
+                       (fx= (i32-vec-len (lim/grow-i32-vec (i32-vec-make 2 0) 1 -5 0)) 0)
+                       (fx= (u8-vec-len (lim/grow-u8-vec (u8-vec-make 2 0) -1 -3 0)) 0)))
+         (cu-ok (and (fx= (cu/iabs -1152921504606846976) 1152921504606846975)
+                     (fx= (cu/next-pow2 576460752303423489 1) 576460752303423488)
+                     (fx= (cu/next-pow2 10 0) 16)
+                     (fx= (cu/next-pow2-2 10 -4) 16)
+                     (fx= (cu/next-pow2-3 576460752303423489 0) 576460752303423488)
+                     (= (cu/power2 -1 2 7) 7)
+                     (fx= (cu/count-sub-lp "abc" "" 0 0) 0)
+                     (fx= (cu/nth-i64 (list 10 20) -1) 0)
+                     (fx= (cu/nth-i64 (list 10 20) 5) 0))))
+    (and h2-ok h3-ok l1-ok np2-ok idf-ok slice-ok grow-ok cu-ok)))
 
 ;; Main entry point (optional CLI args: iterations [seed [bound-ms]], default 4000, 20261206, 25).
 (def main () -> str (!io !try)

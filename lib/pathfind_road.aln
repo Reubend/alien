@@ -295,7 +295,7 @@
         (cond
           ((or (fx< u 0) (fx>= u n) (fx< v 0) (fx>= v n))
            (res/Err "pathfind: edge endpoint out of bounds"))
-          ((or (fx< w 0) (fx> w max-w))
+          ((or (not (fixnump w)) (fx< w 0) (fx> w max-w))
            (res/Err "pathfind: edge weight negative or exceeds safe bound"))
           ((fx= u v) (validate-count-i64 n max-w us vs ws (fx+ i 1) m deg))
           (t (validate-count-i64 n max-w us vs ws (fx+ i 1) m

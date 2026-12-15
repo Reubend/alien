@@ -124,6 +124,12 @@
       (probe-1 "element limit enforced" (lambda () (element-limit-hit)))
       (probe-1 "pending replica cap enforced" (lambda () (pending-reps-hit (doc 1) 1 1100)))
       (probe-1 "rga-ops on a 200,000-code-point run is linear (one op, within 2 s)" (lambda () (long-run-ops 200000)))
+      (probe-1 "lamport rejects negative time and invalid replica"
+               (lambda () (and (match (cr/lamport-tick (cr/make-lamport -5 0)) ((r/Err _) t) (_ nil))
+                               (match (cr/lamport-tick (cr/make-lamport 0 -1)) ((r/Err _) t) (_ nil))
+                               (match (cr/lamport-tick (cr/make-lamport 0 16777216)) ((r/Err _) t) (_ nil))
+                               (match (cr/lamport-observe (cr/make-lamport -1 0) 5) ((r/Err _) t) (_ nil))
+                               (match (cr/lamport-observe (cr/make-lamport 0 -1) 5) ((r/Err _) t) (_ nil)))))
       (probe-1 "random field ops never raise" (lambda () (random-ops (doc 1) 20000 99))))))
 
 ;; Probe with the stats threaded last (for ->>).

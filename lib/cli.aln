@@ -198,14 +198,14 @@
            ((stringp default)
             (let ((pr (parse-typed-val (cat "--" name " default") 'int default)))
               (if (ok-p pr) pr nil)))
-           ((numberp default) (ok default))
+           ((fixnump default) (ok default))
            (t nil)))
         ((pos-int)
          (cond
            ((stringp default)
             (let ((pr (parse-typed-val (cat "--" name " default") 'pos-int default)))
               (if (ok-p pr) pr nil)))
-           ((and (numberp default) (>= default 1)) (ok default))
+           ((and (fixnump default) (fx>= default 1)) (ok default))
            (t nil)))
         ((f64)
          (cond

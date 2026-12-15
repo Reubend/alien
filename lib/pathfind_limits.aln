@@ -111,21 +111,27 @@
   (def heap-reset ((h !i64-vec)) -> !i64-vec
     (if (fx< (len h) 1) h (i64-vec-set h 0 0)))
 
-  ;; Returns the number of entries currently stored in the 4-ary min-heap (0 on empty vec).
+  ;; Returns the number of entries currently stored in the 4-ary min-heap (0 on empty or malformed vec).
   (def heap-size ((h i64-vec)) -> i64
-    (if (fx< (len h) 1) 0 (i64-vec-ref h 0)))
+    (if (fx< (len h) 1) 0
+      (let ((sz (i64-vec-ref h 0)))
+        (if (fixnump sz) sz 0))))
 
-  ;; True when pushing another entry would exceed Alien's 33,554,432-lane packed-vector ceiling (true on empty vec).
+  ;; True when pushing another entry would exceed Alien's 33,554,432-lane packed-vector ceiling (true on empty/malformed vec).
   (def heap-full? ((h i64-vec)) -> bool
-    (or (fx< (len h) 1) (fx>= (i64-vec-ref h 0) 16777214)))
+    (or (fx< (len h) 1)
+        (let ((sz (i64-vec-ref h 0)))
+          (or (not (fixnump sz)) (fx>= sz 16777214)))))
 
-  ;; Reads the minimum key at the root of a non-empty 4-ary min-heap (0 on short vec).
+  ;; Reads the minimum key at the root of a non-empty 4-ary min-heap (0 on short/malformed vec).
   (def heap-top-key ((h i64-vec)) -> i64
-    (if (fx< (len h) 3) 0 (i64-vec-ref h 1)))
+    (if (fx< (len h) 3) 0
+      (let ((k (i64-vec-ref h 1))) (if (fixnump k) k 0))))
 
-  ;; Reads the payload value at the root of a non-empty 4-ary min-heap (0 on short vec).
+  ;; Reads the payload value at the root of a non-empty 4-ary min-heap (0 on short/malformed vec).
   (def heap-top-val ((h i64-vec)) -> i64
-    (if (fx< (len h) 3) 0 (i64-vec-ref h 2)))
+    (if (fx< (len h) 3) 0
+      (let ((v (i64-vec-ref h 2))) (if (fixnump v) v 0))))
 
   ;; Copies the first n lanes of src into dst in place for safe heap growth.
   (def- copy-i64-prefix ((src i64-vec) (dst !i64-vec) (i i64) (n i64)) -> !i64-vec
@@ -160,7 +166,7 @@
       (if (fx< hl 1)
         h
         (let ((sz (i64-vec-ref h 0)))
-          (if (or (fx< sz 0) (fx>= sz 16777214) (fx> (fx+ (fxshl sz 1) 1) hl))
+          (if (or (not (fixnump sz)) (fx< sz 0) (fx>= sz 16777214) (fx> (fx+ (fxshl sz 1) 1) hl))
             h
             (let* ((need (fx+ (fxshl (fx+ sz 1) 1) 1))
                    ((h1 !i64-vec) (if (fx<= need hl) h (heap-grow h need)))
@@ -211,7 +217,7 @@
         h
         (let ((sz (i64-vec-ref h 0)))
           (cond
-            ((or (fx<= sz 0) (fx> sz 16777215) (fx> (fx+ (fxshl sz 1) 1) hl)) h)
+            ((or (not (fixnump sz)) (fx<= sz 0) (fx> sz 16777215) (fx> (fx+ (fxshl sz 1) 1) hl)) h)
             ((fx= sz 1) (i64-vec-set h 0 0))
             (t
              (let* ((nsz (fx- sz 1))
@@ -241,10 +247,15 @@
   (def fill-i32-neg1 ((buf !i32-vec) (off i64) (end i64)) -> !i32-vec
     (if (fx>= off end) buf (fill-i32-neg1 (i32-vec-set buf off -1) (fx+ off 1) end)))
 
-  ;; Returns the maximum lane value in an i64-vec (0 when empty).
+  ;; Returns the maximum lane value in an i64-vec, saturating wide 64-bit positives to MAX_FIXNUM (0 when empty).
   (def max-i64-vec ((v &i64-vec) (i i64) (m i64) (acc i64)) -> i64
     (if (fx>= i m) acc
-      (let ((x (i64-vec-ref v i))) (max-i64-vec v (fx+ i 1) m (if (fx> x acc) x acc)))))
+      (let* ((x (i64-vec-ref v i))
+             (next (cond
+                     ((not (fixnump x)) (if (> x 0) 1152921504606846975 acc))
+                     ((fx> x acc) x)
+                     (t acc))))
+        (max-i64-vec v (fx+ i 1) m next))))
 
   ;; Packs parallel (to, w) CSR vectors into one interleaved [to0, w0, ...] !i32-vec.
   (def pack-tw ((to &i32-vec) (w &i64-vec) (i i64) (m i64) (out !i32-vec)) -> !i32-vec

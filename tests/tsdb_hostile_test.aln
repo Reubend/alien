@@ -411,7 +411,13 @@
           (tb/gorilla-dec-fast (f64-vec-make 1 0.0) (i64-vec-make 1 0) "" 999999 4 0 0 0 0 -1)
       (bind ((s2 i64) (_t2 i64-vec) (_v2 f64-vec))
             (tb/gorilla-dec-fast (f64-vec-make 4 0.0) (i64-vec-make 4 0) (bytes-u64 0) 999999 4 1 0 0 0 4095)
-        (and (equal e1 "") (equal e2 "") (equal e3 "") (fx= s1 -1) (fx= s2 -1))))))
+        (let* ((bad-mono (db/make-seriesdata (list (ix/make-label "a" "1"))
+                           (g/make-samples (i64-vec-from-list (list 1 2)) (f64-vec-from-list (list 1.0)))))
+               (bad-unsort (db/make-seriesdata (list (ix/make-label "a" "1"))
+                             (g/make-samples (i64-vec-from-list (list 5 1)) (f64-vec-from-list (list 1.0)))))
+               (gb1 (match (db/tsdb-group-by (list bad-mono) (list "a") 'sum) ((r/Err _) t) (_ nil)))
+               (gb2 (match (db/tsdb-group-by (list bad-unsort) (list "a") 'avg) ((r/Err _) t) (_ nil))))
+          (and (equal e1 "") (equal e2 "") (equal e3 "") (fx= s1 -1) (fx= s2 -1) gb1 gb2))))))
 
 ;; Runs every crafted case and the mutation harness (args: iterations, seed, bound in ms, RSS cap in MiB).
 (def main () -> str (!io !fs-ro !try)
