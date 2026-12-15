@@ -1059,6 +1059,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
     private void cancelAndUnpinNodeImage(long nodeId, NodeRecord rec) {
         if (rec == null) return;
         rec.imageRequestGen = imageLoader.nextRequestGen();
+        rec.pendingAssetBucketPx = 0;
+        rec.hasBundledAsset = false;
         AlienImageLruCache.Key oldKey = rec.committedImageKey;
         rec.committedImageKey = null;
         if (oldKey != null) {
@@ -1205,9 +1207,10 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     && rec.assetId != null && !rec.assetId.isEmpty()
                     && !rec.assetId.startsWith("icon:")
                     && !pendingAssetNodes.contains(id)
-                    && rec.loadedAssetBucketPx > 0) {
+                    && rec.hasBundledAsset) {
                 int wantBucket = computeAssetBucketPx(rec);
-                if (wantBucket > rec.loadedAssetBucketPx) {
+                int activeBucket = Math.max(rec.loadedAssetBucketPx, rec.pendingAssetBucketPx);
+                if (wantBucket > activeBucket) {
                     if (applyBatchDepth > 0) {
                         pendingAssetNodes.add(id);
                     } else {
@@ -1491,14 +1494,19 @@ public final class AndroidViewBackend implements AlienViewBackend {
     private static final int ASSET_DEFAULT_BUCKET_PX = 1024;
     private static final int ASSET_MAX_BUCKET_PX = 2048;
 
-    private int computeAssetBucketPx(NodeRecord rec) {
-        int longPx = Math.max(q4ToPx(rec.frameWQ4), q4ToPx(rec.frameHQ4));
+    static int computeAssetBucketPxForLongPx(int longPx) {
         if (longPx <= 0) {
             return ASSET_DEFAULT_BUCKET_PX;
         }
-        int rounded = ((longPx + 255) / 256) * 256;
-        if (rounded > ASSET_MAX_BUCKET_PX) return ASSET_MAX_BUCKET_PX;
-        return rounded;
+        if (longPx >= ASSET_MAX_BUCKET_PX) {
+            return ASSET_MAX_BUCKET_PX;
+        }
+        return ((longPx + 255) / 256) * 256;
+    }
+
+    private int computeAssetBucketPx(NodeRecord rec) {
+        int longPx = Math.max(q4ToPx(rec.frameWQ4), q4ToPx(rec.frameHQ4));
+        return computeAssetBucketPxForLongPx(longPx);
     }
 
     private static String assetCacheKey(String assetId, int bucketPx) {
@@ -1510,17 +1518,19 @@ public final class AndroidViewBackend implements AlienViewBackend {
         if (maxDimPx <= 0 || outW <= 0 || outH <= 0) {
             return sample;
         }
-        while ((outW / (sample * 2)) >= maxDimPx && (outH / (sample * 2)) >= maxDimPx) {
+        while (sample <= (Integer.MAX_VALUE / 2)
+                && (outW / (sample * 2)) >= maxDimPx
+                && (outH / (sample * 2)) >= maxDimPx) {
             sample *= 2;
         }
         return sample;
     }
 
-    private Bitmap decodeAndCacheBundledAsset(String assetId, int bucketPx) {
+    private Bitmap decodeAndCacheBundledAsset(String assetId, int bucketPx, NodeRecord rec, long reqGen) {
         final String cacheKey = assetCacheKey(assetId, bucketPx);
         boolean allNotFound = true;
         for (int i = 0; i < ASSET_EXTS.length; i++) {
-            if (backendDestroyed) return null;
+            if (backendDestroyed || (rec != null && rec.imageRequestGen != reqGen)) return null;
             String ext = ASSET_EXTS[i];
             int sample = 1;
             try (InputStream probe = appContext.getAssets().open(assetId + ext)) {
@@ -1538,7 +1548,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 allNotFound = false;
                 continue;
             }
-            if (backendDestroyed) return null;
+            if (backendDestroyed || (rec != null && rec.imageRequestGen != reqGen)) return null;
             try (InputStream is = appContext.getAssets().open(assetId + ext)) {
                 allNotFound = false;
                 BitmapFactory.Options opts = new BitmapFactory.Options();
@@ -1549,7 +1559,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 }
                 Bitmap bmp = BitmapFactory.decodeStream(is, null, opts);
                 if (bmp != null) {
-                    if (backendDestroyed) {
+                    if (backendDestroyed || (rec != null && rec.imageRequestGen != reqGen)) {
                         bmp.recycle();
                         return null;
                     }
@@ -1624,7 +1634,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                         try {
                             if (!backendDestroyed && getCachedAssetBitmap(nextKey) == null
                                     && !missingAssetCache.containsKey(nextId)) {
-                                decodeAndCacheBundledAsset(nextId, bucketPx);
+                                decodeAndCacheBundledAsset(nextId, bucketPx, null, 0L);
                             }
                         } finally {
                             inFlightAssetPrefetch.remove(nextKey);
@@ -1644,6 +1654,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
         if (assetId == null || assetId.isEmpty() || assetId.indexOf('/') >= 0
                 || assetId.indexOf('\\') >= 0 || assetId.indexOf("..") >= 0) {
             rec.loadedAssetBucketPx = 0;
+            rec.pendingAssetBucketPx = 0;
+            rec.hasBundledAsset = false;
             rec.loadedAssetId = "";
             applyImagePlaceholderIfReady(rec);
             return;
@@ -1653,6 +1665,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
         Bitmap cached = getCachedAssetBitmap(cacheKey);
         if (cached != null) {
             rec.loadedAssetBucketPx = bucketPx;
+            rec.pendingAssetBucketPx = 0;
+            rec.hasBundledAsset = true;
             rec.loadedAssetId = assetId;
             AndroidViewTypes.setNodeImageBitmap(rec, cached);
             prefetchSiblingAssets(assetId, bucketPx);
@@ -1660,6 +1674,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
         }
         if (missingAssetCache.containsKey(assetId)) {
             rec.loadedAssetBucketPx = 0;
+            rec.pendingAssetBucketPx = 0;
+            rec.hasBundledAsset = false;
             rec.loadedAssetId = "";
             applyImagePlaceholderIfReady(rec);
             return;
@@ -1667,15 +1683,18 @@ public final class AndroidViewBackend implements AlienViewBackend {
         /* Keep the currently displayed lower-resolution bitmap on screen during a
          * frame-growth bucket upgrade (avoiding visible flicker on rotation/lightbox). */
         boolean preserveCurrent = (rec.loadedAssetBucketPx > 0 && assetId.equals(rec.loadedAssetId));
-        rec.loadedAssetBucketPx = bucketPx;
+        rec.hasBundledAsset = true;
         if (!preserveCurrent) {
+            rec.loadedAssetBucketPx = 0;
             rec.loadedAssetId = "";
             applyImagePlaceholderIfReady(rec);
         }
         ThreadPoolExecutor exec = ensureAssetDecodeExecutor();
         if (exec == null) {
+            rec.pendingAssetBucketPx = 0;
             return;
         }
+        rec.pendingAssetBucketPx = bucketPx;
         try {
             exec.execute(new Runnable() {
                 @Override
@@ -1684,9 +1703,9 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     if (backendDestroyed || rec.imageRequestGen != reqGen) return;
                     Bitmap ready = getCachedAssetBitmap(cacheKey);
                     if (ready == null) {
-                        ready = decodeAndCacheBundledAsset(assetId, bucketPx);
+                        ready = decodeAndCacheBundledAsset(assetId, bucketPx, rec, reqGen);
                     }
-                    if (ready == null || backendDestroyed || rec.imageRequestGen != reqGen) return;
+                    if (backendDestroyed || rec.imageRequestGen != reqGen) return;
                     final Bitmap decoded = ready;
                     uiHandler.post(new Runnable() {
                         @Override
@@ -1695,8 +1714,14 @@ public final class AndroidViewBackend implements AlienViewBackend {
                             NodeRecord cur = nodes.get(nodeId);
                             if (cur != rec || cur == null || cur.kind != AmProtocol.VIEW_IMAGE
                                     || cur.imageRequestGen != reqGen
-                                    || !assetId.equals(cur.assetId)
-                                    || decoded.isRecycled()) {
+                                    || !assetId.equals(cur.assetId)) {
+                                return;
+                            }
+                            cur.pendingAssetBucketPx = 0;
+                            if (decoded == null || decoded.isRecycled()) {
+                                if (missingAssetCache.containsKey(assetId)) {
+                                    cur.hasBundledAsset = false;
+                                }
                                 return;
                             }
                             cur.loadedAssetBucketPx = bucketPx;
@@ -1709,6 +1734,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
             });
         } catch (RuntimeException ignored) {
             /* Executor shutting down during backend destroy(). */
+            rec.pendingAssetBucketPx = 0;
         }
     }
 
@@ -2134,6 +2160,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     pendingAssetNodes.remove(id);
                     rec.imageRequestGen = imageLoader.nextRequestGen();
                     rec.loadedAssetBucketPx = 0;
+                    rec.pendingAssetBucketPx = 0;
+                    rec.hasBundledAsset = false;
                     rec.loadedAssetId = "";
                     rec.isIcon = true;
                     int resId = resolveIconDrawableId(text);
@@ -2146,6 +2174,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     }
                 } else if (profile == AmProtocol.PROFILE_WAVE3_V1 && rec.kind == AmProtocol.VIEW_IMAGE) {
                     pendingAssetNodes.remove(id);
+                    rec.pendingAssetBucketPx = 0;
+                    rec.hasBundledAsset = false;
                     rec.isIcon = false;
                     stageNodeImageCandidate(rec);
                 } else if (v instanceof ImageView) {
@@ -2159,6 +2189,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
                         pendingAssetNodes.remove(id);
                         rec.imageRequestGen = imageLoader.nextRequestGen();
                         rec.loadedAssetBucketPx = 0;
+                        rec.pendingAssetBucketPx = 0;
+                        rec.hasBundledAsset = false;
                         rec.loadedAssetId = "";
                         AndroidViewTypes.clearNodeImage(rec);
                     } else {
@@ -2169,12 +2201,16 @@ public final class AndroidViewBackend implements AlienViewBackend {
                             pendingAssetNodes.remove(id);
                             rec.imageRequestGen = imageLoader.nextRequestGen();
                             rec.loadedAssetBucketPx = 0;
+                            rec.pendingAssetBucketPx = 0;
+                            rec.hasBundledAsset = false;
                             rec.loadedAssetId = "";
                             AndroidViewTypes.setNodeImageResource(rec, resId);
                         } else if (applyBatchDepth > 0) {
                             /* Defer until endApplyBatch() so OP_SET_FRAME populates true view bounds
                              * before computeAssetBucketPx() chooses the downsampling bucket. */
                             rec.imageRequestGen = imageLoader.nextRequestGen();
+                            rec.pendingAssetBucketPx = 0;
+                            rec.hasBundledAsset = true;
                             if (!text.equals(rec.loadedAssetId)) {
                                 rec.loadedAssetBucketPx = 0;
                                 rec.loadedAssetId = "";
@@ -2197,7 +2233,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 break;
             case AmProtocol.PROP_IMAGE_PLACEHOLDER:
                 rec.imagePlaceholder = text;
-                if (rec.committedImageKey == null) {
+                if (rec.committedImageKey == null && !rec.isIcon
+                        && (rec.loadedAssetId == null || rec.loadedAssetId.isEmpty())) {
                     applyImagePlaceholderIfReady(rec);
                 }
                 break;

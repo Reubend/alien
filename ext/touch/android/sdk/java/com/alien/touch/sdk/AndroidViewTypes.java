@@ -90,6 +90,7 @@ final class AndroidViewTypes {
         int lastSurfaceHPx;
         int lastScrollY;
         long lastScrollTimeNs;
+        boolean hasLastScrollTime;
         int pendingPhysicalScrollYPx;
         boolean hasPendingPhysicalScroll;
 
@@ -172,6 +173,7 @@ final class AndroidViewTypes {
 
         void scrollToPhysicalSuppressed(int physYPx) {
             suppressScrollCallback = true;
+            hasLastScrollTime = false;
             try {
                 cancelFlingAndScrollToPhysicalLocked(physYPx);
             } finally {
@@ -191,6 +193,7 @@ final class AndroidViewTypes {
         void cancelFlingForDestroy() {
             suppressScrollCallback = true;
             hasPendingPhysicalScroll = false;
+            hasLastScrollTime = false;
             abortActiveFlingLocked();
         }
 
@@ -255,12 +258,16 @@ final class AndroidViewTypes {
             hasPendingPhysicalScroll = false;
             long nowNs = System.nanoTime();
             int velocityQ4 = 0;
-            if (lastScrollTimeNs != 0L && nowNs > lastScrollTimeNs) {
-                long dtMs = Math.max(1L, (nowNs - lastScrollTimeNs) / 1_000_000L);
-                velocityQ4 = quantizeScrollVelocityQ4((long) (t - lastScrollY), dtMs);
+            if (hasLastScrollTime) {
+                long dtNs = nowNs - lastScrollTimeNs;
+                if (dtNs > 0L) {
+                    long dtMs = Math.max(1L, dtNs / 1_000_000L);
+                    velocityQ4 = quantizeScrollVelocityQ4((long) t - (long) lastScrollY, dtMs);
+                }
             }
             lastScrollY = t;
             lastScrollTimeNs = nowNs;
+            hasLastScrollTime = true;
 
             long logicalYQ4 = logicalBaseYQ4 + host.pxToQ4(t);
             if (logicalYQ4 < 0L) logicalYQ4 = 0L;
@@ -351,6 +358,8 @@ final class AndroidViewTypes {
         int frameHQ4;
         volatile long imageRequestGen;
         int loadedAssetBucketPx;
+        int pendingAssetBucketPx;
+        boolean hasBundledAsset;
         String loadedAssetId;
         AlienImageLruCache.Key committedImageKey;
         AlienImageLruCache.Key pendingImageKey;
@@ -446,6 +455,8 @@ final class AndroidViewTypes {
             frameHQ4 = 0;
             imageRequestGen = 0L;
             loadedAssetBucketPx = 0;
+            pendingAssetBucketPx = 0;
+            hasBundledAsset = false;
             loadedAssetId = "";
             committedImageKey = null;
             pendingImageKey = null;

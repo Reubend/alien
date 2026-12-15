@@ -107,7 +107,7 @@ if(!patch.reset&&st.has(0)&&count>sh.stack.length)this.ghostPop(sh);
 if(patch.reset)this.teardown();
 for(const[id,r]of E)if(!N.has(id))this.drop(id,r);
 for(const id of cr)this.create(N.get(id));
-for(const p of st)if(N.has(p))syncKids(E.get(p).box,N.get(p).children.map((c)=>E.get(c).el));
+for(const p of st)if(N.has(p)){const kids=N.get(p).children;syncKids(E.get(p).box,kids.map((c)=>E.get(c).el));if(this.gestures)for(const c of kids)if(!cr.has(c)&&old.nodes.get(c)?.parent!==p)this.syncG(c,N);}
 const fQ=[];
 for(const id of td)if(N.has(id))this.apply(N.get(id),old.nodes.get(id),cr.has(id),fQ);
 for(const o of sc){const r=E.get(o.id);if(r?.list&&(o.op===15||o.jump>r.list.jump)){r.list.jump=o.jump;this.setScroll(r,o.target,o.op===14);}}
@@ -116,6 +116,7 @@ else this.layers.forEach((l,i)=>this.sizeL(l,sh.stack[i],sh));
 for(const[el,fc]of fQ)fc?el.focus?.():el.blur?.();
 this.committed=sh;this.cb.modalChanged(count,sh.stack.length);
 }
+syncG(id,N){const n=N.get(id),el=this.els.get(id)?.el;if(!n||!el)return;if(el.amG)this.gestures.sync(el,id,n.b);for(const c of n.children)this.syncG(c,N);}
 ghostPop(sh){
 const top=this.layers.at(-1),tx=top?.dataset?.amTx;
 if(!top||!tx||!top.cloneNode||this.red()||sh.stack.some((e)=>lKey(e)===top.amK))return;
@@ -136,8 +137,8 @@ if(k===9){el.setAttribute("role","list");(r.track=r.box).style.overflow="hidden"
 r.list={gen:0,seq:0,jump:0,exp:null,touch:0,act:0};
 const ps={passive:true};
 el.addEventListener("scroll",()=>this.onScroll(n.id,r),ps);
-el.addEventListener("touchstart",()=>{r.list.exp=null;r.list.touch=1;r.list.act=this.cb.now()+650;},ps);
-for(const t of["touchend","touchcancel"])el.addEventListener(t,()=>{r.list.touch=0;r.list.act=this.cb.now()+650;},ps);
+el.addEventListener("touchstart",(e)=>{r.list.exp=null;r.list.touch=e?.touches?e.touches.length:1;r.list.act=this.cb.now()+650;},ps);
+for(const t of["touchend","touchcancel"])el.addEventListener(t,(e)=>{r.list.touch=e?.touches?e.touches.length:0;r.list.act=this.cb.now()+650;},ps);
 for(const t of"pointerdown wheel keydown".split(" "))el.addEventListener(t,()=>{r.list.exp=null;},ps);
 }
 el.dataset.amId=n.id;this.els.set(n.id,r);

@@ -2286,6 +2286,79 @@ test("web scroll & gesture polish: iOS momentum, incremental child diff, async d
   panParent.dispatch("pointerup", up1);
   eq(panParent.amG.size, 0, "ancestor PAN cleans up active pointer cleanly after child TAP pointerup");
   deq(r5.host.ledger, [], "no leaked PAN session in active gesture ledger");
+
+  // 6. Adversarial regressions:
+  // (a) syncKids permutations (reverse, rotate, partial remove+insert, empty) keep DOM order exact
+  const r6 = await booted({ tree: ambp(1, 1, 1, [
+    OP.create(1, 0), OP.create(2, 0), OP.create(3, 0), OP.create(4, 0),
+    OP.root(1), OP.insert(1, 2, 0), OP.insert(1, 3, 1), OP.insert(1, 4, 2),
+    OP.frame(1, 0, 0, 6400, 6400), OP.frame(2, 0, 0, 1600, 1600), OP.frame(3, 0, 1600, 1600, 1600), OP.frame(4, 0, 3200, 1600, 1600),
+  ]) });
+  const box6 = r6.host.rec.els.get(1).box;
+  const kidsOf = () => box6.children.map((x) => Number(x.dataset.amId));
+  deq(kidsOf(), [2, 3, 4], "initial child order");
+  // Reverse [2,3,4] -> [4,3,2] via OP_MOVE
+  r6.core.responses.push(() => ({ patch: ambp(0, 1, 2, [OP.move(1, 4, 0), OP.move(1, 3, 1)]) }));
+  r6.host.enqueue({ kind: 8 }); await tick();
+  deq(kidsOf(), [4, 3, 2], "syncKids reverse order");
+  // Rotate left [4,3,2] -> [3,2,4]
+  r6.core.responses.push(() => ({ patch: ambp(0, 1, 3, [OP.move(1, 4, 2)]) }));
+  r6.host.enqueue({ kind: 8 }); await tick();
+  deq(kidsOf(), [3, 2, 4], "syncKids rotate-left");
+  // Remove all -> empty []
+  r6.core.responses.push(() => ({ patch: ambp(0, 1, 4, [OP.remove(1, 3), OP.remove(1, 2), OP.remove(1, 4), OP.destroy(3), OP.destroy(2), OP.destroy(4)]) }));
+  r6.host.enqueue({ kind: 8 }); await tick();
+  deq(kidsOf(), [], "syncKids empty");
+
+  // (b) Multi-touch ScrollView guard: lifting 1 of 2 fingers keeps L.touch > 0 past 650 ms
+  outer.dispatch("touchstart", { touches: [{}, {}] });
+  outer.dispatch("touchend", { touches: [{}] });
+  r.timers.advance(700);
+  r.host.rec.setScroll(L, 0, 0);
+  eq(outer.scrollTop, 100, "non-forced restore stays blocked while second finger remains down past 650 ms");
+  outer.dispatch("touchend", { touches: [] });
+  r.timers.advance(651);
+  r.host.rec.setScroll(L, 0, 0);
+  eq(outer.scrollTop, 0, "non-forced restore resumes once all fingers lift and 650 ms fling window elapses");
+
+  // (c) Reparenting container with PAN-bound descendant into & out of ScrollView syncs touchAction
+  const r7 = await booted({ tree: ambp(1, 1, 1, [
+    OP.create(1, 0), OP.create(2, 8), OP.create(3, 0), OP.create(4, 0),
+    OP.root(1), OP.insert(1, 2, 0), OP.insert(1, 3, 1), OP.insert(3, 4, 0),
+    OP.bind(4, 16, 90),
+    OP.frame(1, 0, 0, 6400, 6400), OP.frame(2, 0, 0, 6400, 3200), OP.frame(3, 0, 0, 3200, 1600), OP.frame(4, 0, 0, 1600, 1600),
+  ]) });
+  const panDesc = r7.host.rec.els.get(4).el;
+  eq(panDesc.style.touchAction, "none", "PAN descendant outside ScrollView starts with touch-action: none");
+  r7.core.responses.push(() => ({ patch: ambp(0, 1, 2, [OP.remove(1, 3), OP.insert(2, 3, 0)]) }));
+  r7.host.enqueue({ kind: 8 }); await tick();
+  eq(panDesc.style.touchAction, "pan-y", "reparenting PAN subtree into ScrollView updates descendant touchAction to pan-y");
+  r7.core.responses.push(() => ({ patch: ambp(0, 1, 3, [OP.remove(2, 3), OP.insert(1, 3, 1)]) }));
+  r7.host.enqueue({ kind: 8 }); await tick();
+  eq(panDesc.style.touchAction, "none", "reparenting PAN subtree out of ScrollView restores descendant touchAction to none");
+
+  // (d) Keyboard Enter/Space click at (0,0) survives 650ms/48px ghost-click dedup; real pointercancel clears pending single-tap;
+  //     rebinding TAP during 300ms DOUBLE_TAP window suppresses stale callback
+  from = r2.core.batches.length;
+  childEl.dispatch("pointerdown", { pointerType: "touch", pointerId: 41, isPrimary: true, clientX: 10, clientY: 10 });
+  childEl.dispatch("pointerup", { pointerType: "touch", pointerId: 41, isPrimary: true, clientX: 10, clientY: 10 });
+  childEl.dispatch("click", { isTrusted: true, detail: 0, clientX: 0, clientY: 0 });
+  eq(recsOf(r2, from).flat().length, 2, "keyboard Enter/Space click at (0,0) is never swallowed by ghost-click dedup");
+
+  from = r4.core.batches.length;
+  panDt.dispatch("pointerdown", { pointerType: "touch", pointerId: 42, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("pointerup", { pointerType: "touch", pointerId: 42, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("pointercancel", { pointerType: "touch", pointerId: 43, isPrimary: true, clientX: 50, clientY: 50 });
+  r4.timers.advance(310); await tick();
+  eq(recsOf(r4, from).flat().filter((x) => x.kind === 2).length, 0, "real pointercancel clears pending delayed single-tap timer");
+
+  from = r4.core.batches.length;
+  panDt.dispatch("pointerdown", { pointerType: "touch", pointerId: 44, isPrimary: true, clientX: 50, clientY: 50 });
+  panDt.dispatch("pointerup", { pointerType: "touch", pointerId: 44, isPrimary: true, clientX: 50, clientY: 50 });
+  r4.core.responses.push(() => ({ patch: ambp(0, 1, 2, [OP.bind(2, 2, 65)]) }));
+  r4.host.enqueue({ kind: 8 }); await tick();
+  r4.timers.advance(310); await tick();
+  eq(recsOf(r4, from).flat().filter((x) => x.kind === 2).length, 0, "rebinding TAP handler during 300ms window suppresses stale delayed TAP");
 });
 test("static: combined seven core modules <= 24 KiB gzip (gzip -9 and -6)", () => {
   let t9 = 0, t6 = 0;
