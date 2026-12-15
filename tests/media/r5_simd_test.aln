@@ -1547,6 +1547,48 @@
     (test-flt16-scaled-canary 6 mtab zraw hw-on))
   0)
 
+;; Helper: builds a 192-byte flt=19 qzz table (q[k] = 3+(k&7) as s16 + identity zz[k]=k) for scaled IDCT tests.
+(def- mk-flt19-qzz ((i i64) (dst !u8-vec)) -> !u8-vec
+  (if (fx>= i 64)
+    dst
+    (let* ((q (fx+ 3 (fxand i 7)))
+           ((d0 !u8-vec) (u8-vec-set-u16 dst (fxshl i 1) q)))
+      (mk-flt19-qzz (fx+ i 1) (u8-vec-set d0 (fx+ 128 i) i)))))
+
+;; Helper: fills nblks*64 s16 zigzag coeffs with non-constant AC energy (small enough for s16 range check).
+(def- mk-flt19-coefs ((i i64) (n i64) (dst !u8-vec)) -> !u8-vec
+  (if (fx>= i n)
+    dst
+    (let* ((v (fx- (fxand (fx+ (fx* i 19) (fxshr (fx* i i) 3)) 31) 16))
+           (u16 (fxand v 65535)))
+      (mk-flt19-coefs (fx+ i 1) n (u8-vec-set-u16 dst (fxshl i 1) u16)))))
+
+;; Verifies flt=19 modes 6/7/8 (4x4, 2x2, 1x1) + mode 2/5 OOB rejection, head/tail canaries, and 4-way non-constant AC parity.
+(def- test-flt19-scaled-parity () -> str (!try)
+  (let* ((qzz (mk-flt19-qzz 0 (u8-vec-make 192 0)))
+         (bad-q (u8-vec-set (mk-flt19-qzz 0 (u8-vec-make 192 0)) 128 64))
+         (c6 (mk-flt19-coefs 0 (fx* 6 64) (u8-vec-make (fx* 6 128) 0)))
+         (c-big (u8-vec-set-u16 (mk-flt19-coefs 0 64 (u8-vec-make 128 0)) 2 500)))
+    (chk-err (lambda () (u8-vec-png-unfilter-row 19 9 (u8-vec-make 256 0) 3 c6 0 qzz 0 2)) "flt19 mode=9 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 19 6 (u8-vec-make 95 0) 3 c6 0 qzz 0 2)) "flt19 mode=6 short dst OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 19 7 (u8-vec-make 256 0) 3 (u8-vec-make 767 0) 0 qzz 0 2)) "flt19 mode=7 short raw OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 19 8 (u8-vec-make 256 0) 3 c6 0 bad-q 0 2)) "flt19 mode=8 bad zz OOB")
+    (let* ((o6 (u8-vec-png-unfilter-row 19 6 (u8-vec-make 352 165) 3 c6 0 qzz 64 2))
+           (o7 (u8-vec-png-unfilter-row 19 7 (u8-vec-make 352 165) 3 c6 0 qzz 64 2))
+           (o8 (u8-vec-png-unfilter-row 19 8 (u8-vec-make 352 165) 3 c6 0 qzz 64 2))
+           (s-ok (u8-vec-png-unfilter-row 19 5 (u8-vec-make 8 0) 0 c6 0 qzz 0 6))
+           (s-ng (u8-vec-png-unfilter-row 19 5 (u8-vec-make 8 0) 0 c-big 0 qzz 0 1))
+           (st-ok (u8-vec-ref s-ok 0))
+           (st-ng (u8-vec-ref s-ng 0)))
+      (chk-canary o6 0 64 165 "flt19 mode=6 head canary")
+      (chk-canary o6 160 352 165 "flt19 mode=6 tail canary")
+      (chk-canary o7 0 64 165 "flt19 mode=7 head canary")
+      (chk-canary o7 88 352 165 "flt19 mode=7 tail canary")
+      (chk-canary o8 0 64 165 "flt19 mode=8 head canary")
+      (chk-canary o8 70 352 165 "flt19 mode=8 tail canary")
+      (chk (or (and (fx= st-ok 0) (fx= st-ng 0)) (and (fx= st-ok 1) (fx= st-ng 2))) "flt19 mode=5 safe/unsafe exact")
+      (sha256 (cat (u8->str o6) (cat (u8->str o7) (u8->str o8)))))))
+
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.
 (def main () -> str (!io !try)
   (test-flt16-scaled-oob)
@@ -1559,8 +1601,9 @@
          (d7 (test-w39-w40-neon))
          (d8 (test-media-dispatch-parity))
          (d9 (test-m1a-r5-parity))
+         (d10 (test-flt19-scaled-parity))
          (gcs (test-gc-clone-loop 0 (make-rand-u8 4096 501) (make-rand-i32 1024 502)
                                   (i64-vec-make 160 12) (i64-vec-make 64 4) 0))
-         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 d7 d8 d9 (str gcs))))
+         (tr (sha256 (cat d1 d2 d3 d4 d5 d6 d7 d8 d9 d10 (str gcs))))
          (hex (to-hex-loop tr 0 (len tr) (strbuf-new 64))))
     (cat "MEDIA_R5_SIMD_OK " hex)))

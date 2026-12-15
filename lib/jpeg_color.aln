@@ -9,7 +9,8 @@
           assemble-jpeg-image decode-420-r5-direct decode-420-r5-direct-work
           decode-444-r5-direct-work decode-422-r5-direct-work decode-gray-r5-direct-work
           decode-420-scaled-r5-direct
-          prog-idct-r5-hw-ok? prog-ac-r5-scan prog-dc-r5-scan prog-dc-scatter-r5! prog-render-420-r5 prog-render-420-r5-into!)
+          prog-idct-r5-hw-ok? prog-ac-r5-scan prog-dc-r5-scan prog-dc-scatter-r5!
+          prog-render-420-r5 prog-render-420-r5-into! prog-render-420-scaled-r5)
 
   (import result :as res)
   (import image_ops :as ops)
@@ -1403,6 +1404,74 @@
         ((fx= st 1) t)
         ((fx= st 2) nil)
         (t (prog-plane-safe? c qt 0 nblks)))))
+
+  ;; Renders rows r..rend-1 of one scaled progressive MCU strip (Y at 0, Cb at ms*pw, Cr at 2*ms*pw) via flt=9 bpp=3,
+  ;; then tail-continues MCU rows reusing both cur-s and cpack with zero per-row allocations.
+  (def- prog-scaled-rows! ((dst !u8-vec) (sw i64) (sh i64) (c0 u8-vec) (c1 u8-vec) (c2 u8-vec)
+                           (q0 u8-vec) (q1 u8-vec) (q2 u8-vec) (bw0 i64) (bh0 i64) (bw1 i64)
+                           (ym i64) (cm i64) (ms i64) (pw i64) (my i64) (mrows i64)
+                           (r i64) (rend i64) (cur-s !u8-vec) (cpack !u8-vec)) -> !u8-vec
+    (if (fx>= r rend)
+      (prog-render-420-scaled-loop! dst sw sh c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 ym cm ms pw (fx+ my 1) mrows cur-s cpack)
+      (let* ((y (fx+ (fx* my ms) r))
+             (doff (fx* y (fx* sw 3)))
+             (yoff (fx* r pw))
+             (cboff (fx+ (fx* ms pw) (fx* r pw)))
+             (croff (fx+ (fx* (fxshl ms 1) pw) (fx* r pw)))
+             ((cp1 !u8-vec) (u8-vec-copy cpack 0 cur-s cboff sw))
+             ((cp2 !u8-vec) (u8-vec-copy cp1 sw cur-s croff sw))
+             ((d1 !u8-vec) (u8-vec-png-unfilter-row 9 3 dst doff cur-s yoff cp2 0 sw)))
+        (prog-scaled-rows! d1 sw sh c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 ym cm ms pw my mrows (fx+ r 1) rend cur-s cp2))))
+
+  ;; Streaming 1-MCU-row scaled progressive 4:2:0 loop (eff-s in {2,4,8}, ZERO full-frame planes, ONE L1-hot strip).
+  (def- prog-render-420-scaled-loop! ((dst !u8-vec) (sw i64) (sh i64) (c0 u8-vec) (c1 u8-vec) (c2 u8-vec)
+                                      (q0 u8-vec) (q1 u8-vec) (q2 u8-vec)
+                                      (bw0 i64) (bh0 i64) (bw1 i64) (ym i64) (cm i64) (ms i64) (pw i64)
+                                      (my i64) (mrows i64) (cur-s !u8-vec) (cpack !u8-vec)) -> !u8-vec
+    (if (fx>= my mrows)
+      dst
+      (let* ((yby0 (fxshl my 1)) (ny (imin 2 (fx- bh0 yby0)))
+             (cb-base (fx* ms pw)) (cr-base (fxshl cb-base 1))
+             ((s1 !u8-vec) (u8-vec-png-unfilter-row 19 ym cur-s bw0 c0 yby0 q0 0 ny))
+             ((s2 !u8-vec) (u8-vec-png-unfilter-row 19 cm s1 bw1 c1 my q1 cb-base 1))
+             ((s3 !u8-vec) (u8-vec-png-unfilter-row 19 cm s2 bw1 c2 my q2 cr-base 1))
+             (rend (imin ms (fx- sh (fx* my ms)))))
+        (prog-scaled-rows! dst sw sh c0 c1 c2 q0 q1 q2 bw0 bh0 bw1 ym cm ms pw my mrows 0 rend s3 cpack))))
+
+  ;; Renders scaled 4:2:0 progressive JPEG (eff-s in {2, 4, 8}) directly to RGB24 u8-vec using 1-MCU-row streaming!
+  (def prog-render-420-scaled-r5 ((w i64) (h i64) (eff-s i64) (max-bytes i64)
+                                  (c0 u8-vec) (c1 u8-vec) (c2 u8-vec)
+                                  (qt0 i64-vec) (qt1 i64-vec) (qt2 i64-vec)
+                                  (bw0 i64) (bh0 i64) (bw1 i64) (bh1 i64)) -> u8-vec
+    (let* ((ms (cond ((fx= eff-s 2) 8) ((fx= eff-s 4) 4) ((fx= eff-s 8) 2) (t 0)))
+           (ym (cond ((fx= eff-s 2) 6) ((fx= eff-s 4) 7) ((fx= eff-s 8) 8) (t 0)))
+           (cm (cond ((fx= eff-s 2) 2) ((fx= eff-s 4) 6) ((fx= eff-s 8) 7) (t 0)))
+           (sw (if (fx> eff-s 0) (fx/ (fx+ w (fx- eff-s 1)) eff-s) 0))
+           (sh (if (fx> eff-s 0) (fx/ (fx+ h (fx- eff-s 1)) eff-s) 0))
+           (pw (fx* bw1 ms))
+           (mrows (fxshr (fx+ h 15) 4))
+           (out-b (fx* (fx* sw sh) 3))
+           (lim-b (imin max-bytes (ops/max-u8-vec-bytes))))
+      (if (or (fx= ms 0) (fx< w 1) (fx< h 1) (fx< sw 1) (fx< sh 1) (fx> sw pw)
+              (fx< bw0 1) (fx> bw0 4096) (fx< bh0 1) (fx> bh0 4096)
+              (fx< bw1 1) (fx> bw1 4096) (fx< bh1 1) (fx> bh1 4096)
+              (not (fx= bw0 (fxshl bw1 1))) (fx< bh1 mrows)
+              (fx< (u8-vec-len c0) (fxshl (fx* bw0 bh0) 7))
+              (fx< (u8-vec-len c1) (fxshl (fx* bw1 bh1) 7))
+              (fx< (u8-vec-len c2) (fxshl (fx* bw1 bh1) 7))
+              (not (qtab-s16-ok? qt0 0)) (not (qtab-s16-ok? qt1 0)) (not (qtab-s16-ok? qt2 0))
+              (fx> out-b lim-b)
+              (and (fx= cm 2)
+                   (or (not (prog-idct-r5-hw-ok?))
+                       (not (prog-plane-safe-r5? c1 qt1 (fx* bw1 bh1)))
+                       (not (prog-plane-safe-r5? c2 qt2 (fx* bw1 bh1))))))
+        (u8-vec-make 0 0)
+        (let ((q0 (build-prog-qzz-u8 qt0)) (q1 (build-prog-qzz-u8 qt1)) (q2 (build-prog-qzz-u8 qt2)))
+          (ops/freeze-u8-local
+            (prog-render-420-scaled-loop! (u8-vec-make out-b 0) sw sh c0 c1 c2 q0 q1 q2
+                                          bw0 bh0 bw1 ym cm ms pw 0 mrows
+                                          (u8-vec-make (fx* (fx* ms pw) 3) 0)
+                                          (u8-vec-make (fxshl sw 1) 0)))))))
 
   ;; Renders full 4:2:0 progressive YCbCr image to RGB24 u8-vec using L2-hot 96 KiB streaming (flt=19 m=2 + flt=10 bpp=11).
   ;; Returns empty u8-vec if HW IDCT is unavailable, dims exceed leaf bounds, or any dequantized block exceeds s16 IDCT range.

@@ -480,8 +480,31 @@
       (check-r5-vs-sw-scale j 8 (cat tag " 1/8"))
       (test-r5-dims-loop (cdr ds)))))
 
+;; Verifies progressive scaled 1/2, 1/4, 1/8 R5 fast path matches pinned scalar reference digests and enforces tight budget.
+(def- check-prog-r5-case ((path str) (sc i64) (b0 i64) (b1 i64)) -> i64 (!io !fs-ro)
+  (let* ((raw (read-file path))
+         (lim (img/image-default-limits))
+         (im (unwrap-ok (jth/jpeg-decode-scaled raw sc lim) (cat path " sc=" (str sc))))
+         (px (img/image-bytes im))
+         (dg (sha256 (bytes-from-tvec px 0 (u8-vec-len px)))))
+    (check (and (fx= (byte dg 0) b0) (fx= (byte dg 1) b1)) (cat path " sc=" (str sc) " sha256 parity"))
+    (match (jth/jpeg-decode-scaled-work raw sc lim 64)
+      ((res/Err _) 0)
+      ((res/Ok _) (error (cat path " tight budget should fail")))))
+  0)
+
+;; Tests Wave M1B progressive 4:2:0 scaled R5 streaming decode (1/2, 1/4, 1/8) on multi-scan fixtures.
+(def- test-m1b-prog-scaled-r5 () -> i64 (!io !fs-ro)
+  (check-prog-r5-case "tests/data/image/jpg_prog_256.jpg" 2 6 233)
+  (check-prog-r5-case "tests/data/image/jpg_prog_256.jpg" 4 80 171)
+  (check-prog-r5-case "tests/data/image/jpg_prog_256.jpg" 8 115 205)
+  (check-prog-r5-case "tests/data/image/jpg_prog_420.jpg" 2 181 208)
+  (check-prog-r5-case "tests/data/image/jpg_prog_420.jpg" 4 46 126)
+  (check-prog-r5-case "tests/data/image/jpg_prog_420.jpg" 8 10 92)
+  0)
+
 ;; Entrypoint executing all Wave 13 Part B thumbnail tests and returning "MEDIA_JPEG_THUMB_OK".
-(def main () -> str (!io)
+(def main () -> str (!io !fs-ro)
   (test-thumb-geom)
   (test-scaled-allowlist)
   (test-non-allowlist-fallback)
@@ -489,4 +512,5 @@
   (test-composed-budgets)
   (test-adversarial-regressions)
   (test-r5-scaled-parity)
+  (test-m1b-prog-scaled-r5)
   "MEDIA_JPEG_THUMB_OK")

@@ -577,12 +577,76 @@
       (cons '(lbl ".Lr5a_col_r")) (cons '(str-x 31 28 224)) (cons '(ret)))))
 
 ;; Top-level AArch64 NEON baseline/scaled JPEG decoder leaf (`rt_r5_jdec_hw`: flt 16 modes 0..6).
+;; Emit AArch64 NEON `flt 19 mode=2` (bpp=8 on rt_r5_jdec_hw) 8x8 Progressive Strip IDCT reusing Wave M1A NEON IDCT!
+;; Entry: x1=dp, x2=rp(coef s16[64]/blk), x3=pp(qzz 192B: s16 q[64] + u8 zz[64]), x4=nrows, x15=bw.
+(def- xa-r5a-jprog-idct-onto (acc)
+  (let* ((a0 (->> acc
+               (cons '(lbl ".Lr5a_jprog_idct"))
+               (cons '(sub-i 31 31 640))
+               (cons '(str-x 19 31 512)) (cons '(str-x 20 31 520)) (cons '(str-x 21 31 528))
+               (cons '(str-x 22 31 536)) (cons '(str-x 23 31 544)) (cons '(str-x 24 31 552))
+               (cons '(str-x 25 31 560)) (cons '(str-x 26 31 568)) (cons '(str-x 27 31 576))
+               (cons '(mov-rr 19 1)) (cons '(mov-rr 20 2)) (cons '(mov-rr 21 3))
+               (cons '(mov-rr 22 15)) (cons '(mov-rr 23 4)) (cons '(ubfm 24 15 61 60))
+               (cons '(movz 25 0 0))
+               (cons '(lbl ".Lr5a_jpi_by")) (cons '(cmp-r 25 23)) (cons '(bcond "hs" ".Lr5a_jpi_dn"))
+               (cons '(movz 26 0 0))
+               (cons '(lbl ".Lr5a_jpi_bx")) (cons '(cmp-r 26 22)) (cons '(bcond "hs" ".Lr5a_jpi_byn"))
+               ;; x6 = src_blk = rp + ((by*bw + bx) << 7); x27 = dst_blk = dp + (by<<3)*stride + (bx<<3).
+               (cons '(mul 6 25 22)) (cons '(add-r 6 6 26)) (cons '(add-r-lsl 6 20 6 7))
+               (cons '(ubfm 0 25 61 60)) (cons '(mul 27 0 24)) (cons '(add-r-lsl 27 27 26 3)) (cons '(add-r 27 27 19))
+               ;; Fast 16-word u64 DC-only check across [x6+0..127].
+               (cons '(ldr-x 0 6 0)) (cons '(ubfm 0 0 16 63)) (cons '(movz 7 8 0))
+               (cons '(lbl ".Lr5a_jpi_dck"))
+               (cons '(add-r 1 6 7)) (cons '(ldr-x 1 1 0)) (cons '(orr-r 0 0 1))
+               (cons '(add-i 7 7 8)) (cons '(cmp-i 7 128)) (cons '(bcond "lo" ".Lr5a_jpi_dck"))
+               (cons '(cbnz 0 ".Lr5a_jpi_fl"))
+               ;; DC-only fast path: v = clamp255(128 + ((s16(src[0])*s16(q[0]) + 4) >> 3)), fill 8x8 via str-d!
+               (cons '(ldr-h 0 6 0)) (cons '(sbfm 0 0 0 15))
+               (cons '(ldr-h 1 21 0)) (cons '(sbfm 1 1 0 15))
+               (cons '(mul 0 0 1)) (cons '(add-i 0 0 4)) (cons '(sbfm 0 0 3 63)) (cons '(add-i 0 0 128))
+               (cons '(cmp-i 0 0)) (cons '(bcond "ge" ".Lr5a_jpi_dc1")) (cons '(movz 0 0 0)) (cons '(lbl ".Lr5a_jpi_dc1"))
+               (cons '(cmp-i 0 255)) (cons '(bcond "le" ".Lr5a_jpi_dc2")) (cons '(movz 0 255 0)) (cons '(lbl ".Lr5a_jpi_dc2"))
+               ;; dup v0.16b, w0 (0x4E010C00 = 1308691456).
+               (cons (xa-r4a-r2 1308691456 0 0))
+               (cons '(mov-rr 1 27)) (cons '(movz 2 8 0))
+               (cons '(lbl ".Lr5a_jpi_dcl"))
+               (cons '(str-d 0 1 0)) (cons '(add-r 1 1 24)) (cons '(sub-i 2 2 1)) (cons '(cbnz 2 ".Lr5a_jpi_dcl"))
+               (cons '(b ".Lr5a_jpi_bxn"))
+               ;; Full block: dequant + zigzag scatter k=0..63 into [sp+0..255] (s32[64]), then pure NEON 8x8 IDCT!
+               (cons '(lbl ".Lr5a_jpi_fl"))
+               (cons '(movz 7 0 0)) (cons '(add-i 8 21 128))
+               (cons '(lbl ".Lr5a_jpi_sc"))
+               (cons '(add-r-lsl 9 6 7 1)) (cons '(ldr-h 0 9 0)) (cons '(sbfm 0 0 0 15))
+               (cons '(add-r-lsl 10 21 7 1)) (cons '(ldr-h 1 10 0)) (cons '(sbfm 1 1 0 15))
+               (cons '(mul 0 0 1)) (cons '(add-r 11 8 7)) (cons '(ldr-b 2 11 0))
+               (cons '(add-i 12 31 0)) (cons '(add-r-lsl 12 12 2 2)) (cons '(str-w 0 12 0))
+               (cons '(add-i 7 7 1)) (cons '(cmp-i 7 64)) (cons '(bcond "lo" ".Lr5a_jpi_sc"))))
+         (a1 (xa-r5a-idct-pass-onto a0 ".Lr5a_jpip1" 0 0 1024 11))
+         (a2 (xa-r5a-trn-quad (xa-r5a-trn-quad (xa-r5a-trn-quad (xa-r5a-trn-quad a1 0 256) 16 384) 128 272) 144 400))
+         (a3 (xa-r5a-idct-pass-onto a2 ".Lr5a_jpip2" 256 0 131072 18)))
+    (->> (xa-r5a-idct-st8-half
+           (xa-r5a-idct-st8-half
+             (->> a3 (xa-r5a-dup-s4 27 128) (cons '(mov-rr 0 27)) (cons '(mov-rr 1 24)))
+             0)
+           16)
+      (cons '(lbl ".Lr5a_jpi_bxn")) (cons '(add-i 26 26 1)) (cons '(b ".Lr5a_jpi_bx"))
+      (cons '(lbl ".Lr5a_jpi_byn")) (cons '(add-i 25 25 1)) (cons '(b ".Lr5a_jpi_by"))
+      (cons '(lbl ".Lr5a_jpi_dn"))
+      (cons '(ldr-x 19 31 512)) (cons '(ldr-x 20 31 520)) (cons '(ldr-x 21 31 528))
+      (cons '(ldr-x 22 31 536)) (cons '(ldr-x 23 31 544)) (cons '(ldr-x 24 31 552))
+      (cons '(ldr-x 25 31 560)) (cons '(ldr-x 26 31 568)) (cons '(ldr-x 27 31 576))
+      (cons '(add-i 31 31 640)) (cons '(movz 0 1 0)) (cons '(b ".Lr5a_jd_r")))))
+
+;; Top-level AArch64 NEON fused JPEG decoder leaf (`rt_r5_jdec_hw`: flt 16 modes 0..6 & flt 19 bpp=8 8x8 prog IDCT).
 (def- xa-r5a-jdec-ir (lbl)
   (reverse
     (->> (list (list 'lbl lbl))
       (cons '(ubfm 15 0 12 63)) (cons '(ubfm 5 0 4 7)) (cons '(ubfm 0 0 0 3))
+      (cons '(cmp-i 5 8)) (cons '(bcond "eq" ".Lr5a_jprog_idct"))
       (cons '(cmp-i 5 2)) (cons '(bcond "ne" ".Lr5a_jd_z"))
       (xa-r5a-jdec-row-onto)
+      (xa-r5a-jprog-idct-onto)
       (cons '(lbl ".Lr5a_jd_z")) (cons '(movz 0 0 0))
       (cons '(lbl ".Lr5a_jd_r")) (cons '(str-x 31 28 224)) (cons '(ret)))))
 
