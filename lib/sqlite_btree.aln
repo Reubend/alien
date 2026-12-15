@@ -47,7 +47,7 @@
   ;; X = U-35 on table leaves, ((U-12)*64/255)-23 on index pages; M = ((U-12)*32/255)-23 and
   ;; K = M+((P-M) mod (U-4)) decide the local share of an overflowing payload.
   (def local-size ((plen i64) (u i64) (table bool)) -> i64
-    (if (or (fx< plen 0) (fx< u 480))
+    (if (or (fx< plen 0) (fx< u 480) (fx> u 65536))
       0
       (let ((x (if table (fx- u 35) (fx- (fx/ (fx* (fx- u 12) 64) 255) 23))))
         (if (fx<= plen x) plen
@@ -263,9 +263,10 @@
   (def (fold-items a b !e) ((pg h/Pager) (root i64) (index bool) (sh r/Shape) (cap i64)
                             (build (fn (r/Dec r/Shape str i64 i64 (? int)) (? b) !pure)) (init a) (f (fn (a b) a !e)))
       -> (res/Result a str) !e
-    (if (not (h/pager-valid? pg))
-      (res/Err "sqlite: invalid pager")
-      (walk (ctx-of pg sh index cap) "" 0 0 0 -1 0 0 (list (visit-entry root 1)) (new-bitmap pg) init build f 0 0 0)))
+    (cond
+      ((not (h/pager-valid? pg)) (res/Err "sqlite: invalid pager"))
+      ((or (fx< root 1) (fx> root 4294967295)) (res/Err (cat "sqlite: invalid page number " (str root))))
+      (t (walk (ctx-of pg sh index cap) "" 0 0 0 -1 0 0 (list (visit-entry root 1)) (new-bitmap pg) init build f 0 0 0))))
 
   ;; Decoded row of a cell payload (nil when the record is corrupt).
   (def- build-row ((dc r/Dec) (sh r/Shape) (s str) (p i64) (plen i64) (rid (? int))) -> (? r/SqliteRow)
@@ -306,9 +307,10 @@
 
   ;; Number of entries in the B-tree at root (table rows, or index entries including interior cells).
   (def count-btree ((pg h/Pager) (root i64) (index bool)) -> (res/Result i64 str)
-    (if (not (h/pager-valid? pg))
-      (res/Err "sqlite: invalid pager")
-      (count-walk pg index (list (visit-entry root 1)) (new-bitmap pg) 0 0)))
+    (cond
+      ((not (h/pager-valid? pg)) (res/Err "sqlite: invalid pager"))
+      ((or (fx< root 1) (fx> root 4294967295)) (res/Err (cat "sqlite: invalid page number " (str root))))
+      (t (count-walk pg index (list (visit-entry root 1)) (new-bitmap pg) 0 0))))
 
   ;; Key of table interior cell i (past its 4-byte child pointer), or nil when corrupt.
   (def- interior-key ((pg h/Pager) (s str) (base i64) (hdr i64) (first i64) (i i64)) -> (? int)

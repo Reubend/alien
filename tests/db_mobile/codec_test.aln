@@ -377,7 +377,12 @@
          (not (sc/dbm-utf8-range-p "abcd" -1 4))
          (not (sc/dbm-utf8-range-p "abcd" 0 100))
          (not (sc/dbm-utf8-range-p "abcd" 3 1))
-         (sc/dbm-utf8-range-p "abcd" 0 4))))
+         (sc/dbm-utf8-range-p "abcd" 0 4)
+         (bind (_ ok1) (cd/read-i61 "abc" 0) (not ok1))
+         (bind (_ ok2) (cd/read-i61 "12345678" -1) (not ok2))
+         (bind (_ ok3) (cd/read-i61 "12345678" 1) (not ok3))
+         (bind (_ ok4) (cd/read-i61 "12345678" fxmax) (not ok4))
+         (bind (v5 ok5) (cd/read-i61 (cat (bytes-u32 42) (bytes-u32 0)) 0) (and ok5 (fx= v5 42))))))
 
 ;; Return 0 when all groups pass, else 1-based failing group index.
 (def main () -> i64

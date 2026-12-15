@@ -500,14 +500,14 @@
       (let ((pr (s/dw-f64-canon-bits x)))
         (cat "F" (str (car pr)) ":" (str (cdr pr))))))
 
-  ;; Canonical hash key for DwValDec64 aligned with dw-val-eq (exact integer -> "I<n>", scale 0..9 -> "D", else "C").
+  ;; Canonical hash key for DwValDec64 aligned with dw-val-eq across all scales (strip trailing zeros; exact int -> "I<n>").
   (def- join-dec64-key ((x i64) (sc i64)) -> str
-    (if (and (fx>= sc 0) (fx<= sc 9))
-      (let ((p (s/dw-dec-scale-pow10 sc)))
-        (if (fx= (fxmod x p) 0)
-          (cat "I" (str (fx/ x p)))
-          (cat "D" (str (* x (s/dw-dec-scale-pow10 (fx- 9 sc)))))))
-      (cat "C" (str sc) ":" (str x))))
+    (cond
+      ((fx= x 0) "I0")
+      ((and (fx> sc 0) (fx= (fxmod x 10) 0)) (join-dec64-key (fx/ x 10) (fx- sc 1)))
+      ((fx= sc 0) (cat "I" (str x)))
+      ((fx> sc 0) (cat "D" (str sc) ":" (str x)))
+      (t (cat "C" (str sc) ":" (str x)))))
 
   ;; Encode non-NULL join key columns of row into canonical key string, or nil if ANY key col is NULL!
   (def- join-key-str-loop ((row (pvec s/DwVal)) (kcols (pvec i64)) (i i64) (n i64) (acc (list str))) -> (? str)
