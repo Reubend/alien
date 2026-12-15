@@ -84,7 +84,7 @@ fun xaAirPrepCmodMtStash(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?, contra
     val noTc = (!(strictTc != null) && tcMode != null)
     val cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc)
     val cflags = xaCflagsWithMt(cflags1, mtOpts)
-    val modInfo = xaAirShakeUformsInfo(forms, null, null)
+    val modInfo0 = xaAirShakeUformsInfo(forms, null, null)
     val upm = xaExpandUserMacrosPm(forms, allowStash, null)
     val uforms = upm.first
     val hasUserStd = (xaPrepUserStdDefs(uforms, null)) != null
@@ -92,6 +92,7 @@ fun xaAirPrepCmodMtStash(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?, contra
     val needsPlp = xaAirRestApplyPlpP(uforms)
     val needEmbed = (hasUserStd != null || needsPlp != null || !((hmask and 96L) == 0L))
     val pforms = xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), upm.second)
+    val modInfo = xaAirShakeMkInfo(modInfo0, null, pforms)
     val stdRoots0a = xaAirStdRoots(true, if (shk != null) 0L else hmask, null)
     val stdRoots0 = if (needsPlp != null) Pair("xa-std-proper-list-p", stdRoots0a) else stdRoots0a
     val mod0a = xaCmodNew()
@@ -107,7 +108,7 @@ fun xaAirPrepCmodMtStash(forms: Any?, capsStr: Any?, shk: Any?, o2: Any?, contra
     val stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
     val mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, shk == null))
     val mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
-    val _dead = xaAirCheckDroppedUserFns(mod1u, mod1s)
+    val _dead = xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo))
     val mod1c = xaCheckCapsMod(if (shk == null || xaCmodCaps(mod1s) == null) mod1s else xaCheckFnCapsMod(mod1s, true))
     val mres0 = if (o2 != null) xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) else null
     val prety = if (o2 != null) xaO2PrecheckTypesWith(mod1c, mres0) else null

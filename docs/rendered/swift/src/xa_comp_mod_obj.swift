@@ -79,7 +79,7 @@ func xaAirPrepCmodMtStash(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any
     let noTc = (!(strictTc != nil) && tcMode != nil)
     let cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc)
     let cflags = xaCflagsWithMt(cflags1, mtOpts)
-    let modInfo = xaAirShakeUformsInfo(forms, nil, nil)
+    let modInfo0 = xaAirShakeUformsInfo(forms, nil, nil)
     let upm = xaExpandUserMacrosPm(forms, allowStash, nil)
     let uforms = upm.0
     let hasUserStd = (xaPrepUserStdDefs(uforms, nil)) != nil
@@ -87,6 +87,7 @@ func xaAirPrepCmodMtStash(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any
     let needsPlp = xaAirRestApplyPlpP(uforms)
     let needEmbed = (hasUserStd != nil || needsPlp != nil || !((hmask & 96) == 0))
     let pforms = xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), upm.1)
+    let modInfo = xaAirShakeMkInfo(modInfo0, nil, pforms)
     let stdRoots0a = xaAirStdRoots(true, (shk != nil ? 0 : hmask), nil)
     let stdRoots0 = (needsPlp != nil ? ("xa-std-proper-list-p", stdRoots0a) : stdRoots0a)
     let mod0a = xaCmodNew()
@@ -102,7 +103,7 @@ func xaAirPrepCmodMtStash(_ forms: Any?, _ capsStr: Any?, _ shk: Any?, _ o2: Any
     let stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)))
     let mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, shk == nil))
     let mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo)
-    let _dead = xaAirCheckDroppedUserFns(mod1u, mod1s)
+    let _dead = xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo))
     let mod1c = xaCheckCapsMod(((shk == nil || xaCmodCaps(mod1s) == nil) ? mod1s : xaCheckFnCapsMod(mod1s, true)))
     let mres0 = (o2 != nil ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), nil) : nil)
     let prety = (o2 != nil ? xaO2PrecheckTypesWith(mod1c, mres0) : nil)

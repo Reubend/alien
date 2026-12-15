@@ -63,7 +63,7 @@
          (no-tc (and (not strict-tc) (not (null tc-mode))))
          (cflags1 (xa-cflags-with-tc cflags0 no-tc strict-tc))
          (cflags (xa-cflags-with-mt cflags1 mt-opts))
-         (mod-info (xa-air-shake-uforms-info forms nil nil))
+         (mod-info0 (xa-air-shake-uforms-info forms nil nil))
          (upm (xa-expand-user-macros-pm forms allow-stash nil))
          (uforms (car upm))
          (has-user-std (not (null (xa-prep-user-std-defs uforms nil))))
@@ -71,6 +71,7 @@
          (needs-plp (xa-air-rest-apply-plp-p uforms))
          (need-embed (or has-user-std needs-plp (not (fx= (fxand hmask 96) 0))))
          (pforms (xa-mod-localize-gen-privs (xa-prep-forms-opts uforms need-embed allow-stash) (cdr upm)))
+         (mod-info (xa-air-shake-mk-info mod-info0 nil pforms))
          (std-roots0a (xa-air-std-roots t (if shk 0 hmask) nil))
          (std-roots0 (if needs-plp (cons "xa-std-proper-list-p" std-roots0a) std-roots0a))
          (mod0a (xa-cmod-new))
@@ -86,7 +87,7 @@
          (std-roots (xa-append-fast ent-roots (xa-append-fast cb-roots (xa-append-fast exp-roots std-roots0))))
          (mod1u (xa-check-unique-mod (xa-check-fn-caps-mod mod1 (null shk))))
          (mod1s (xa-air-shake-mod-u mod1u shk std-roots has-user-std mod-info))
-         (_dead (xa-air-check-dropped-user-fns mod1u mod1s))
+         (_dead (xa-air-check-dropped-user-fns-u mod1u mod1s (xa-air-shake-info-exp mod-info)))
          (mod1c (xa-check-caps-mod
                   (if (or (null shk) (null (xa-cmod-caps mod1s)))
                     mod1s

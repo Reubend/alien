@@ -134,7 +134,7 @@ export function xaAirPrepCmodMtStash(forms: unknown, capsStr: unknown, shk: unkn
   const noTc = (al_bool((!al_truthy(strictTc))) && al_bool((!(tcMode === null))));
   const cflags1 = xaCflagsWithTc(cflags0, noTc, strictTc);
   const cflags = xaCflagsWithMt(cflags1, mtOpts);
-  const modInfo = xaAirShakeUformsInfo(forms, null, null);
+  const modInfo0 = xaAirShakeUformsInfo(forms, null, null);
   const upm = xaExpandUserMacrosPm(forms, allowStash, null);
   const uforms = head(upm);
   const hasUserStd = al_bool((!(xaPrepUserStdDefs(uforms, null) === null)));
@@ -146,6 +146,7 @@ export function xaAirPrepCmodMtStash(forms: unknown, capsStr: unknown, shk: unkn
       : (al_truthy(needsPlp) ? needsPlp : al_bool((!((hmask & 96n) === 0n))))
   );
   const pforms = xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), tail(upm));
+  const modInfo = xaAirShakeMkInfo(modInfo0, null, pforms);
   const stdRoots0a = xaAirStdRoots(true, (al_truthy(shk) ? 0n : hmask), null);
   const stdRoots0 = (al_truthy(needsPlp) ? cons("xa-std-proper-list-p", stdRoots0a) : stdRoots0a);
   const mod0a = xaCmodNew();
@@ -161,7 +162,7 @@ export function xaAirPrepCmodMtStash(forms: unknown, capsStr: unknown, shk: unkn
   const stdRoots = xaAppendFast(entRoots, xaAppendFast(cbRoots, xaAppendFast(expRoots, stdRoots0)));
   const mod1u = xaCheckUniqueMod(xaCheckFnCapsMod(mod1, al_bool((shk === null))));
   const mod1s = xaAirShakeModU(mod1u, shk, stdRoots, hasUserStd, modInfo);
-  const _dead = xaAirCheckDroppedUserFns(mod1u, mod1s);
+  const _dead = xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo));
   const mod1c = xaCheckCapsMod((((shk === null) || (xaCmodCaps(mod1s) === null)) ? mod1s : xaCheckFnCapsMod(mod1s, true)));
   const mres0 = (al_truthy(o2) ? xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), null) : null);
   const prety = (al_truthy(o2) ? xaO2PrecheckTypesWith(mod1c, mres0) : null);

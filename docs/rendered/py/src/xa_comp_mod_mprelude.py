@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 199 fns, 0 structs | 34 effectful]
+# [Alien pure view (python) | 205 fns, 0 structs | 35 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2211,27 +2211,115 @@ def xa_air_std_roots(no_std_hooks_p, mask, tfn):
         return r4
 
 # Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
-# `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
-# never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
-# outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
-# `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+# `has-mod-p` is true iff any `(module ...)` or module-flattening marker (`__xa_mod_priv_meta` / `__xa_mod_top`)
+# is present (never triggered by module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any candidate
+# runtime top-level form exists outside `(module ...)`, `(import ...)`, `(defmacro ...)`, pure declarations
+# (`type`, `deftype`, `newtype`, `trait`, `impl`, `extern-c`, `export`, `export-c`, `def`/`def-`/`struct`/`data`),
+# empty `(progn)`, and internal metadata markers.
 def xa_air_shake_uforms_info(forms, has_mod, has_top):
     if (forms is None):
         return cons(has_mod, has_top)
     else:
         f = head(forms)
         h = (string_downcase(str(head(f))) if (pairp(f) and symbolp(head(f))) else "")
-        if al_equal(h, "module"):
+        if al_truthy(xa_str_in(h, "module", "__xa_mod_priv_meta", "__xa_mod_top")):
             return xa_air_shake_uforms_info(tail(forms), True, has_top)
-        elif al_truthy(xa_str_in(h, "import", "defmacro", "__xa_mod_priv_meta", "__xa_std_begin", "__xa_std_end")):
+        elif al_equal(h, "progn"):
+            return xa_air_shake_uforms_info(xa_append_fast(tail(f), tail(forms)), has_mod, has_top)
+        elif al_truthy(xa_str_in(
+            h,
+            "import",
+            "defmacro",
+            "def",
+            "defun",
+            "def-",
+            "defun-local",
+            "struct",
+            "defstruct",
+            "data",
+            "type",
+            "deftype",
+            "newtype",
+            "trait",
+            "impl",
+            "export",
+            "extern-c",
+            "export-c",
+            "__xa_struct_meta",
+            "__xa_type_meta",
+            "__xa_data_meta",
+            "__xa_newtype_meta",
+            "__xa_std_begin",
+            "__xa_std_end"
+        )):
             return xa_air_shake_uforms_info(tail(forms), has_mod, has_top)
         else:
             return xa_air_shake_uforms_info(tail(forms), has_mod, True)
 
-# True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+# True when post-expansion `pforms` contains an explicit top-level `(export ...)` form (as opposed to
+# `export-c`/`ffi-callback` entries that the scanner also appends to `xcmexports` for closed-world safety).
+def xa_air_shake_has_export_p(pforms):
+    if (pforms is None):
+        return None
+    elif (pairp(head(pforms)) and al_eq(head(head(pforms)), sym("export"))):
+        return True
+    else:
+        return xa_air_shake_has_export_p(tail(pforms))
+
+# Combine raw pre-expansion `(has-mod . has-top)`, daemon `pre-p` privacy map, and post-expansion `pforms`
+# explicit `(export ...)` presence into `(list has-mod has-top has-explicit-export)`.
+def xa_air_shake_mk_info(mod_info0, pre_p, pforms):
+    has_mod = al_or(
+        (head(mod_info0) if pairp(mod_info0) else None),
+        lambda: (al_bool((not (pre_p is None))) and al_bool((not al_eq(pre_p, True))))
+    )
+    has_top = (tail(mod_info0) if pairp(mod_info0) else None)
+    has_exp = xa_air_shake_has_export_p(pforms)
+    return [has_mod, has_top, has_exp]
+
+# Extract `has-entry-top-p` from either `(has-mod . has-top)` or `(list has-mod has-top has-exp)`.
+# local
+def xa_air_shake_info_top(mod_info):
+    return (
+        (head(tail(mod_info)) if pairp(tail(mod_info)) else tail(mod_info))
+        if pairp(mod_info)
+        else None
+    )
+
+# Extract `has-explicit-export-p` from `(list has-mod has-top has-exp)`, or nil for 2-element / nil provenance.
+def xa_air_shake_info_exp(mod_info):
+    return (
+        (
+            (head(tail(tail(mod_info))) if pairp(tail(tail(mod_info))) else None)
+            if pairp(tail(mod_info))
+            else None
+        )
+        if pairp(mod_info)
+        else None
+    )
+
+# True when `tops` contains at least one non-empty top-level expression (excluding empty `(progn)` no-ops).
+# local
+def xa_air_shake_has_live_top_p(tops):
+    if (tops is None):
+        return None
+    elif al_equal(head(tops), [sym("progn")]):
+        return xa_air_shake_has_live_top_p(tail(tops))
+    else:
+        return True
+
+# True when `nm` is an entry-unit user name: carries no `/` separator from `(module ...)` and no reserved
+# `__xa_`/`__xat_` compiler-synthesized prefix (so standalone `(module ...)` units defining lowered trait
+# `__xat_impl_*` / `__xat_bimpl_*` / `__xat_dyn_*` or internal `__xa_*` helpers never trigger entry mode).
 # local
 def xa_air_shake_nonmod_p(nm):
-    return al_bool((xa_mod_last_slash(nm, 0, -1) < 0))
+    return (
+        al_bool((xa_mod_last_slash(nm, 0, -1) < 0)) and
+        (
+            al_bool((not ((al_len(nm) >= 5) and al_equal(al_sub(nm, 0, 5), "__xa_")))) and
+            al_bool((not ((al_len(nm) >= 6) and al_equal(al_sub(nm, 0, 6), "__xat_"))))
+        )
+    )
 
 # Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
 # overridden by user code.
@@ -2307,7 +2395,11 @@ def xa_air_shake_all_std_u(mod, mod_info):
         roots0 = (cons("xa-std-json-str", stds) if ((not (tfn is None)) and (al_len(tfn) > 0)) else stds)
         ex = xa_air_shake_extra_roots(mod, roots0)
         has_mod = (head(mod_info) if pairp(mod_info) else None)
-        has_top = (tail(mod_info) if pairp(mod_info) else None)
+        has_top = (
+            xa_air_shake_has_live_top_p(xa_cmod_xcmtops(mod))
+            if al_truthy(xa_air_shake_info_top(mod_info))
+            else None
+        )
         epubs = (xa_air_shake_entry_all_std(names, locals, None) if al_truthy(has_mod) else None)
         strip_mod = (
             (True if (not (epubs is None)) else (has_top if al_truthy(has_top) else head(ex)))
@@ -2350,36 +2442,51 @@ def xa_air_shake_pub_roots(names, locals, st, acc):
         )
         return xa_air_shake_pub_roots(tail(names), locals, st, (cons(nm, acc) if al_truthy(keep) else acc))
 
-# Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
-# (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
-# exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
-# unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+# Tree-shake a scanned module for AIR compilation with provenance `mod-info`
+# (`(list has-mod-p has-entry-top-p has-explicit-export-p)` from `xa-air-shake-mk-info`), retaining entry-unit roots
+# (or explicit exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while
+# stripping unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
 # explicit `export-c` roots exist.
 def xa_air_shake_mod_u(mod, force_2, std_roots, keep_all_std_p, mod_info):
     mod1 = xa_trm_keep_impls(mod)
+    exps = xa_cmod_xcmexports(mod1)
+    has_exp = xa_air_shake_info_exp(mod_info)
     if al_truthy(keep_all_std_p):
-        if (al_truthy(force_2) and
-            (xa_cmod_xcmexports(mod1) is None) and
+        ex = xa_air_shake_extra_roots(mod1, None)
+        if ((not al_truthy(has_exp)) and (force_2 is None)):
+            return mod1
+        elif (al_truthy(force_2) and
+            (not al_truthy(has_exp)) and
+            (not al_truthy(head(ex))) and
             (not (xa_cmod_xcmfuns(mod1) is None))):
             return xa_air_shake_all_std_u(mod1, mod_info)
         else:
             return xa_shake_mod_opts(mod1, force_2, True)
     else:
-        exps = xa_cmod_xcmexports(mod1)
         ex = xa_air_shake_extra_roots(mod1, std_roots)
+        has_expc = head(ex)
         all_std = tail(ex)
-        if ((exps is None) and (force_2 is None)):
+        use_exps = (
+            (has_exp if al_truthy(has_exp) else (has_expc if al_truthy(force_2) else None))
+            if (not (exps is None))
+            else None
+        )
+        if ((not al_truthy(use_exps)) and (force_2 is None)):
             return xa_air_shake_finish_u(mod1, xa_air_collect_user_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), None), all_std)
-        elif (exps is None):
+        elif (not al_truthy(use_exps)):
             names = xa_cmod_xcmfunord(mod1)
             locals = xa_cmod_xcmlocals(mod1)
             tt = xa_cmod_typtbl(mod1)
             st = (None if (tt is None) else head(tail(tt)))
             has_mod = (head(mod_info) if pairp(mod_info) else None)
-            has_top = (tail(mod_info) if pairp(mod_info) else None)
+            has_top = (
+                xa_air_shake_has_live_top_p(xa_cmod_xcmtops(mod1))
+                if al_truthy(xa_air_shake_info_top(mod_info))
+                else None
+            )
             epubs = (xa_air_shake_entry_roots(names, locals, st, None) if al_truthy(has_mod) else None)
             strip_mod = (
-                (True if (not (epubs is None)) else (has_top if al_truthy(has_top) else head(ex)))
+                (True if (not (epubs is None)) else (has_top if al_truthy(has_top) else has_expc))
                 if al_truthy(has_mod)
                 else None
             )
@@ -2410,15 +2517,16 @@ def xa_air_dropped_user_fns(names, kept, locals, st, acc):
         return xa_air_dropped_user_fns(tail(names), kept, locals, st, cons(head(names), acc))
 
 # Check user defs the reachability shake dropped (`-O1` name/arity checks, static types, `--strict-types`) like
-# `--no-shake` and `--jit-aln`; an explicit `(export ...)` list drops unexported defs in every mode, so it is skipped.
+# `--no-shake` and `--jit-aln`; an explicit `(export ...)` list (`has-exp`) drops unexported defs in every mode, so
+# it is skipped (while `export-c`/`ffi-callback` alone never suppress dead-code diagnostics).
 # The type pass also covers every function the dropped defs reach (in source order), so their callees' inferred
 # results and body-proven bottom slots (`" ?bot:<fn>"`) match the whole-module pass: without them `(Ok "x")` left
 # its error slot `any`, which no effect-annotated function type admits.
 # !caps: !try
-def xa_air_check_dropped_user_fns(mod1u, mod1s):
+def xa_air_check_dropped_user_fns_u(mod1u, mod1s, has_exp):
     names = xa_cmod_xcmfunord(mod1u)
     kept = xa_cmod_xcmfunord(mod1s)
-    if (al_eq(names, kept) or (not (xa_cmod_xcmexports(mod1u) is None))):
+    if (al_eq(names, kept) or al_truthy(has_exp)):
         return True
     else:
         tt = xa_cmod_typtbl(mod1u)
@@ -2439,6 +2547,11 @@ def xa_air_check_dropped_user_fns(mod1u, mod1s):
             else:
                 _ty = xa_infer_types_mod_opts(rmod, True, None)
                 return True
+
+# Backwards-compatible wrapper for `xa-air-check-dropped-user-fns-u` deriving `has-exp` from `xcmexports`.
+# !caps: !try
+def xa_air_check_dropped_user_fns(mod1u, mod1s):
+    return xa_air_check_dropped_user_fns_u(mod1u, mod1s, al_bool((not (xa_cmod_xcmexports(mod1u) is None))))
 
 # Typecheck mode from process argv: `nil`, `t` (`--no-typecheck`) or `'strict` (`--strict-types`), rejecting both.
 # !caps: (!io !try)
@@ -2498,7 +2611,7 @@ def xa_air_prep_cmod_head(forms, caps_str, shk, prof, pure, o2, contracts, trace
     strict_tc = al_eq(tc_mode, sym("strict"))
     no_tc = (al_bool((not al_truthy(strict_tc))) and al_bool((not (tc_mode is None))))
     cflags = xa_cflags_with_mt(xa_cflags_with_tc(cflags0, no_tc, strict_tc), mt_opts)
-    mod_info = xa_air_shake_uforms_info(forms, None, None)
+    mod_info0 = xa_air_shake_uforms_info(forms, None, None)
     upm = (
         cons(xa_nt_desugar_forms(forms), (None if al_eq(pre_p, True) else pre_p))
         if al_truthy(pre_p)
@@ -2522,6 +2635,7 @@ def xa_air_prep_cmod_head(forms, caps_str, shk, prof, pure, o2, contracts, trace
         )
     )
     pforms = xa_mod_localize_gen_privs(xa_prep_forms_opts(uforms, need_embed, allow_stash), tail(upm))
+    mod_info = xa_air_shake_mk_info(mod_info0, pre_p, pforms)
     std_roots0 = xa_air_std_roots(no_std_hooks_p, (0 if (al_truthy(shk) and al_truthy(no_std_hooks_p)) else hmask), tfn)
     std_roots = (cons("xa-std-proper-list-p", std_roots0) if al_truthy(needs_plp) else std_roots0)
     mod0a = xa_cmod_new()
@@ -2531,7 +2645,7 @@ def xa_air_prep_cmod_head(forms, caps_str, shk, prof, pure, o2, contracts, trace
     mod1 = xa_rstl_lower_cmod(mod1r)
     mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_bool((shk is None))))
     mod1s = xa_air_shake_mod_u(mod1u, shk, xa_air_mt_std_roots(mt_opts, mod1, std_roots), has_user_std, mod_info)
-    _dead = xa_air_check_dropped_user_fns(mod1u, mod1s)
+    _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info))
     mod1c = xa_check_caps_mod(
         (
             mod1s

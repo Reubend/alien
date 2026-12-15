@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 199 fns, 0 structs | 34 effectful]
+// [Alien pure view (go) | 205 fns, 0 structs | 35 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2996,19 +2996,47 @@ func xaAirStdRoots(noStdHooksP any, mask any, tfn any) any {
 }
 
 // Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
-// `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
-// never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
-// outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
-// `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+// `has-mod-p` is true iff any `(module ...)` or module-flattening marker (`__xa_mod_priv_meta` / `__xa_mod_top`)
+// is present (never triggered by module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any candidate
+// runtime top-level form exists outside `(module ...)`, `(import ...)`, `(defmacro ...)`, pure declarations
+// (`type`, `deftype`, `newtype`, `trait`, `impl`, `extern-c`, `export`, `export-c`, `def`/`def-`/`struct`/`data`),
+// empty `(progn)`, and internal metadata markers.
 func xaAirShakeUformsInfo(forms any, hasMod any, hasTop any) any {
 	if (forms == nil) {
 		return alCons(hasMod, hasTop)
 	} else {
 		f := alHead(forms)
 		h := func() any { if (pairp(f) && symbolp(alHead(f))) { return stringDowncase(alStr(alHead(f))) }; return "" }()
-		if alEqual(h, "module") {
+		if alTruthy(xaStrIn(h, "module", "__xa_mod_priv_meta", "__xa_mod_top")) {
 			return xaAirShakeUformsInfo(alTail(forms), true, hasTop)
-		} else if alTruthy(xaStrIn(h, "import", "defmacro", "__xa_mod_priv_meta", "__xa_std_begin", "__xa_std_end")) {
+		} else if alEqual(h, "progn") {
+			return xaAirShakeUformsInfo(xaAppendFast(alTail(f), alTail(forms)), hasMod, hasTop)
+		} else if alTruthy(xaStrIn(
+			h,
+			"import",
+			"defmacro",
+			"def",
+			"defun",
+			"def-",
+			"defun-local",
+			"struct",
+			"defstruct",
+			"data",
+			"type",
+			"deftype",
+			"newtype",
+			"trait",
+			"impl",
+			"export",
+			"extern-c",
+			"export-c",
+			"__xa_struct_meta",
+			"__xa_type_meta",
+			"__xa_data_meta",
+			"__xa_newtype_meta",
+			"__xa_std_begin",
+			"__xa_std_end",
+		)) {
 			return xaAirShakeUformsInfo(alTail(forms), hasMod, hasTop)
 		} else {
 			return xaAirShakeUformsInfo(alTail(forms), hasMod, true)
@@ -3016,10 +3044,78 @@ func xaAirShakeUformsInfo(forms any, hasMod any, hasTop any) any {
 	}
 }
 
-// True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+// True when post-expansion `pforms` contains an explicit top-level `(export ...)` form (as opposed to
+// `export-c`/`ffi-callback` entries that the scanner also appends to `xcmexports` for closed-world safety).
+func xaAirShakeHasExportP(pforms any) any {
+	if (pforms == nil) {
+		return nil
+	} else if (pairp(alHead(pforms)) && alEq(alHead(alHead(pforms)), alSym("export"))) {
+		return true
+	} else {
+		return xaAirShakeHasExportP(alTail(pforms))
+	}
+}
+
+// Combine raw pre-expansion `(has-mod . has-top)`, daemon `pre-p` privacy map, and post-expansion `pforms`
+// explicit `(export ...)` presence into `(list has-mod has-top has-explicit-export)`.
+func xaAirShakeMkInfo(modInfo0 any, preP any, pforms any) any {
+	hasMod := alOr(
+		alAnd(pairp(modInfo0), func() any { return alHead(modInfo0) }),
+		func() any {
+			return ((!(preP == nil)) && (!(alEq(preP, true))))
+		},
+	)
+	hasTop := alAnd(pairp(modInfo0), func() any { return alTail(modInfo0) })
+	hasExp := xaAirShakeHasExportP(pforms)
+	return []any{hasMod, hasTop, hasExp}
+}
+
+// Extract `has-entry-top-p` from either `(has-mod . has-top)` or `(list has-mod has-top has-exp)`.
+// local
+func xaAirShakeInfoTop(modInfo any) any {
+	return alAnd(
+		pairp(modInfo),
+		func() any {
+			return func() any { if pairp(alTail(modInfo)) { return alHead(alTail(modInfo)) }; return alTail(modInfo) }()
+		},
+	)
+}
+
+// Extract `has-explicit-export-p` from `(list has-mod has-top has-exp)`, or nil for 2-element / nil provenance.
+func xaAirShakeInfoExp(modInfo any) any {
+	return alAnd(
+		pairp(modInfo),
+		func() any {
+			return alAnd(
+				pairp(alTail(modInfo)),
+				func() any {
+					return alAnd(pairp(alTail(alTail(modInfo))), func() any { return alHead(alTail(alTail(modInfo))) })
+				},
+			)
+		},
+	)
+}
+
+// True when `tops` contains at least one non-empty top-level expression (excluding empty `(progn)` no-ops).
+// local
+func xaAirShakeHasLiveTopP(tops any) any {
+	if (tops == nil) {
+		return nil
+	} else if alEqual(alHead(tops), []any{alSym("progn")}) {
+		return xaAirShakeHasLiveTopP(alTail(tops))
+	} else {
+		return true
+	}
+}
+
+// True when `nm` is an entry-unit user name: carries no `/` separator from `(module ...)` and no reserved
+// `__xa_`/`__xat_` compiler-synthesized prefix (so standalone `(module ...)` units defining lowered trait
+// `__xat_impl_*` / `__xat_bimpl_*` / `__xat_dyn_*` or internal `__xa_*` helpers never trigger entry mode).
 // local
 func xaAirShakeNonmodP(nm any) any {
-	return (xaModLastSlash(nm, 0, -1) < 0)
+	return ((xaModLastSlash(nm, 0, -1) < 0) &&
+		(!((alLen(nm) >= 5) && alEqual(alSub(nm, 0, 5), "__xa_"))) &&
+		(!((alLen(nm) >= 6) && alEqual(alSub(nm, 0, 6), "__xat_"))))
 }
 
 // Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
@@ -3113,7 +3209,12 @@ func xaAirShakeAllStdU(mod any, modInfo any) any {
 		roots0 := func() any { if ((!(tfn == nil)) && (alLen(tfn) > 0)) { return alCons("xa-std-json-str", stds) }; return stds }()
 		ex := xaAirShakeExtraRoots(mod, roots0)
 		hasMod := alAnd(pairp(modInfo), func() any { return alHead(modInfo) })
-		hasTop := alAnd(pairp(modInfo), func() any { return alTail(modInfo) })
+		hasTop := alAnd(
+			xaAirShakeInfoTop(modInfo),
+			func() any {
+				return xaAirShakeHasLiveTopP(xaCmodXcmtops(mod))
+			},
+		)
 		epubs := func() any { if alTruthy(hasMod) { return xaAirShakeEntryAllStd(names, locals, nil) }; return nil }()
 		stripMod := alAnd(
 			hasMod,
@@ -3172,41 +3273,60 @@ func xaAirShakePubRoots(names any, locals any, st any, acc any) any {
 	}
 }
 
-// Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
-// (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
-// exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
-// unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+// Tree-shake a scanned module for AIR compilation with provenance `mod-info`
+// (`(list has-mod-p has-entry-top-p has-explicit-export-p)` from `xa-air-shake-mk-info`), retaining entry-unit roots
+// (or explicit exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while
+// stripping unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
 // explicit `export-c` roots exist.
 func xaAirShakeModU(mod any, force any, stdRoots any, keepAllStdP any, modInfo any) any {
 	mod1 := xaTrmKeepImpls(mod)
+	exps := xaCmodXcmexports(mod1)
+	hasExp := xaAirShakeInfoExp(modInfo)
 	if alTruthy(keepAllStdP) {
-		if (alTruthy(force) && (xaCmodXcmexports(mod1) == nil) && (!(xaCmodXcmfuns(mod1) == nil))) {
+		ex := xaAirShakeExtraRoots(mod1, nil)
+		if ((!alTruthy(hasExp)) && (force == nil)) {
+			return mod1
+		} else if (alTruthy(force) &&
+			(!alTruthy(hasExp)) &&
+			(!alTruthy(alHead(ex))) &&
+			(!(xaCmodXcmfuns(mod1) == nil))) {
 			return xaAirShakeAllStdU(mod1, modInfo)
 		} else {
 			return xaShakeModOpts(mod1, force, true)
 		}
 	} else {
-		exps := xaCmodXcmexports(mod1)
 		ex := xaAirShakeExtraRoots(mod1, stdRoots)
+		hasExpc := alHead(ex)
 		allStd := alTail(ex)
-		if ((exps == nil) && (force == nil)) {
+		useExps := alAnd(
+			(!(exps == nil)),
+			func() any {
+				return alOr(hasExp, func() any { return alAnd(force, func() any { return hasExpc }) })
+			},
+		)
+		if ((!alTruthy(useExps)) && (force == nil)) {
 			return xaAirShakeFinishU(
 				mod1,
 				xaAirCollectUserRoots(xaCmodXcmfunord(mod1), xaCmodXcmlocals(mod1), nil),
 				allStd,
 			)
-		} else if (exps == nil) {
+		} else if (!alTruthy(useExps)) {
 			names := xaCmodXcmfunord(mod1)
 			locals := xaCmodXcmlocals(mod1)
 			tt := xaCmodTyptbl(mod1)
 			st := func() any { if (tt == nil) { return nil }; return alHead(alTail(tt)) }()
 			hasMod := alAnd(pairp(modInfo), func() any { return alHead(modInfo) })
-			hasTop := alAnd(pairp(modInfo), func() any { return alTail(modInfo) })
+			hasTop := alAnd(
+				xaAirShakeInfoTop(modInfo),
+				func() any {
+					return xaAirShakeHasLiveTopP(xaCmodXcmtops(mod1))
+				},
+			)
 			epubs := func() any { if alTruthy(hasMod) { return xaAirShakeEntryRoots(names, locals, st, nil) }; return nil }()
 			stripMod := alAnd(
 				hasMod,
 				func() any {
-					return alOr((!(epubs == nil)), func() any { return alOr(hasTop, func() any { return alHead(ex) }) })
+					return alOr((!(epubs == nil)), func() any { return alOr(hasTop, func() any { return hasExpc }) })
 				},
 			)
 			pubs := func() any { if alTruthy(stripMod) { return xaAppendFast(epubs, xaTrmImplRoots(names, nil)) }; return xaAirShakePubRoots(names, locals, st, nil) }()
@@ -3238,15 +3358,16 @@ func xaAirDroppedUserFns(names any, kept any, locals any, st any, acc any) any {
 }
 
 // Check user defs the reachability shake dropped (`-O1` name/arity checks, static types, `--strict-types`) like
-// `--no-shake` and `--jit-aln`; an explicit `(export ...)` list drops unexported defs in every mode, so it is skipped.
+// `--no-shake` and `--jit-aln`; an explicit `(export ...)` list (`has-exp`) drops unexported defs in every mode, so
+// it is skipped (while `export-c`/`ffi-callback` alone never suppress dead-code diagnostics).
 // The type pass also covers every function the dropped defs reach (in source order), so their callees' inferred
 // results and body-proven bottom slots (`" ?bot:<fn>"`) match the whole-module pass: without them `(Ok "x")` left
 // its error slot `any`, which no effect-annotated function type admits.
 // !caps: !try
-func xaAirCheckDroppedUserFns(mod1u any, mod1s any) any {
+func xaAirCheckDroppedUserFnsU(mod1u any, mod1s any, hasExp any) any {
 	names := xaCmodXcmfunord(mod1u)
 	kept := xaCmodXcmfunord(mod1s)
-	if (alEq(names, kept) || (!(xaCmodXcmexports(mod1u) == nil))) {
+	if (alEq(names, kept) || alTruthy(hasExp)) {
 		return true
 	} else {
 		tt := xaCmodTyptbl(mod1u)
@@ -3274,6 +3395,12 @@ func xaAirCheckDroppedUserFns(mod1u any, mod1s any) any {
 			}
 		}
 	}
+}
+
+// Backwards-compatible wrapper for `xa-air-check-dropped-user-fns-u` deriving `has-exp` from `xcmexports`.
+// !caps: !try
+func xaAirCheckDroppedUserFns(mod1u any, mod1s any) any {
+	return xaAirCheckDroppedUserFnsU(mod1u, mod1s, (!(xaCmodXcmexports(mod1u) == nil)))
 }
 
 // Typecheck mode from process argv: `nil`, `t` (`--no-typecheck`) or `'strict` (`--strict-types`), rejecting both.
@@ -3378,7 +3505,7 @@ func xaAirPrepCmodHead(forms any, capsStr any, shk any, prof any, pure any, o2 a
 	strictTc := alEq(tcMode, alSym("strict"))
 	noTc := ((!alTruthy(strictTc)) && (!(tcMode == nil)))
 	cflags := xaCflagsWithMt(xaCflagsWithTc(cflags0, noTc, strictTc), mtOpts)
-	modInfo := xaAirShakeUformsInfo(forms, nil, nil)
+	modInfo0 := xaAirShakeUformsInfo(forms, nil, nil)
 	upm := func() any { if alTruthy(preP) { return alCons(xaNtDesugarForms(forms), func() any { if alEq(preP, true) { return nil }; return preP }()) }; return xaExpandUserMacrosPm(forms, allowStash, nil) }()
 	uforms := alHead(upm)
 	hasUserStd := (!(xaPrepUserStdDefs(uforms, nil) == nil))
@@ -3396,6 +3523,7 @@ func xaAirPrepCmodHead(forms any, capsStr any, shk any, prof any, pure any, o2 a
 		},
 	)
 	pforms := xaModLocalizeGenPrivs(xaPrepFormsOpts(uforms, needEmbed, allowStash), alTail(upm))
+	modInfo := xaAirShakeMkInfo(modInfo0, preP, pforms)
 	stdRoots0 := xaAirStdRoots(
 		noStdHooksP,
 		func() any { if (alTruthy(shk) && alTruthy(noStdHooksP)) { return 0 }; return hmask }(),
@@ -3417,7 +3545,7 @@ func xaAirPrepCmodHead(forms any, capsStr any, shk any, prof any, pure any, o2 a
 	mod1 := xaRstlLowerCmod(mod1r)
 	mod1u := xaCheckUniqueMod(xaCheckFnCapsMod(mod1, (shk == nil)))
 	mod1s := xaAirShakeModU(mod1u, shk, xaAirMtStdRoots(mtOpts, mod1, stdRoots), hasUserStd, modInfo)
-	_dead := xaAirCheckDroppedUserFns(mod1u, mod1s)
+	_dead := xaAirCheckDroppedUserFnsU(mod1u, mod1s, xaAirShakeInfoExp(modInfo))
 	mod1c := xaCheckCapsMod(func() any { if ((shk == nil) || (xaCmodCaps(mod1s) == nil)) { return mod1s }; return xaCheckFnCapsMod(mod1s, true) }())
 	mres0 := func() any { if alTruthy(o2) { return xaO2MresBuild(xaCmodXcmfunord(mod1c), xaCmodXcmfuns(mod1c), nil) }; return nil }()
 	return []any{mod1c, mres0}

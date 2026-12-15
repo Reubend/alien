@@ -598,7 +598,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto no_tc = ((!al_truthy(strict_tc)) && (!al_is_null(tc_mode)));
   const auto cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc);
   const auto cflags = xa_cflags_with_mt(cflags1, mt_opts);
-  const auto mod_info = xa_air_shake_uforms_info(forms, nullptr, nullptr);
+  const auto mod_info0 = xa_air_shake_uforms_info(forms, nullptr, nullptr);
   const auto upm = xa_expand_user_macros_pm(forms, allow_stash, nullptr);
   const auto uforms = al_head(upm);
   const auto has_user_std = (!(al_is_null(xa_prep_user_std_defs(uforms, nullptr))));
@@ -614,6 +614,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_prep_forms_opts(uforms, need_embed, allow_stash),
     al_tail(upm)
   );
+  const auto mod_info = xa_air_shake_mk_info(mod_info0, nullptr, pforms);
   const auto std_roots0a = xa_air_std_roots(
     true,
     al_if(al_truthy(shk), [&]() { return int64_t{0}; }, [&]() { return hmask; }),
@@ -644,7 +645,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   );
   const auto mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, al_is_null(shk)));
   const auto mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info);
-  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
+  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info));
   const auto mod1c = xa_check_caps_mod(al_if((al_is_null(shk) || al_is_null(xa_cmod_caps(mod1s))), [&]() { return mod1s; }, [&]() { return xa_check_fn_caps_mod(mod1s, true); }));
   const auto mres0 = al_if(al_truthy(o2), [&]() { return xa_o2_mres_build(xa_cmod_xcmfunord(mod1c), xa_cmod_xcmfuns(mod1c), nullptr); }, [&]() { return nullptr; });
   const auto prety = al_if(al_truthy(o2), [&]() { return xa_o2_precheck_types_with(mod1c, mres0); }, [&]() { return nullptr; });

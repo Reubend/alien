@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 199 fns, 0 structs | 34 effectful]
+// [Alien pure view (cpp) | 205 fns, 0 structs | 35 effectful]
 
 #include <any>
 #include <cstddef>
@@ -3853,23 +3853,44 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Scan raw input `forms` (before macro/module expansion) to record `(has-mod-p . has-entry-top-p)`:
-/// `has-mod-p` is true iff any `(module ...)` form is present (so `/` names come strictly from module expansion,
-/// never from module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any runtime top-level form exists
-/// outside `(module ...)`, `(import ...)`, `(defmacro ...)`, and internal metadata markers (ensuring cache-on and
-/// `--no-macro-cache` paths classify standalone `(module ...)` units identically).
+/// `has-mod-p` is true iff any `(module ...)` or module-flattening marker (`__xa_mod_priv_meta` / `__xa_mod_top`)
+/// is present (never triggered by module-free `|a/b|` top-level defs); `has-entry-top-p` is true iff any candidate
+/// runtime top-level form exists outside `(module ...)`, `(import ...)`, `(defmacro ...)`, pure declarations
+/// (`type`, `deftype`, `newtype`, `trait`, `impl`, `extern-c`, `export`, `export-c`, `def`/`def-`/`struct`/`data`),
+/// empty `(progn)`, and internal metadata markers.
 [[nodiscard]] AlVal xa_air_shake_uforms_info(auto forms, auto has_mod, auto has_top) {
   if (al_is_null(forms)) {
     return al_cons(has_mod, has_top);
   } else {
     const auto f = al_head(forms);
     const auto h = al_if((al_is_pair(f) && al_is_sym(al_head(f))), [&]() { return al_string_downcase(al_str(al_head(f))); }, [&]() { return ""; });
-    if (al_equal(h, "module")) {
+    if (al_truthy(xa_str_in(h, "module", "__xa_mod_priv_meta", "__xa_mod_top"))) {
       return xa_air_shake_uforms_info(al_tail(forms), true, has_top);
+    } else if (al_equal(h, "progn")) {
+      return xa_air_shake_uforms_info(xa_append_fast(al_tail(f), al_tail(forms)), has_mod, has_top);
     } else if (al_truthy(xa_str_in(
       h,
       "import",
       "defmacro",
-      "__xa_mod_priv_meta",
+      "def",
+      "defun",
+      "def-",
+      "defun-local",
+      "struct",
+      "defstruct",
+      "data",
+      "type",
+      "deftype",
+      "newtype",
+      "trait",
+      "impl",
+      "export",
+      "extern-c",
+      "export-c",
+      "__xa_struct_meta",
+      "__xa_type_meta",
+      "__xa_data_meta",
+      "__xa_newtype_meta",
       "__xa_std_begin",
       "__xa_std_end"
     ))) {
@@ -3880,10 +3901,83 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// True when `nm` is an entry-unit (non-module-qualified) name, i.e. carries no `/` separator from `(module ...)`.
+/// True when post-expansion `pforms` contains an explicit top-level `(export ...)` form (as opposed to
+/// `export-c`/`ffi-callback` entries that the scanner also appends to `xcmexports` for closed-world safety).
+[[nodiscard]] AlVal xa_air_shake_has_export_p(auto pforms) {
+  if (al_is_null(pforms)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(pforms)) && al_eq(al_head(al_head(pforms)), al_sym("export"))) {
+    return true;
+  } else {
+    return xa_air_shake_has_export_p(al_tail(pforms));
+  }
+}
+
+/// Combine raw pre-expansion `(has-mod . has-top)`, daemon `pre-p` privacy map, and post-expansion `pforms`
+/// explicit `(export ...)` presence into `(list has-mod has-top has-explicit-export)`.
+[[nodiscard]] AlVal xa_air_shake_mk_info(auto mod_info0, auto pre_p, auto pforms) {
+  const auto has_mod = al_or(
+    al_and(al_is_pair(mod_info0), [&]() -> AlVal { return al_head(mod_info0); }),
+    [&]() -> AlVal {
+      return ((!al_is_null(pre_p)) && (!(al_eq(pre_p, true))));
+    }
+  );
+  const auto has_top = al_and(al_is_pair(mod_info0), [&]() -> AlVal { return al_tail(mod_info0); });
+  const auto has_exp = xa_air_shake_has_export_p(pforms);
+  return al_list(has_mod, has_top, has_exp);
+}
+
+/// Extract `has-entry-top-p` from either `(has-mod . has-top)` or `(list has-mod has-top has-exp)`.
+// local
+[[nodiscard]] AlVal xa_air_shake_info_top(auto mod_info) {
+  return al_and(
+    al_is_pair(mod_info),
+    [&]() -> AlVal {
+      return al_if(al_is_pair(al_tail(mod_info)), [&]() { return al_head(al_tail(mod_info)); }, [&]() { return al_tail(mod_info); });
+    }
+  );
+}
+
+/// Extract `has-explicit-export-p` from `(list has-mod has-top has-exp)`, or nil for 2-element / nil provenance.
+[[nodiscard]] AlVal xa_air_shake_info_exp(auto mod_info) {
+  return al_and(
+    al_is_pair(mod_info),
+    [&]() -> AlVal {
+      return al_and(
+        al_is_pair(al_tail(mod_info)),
+        [&]() -> AlVal {
+          return al_and(
+            al_is_pair(al_tail(al_tail(mod_info))),
+            [&]() -> AlVal {
+              return al_head(al_tail(al_tail(mod_info)));
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// True when `tops` contains at least one non-empty top-level expression (excluding empty `(progn)` no-ops).
+// local
+[[nodiscard]] AlVal xa_air_shake_has_live_top_p(auto tops) {
+  if (al_is_null(tops)) {
+    return nullptr;
+  } else if (al_equal(al_head(tops), sexp(al_sym("progn")))) {
+    return xa_air_shake_has_live_top_p(al_tail(tops));
+  } else {
+    return true;
+  }
+}
+
+/// True when `nm` is an entry-unit user name: carries no `/` separator from `(module ...)` and no reserved
+/// `__xa_`/`__xat_` compiler-synthesized prefix (so standalone `(module ...)` units defining lowered trait
+/// `__xat_impl_*` / `__xat_bimpl_*` / `__xat_dyn_*` or internal `__xa_*` helpers never trigger entry mode).
 // local
 [[nodiscard]] AlVal xa_air_shake_nonmod_p(auto nm) {
-  return (xa_mod_last_slash(nm, int64_t{0}, int64_t{-1}) < int64_t{0});
+  return ((xa_mod_last_slash(nm, int64_t{0}, int64_t{-1}) < int64_t{0}) &&
+    (!((al_len(nm) >= int64_t{5}) && al_equal(al_sub(nm, int64_t{0}, int64_t{5}), "__xa_"))) &&
+    (!((al_len(nm) >= int64_t{6}) && al_equal(al_sub(nm, int64_t{0}, int64_t{6}), "__xat_"))));
 }
 
 /// Collect public non-module-qualified (entry-unit) roots, excluding compiler-injected stdlib helpers unless
@@ -3982,7 +4076,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto roots0 = al_if(((!al_is_null(tfn)) && (al_len(tfn) > int64_t{0})), [&]() { return al_cons("xa-std-json-str", stds); }, [&]() { return stds; });
     const auto ex = xa_air_shake_extra_roots(mod, roots0);
     const auto has_mod = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_head(mod_info); });
-    const auto has_top = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_tail(mod_info); });
+    const auto has_top = al_and(
+      xa_air_shake_info_top(mod_info),
+      [&]() -> AlVal {
+        return xa_air_shake_has_live_top_p(xa_cmod_xcmtops(mod));
+      }
+    );
     const auto epubs = al_if(al_truthy(has_mod), [&]() { return xa_air_shake_entry_all_std(names, locals, nullptr); }, [&]() { return nullptr; });
     const auto strip_mod = al_and(
       has_mod,
@@ -4059,38 +4158,60 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Tree-shake a scanned module for AIR compilation with pre-expansion provenance `mod-info`
-/// (`(has-mod-p . has-entry-top-p)` from `xa-air-shake-uforms-info`), retaining entry-unit roots (or explicit
-/// exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while stripping
-/// unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
+/// Tree-shake a scanned module for AIR compilation with provenance `mod-info`
+/// (`(list has-mod-p has-entry-top-p has-explicit-export-p)` from `xa-air-shake-mk-info`), retaining entry-unit roots
+/// (or explicit exports), ABI/callback roots, required stdlib hook roots, and lowered Wave-T9C impl methods, while
+/// stripping unreachable imported module exports (`mod/fn`) only when `(module ...)` expansion ran and entry-unit or
 /// explicit `export-c` roots exist.
 [[nodiscard]] AlVal xa_air_shake_mod_u(auto mod, auto force, auto std_roots, auto keep_all_std_p, auto mod_info) {
   const auto mod1 = xa_trm_keep_impls(mod);
+  const auto exps = xa_cmod_xcmexports(mod1);
+  const auto has_exp = xa_air_shake_info_exp(mod_info);
   if (al_truthy(keep_all_std_p)) {
-    if (al_truthy(force) &&
-      al_is_null(xa_cmod_xcmexports(mod1)) &&
+    const auto ex = xa_air_shake_extra_roots(mod1, nullptr);
+    if ((!al_truthy(has_exp)) && al_is_null(force)) {
+      return mod1;
+    } else if (al_truthy(force) &&
+      (!al_truthy(has_exp)) &&
+      (!al_truthy(al_head(ex))) &&
       (!al_is_null(xa_cmod_xcmfuns(mod1)))) {
       return xa_air_shake_all_std_u(mod1, mod_info);
     } else {
       return xa_shake_mod_opts(mod1, force, true);
     }
   } else {
-    const auto exps = xa_cmod_xcmexports(mod1);
     const auto ex = xa_air_shake_extra_roots(mod1, std_roots);
+    const auto has_expc = al_head(ex);
     const auto all_std = al_tail(ex);
-    if (al_is_null(exps) && al_is_null(force)) {
+    const auto use_exps = al_and(
+      (!al_is_null(exps)),
+      [&]() -> AlVal {
+        return al_or(
+          has_exp,
+          [&]() -> AlVal {
+            return al_and(force, [&]() -> AlVal { return has_expc; });
+          }
+        );
+      }
+    );
+    if ((!al_truthy(use_exps)) && al_is_null(force)) {
       return xa_air_shake_finish_u(
         mod1,
         xa_air_collect_user_roots(xa_cmod_xcmfunord(mod1), xa_cmod_xcmlocals(mod1), nullptr),
         all_std
       );
-    } else if (al_is_null(exps)) {
+    } else if (!al_truthy(use_exps)) {
       const auto names = xa_cmod_xcmfunord(mod1);
       const auto locals = xa_cmod_xcmlocals(mod1);
       const auto tt = xa_cmod_typtbl(mod1);
       const auto st = al_if(al_is_null(tt), [&]() { return nullptr; }, [&]() { return al_head(al_tail(tt)); });
       const auto has_mod = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_head(mod_info); });
-      const auto has_top = al_and(al_is_pair(mod_info), [&]() -> AlVal { return al_tail(mod_info); });
+      const auto has_top = al_and(
+        xa_air_shake_info_top(mod_info),
+        [&]() -> AlVal {
+          return xa_air_shake_has_live_top_p(xa_cmod_xcmtops(mod1));
+        }
+      );
       const auto epubs = al_if(al_truthy(has_mod), [&]() { return xa_air_shake_entry_roots(names, locals, st, nullptr); }, [&]() { return nullptr; });
       const auto strip_mod = al_and(
         has_mod,
@@ -4098,7 +4219,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
           return al_or(
             (!al_is_null(epubs)),
             [&]() -> AlVal {
-              return al_or(has_top, [&]() -> AlVal { return al_head(ex); });
+              return al_or(has_top, [&]() -> AlVal { return has_expc; });
             }
           );
         }
@@ -4132,15 +4253,16 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 /// Check user defs the reachability shake dropped (`-O1` name/arity checks, static types, `--strict-types`) like
-/// `--no-shake` and `--jit-aln`; an explicit `(export ...)` list drops unexported defs in every mode, so it is skipped.
+/// `--no-shake` and `--jit-aln`; an explicit `(export ...)` list (`has-exp`) drops unexported defs in every mode, so
+/// it is skipped (while `export-c`/`ffi-callback` alone never suppress dead-code diagnostics).
 /// The type pass also covers every function the dropped defs reach (in source order), so their callees' inferred
 /// results and body-proven bottom slots (`" ?bot:<fn>"`) match the whole-module pass: without them `(Ok "x")` left
 /// its error slot `any`, which no effect-annotated function type admits.
 // effects: !try
-[[nodiscard]] AlVal xa_air_check_dropped_user_fns(auto mod1u, auto mod1s) {
+[[nodiscard]] AlVal xa_air_check_dropped_user_fns_u(auto mod1u, auto mod1s, auto has_exp) {
   const auto names = xa_cmod_xcmfunord(mod1u);
   const auto kept = xa_cmod_xcmfunord(mod1s);
-  if (al_eq(names, kept) || (!al_is_null(xa_cmod_xcmexports(mod1u)))) {
+  if (al_eq(names, kept) || al_truthy(has_exp)) {
     return true;
   } else {
     const auto tt = xa_cmod_typtbl(mod1u);
@@ -4166,6 +4288,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       }
     }
   }
+}
+
+/// Backwards-compatible wrapper for `xa-air-check-dropped-user-fns-u` deriving `has-exp` from `xcmexports`.
+// effects: !try
+[[nodiscard]] AlVal xa_air_check_dropped_user_fns(auto mod1u, auto mod1s) {
+  return xa_air_check_dropped_user_fns_u(mod1u, mod1s, (!al_is_null(xa_cmod_xcmexports(mod1u))));
 }
 
 /// Typecheck mode from process argv: `nil`, `t` (`--no-typecheck`) or `'strict` (`--strict-types`), rejecting both.
@@ -4270,7 +4398,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto strict_tc = al_eq(tc_mode, al_sym("strict"));
   const auto no_tc = ((!al_truthy(strict_tc)) && (!al_is_null(tc_mode)));
   const auto cflags = xa_cflags_with_mt(xa_cflags_with_tc(cflags0, no_tc, strict_tc), mt_opts);
-  const auto mod_info = xa_air_shake_uforms_info(forms, nullptr, nullptr);
+  const auto mod_info0 = xa_air_shake_uforms_info(forms, nullptr, nullptr);
   const auto upm = al_if(al_truthy(pre_p), [&]() { return al_cons(xa_nt_desugar_forms(forms), al_if(al_eq(pre_p, true), [&]() { return nullptr; }, [&]() { return pre_p; })); }, [&]() { return xa_expand_user_macros_pm(forms, allow_stash, nullptr); });
   const auto uforms = al_head(upm);
   const auto has_user_std = (!(al_is_null(xa_prep_user_std_defs(uforms, nullptr))));
@@ -4296,6 +4424,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     xa_prep_forms_opts(uforms, need_embed, allow_stash),
     al_tail(upm)
   );
+  const auto mod_info = xa_air_shake_mk_info(mod_info0, pre_p, pforms);
   const auto std_roots0 = xa_air_std_roots(
     no_std_hooks_p,
     al_if((al_truthy(shk) && al_truthy(no_std_hooks_p)), [&]() { return int64_t{0}; }, [&]() { return hmask; }),
@@ -4323,7 +4452,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     has_user_std,
     mod_info
   );
-  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
+  [[maybe_unused]] const auto _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info));
   const auto mod1c = xa_check_caps_mod(al_if((al_is_null(shk) || al_is_null(xa_cmod_caps(mod1s))), [&]() { return mod1s; }, [&]() { return xa_check_fn_caps_mod(mod1s, true); }));
   const auto mres0 = al_if(al_truthy(o2), [&]() { return xa_o2_mres_build(xa_cmod_xcmfunord(mod1c), xa_cmod_xcmfuns(mod1c), nullptr); }, [&]() { return nullptr; });
   return std::vector<AlVal>{mod1c, mres0};

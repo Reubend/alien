@@ -101,7 +101,7 @@ pub fn xa_air_prep_cmod_mt_stash(forms: Val, caps_str: Val, shk: Val, o2: Val, c
     let no_tc = ((!al_truthy(&(strict_tc))) && (!tc_mode.is_none()));
     let cflags1 = xa_cflags_with_tc(cflags0, no_tc, strict_tc);
     let cflags = xa_cflags_with_mt(cflags1, mt_opts);
-    let mod_info = xa_air_shake_uforms_info(forms, None, None);
+    let mod_info0 = xa_air_shake_uforms_info(forms, None, None);
     let upm = xa_expand_user_macros_pm(forms, allow_stash, None);
     let uforms = head(upm);
     let has_user_std = (!((xa_prep_user_std_defs(uforms, None)).is_none()));
@@ -113,6 +113,7 @@ pub fn xa_air_prep_cmod_mt_stash(forms: Val, caps_str: Val, shk: Val, o2: Val, c
         (if al_truthy(&(needs_plp)) { needs_plp } else { (!((hmask & 96) == 0)) })
     };
     let pforms = xa_mod_localize_gen_privs(xa_prep_forms_opts(uforms, need_embed, allow_stash), tail(upm));
+    let mod_info = xa_air_shake_mk_info(mod_info0, None, pforms);
     let std_roots0a = xa_air_std_roots(true, (if al_truthy(&(shk)) { 0 } else { hmask }), None);
     let std_roots0 = (if al_truthy(&(needs_plp)) { cons("xa-std-proper-list-p", std_roots0a) } else { std_roots0a });
     let mod0a = xa_cmod_new();
@@ -132,7 +133,7 @@ pub fn xa_air_prep_cmod_mt_stash(forms: Val, caps_str: Val, shk: Val, o2: Val, c
     let std_roots = xa_append_fast(ent_roots, xa_append_fast(cb_roots, xa_append_fast(exp_roots, std_roots0)));
     let mod1u = xa_check_unique_mod(xa_check_fn_caps_mod(mod1, shk.is_none()));
     let mod1s = xa_air_shake_mod_u(mod1u, shk, std_roots, has_user_std, mod_info);
-    let _dead = xa_air_check_dropped_user_fns(mod1u, mod1s);
+    let _dead = xa_air_check_dropped_user_fns_u(mod1u, mod1s, xa_air_shake_info_exp(mod_info));
     let mod1c = xa_check_caps_mod(
         if (shk.is_none() || xa_cmod_caps(mod1s).is_none()) {
             mod1s
