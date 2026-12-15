@@ -10,6 +10,7 @@
 (import archive_crc :as crc)
 (import raft_log :as rl)
 (import raft :as rf)
+(import raft_sim :as rs)
 
 ;; ---------------------------------------------------------------------------
 ;; PRNG, patching, and tight limit helpers
@@ -522,6 +523,15 @@
          (bitflip-sweep? ae16 nil 0)
          (bitflip-sweep? (nth 5 rpcs) nil 0))))
 
+;; Verifies raft_sim chaos/net guards: inverted/negative NetConfig latency and 1-node/60-node chaos stay safe.
+(def- raft-sim-guards? () -> bool
+  (let* ((c1 (rs/make-chaosconfig 1 10 10 0 0 -10 -20 4 nil t))
+         (c60 (rs/make-chaosconfig 60 8 8 0 0 -10 -20 4 nil t))
+         (r1 (rs/sim-run-chaos 42 c1))
+         (r60 (rs/sim-run-chaos 7 c60)))
+    (and (fx= (len (rs/chaosresult-violation r1)) 0)
+         (fx= (len (rs/chaosresult-violation r60)) 0))))
+
 ;; Entry point: crafted checks, truncation sweep, >= 80,000 wire/state mutants, and bounded peak RSS gate.
 (def main () -> str (!io !fs-ro !try)
   (let* ((args (cli-args))
@@ -536,6 +546,7 @@
     (cond
       ((not (fx= (len states) 2)) "FAIL: seed states")
       ((not (fx= (len rpcs) 9)) "FAIL: seed rpcs")
+      ((not (raft-sim-guards?)) "FAIL: raft_sim chaos and NetConfig guards")
       ((not (crafted-states? (car states))) "FAIL: crafted states")
       ((not (crafted-rpcs? rpcs)) "FAIL: crafted rpcs")
       ((not (crafted-api?)) "FAIL: crafted api")

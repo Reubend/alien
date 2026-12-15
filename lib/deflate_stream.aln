@@ -453,7 +453,9 @@
 
   ;; Borrowed read-only accessor for the latest ZlibStep without consuming the affine handle.
   (def zlib-stream-out ((st (&vec ZlibPair))) -> ZlibStep
-    (zlibpair-out (vec-ref st 0)))
+    (if (fx< (vec-len st) 1)
+      (make-zlibstep "" 0 0 -1 "deflate-stream: invalid stream handle")
+      (zlibpair-out (vec-ref st 0))))
 
   ;; ---------------------------------------------------------------------------
   ;; State update helpers and block completion
@@ -970,14 +972,16 @@
   ;; Advances affine ZlibStream consuming <= step-in bytes and producing <= min(step-out, 16384) bytes.
   ;; Enforces pre-write step bounds (step-in >= 1, 0 <= step-out <= 32768) and terminal idempotency; on status=2 (NeedOut) pass step-out > 0.
   (def zlib-stream-step! ((s ZlibStream) (step-in i64) (step-out i64)) -> ZlibStream
-    (let* ((st (zlibpair-st (vec-ref s 0)))
-           (ph (zlibst-phase st)))
-      (cond
-        ((fx= ph 9) (wrap-stream st (make-zlibstep "" 0 0 1 "")))
-        ((fx= ph 10) (wrap-stream st (make-zlibstep "" 0 0 -1 (zlibst-err-msg st))))
-        ((or (fx< step-in 1) (fx< step-out 0) (fx> step-out 32768))
-         (fail-st st 0 "deflate-stream: invalid step bounds"))
-        (t (step-control st step-in 0 (imin step-out 16384))))))
+    (if (fx< (vec-len s) 1)
+      (init-err-stream "deflate-stream: invalid stream handle")
+      (let* ((st (zlibpair-st (vec-ref s 0)))
+             (ph (zlibst-phase st)))
+        (cond
+          ((fx= ph 9) (wrap-stream st (make-zlibstep "" 0 0 1 "")))
+          ((fx= ph 10) (wrap-stream st (make-zlibstep "" 0 0 -1 (zlibst-err-msg st))))
+          ((or (fx< step-in 1) (fx< step-out 0) (fx> step-out 32768))
+           (fail-st st 0 "deflate-stream: invalid step bounds"))
+          (t (step-control st step-in 0 (imin step-out 16384)))))))
 
   ;; ---------------------------------------------------------------------------
   ;; Exported one-shot > 64 MiB 32 KiB page strip driver (used by lib/png_zlib.aln)

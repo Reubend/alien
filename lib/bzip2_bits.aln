@@ -86,9 +86,12 @@
         (crc-loop8 s (fx+ p 8) end tab (fxand (fxxor a c) 4294967295)))))
 
   ;; Computes the block CRC over original, not transformed, bytes, dispatching on table tier.
+  ;; Guards invalid slice bounds and undersized tables (< 16 entries) in O(1) at entry.
   (def crc32 ((s str) (start i64) (end i64) (tab i32-vec)) -> i64
-    (let ((tn (i32-vec-len tab)))
-      (cond ((fx>= tn 2048) (crc-loop8 s start end tab 4294967295))
+    (let ((tn (i32-vec-len tab))
+          (slen (len s)))
+      (cond ((or (fx< start 0) (fx< end start) (fx> end slen) (fx< tn 16)) 0)
+            ((fx>= tn 2048) (crc-loop8 s start end tab 4294967295))
             ((fx>= tn 256) (crc-loop s start end tab 4294967295))
             (t (crc-loop4 s start end tab 4294967295)))))
 
@@ -123,12 +126,16 @@
         (crc-loop8-u8 u (fx+ p 8) end tab (fxand (fxxor a c) 4294967295)))))
 
   ;; Computes the block CRC directly over a borrowed u8-vec slice, dispatching on table tier.
+  ;; Guards invalid slice bounds and undersized tables (< 16 entries) in O(1) at entry.
   (def crc32-u8vec ((u &u8-vec) (start i64) (end i64) (tab i32-vec)) -> i64
-    (let ((tn (i32-vec-len tab)))
-      (cond ((fx>= tn 2048) (crc-loop8-u8 u start end tab 4294967295))
+    (let ((tn (i32-vec-len tab))
+          (ulen (u8-vec-len u)))
+      (cond ((or (fx< start 0) (fx< end start) (fx> end ulen) (fx< tn 16)) 0)
+            ((fx>= tn 2048) (crc-loop8-u8 u start end tab 4294967295))
             ((fx>= tn 256) (crc-loop-u8 u start end tab 4294967295))
             (t (crc-loop4-u8 u start end tab 4294967295)))))
 
   ;; A stream combines its block CRCs by rotating the prior checksum left, then XORing.
   (def combine ((prior i64) (block i64)) -> i64
-    (fxxor (fxand (fxor (fxshl prior 1) (fxshr prior 31)) 4294967295) block)))
+    (let ((p (fxand prior 4294967295)))
+      (fxxor (fxand (fxor (fxshl p 1) (fxshr p 31)) 4294967295) (fxand block 4294967295)))))

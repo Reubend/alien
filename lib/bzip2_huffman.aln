@@ -147,9 +147,22 @@
                     (selection freq base n (strbuf-new count)) g)
         (refine syms end alpha g (fx- pass 1) (rebuild freq alpha 0 base (i32-vec-make base 0))))))
 
+  ;; Tallies symbol frequencies for syms[p..end) into freq[0..alpha), flagging freq[alpha] = -1 on any OOB symbol.
+  (def- tally-checked ((syms i32-vec) (p i64) (end i64) (alpha i64) (freq !i32-vec)) -> !i32-vec
+    (if (fx= p end) freq
+      (let ((sym (i32-vec-ref syms p)))
+        (if (or (fx< sym 0) (fx>= sym alpha))
+          (i32-vec-set freq alpha -1)
+          (tally-checked syms (fx+ p 1) end alpha (i32-vec-set freq sym (fx+ (i32-vec-ref freq sym) 1)))))))
+
   ;; Chooses 2..6 tables and performs four rounds of group-local Huffman refinement.
+  ;; Guards invalid n, alpha (must fit 2..258 for Bzip2 and 10-bit heap node ids), short syms, and OOB symbols.
   (def fit ((syms i32-vec) (n i64) (alpha i64)) -> Model
-    (let* ((g (cond ((fx< n 200) 2) ((fx< n 600) 3) ((fx< n 1200) 4) ((fx< n 2400) 5) (t 6)))
-           ((freq !i32-vec) (tally syms 1 (fx+ n 1) 0 (i32-vec-make alpha 0)))
-           (lens (seed freq alpha n g 0 0 (i32-vec-make (fx* g alpha) 15))))
-      (refine syms (fx+ n 1) alpha g 4 lens))))
+    (if (or (fx< n 0) (fx< alpha 2) (fx> alpha 258) (fx> (fx+ n 1) (i32-vec-len syms)))
+      (make-model (i32-vec-make 0 0) (i32-vec-make 0 0) "" 0)
+      (let* ((g (cond ((fx< n 200) 2) ((fx< n 600) 3) ((fx< n 1200) 4) ((fx< n 2400) 5) (t 6)))
+             ((freq !i32-vec) (tally-checked syms 1 (fx+ n 1) alpha (i32-vec-make (fx+ alpha 1) 0))))
+        (if (fx< (i32-vec-ref freq alpha) 0)
+          (make-model (i32-vec-make 0 0) (i32-vec-make 0 0) "" 0)
+          (let ((lens (seed freq alpha n g 0 0 (i32-vec-make (fx* g alpha) 15))))
+            (refine syms (fx+ n 1) alpha g 4 lens)))))))

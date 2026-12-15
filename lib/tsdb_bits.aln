@@ -91,20 +91,40 @@
                     (bw-put ,sb ,bb ,bc tb# tw# s1 b1 c1
                       (enc-xor-step ,loop s1 ,ts ,src ,i ,n b1 c1 tv# d# ,win ,x-expr)))))))))))
 
-  ;; Compact self-tail-recursive 64-bit u64 Gorilla encoder for raw value bytes and fixnum timestamps.
-  (def gorilla-enc-raw-fx ((sb !strbuf) (ts i64-vec) (raw str) (i i64) (n i64) (bb i64) (bc i64)
-                           (pt i64) (pd i64) (win i64)) -> str
+  ;; Inner self-tail-recursive 64-bit u64 Gorilla encoder for validated raw value bytes and fixnum timestamps.
+  (def- gorilla-enc-raw-loop ((sb !strbuf) (ts i64-vec) (raw str) (i i64) (n i64) (bb i64) (bc i64)
+                              (pt i64) (pd i64) (win i64)) -> str
     (if (fx>= i n) (bw-finish sb bb bc)
       (let ((o (fxshl i 3)))
-        (enc-u64-body gorilla-enc-raw-fx sb ts raw i n bb bc pt pd win
+        (enc-u64-body gorilla-enc-raw-loop sb ts raw i n bb bc pt pd win
                       (u64-xor (bytes-u64-at raw o) (bytes-u64-at raw (fx- o 8)))))))
 
+  ;; Compact self-tail-recursive 64-bit u64 Gorilla encoder for raw value bytes and fixnum timestamps.
+  ;; O(1) entry guard returns "" on invalid index, bit-buffer, or backing-buffer bounds (matching slow-path bail).
+  (def gorilla-enc-raw-fx ((sb !strbuf) (ts i64-vec) (raw str) (i i64) (n i64) (bb i64) (bc i64)
+                           (pt i64) (pd i64) (win i64)) -> str
+    (cond
+      ((or (fx< bc 0) (fx>= bc 56)) "")
+      ((fx>= i n) (bw-finish sb bb bc))
+      ((or (fx< i 1) (fx> n (i64-vec-len ts)) (fx> n (fxshr (len raw) 3))) "")
+      (t (gorilla-enc-raw-loop sb ts raw i n bb bc pt pd win))))
+
+  ;; Inner self-tail-recursive 64-bit u64 Gorilla encoder for validated f64-vec values and fixnum timestamps.
+  (def- gorilla-enc-vec-loop ((sb !strbuf) (ts i64-vec) (vs f64-vec) (i i64) (n i64) (bb i64) (bc i64)
+                              (pt i64) (pd i64) (win i64)) -> str
+    (if (fx>= i n) (bw-finish sb bb bc)
+      (enc-u64-body gorilla-enc-vec-loop sb ts vs i n bb bc pt pd win
+                    (u64-xor (canon-f64-bits (f64-vec-ref vs i)) (canon-f64-bits (f64-vec-ref vs (fx- i 1)))))))
+
   ;; Compact self-tail-recursive 64-bit u64 Gorilla encoder for f64-vec values and fixnum timestamps.
+  ;; O(1) entry guard returns "" on invalid index, bit-buffer, or backing-buffer bounds (matching slow-path bail).
   (def gorilla-enc-vec-fx ((sb !strbuf) (ts i64-vec) (vs f64-vec) (i i64) (n i64) (bb i64) (bc i64)
                            (pt i64) (pd i64) (win i64)) -> str
-    (if (fx>= i n) (bw-finish sb bb bc)
-      (enc-u64-body gorilla-enc-vec-fx sb ts vs i n bb bc pt pd win
-                    (u64-xor (canon-f64-bits (f64-vec-ref vs i)) (canon-f64-bits (f64-vec-ref vs (fx- i 1)))))))
+    (cond
+      ((or (fx< bc 0) (fx>= bc 56)) "")
+      ((fx>= i n) (bw-finish sb bb bc))
+      ((or (fx< i 1) (fx> n (i64-vec-len ts)) (fx> n (f64-vec-len vs))) "")
+      (t (gorilla-enc-vec-loop sb ts vs i n bb bc pt pd win))))
 
   ;; ---------------------------------------------------------------------------
   ;; Zero-copy native 64-bit u64 Gorilla decoder with padded tail transition
@@ -328,8 +348,21 @@
                         (rem (if (fx<= u1 16) (fx- 57 u1) 57)))
                    (dec-val-step vso tso chunk safe-lim n i p1 wv rem t2 d2 win pv))))))))))
 
+  ;; True when packed Gorilla XOR window win is either unset (< 0) or has valid pl <= 31 and pl + pt < 64.
+  (def- win-valid? ((win i64)) -> bool
+    (or (fx< win 0)
+        (let ((pl (fxand win 63)) (pt (fxshr win 6)))
+          (and (fx<= pl 31) (fx>= pt 0) (fx< (fx+ pl pt) 64)))))
+
   ;; Public fast Gorilla decode entry point preserving signature; primes pv in xmm0 from vso[i-1].
+  ;; O(1) entry guard rejects invalid vector/buffer/cursor/window bounds and clamps safe-lim to the physical chunk margin.
   (def gorilla-dec-fast ((vso !f64-vec) (tso !i64-vec) (chunk str) (safe-lim i64) (n i64) (i i64) (p i64)
                          (tv i64) (d i64) (win i64)) -> (values i64 i64-vec f64-vec)
-    (let ((pv (f64-vec-ref vso (fx- i 1))))
-      (gorilla-dec-go vso tso chunk safe-lim n i p tv d win pv))))
+    (let ((sz (len chunk)) (vlen (f64-vec-len vso)) (tlen (i64-vec-len tso)))
+      (if (or (fx< sz 24) (fx< i 1) (fx< n 0) (fx> i vlen) (fx> n vlen) (fx> n tlen)
+              (fx< p 0) (fx> p (fxshl (fx- sz 24) 3)) (not (win-valid? win)))
+        (values -1 (i64-vec-make 0 0) (f64-vec-make 0 0.0))
+        (let* ((max-safe (fx- (fxshl (fx- sz 24) 3) 128))
+               (slim (if (fx< safe-lim max-safe) safe-lim max-safe))
+               (pv (f64-vec-ref vso (fx- i 1))))
+          (gorilla-dec-go vso tso chunk slim n i p tv d win pv))))))

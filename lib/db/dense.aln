@@ -47,11 +47,24 @@
          (i64-vec-ref ,st (fx+ 4 (fx+ (fx* (fx- k# lo#) (i64-vec-ref ,st 0)) c#)))
          (error "dense-ref: key or column out of range"))))
 
+  ;; True when st is a well-formed table vector whose header (ncols, lo, nrows) fits within st's physical length.
+  (def- dense-valid-p ((st &i64-vec)) -> bool
+    (let ((n (i64-vec-len st)))
+      (if (fx< n 4)
+        nil
+        (let ((nc (i64-vec-ref st 0))
+              (lo (i64-vec-ref st 1))
+              (nr (i64-vec-ref st 2)))
+          (and (fx>= nc 1) (fx<= nc 4096) (fx>= nr 0)
+               (fx<= nr (fx/ (fx- n 4) nc))
+               (or (fx= nr 0) (fx<= lo (fx- (dt/DB-I61-MAX) (fx- nr 1)))))))))
+
   ;; Allocate a zero-filled table for keys lo .. lo + nrows - 1, or an invalid 4-word table for a bad shape.
-  ;; Shapes are capped at 4,096 columns, 67,108,864 total words (512 MiB), and lo + nrows - 1 <= DB-I61-MAX.
+  ;; Shapes are capped at 4,096 columns, 33,554,428 data words (fitting the 33,554,432-element i64-vec limit),
+  ;; and lo + nrows - 1 <= DB-I61-MAX.
   (def dense-new ((lo i64) (nrows i64) (ncols i64)) -> !i64-vec
     (if (or (fx< nrows 0) (fx< ncols 1) (fx> ncols 4096)
-            (fx> nrows (fx/ 67108864 ncols))
+            (fx> nrows (fx/ 33554428 ncols))
             (and (fx> nrows 0) (fx> lo (fx- (dt/DB-I61-MAX) (fx- nrows 1)))))
       (i64-vec-make 4 0)
       (let* (((s0 !i64-vec) (i64-vec-make (fx+ 4 (fx* nrows ncols)) 0))
@@ -88,12 +101,14 @@
 
   ;; Overwrite one column of one existing row in place; a missing key or column is a fatal error.
   (def dense-set ((st !i64-vec) (pk i64) (col i64) (v i64)) -> !i64-vec
-    (let ((lo (i64-vec-ref st 1))
-          (nr (i64-vec-ref st 2))
-          (nc (i64-vec-ref st 0)))
-      (if (and (fx> nr 0) (fx>= pk lo) (fx<= pk (fx+ lo (fx- nr 1))) (fx>= col 0) (fx< col nc))
-        (i64-vec-set st (fx+ 4 (fx+ (fx* (fx- pk lo) nc) col)) v)
-        (error "dense-set: key or column out of range"))))
+    (if (not (dense-valid-p st))
+      (error "dense-set: key or column out of range")
+      (let ((lo (i64-vec-ref st 1))
+            (nr (i64-vec-ref st 2))
+            (nc (i64-vec-ref st 0)))
+        (if (and (fx> nr 0) (fx>= pk lo) (fx<= pk (fx+ lo (fx- nr 1))) (fx>= col 0) (fx< col nc))
+          (i64-vec-set st (fx+ 4 (fx+ (fx* (fx- pk lo) nc) col)) v)
+          (error "dense-set: key or column out of range")))))
 
   ;; True when every key at even positions from i names a row without 61-bit subtraction overflow.
   (def- keys-ok ((kv i64-vec) (i i64) (lo i64) (nr i64)) -> bool
@@ -110,15 +125,18 @@
                   kv (fx+ i 2) lo nc col)))
 
   ;; Overwrite column col for the flat (key, value, key, value, ...) pairs of kv in order, so a repeated key keeps
-  ;; its last value, then bump the version. A bad column, odd length or missing key leaves the table unchanged.
+  ;; its last value, then bump the version. A bad column, odd length, invalid table, or missing key leaves st unchanged.
   (def dense-set-batch ((st !i64-vec) (col i64) (kv i64-vec)) -> !i64-vec
-    (let ((lo (i64-vec-ref st 1))
-          (nr (i64-vec-ref st 2))
-          (nc (i64-vec-ref st 0)))
-      (if (and (fx>= col 0) (fx< col nc) (fx= (fxand (len kv) 1) 0) (keys-ok kv 0 lo nr))
-        (let (((s1 !i64-vec) (write-loop st kv 0 lo nc col)))
-          (i64-vec-set s1 3 (fx+ (i64-vec-ref s1 3) 1)))
-        st)))
+    (if (not (dense-valid-p st))
+      st
+      (let ((lo (i64-vec-ref st 1))
+            (nr (i64-vec-ref st 2))
+            (nc (i64-vec-ref st 0)))
+        (if (and (fx>= col 0) (fx< col nc) (fx= (fxand (len kv) 1) 0) (keys-ok kv 0 lo nr))
+          (let* (((s1 !i64-vec) (write-loop st kv 0 lo nc col))
+                 (ver (i64-vec-ref s1 3)))
+            (i64-vec-set s1 3 (if (fx< ver (dt/DB-I61-MAX)) (fx+ ver 1) ver)))
+          st))))
 
   ;; Build one row's DbInt values from column c down to 0.
   (def- row-vals ((st i64-vec) (base i64) (c i64) (out (!vec dt/DbVal))) -> (!vec dt/DbVal)
@@ -134,7 +152,8 @@
         (export-loop st (fx- i 1) lo nc (cons (dt/make-dbrow (fx+ lo i) vals) acc)))))
 
   ;; Rebuild db.store rows (all DbInt, ascending key) so the current contents can be committed into MVCC.
-  ;; An invalid table exports no rows.
+  ;; An invalid or malformed table exports no rows.
   (def dense-export-rows ((st i64-vec)) -> (list dt/DbRow)
-    (let ((nc (i64-vec-ref st 0)))
-      (if (fx< nc 1) nil (export-loop st (fx- (i64-vec-ref st 2) 1) (i64-vec-ref st 1) nc nil)))))
+    (if (not (dense-valid-p st))
+      nil
+      (export-loop st (fx- (i64-vec-ref st 2) 1) (i64-vec-ref st 1) (i64-vec-ref st 0) nil))))

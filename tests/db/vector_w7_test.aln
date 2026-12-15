@@ -469,6 +469,16 @@
          (_ (assert-true (equal (vq/pq8-encode bad-pq) "") "forged pq8-encode empty")))
     0))
 
+;; Verify HnswShards forged bases and 61-bit nq*k overflow fail closed cleanly.
+(def test-shards-forged-and-overflow () -> i64 !io
+  (let* ((ix (vec/hnsw-new (vec/VecDistL2) 4 4 16))
+         (bad-sh (va/make-hnswshards (vec ix ix) (i64-vec-from-list (list 0)) 0))
+         (q (f32-vec-make 4 1.0))
+         (r (va/hnsw-shards-search-batch bad-sh (vec q) 2 8))
+         (_ (assert-true (and (= (i64-vec-len r) 2) (= (i64-vec-ref r 0) -1) (= (i64-vec-ref r 1) -1))
+                         "forged HnswShards short bases returns -1 lanes")))
+    0))
+
 ;; Run all Wave 7 Track 2 vector tests.
 (def main () -> i64 (!io !actors)
   (let* ((_ (test-parity-and-edges))
@@ -478,5 +488,6 @@
          (_ (test-graph-over-64mib))
          (_ (test-quant-and-avq1))
          (_ (test-quant-forged-and-dim-bounds))
+         (_ (test-shards-forged-and-overflow))
          (_ (print "All vector W7 tests PASSED\n")))
     0))

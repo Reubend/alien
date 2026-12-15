@@ -1033,6 +1033,30 @@
                     (equal (jb/jsonb-raw (jb/jsonb-delete-path bad0 (list "a"))) ""))))
     (if (and ok-b ok-f) 0 (progn (print "FAIL: test-jsonb-forged-and-nan\n") 1))))
 
+;; Verify forged FtsIndex structs (short backing vectors or full non-zero hash table) fail closed without OOB or hang.
+(def- test-fts-forged-index () -> i64 !io
+  (let* ((bad-short (fts/make-ftsindex (fts/fts-config-default) 10 10 0 0.0
+                      (i32-vec-make 0 0) (f64-vec-make 0 0.0) (u8-vec-make 0 0) nil (vec)
+                      1 "" (i32-vec-make 0 0) (i64-vec-make 0 0) (i32-vec-make 0 0) 0
+                      (i32-vec-make 0 0) (i64-vec-make 0 0) (make-map)))
+         (bad-full-ht (fts/make-ftsindex (fts/fts-config-default) 0 0 0 0.0
+                        (i32-vec-make 0 0) (f64-vec-make 0 0.0) (u8-vec-make 0 0) nil (vec)
+                        1 "ab" (i32-vec-from-list (list 0 2))
+                        (i64-vec-make 4 9999) (i32-vec-make 4 0) 3
+                        (i32-vec-from-list (list 0 0)) (i64-vec-make 0 0) (make-map)))
+         (ok (and (fx= (fts/fts-term-count bad-short) 0)
+                  (fx= (cdr (fts/fts-add-doc bad-short "hello")) -1)
+                  (fx= (fts/fts-doc-count (fts/fts-delete-doc bad-short 0)) 10)
+                  (fx= (fts/fts-doc-count (fts/fts-compact bad-short)) 10)
+                  (null (fts/fts-search-bm25 bad-short "hello" 5))
+                  (null (fts/fts-search-and bad-short (list "hello") 5))
+                  (null (fts/fts-search-or bad-short (list "hello") 5))
+                  (null (fts/fts-search-prefix bad-short "he" 5))
+                  (null (fts/fts-search-phrase bad-short "hello world" 5))
+                  (fx= (u8-vec-len (fts/fts-encode bad-short)) 0)
+                  (null (fts/fts-search-or bad-full-ht (list "miss") 5)))))
+    (if ok 0 (progn (print "FAIL: test-fts-forged-index\n") 1))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -1051,7 +1075,8 @@
          (f14 (test-fts-hybrid-rrf-i61-ids))
          (f15 (test-fts-kmp-and-jsonb-arr-contains))
          (f16 (test-jsonb-forged-and-nan))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) (+ f15 f16)))))))))
+         (f17 (test-fts-forged-index))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) (+ (+ f15 f16) f17)))))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")

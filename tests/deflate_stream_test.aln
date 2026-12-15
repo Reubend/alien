@@ -521,6 +521,17 @@
                    "3200 short matches O(1) stack")
       2)))
 
+;; Verifies forged empty ZlibStream handle fails closed in zlib-stream-out and zlib-stream-step!.
+(def- test-forged-empty-handle () -> i64
+  (let* (((empty ds/ZlibStream) (vec))
+         (o0 (ds/zlib-stream-out empty))
+         ((s1 ds/ZlibStream) (ds/zlib-stream-step! empty 64 64))
+         (o1 (ds/zlib-stream-out s1)))
+    (progn
+      (assert-true (fx= (ds/zlibstep-status o0) -1) "forged empty handle zlib-stream-out returns -1")
+      (assert-true (fx= (ds/zlibstep-status o1) -1) "forged empty handle zlib-stream-step! returns -1")
+      2)))
+
 ;; Runs all deflate_stream tests and returns "ALL_TESTS_PASSED <count>".
 (def main () -> str
   (let* ((n1 (test-splits-and-steps))
@@ -528,5 +539,6 @@
          (n3 (test-needout-cap-and-budgets))
          (n4 (test-compat-and-errors))
          (n5 (test-bounded-aggregation))
-         (n6 (test-o1-stack)))
-    (cat "ALL_TESTS_PASSED " (str (fx+ (fx+ (fx+ n1 n2) (fx+ n3 n4)) (fx+ n5 n6))))))
+         (n6 (test-o1-stack))
+         (n7 (test-forged-empty-handle)))
+    (cat "ALL_TESTS_PASSED " (str (fx+ (fx+ (fx+ n1 n2) (fx+ n3 n4)) (fx+ (fx+ n5 n6) n7))))))
