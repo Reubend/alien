@@ -1013,9 +1013,19 @@
          (run (ok (m/nfilt-imm-run bank pm fm (f64-vec-from-list (list 38.6 0.0  0.0 0.0)) 2 l)))
          (s1 (ok (m/nfilt-imm-step bank pm fm (f64-vec-from-list (list 38.6 0.0)) l)))
          (s2 (ok (m/nfilt-imm-step (at s1 0) pm fm (f64-vec-from-list (list 0.0 0.0)) l)))
-         (d (f64- (at (car (cdr (at run 1))) 3) (at s2 3))))
+         (d (f64- (at (car (cdr (at run 1))) 3) (at s2 3)))
+         ;; Misaligned ys length (not a multiple of order) must return a 0-step pause cursor instead of OOB crashing in obs2-k/row-k.
+         (mk-dummy (lambda ((tk i64) (_lg f64-vec) (_n0 g/NfiltState) (_n1 g/NfiltState) (_n2 g/NfiltState) (_c g/NfiltState) (_ew f64-vec) (_el f64)) -> i64 tk))
+         (st-a (funcall sx 0.0))
+         (ok-mis2 (match (g/nfilt-imm3-run5 (f64-vec-from-list (list 0.9 0.05 0.05  0.05 0.9 0.05  0.05 0.05 0.9))
+                           fm (f64-vec-from-list (list 0.1 0.2 0.3)) 2 0 0 0.0 nil mk-dummy -1.0 -1.0 -1.0 st-a st-a st-a)
+                    ((r/Ok tup) (and (fx= (at tup 2) 0) (null (at tup 4)))) ((r/Err _) nil)))
+         (ok-mis3 (match (g/nfilt-imm3-run5 (f64-vec-from-list (list 0.9 0.05 0.05  0.05 0.9 0.05  0.05 0.05 0.9))
+                           fm (f64-vec-from-list (list 0.1 0.2 0.3 0.4 0.5)) 3 0 0 0.0 nil mk-dummy -1.0 -1.0 -1.0 st-a st-a st-a)
+                    ((r/Ok tup) (and (fx= (at tup 2) 0) (null (at tup 4)))) ((r/Err _) nil))))
     (and (check ok-sub "Swing-221 review: subnormal P/Q bypassed the SPD check")
-         (check (f64< (if (f64< d 0.0) (f64- 0.0 d) d) 1.0e-9) "Swing-221 review: tiny-prior IMM step lost log-domain precision"))))
+         (check (f64< (if (f64< d 0.0) (f64- 0.0 d) d) 1.0e-9) "Swing-221 review: tiny-prior IMM step lost log-domain precision")
+         (check (and ok-mis2 ok-mis3) "Swing-221 review: nfilt-imm3-run5 crashed on misaligned ys length"))))
 ;; Emits a marker only after all error and positive-control cases succeed.
 (def main () -> str
   (let* ((a (fixture)) (n (fuzz 0 a)) (s (stress a)) (c (sparse-control a)) (o (offset-control a)) (im (imm-recovery a)))
