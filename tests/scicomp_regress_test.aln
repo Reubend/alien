@@ -10,6 +10,8 @@
 (import sparse_core :as sc)
 (import ode :as ode)
 (import ode_core :as oc)
+(import ode_rk :as ork)
+(import ode_stiff :as ost)
 (import interp :as ip)
 (import interp_quad :as iq)
 (import interp_spline :as is)
@@ -1079,7 +1081,18 @@
                                        (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 0 5 0 1 0.0)) 0)
          (fx= (len (sc/spop-apply-fresh bad-op (f64-vec-make 0 0.0))) 0)
          (fx= (len (sc/spop-apply-fresh op4 (f64-vec-make 1 1.0))) 0)
-         (fx= (len (sc/spop-apply-into op4 (f64-vec-make 4 1.0) (f64-vec-make 1 0.0))) 1))))
+         (fx= (len (sc/spop-apply-into op4 (f64-vec-make 4 1.0) (f64-vec-make 1 0.0))) 1)
+         (let ((rhs (lambda ((_t f64) (y f64-vec)) -> f64-vec y))
+               (opts (oc/ode-opts 1.0e-6 1.0e-9))
+               (nan (f64/ 0.0 0.0)))
+           (and (fx= (oc/oderesult-status (ork/rk45-3d-result (f64-vec-make 0 0.0) 1.0 0)) 3)
+                (fx= (oc/oderesult-status (ork/rk45-3d-result (f64-vec-make 15 nan) 1.0 0)) 3)
+                (f64= (ork/rk45-3d-nan-skip rhs 0.0 0.1 (f64-vec-make 0 0.0)) 6.0)
+                (match (ork/rk45-3d-init rhs 0.0 1.0 (f64-vec-make 1 1.0) opts) ((res/Err _) t) (_ nil))
+                (fx= (oc/oderesult-status (ost/ros-2d-result (f64-vec-make 0 0.0) 1.0 0)) 3)
+                (fx= (oc/oderesult-status (ost/ros-2d-result (f64-vec-make 21 nan) 1.0 0)) 3)
+                (match (ost/ros-2d-init rhs 0.0 1.0 (f64-vec-make 1 1.0) opts) ((res/Err _) t) (_ nil))
+                (f64= (f64-vec-ref (ode/rk45-3d-ext-loop rhs (f64-vec-make 0 0.0) nil 0 0 10 0 0.0 0.1 1.0 2.0 3.0 0.0 0.0 0.0) 11) 3.0))))))
 
 (def main () -> str
   (let ((fails (->> nil

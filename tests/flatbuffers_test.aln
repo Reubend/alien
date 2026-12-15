@@ -218,7 +218,10 @@
 (def- dup-str ((s str) (k i64)) -> str
   (if (fx<= k 0) s (dup-str (cat s s) (fx- k 1))))
 
-;; Verifies builder short-circuits immediately on size-cap/slot errors across 2^40 shared DAGs and get-union guards id < 0 / FX_MAX.
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies builder short-circuits immediately on size-cap/slot errors across 2^40 shared DAGs, get-union bounds, and forged Table/Span seals.
 (def- adversarial-regressions? () -> bool
   (let* ((s64k (dup-str "x" 16))
          (leaf (fb/table-obj (list (fb/ref-slot 0 (fb/string-obj s64k)))))
@@ -231,8 +234,23 @@
            ((r/Ok b)
             (match (fb/root b 0 (len b))
               ((r/Ok t0)
-               (and (match (fb/get-union t0 -1) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))
-                    (match (fb/get-union t0 1152921504606846975) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))))
+               (let* ((ft-pos (forge-put t0 4 999999))
+                      (ft-vt (forge-put t0 6 999999))
+                      (sp0 (match (fb/get-vector t0 5 4) ((r/Ok sp) sp) (_ (error "sp"))))
+                      (fsp (forge-put sp0 4 999999)))
+                 (and (match (fb/get-union t0 -1) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))
+                      (match (fb/get-union t0 1152921504606846975) ((r/Ok u) (and (fx= (car u) 0) (null (cdr u)))) (_ nil))
+                      (fx= (fb/slot-count ft-pos) 0)
+                      (not (fb/has? ft-pos 0))
+                      (match (fb/get-u8 ft-pos 0 0) ((r/Err _) t) (_ nil))
+                      (match (fb/get-i32 ft-vt 0 0) ((r/Err _) t) (_ nil))
+                      (match (fb/get-table ft-pos 0) ((r/Err _) t) (_ nil))
+                      (match (fb/get-string ft-pos 0) ((r/Err _) t) (_ nil))
+                      (match (fb/get-vector ft-pos 0 4) ((r/Err _) t) (_ nil))
+                      (match (fb/get-union ft-pos 0) ((r/Err _) t) (_ nil))
+                      (fx= (fb/vec-at fsp 0) -1)
+                      (match (fb/vec-table fsp 0) ((r/Err _) t) (_ nil))
+                      (match (fb/vec-string fsp 0) ((r/Err _) t) (_ nil)))))
               (_ nil)))
            (_ nil)))))
 

@@ -174,8 +174,10 @@
   (def rk45-3d-ext-loop ((f oc/OdeFn) (st &f64-vec) (rej bool) (na i64) (nr i64) (maxst i64) (skip i64)
                          (tc f64) (h0 f64) (y0 f64) (y1 f64) (y2 f64)
                          (k00 f64) (k01 f64) (k02 f64)) -> f64-vec
-    (let* ((ms (f64-vec-ref st 9))
-           (t1 (f64-vec-ref st 6))
+    (if (fx< (f64-vec-len st) 15)
+      (rk45-3d-done st y0 y1 y2 3.0 na nr (f64 skip))
+      (let* ((ms (f64-vec-ref st 9))
+             (t1 (f64-vec-ref st 6))
            (atc (if (f64< tc 0.0) (f64- 0.0 tc) tc))
            (mu (f64* atc 2.220446049250313e-15))
            (mins (if (f64> mu 4.9406564584124654e-323) mu 4.9406564584124654e-323))
@@ -258,7 +260,7 @@
                          (if (and (f64= (f64- err2 err2) 0.0) (f64> fac9 0.2))
                            fac9
                            0.2)))
-                   (rk45-3d-ext-loop f st t na (fx+ nr 1) maxst skip tc (f64* h rf) y0 y1 y2 k00 k01 k02))))))))))
+                   (rk45-3d-ext-loop f st t na (fx+ nr 1) maxst skip tc (f64* h rf) y0 y1 y2 k00 k01 k02)))))))))))
 
   ;; Compile-time specialized 3D Dormand-Prince RK45 generator over `(t y0 y1 y2)` and `(e0 e1 e2)`.
   ;; Keeps all 8 loop-carried state floats in XMM registers with zero f64-vec-set inside the step loop,

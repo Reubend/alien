@@ -235,7 +235,10 @@
     (all-of (list (want (ids= (rt/rtree-knn tr 1.6e308 1.6e308 3) (list 1 0 2)) "ranking near 1e308")
                   (want (fx= (rt/rtree-count-bbox tr 0.9e308 0.9e308 1.79e308 1.79e308) 2) "window near 1e308")))))
 
-;; Mixed-scale k-NN, NaN propagation in box-mindist2, and fanout cap enforcement on custom limits.
+;; Forges one slot of a struct via an erased vector view under --strict-types.
+(def- (forge-put a b) ((x a) (i i64) (v b)) -> a (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Mixed-scale k-NN, NaN propagation in box-mindist2, fanout cap enforcement, and forged RTree sealing.
 (def- check-rtree-hard () -> str
   (let* ((nan (f64/ 0.0 0.0))
          (d1 (rt/box-mindist2 0.0 0.0 1.0 1.0 nan 0.5))
@@ -244,14 +247,24 @@
          (t-a (match (rt/rtree-build-points (fv (list 1.0 0.0 0.0 0.0 1.0e165 0.0))) ((r/Ok tr) tr) ((r/Err e) (error e))))
          (t-b (match (rt/rtree-build-points (fv (list 1.0e100 0.0 0.0 0.0 1.0e300 0.0))) ((r/Ok tr) tr) ((r/Err e) (error e))))
          (t-c (match (rt/rtree-build-points (fv (list 1.0e-165 0.0 0.0 0.0 1.0 0.0))) ((r/Ok tr) tr) ((r/Err e) (error e))))
-         (b2 (fv (list 0.0 0.0 1.0 1.0 2.0 2.0 3.0 3.0))))
+         (b2 (fv (list 0.0 0.0 1.0 1.0 2.0 2.0 3.0 3.0)))
+         (ft-nb (forge-put t-a 5 (f64-vec-make 0 0.0)))
+         (ft-n (forge-put t-a 1 99999)))
     (all-of (list (want (not (f64= d1 d1)) "box-mindist2 NaN px")
                   (want (not (f64= d2 d2)) "box-mindist2 NaN x0")
                   (want (not (f64= d3 d3)) "box-mindist2 NaN py")
                   (want (ids= (rt/rtree-knn t-a 0.0 0.0 3) (list 1 0 2)) "mixed-scale k-NN 1/0/1e165")
                   (want (ids= (rt/rtree-knn t-b 0.0 0.0 3) (list 1 0 2)) "mixed-scale k-NN 1e100/0/1e300")
                   (want (ids= (rt/rtree-knn t-c 0.0 0.0 3) (list 1 0 2)) "mixed-scale k-NN 1e-165/0/1")
-                  (want (err? (rt/rtree-build-opts b2 100000000 (rt/make-rtreelimits 100 100000000))) "huge fanout rejected")))))
+                  (want (err? (rt/rtree-build-opts b2 100000000 (rt/make-rtreelimits 100 100000000))) "huge fanout rejected")
+                  (want (fx= (rt/rtree-count ft-nb) 0) "forged rtree-count zero")
+                  (want (fx= (rt/rtree-node-count ft-nb) 0) "forged rtree-node-count zero")
+                  (want (fx= (len (rt/rtree-bounds ft-nb)) 0) "forged rtree-bounds empty")
+                  (want (fx= (len (rt/rtree-query-bbox ft-nb 0.0 0.0 5.0 5.0)) 0) "forged rtree-query-bbox empty")
+                  (want (fx= (rt/rtree-count-bbox ft-nb 0.0 0.0 5.0 5.0) 0) "forged rtree-count-bbox zero")
+                  (want (fx= (len (rt/rtree-query-point ft-nb 0.0 0.0)) 0) "forged rtree-query-point empty")
+                  (want (fx= (len (rt/rtree-knn ft-n 0.0 0.0 100)) 0) "forged rtree-knn empty")
+                  (want (fx= (len (at (rt/rtree-knn-batch ft-nb (fv (list 0.0 0.0)) 2) 0)) 0) "forged rtree-knn-batch empty")))))
 
 ;; ---------------------------------------------------------------------------
 ;; H5, H6, M1, M3: codecs

@@ -102,16 +102,16 @@
         (t
          (res/Ok (bm25config-with-limits cfg (lim/sanitize-limits (bm25config-limits cfg))))))))
 
-  ;; Exact non-negative Lucene/Okapi BM25 IDF: ln(1 + (N - df + 0.5) / (df + 0.5)).
+  ;; Exact non-negative Lucene/Okapi BM25 IDF: ln(1 + (N - df + 0.5) / (df + 0.5)), 0.0 when df > n or invalid.
   (def bm25-idf ((n i64) (df i64)) -> f64
-    (if (or (fx<= n 0) (fx<= df 0))
+    (if (or (fx<= n 0) (fx<= df 0) (fx> df n))
       0.0
       (let* ((fn (f64 n))
              (fdf (f64 df))
              (num (f64+ (f64- fn fdf) 0.5))
              (den (f64+ fdf 0.5))
              (ratio (f64+ 1.0 (f64/ num den))))
-        (if (f64> ratio 0.0) (mp/log ratio) 0.0))))
+        (if (f64> ratio 1.0) (mp/log ratio) 0.0))))
 
   ;; Exact BM25 term contribution given precomputed idf*(k1+1), tf, and doc-norm = k1*(1-b+b*dl/avgdl).
   (def bm25-term-score-raw ((idf-k1 f64) (tf i64) (doc-norm f64)) -> f64
@@ -164,7 +164,7 @@
   ;; Zero-allocation O(1) lookup of an ASCII slice s[lo..hi) (lowercased on the fly) in the vocabulary table.
   (def bm25-lookup-ascii-slice ((idx Bm25Index) (s str) (lo i64) (hi i64)) -> i64
     (let ((ht (bm25index-ht-slots idx)))
-      (if (fx= (i32-vec-len ht) 0)
+      (if (or (fx= (i32-vec-len ht) 0) (fx< lo 0) (fx< hi lo) (fx> hi (len s)))
         -1
         (let* ((mask (fx- (i32-vec-len ht) 1))
                (wlen (fx- hi lo))

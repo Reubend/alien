@@ -1325,11 +1325,6 @@
     (if (fx>= i nn) dst
       (add-inplace! rhs (fx+ i 1) nn (f64-vec-set dst i (f64+ (f64-vec-ref dst i) (f64-vec-ref rhs i))))))
 
-  ;; Adds `lhs[0..nn)` on the left into `dst[0..nn)` in place (`dst[i] = lhs[i] + dst[i]`).
-  (def- add-left-inplace! ((lhs &f64-vec) (i i64) (nn i64) (dst !f64-vec)) -> !f64-vec
-    (if (fx>= i nn) dst
-      (add-left-inplace! lhs (fx+ i 1) nn (f64-vec-set dst i (f64+ (f64-vec-ref lhs i) (f64-vec-ref dst i))))))
-
   ;; Subtracts `sub[0..nn)` from `base[0..nn)` into `sub` in place (`sub[i] = base[i] - sub[i]`).
   (def- sub-from-into! ((base &f64-vec) (i i64) (nn i64) (sub !f64-vec)) -> !f64-vec
     (if (fx>= i nn) sub
