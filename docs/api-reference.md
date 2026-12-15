@@ -2936,31 +2936,31 @@ Pure, strict JSON-RPC 2.0 frame parser, validator, dispatcher, and single-line/b
   - **Signature:** `(parse-frame line)`
   - **Cap:** `pure`
   - **Description:** Parse and strictly validate one JSON-RPC 2.0 wire frame (single object or non-empty batch array) into `(cons t frame-map)` (`'request`, `'notification`, `'response`, or `'batch`) or `(cons nil (map "code" ... "message" ... "id" safe-id))` (`-32700` / `-32600`).
-- **[`dispatch-frame`](../lib/jsonrpc.aln#L847):**
+- **[`dispatch-frame`](../lib/jsonrpc.aln#L851):**
   - **Signature:** `(dispatch-frame line handler)`
   - **Cap:** `!e` *(pure for a pure handler)*
   - **Description:** Parse and dispatch a single or batch JSON-RPC 2.0 wire frame through an effect-polymorphic handler. Returns an encoded response or `nil` if no reply is required.
-- **[`encode-request`](../lib/jsonrpc.aln#L754) / [`try-encode-request`](../lib/jsonrpc.aln#L557):**
+- **[`encode-request`](../lib/jsonrpc.aln#L758) / [`try-encode-request`](../lib/jsonrpc.aln#L557):**
   - **Signature:** `(encode-request id method params)`
   - **Cap:** `pure`
   - **Description:** Encode a single-line JSON-RPC 2.0 request frame (omits `"params"` when `nil` or `'json-null`; `try-encode-*` validates container depth `<= 127` and BigInt width, returning `(cons t str)` or `(cons nil err-msg)`).
-- **[`encode-notification`](../lib/jsonrpc.aln#L759) / [`try-encode-notification`](../lib/jsonrpc.aln#L584):**
+- **[`encode-notification`](../lib/jsonrpc.aln#L763) / [`try-encode-notification`](../lib/jsonrpc.aln#L584):**
   - **Signature:** `(encode-notification method params)`
   - **Cap:** `pure`
   - **Description:** Encode a single-line JSON-RPC 2.0 notification frame with no `"id"` field (`try-encode-*` returns `(cons t str)` or `(cons nil err-msg)`).
-- **[`encode-result`](../lib/jsonrpc.aln#L764) / [`try-encode-result`](../lib/jsonrpc.aln#L625):**
+- **[`encode-result`](../lib/jsonrpc.aln#L768) / [`try-encode-result`](../lib/jsonrpc.aln#L625):**
   - **Signature:** `(encode-result id result)`
   - **Cap:** `pure`
   - **Description:** Encode a single-line JSON-RPC 2.0 success response frame (`try-encode-*` returns `(cons t str)` or `(cons nil err-msg)`).
-- **[`encode-error`](../lib/jsonrpc.aln#L769) / [`try-encode-error`](../lib/jsonrpc.aln#L665):**
+- **[`encode-error`](../lib/jsonrpc.aln#L773) / [`try-encode-error`](../lib/jsonrpc.aln#L667):**
   - **Signature:** `(encode-error id code message)`
   - **Cap:** `pure`
   - **Description:** Encode a single-line JSON-RPC 2.0 error response frame, coercing any invalid `id` to `null` (`try-encode-*` returns `(cons t str)` or `(cons nil err-msg)`).
-- **[`encode-error-data`](../lib/jsonrpc.aln#L774) / [`try-encode-error-data`](../lib/jsonrpc.aln#L693):**
+- **[`encode-error-data`](../lib/jsonrpc.aln#L778) / [`try-encode-error-data`](../lib/jsonrpc.aln#L697):**
   - **Signature:** `(encode-error-data id code message data)`
   - **Cap:** `pure`
   - **Description:** Encode a single-line JSON-RPC 2.0 error response frame with an additional `"data"` payload (`try-encode-*` enforces `data` depth `<= 126` and returns `(cons t str)` or `(cons nil err-msg)`).
-- **[`encode-batch`](../lib/jsonrpc.aln#L779) / [`try-encode-batch`](../lib/jsonrpc.aln#L732):**
+- **[`encode-batch`](../lib/jsonrpc.aln#L783) / [`try-encode-batch`](../lib/jsonrpc.aln#L736):**
   - **Signature:** `(encode-batch frames)`
   - **Cap:** `pure`
   - **Description:** Encode a list of single-line JSON-RPC 2.0 object frame strings into a JSON array (`nil` when empty per JSON-RPC 2.0 section 6; `try-encode-batch` returns `(cons t str-or-nil)` or `(cons nil err-msg)`).

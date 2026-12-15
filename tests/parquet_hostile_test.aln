@@ -412,12 +412,17 @@
                   (_ nil)))
          (ok-hyb (match (pb_bits/hybrid "" 0 0 1 1 16777216) ((r/Err _) t) (_ nil)))
          (fg1 (pby/make-seg 0 5 "abc" (i64-vec-make 0 0) nil))
-         (fg2 (pby/make-seg 0 1 "abc" (i64-vec-set (i64-vec-make 2 0) 1 999) t)))
+         (fg2 (pby/make-seg 0 1 "abc" (i64-vec-set (i64-vec-make 2 0) 1 999) t))
+         (fg3 (pby/make-seg 0 1 "hello" (i64-vec-set (i64-vec-make 2 0) 1 5) nil))
+         (fg4 (pby/make-seg 0 1 "hello" (i64-vec-set (i64-vec-set (i64-vec-make 2 0) 0 -4) 1 2) t))
+         (mx 1152921504606846975))
     (and ok-pq ok-hyb
          (fx= (len (pd/fill "" 0 4 32 (i64-vec-make 4 0) 0)) 4)
          (fx= (len (pd/fill (cat (w/uvar 128) (w/uvar 0) (w/uvar 4) (w/uvar 0)) 0 4 32 (i64-vec-make 4 0) 0)) 4)
          (fx= (pby/seg-start fg1 0) 0) (fx= (pby/seg-length fg1 0) 0) (equal (pby/seg-value fg1 0) "")
-         (fx= (pby/seg-start fg2 0) 0) (fx= (pby/seg-length fg2 0) 0) (equal (pby/seg-value fg2 0) ""))))
+         (fx= (pby/seg-start fg2 0) 0) (fx= (pby/seg-length fg2 0) 0) (equal (pby/seg-value fg2 0) "")
+         (fx= (pby/seg-start fg3 mx) 0) (fx= (pby/seg-length fg3 mx) 0) (equal (pby/seg-value fg3 mx) "")
+         (fx= (pby/seg-start fg4 0) 0) (fx= (pby/seg-length fg4 0) 0) (equal (pby/seg-value fg4 0) ""))))
 
 ;; Builds n required Snappy PLAIN INT64 schema/column entries sharing one tiny chunk extent (for bomb testing).
 (def- snappy-bomb-cols ((i i64) (ncols i64) (clen i64) (acc-s (list tc/Compact)) (acc-c (list tc/Compact)))

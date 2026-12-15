@@ -16,26 +16,29 @@
   ;; Start of entry i's bytes within the segment data (0 on forged or out-of-range Seg).
   (def seg-start ((g Seg) (i i64)) -> i64
     (let ((offs (seg-offsets g)) (n (len (seg-data g))))
-      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) 0
-        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
-               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
-          (if (or (fx< st 0) (fx> st b) (fx> b n)) 0 st)))))
+      (if (or (fx< i 0) (fx>= i (fx- (len offs) 1))) 0
+        (let ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1))))
+          (if (or (fx< a 0) (fx> b n) (fx> a b)) 0
+            (let ((st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
+              (if (fx> st b) 0 st)))))))
 
   ;; Returns the byte length of entry i of a segment (0 on forged or out-of-range Seg).
   (def seg-length ((g Seg) (i i64)) -> i64
     (let ((offs (seg-offsets g)) (n (len (seg-data g))))
-      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) 0
-        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
-               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
-          (if (or (fx< st 0) (fx> st b) (fx> b n)) 0 (fx- b st))))))
+      (if (or (fx< i 0) (fx>= i (fx- (len offs) 1))) 0
+        (let ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1))))
+          (if (or (fx< a 0) (fx> b n) (fx> a b)) 0
+            (let ((st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
+              (if (fx> st b) 0 (fx- b st))))))))
 
   ;; Returns the bytes of entry i of a segment (relative to the segment base; "" on forged or out-of-range Seg).
   (def seg-value ((g Seg) (i i64)) -> str
     (let ((offs (seg-offsets g)) (s (seg-data g)))
-      (if (or (fx< i 0) (fx>= (fx+ i 1) (len offs))) ""
-        (let* ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1)))
-               (st (if (and (seg-prefixed g) (fx> b a)) (fx+ a 4) a)))
-          (if (or (fx< st 0) (fx>= st b) (fx> b (len s))) "" (sub s st b))))))
+      (if (or (fx< i 0) (fx>= i (fx- (len offs) 1))) ""
+        (let ((a (i64-vec-ref offs i)) (b (i64-vec-ref offs (fx+ i 1))))
+          (if (or (fx< a 0) (fx> b (len s)) (fx>= a b)) ""
+            (let ((st (if (seg-prefixed g) (fx+ a 4) a)))
+              (if (fx>= st b) "" (sub s st b))))))))
 
   ;; True when chunk entry i holds a value (its definition level is the maximum).
   (defmacro present? (dense defs i mx)

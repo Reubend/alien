@@ -368,11 +368,11 @@
       ((4) (let ((x (bytes-u32-at s p))) (if (and signed (fx>= x 2147483648)) (fx- x 4294967296) x)))
       (else (if signed (bytes-i64-at s p) (bytes-u64-at s p)))))
 
-  ;; True when byte span [off, off + w) lies inside a valid Buf view b.
-  (def- buf-span-ok? ((b m/Buf) (off i64) (w i64)) -> bool
-    (let ((o (m/buf-off b)) (n (m/buf-len b)) (s (m/buf-src b)))
-      (and (fx>= o 0) (fx>= n 0) (fx>= off 0) (fx>= w 0)
-           (fx<= o (len s)) (fx<= n (fx- (len s) o)) (fx<= w n) (fx<= off (fx- n w)))))
+  ;; True when element i of width w > 0 bytes lies inside a valid Buf view b without 61-bit multiply overflow.
+  (def- buf-elem-ok? ((b m/Buf) (i i64) (w i64)) -> bool
+    (let* ((o (m/buf-off b)) (n (m/buf-len b)) (s (m/buf-src b)) (sl (len s)))
+      (and (fx>= i 0) (fx> w 0) (fx>= o 0) (fx>= n w)
+           (fx<= o sl) (fx<= n (fx- sl o)) (fx<= i (fx/ (fx- n w) w)))))
 
   ;; Exact value of entry i of an integer, date, time, timestamp or duration array (UINT64 and INT64 extremes are
   ;; preserved; 0 for nulls, forged buffers and other types).
@@ -380,7 +380,7 @@
     (let* ((ty (m/array-type a)) (w (m/fixed-width ty)) (b (m/array-b1 a)))
       (if (or (not (valid? a i)) (not (null (m/array-dict a)))
               (not (or (fx= w 1) (fx= w 2) (fx= w 4) (fx= w 8)))
-              (not (buf-span-ok? b (fx* i w) w))
+              (not (buf-elem-ok? b i w))
               (match ty ((m/TFloat _p) t) ((m/TFixedBinary _w) t) ((m/TDecimal _p _s _b) t) (_ nil)))
         0 (int-bytes (m/buf-src b) (fx+ (m/buf-off b) (fx* i w)) w (signed? ty)))))
 
@@ -393,20 +393,21 @@
   (def float-bits ((a m/Array) (i i64)) -> int
     (let* ((ty (m/array-type a)) (w (m/fixed-width ty)) (b (m/array-b1 a)))
       (match ty
-        ((m/TFloat _p) (if (and (valid? a i) (null (m/array-dict a)) (or (fx= w 2) (fx= w 4) (fx= w 8)) (buf-span-ok? b (fx* i w) w))
+        ((m/TFloat _p) (if (and (valid? a i) (null (m/array-dict a)) (or (fx= w 2) (fx= w 4) (fx= w 8)) (buf-elem-ok? b i w))
                          (int-bytes (m/buf-src b) (fx+ (m/buf-off b) (fx* i w)) w nil) 0))
         (_ 0))))
 
   ;; Entry i of a half, single or double array as an exact f64 (NaN payloads collapse to the native NaN; use
   ;; float-bits for exact bits); 0.0 when null or forged.
   (def float-at ((a m/Array) (i i64)) -> f64
-    (let* ((ty (m/array-type a)) (w (m/fixed-width ty)) (b (m/array-b1 a)) (s (m/buf-src b)) (p (fx+ (m/buf-off b) (fx* i w))))
+    (let* ((ty (m/array-type a)) (w (m/fixed-width ty)) (b (m/array-b1 a)))
       (if (not (and (valid? a i) (null (m/array-dict a)) (match ty ((m/TFloat _p) t) (_ nil))
-                    (or (fx= w 2) (fx= w 4) (fx= w 8)) (buf-span-ok? b (fx* i w) w))) 0.0
-        (case w
-          ((2) (let ((x (f16-bits->f32 (bytes-u16-at s p)))) (if (f64= x x) x (column-nan s (fx+ p 1)))))
-          ((4) (let ((x (bytes-f32-at s p))) (if (f64= x x) x (column-nan s (fx+ p 3)))))
-          (else (let ((x (bytes-f64-at s p))) (if (f64= x x) x (column-nan s (fx+ p 7)))))))))
+                    (or (fx= w 2) (fx= w 4) (fx= w 8)) (buf-elem-ok? b i w))) 0.0
+        (let ((s (m/buf-src b)) (p (fx+ (m/buf-off b) (fx* i w))))
+          (case w
+            ((2) (let ((x (f16-bits->f32 (bytes-u16-at s p)))) (if (f64= x x) x (column-nan s (fx+ p 1)))))
+            ((4) (let ((x (bytes-f32-at s p))) (if (f64= x x) x (column-nan s (fx+ p 3)))))
+            (else (let ((x (bytes-f64-at s p))) (if (f64= x x) x (column-nan s (fx+ p 7))))))))))
 
   ;; Every entry of a float array as an f64-vec, with nulls read as zero and NaNs normalized as in float-at.
   ;; Arrays of other types, dictionary-encoded arrays, forged buffers and arrays past the vector cap give an empty vector.
@@ -476,15 +477,16 @@
       (cond ((or (not (valid? a i)) (not (null (m/array-dict a)))) (cons 0 0))
             ((fx> w 0) (match ty
                          ((m/TList) (cons 0 0)) ((m/TLargeList) (cons 0 0)) ((m/TMap _s) (cons 0 0))
-                         (_ (let* ((o (m/array-b1 a)) (b2 (m/array-b2 a)) (a0 (rd/offset-at o i w))
-                                   (a1 (rd/offset-at o (fx+ i 1) w)) (base (m/buf-off b2)))
-                              (if (and (rd/buf-ok? b2) (fx>= a0 0) (fx>= a1 a0) (fx<= a1 (m/buf-len b2)))
-                                (cons (fx+ base a0) (fx+ base a1))
-                                (cons 0 0))))))
+                         (_ (if (fx>= i 1152921504606846975) (cons 0 0)
+                              (let* ((o (m/array-b1 a)) (b2 (m/array-b2 a)) (a0 (rd/offset-at o i w))
+                                     (a1 (rd/offset-at o (fx+ i 1) w)) (base (m/buf-off b2)))
+                                (if (and (rd/buf-ok? b2) (fx>= a0 0) (fx>= a1 a0) (fx<= a1 (m/buf-len b2)))
+                                  (cons (fx+ base a0) (fx+ base a1))
+                                  (cons 0 0)))))))
             (t (match ty
                  ((m/TFixedBinary fw)
                   (let ((b1 (m/array-b1 a)))
-                    (if (and (fx> fw 0) (buf-span-ok? b1 (fx* i fw) fw))
+                    (if (and (fx> fw 0) (buf-elem-ok? b1 i fw))
                       (let ((p (fx+ (m/buf-off b1) (fx* i fw)))) (cons p (fx+ p fw)))
                       (cons 0 0))))
                  (_ (cons 0 0)))))))
@@ -501,7 +503,7 @@
       ((m/TDecimal _p _s bits)
        (let ((w (fxshr bits 3)) (b (m/array-b1 a)))
          (if (or (not (valid? a i)) (not (null (m/array-dict a)))
-                 (fx<= w 0) (fx> w 32) (not (fx= (fxand bits 7) 0)) (not (buf-span-ok? b (fx* i w) w))) 0
+                 (fx<= w 0) (fx> w 32) (not (fx= (fxand bits 7) 0)) (not (buf-elem-ok? b i w))) 0
            (let* ((s (m/buf-src b)) (p (fx+ (m/buf-off b) (fx* i w))) (u (le-unsigned s p (fx- w 1) 0)))
              (if (fx>= (byte s (fx+ p (fx- w 1))) 128) (- u (expt-256 w 0 1)) u)))))
       (_ 0)))
@@ -518,15 +520,21 @@
   (def list-span ((a m/Array) (i i64)) -> (pair i64 i64)
     (let* ((ty (m/array-type a)) (w (offset-width ty)))
       (cond ((or (not (valid? a i)) (not (null (m/array-dict a)))) (cons 0 0))
-            ((fx> w 0) (match ty
-                         ((m/TList) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
-                                      (if (and (fx>= a0 0) (fx>= a1 a0)) (cons a0 a1) (cons 0 0))))
-                         ((m/TLargeList) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
-                                           (if (and (fx>= a0 0) (fx>= a1 a0)) (cons a0 a1) (cons 0 0))))
-                         ((m/TMap _s) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
+            ((fx> w 0) (if (fx>= i 1152921504606846975) (cons 0 0)
+                         (match ty
+                           ((m/TList) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
                                         (if (and (fx>= a0 0) (fx>= a1 a0)) (cons a0 a1) (cons 0 0))))
-                         (_ (cons 0 0))))
-            (t (match ty ((m/TFixedList k) (if (fx>= k 0) (cons (fx* i k) (fx* (fx+ i 1) k)) (cons 0 0))) (_ (cons 0 0)))))))
+                           ((m/TLargeList) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
+                                             (if (and (fx>= a0 0) (fx>= a1 a0)) (cons a0 a1) (cons 0 0))))
+                           ((m/TMap _s) (let ((a0 (rd/offset-at (m/array-b1 a) i w)) (a1 (rd/offset-at (m/array-b1 a) (fx+ i 1) w)))
+                                          (if (and (fx>= a0 0) (fx>= a1 a0)) (cons a0 a1) (cons 0 0))))
+                           (_ (cons 0 0)))))
+            (t (match ty
+                 ((m/TFixedList k)
+                  (if (and (fx> k 0) (fx< i 1152921504606846975) (fx<= (fx+ i 1) (fx/ 1152921504606846975 k)))
+                    (cons (fx* i k) (fx* (fx+ i 1) k))
+                    (cons 0 0)))
+                 (_ (cons 0 0)))))))
 
   ;; Child array k (struct fields, the list element, the map entry struct); an empty null array when absent.
   (def child ((a m/Array) (k i64)) -> m/Array
@@ -540,7 +548,7 @@
         (match (m/dict-index d)
           ((m/TInt bits signed)
            (let ((w (fxshr bits 3)))
-             (if (and (or (fx= w 1) (fx= w 2) (fx= w 4) (fx= w 8)) (buf-span-ok? b (fx* i w) w))
+             (if (and (or (fx= w 1) (fx= w 2) (fx= w 4) (fx= w 8)) (buf-elem-ok? b i w))
                (rd/index-at (m/buf-src b) (fx+ (m/buf-off b) (fx* i w)) w signed)
                -1)))
           (_ -1)))))

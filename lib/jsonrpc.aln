@@ -644,6 +644,8 @@
        (values nil "JSON-RPC error code must be an exact integer within 4300 digits"))
       ((not (stringp message))
        (values nil "JSON-RPC error message must be a string"))
+      ((not (scan/valid-utf8-p (str message)))
+       (values nil "JSON-RPC error message must be valid UTF-8"))
       (t
        (let* ((ms (str message))
               ((o0 !strbuf) (strbuf-push-str! (strbuf-new (if (fx<= (len ms) 4096) (fx+ (len ms) 96) 96)) "{\"jsonrpc\":\"2.0\",\"id\":"))
@@ -661,7 +663,7 @@
            (values t (finish-with-payload o4 (json/quote-str ms) "}}")))))))
 
   ;; Validates and encodes a JSON-RPC 2.0 error response frame, coercing invalid ids to null per section 5.
-  ;; Returns (cons t encoded-str) on success or (cons nil err-msg) on invalid code or non-string message.
+  ;; Returns (cons t encoded-str) on success or (cons nil err-msg) on invalid code or non-string/invalid-UTF-8 message.
   (def (try-encode-error a b c) ((id a) (code b) (message c)) -> EncodeResult
     (bind ((ok bool) (s str)) (encode-error-mv id code message) (cons ok s)))
 
@@ -672,6 +674,8 @@
        (values nil "JSON-RPC error code must be an exact integer within 4300 digits"))
       ((not (stringp message))
        (values nil "JSON-RPC error message must be a string"))
+      ((not (scan/valid-utf8-p (str message)))
+       (values nil "JSON-RPC error message must be valid UTF-8"))
       (t
        (let ((dr (json/try-stringify-at-depth data 2)))
          (if (null (car dr))
