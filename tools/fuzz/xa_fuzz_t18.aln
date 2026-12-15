@@ -728,6 +728,16 @@
     (bind (err _st) (xaf-t18a-validate-src (car xs) (map))
       (and (not (null err)) (xaf-t18a-all-fail-p (cdr xs))))))
 
+;; Verify CLI selector parsing skips option values, rejects duplicate --family, and keeps --keep-workspace.
+(def- xaf-t18-cli-selector-self-test () -> bool
+  (let ((i1 (not (xaf-t18-cli-intercept-p (list "--compiler" "--family" "--eval" "--parse-only"))))
+        (i2 (xaf-t18-cli-intercept-p (list "--compiler" "c" "--family" "t18a"))))
+    (bind (e-dup _f1 _p1 _r1) (xaf-t18-strip-flags (list "--family" "bogus" "--family" "t18a") nil nil nil)
+      (bind (e-ok f2 _p2 r2)
+        (xaf-t18-strip-flags (list "--family" "t18a" "--compiler" "--family" "--keep-workspace") nil nil nil)
+        (and i1 i2 (not (null e-dup)) (null e-ok) (equal f2 "t18a")
+             (equal r2 (list "--compiler" "--family" "--keep-workspace")))))))
+
 ;; Self-test the T18A generator and parser validator: determinism, curated cases, 24 random seeds, coverage, and negative checks.
 (def xaf-t18a-gen-self-test () -> bool
   (bind (s1a src1a) (xaf-gen-t18a-prog 1337)
@@ -739,6 +749,7 @@
             nil
             (bind (ernd _s2 st2) (xaf-t18a-validate-random-loop 0 24 1337 st1)
               (and (null ernd)
+                   (xaf-t18-cli-selector-self-test)
                    (xaf-t18a-validator-neg-self-test)
                    (fx> (get-or st2 "rec-closed" 0) 0)
                    (fx> (get-or st2 "rec-open" 0) 0)
@@ -849,22 +860,29 @@
 ;;; Section 8: Self-Contained Opt-In CLI Selector & Differential Runner
 ;;; ============================================================================
 
-;; Scan args for an explicit opt-in --family / --family=<name> or --parse-only selector.
+;; True when `a` is an alien-fuzz CLI option that consumes the immediately following token as its value.
+(def- xaf-t18-val-flag-p ((a str)) -> bool
+  (or (not (null (xaf-m-uint-flag-spec a))) (xaf-m-path-flag-p a)))
+
+;; Scan args for an explicit opt-in --family / --family=<name> or --parse-only selector, skipping option values.
 (def- xaf-t18-has-selector-p ((args (list str))) -> bool
   (if (null args)
     nil
-    (let ((a (car args)))
-      (if (or (equal a "--family")
-              (equal a "--parse-only")
-              (and (fx>= (len a) 9) (string-eq-at a 0 "--family=")))
-        t
-        (xaf-t18-has-selector-p (cdr args))))))
+    (let ((a (car args)) (rem (cdr args)))
+      (cond
+        ((or (equal a "--family")
+             (equal a "--parse-only")
+             (and (fx>= (len a) 9) (string-eq-at a 0 "--family=")))
+         t)
+        ((and (xaf-t18-val-flag-p a) (pairp rem))
+         (xaf-t18-has-selector-p (cdr rem)))
+        (t (xaf-t18-has-selector-p rem))))))
 
 ;; Decide whether alien-fuzz CLI arguments should dispatch into the opt-in T18 shard (including --family t18a --help).
 (def xaf-t18-cli-intercept-p ((args (list str))) -> bool
   (xaf-t18-has-selector-p args))
 
-;; Strip --family <v>, --family=<v>, and --parse-only from args, leaving remaining flags for xaf-parse-args-loop.
+;; Strip --family <v>, --family=<v>, and --parse-only from args, skipping option values and rejecting duplicate --family.
 (def- xaf-t18-strip-flags ((args (list str)) (fam (? str)) (parse-only bool) (acc (list str))) -> (values (? str) (? str) bool (list str))
   (if (null args)
     (values nil fam parse-only (reverse acc))
@@ -872,13 +890,18 @@
           (rem (cdr args)))
       (cond
         ((equal a "--family")
-         (if (null rem)
-           (values "missing value for --family" fam parse-only nil)
-           (xaf-t18-strip-flags (cdr rem) (car rem) parse-only acc)))
+         (cond
+           ((null rem) (values "missing value for --family" fam parse-only nil))
+           ((not (null fam)) (values "duplicate --family flag" fam parse-only nil))
+           (t (xaf-t18-strip-flags (cdr rem) (car rem) parse-only acc))))
         ((and (fx>= (len a) 9) (string-eq-at a 0 "--family="))
-         (xaf-t18-strip-flags rem (sub a 9 (len a)) parse-only acc))
+         (if (not (null fam))
+           (values "duplicate --family flag" fam parse-only nil)
+           (xaf-t18-strip-flags rem (sub a 9 (len a)) parse-only acc)))
         ((equal a "--parse-only")
          (xaf-t18-strip-flags rem fam t acc))
+        ((and (xaf-t18-val-flag-p a) (pairp rem))
+         (xaf-t18-strip-flags (cdr rem) fam parse-only (cons (car rem) (cons a acc))))
         (t
          (xaf-t18-strip-flags rem fam parse-only (cons a acc)))))))
 
@@ -1001,20 +1024,22 @@
          (if (null (car td-res))
            (progn (print (cat "alien-fuzz: " (cdr td-res))) 1)
            (let* ((td (cdr td-res))
+                  (keep-work (or (get-or cfg0 "keep-workspace" nil) (equal (xaf-getenv "ALIEN_FUZZ_KEEP_WORK") "1")))
                   (tr (xa-try
                         (lambda () -> (? str)
                           (let ((e1 (xaf-t18-run-curated-diff cfg td curated)))
                             (if (not (null e1)) e1 (xaf-t18-run-random-diff cfg td 0 count seed0))))))
                   (cur-n (xaf-list-len curated)))
              (if (not (and (vecp tr) (eq (at tr 0) 'ok)))
-               (xaf-cleanup-and-exit td t0 nil (cat "fuzz runtime error: " (str (vec-get-or tr 1 nil))))
+               (xaf-cleanup-and-exit-opt td t0 nil (cat "fuzz runtime error: " (str (vec-get-or tr 1 nil))) keep-work)
                (let ((err (at tr 1)))
                  (if (not (null err))
-                   (xaf-cleanup-and-exit td t0 nil err)
-                   (xaf-cleanup-and-exit td t0 banner
+                   (xaf-cleanup-and-exit-opt td t0 nil err keep-work)
+                   (xaf-cleanup-and-exit-opt td t0 banner
                      (cat "family=" family " cases=" (str (fx+ cur-n count))
                           " curated=" (str cur-n) " random=" (str count) " seed=" (str seed0)
-                          " mismatches=0 crashes=0"))))))))))))
+                          " mismatches=0 crashes=0")
+                     keep-work)))))))))))
 
 ;; Opt-in CLI entrypoint for `--family t18a` / `--family=t18a` (supports `--help`, `--parse-only`, and full differential modes).
 (def xaf-t18-cli-main ((args (list str)) (t0 any)) -> i64 (!io !fs !exec !try)

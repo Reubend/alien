@@ -374,7 +374,12 @@ fn xac_ux_rpc_read_request(pipe_p: bool) -> Val {
             None
         }
     } else {
-        concat(read_line(), "\n")
+        let ln = read_line();
+        if stringp(ln) {
+            concat(ln, "\n")
+        } else {
+            None
+        }
     }
 }
 

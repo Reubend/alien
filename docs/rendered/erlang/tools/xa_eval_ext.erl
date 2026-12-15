@@ -1,17 +1,87 @@
-% [Alien pure view (erlang) | 6 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 9 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xae_cli_parse/9, xae_print_result/2, xae_cli_eval_file/5, xae_cli_eval_expr/3, xae_usage_line/0, xa_cli_main/0]).
+
+%% Format a user-facing CLI flag name for an alien-eval mode symbol.
+% local
+% -spec xae_mode_flag(any()) -> string().
+xae_mode_flag(M) ->
+    case (M =:= 'self-test') of
+        true -> "--self-test";
+        false -> case (M =:= 'eval-file') of
+            true -> "--eval-file";
+            false -> case (M =:= 'eval-expr') of
+                true -> "--eval";
+                false -> case (M =:= 'dist-node2') of
+                    true -> "--dist-node2";
+                    false -> ""
+                end
+            end
+        end
+    end.
+
+%% Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`.
+% local
+xae_cli_set_mode(Cur, NewMode) ->
+    case (Cur =:= nil orelse Cur =:= []) of
+        true -> nil;
+        false ->
+            al_vec([
+                err,
+                ("Conflicting mode flags: " ++ xae_mode_flag(Cur) ++ " and " ++ xae_mode_flag(NewMode))
+            ])
+    end.
+
+%% Reject CLI options that the selected mode cannot honor so flags are never silently dropped.
+% local
+xae_cli_mode_err(Cfg) ->
+    Mode = al_at(Cfg, 0),
+    CallFn = al_at(Cfg, 2),
+    ArgsStr = al_at(Cfg, 3),
+    RawFlag = al_at(Cfg, 4),
+    Contracts = al_at(Cfg, 7),
+    case ((Mode =:= nil orelse Mode =:= []) orelse (Mode =:= err) orelse (Mode =:= help)) of
+        true -> nil;
+        false -> case ((not (CallFn =:= nil orelse CallFn =:= [])) andalso (not (Mode =:= 'eval-file'))) of
+            true -> ("--call cannot be combined with " ++ xae_mode_flag(Mode));
+            false -> case ((not (ArgsStr =:= nil orelse ArgsStr =:= [])) andalso (not (Mode =:= 'eval-file'))) of
+                true -> ("--args cannot be combined with " ++ xae_mode_flag(Mode));
+                false -> case ((not (ArgsStr =:= nil orelse ArgsStr =:= [])) andalso (CallFn =:= nil orelse CallFn =:= [])) of
+                    true -> "--args requires --call <fn>";
+                    false -> case (((Mode =:= 'self-test') orelse (Mode =:= 'dist-node2')) andalso
+                        (al_truthy(RawFlag) orelse al_truthy(Contracts))) of
+                        true -> (case al_truthy(RawFlag) of
+    true -> "--raw";
+    false -> "--check-contracts"
+end ++ " cannot be combined with " ++ xae_mode_flag(Mode));
+                        false -> nil
+                    end
+                end
+            end
+        end
+    end.
 
 %% Parse flags once so a path or argument that spells --check-contracts stays data.
 % -spec xae_cli_parse(xae_str_list(), any(), any(), any(), any(), boolean(), any(), any(), boolean()) -> list().
 xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts) ->
     case (Argv =:= nil orelse Argv =:= []) of
-        true -> al_vec([Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts]);
+        true ->
+            Cfg = al_vec([Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts]),
+            Merr = xae_cli_mode_err(Cfg),
+            case (Merr =:= nil orelse Merr =:= []) of
+                true -> Cfg;
+                false -> al_vec([err, Merr])
+            end;
         false ->
             A = al_car(Argv),
             Rem = al_cdr(Argv),
             case (A =:= "--") of
-                true -> al_vec([Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts]);
+                true -> Cfg_1 = al_vec([Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts]),
+                Merr_1 = xae_cli_mode_err(Cfg_1),
+                case (Merr_1 =:= nil orelse Merr_1 =:= []) of
+                    true -> Cfg_1;
+                    false -> al_vec([err, Merr_1])
+                end;
                 false -> case ((A =:= "--gc-size") orelse (A =:= "--gc-thresh")) of
                     true -> case (is_list(Rem) andalso Rem =/= []) of
                         true -> xae_cli_parse(al_cdr(Rem), Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts);
@@ -24,13 +94,19 @@ xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs
                             false -> case ((A =:= "--help") orelse (A =:= "-h")) of
                                 true -> al_vec([help]);
                                 false -> case (A =:= "--self-test") of
-                                    true -> xae_cli_parse(Rem, 'self-test', EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts);
+                                    true -> Ce = xae_cli_set_mode(Mode, 'self-test'),
+                                    case (Ce =:= nil orelse Ce =:= []) of
+                                        true -> xae_cli_parse(Rem, 'self-test', EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs, Contracts);
+                                        false -> Ce
+                                    end;
                                     false -> case (A =:= "--raw") of
                                         true -> xae_cli_parse(Rem, Mode, EvalFile, CallFn, ArgsStr, true, EvalExpr, DistArgs, Contracts);
                                         false -> case (A =:= "--eval-file") of
-                                            true -> case (is_list(Rem) andalso Rem =/= []) of
-                                                true ->
-                                                    xae_cli_parse(
+                                            true -> Ce_1 = xae_cli_set_mode(Mode, 'eval-file'),
+                                            case (not (Ce_1 =:= nil orelse Ce_1 =:= [])) of
+                                                true -> Ce_1;
+                                                false -> case (is_list(Rem) andalso Rem =/= []) of
+                                                    true -> xae_cli_parse(
                                                         al_cdr(Rem),
                                                         'eval-file',
                                                         al_car(Rem),
@@ -41,7 +117,8 @@ xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs
                                                         DistArgs,
                                                         Contracts
                                                     );
-                                                false -> al_vec([err, "Missing path for --eval-file"])
+                                                    false -> al_vec([err, "Missing path for --eval-file"])
+                                                end
                                             end;
                                             false -> case (A =:= "--call") of
                                                 true -> case (is_list(Rem) andalso Rem =/= []) of
@@ -76,9 +153,11 @@ xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs
                                                         false -> al_vec([err, "Missing sexp for --args"])
                                                     end;
                                                     false -> case (A =:= "--eval") of
-                                                        true -> case (is_list(Rem) andalso Rem =/= []) of
-                                                            true ->
-                                                                xae_cli_parse(
+                                                        true -> Ce_2 = xae_cli_set_mode(Mode, 'eval-expr'),
+                                                        case (not (Ce_2 =:= nil orelse Ce_2 =:= [])) of
+                                                            true -> Ce_2;
+                                                            false -> case (is_list(Rem) andalso Rem =/= []) of
+                                                                true -> xae_cli_parse(
                                                                     al_cdr(Rem),
                                                                     'eval-expr',
                                                                     EvalFile,
@@ -89,14 +168,17 @@ xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs
                                                                     DistArgs,
                                                                     Contracts
                                                                 );
-                                                            false -> al_vec([err, "Missing expr for --eval"])
+                                                                false -> al_vec([err, "Missing expr for --eval"])
+                                                            end
                                                         end;
                                                         false -> case (A =:= "--dist-node2") of
-                                                            true -> case ((is_list(Rem) andalso Rem =/= []) andalso
-                                                                al_pairp(al_cdr(Rem)) andalso
-                                                                al_pairp(al_cdr(al_cdr(Rem)))) of
-                                                                true ->
-                                                                    xae_cli_parse(
+                                                            true -> Ce_3 = xae_cli_set_mode(Mode, 'dist-node2'),
+                                                            case (not (Ce_3 =:= nil orelse Ce_3 =:= [])) of
+                                                                true -> Ce_3;
+                                                                false -> case ((is_list(Rem) andalso Rem =/= []) andalso
+                                                                    al_pairp(al_cdr(Rem)) andalso
+                                                                    al_pairp(al_cdr(al_cdr(Rem)))) of
+                                                                    true -> xae_cli_parse(
                                                                         al_cdr(al_cdr(al_cdr(Rem))),
                                                                         'dist-node2',
                                                                         EvalFile,
@@ -107,7 +189,8 @@ xae_cli_parse(Argv, Mode, EvalFile, CallFn, ArgsStr, RawFlag, EvalExpr, DistArgs
                                                                         [al_car(Rem), al_car(al_cdr(Rem)), al_nth(2, Rem)],
                                                                         Contracts
                                                                     );
-                                                                false -> al_vec([err, "Missing args for --dist-node2"])
+                                                                    false -> al_vec([err, "Missing args for --dist-node2"])
+                                                                end
                                                             end;
                                                             false -> al_vec([err, ("Unknown CLI option: " ++ A)])
                                                         end

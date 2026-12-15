@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 6 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 9 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -97,15 +97,80 @@ func alPut(m any, k, v any) any {
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
+// Format a user-facing CLI flag name for an alien-eval mode symbol.
+// local
+func xaeModeFlag(m any) string {
+	if alEq(m, alSym("self-test")) {
+		return "--self-test"
+	} else if alEq(m, alSym("eval-file")) {
+		return "--eval-file"
+	} else if alEq(m, alSym("eval-expr")) {
+		return "--eval"
+	} else if alEq(m, alSym("dist-node2")) {
+		return "--dist-node2"
+	} else {
+		return ""
+	}
+}
+
+// Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`.
+// local
+func xaeCliSetMode(cur any, newMode any) any {
+	if (cur == nil) {
+		return nil
+	} else {
+		return []any{
+			alSym("err"),
+			alCat("Conflicting mode flags: ", xaeModeFlag(cur), " and ", xaeModeFlag(newMode)),
+		}
+	}
+}
+
+// Reject CLI options that the selected mode cannot honor so flags are never silently dropped.
+// local
+func xaeCliModeErr(cfg any) any {
+	mode := alAt(cfg, 0)
+	callFn := alAt(cfg, 2)
+	argsStr := alAt(cfg, 3)
+	rawFlag := alAt(cfg, 4)
+	contracts := alAt(cfg, 7)
+	if ((mode == nil) || alEq(mode, alSym("err")) || alEq(mode, alSym("help"))) {
+		return nil
+	} else if ((!(callFn == nil)) && (!(alEq(mode, alSym("eval-file"))))) {
+		return alCat("--call cannot be combined with ", xaeModeFlag(mode))
+	} else if ((!(argsStr == nil)) && (!(alEq(mode, alSym("eval-file"))))) {
+		return alCat("--args cannot be combined with ", xaeModeFlag(mode))
+	} else if ((!(argsStr == nil)) && (callFn == nil)) {
+		return "--args requires --call <fn>"
+	} else if ((alEq(mode, alSym("self-test")) || alEq(mode, alSym("dist-node2"))) &&
+		(alTruthy(rawFlag) || alTruthy(contracts))) {
+		return alCat(func() any { if alTruthy(rawFlag) { return "--raw" }; return "--check-contracts" }(), " cannot be combined with ", xaeModeFlag(mode))
+	} else {
+		return nil
+	}
+}
+
 // Parse flags once so a path or argument that spells --check-contracts stays data.
 func xaeCliParse(argv XaeStrList, mode any, evalFile any, callFn any, argsStr any, rawFlag bool, evalExpr any, distArgs any, contracts bool) []any {
 	if (argv == nil) {
-		return []any{mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts}
+		cfg := []any{mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts}
+		merr := xaeCliModeErr(cfg)
+		if (merr == nil) {
+			return cfg
+		} else {
+			return []any{alSym("err"), merr}
+		}
 	} else {
 		a := alHead(argv)
 		rem := alTail(argv)
 		if alEqual(a, "--") {
-			return []any{mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts}
+			cfg := []any{mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts}
+			merr := xaeCliModeErr(cfg)
+			if (merr == nil) {
+				return cfg
+			} else {
+				return []any{alSym("err"), merr}
+			}
 		} else if (alEqual(a, "--gc-size") || alEqual(a, "--gc-thresh")) {
 			if pairp(rem) {
 				return xaeCliParse(
@@ -129,21 +194,29 @@ func xaeCliParse(argv XaeStrList, mode any, evalFile any, callFn any, argsStr an
 		} else if (alEqual(a, "--help") || alEqual(a, "-h")) {
 			return []any{alSym("help")}
 		} else if alEqual(a, "--self-test") {
-			return xaeCliParse(
-				rem,
-				alSym("self-test"),
-				evalFile,
-				callFn,
-				argsStr,
-				rawFlag,
-				evalExpr,
-				distArgs,
-				contracts,
-			)
+			ce := xaeCliSetMode(mode, alSym("self-test"))
+			if (ce == nil) {
+				return xaeCliParse(
+					rem,
+					alSym("self-test"),
+					evalFile,
+					callFn,
+					argsStr,
+					rawFlag,
+					evalExpr,
+					distArgs,
+					contracts,
+				)
+			} else {
+				return ce
+			}
 		} else if alEqual(a, "--raw") {
 			return xaeCliParse(rem, mode, evalFile, callFn, argsStr, true, evalExpr, distArgs, contracts)
 		} else if alEqual(a, "--eval-file") {
-			if pairp(rem) {
+			ce := xaeCliSetMode(mode, alSym("eval-file"))
+			if (!(ce == nil)) {
+				return ce
+			} else if pairp(rem) {
 				return xaeCliParse(
 					alTail(rem),
 					alSym("eval-file"),
@@ -191,7 +264,10 @@ func xaeCliParse(argv XaeStrList, mode any, evalFile any, callFn any, argsStr an
 				return []any{alSym("err"), "Missing sexp for --args"}
 			}
 		} else if alEqual(a, "--eval") {
-			if pairp(rem) {
+			ce := xaeCliSetMode(mode, alSym("eval-expr"))
+			if (!(ce == nil)) {
+				return ce
+			} else if pairp(rem) {
 				return xaeCliParse(
 					alTail(rem),
 					alSym("eval-expr"),
@@ -207,7 +283,10 @@ func xaeCliParse(argv XaeStrList, mode any, evalFile any, callFn any, argsStr an
 				return []any{alSym("err"), "Missing expr for --eval"}
 			}
 		} else if alEqual(a, "--dist-node2") {
-			if (pairp(rem) && pairp(alTail(rem)) && pairp(alTail(alTail(rem)))) {
+			ce := xaeCliSetMode(mode, alSym("dist-node2"))
+			if (!(ce == nil)) {
+				return ce
+			} else if (pairp(rem) && pairp(alTail(rem)) && pairp(alTail(alTail(rem)))) {
 				return xaeCliParse(
 					alTail(alTail(alTail(rem))),
 					alSym("dist-node2"),

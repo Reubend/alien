@@ -239,7 +239,8 @@ $me\" ] || exit 2; exit 0; fi; exit 1"))
             frame
             nil))
         nil))
-    (cat (read-line) "\n")))
+    (let ((ln (read-line)))
+      (if (stringp ln) (cat ln "\n") nil))))
 
 ;; The watchdog covers connect, send and receive together. A full accept queue
 ;; can block unix-connect even before the bounded read and write operations.

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 36 fns, 0 structs | 12 effectful]
+# [Alien pure view (python) | 37 fns, 0 structs | 12 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -361,6 +361,27 @@ def xac_fmt_only_opt_err(opts: XacOpts) -> Any:
         return "--no-cond is only valid with --fmt/--fmt-in-place/--fmt-check"
     elif al_truthy(opts.get("no-and")):
         return "--no-and is only valid with --fmt/--fmt-in-place/--fmt-check"
+    else:
+        return None
+
+# Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+# when their owning mode is not selected so options are never silently ignored.
+# local
+def xac_mode_only_opt_err(opts: XacOpts) -> Any:
+    if ((not (opts.get("lean-out") is None)) and
+        (not al_truthy(opts.get("fmt"))) and
+        (not al_truthy(opts.get("lean"))) and
+        (opts.get("render") is None) and
+        (not al_truthy(opts.get("expand-macros"))) and
+        (not al_truthy(opts.get("emit-air"))) and
+        (not al_truthy(opts.get("emit-air-l")))):
+        return (xac_flag_for_key(opts, "lean-out") + " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)")
+    elif (al_truthy(opts.get("dry-run")) and (opts.get("setup-git-diff") is None)):
+        return "--dry-run is only valid with --setup-git-diff"
+    elif (al_truthy(opts.get("annotate")) and (opts.get("render") is None)):
+        return "--annotate is only valid with --render"
+    elif ((not (opts.get("lean-module") is None)) and (not al_truthy(opts.get("lean")))):
+        return "--module/--lean-module is only valid with --lean"
     else:
         return None
 
@@ -827,6 +848,43 @@ def xac_reader_self_test() -> int:
                     )(xac_dup_scan_forms(f1, "a.aln", {}, None))
             )(tail(xac_parse_lisp("(def (gid a) ((x a)) -> a x)")))
     )(tail(xac_parse_lisp("(def (gid a) ((x a)) -> a x)")))
+    mode_opt_ok = (
+        lambda p:
+            (
+                stringp(p(["--file", "a.aln", "--out", "b"])) and
+                (
+                    stringp(p(["--file", "a.aln", "--lean-out", "b"])) and
+                    (
+                        stringp(p(["--file", "a.aln", "--render-out", "b"])) and
+                        (
+                            stringp(p(["--file", "a.aln", "--dry-run"])) and
+                            (
+                                stringp(p(["--file", "a.aln", "--annotate"])) and
+                                (
+                                    stringp(p(["--file", "a.aln", "--module", "M"])) and
+                                    (
+                                        al_bool((p(["--file", "a.aln", "--lean", "--out", "b", "--module", "M"]) is None)) and
+                                        (
+                                            al_bool((p(["--file", "a.aln", "--render", "py", "--out", "b", "--annotate"]) is None)) and
+                                            (
+                                                al_bool((p(["--file", "a.aln", "--expand-macros", "--out", "b"]) is None)) and
+                                                (
+                                                    al_bool((p(["--file", "a.aln", "--emit-air", "--out", "b"]) is None)) and
+                                                    al_bool((p(["--setup-git-diff", "py", "--dry-run"]) is None))
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+    )((lambda xs: (
+            lambda r:
+                (xac_mode_only_opt_err(tail(r)) if al_truthy(head(r)) else "parse-err")
+        )(xac_parse_args_loop(xs, xac_default_opts()))))
     if (cp is None):
         print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")
     else:
@@ -837,13 +895,15 @@ def xac_reader_self_test() -> int:
     print((("[PASS] " if al_truthy(b_ok) else "[FAIL] ") + "bundle-concat strips per-file byte-0 shebangs safely"))
     print((("[PASS] " if al_truthy(args_ok) else "[FAIL] ") + "--args accepts one proper list"))
     print((("[PASS] " if al_truthy(dup_ok) else "[FAIL] ") + "dup-scan detects cross-file generic (def (f a) ...) duplicates"))
+    print((("[PASS] " if al_truthy(mode_opt_ok) else "[FAIL] ") + "mode-only flags fail closed outside their owning modes"))
     if ((e1 is None) and
         (e2 is None) and
         (e3 is None) and
         al_truthy(imp_ok) and
         al_truthy(b_ok) and
         al_truthy(args_ok) and
-        al_truthy(dup_ok)):
+        al_truthy(dup_ok) and
+        al_truthy(mode_opt_ok)):
         return 0
     else:
         return 1
@@ -1485,7 +1545,7 @@ def xa_cli_main() -> int:
                                     lambda ce:
                                         (None if (ce is None) else cons("verify-native", ce))
                                 )(xac_verify_native_conflict_err(opts0)) if (al_truthy(opts0.get("verify-native")) or
-                                    (al_truthy(opts0.get("verify")) and al_truthy(opts0.get("native")))) else (xac_strict_types_conflict_err(opts0) if (not (xac_strict_types_conflict_err(opts0) is None)) else (xac_acr_conflict_err(opts0) if (not (xac_acr_conflict_err(opts0) is None)) else (xac_debug_info_mode_err(opts0) if (not (xac_debug_info_mode_err(opts0) is None)) else (xac_o0_mode_err(opts0) if (not (xac_o0_mode_err(opts0) is None)) else (xac_daemon_flags_conflict_err(opts0) if (not (xac_daemon_flags_conflict_err(opts0) is None)) else (xac_no_typecheck_conflict_err(opts0) if (not (xac_no_typecheck_conflict_err(opts0) is None)) else (cons("cli", xac_fmt_only_opt_err(opts0)) if (not (xac_fmt_only_opt_err(opts0) is None)) else ((lambda ce: (None if (ce is None) else cons("fmt", ce)))(xac_fmt_conflict_err(opts0)) if al_truthy(opts0.get("fmt")) else ((
+                                    (al_truthy(opts0.get("verify")) and al_truthy(opts0.get("native")))) else (xac_strict_types_conflict_err(opts0) if (not (xac_strict_types_conflict_err(opts0) is None)) else (xac_acr_conflict_err(opts0) if (not (xac_acr_conflict_err(opts0) is None)) else (xac_debug_info_mode_err(opts0) if (not (xac_debug_info_mode_err(opts0) is None)) else (xac_o0_mode_err(opts0) if (not (xac_o0_mode_err(opts0) is None)) else (xac_daemon_flags_conflict_err(opts0) if (not (xac_daemon_flags_conflict_err(opts0) is None)) else (xac_no_typecheck_conflict_err(opts0) if (not (xac_no_typecheck_conflict_err(opts0) is None)) else (cons("cli", xac_fmt_only_opt_err(opts0)) if (not (xac_fmt_only_opt_err(opts0) is None)) else (cons("cli", xac_mode_only_opt_err(opts0)) if (not (xac_mode_only_opt_err(opts0) is None)) else ((lambda ce: (None if (ce is None) else cons("fmt", ce)))(xac_fmt_conflict_err(opts0)) if al_truthy(opts0.get("fmt")) else ((
                                     lambda ce:
                                         (None if (ce is None) else cons("expand-macros", ce))
                                 )(xac_expand_macros_conflict_err(opts0)) if al_truthy(opts0.get("expand-macros")) else ((
@@ -1495,7 +1555,7 @@ def xa_cli_main() -> int:
                                             if (ce is None)
                                             else cons(("emit-air-l" if al_truthy(opts0.get("emit-air-l")) else "emit-air"), ce)
                                         )
-                                )(xac_emit_air_conflict_err(opts0)) if (al_truthy(opts0.get("emit-air")) or al_truthy(opts0.get("emit-air-l"))) else (xac_mt_conflict_err(opts0) if (not (xac_mt_conflict_err(opts0) is None)) else None)))))))))))))))))))))))
+                                )(xac_emit_air_conflict_err(opts0)) if (al_truthy(opts0.get("emit-air")) or al_truthy(opts0.get("emit-air-l"))) else (xac_mt_conflict_err(opts0) if (not (xac_mt_conflict_err(opts0) is None)) else None))))))))))))))))))))))))
                     )(xac_verify_ir_conflict_err(opts0))
             )(xac_source_output_conflict_err(opts0))
         )

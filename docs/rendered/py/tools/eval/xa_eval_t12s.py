@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 122 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 127 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -897,7 +897,7 @@ def xae_t12s_sty(e, env, cx):
 # Forgets the static type of every scoped name an expression mentions (names it never binds are left alone),
 # the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
 def xae_t12s_drop_mentioned(stk, env):
-    if (not pairp(stk)):
+    if ((not pairp(stk)) or al_num_eq(al_len(env), 0)):
         return env
     else:
         x = head(stk)
@@ -924,7 +924,7 @@ def xae_t12s_dead_p(env) -> bool:
 
 # True when an expression mentions any name bound in the local scope (a parameter or binder of any type).
 def xae_t12s_mentions_local_p(stk, env) -> bool:
-    if (not pairp(stk)):
+    if ((not pairp(stk)) or al_num_eq(al_len(env), 0)):
         return None
     else:
         x = head(stk)
@@ -1025,52 +1025,64 @@ def xae_t12s_cmp_head_p(hn: str) -> bool:
 def xae_t12s_inert_test_p(hn: str, env, cx) -> bool:
     return (True if (hn in env) else (True if (hn in xae_t12s_cx_sigs(cx)) else xae_t12s_cmp_head_p(hn)))
 
+# Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+# local
+def xae_t12s_rev_prefix(cs, acc):
+    if (not pairp(cs)):
+        return acc
+    else:
+        return xae_t12s_rev_prefix(tail(cs), cons(head(cs), acc))
+
+# Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+# local
+def xae_t12s_push_pol(rcs, pol: bool, stk):
+    if (rcs is None):
+        return stk
+    else:
+        return xae_t12s_push_pol(tail(rcs), pol, cons(cons(head(rcs), pol), stk))
+
+# Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests.
+# local
+def xae_t12s_narrow_work(stk, env, cx):
+    if ((stk is None) or al_truthy(xae_t12s_dead_p(env))):
+        return env
+    else:
+        c = head(head(stk))
+        pol = tail(head(stk))
+        rest = tail(stk)
+        hn = xae_t12s_hd(c)
+        if (c is None):
+            return xae_t12s_narrow_work(rest, (xae_t12s_dead(env) if al_truthy(pol) else env), cx)
+        elif symbolp(c):
+            return xae_t12s_narrow_work(rest, (xae_t12s_drop_mentioned([c], env) if (string_downcase(str(c)) in env) else (env if al_truthy(pol) else xae_t12s_dead(env))), cx)
+        elif (not pairp(c)):
+            return xae_t12s_narrow_work(rest, (env if al_truthy(pol) else xae_t12s_dead(env)), cx)
+        elif (hn is None):
+            return xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx)
+        elif al_truthy(xae_t12s_inert_test_p(hn, env, cx)):
+            return xae_t12s_narrow_work(rest, xae_t12s_drop_mentioned([c], env), cx)
+        elif (al_equal(hn, "eq") or al_equal(hn, "equal")):
+            return xae_t12s_narrow_work(rest, xae_t12s_narrow_eq(c, pol, env), cx)
+        elif (al_equal(hn, "not") and pairp(tail(c)) and (tail(tail(c)) is None)):
+            return xae_t12s_narrow_work(cons(cons(head(tail(c)), al_bool((not al_truthy(pol)))), rest), env, cx)
+        elif (al_equal(hn, "and") and al_truthy(pol)):
+            return xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(tail(c), None), True, rest), env, cx)
+        elif (al_equal(hn, "or") and (not al_truthy(pol))):
+            return xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(tail(c), None), None, rest), env, cx)
+        elif al_truthy(xae_t12s_mentions_local_p([c], env)):
+            return xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx)
+        else:
+            return xae_t12s_narrow_work(rest, env, cx)
+
 # Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
 # and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
 # (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
 # branch is marked dead. A constant test marks its never-taken branch dead.
 def xae_t12s_narrow(c, pol: bool, env, cx):
-    hn = xae_t12s_hd(c)
-    if (c is None):
-        if al_truthy(pol):
-            return xae_t12s_dead(env)
-        else:
-            return env
-    elif symbolp(c):
-        if (string_downcase(str(c)) in env):
-            return xae_t12s_drop_mentioned([c], env)
-        elif al_truthy(pol):
-            return env
-        else:
-            return xae_t12s_dead(env)
-    elif (not pairp(c)):
-        if al_truthy(pol):
-            return env
-        else:
-            return xae_t12s_dead(env)
-    elif (hn is None):
-        return xae_t12s_dead(env)
-    elif al_truthy(xae_t12s_inert_test_p(hn, env, cx)):
-        return xae_t12s_drop_mentioned([c], env)
-    elif (al_equal(hn, "eq") or al_equal(hn, "equal")):
-        return xae_t12s_narrow_eq(c, pol, env)
-    elif (al_equal(hn, "not") and pairp(tail(c)) and (tail(tail(c)) is None)):
-        return xae_t12s_narrow(head(tail(c)), al_bool((not al_truthy(pol))), env, cx)
-    elif (al_equal(hn, "and") and al_truthy(pol)):
-        return xae_t12s_narrow_fold(tail(c), True, env, cx)
-    elif (al_equal(hn, "or") and (not al_truthy(pol))):
-        return xae_t12s_narrow_fold(tail(c), None, env, cx)
-    elif al_truthy(xae_t12s_mentions_local_p([c], env)):
-        return xae_t12s_dead(env)
-    else:
-        return env
-
-# Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch).
-def xae_t12s_narrow_fold(cs, pol: bool, env, cx):
-    if (not pairp(cs)):
+    if al_truthy(xae_t12s_dead_p(env)):
         return env
     else:
-        return xae_t12s_narrow_fold(tail(cs), pol, xae_t12s_narrow(head(cs), pol, env, cx), cx)
+        return xae_t12s_narrow_work([cons(c, pol)], env, cx)
 
 # Binds one parameter or typed binder: a bare name is unknown, `(x T ...)` takes its declared type.
 def xae_t12s_bind_param(p, env, cx):
@@ -1549,41 +1561,127 @@ def xae_t12s_walk_bind(args, env, cx):
         xae_t12s_walk(head(tail(args)), env, cx)
         return xae_t12s_walk_list(tail(tail(args)), xae_t12s_bind_params(head(args), env, cx), cx)
 
-# Audits `if` with narrowing on both branches.
+# True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+# local
+def xae_t12s_sc_match_p(e, pol: bool, env, cx) -> bool:
+    hn = xae_t12s_hd(e)
+    return (
+        al_bool((not (hn is None))) and
+        (
+            al_equal(hn, ("and" if al_truthy(pol) else "or")) and
+            al_bool((not al_truthy(xae_t12s_inert_test_p(hn, env, cx))))
+        )
+    )
+
+# Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+# local
+def xae_t12s_walk_narrow(e, pol: bool, env, cx):
+    if al_truthy(xae_t12s_sc_match_p(e, pol, env, cx)):
+        return xae_t12s_walk_sc_env(tail(e), pol, env, cx, True)
+    else:
+        xae_t12s_walk(e, env, cx)
+        return xae_t12s_narrow(e, pol, env, cx)
+
+# Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+# local
+def xae_t12s_walk_sc_env(args, pol: bool, env, cx, need_env: bool):
+    if (not pairp(args)):
+        return env
+    elif (not pairp(tail(args))):
+        if al_truthy(need_env):
+            return xae_t12s_walk_narrow(head(args), pol, env, cx)
+        else:
+            xae_t12s_walk(head(args), env, cx)
+            return env
+    else:
+        return xae_t12s_walk_sc_env(tail(args), pol, xae_t12s_walk_narrow(head(args), pol, env, cx), cx, need_env)
+
+# Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests.
 def xae_t12s_walk_if(args, env, cx):
     if (not pairp(args)):
         return True
     else:
-        xae_t12s_walk(head(args), env, cx)
-        if pairp(tail(args)):
-            xae_t12s_walk(head(tail(args)), xae_t12s_narrow(head(args), True, env, cx), cx)
+        c = head(args)
+        has_t = pairp(tail(args))
+        has_f = pairp(tail(tail(args)))
+        m_t = (xae_t12s_sc_match_p(c, True, env, cx) if al_truthy(has_t) else None)
+        m_f = (
+            (xae_t12s_sc_match_p(c, None, env, cx) if al_truthy(has_f) else None)
+            if (not al_truthy(m_t))
+            else None
+        )
+        if al_truthy(m_t):
+            et = xae_t12s_walk_narrow(c, True, env, cx)
+            xae_t12s_walk(head(tail(args)), et, cx)
+            if al_truthy(has_f):
+                return xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(c, None, env, cx), cx)
+            else:
+                return True
+        elif al_truthy(m_f):
+            ef = xae_t12s_walk_narrow(c, None, env, cx)
+            if al_truthy(has_t):
+                xae_t12s_walk(head(tail(args)), xae_t12s_narrow(c, True, env, cx), cx)
+            else:
+                True
+            return xae_t12s_walk_list(tail(tail(args)), ef, cx)
         else:
-            True
-        if pairp(tail(tail(args))):
-            return xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(head(args), None, env, cx), cx)
-        else:
-            return True
+            xae_t12s_walk(c, env, cx)
+            if al_truthy(has_t):
+                xae_t12s_walk(head(tail(args)), xae_t12s_narrow(c, True, env, cx), cx)
+            else:
+                True
+            if al_truthy(has_f):
+                return xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(c, None, env, cx), cx)
+            else:
+                return True
 
-# Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation.
+# Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N).
 def xae_t12s_walk_cond(cls, env, cx):
     if (not pairp(cls)):
         return True
     else:
         cl = head(cls)
+        more = pairp(tail(cls))
         if (not pairp(cl)):
             return xae_t12s_walk_cond(tail(cls), env, cx)
         else:
-            xae_t12s_walk(head(cl), env, cx)
-            xae_t12s_walk_list(tail(cl), xae_t12s_narrow(head(cl), True, env, cx), cx)
-            return xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(head(cl), None, env, cx), cx)
+            test = head(cl)
+            has_b = pairp(tail(cl))
+            m_t = (xae_t12s_sc_match_p(test, True, env, cx) if al_truthy(has_b) else None)
+            m_f = (
+                (xae_t12s_sc_match_p(test, None, env, cx) if al_truthy(more) else None)
+                if (not al_truthy(m_t))
+                else None
+            )
+            if al_truthy(m_t):
+                et = xae_t12s_walk_narrow(test, True, env, cx)
+                xae_t12s_walk_list(tail(cl), et, cx)
+                if al_truthy(more):
+                    return xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(test, None, env, cx), cx)
+                else:
+                    return True
+            elif al_truthy(m_f):
+                ef = xae_t12s_walk_narrow(test, None, env, cx)
+                if al_truthy(has_b):
+                    xae_t12s_walk_list(tail(cl), xae_t12s_narrow(test, True, env, cx), cx)
+                else:
+                    True
+                return xae_t12s_walk_cond(tail(cls), ef, cx)
+            else:
+                xae_t12s_walk(test, env, cx)
+                if al_truthy(has_b):
+                    xae_t12s_walk_list(tail(cl), xae_t12s_narrow(test, True, env, cx), cx)
+                else:
+                    True
+                if al_truthy(more):
+                    return xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(test, None, env, cx), cx)
+                else:
+                    return True
 
 # Audits short-circuit `and` / `or` operands, narrowing each by the operands before it.
 def xae_t12s_walk_sc(args, pol: bool, env, cx):
-    if (not pairp(args)):
-        return True
-    else:
-        xae_t12s_walk(head(args), env, cx)
-        return xae_t12s_walk_sc(tail(args), pol, xae_t12s_narrow(head(args), pol, env, cx), cx)
+    xae_t12s_walk_sc_env(args, pol, env, cx, None)
+    return True
 
 # Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm).
 def xae_t12s_walk_case(args, env, cx):

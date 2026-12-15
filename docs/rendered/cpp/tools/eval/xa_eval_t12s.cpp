@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 127 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -213,6 +213,7 @@ template <typename R, typename T> inline R al_narrow(T&& x) {
     return out;
   } else { (void)x; return R{}; }
 }
+template <typename A, typename F> inline AlVal al_and(const A& a, F&& b) { return al_truthy(a) ? AlVal(b()) : AlVal(nullptr); }
 template <typename A, typename F> inline AlVal al_or(const A& a, F&& b) { return al_truthy(a) ? AlVal(a) : AlVal(b()); }
 template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   using R1 = std::decay_t<std::invoke_result_t<F1>>;
@@ -511,7 +512,6 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xae_t12s_cond_sty(auto cls, auto env, auto cx, auto acc);
 [[nodiscard]] AlVal xae_t12s_sty(auto e, auto env, auto cx);
 [[nodiscard]] AlVal xae_t12s_narrow(auto c, bool pol, auto env, auto cx);
-[[nodiscard]] AlVal xae_t12s_narrow_fold(auto cs, bool pol, auto env, auto cx);
 [[nodiscard]] AlVal xae_t12s_bind_def_loop(auto ps, auto env, auto cx);
 [[nodiscard]] AlVal xae_t12s_bind_params(auto ps, auto env, auto cx);
 [[nodiscard]] AlVal xae_t12s_let_env(auto hn, auto bnds, auto env, auto cx);
@@ -520,6 +520,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xae_t12s_chk_ret_one(auto e, auto env, auto cx, auto r);
 [[nodiscard]] bool xae_t12s_len_arg_p(auto x);
 [[nodiscard]] AlVal xae_t12s_par_env(auto bnds, auto env, auto cx);
+[[nodiscard]] AlVal xae_t12s_walk_sc_env(auto args, bool pol, auto env, auto cx, bool need_env);
 [[nodiscard]] AlVal xae_t12s_walk_arms(auto cls, auto env, auto cx, bool pats);
 [[nodiscard]] AlVal xae_t12s_walk(auto e, auto env, auto cx);
 
@@ -1620,7 +1621,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 /// Forgets the static type of every scoped name an expression mentions (names it never binds are left alone),
 /// the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
 [[nodiscard]] AlVal xae_t12s_drop_mentioned(auto stk, auto env) {
-  if (!al_is_pair(stk)) {
+  if ((!al_is_pair(stk)) || (al_len(env) == int64_t{0})) {
     return env;
   } else {
     const auto x = al_head(stk);
@@ -1658,7 +1659,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// True when an expression mentions any name bound in the local scope (a parameter or binder of any type).
 [[nodiscard]] bool xae_t12s_mentions_local_p(auto stk, auto env) {
-  if (!al_is_pair(stk)) {
+  if ((!al_is_pair(stk)) || (al_len(env) == int64_t{0})) {
     return false;
   } else {
     const auto x = al_head(stk);
@@ -1753,57 +1754,103 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   return (al_has(env, hn) || al_has(xae_t12s_cx_sigs(cx), hn) || xae_t12s_cmp_head_p(hn));
 }
 
+/// Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+// local
+[[nodiscard]] AlVal xae_t12s_rev_prefix(auto cs, auto acc) {
+  if (!al_is_pair(cs)) {
+    return acc;
+  } else {
+    return xae_t12s_rev_prefix(al_tail(cs), al_cons(al_head(cs), acc));
+  }
+}
+
+/// Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+// local
+[[nodiscard]] AlVal xae_t12s_push_pol(auto rcs, bool pol, auto stk) {
+  if (al_is_null(rcs)) {
+    return stk;
+  } else {
+    return xae_t12s_push_pol(al_tail(rcs), pol, al_cons(al_cons(al_head(rcs), pol), stk));
+  }
+}
+
+/// Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests.
+// local
+[[nodiscard]] AlVal xae_t12s_narrow_work(auto stk, auto env, auto cx) {
+  if (al_is_null(stk) || xae_t12s_dead_p(env)) {
+    return env;
+  } else {
+    const auto c = al_head(al_head(stk));
+    const auto pol = al_tail(al_head(stk));
+    const auto rest = al_tail(stk);
+    const auto hn = xae_t12s_hd(c);
+    if (al_is_null(c)) {
+      return xae_t12s_narrow_work(
+        rest,
+        al_if(al_truthy(pol), [&]() { return xae_t12s_dead(env); }, [&]() { return env; }),
+        cx
+      );
+    } else if (al_is_sym(c)) {
+      return xae_t12s_narrow_work(
+        rest,
+        [&]() -> AlVal {
+          if (al_has(env, al_string_downcase(al_str(c)))) {
+            return xae_t12s_drop_mentioned(al_list(c), env);
+          } else if (al_truthy(pol)) {
+            return env;
+          } else {
+            return xae_t12s_dead(env);
+          }
+        }(),
+        cx
+      );
+    } else if (!al_is_pair(c)) {
+      return xae_t12s_narrow_work(
+        rest,
+        al_if(al_truthy(pol), [&]() { return env; }, [&]() { return xae_t12s_dead(env); }),
+        cx
+      );
+    } else if (al_is_null(hn)) {
+      return xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx);
+    } else if (xae_t12s_inert_test_p(hn, env, cx)) {
+      return xae_t12s_narrow_work(rest, xae_t12s_drop_mentioned(al_list(c), env), cx);
+    } else if (al_equal(hn, "eq") || al_equal(hn, "equal")) {
+      return xae_t12s_narrow_work(rest, xae_t12s_narrow_eq(c, al_truthy(pol), env), cx);
+    } else if (al_equal(hn, "not") && al_is_pair(al_tail(c)) && al_is_null(al_tail(al_tail(c)))) {
+      return xae_t12s_narrow_work(
+        al_cons(al_cons(al_head(al_tail(c)), (!al_truthy(pol))), rest),
+        env,
+        cx
+      );
+    } else if (al_equal(hn, "and") && al_truthy(pol)) {
+      return xae_t12s_narrow_work(
+        xae_t12s_push_pol(xae_t12s_rev_prefix(al_tail(c), nullptr), true, rest),
+        env,
+        cx
+      );
+    } else if (al_equal(hn, "or") && (!al_truthy(pol))) {
+      return xae_t12s_narrow_work(
+        xae_t12s_push_pol(xae_t12s_rev_prefix(al_tail(c), nullptr), false, rest),
+        env,
+        cx
+      );
+    } else if (xae_t12s_mentions_local_p(al_list(c), env)) {
+      return xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx);
+    } else {
+      return xae_t12s_narrow_work(rest, env, cx);
+    }
+  }
+}
+
 /// Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
 /// and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
 /// (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
 /// branch is marked dead. A constant test marks its never-taken branch dead.
 [[nodiscard]] AlVal xae_t12s_narrow(auto c, bool pol, auto env, auto cx) {
-  const auto hn = xae_t12s_hd(c);
-  if (al_is_null(c)) {
-    if (pol) {
-      return xae_t12s_dead(env);
-    } else {
-      return env;
-    }
-  } else if (al_is_sym(c)) {
-    if (al_has(env, al_string_downcase(al_str(c)))) {
-      return xae_t12s_drop_mentioned(al_list(c), env);
-    } else if (pol) {
-      return env;
-    } else {
-      return xae_t12s_dead(env);
-    }
-  } else if (!al_is_pair(c)) {
-    if (pol) {
-      return env;
-    } else {
-      return xae_t12s_dead(env);
-    }
-  } else if (al_is_null(hn)) {
-    return xae_t12s_dead(env);
-  } else if (xae_t12s_inert_test_p(hn, env, cx)) {
-    return xae_t12s_drop_mentioned(al_list(c), env);
-  } else if (al_equal(hn, "eq") || al_equal(hn, "equal")) {
-    return xae_t12s_narrow_eq(c, pol, env);
-  } else if (al_equal(hn, "not") && al_is_pair(al_tail(c)) && al_is_null(al_tail(al_tail(c)))) {
-    return xae_t12s_narrow(al_head(al_tail(c)), (!pol), env, cx);
-  } else if (al_equal(hn, "and") && pol) {
-    return xae_t12s_narrow_fold(al_tail(c), true, env, cx);
-  } else if (al_equal(hn, "or") && (!pol)) {
-    return xae_t12s_narrow_fold(al_tail(c), false, env, cx);
-  } else if (xae_t12s_mentions_local_p(al_list(c), env)) {
-    return xae_t12s_dead(env);
-  } else {
-    return env;
-  }
-}
-
-/// Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch).
-[[nodiscard]] AlVal xae_t12s_narrow_fold(auto cs, bool pol, auto env, auto cx) {
-  if (!al_is_pair(cs)) {
+  if (xae_t12s_dead_p(env)) {
     return env;
   } else {
-    return xae_t12s_narrow_fold(al_tail(cs), pol, xae_t12s_narrow(al_head(cs), pol, env, cx), cx);
+    return xae_t12s_narrow_work(al_list(al_cons(c, pol)), env, cx);
   }
 }
 
@@ -2528,53 +2575,152 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Audits `if` with narrowing on both branches.
+/// True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+// local
+[[nodiscard]] bool xae_t12s_sc_match_p(auto e, bool pol, auto env, auto cx) {
+  const auto hn = xae_t12s_hd(e);
+  return ((!al_is_null(hn)) &&
+    al_equal(hn, (pol ? "and" : "or")) &&
+    (!(xae_t12s_inert_test_p(hn, env, cx))));
+}
+
+/// Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+// local
+[[nodiscard]] AlVal xae_t12s_walk_narrow(auto e, bool pol, auto env, auto cx) {
+  if (xae_t12s_sc_match_p(e, pol, env, cx)) {
+    return xae_t12s_walk_sc_env(al_tail(e), pol, env, cx, true);
+  } else {
+    (void)(xae_t12s_walk(e, env, cx));
+    return xae_t12s_narrow(e, pol, env, cx);
+  }
+}
+
+/// Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+// local
+[[nodiscard]] AlVal xae_t12s_walk_sc_env(auto args, bool pol, auto env, auto cx, bool need_env) {
+  if (!al_is_pair(args)) {
+    return env;
+  } else if (!al_is_pair(al_tail(args))) {
+    if (need_env) {
+      return xae_t12s_walk_narrow(al_head(args), pol, env, cx);
+    } else {
+      (void)(xae_t12s_walk(al_head(args), env, cx));
+      return env;
+    }
+  } else {
+    return xae_t12s_walk_sc_env(
+      al_tail(args),
+      pol,
+      xae_t12s_walk_narrow(al_head(args), pol, env, cx),
+      cx,
+      need_env
+    );
+  }
+}
+
+/// Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests.
 [[nodiscard]] AlVal xae_t12s_walk_if(auto args, auto env, auto cx) {
   if (!al_is_pair(args)) {
     return true;
   } else {
-    (void)(xae_t12s_walk(al_head(args), env, cx));
-    if (al_is_pair(al_tail(args))) {
-      (void)(xae_t12s_walk(al_head(al_tail(args)), xae_t12s_narrow(al_head(args), true, env, cx), cx));
+    const auto c = al_head(args);
+    const auto has_t = al_is_pair(al_tail(args));
+    const auto has_f = al_is_pair(al_tail(al_tail(args)));
+    const auto m_t = al_and(has_t, [&]() -> AlVal { return xae_t12s_sc_match_p(c, true, env, cx); });
+    const auto m_f = al_and(
+      (!al_truthy(m_t)),
+      [&]() -> AlVal {
+        return al_and(has_f, [&]() -> AlVal { return xae_t12s_sc_match_p(c, false, env, cx); });
+      }
+    );
+    if (al_truthy(m_t)) {
+      const auto et = xae_t12s_walk_narrow(c, true, env, cx);
+      (void)(xae_t12s_walk(al_head(al_tail(args)), et, cx));
+      if (al_truthy(has_f)) {
+        return xae_t12s_walk_list(al_tail(al_tail(args)), xae_t12s_narrow(c, false, env, cx), cx);
+      } else {
+        return true;
+      }
+    } else if (al_truthy(m_f)) {
+      const auto ef = xae_t12s_walk_narrow(c, false, env, cx);
+      if (al_truthy(has_t)) {
+        (void)(xae_t12s_walk(al_head(al_tail(args)), xae_t12s_narrow(c, true, env, cx), cx));
+      } else {
+        (void)(true);
+      }
+      return xae_t12s_walk_list(al_tail(al_tail(args)), ef, cx);
     } else {
-      (void)(true);
-    }
-    if (al_is_pair(al_tail(al_tail(args)))) {
-      return xae_t12s_walk_list(
-        al_tail(al_tail(args)),
-        xae_t12s_narrow(al_head(args), false, env, cx),
-        cx
-      );
-    } else {
-      return true;
+      (void)(xae_t12s_walk(c, env, cx));
+      if (al_truthy(has_t)) {
+        (void)(xae_t12s_walk(al_head(al_tail(args)), xae_t12s_narrow(c, true, env, cx), cx));
+      } else {
+        (void)(true);
+      }
+      if (al_truthy(has_f)) {
+        return xae_t12s_walk_list(al_tail(al_tail(args)), xae_t12s_narrow(c, false, env, cx), cx);
+      } else {
+        return true;
+      }
     }
   }
 }
 
-/// Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation.
+/// Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N).
 [[nodiscard]] AlVal xae_t12s_walk_cond(auto cls, auto env, auto cx) {
   if (!al_is_pair(cls)) {
     return true;
   } else {
     const auto cl = al_head(cls);
+    const auto more = al_is_pair(al_tail(cls));
     if (!al_is_pair(cl)) {
       return xae_t12s_walk_cond(al_tail(cls), env, cx);
     } else {
-      (void)(xae_t12s_walk(al_head(cl), env, cx));
-      (void)(xae_t12s_walk_list(al_tail(cl), xae_t12s_narrow(al_head(cl), true, env, cx), cx));
-      return xae_t12s_walk_cond(al_tail(cls), xae_t12s_narrow(al_head(cl), false, env, cx), cx);
+      const auto test = al_head(cl);
+      const auto has_b = al_is_pair(al_tail(cl));
+      const auto m_t = al_and(has_b, [&]() -> AlVal { return xae_t12s_sc_match_p(test, true, env, cx); });
+      const auto m_f = al_and(
+        (!al_truthy(m_t)),
+        [&]() -> AlVal {
+          return al_and(more, [&]() -> AlVal { return xae_t12s_sc_match_p(test, false, env, cx); });
+        }
+      );
+      if (al_truthy(m_t)) {
+        const auto et = xae_t12s_walk_narrow(test, true, env, cx);
+        (void)(xae_t12s_walk_list(al_tail(cl), et, cx));
+        if (al_truthy(more)) {
+          return xae_t12s_walk_cond(al_tail(cls), xae_t12s_narrow(test, false, env, cx), cx);
+        } else {
+          return true;
+        }
+      } else if (al_truthy(m_f)) {
+        const auto ef = xae_t12s_walk_narrow(test, false, env, cx);
+        if (al_truthy(has_b)) {
+          (void)(xae_t12s_walk_list(al_tail(cl), xae_t12s_narrow(test, true, env, cx), cx));
+        } else {
+          (void)(true);
+        }
+        return xae_t12s_walk_cond(al_tail(cls), ef, cx);
+      } else {
+        (void)(xae_t12s_walk(test, env, cx));
+        if (al_truthy(has_b)) {
+          (void)(xae_t12s_walk_list(al_tail(cl), xae_t12s_narrow(test, true, env, cx), cx));
+        } else {
+          (void)(true);
+        }
+        if (al_truthy(more)) {
+          return xae_t12s_walk_cond(al_tail(cls), xae_t12s_narrow(test, false, env, cx), cx);
+        } else {
+          return true;
+        }
+      }
     }
   }
 }
 
 /// Audits short-circuit `and` / `or` operands, narrowing each by the operands before it.
 [[nodiscard]] AlVal xae_t12s_walk_sc(auto args, bool pol, auto env, auto cx) {
-  if (!al_is_pair(args)) {
-    return true;
-  } else {
-    (void)(xae_t12s_walk(al_head(args), env, cx));
-    return xae_t12s_walk_sc(al_tail(args), pol, xae_t12s_narrow(al_head(args), pol, env, cx), cx);
-  }
+  (void)(xae_t12s_walk_sc_env(args, pol, env, cx, false));
+  return true;
 }
 
 /// Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm).

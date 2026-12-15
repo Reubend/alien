@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 38 fns, 0 structs | 18 effectful]
+// [Alien pure view (go) | 40 fns, 0 structs | 18 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -168,6 +168,7 @@ func alPut(m any, k, v any) any {
 	}
 	return m
 }
+func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 func alNarrow[T any](x any) T {
 	var zero T
 	if x == nil { return zero }
@@ -570,45 +571,48 @@ func xavSymName(x any) *string {
 	}
 }
 
-// Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-// `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-func xavModNames(fs any, dm any, im any) struct{ Head []any; Tail []any } {
+// Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+// local
+func xavModNamesStk(fs any, stk any, dm map[string]bool, im []any) struct{ Head map[string]bool; Tail []any } {
 	if (!pairp(fs)) {
-		return struct{ Head []any; Tail []any }{Head: dm, Tail: im}
+		if (stk == nil) {
+			return struct{ Head map[string]bool; Tail []any }{Head: dm, Tail: im}
+		} else {
+			return xavModNamesStk(alHead(stk), alTail(stk), dm, im)
+		}
 	} else {
 		f := alHead(fs)
+		rem := alTail(fs)
 		h := func() any { if pairp(f) { return xavSymName(alHead(f)) }; return nil }()
 		nm := func() any { if (stringp(h) && pairp(alTail(f))) { return xavSymName(nth(1, f)) }; return nil }()
 		if (alEqual(h, "import") && stringp(nm)) {
-			return xavModNames(alTail(fs), dm, alCons(nm, im))
+			return xavModNamesStk(rem, stk, dm, alCons(nm, im))
 		} else if (alEqual(h, "module") && stringp(nm)) {
-			r := xavModNames(alTail(alTail(f)), alCons(nm, dm), im)
-			return xavModNames(alTail(fs), alHead(r), alTail(r))
+			return xavModNamesStk(
+				alTail(alTail(f)),
+				func() any { if pairp(rem) { return alCons(rem, stk) }; return stk }(),
+				alPut(dm, nm, true),
+				im,
+			)
 		} else {
-			return xavModNames(alTail(fs), dm, im)
+			return xavModNamesStk(rem, stk, dm, im)
 		}
 	}
 }
 
-// True when some name of `im` is missing from `dm`.
-func xavNamesMissingP(im any, dm any) bool {
+// Module names the forms `fs` define and import, as (defined-set . imported-list).
+func xavModNames(fs any, dm map[string]bool, im []any) struct{ Head map[string]bool; Tail []any } {
+	return xavModNamesStk(fs, nil, dm, im)
+}
+
+// True when some name of `im` is missing from defined-module set `dm`.
+func xavNamesMissingP(im any, dm map[string]bool) bool {
 	if (im == nil) {
 		return nil
-	} else if alTruthy(xavStrInListP(alHead(im), dm)) {
+	} else if alHas(dm, alHead(im)) {
 		return xavNamesMissingP(alTail(im), dm)
 	} else {
 		return true
-	}
-}
-
-// True when `s` is an element of the string list `xs`.
-func xavStrInListP(s string, xs any) bool {
-	if (xs == nil) {
-		return nil
-	} else if alEqual(s, alHead(xs)) {
-		return true
-	} else {
-		return xavStrInListP(s, alTail(xs))
 	}
 }
 
@@ -636,7 +640,7 @@ func xavFileImportsP(lp string) bool {
 						alEq(alAt(pr, 0), alSym("ok")),
 						func() any {
 							return func() any {
-								r := xavModNames(alAt(pr, 1), nil, nil)
+								r := xavModNames(alAt(pr, 1), map[any]any{}, nil)
 								return xavNamesMissingP(alTail(r), alHead(r))
 							}()
 						},
@@ -1223,6 +1227,27 @@ func xavVerifyAirFileBoundRt(airPath string, rtTbls []any, reqArch any, fsTarget
 	}
 }
 
+// Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+// local
+func xavNestModForm(n int64, inner any) any {
+	if (n <= 0) {
+		return inner
+	} else {
+		return xavNestModForm(alWrap((n - 1)), []any{alSym("module"), alSym(alCat("m", alStr(n))), inner})
+	}
+}
+
+// Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+// local
+func xavCliHardeningOkP() bool {
+	fOk := []any{xavNestModForm(2000, []any{alSym("import"), alSym("m1")})}
+	rOk := xavModNames(fOk, map[any]any{}, nil)
+	fMiss := []any{xavNestModForm(2000, []any{alSym("import"), alSym("ext_mod")})}
+	rMiss := xavModNames(fMiss, map[any]any{}, nil)
+	return ((!(alTruthy(xavNamesMissingP(alTail(rOk), alHead(rOk))))) &&
+		alTruthy(xavNamesMissingP(alTail(rMiss), alHead(rMiss))))
+}
+
 // Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 // !caps: (!io !fs !exec !actors !try)
 func xaCliMain() any {
@@ -1301,8 +1326,12 @@ func xaCliMain() any {
 				} else {
 					td := alTail(tdRes)
 					if alTruthy(alGet(cfg, "self-test")) {
-						ok, msg := xavRunSelfTest(comp, td, alGet(cfg, "verbose"), alGet(cfg, "jobs"))
-						return xavFinish(td, t0, ok, msg)
+						if (!alTruthy(xavCliHardeningOkP())) {
+							return xavFinish(td, t0, nil, "xav-mod-names deep module regression check failed")
+						} else {
+							ok, msg := xavRunSelfTest(comp, td, alGet(cfg, "verbose"), alGet(cfg, "jobs"))
+							return xavFinish(td, t0, ok, msg)
+						}
 					} else if alTruthy(alGet(cfg, "check-encoder")) {
 						ok, msg := xavRunCheckEncoder(comp, td)
 						return xavFinish(td, t0, ok, msg)

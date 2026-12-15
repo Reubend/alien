@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 28 fns, 0 structs | 26 effectful]
+// [Alien pure view (go) | 29 fns, 0 structs | 27 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2912,11 +2912,16 @@ func xaeTestT12T21pc() any {
 																																																														xaeMakeEnv(),
 																																																													),
 																																																													func() any {
-																																																														return xaeAssertErrMsg(
-																																																															"t12-lazy-vec-disp-err",
-																																																															"(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
-																																																															"argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
-																																																															xaeMakeEnv(),
+																																																														return alAnd(
+																																																															xaeAssertErrMsg(
+																																																																"t12-lazy-vec-disp-err",
+																																																																"(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+																																																																"argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+																																																																xaeMakeEnv(),
+																																																															),
+																																																															func() any {
+																																																																return xaeTestT12ScLinear()
+																																																															},
 																																																														)
 																																																													},
 																																																												)
@@ -2966,6 +2971,62 @@ func xaeTestT12T21pc() any {
 																},
 															)
 														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+		},
+	)
+}
+
+// Verify O(N) short-circuit `and`/`or` auditing and narrowing parity across deep right/left chains in T12 and T12s.
+// local
+// !caps: (!io !fs !net !exec !actors !jit !try)
+func xaeTestT12ScLinear() any {
+	rAnd := xaeT12NestTy("(and t ", 2000, "1", ")")
+	rOr := xaeT12NestTy("(or nil ", 2000, "1", ")")
+	lAnd := xaeT12NestTy("(and ", 2000, "t", " t)")
+	ifAnd := alCat("(def f ((v (vec i64))) -> i64 (if ", xaeT12NestTy("(and (> (len v) 0) ", 1000, "t", ")"), " 1 2)) (f (vec 1))")
+	return alAnd(
+		xaeAssertRun("t12-sc-right-and-2000-linear", rAnd, 1, xaeMakeEnv()),
+		func() any {
+			return alAnd(
+				xaeAssertRun("t12-sc-right-or-2000-linear", rOr, 1, xaeMakeEnv()),
+				func() any {
+					return alAnd(
+						xaeAssertRun("t12-sc-left-and-2000-linear", lAnd, true, xaeMakeEnv()),
+						func() any {
+							return alAnd(
+								xaeAssertRun("t12s-sc-if-and-1000-linear", ifAnd, 1, xaeMakeEnv()),
+								func() any {
+									return alAnd(
+										xaeAssertRun(
+											"t12-sc-nested-and-narrows-ok",
+											"(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (and (and (eq x 'a) t) t) (g x) 'a)) (f 'a)",
+											alSym("a"),
+											xaeMakeEnv(),
+										),
+										func() any {
+											return alAnd(
+												xaeAssertErrMsg(
+													"t12-sc-nested-or-narrows-err",
+													"(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (or (or (eq x 'a) nil) nil) 'a (g x))) 0",
+													"argument to g expected 'a, got 'b",
+													xaeMakeEnv(),
+												),
+												func() any {
+													return xaeAssertRun(
+														"t12-sc-cond-and-narrows-ok",
+														"(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (cond ((and (eq x 'a) t) (g x)) (t 'a))) (f 'a)",
+														alSym("a"),
+														xaeMakeEnv(),
 													)
 												},
 											)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 38 fns, 0 structs | 18 effectful]
+// [Alien pure view (cpp) | 40 fns, 0 structs | 18 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -453,6 +453,15 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
     return r;
   } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
+template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; m.find(static_cast<typename DM::key_type>(k)); }) {
+    return m.find(static_cast<typename DM::key_type>(k)) != m.end();
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_has(*mp, k);
+    return false;
+  } else { (void)m; (void)k; return false; }
+}
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
   if constexpr (requires { xs.rbegin(); xs.rend(); } && !std::is_same_v<D, std::string>) return D(xs.rbegin(), xs.rend());
@@ -478,7 +487,6 @@ inline int64_t al_sys_time_ns() { return 0; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 
-[[nodiscard]] bool xav_str_in_list_p(std::string s, auto xs);
 [[nodiscard]] XaiStrList xav_ct_split_specs(std::string s);
 [[nodiscard]] XaiStrList xav_ct_segs(std::string s, int64_t i, int64_t start, int64_t depth, XaiStrList acc);
 [[nodiscard]] XaiStrList xav_ct_merge_segs(XaiStrList segs, XaiStrList acc);
@@ -873,45 +881,48 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-/// `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-[[nodiscard]] std::pair<std::vector<AlVal>, std::vector<AlVal>> xav_mod_names(auto fs, auto dm, auto im) {
+/// Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+// local
+[[nodiscard]] std::pair<std::unordered_map<std::string, bool>, std::vector<AlVal>> xav_mod_names_stk(auto fs, auto stk, std::unordered_map<std::string, bool> dm, std::vector<AlVal> im) {
   if (!al_is_pair(fs)) {
-    return std::pair<std::vector<AlVal>, std::vector<AlVal>>{dm, im};
+    if (al_is_null(stk)) {
+      return std::pair<std::unordered_map<std::string, bool>, std::vector<AlVal>>{dm, im};
+    } else {
+      return xav_mod_names_stk(al_head(stk), al_tail(stk), dm, im);
+    }
   } else {
     const auto f = al_head(fs);
+    const auto rem = al_tail(fs);
     const auto h = al_if(al_is_pair(f), [&]() { return xav_sym_name(al_head(f)); }, [&]() { return nullptr; });
     const auto nm = al_if((al_is_str(h) && al_is_pair(al_tail(f))), [&]() { return xav_sym_name(al_nth(int64_t{1}, f)); }, [&]() { return nullptr; });
     if (al_equal(h, "import") && al_is_str(nm)) {
-      return xav_mod_names(al_tail(fs), dm, al_cons(nm, im));
+      return xav_mod_names_stk(rem, stk, dm, al_cons(nm, im));
     } else if (al_equal(h, "module") && al_is_str(nm)) {
-      const auto r = xav_mod_names(al_tail(al_tail(f)), al_cons(nm, dm), im);
-      return xav_mod_names(al_tail(fs), al_head(r), al_tail(r));
+      return xav_mod_names_stk(
+        al_tail(al_tail(f)),
+        al_if(al_is_pair(rem), [&]() { return al_cons(rem, stk); }, [&]() { return stk; }),
+        al_put(dm, nm, true),
+        im
+      );
     } else {
-      return xav_mod_names(al_tail(fs), dm, im);
+      return xav_mod_names_stk(rem, stk, dm, im);
     }
   }
 }
 
-/// True when some name of `im` is missing from `dm`.
-[[nodiscard]] bool xav_names_missing_p(auto im, auto dm) {
+/// Module names the forms `fs` define and import, as (defined-set . imported-list).
+[[nodiscard]] std::pair<std::unordered_map<std::string, bool>, std::vector<AlVal>> xav_mod_names(auto fs, std::unordered_map<std::string, bool> dm, std::vector<AlVal> im) {
+  return xav_mod_names_stk(fs, nullptr, dm, im);
+}
+
+/// True when some name of `im` is missing from defined-module set `dm`.
+[[nodiscard]] bool xav_names_missing_p(auto im, std::unordered_map<std::string, bool> dm) {
   if (al_is_null(im)) {
     return false;
-  } else if (xav_str_in_list_p(al_head(im), dm)) {
+  } else if (al_has(dm, al_head(im))) {
     return xav_names_missing_p(al_tail(im), dm);
   } else {
     return true;
-  }
-}
-
-/// True when `s` is an element of the string list `xs`.
-[[nodiscard]] bool xav_str_in_list_p(std::string s, auto xs) {
-  if (al_is_null(xs)) {
-    return false;
-  } else if (al_equal(s, al_head(xs))) {
-    return true;
-  } else {
-    return xav_str_in_list_p(s, al_tail(xs));
   }
 }
 
@@ -935,7 +946,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             al_eq(al_at_c<0>(pr), al_sym("ok")),
             [&]() -> AlVal {
               return [&]() -> AlVal {
-                const auto r = xav_mod_names(al_at_c<1>(pr), nullptr, nullptr);
+                const auto r = xav_mod_names(al_at_c<1>(pr), {}, {});
                 return xav_names_missing_p(al_tail(r), al_head(r));
               }();
             }
@@ -1535,6 +1546,30 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+// local
+[[nodiscard]] AlVal xav_nest_mod_form(int64_t n, AlVal inner) {
+  if (n <= int64_t{0}) {
+    return inner;
+  } else {
+    return xav_nest_mod_form(
+      al_fx_sub(n, int64_t{1}),
+      al_list(al_sym("module"), al_sym(al_cat("m", al_str(n))), inner)
+    );
+  }
+}
+
+/// Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+// local
+[[nodiscard]] bool xav_cli_hardening_ok_p() {
+  const auto f_ok = al_list(xav_nest_mod_form(int64_t{2000}, sexp(al_sym("import"), al_sym("m1"))));
+  const auto r_ok = xav_mod_names(f_ok, {}, {});
+  const auto f_miss = al_list(xav_nest_mod_form(int64_t{2000}, sexp(al_sym("import"), al_sym("ext_mod"))));
+  const auto r_miss = xav_mod_names(f_miss, {}, {});
+  return ((!(xav_names_missing_p(al_tail(r_ok), al_head(r_ok)))) &&
+    xav_names_missing_p(al_tail(r_miss), al_head(r_miss)));
+}
+
 /// Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 // effects: (!io !fs !exec !actors !try)
 [[nodiscard]] AlVal xa_cli_main() {
@@ -1613,8 +1648,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         } else {
           const auto td = al_tail(td_res);
           if (al_truthy(al_get(cfg, "self-test"))) {
-            const auto [ok, msg] = xav_run_self_test(comp, td, al_get(cfg, "verbose"), al_get(cfg, "jobs"));
-            return xav_finish(td, t0, al_truthy(ok), msg);
+            if (!xav_cli_hardening_ok_p()) {
+              return xav_finish(td, t0, false, "xav-mod-names deep module regression check failed");
+            } else {
+              const auto [ok, msg] = xav_run_self_test(comp, td, al_get(cfg, "verbose"), al_get(cfg, "jobs"));
+              return xav_finish(td, t0, al_truthy(ok), msg);
+            }
           } else if (al_truthy(al_get(cfg, "check-encoder"))) {
             const auto [ok, msg] = xav_run_check_encoder(comp, td);
             return xav_finish(td, t0, al_truthy(ok), msg);

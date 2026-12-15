@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 6 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 9 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,15 +14,80 @@ macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t {
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
 
+/// Format a user-facing CLI flag name for an alien-eval mode symbol.
+// local
+fn xae_mode_flag(m: Val) -> String {
+    if al_eq(m, sym("self-test")) {
+        "--self-test"
+    } else if al_eq(m, sym("eval-file")) {
+        "--eval-file"
+    } else if al_eq(m, sym("eval-expr")) {
+        "--eval"
+    } else if al_eq(m, sym("dist-node2")) {
+        "--dist-node2"
+    } else {
+        ""
+    }
+}
+
+/// Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`.
+// local
+fn xae_cli_set_mode(cur: Val, new_mode: Val) -> Val {
+    if cur.is_none() {
+        None
+    } else {
+        vec![
+            sym("err"),
+            concat("Conflicting mode flags: ", xae_mode_flag(cur), " and ", xae_mode_flag(new_mode))
+        ]
+    }
+}
+
+/// Reject CLI options that the selected mode cannot honor so flags are never silently dropped.
+// local
+fn xae_cli_mode_err(cfg: Val) -> Val {
+    let mode = al_at(cfg, 0);
+    let call_fn = al_at(cfg, 2);
+    let args_str = al_at(cfg, 3);
+    let raw_flag = al_at(cfg, 4);
+    let contracts = al_at(cfg, 7);
+    if (mode.is_none() || al_eq(mode, sym("err")) || al_eq(mode, sym("help"))) {
+        None
+    } else if ((!call_fn.is_none()) && (!(al_eq(mode, sym("eval-file"))))) {
+        concat("--call cannot be combined with ", xae_mode_flag(mode))
+    } else if ((!args_str.is_none()) && (!(al_eq(mode, sym("eval-file"))))) {
+        concat("--args cannot be combined with ", xae_mode_flag(mode))
+    } else if ((!args_str.is_none()) && call_fn.is_none()) {
+        "--args requires --call <fn>"
+    } else if ((al_eq(mode, sym("self-test")) || al_eq(mode, sym("dist-node2"))) &&
+        (al_truthy(&(raw_flag)) || al_truthy(&(contracts)))) {
+        concat((if al_truthy(&(raw_flag)) { "--raw" } else { "--check-contracts" }), " cannot be combined with ", xae_mode_flag(mode))
+    } else {
+        None
+    }
+}
+
 /// Parse flags once so a path or argument that spells --check-contracts stays data.
 pub fn xae_cli_parse(argv: XaeStrList, mode: Val, eval_file: Val, call_fn: Val, args_str: Val, raw_flag: bool, eval_expr: Val, dist_args: Val, contracts: bool) -> Vec<Val> {
     if argv.is_none() {
-        vec![mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+        let cfg = vec![mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts];
+        let merr = xae_cli_mode_err(cfg);
+        if merr.is_none() {
+            cfg
+        } else {
+            vec![sym("err"), merr]
+        }
     } else {
         let a = head(argv);
         let rem = tail(argv);
         if (a == "--") {
-            vec![mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+            let cfg = vec![mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts];
+            let merr = xae_cli_mode_err(cfg);
+            if merr.is_none() {
+                cfg
+            } else {
+                vec![sym("err"), merr]
+            }
         } else if ((a == "--gc-size") || (a == "--gc-thresh")) {
             if pairp(rem) {
                 xae_cli_parse(tail(rem), mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
@@ -36,11 +101,19 @@ pub fn xae_cli_parse(argv: XaeStrList, mode: Val, eval_file: Val, call_fn: Val, 
         } else if ((a == "--help") || (a == "-h")) {
             vec![sym("help")]
         } else if (a == "--self-test") {
-            xae_cli_parse(rem, sym("self-test"), eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
+            let ce = xae_cli_set_mode(mode, sym("self-test"));
+            if ce.is_none() {
+                xae_cli_parse(rem, sym("self-test"), eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
+            } else {
+                ce
+            }
         } else if (a == "--raw") {
             xae_cli_parse(rem, mode, eval_file, call_fn, args_str, true, eval_expr, dist_args, contracts)
         } else if (a == "--eval-file") {
-            if pairp(rem) {
+            let ce = xae_cli_set_mode(mode, sym("eval-file"));
+            if (!ce.is_none()) {
+                ce
+            } else if pairp(rem) {
                 xae_cli_parse(tail(rem), sym("eval-file"), head(rem), call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
             } else {
                 vec![sym("err"), "Missing path for --eval-file"]
@@ -58,13 +131,19 @@ pub fn xae_cli_parse(argv: XaeStrList, mode: Val, eval_file: Val, call_fn: Val, 
                 vec![sym("err"), "Missing sexp for --args"]
             }
         } else if (a == "--eval") {
-            if pairp(rem) {
+            let ce = xae_cli_set_mode(mode, sym("eval-expr"));
+            if (!ce.is_none()) {
+                ce
+            } else if pairp(rem) {
                 xae_cli_parse(tail(rem), sym("eval-expr"), eval_file, call_fn, args_str, raw_flag, head(rem), dist_args, contracts)
             } else {
                 vec![sym("err"), "Missing expr for --eval"]
             }
         } else if (a == "--dist-node2") {
-            if (pairp(rem) && pairp(tail(rem)) && pairp(tail(tail(rem)))) {
+            let ce = xae_cli_set_mode(mode, sym("dist-node2"));
+            if (!ce.is_none()) {
+                ce
+            } else if (pairp(rem) && pairp(tail(rem)) && pairp(tail(tail(rem)))) {
                 xae_cli_parse(tail(tail(tail(rem))), sym("dist-node2"), eval_file, call_fn, args_str, raw_flag, eval_expr, vec![head(rem), head(tail(rem)), nth(2, rem)], contracts)
             } else {
                 vec![sym("err"), "Missing args for --dist-node2"]

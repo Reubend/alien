@@ -292,7 +292,12 @@ private func xacUxRpcReadRequest(_ pipeP: Bool) -> Any {
             return nil
         }
     } else {
-        return readLine() + "\n"
+        let ln = readLine()
+        if stringp(ln) {
+            return ln + "\n"
+        } else {
+            return nil
+        }
     }
 }
 

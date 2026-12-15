@@ -1,7 +1,7 @@
-% [Alien pure view (erlang) | 38 fns, 0 structs | 18 effectful]
+% [Alien pure view (erlang) | 40 fns, 0 structs | 18 effectful]
 % effects: sys-exec=1
 -module(alien_mod).
--export([xav_self_test_usage/0, xav_print_help/0, xav_last_slash/2, xav_self_dir/0, xav_default_path/2, xav_fill_defaults/1, xav_default_cfg/0, xav_parse_pos_int_loop/4, xav_parse_target_triple/1, xav_parse_args_loop/2, xav_finish/4, xav_sym_name/1, xav_mod_names/3, xav_names_missing_p/2, xav_str_in_list_p/2, xav_file_imports_p/1, xav_sibling_cli/1, xav_lib_dir/1, xav_resolve_file_cfg/2, xav_file_label/1, xav_run_file_mode/3, xav_run_file_modes/3, xav_run_ct_mode/2, xav_dump_root_isa_kind/1, xav_verify_dump_form_bound_rt/4, xav_verify_air_file_bound_rt/4, xa_cli_main/0]).
+-export([xav_self_test_usage/0, xav_print_help/0, xav_last_slash/2, xav_self_dir/0, xav_default_path/2, xav_fill_defaults/1, xav_default_cfg/0, xav_parse_pos_int_loop/4, xav_parse_target_triple/1, xav_parse_args_loop/2, xav_finish/4, xav_sym_name/1, xav_mod_names/3, xav_names_missing_p/2, xav_file_imports_p/1, xav_sibling_cli/1, xav_lib_dir/1, xav_resolve_file_cfg/2, xav_file_label/1, xav_run_file_mode/3, xav_run_file_modes/3, xav_run_ct_mode/2, xav_dump_root_isa_kind/1, xav_verify_dump_form_bound_rt/4, xav_verify_air_file_bound_rt/4, xa_cli_main/0]).
 
 %% The --self-test usage line, counted from the live suites so it cannot drift: AIR/M4b targets, -O2 AIR targets,
 %% the AIR regress jobs (each xav-air-reg3-tags source air/m4b/-O2, plus reg_gql and reg_tailfall air/m4b), AIR
@@ -411,14 +411,19 @@ xav_sym_name(X) ->
         false -> nil
     end.
 
-%% Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-%% `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-% -spec xav_mod_names(any(), any(), any()) -> {list(), list()}.
-xav_mod_names(Fs, Dm, Im) ->
+%% Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+% local
+% -spec xav_mod_names_stk(any(), any(), #{string() => boolean()}, list()) -> {#{string() => boolean()}, list()}.
+xav_mod_names_stk(Fs, Stk, Dm, Im) ->
     case (not (is_list(Fs) andalso Fs =/= [])) of
-        true -> al_cons(Dm, Im);
+        true ->
+            case (Stk =:= nil orelse Stk =:= []) of
+                true -> al_cons(Dm, Im);
+                false -> xav_mod_names_stk(al_car(Stk), al_cdr(Stk), Dm, Im)
+            end;
         false ->
             F = al_car(Fs),
+            Rem = al_cdr(Fs),
             H = case (is_list(F) andalso F =/= []) of
                 true -> xav_sym_name(al_car(F));
                 false -> nil
@@ -428,34 +433,35 @@ xav_mod_names(Fs, Dm, Im) ->
                 false -> nil
             end,
             case ((H =:= "import") andalso is_list(Nm)) of
-                true -> xav_mod_names(al_cdr(Fs), Dm, al_cons(Nm, Im));
+                true -> xav_mod_names_stk(Rem, Stk, Dm, al_cons(Nm, Im));
                 false -> case ((H =:= "module") andalso is_list(Nm)) of
-                    true -> R = xav_mod_names(al_cdr(al_cdr(F)), al_cons(Nm, Dm), Im),
-                    xav_mod_names(al_cdr(Fs), al_car(R), al_cdr(R));
-                    false -> xav_mod_names(al_cdr(Fs), Dm, Im)
+                    true -> xav_mod_names_stk(
+                        al_cdr(al_cdr(F)),
+                        case (is_list(Rem) andalso Rem =/= []) of
+                            true -> al_cons(Rem, Stk);
+                            false -> Stk
+                        end,
+                        al_put(Dm, Nm, true),
+                        Im
+                    );
+                    false -> xav_mod_names_stk(Rem, Stk, Dm, Im)
                 end
             end
     end.
 
-%% True when some name of `im` is missing from `dm`.
-% -spec xav_names_missing_p(any(), any()) -> boolean().
+%% Module names the forms `fs` define and import, as (defined-set . imported-list).
+% -spec xav_mod_names(any(), #{string() => boolean()}, list()) -> {#{string() => boolean()}, list()}.
+xav_mod_names(Fs, Dm, Im) ->
+    xav_mod_names_stk(Fs, nil, Dm, Im).
+
+%% True when some name of `im` is missing from defined-module set `dm`.
+% -spec xav_names_missing_p(any(), #{string() => boolean()}) -> boolean().
 xav_names_missing_p(Im, Dm) ->
     case (Im =:= nil orelse Im =:= []) of
         true -> nil;
-        false -> case al_truthy(xav_str_in_list_p(al_car(Im), Dm)) of
+        false -> case maps:is_key(al_car(Im), Dm) of
             true -> xav_names_missing_p(al_cdr(Im), Dm);
             false -> true
-        end
-    end.
-
-%% True when `s` is an element of the string list `xs`.
-% -spec xav_str_in_list_p(string(), any()) -> boolean().
-xav_str_in_list_p(S, Xs) ->
-    case (Xs =:= nil orelse Xs =:= []) of
-        true -> nil;
-        false -> case (S =:= al_car(Xs)) of
-            true -> true;
-            false -> xav_str_in_list_p(S, al_cdr(Xs))
         end
     end.
 
@@ -476,7 +482,7 @@ xav_file_imports_p(Lp) ->
                                 case (al_at(Pr, 0) =:= ok) of
                                     true ->
                                         begin
-                                            R = xav_mod_names(al_at(Pr, 1), nil, nil),
+                                            R = xav_mod_names(al_at(Pr, 1), #{}, nil),
                                             xav_names_missing_p(al_cdr(R), al_car(R))
                                         end;
                                     false -> nil
@@ -1091,6 +1097,29 @@ xav_verify_air_file_bound_rt(AirPath, RtTbls, ReqArch, FsTargetP) ->
             end
     end.
 
+%% Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+% local
+% -spec xav_nest_mod_form(integer(), any()) -> any().
+xav_nest_mod_form(N, Inner) ->
+    case (N =< 0) of
+        true -> Inner;
+        false -> xav_nest_mod_form(al_wrap((N - 1)), [module, al_sym(("m" ++ al_str(N))), Inner])
+    end.
+
+%% Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+% local
+% -spec xav_cli_hardening_ok_p() -> boolean().
+xav_cli_hardening_ok_p() ->
+    FOk = [xav_nest_mod_form(2000, [import, m1])],
+    ROk = xav_mod_names(FOk, #{}, nil),
+    FMiss = [xav_nest_mod_form(2000, [import, ext_mod])],
+    RMiss = xav_mod_names(FMiss, #{}, nil),
+    case (not al_truthy(xav_names_missing_p(al_cdr(ROk), al_car(ROk)))) of
+        true ->
+            xav_names_missing_p(al_cdr(RMiss), al_car(RMiss));
+        false -> nil
+    end.
+
 %% Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 % !caps: (!io !fs !exec !actors !try)
 xa_cli_main() ->
@@ -1184,8 +1213,12 @@ xa_cli_main() ->
                                                                 false ->
                                                                     Td = al_cdr(TdRes),
                                                                     case al_truthy(maps:get("self-test", Cfg, nil)) of
-                                                                        true -> {values, Ok_1, Msg_1} = xav_run_self_test(Comp, Td, maps:get("verbose", Cfg, nil), maps:get("jobs", Cfg, nil)),
-                                                                        xav_finish(Td, T0, Ok_1, Msg_1);
+                                                                        true -> case (not al_truthy(xav_cli_hardening_ok_p())) of
+                                                                            true -> xav_finish(Td, T0, nil, "xav-mod-names deep module regression check failed");
+                                                                            false ->
+                                                                                {values, Ok_1, Msg_1} = xav_run_self_test(Comp, Td, maps:get("verbose", Cfg, nil), maps:get("jobs", Cfg, nil)),
+                                                                                xav_finish(Td, T0, Ok_1, Msg_1)
+                                                                        end;
                                                                         false -> case al_truthy(maps:get("check-encoder", Cfg, nil)) of
                                                                             true -> {values, Ok_2, Msg_2} = xav_run_check_encoder(Comp, Td),
                                                                             xav_finish(Td, T0, Ok_2, Msg_2);
@@ -1267,6 +1300,9 @@ al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
 al_str(X) when is_atom(X) -> atom_to_list(X);
 al_str(X) when is_list(X) -> X;
 al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
+
+al_sym(S) when is_list(S) -> list_to_atom(S);
+al_sym(A) when is_atom(A) -> A.
 
 al_try(Thunk) ->
     try {al_vec, [ok, Thunk()]}

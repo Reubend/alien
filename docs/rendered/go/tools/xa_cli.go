@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 36 fns, 0 structs | 12 effectful]
+// [Alien pure view (go) | 37 fns, 0 structs | 12 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -520,6 +520,29 @@ func xacFmtOnlyOptErr(opts XacOpts) any {
 	}
 }
 
+// Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+// when their owning mode is not selected so options are never silently ignored.
+// local
+func xacModeOnlyOptErr(opts XacOpts) any {
+	if ((!(alGet(opts, "lean-out") == nil)) &&
+		(!(alTruthy(alGet(opts, "fmt")))) &&
+		(!(alTruthy(alGet(opts, "lean")))) &&
+		(alGet(opts, "render") == nil) &&
+		(!(alTruthy(alGet(opts, "expand-macros")))) &&
+		(!(alTruthy(alGet(opts, "emit-air")))) &&
+		(!(alTruthy(alGet(opts, "emit-air-l"))))) {
+		return alCat(xacFlagForKey(opts, "lean-out"), " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)")
+	} else if (alTruthy(alGet(opts, "dry-run")) && (alGet(opts, "setup-git-diff") == nil)) {
+		return "--dry-run is only valid with --setup-git-diff"
+	} else if (alTruthy(alGet(opts, "annotate")) && (alGet(opts, "render") == nil)) {
+		return "--annotate is only valid with --render"
+	} else if ((!(alGet(opts, "lean-module") == nil)) && (!(alTruthy(alGet(opts, "lean"))))) {
+		return "--module/--lean-module is only valid with --lean"
+	} else {
+		return nil
+	}
+}
+
 // Reject mutually exclusive or incompatible flag combinations with --fmt mode.
 func xacFmtConflictErr(opts XacOpts) any {
 	if (alTruthy(alGet(opts, "fmt-in-place")) && alTruthy(alGet(opts, "fmt-check"))) {
@@ -999,6 +1022,27 @@ func xacReaderSelfTest() int64 {
 		r2 := func() any { if mapp(s1) { return xacDupScanForms(f2, "b.aln", s1, nil) }; return "" }()
 		return (stringp(r2) && (stringFind(r2, "Duplicate definition of gid", 0) >= 0))
 	}()
+	modeOptOk := func() any {
+		p := func(xs XacStrlist) any {
+			r := xacParseArgsLoop(xs, xacDefaultOpts())
+			if alTruthy(alHead(r)) {
+				return xacModeOnlyOptErr(alTail(r))
+			} else {
+				return "parse-err"
+			}
+		}
+		return (stringp(p([]any{"--file", "a.aln", "--out", "b"})) &&
+			stringp(p([]any{"--file", "a.aln", "--lean-out", "b"})) &&
+			stringp(p([]any{"--file", "a.aln", "--render-out", "b"})) &&
+			stringp(p([]any{"--file", "a.aln", "--dry-run"})) &&
+			stringp(p([]any{"--file", "a.aln", "--annotate"})) &&
+			stringp(p([]any{"--file", "a.aln", "--module", "M"})) &&
+			(p([]any{"--file", "a.aln", "--lean", "--out", "b", "--module", "M"}) == nil) &&
+			(p([]any{"--file", "a.aln", "--render", "py", "--out", "b", "--annotate"}) == nil) &&
+			(p([]any{"--file", "a.aln", "--expand-macros", "--out", "b"}) == nil) &&
+			(p([]any{"--file", "a.aln", "--emit-air", "--out", "b"}) == nil) &&
+			(p([]any{"--setup-git-diff", "py", "--dry-run"}) == nil))
+	}()
 	if (cp == nil) {
 		print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")
 	} else {
@@ -1010,13 +1054,15 @@ func xacReaderSelfTest() int64 {
 	print(alCat(func() any { if alTruthy(bOk) { return "[PASS] " }; return "[FAIL] " }(), "bundle-concat strips per-file byte-0 shebangs safely"))
 	print(alCat(func() any { if alTruthy(argsOk) { return "[PASS] " }; return "[FAIL] " }(), "--args accepts one proper list"))
 	print(alCat(func() any { if alTruthy(dupOk) { return "[PASS] " }; return "[FAIL] " }(), "dup-scan detects cross-file generic (def (f a) ...) duplicates"))
+	print(alCat(func() any { if alTruthy(modeOptOk) { return "[PASS] " }; return "[FAIL] " }(), "mode-only flags fail closed outside their owning modes"))
 	if ((e1 == nil) &&
 		(e2 == nil) &&
 		(e3 == nil) &&
 		alTruthy(impOk) &&
 		alTruthy(bOk) &&
 		alTruthy(argsOk) &&
-		alTruthy(dupOk)) {
+		alTruthy(dupOk) &&
+		alTruthy(modeOptOk)) {
 		return 0
 	} else {
 		return 1
@@ -1624,6 +1670,8 @@ func xaCliMain() int64 {
 						return xacNoTypecheckConflictErr(opts0)
 					} else if (!(xacFmtOnlyOptErr(opts0) == nil)) {
 						return alCons("cli", xacFmtOnlyOptErr(opts0))
+					} else if (!(xacModeOnlyOptErr(opts0) == nil)) {
+						return alCons("cli", xacModeOnlyOptErr(opts0))
 					} else if alTruthy(alGet(opts0, "fmt")) {
 						ce := xacFmtConflictErr(opts0)
 						if (ce == nil) {

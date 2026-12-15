@@ -3464,7 +3464,7 @@ pub fn xaf_mktemp_dir() -> XafzOkStr {
             vec![
                 "/bin/sh",
                 "-c",
-                "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+                "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
             ],
             ""
         );
@@ -3478,7 +3478,11 @@ pub fn xaf_mktemp_dir() -> XafzOkStr {
     } else {
         let buf = tail(pr);
         let env_td = xaf_proc_env_find(buf, 0, buf.len(), "TMPDIR", 6);
-        let base = (if ((!env_td.is_none()) && (env_td.len() > 0)) { env_td } else { "/tmp" });
+        let base = if ((!env_td.is_none()) && (env_td.len() > 0) && (al_at(env_td, 0) == 47)) {
+            env_td
+        } else {
+            "/tmp"
+        };
         let template = xaf_path_join(base, "xa_fuzz.XXXXXXXX");
         let ex = sys_exec(vec!["mktemp", "-d", "--", template], "");
         let rc = nth(0, ex);

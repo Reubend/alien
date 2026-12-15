@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 38 fns, 0 structs | 37 effectful]
+// [Alien pure view (cpp) | 39 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 
 #include <any>
@@ -211,6 +211,25 @@ template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) - AlVal(b); }
 }
+template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
+  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
+    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
+    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
+    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
+    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
+    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
+    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
+    else { (void)a; (void)b; return false; }
+  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
+  else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
+  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) return static_cast<double>(a) == static_cast<double>(b);
+  else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) return std::string_view(a) == std::string_view(b);
+  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
+  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
+  else { (void)a; (void)b; return false; }
+}
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -304,6 +323,13 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
     if (k < 0 || k >= n) throw std::out_of_range("al_at");
     return c[static_cast<std::size_t>(k)];
   } else { (void)c; (void)raw; return AlVal{}; }
+}
+template <std::size_t I, typename C> inline auto al_at_c(const C& c) {
+  using D = std::decay_t<C>;
+  if constexpr (requires { std::tuple_size<D>::value; }) {
+    if constexpr (I < std::tuple_size_v<D>) return std::get<I>(c);
+    else return AlVal{};
+  } else { return al_at(c, static_cast<int64_t>(I)); }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
 template <typename C> inline std::vector<double> al_f64_vec_from_list(const C&) { return {}; }
@@ -4416,59 +4442,91 @@ inline std::vector<AlVal> al_sys_exec(const AlVal&, const std::string&) { return
   );
 }
 
+/// Verifies xae-cli-parse rejects conflicting modes and dropped mode-only options while accepting valid flag sets.
+// local
+[[nodiscard]] bool xae_parity_cli_mode_conflicts() {
+  const auto parse = [=](XaeStrList xs) -> std::vector<AlVal> {
+    return xae_cli_parse(
+      xs,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr,
+      nullptr
+    );
+  };
+  return (al_eq(al_at_c<0>(parse(al_list("--self-test", "--eval", "1"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval", "1", "--eval-file", "a.aln"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval", "1", "--call", "f"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval", "1", "--args", "()"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval-file", "a.aln", "--args", "()"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--self-test", "--raw"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--self-test", "--check-contracts"))), al_sym("err")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval", "1", "--raw", "--check-contracts"))), al_sym("eval-expr")) &&
+    al_eq(al_at_c<0>(parse(al_list("--eval-file", "a.aln", "--call", "main", "--args", "()", "--", "--extra"))), al_sym("eval-file")));
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // effects: (!io !fs !net !exec !actors !jit !try)
 [[nodiscard]] AlVal xae_parity_t7_types() {
   return al_and(
-    xae_parity_cli_eval_file_hardening(),
+    xae_parity_cli_mode_conflicts(),
     [&]() -> AlVal {
       return al_and(
-        xae_parity_shift_shadow_and_u64(),
+        xae_parity_cli_eval_file_hardening(),
         [&]() -> AlVal {
           return al_and(
-            xae_parity_nan_map_and_raw_vec_guards(),
+            xae_parity_shift_shadow_and_u64(),
             [&]() -> AlVal {
               return al_and(
-                xae_parity_malformed_dotted_forms(),
+                xae_parity_nan_map_and_raw_vec_guards(),
                 [&]() -> AlVal {
                   return al_and(
-                    xae_parity_deep_quoted_intern(),
+                    xae_parity_malformed_dotted_forms(),
                     [&]() -> AlVal {
                       return al_and(
-                        xae_parity_t7_types_nullable_tuple_future(),
+                        xae_parity_deep_quoted_intern(),
                         [&]() -> AlVal {
                           return al_and(
-                            xae_parity_t7_types_effects(),
+                            xae_parity_t7_types_nullable_tuple_future(),
                             [&]() -> AlVal {
                               return al_and(
-                                xae_parity_t7_types_typed_binders(),
+                                xae_parity_t7_types_effects(),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    xae_parity_t7_types_typed_return_regressions(),
+                                    xae_parity_t7_types_typed_binders(),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        xae_parity_t7_types_typed_representation_guards(),
+                                        xae_parity_t7_types_typed_return_regressions(),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            xae_parity_t7_types_raw_structs(),
+                                            xae_parity_t7_types_typed_representation_guards(),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xae_parity_t7_types_wave8_eval(),
+                                                xae_parity_t7_types_raw_structs(),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    xae_parity_t7_types_wave8_review(),
+                                                    xae_parity_t7_types_wave8_eval(),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xae_parity_t7_types_unions_and_pids(),
+                                                        xae_parity_t7_types_wave8_review(),
                                                         [&]() -> AlVal {
                                                           return al_and(
-                                                            xae_parity_t7_types_typed_rest(),
+                                                            xae_parity_t7_types_unions_and_pids(),
                                                             [&]() -> AlVal {
                                                               return al_and(
-                                                                xae_parity_t7_types_effect_headers(),
+                                                                xae_parity_t7_types_typed_rest(),
                                                                 [&]() -> AlVal {
-                                                                  return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                  return al_and(
+                                                                    xae_parity_t7_types_effect_headers(),
+                                                                    [&]() -> AlVal {
+                                                                      return xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                    }
+                                                                  );
                                                                 }
                                                               );
                                                             }

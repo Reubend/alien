@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 122 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 127 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_narrow_fold/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
+-export([xae_t12s_nm/1, xae_t12s_hd/1, xae_t12s_tag/1, xae_t12s_wrap/2, xae_t12s_uniq/2, xae_t12s_subset_p/2, xae_t12s_len_slot/2, xae_t12s_vn_sty/5, xae_t12s_ety_sty/3, xae_t12s_ety_app/4, xae_t12s_subst/2, xae_t12s_sub_map/3, xae_t12s_resolve/4, xae_t12s_resolve_all/4, xae_t12s_decl_sty/3, xae_t12s_fmt_list/2, xae_t12s_pure_eff_p/1, xae_t12s_fmt/1, xae_t12s_len_disp/1, xae_t12s_vn_disp/2, xae_t12s_syms_disp/1, xae_t12s_syms_join/2, xae_t12s_disp/1, xae_t12s_sym_bad/2, xae_t12s_join/2, xae_t12s_has_var_p/1, xae_t12s_len_msg/2, xae_t12s_vn_arg/3, xae_t12s_ret_bad/2, xae_t12s_variadic_p/1, xae_t12s_param_stys/4, xae_t12s_ret_texpr/1, xae_t12s_ret_sty/3, xae_t12s_ret_contract_p/1, xae_t12s_sig/2, xae_t12s_def_head_p/1, xae_t12s_def_name/1, xae_t12s_count_defs/2, xae_t12s_count_variants/2, xae_t12s_collect/4, xae_t12s_cx_fn/1, xae_t12s_cx_tps/1, xae_t12s_cx_sigs/1, xae_t12s_cx_smap/1, xae_t12s_cx_counts/1, xae_t12s_cx_effmap/1, xae_t12s_call_sig/4, xae_t12s_bi_p/3, xae_t12s_lit_list_len/3, xae_t12s_fromlist_kind/1, xae_t12s_make_kind/1, xae_t12s_keeplen_kind/1, xae_t12s_packed_sty/4, xae_t12s_call_binds/5, xae_t12s_call_ret/4, xae_t12s_join_all/4, xae_t12s_last/1, xae_t12s_sty_form/4, xae_t12s_uncond_p/2, xae_t12s_cond_sty/4, xae_t12s_sty/3, xae_t12s_drop_mentioned/2, xae_t12s_dead/1, xae_t12s_dead_p/1, xae_t12s_mentions_local_p/2, xae_t12s_narrow_eq/3, xae_t12s_cmp_head_p/1, xae_t12s_inert_test_p/3, xae_t12s_narrow/4, xae_t12s_bind_param/3, xae_t12s_bind_def_params/3, xae_t12s_bind_def_loop/3, xae_t12s_bind_params/3, xae_t12s_bnd_ty/3, xae_t12s_bnd_name/1, xae_t12s_let_env/4, xae_t12s_let_env_loop/5, xae_t12s_bind_all_syms/2, xae_t12s_fail/2, xae_t12s_chk_args/8, xae_t12s_chk_send/3, xae_t12s_chk_call/4, xae_t12s_chk_bnd/3, xae_t12s_chk_tail/4, xae_t12s_chk_cond_tails/4, xae_t12s_chk_ret_one/4, xae_t12s_vecn_parse/1, xae_t12s_len_arg_p/1, xae_t12s_roles_push_args/2, xae_t12s_rec_roles_push/2, xae_t12s_roles_push/2, xae_t12s_roles_loop/4, xae_t12s_sig_types/3, xae_t12s_chk_roles/4, xae_t12s_walk_list/3, xae_t12s_body/1, xae_t12s_walk_def/3, xae_t12s_walk_lambda/3, xae_t12s_walk_bnds/5, xae_t12s_walk_let/4, xae_t12s_walk_par_let/3, xae_t12s_par_env/3, xae_t12s_walk_bind/3, xae_t12s_walk_if/3, xae_t12s_walk_cond/3, xae_t12s_walk_sc/4, xae_t12s_walk_case/3, xae_t12s_walk_arms/4, xae_t12s_walk_match/4, xae_t12s_opaque_p/1, xae_t12s_walk_form/4, xae_t12s_walk/3, xae_t12s_program/2]).
 
 %% Lowercase name of a non-nil symbol, or nil for every other value.
 xae_t12s_nm(X) ->
@@ -1047,7 +1047,7 @@ xae_t12s_sty(E, Env, Cx) ->
 %% Forgets the static type of every scoped name an expression mentions (names it never binds are left alone),
 %% the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
 xae_t12s_drop_mentioned(Stk, Env) ->
-    case (not (is_list(Stk) andalso Stk =/= [])) of
+    case ((not (is_list(Stk) andalso Stk =/= [])) orelse (al_len(Env) =:= 0)) of
         true -> Env;
         false ->
             X = al_car(Stk),
@@ -1085,7 +1085,7 @@ xae_t12s_dead_p(Env) ->
 %% True when an expression mentions any name bound in the local scope (a parameter or binder of any type).
 % -spec xae_t12s_mentions_local_p(any(), any()) -> boolean().
 xae_t12s_mentions_local_p(Stk, Env) ->
-    case (not (is_list(Stk) andalso Stk =/= [])) of
+    case ((not (is_list(Stk) andalso Stk =/= [])) orelse (al_len(Env) =:= 0)) of
         true -> nil;
         false ->
             X = al_car(Stk),
@@ -1182,46 +1182,80 @@ xae_t12s_inert_test_p(Hn, Env, Cx) ->
             end
     end.
 
-%% Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
-%% and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
-%% (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
-%% branch is marked dead. A constant test marks its never-taken branch dead.
-% -spec xae_t12s_narrow(any(), boolean(), any(), any()) -> any().
-xae_t12s_narrow(C, Pol, Env, Cx) ->
-    Hn = xae_t12s_hd(C),
-    case (C =:= nil orelse C =:= []) of
-        true -> case al_truthy(Pol) of
-            true -> xae_t12s_dead(Env);
-            false -> Env
-        end;
-        false -> case is_atom(C) of
-            true -> case maps:is_key(string:lowercase(al_str(C)), Env) of
-                true -> xae_t12s_drop_mentioned([C], Env);
-                false -> case al_truthy(Pol) of
-                    true -> Env;
-                    false -> xae_t12s_dead(Env)
-                end
-            end;
-            false -> case (not (is_list(C) andalso C =/= [])) of
-                true -> case al_truthy(Pol) of
-                    true -> Env;
-                    false -> xae_t12s_dead(Env)
-                end;
-                false -> case (Hn =:= nil orelse Hn =:= []) of
-                    true -> xae_t12s_dead(Env);
-                    false -> case al_truthy(xae_t12s_inert_test_p(Hn, Env, Cx)) of
-                        true -> xae_t12s_drop_mentioned([C], Env);
-                        false -> case ((Hn =:= "eq") orelse (Hn =:= "equal")) of
-                            true -> xae_t12s_narrow_eq(C, Pol, Env);
-                            false -> case ((Hn =:= "not") andalso al_pairp(al_cdr(C)) andalso al_null(al_cdr(al_cdr(C)))) of
-                                true -> xae_t12s_narrow(al_car(al_cdr(C)), (not al_truthy(Pol)), Env, Cx);
-                                false -> case ((Hn =:= "and") andalso al_truthy(Pol)) of
-                                    true -> xae_t12s_narrow_fold(al_cdr(C), true, Env, Cx);
-                                    false -> case ((Hn =:= "or") andalso (not al_truthy(Pol))) of
-                                        true -> xae_t12s_narrow_fold(al_cdr(C), nil, Env, Cx);
-                                        false -> case al_truthy(xae_t12s_mentions_local_p([C], Env)) of
-                                            true -> xae_t12s_dead(Env);
-                                            false -> Env
+%% Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+% local
+xae_t12s_rev_prefix(Cs, Acc) ->
+    case (not (is_list(Cs) andalso Cs =/= [])) of
+        true -> Acc;
+        false -> xae_t12s_rev_prefix(al_cdr(Cs), al_cons(al_car(Cs), Acc))
+    end.
+
+%% Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+% local
+% -spec xae_t12s_push_pol(any(), boolean(), any()) -> any().
+xae_t12s_push_pol(Rcs, Pol, Stk) ->
+    case (Rcs =:= nil orelse Rcs =:= []) of
+        true -> Stk;
+        false -> xae_t12s_push_pol(al_cdr(Rcs), Pol, al_cons(al_cons(al_car(Rcs), Pol), Stk))
+    end.
+
+%% Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests.
+% local
+xae_t12s_narrow_work(Stk, Env, Cx) ->
+    case ((Stk =:= nil orelse Stk =:= []) orelse al_truthy(xae_t12s_dead_p(Env))) of
+        true -> Env;
+        false ->
+            C = al_car(al_car(Stk)),
+            Pol = al_cdr(al_car(Stk)),
+            Rest = al_cdr(Stk),
+            Hn = xae_t12s_hd(C),
+            case (C =:= nil orelse C =:= []) of
+                true -> xae_t12s_narrow_work(
+                    Rest,
+                    case al_truthy(Pol) of
+                        true -> xae_t12s_dead(Env);
+                        false -> Env
+                    end,
+                    Cx
+                );
+                false -> case is_atom(C) of
+                    true -> xae_t12s_narrow_work(
+                        Rest,
+                        case maps:is_key(string:lowercase(al_str(C)), Env) of
+                            true -> xae_t12s_drop_mentioned([C], Env);
+                            false -> case al_truthy(Pol) of
+                                true -> Env;
+                                false -> xae_t12s_dead(Env)
+                            end
+                        end,
+                        Cx
+                    );
+                    false -> case (not (is_list(C) andalso C =/= [])) of
+                        true -> xae_t12s_narrow_work(
+                            Rest,
+                            case al_truthy(Pol) of
+                                true -> Env;
+                                false -> xae_t12s_dead(Env)
+                            end,
+                            Cx
+                        );
+                        false -> case (Hn =:= nil orelse Hn =:= []) of
+                            true -> xae_t12s_narrow_work(Rest, xae_t12s_dead(Env), Cx);
+                            false -> case al_truthy(xae_t12s_inert_test_p(Hn, Env, Cx)) of
+                                true -> xae_t12s_narrow_work(Rest, xae_t12s_drop_mentioned([C], Env), Cx);
+                                false -> case ((Hn =:= "eq") orelse (Hn =:= "equal")) of
+                                    true -> xae_t12s_narrow_work(Rest, xae_t12s_narrow_eq(C, Pol, Env), Cx);
+                                    false -> case ((Hn =:= "not") andalso al_pairp(al_cdr(C)) andalso al_null(al_cdr(al_cdr(C)))) of
+                                        true -> xae_t12s_narrow_work(al_cons(al_cons(al_car(al_cdr(C)), (not al_truthy(Pol))), Rest), Env, Cx);
+                                        false -> case ((Hn =:= "and") andalso al_truthy(Pol)) of
+                                            true -> xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(al_cdr(C), nil), true, Rest), Env, Cx);
+                                            false -> case ((Hn =:= "or") andalso (not al_truthy(Pol))) of
+                                                true -> xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(al_cdr(C), nil), nil, Rest), Env, Cx);
+                                                false -> case al_truthy(xae_t12s_mentions_local_p([C], Env)) of
+                                                    true -> xae_t12s_narrow_work(Rest, xae_t12s_dead(Env), Cx);
+                                                    false -> xae_t12s_narrow_work(Rest, Env, Cx)
+                                                end
+                                            end
                                         end
                                     end
                                 end
@@ -1230,15 +1264,17 @@ xae_t12s_narrow(C, Pol, Env, Cx) ->
                     end
                 end
             end
-        end
     end.
 
-%% Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch).
-% -spec xae_t12s_narrow_fold(any(), boolean(), any(), any()) -> any().
-xae_t12s_narrow_fold(Cs, Pol, Env, Cx) ->
-    case (not (is_list(Cs) andalso Cs =/= [])) of
+%% Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
+%% and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
+%% (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
+%% branch is marked dead. A constant test marks its never-taken branch dead.
+% -spec xae_t12s_narrow(any(), boolean(), any(), any()) -> any().
+xae_t12s_narrow(C, Pol, Env, Cx) ->
+    case al_truthy(xae_t12s_dead_p(Env)) of
         true -> Env;
-        false -> xae_t12s_narrow_fold(al_cdr(Cs), Pol, xae_t12s_narrow(al_car(Cs), Pol, Env, Cx), Cx)
+        false -> xae_t12s_narrow_work([al_cons(C, Pol)], Env, Cx)
     end.
 
 %% Binds one parameter or typed binder: a bare name is unknown, `(x T ...)` takes its declared type.
@@ -1938,46 +1974,144 @@ xae_t12s_walk_bind(Args, Env, Cx) ->
             xae_t12s_walk_list(al_cdr(al_cdr(Args)), xae_t12s_bind_params(al_car(Args), Env, Cx), Cx)
     end.
 
-%% Audits `if` with narrowing on both branches.
+%% True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+% local
+% -spec xae_t12s_sc_match_p(any(), boolean(), any(), any()) -> boolean().
+xae_t12s_sc_match_p(E, Pol, Env, Cx) ->
+    Hn = xae_t12s_hd(E),
+    ((not (Hn =:= nil orelse Hn =:= [])) andalso
+        (Hn =:= case al_truthy(Pol) of
+            true -> "and";
+            false -> "or"
+        end) andalso
+        (not al_truthy(xae_t12s_inert_test_p(Hn, Env, Cx)))).
+
+%% Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+% local
+% -spec xae_t12s_walk_narrow(any(), boolean(), any(), any()) -> any().
+xae_t12s_walk_narrow(E, Pol, Env, Cx) ->
+    case al_truthy(xae_t12s_sc_match_p(E, Pol, Env, Cx)) of
+        true -> xae_t12s_walk_sc_env(al_cdr(E), Pol, Env, Cx, true);
+        false ->
+            xae_t12s_walk(E, Env, Cx),
+            xae_t12s_narrow(E, Pol, Env, Cx)
+    end.
+
+%% Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+% local
+% -spec xae_t12s_walk_sc_env(any(), boolean(), any(), any(), boolean()) -> any().
+xae_t12s_walk_sc_env(Args, Pol, Env, Cx, NeedEnv) ->
+    case (not (is_list(Args) andalso Args =/= [])) of
+        true -> Env;
+        false -> case (not al_pairp(al_cdr(Args))) of
+            true -> case al_truthy(NeedEnv) of
+                true -> xae_t12s_walk_narrow(al_car(Args), Pol, Env, Cx);
+                false ->
+                    xae_t12s_walk(al_car(Args), Env, Cx),
+                    Env
+            end;
+            false -> xae_t12s_walk_sc_env(
+                al_cdr(Args),
+                Pol,
+                xae_t12s_walk_narrow(al_car(Args), Pol, Env, Cx),
+                Cx,
+                NeedEnv
+            )
+        end
+    end.
+
+%% Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests.
 xae_t12s_walk_if(Args, Env, Cx) ->
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> true;
         false ->
-            xae_t12s_walk(al_car(Args), Env, Cx),
-            case al_pairp(al_cdr(Args)) of
-                true -> xae_t12s_walk(al_car(al_cdr(Args)), xae_t12s_narrow(al_car(Args), true, Env, Cx), Cx);
-                false -> true
+            C = al_car(Args),
+            HasT = al_pairp(al_cdr(Args)),
+            HasF = al_pairp(al_cdr(al_cdr(Args))),
+            MT = case al_truthy(HasT) of true -> xae_t12s_sc_match_p(C, true, Env, Cx); false -> nil end,
+            MF = case (not al_truthy(MT)) of
+                true ->
+                    case al_truthy(HasF) of true -> xae_t12s_sc_match_p(C, nil, Env, Cx); false -> nil end;
+                false -> nil
             end,
-            case al_pairp(al_cdr(al_cdr(Args))) of
-                true -> xae_t12s_walk_list(al_cdr(al_cdr(Args)), xae_t12s_narrow(al_car(Args), nil, Env, Cx), Cx);
-                false -> true
+            case al_truthy(MT) of
+                true -> Et = xae_t12s_walk_narrow(C, true, Env, Cx),
+                xae_t12s_walk(al_car(al_cdr(Args)), Et, Cx),
+                case al_truthy(HasF) of
+                    true -> xae_t12s_walk_list(al_cdr(al_cdr(Args)), xae_t12s_narrow(C, nil, Env, Cx), Cx);
+                    false -> true
+                end;
+                false -> case al_truthy(MF) of
+                    true -> Ef = xae_t12s_walk_narrow(C, nil, Env, Cx),
+                    case al_truthy(HasT) of
+                        true -> xae_t12s_walk(al_car(al_cdr(Args)), xae_t12s_narrow(C, true, Env, Cx), Cx);
+                        false -> true
+                    end,
+                    xae_t12s_walk_list(al_cdr(al_cdr(Args)), Ef, Cx);
+                    false -> xae_t12s_walk(C, Env, Cx),
+                    case al_truthy(HasT) of
+                        true -> xae_t12s_walk(al_car(al_cdr(Args)), xae_t12s_narrow(C, true, Env, Cx), Cx);
+                        false -> true
+                    end,
+                    case al_truthy(HasF) of
+                        true -> xae_t12s_walk_list(al_cdr(al_cdr(Args)), xae_t12s_narrow(C, nil, Env, Cx), Cx);
+                        false -> true
+                    end
+                end
             end
     end.
 
-%% Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation.
+%% Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N).
 xae_t12s_walk_cond(Cls, Env, Cx) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
         true -> true;
         false ->
             Cl = al_car(Cls),
+            More = al_pairp(al_cdr(Cls)),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> xae_t12s_walk_cond(al_cdr(Cls), Env, Cx);
                 false ->
-                    xae_t12s_walk(al_car(Cl), Env, Cx),
-                    xae_t12s_walk_list(al_cdr(Cl), xae_t12s_narrow(al_car(Cl), true, Env, Cx), Cx),
-                    xae_t12s_walk_cond(al_cdr(Cls), xae_t12s_narrow(al_car(Cl), nil, Env, Cx), Cx)
+                    Test = al_car(Cl),
+                    HasB = al_pairp(al_cdr(Cl)),
+                    MT = case al_truthy(HasB) of true -> xae_t12s_sc_match_p(Test, true, Env, Cx); false -> nil end,
+                    MF = case (not al_truthy(MT)) of
+                        true ->
+                            case al_truthy(More) of true -> xae_t12s_sc_match_p(Test, nil, Env, Cx); false -> nil end;
+                        false -> nil
+                    end,
+                    case al_truthy(MT) of
+                        true -> Et = xae_t12s_walk_narrow(Test, true, Env, Cx),
+                        xae_t12s_walk_list(al_cdr(Cl), Et, Cx),
+                        case al_truthy(More) of
+                            true -> xae_t12s_walk_cond(al_cdr(Cls), xae_t12s_narrow(Test, nil, Env, Cx), Cx);
+                            false -> true
+                        end;
+                        false -> case al_truthy(MF) of
+                            true -> Ef = xae_t12s_walk_narrow(Test, nil, Env, Cx),
+                            case al_truthy(HasB) of
+                                true -> xae_t12s_walk_list(al_cdr(Cl), xae_t12s_narrow(Test, true, Env, Cx), Cx);
+                                false -> true
+                            end,
+                            xae_t12s_walk_cond(al_cdr(Cls), Ef, Cx);
+                            false -> xae_t12s_walk(Test, Env, Cx),
+                            case al_truthy(HasB) of
+                                true -> xae_t12s_walk_list(al_cdr(Cl), xae_t12s_narrow(Test, true, Env, Cx), Cx);
+                                false -> true
+                            end,
+                            case al_truthy(More) of
+                                true -> xae_t12s_walk_cond(al_cdr(Cls), xae_t12s_narrow(Test, nil, Env, Cx), Cx);
+                                false -> true
+                            end
+                        end
+                    end
             end
     end.
 
 %% Audits short-circuit `and` / `or` operands, narrowing each by the operands before it.
 % -spec xae_t12s_walk_sc(any(), boolean(), any(), any()) -> any().
 xae_t12s_walk_sc(Args, Pol, Env, Cx) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
-        true -> true;
-        false ->
-            xae_t12s_walk(al_car(Args), Env, Cx),
-            xae_t12s_walk_sc(al_cdr(Args), Pol, xae_t12s_narrow(al_car(Args), Pol, Env, Cx), Cx)
-    end.
+    xae_t12s_walk_sc_env(Args, Pol, Env, Cx, nil),
+    true.
 
 %% Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm).
 xae_t12s_walk_case(Args, Env, Cx) ->

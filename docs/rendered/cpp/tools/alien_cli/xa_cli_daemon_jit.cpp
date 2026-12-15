@@ -805,7 +805,12 @@ inline int64_t al_sys_unlink(const std::string&) { return 0; }
       return nullptr;
     }
   } else {
-    return al_cat(read_line(), "\n");
+    const auto ln = read_line();
+    if (al_is_str(ln)) {
+      return al_cat(ln, "\n");
+    } else {
+      return nullptr;
+    }
   }
 }
 

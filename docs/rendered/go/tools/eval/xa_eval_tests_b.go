@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 38 fns, 0 structs | 37 effectful]
+// [Alien pure view (go) | 39 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 package alien
 
@@ -3814,59 +3814,81 @@ func xaeParityDeepQuotedIntern() any {
 	)
 }
 
+// Verifies xae-cli-parse rejects conflicting modes and dropped mode-only options while accepting valid flag sets.
+// local
+func xaeParityCliModeConflicts() bool {
+	parse := func(xs XaeStrList) []any {
+		return xaeCliParse(xs, nil, nil, nil, nil, nil, nil, nil, nil)
+	}
+	return (alEq(alAt(parse([]any{"--self-test", "--eval", "1"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--eval", "1", "--eval-file", "a.aln"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--eval", "1", "--call", "f"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--eval", "1", "--args", "()"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--eval-file", "a.aln", "--args", "()"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--self-test", "--raw"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--self-test", "--check-contracts"}), 0), alSym("err")) &&
+		alEq(alAt(parse([]any{"--eval", "1", "--raw", "--check-contracts"}), 0), alSym("eval-expr")) &&
+		alEq(alAt(parse([]any{"--eval-file", "a.aln", "--call", "main", "--args", "()", "--", "--extra"}), 0), alSym("eval-file")))
+}
+
 // Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 // typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 func xaeParityT7Types() any {
 	return alAnd(
-		xaeParityCliEvalFileHardening(),
+		xaeParityCliModeConflicts(),
 		func() any {
 			return alAnd(
-				xaeParityShiftShadowAndU64(),
+				xaeParityCliEvalFileHardening(),
 				func() any {
 					return alAnd(
-						xaeParityNanMapAndRawVecGuards(),
+						xaeParityShiftShadowAndU64(),
 						func() any {
 							return alAnd(
-								xaeParityMalformedDottedForms(),
+								xaeParityNanMapAndRawVecGuards(),
 								func() any {
 									return alAnd(
-										xaeParityDeepQuotedIntern(),
+										xaeParityMalformedDottedForms(),
 										func() any {
 											return alAnd(
-												xaeParityT7TypesNullableTupleFuture(),
+												xaeParityDeepQuotedIntern(),
 												func() any {
 													return alAnd(
-														xaeParityT7TypesEffects(),
+														xaeParityT7TypesNullableTupleFuture(),
 														func() any {
 															return alAnd(
-																xaeParityT7TypesTypedBinders(),
+																xaeParityT7TypesEffects(),
 																func() any {
 																	return alAnd(
-																		xaeParityT7TypesTypedReturnRegressions(),
+																		xaeParityT7TypesTypedBinders(),
 																		func() any {
 																			return alAnd(
-																				xaeParityT7TypesTypedRepresentationGuards(),
+																				xaeParityT7TypesTypedReturnRegressions(),
 																				func() any {
 																					return alAnd(
-																						xaeParityT7TypesRawStructs(),
+																						xaeParityT7TypesTypedRepresentationGuards(),
 																						func() any {
 																							return alAnd(
-																								xaeParityT7TypesWave8Eval(),
+																								xaeParityT7TypesRawStructs(),
 																								func() any {
 																									return alAnd(
-																										xaeParityT7TypesWave8Review(),
+																										xaeParityT7TypesWave8Eval(),
 																										func() any {
 																											return alAnd(
-																												xaeParityT7TypesUnionsAndPids(),
+																												xaeParityT7TypesWave8Review(),
 																												func() any {
 																													return alAnd(
-																														xaeParityT7TypesTypedRest(),
+																														xaeParityT7TypesUnionsAndPids(),
 																														func() any {
 																															return alAnd(
-																																xaeParityT7TypesEffectHeaders(),
+																																xaeParityT7TypesTypedRest(),
 																																func() any {
-																																	return xaeParityT7TypesVectorLengthsAndAliases()
+																																	return alAnd(
+																																		xaeParityT7TypesEffectHeaders(),
+																																		func() any {
+																																			return xaeParityT7TypesVectorLengthsAndAliases()
+																																		},
+																																	)
 																																},
 																															)
 																														},

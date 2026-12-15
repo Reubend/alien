@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 36 fns, 0 structs | 12 effectful]
+% [Alien pure view (erlang) | 37 fns, 0 structs | 12 effectful]
 -module(alien_mod).
 -export([xac_compiler_modules/0, xac_fmt_allowed_key_p/1, xac_flag_for_key/2, xac_fmt_bad_key/2, xac_fmt_only_opt_err/1, xac_fmt_conflict_err/1, xac_non_compile_mode_p/1, xac_has_action_after_assemble/1, xac_source_output_conflict_err/1, xac_rc_snippets/0, xac_rc_must_parse_p/0, xac_rc_must_parse_loop/1, xac_rc_form_count_ok_p/0, xac_rc_same/2, xac_rc_check/1, xac_rc_check_all/2, xac_rc_corpus_path/0, xac_reader_self_test/0, xac_strict_types_conflict_err/1, xac_acr_rt_qos_entry/1, xac_acr_conflict_err/1, xac_daemon_like_mode/1, xac_daemon_dropped_flag/2, xac_daemon_flags_conflict_err/1, xac_no_typecheck_conflict_err/1, xac_output_mode_count/1, xac_first_mt_flag/1, xac_active_non_compile_flag/1, xac_mt_conflict_err/1, xa_cli_main/0]).
 
@@ -319,6 +319,33 @@ xac_fmt_only_opt_err(Opts) ->
                             false -> nil
                         end
                     end
+                end
+            end
+        end
+    end.
+
+%% Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+%% when their owning mode is not selected so options are never silently ignored.
+% local
+% -spec xac_mode_only_opt_err(xac_opts()) -> any().
+xac_mode_only_opt_err(Opts) ->
+    case ((not al_null(maps:get("lean-out", Opts, nil))) andalso
+        (not al_truthy(maps:get("fmt", Opts, nil))) andalso
+        (not al_truthy(maps:get("lean", Opts, nil))) andalso
+        al_null(maps:get("render", Opts, nil)) andalso
+        (not al_truthy(maps:get("expand-macros", Opts, nil))) andalso
+        (not al_truthy(maps:get("emit-air", Opts, nil))) andalso
+        (not al_truthy(maps:get("emit-air-l", Opts, nil)))) of
+        true -> (xac_flag_for_key(Opts, "lean-out") ++ " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)");
+        false -> case (al_truthy(maps:get("dry-run", Opts, nil)) andalso
+            al_null(maps:get("setup-git-diff", Opts, nil))) of
+            true -> "--dry-run is only valid with --setup-git-diff";
+            false -> case (al_truthy(maps:get("annotate", Opts, nil)) andalso al_null(maps:get("render", Opts, nil))) of
+                true -> "--annotate is only valid with --render";
+                false -> case ((not al_null(maps:get("lean-module", Opts, nil))) andalso
+                    (not al_truthy(maps:get("lean", Opts, nil)))) of
+                    true -> "--module/--lean-module is only valid with --lean";
+                    false -> nil
                 end
             end
         end
@@ -834,6 +861,24 @@ xac_reader_self_test() ->
         end,
         (is_list(R2) andalso (string_find(R2, "Duplicate definition of gid", 0) >= 0))
     end,
+    ModeOptOk = begin
+        P = fun(Xs) -> R = xac_parse_args_loop(Xs, xac_default_opts()),
+            case al_truthy(al_car(R)) of
+                true -> xac_mode_only_opt_err(al_cdr(R));
+                false -> "parse-err"
+            end end,
+        (is_list(P(["--file", "a.aln", "--out", "b"])) andalso
+            is_list(P(["--file", "a.aln", "--lean-out", "b"])) andalso
+            is_list(P(["--file", "a.aln", "--render-out", "b"])) andalso
+            is_list(P(["--file", "a.aln", "--dry-run"])) andalso
+            is_list(P(["--file", "a.aln", "--annotate"])) andalso
+            is_list(P(["--file", "a.aln", "--module", "M"])) andalso
+            al_null(P(["--file", "a.aln", "--lean", "--out", "b", "--module", "M"])) andalso
+            al_null(P(["--file", "a.aln", "--render", "py", "--out", "b", "--annotate"])) andalso
+            al_null(P(["--file", "a.aln", "--expand-macros", "--out", "b"])) andalso
+            al_null(P(["--file", "a.aln", "--emit-air", "--out", "b"])) andalso
+            al_null(P(["--setup-git-diff", "py", "--dry-run"])))
+    end,
     case (Cp =:= nil orelse Cp =:= []) of
         true -> print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)");
         false ->
@@ -889,13 +934,20 @@ xac_reader_self_test() ->
             false -> "[FAIL] "
         end ++ "dup-scan detects cross-file generic (def (f a) ...) duplicates")
     ),
+    print(
+        (case al_truthy(ModeOptOk) of
+            true -> "[PASS] ";
+            false -> "[FAIL] "
+        end ++ "mode-only flags fail closed outside their owning modes")
+    ),
     case ((E1 =:= nil orelse E1 =:= []) andalso
         (E2 =:= nil orelse E2 =:= []) andalso
         (E3 =:= nil orelse E3 =:= []) andalso
         al_truthy(ImpOk) andalso
         al_truthy(BOk) andalso
         al_truthy(ArgsOk) andalso
-        al_truthy(DupOk)) of
+        al_truthy(DupOk) andalso
+        al_truthy(ModeOptOk)) of
         true -> 0;
         false -> 1
     end.
@@ -1648,61 +1700,60 @@ xa_cli_main() ->
         end;
         false -> case (Args =:= nil orelse Args =:= []) of
             true -> xac_err("no arguments given (use --help for usage)");
-            false -> xac_let_ok_with(
-                e(
-                    case al_truthy(xac_list_contains_p(Args, "--json")) of
-                        true -> xac_emit_json_err("cli", e, 1, T0);
-                        false -> xac_err(e)
-                    end
-                ),
-                (opts0(xac_host_darwin_result(xac_parse_args_loop(Args, xac_default_opts()))))(a__args(xac_validate_args(maps:get("args", opts0, nil)))),
-                begin
-                    SourceOutputErr = xac_source_output_conflict_err(opts0),
-                    IrErr = xac_verify_ir_conflict_err(opts0),
-                    PreErr = case al_truthy(maps:get("help", opts0, nil)) of
-                        true -> nil;
-                        false -> case (al_truthy(maps:get("lean", opts0, nil)) andalso al_truthy(maps:get("alien-s", opts0, nil))) of
-                            true -> xac_lean_alien_s_pre_err(opts0);
-                            false -> case (al_truthy(xac_freestanding_target_p(opts0)) andalso al_truthy(maps:get("lean", opts0, nil))) of
-                                true -> al_cons("lean", ("--lean on freestanding target " ++ maps:get("target", opts0, nil) ++ " requires --alien-s"));
-                                false -> case al_truthy(xac_freestanding_target_p(opts0)) of
-                                    true -> xac_fs_pre_err(opts0);
-                                    false -> case (not al_null(xac_hosted_fs_flag_err(opts0))) of
-                                        true -> xac_hosted_fs_flag_err(opts0);
-                                        false -> case (al_truthy(maps:get("strict-types", opts0, nil)) andalso
-                                            al_truthy(maps:get("no-typecheck", opts0, nil))) of
-                                            true -> al_cons("cli", "--strict-types cannot be combined with --no-typecheck");
-                                            false -> case al_truthy(SourceOutputErr) of
-                                                true -> al_cons("cli", SourceOutputErr);
-                                                false -> case al_truthy(IrErr) of
-                                                    true -> IrErr;
-                                                    false -> case (not al_null(xac_check_only_conflict_err(opts0))) of
-                                                        true -> al_cons("cli", xac_check_only_conflict_err(opts0));
-                                                        false -> case (al_truthy(maps:get("native", opts0, nil)) andalso
-                                                            al_null(maps:get("verify", opts0, nil)) andalso
-                                                            al_null(maps:get("verify-native", opts0, nil))) of
-                                                            true -> al_cons("cli", "--native is only valid with --verify (use --verify --native or --verify-native)");
-                                                            false -> case (al_truthy(maps:get("verify-native", opts0, nil)) orelse
-                                                                (al_truthy(maps:get("verify", opts0, nil)) andalso al_truthy(maps:get("native", opts0, nil)))) of
-                                                                true -> Ce = xac_verify_native_conflict_err(opts0),
-                                                                case (Ce =:= nil orelse Ce =:= []) of
-                                                                    true -> nil;
-                                                                    false -> al_cons("verify-native", Ce)
-                                                                end;
-                                                                false -> case (not al_null(xac_strict_types_conflict_err(opts0))) of
-                                                                    true -> xac_strict_types_conflict_err(opts0);
-                                                                    false -> case (not al_null(xac_acr_conflict_err(opts0))) of
-                                                                        true -> xac_acr_conflict_err(opts0);
-                                                                        false -> case (not al_null(xac_debug_info_mode_err(opts0))) of
-                                                                            true -> xac_debug_info_mode_err(opts0);
-                                                                            false -> case (not al_null(xac_o0_mode_err(opts0))) of
-                                                                                true -> xac_o0_mode_err(opts0);
-                                                                                false -> case (not al_null(xac_daemon_flags_conflict_err(opts0))) of
-                                                                                    true -> xac_daemon_flags_conflict_err(opts0);
-                                                                                    false -> case (not al_null(xac_no_typecheck_conflict_err(opts0))) of
-                                                                                        true -> xac_no_typecheck_conflict_err(opts0);
-                                                                                        false -> case (not al_null(xac_fmt_only_opt_err(opts0))) of
-                                                                                            true -> al_cons("cli", xac_fmt_only_opt_err(opts0));
+            false -> xac_let_ok_with(e(
+                case al_truthy(xac_list_contains_p(Args, "--json")) of
+                    true -> xac_emit_json_err("cli", e, 1, T0);
+                    false -> xac_err(e)
+                end
+            ), (opts0(xac_host_darwin_result(xac_parse_args_loop(Args, xac_default_opts()))))(a__args(xac_validate_args(maps:get("args", opts0, nil)))), begin
+                SourceOutputErr = xac_source_output_conflict_err(opts0),
+                IrErr = xac_verify_ir_conflict_err(opts0),
+                PreErr = case al_truthy(maps:get("help", opts0, nil)) of
+                    true -> nil;
+                    false -> case (al_truthy(maps:get("lean", opts0, nil)) andalso al_truthy(maps:get("alien-s", opts0, nil))) of
+                        true -> xac_lean_alien_s_pre_err(opts0);
+                        false -> case (al_truthy(xac_freestanding_target_p(opts0)) andalso al_truthy(maps:get("lean", opts0, nil))) of
+                            true -> al_cons("lean", ("--lean on freestanding target " ++ maps:get("target", opts0, nil) ++ " requires --alien-s"));
+                            false -> case al_truthy(xac_freestanding_target_p(opts0)) of
+                                true -> xac_fs_pre_err(opts0);
+                                false -> case (not al_null(xac_hosted_fs_flag_err(opts0))) of
+                                    true -> xac_hosted_fs_flag_err(opts0);
+                                    false -> case (al_truthy(maps:get("strict-types", opts0, nil)) andalso
+                                        al_truthy(maps:get("no-typecheck", opts0, nil))) of
+                                        true -> al_cons("cli", "--strict-types cannot be combined with --no-typecheck");
+                                        false -> case al_truthy(SourceOutputErr) of
+                                            true -> al_cons("cli", SourceOutputErr);
+                                            false -> case al_truthy(IrErr) of
+                                                true -> IrErr;
+                                                false -> case (not al_null(xac_check_only_conflict_err(opts0))) of
+                                                    true -> al_cons("cli", xac_check_only_conflict_err(opts0));
+                                                    false -> case (al_truthy(maps:get("native", opts0, nil)) andalso
+                                                        al_null(maps:get("verify", opts0, nil)) andalso
+                                                        al_null(maps:get("verify-native", opts0, nil))) of
+                                                        true -> al_cons("cli", "--native is only valid with --verify (use --verify --native or --verify-native)");
+                                                        false -> case (al_truthy(maps:get("verify-native", opts0, nil)) orelse
+                                                            (al_truthy(maps:get("verify", opts0, nil)) andalso al_truthy(maps:get("native", opts0, nil)))) of
+                                                            true -> Ce = xac_verify_native_conflict_err(opts0),
+                                                            case (Ce =:= nil orelse Ce =:= []) of
+                                                                true -> nil;
+                                                                false -> al_cons("verify-native", Ce)
+                                                            end;
+                                                            false -> case (not al_null(xac_strict_types_conflict_err(opts0))) of
+                                                                true -> xac_strict_types_conflict_err(opts0);
+                                                                false -> case (not al_null(xac_acr_conflict_err(opts0))) of
+                                                                    true -> xac_acr_conflict_err(opts0);
+                                                                    false -> case (not al_null(xac_debug_info_mode_err(opts0))) of
+                                                                        true -> xac_debug_info_mode_err(opts0);
+                                                                        false -> case (not al_null(xac_o0_mode_err(opts0))) of
+                                                                            true -> xac_o0_mode_err(opts0);
+                                                                            false -> case (not al_null(xac_daemon_flags_conflict_err(opts0))) of
+                                                                                true -> xac_daemon_flags_conflict_err(opts0);
+                                                                                false -> case (not al_null(xac_no_typecheck_conflict_err(opts0))) of
+                                                                                    true -> xac_no_typecheck_conflict_err(opts0);
+                                                                                    false -> case (not al_null(xac_fmt_only_opt_err(opts0))) of
+                                                                                        true -> al_cons("cli", xac_fmt_only_opt_err(opts0));
+                                                                                        false -> case (not al_null(xac_mode_only_opt_err(opts0))) of
+                                                                                            true -> al_cons("cli", xac_mode_only_opt_err(opts0));
                                                                                             false -> case al_truthy(maps:get("fmt", opts0, nil)) of
                                                                                                 true -> Ce_1 = xac_fmt_conflict_err(opts0),
                                                                                                 case (Ce_1 =:= nil orelse Ce_1 =:= []) of
@@ -1722,9 +1773,9 @@ xa_cli_main() ->
                                                                                                             true -> nil;
                                                                                                             false ->
                                                                                                                 al_cons(case al_truthy(maps:get("emit-air-l", opts0, nil)) of
-                    true -> "emit-air-l";
-                    false -> "emit-air"
-                end, Ce_3)
+                true -> "emit-air-l";
+                false -> "emit-air"
+            end, Ce_3)
                                                                                                         end;
                                                                                                         false -> case (not al_null(xac_mt_conflict_err(opts0))) of
                                                                                                             true -> xac_mt_conflict_err(opts0);
@@ -1750,33 +1801,33 @@ xa_cli_main() ->
                                 end
                             end
                         end
-                    end,
-                    case (not (PreErr =:= nil orelse PreErr =:= [])) of
-                        true -> xac_err_opts(opts0, al_car(PreErr), al_cdr(PreErr), 1, T0);
-                        false ->
-                            Opts1 = xac_apply_lse_env(opts0),
-                            Mres = xac_mat_keys(
-                                case al_truthy(maps:get("fmt-in-place", Opts1, nil)) of
-                                    true -> ["file-arg", "aln-file-arg", "jit-aln"];
-                                    false -> ["file", "file-arg", "aln-file-arg", "jit-aln"]
-                                end,
-                                Opts1,
-                                nil
-                            ),
-                            case al_null(al_car(Mres)) of
-                                true ->
-                                    Rc = xac_err_opts(Opts1, "cli", al_car(al_cdr(Mres)), 1, T0),
-                                    xac_rm_temp_dir(al_cdr(al_cdr(Mres))),
-                                    Rc;
-                                false ->
-                                    Mp = al_cdr(Mres),
-                                    Rc_1 = xac_dispatch_st(al_at(Mp, 0), SelfDir, T0, al_at(Mp, 2)),
-                                    xac_rm_temp_dir(al_at(Mp, 1)),
-                                    Rc_1
-                            end
                     end
+                end,
+                case (not (PreErr =:= nil orelse PreErr =:= [])) of
+                    true -> xac_err_opts(opts0, al_car(PreErr), al_cdr(PreErr), 1, T0);
+                    false ->
+                        Opts1 = xac_apply_lse_env(opts0),
+                        Mres = xac_mat_keys(
+                            case al_truthy(maps:get("fmt-in-place", Opts1, nil)) of
+                                true -> ["file-arg", "aln-file-arg", "jit-aln"];
+                                false -> ["file", "file-arg", "aln-file-arg", "jit-aln"]
+                            end,
+                            Opts1,
+                            nil
+                        ),
+                        case al_null(al_car(Mres)) of
+                            true ->
+                                Rc = xac_err_opts(Opts1, "cli", al_car(al_cdr(Mres)), 1, T0),
+                                xac_rm_temp_dir(al_cdr(al_cdr(Mres))),
+                                Rc;
+                            false ->
+                                Mp = al_cdr(Mres),
+                                Rc_1 = xac_dispatch_st(al_at(Mp, 0), SelfDir, T0, al_at(Mp, 2)),
+                                xac_rm_temp_dir(al_at(Mp, 1)),
+                                Rc_1
+                        end
                 end
-            )
+            end)
         end
     end.
 

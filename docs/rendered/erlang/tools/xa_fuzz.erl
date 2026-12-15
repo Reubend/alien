@@ -3668,7 +3668,7 @@ xaf_mktemp_dir() ->
                 [
                     "/bin/sh",
                     "-c",
-                    "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+                    "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
                 ],
                 ""
             ),
@@ -3681,7 +3681,9 @@ xaf_mktemp_dir() ->
         false ->
             Buf = al_cdr(Pr),
             EnvTd = xaf_proc_env_find(Buf, 0, al_len(Buf), "TMPDIR", 6),
-            Base = case ((not (EnvTd =:= nil orelse EnvTd =:= [])) andalso (al_len(EnvTd) > 0)) of
+            Base = case ((not (EnvTd =:= nil orelse EnvTd =:= [])) andalso
+                (al_len(EnvTd) > 0) andalso
+                (al_at(EnvTd, 0) =:= 47)) of
                 true -> EnvTd;
                 false -> "/tmp"
             end,

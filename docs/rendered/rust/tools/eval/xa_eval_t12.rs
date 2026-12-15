@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (rust) | 273 fns, 0 structs | 2 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1276,65 +1276,93 @@ pub fn xae_t12_narrow_sym_ty(ty: Val, nm: String, pol: bool) -> Val {
     }
 }
 
-/// Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
-pub fn xae_t12_narrow_env(cond_e: Val, pol: bool, env: Val) -> Val {
-    if (symbolp(cond_e) && (!cond_e.is_none())) {
-        let k = string_downcase(cond_e.to_string());
-        let ty = env.get(k);
-        if (al_truthy(&(pol)) && pairp(ty) && al_eq(head(ty), sym("opt"))) {
-            map_put(env, k, tail(ty))
-        } else {
-            env
-        }
-    } else if (!(pairp(cond_e) && symbolp(head(cond_e)) && (!head(cond_e).is_none()))) {
+/// Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+// local
+fn xae_t12_rev_prefix(cs: Val, acc: Val) -> Val {
+    if (!pairp(cs)) {
+        acc
+    } else {
+        xae_t12_rev_prefix(tail(cs), cons(head(cs), acc))
+    }
+}
+
+/// Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+// local
+fn xae_t12_push_pol(rcs: Val, pol: bool, stk: Val) -> Val {
+    if rcs.is_none() {
+        stk
+    } else {
+        xae_t12_push_pol(tail(rcs), pol, cons(cons(head(rcs), pol), stk))
+    }
+}
+
+/// Explicit-stack worker applying flow-sensitive narrowing for `if`/`cond`/`and`/`or`/`not`/`null`/`eq`/`equal`.
+// local
+fn xae_t12_narrow_work(stk: Val, env: Val) -> Val {
+    if (stk.is_none() || (env.len() == 0)) {
         env
     } else {
-        let hn = string_downcase(head(cond_e).to_string());
-        let args = tail(cond_e);
-        if env.contains_key(hn) {
-            env
-        } else if ((hn == "not") && pairp(args) && tail(tail(cond_e)).is_none()) {
-            xae_t12_narrow_env(head(args), (!al_truthy(&(pol))), env)
-        } else if ((hn == "and") && al_truthy(&(pol))) {
-            xae_t12_narrow_list(args, true, env)
-        } else if ((hn == "or") && (!al_truthy(&(pol)))) {
-            xae_t12_narrow_list(args, None, env)
-        } else if ((hn == "null") &&
-            pairp(args) &&
-            tail(args).is_none() &&
-            symbolp(head(args)) &&
-            (!head(args).is_none())) {
-            let k = string_downcase(head(args).to_string());
+        let cond_e = head(head(stk));
+        let pol = tail(head(stk));
+        let rest = tail(stk);
+        if (symbolp(cond_e) && (!cond_e.is_none())) {
+            let k = string_downcase(cond_e.to_string());
             let ty = env.get(k);
-            if ((!al_truthy(&(pol))) && pairp(ty) && al_eq(head(ty), sym("opt"))) {
+            xae_t12_narrow_work(rest, if (al_truthy(&(pol)) && pairp(ty) && al_eq(head(ty), sym("opt"))) {
                 map_put(env, k, tail(ty))
             } else {
                 env
-            }
-        } else if ((hn == "eq") || (hn == "equal")) {
-            let pr = xae_t12_eq_pair(args);
-            if pr.is_none() {
-                env
-            } else {
-                let ty = env.get(head(pr));
-                if ty.is_none() {
-                    env
-                } else {
-                    map_put(env, head(pr), xae_t12_narrow_sym_ty(ty, tail(pr), pol))
-                }
-            }
+            })
+        } else if (!(pairp(cond_e) && symbolp(head(cond_e)) && (!head(cond_e).is_none()))) {
+            xae_t12_narrow_work(rest, env)
         } else {
-            env
+            let hn = string_downcase(head(cond_e).to_string());
+            let args = tail(cond_e);
+            if env.contains_key(hn) {
+                xae_t12_narrow_work(rest, env)
+            } else if ((hn == "not") && pairp(args) && tail(tail(cond_e)).is_none()) {
+                xae_t12_narrow_work(cons(cons(head(args), (!al_truthy(&(pol)))), rest), env)
+            } else if ((hn == "and") && al_truthy(&(pol))) {
+                xae_t12_narrow_work(xae_t12_push_pol(xae_t12_rev_prefix(args, None), true, rest), env)
+            } else if ((hn == "or") && (!al_truthy(&(pol)))) {
+                xae_t12_narrow_work(xae_t12_push_pol(xae_t12_rev_prefix(args, None), None, rest), env)
+            } else if ((hn == "null") &&
+                pairp(args) &&
+                tail(args).is_none() &&
+                symbolp(head(args)) &&
+                (!head(args).is_none())) {
+                let k = string_downcase(head(args).to_string());
+                let ty = env.get(k);
+                xae_t12_narrow_work(rest, if ((!al_truthy(&(pol))) && pairp(ty) && al_eq(head(ty), sym("opt"))) {
+                    map_put(env, k, tail(ty))
+                } else {
+                    env
+                })
+            } else if ((hn == "eq") || (hn == "equal")) {
+                let pr = xae_t12_eq_pair(args);
+                if pr.is_none() {
+                    xae_t12_narrow_work(rest, env)
+                } else {
+                    let ty = env.get(head(pr));
+                    xae_t12_narrow_work(rest, if ty.is_none() {
+                        env
+                    } else {
+                        map_put(env, head(pr), xae_t12_narrow_sym_ty(ty, tail(pr), pol))
+                    })
+                }
+            } else {
+                xae_t12_narrow_work(rest, env)
+            }
         }
     }
 }
 
-/// Folds `xae-t12-narrow-env` across a conjunction or negated disjunction of tests.
-pub fn xae_t12_narrow_list(cs: Val, pol: bool, env: Val) -> Val {
-    if (!pairp(cs)) {
+/// Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
+pub fn xae_t12_narrow_env(cond_e: Val, pol: bool, env: Val) -> Val {
+    if (env.len() == 0) {
         env
     } else {
-        xae_t12_narrow_list(tail(cs), pol, xae_t12_narrow_env(head(cs), pol, env))
+        xae_t12_narrow_work(vec![cons(cond_e, pol)], env)
     }
 }
 
@@ -1593,39 +1621,99 @@ pub fn xae_t12_walk_cl_bodies(cls: Val, env: Val, noms: Val, smap: Val, fsigs: V
     }
 }
 
-/// Audits `if` with flow-sensitive narrowing on the true and false branches.
+/// Audits `if` with flow-sensitive narrowing on both branches without re-traversing nested `and`/`or` tests.
 pub fn xae_t12_walk_if(args: Val, env: Val, noms: Val, smap: Val, fsigs: Val) -> Val {
     if (!pairp(args)) {
         true
     } else {
         let c = head(args);
-        xae_t12_walk(c, env, noms, smap, fsigs);
-        if pairp(tail(args)) {
-            xae_t12_walk(head(tail(args)), xae_t12_narrow_env(c, true, env), noms, smap, fsigs);
+        let has_t = pairp(tail(args));
+        let has_f = pairp(tail(tail(args)));
+        let m_t = (if al_truthy(&(has_t)) { xae_t12_sc_match_p(c, true, env) } else { None });
+        let m_f = if (!al_truthy(&(m_t))) {
+            (if al_truthy(&(has_f)) { xae_t12_sc_match_p(c, None, env) } else { None })
         } else {
-            true;
-        }
-        if pairp(tail(tail(args))) {
-            xae_t12_walk(nth(2, args), xae_t12_narrow_env(c, None, env), noms, smap, fsigs)
+            None
+        };
+        if al_truthy(&(m_t)) {
+            let et = xae_t12_walk_narrow(c, true, env, noms, smap, fsigs);
+            xae_t12_walk(head(tail(args)), et, noms, smap, fsigs);
+            if al_truthy(&(has_f)) {
+                xae_t12_walk(nth(2, args), xae_t12_narrow_env(c, None, env), noms, smap, fsigs)
+            } else {
+                true
+            }
+        } else if al_truthy(&(m_f)) {
+            let ef = xae_t12_walk_narrow(c, None, env, noms, smap, fsigs);
+            if al_truthy(&(has_t)) {
+                xae_t12_walk(head(tail(args)), xae_t12_narrow_env(c, true, env), noms, smap, fsigs);
+            } else {
+                true;
+            }
+            xae_t12_walk(nth(2, args), ef, noms, smap, fsigs)
         } else {
-            true
+            xae_t12_walk(c, env, noms, smap, fsigs);
+            if al_truthy(&(has_t)) {
+                xae_t12_walk(head(tail(args)), xae_t12_narrow_env(c, true, env), noms, smap, fsigs);
+            } else {
+                true;
+            }
+            if al_truthy(&(has_f)) {
+                xae_t12_walk(nth(2, args), xae_t12_narrow_env(c, None, env), noms, smap, fsigs)
+            } else {
+                true
+            }
         }
     }
 }
 
-/// Audits `cond` clauses sequentially, propagating negated test narrowings to subsequent arms.
+/// Audits `cond` clauses sequentially, propagating negated test narrowings in O(N) without re-traversing `and`/`or`.
 pub fn xae_t12_walk_cond(cls: Val, env: Val, noms: Val, smap: Val, fsigs: Val) -> Val {
     if (!pairp(cls)) {
         true
     } else {
         let cl = head(cls);
+        let more = pairp(tail(cls));
         if (!pairp(cl)) {
             xae_t12_walk_cond(tail(cls), env, noms, smap, fsigs)
         } else {
             let test = head(cl);
-            xae_t12_walk(test, env, noms, smap, fsigs);
-            xae_t12_walk_list(tail(cl), xae_t12_narrow_env(test, true, env), noms, smap, fsigs);
-            xae_t12_walk_cond(tail(cls), xae_t12_narrow_env(test, None, env), noms, smap, fsigs)
+            let has_b = pairp(tail(cl));
+            let m_t = (if al_truthy(&(has_b)) { xae_t12_sc_match_p(test, true, env) } else { None });
+            let m_f = if (!al_truthy(&(m_t))) {
+                (if al_truthy(&(more)) { xae_t12_sc_match_p(test, None, env) } else { None })
+            } else {
+                None
+            };
+            if al_truthy(&(m_t)) {
+                let et = xae_t12_walk_narrow(test, true, env, noms, smap, fsigs);
+                xae_t12_walk_list(tail(cl), et, noms, smap, fsigs);
+                if al_truthy(&(more)) {
+                    xae_t12_walk_cond(tail(cls), xae_t12_narrow_env(test, None, env), noms, smap, fsigs)
+                } else {
+                    true
+                }
+            } else if al_truthy(&(m_f)) {
+                let ef = xae_t12_walk_narrow(test, None, env, noms, smap, fsigs);
+                if al_truthy(&(has_b)) {
+                    xae_t12_walk_list(tail(cl), xae_t12_narrow_env(test, true, env), noms, smap, fsigs);
+                } else {
+                    true;
+                }
+                xae_t12_walk_cond(tail(cls), ef, noms, smap, fsigs)
+            } else {
+                xae_t12_walk(test, env, noms, smap, fsigs);
+                if al_truthy(&(has_b)) {
+                    xae_t12_walk_list(tail(cl), xae_t12_narrow_env(test, true, env), noms, smap, fsigs);
+                } else {
+                    true;
+                }
+                if al_truthy(&(more)) {
+                    xae_t12_walk_cond(tail(cls), xae_t12_narrow_env(test, None, env), noms, smap, fsigs)
+                } else {
+                    true
+                }
+            }
         }
     }
 }
@@ -1663,14 +1751,59 @@ pub fn xae_t12_walk_store(op: Val, args: Val, env: Val, noms: Val, smap: Val, fs
     xae_t12_walk_list(args, env, noms, smap, fsigs)
 }
 
+/// True when `e` is an unshadowed `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+// local
+fn xae_t12_sc_match_p(e: Val, pol: bool, env: Val) -> bool {
+    if pairp(e) {
+        if symbolp(head(e)) {
+            if (!head(e).is_none()) {
+                {
+                    let hn = string_downcase(head(e).to_string());
+                    ((hn == (if al_truthy(&(pol)) { "and" } else { "or" })) && (!env.contains_key(hn)))
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Audits `e` and computes its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+// local
+fn xae_t12_walk_narrow(e: Val, pol: bool, env: Val, noms: Val, smap: Val, fsigs: Val) -> Val {
+    if al_truthy(&(xae_t12_sc_match_p(e, pol, env))) {
+        xae_t12_walk_sc_env(tail(e), pol, env, noms, smap, fsigs, true)
+    } else {
+        xae_t12_walk(e, env, noms, smap, fsigs);
+        xae_t12_narrow_env(e, pol, env)
+    }
+}
+
+/// Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+// local
+fn xae_t12_walk_sc_env(args: Val, pol: bool, env: Val, noms: Val, smap: Val, fsigs: Val, need_env: bool) -> Val {
+    if (!pairp(args)) {
+        env
+    } else if (!pairp(tail(args))) {
+        if al_truthy(&(need_env)) {
+            xae_t12_walk_narrow(head(args), pol, env, noms, smap, fsigs)
+        } else {
+            xae_t12_walk(head(args), env, noms, smap, fsigs);
+            env
+        }
+    } else {
+        xae_t12_walk_sc_env(tail(args), pol, xae_t12_walk_narrow(head(args), pol, env, noms, smap, fsigs), noms, smap, fsigs, need_env)
+    }
+}
+
 /// Audits short-circuit `and` / `or` operands sequentially, propagating truthy or falsy narrowings forward.
 pub fn xae_t12_walk_sc(args: Val, pol: bool, env: Val, noms: Val, smap: Val, fsigs: Val) -> Val {
-    if (!pairp(args)) {
-        true
-    } else {
-        xae_t12_walk(head(args), env, noms, smap, fsigs);
-        xae_t12_walk_sc(tail(args), pol, xae_t12_narrow_env(head(args), pol, env), noms, smap, fsigs)
-    }
+    xae_t12_walk_sc_env(args, pol, env, noms, smap, fsigs, None);
+    true
 }
 
 /// Walks one expression for the Wave-T12 static audits, threading the scope of names whose static type is a

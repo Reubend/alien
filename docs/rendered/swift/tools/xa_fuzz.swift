@@ -3346,7 +3346,7 @@ func xafMktempDir() -> XafzOkStr {
             [
                 "/bin/sh",
                 "-c",
-                "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+                "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
             ],
             ""
         )
@@ -3360,7 +3360,7 @@ func xafMktempDir() -> XafzOkStr {
     } else {
         let buf = pr.1
         let envTd = xafProcEnvFind(buf, 0, Int64(buf.count), "TMPDIR", 6)
-        let base = ((envTd != nil && Int64(envTd.count) > 0) ? envTd : "/tmp")
+        let base = ((envTd != nil && Int64(envTd.count) > 0 && envTd[0] == 47) ? envTd : "/tmp")
         let template = xafPathJoin(base, "xa_fuzz.XXXXXXXX")
         let ex = sysExec(["mktemp", "-d", "--", template], "")
         let rc = nth(0, ex)

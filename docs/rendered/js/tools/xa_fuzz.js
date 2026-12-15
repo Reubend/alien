@@ -3648,7 +3648,7 @@ function xafMktempDir() {
       [
         "/bin/sh",
         "-c",
-        "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+        "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
       ],
       ""
     );
@@ -3662,7 +3662,7 @@ function xafMktempDir() {
   } else {
     const buf = tail(pr);
     const envTd = xafProcEnvFind(buf, 0n, al_len(buf), "TMPDIR", 6n);
-    const base = (((!(envTd === null)) && (al_len(envTd) > 0n)) ? envTd : "/tmp");
+    const base = (((!(envTd === null)) && (al_len(envTd) > 0n) && (al_at(envTd, 0n) === 47n)) ? envTd : "/tmp");
     const template = xafPathJoin(base, "xa_fuzz.XXXXXXXX");
     const ex = sysExec(["mktemp", "-d", "--", template], "");
     const rc = nth(0n, ex);

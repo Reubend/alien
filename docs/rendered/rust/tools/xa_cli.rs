@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 36 fns, 0 structs | 12 effectful]
+// [Alien pure view (rust) | 37 fns, 0 structs | 12 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -338,6 +338,29 @@ pub fn xac_fmt_only_opt_err(opts: XacOpts) -> Val {
         "--no-cond is only valid with --fmt/--fmt-in-place/--fmt-check"
     } else if al_truthy(&(opts.get("no-and"))) {
         "--no-and is only valid with --fmt/--fmt-in-place/--fmt-check"
+    } else {
+        None
+    }
+}
+
+/// Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+/// when their owning mode is not selected so options are never silently ignored.
+// local
+fn xac_mode_only_opt_err(opts: XacOpts) -> Val {
+    if ((!opts.get("lean-out").is_none()) &&
+        (!al_truthy(&(opts.get("fmt")))) &&
+        (!al_truthy(&(opts.get("lean")))) &&
+        opts.get("render").is_none() &&
+        (!al_truthy(&(opts.get("expand-macros")))) &&
+        (!al_truthy(&(opts.get("emit-air")))) &&
+        (!al_truthy(&(opts.get("emit-air-l"))))) {
+        concat(xac_flag_for_key(opts, "lean-out"), " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)")
+    } else if (al_truthy(&(opts.get("dry-run"))) && opts.get("setup-git-diff").is_none()) {
+        "--dry-run is only valid with --setup-git-diff"
+    } else if (al_truthy(&(opts.get("annotate"))) && opts.get("render").is_none()) {
+        "--annotate is only valid with --render"
+    } else if ((!opts.get("lean-module").is_none()) && (!al_truthy(&(opts.get("lean"))))) {
+        "--module/--lean-module is only valid with --lean"
     } else {
         None
     }
@@ -870,6 +893,47 @@ pub fn xac_reader_self_test() -> i64 {
         let r2 = (if mapp(s1) { xac_dup_scan_forms(f2, "b.aln", s1, None) } else { "" });
         (stringp(r2) && (string_find(r2, "Duplicate definition of gid", 0) >= 0))
     };
+    let mode_opt_ok = {
+        let p = (|xs: XacStrlist| -> Val {
+            let r = xac_parse_args_loop(xs, xac_default_opts());
+            if al_truthy(&(head(r))) {
+                xac_mode_only_opt_err(tail(r))
+            } else {
+                "parse-err"
+            }
+        });
+        (
+            stringp(p(vec!["--file", "a.aln", "--out", "b"])) &&
+            (
+                stringp(p(vec!["--file", "a.aln", "--lean-out", "b"])) &&
+                (
+                    stringp(p(vec!["--file", "a.aln", "--render-out", "b"])) &&
+                    (
+                        stringp(p(vec!["--file", "a.aln", "--dry-run"])) &&
+                        (
+                            stringp(p(vec!["--file", "a.aln", "--annotate"])) &&
+                            (
+                                stringp(p(vec!["--file", "a.aln", "--module", "M"])) &&
+                                (
+                                    (p(vec!["--file", "a.aln", "--lean", "--out", "b", "--module", "M"])).is_none() &&
+                                    (
+                                        (p(vec!["--file", "a.aln", "--render", "py", "--out", "b", "--annotate"])).is_none() &&
+                                        (
+                                            (p(vec!["--file", "a.aln", "--expand-macros", "--out", "b"])).is_none() &&
+                                            (
+                                                (p(vec!["--file", "a.aln", "--emit-air", "--out", "b"])).is_none() &&
+                                                (p(vec!["--setup-git-diff", "py", "--dry-run"])).is_none()
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    };
     if cp.is_none() {
         print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)");
     } else {
@@ -881,13 +945,15 @@ pub fn xac_reader_self_test() -> i64 {
     print(concat((if al_truthy(&(b_ok)) { "[PASS] " } else { "[FAIL] " }), "bundle-concat strips per-file byte-0 shebangs safely"));
     print(concat((if al_truthy(&(args_ok)) { "[PASS] " } else { "[FAIL] " }), "--args accepts one proper list"));
     print(concat((if al_truthy(&(dup_ok)) { "[PASS] " } else { "[FAIL] " }), "dup-scan detects cross-file generic (def (f a) ...) duplicates"));
+    print(concat((if al_truthy(&(mode_opt_ok)) { "[PASS] " } else { "[FAIL] " }), "mode-only flags fail closed outside their owning modes"));
     if (e1.is_none() &&
         e2.is_none() &&
         e3.is_none() &&
         al_truthy(&(imp_ok)) &&
         al_truthy(&(b_ok)) &&
         al_truthy(&(args_ok)) &&
-        al_truthy(&(dup_ok))) {
+        al_truthy(&(dup_ok)) &&
+        al_truthy(&(mode_opt_ok))) {
         0
     } else {
         1
@@ -1536,7 +1602,7 @@ pub fn xa_cli_main() -> i64 {
                     } else {
                         cons("verify-native", ce)
                     }
-                } } else { (if (!xac_strict_types_conflict_err(opts0).is_none()) { xac_strict_types_conflict_err(opts0) } else { (if (!xac_acr_conflict_err(opts0).is_none()) { xac_acr_conflict_err(opts0) } else { (if (!xac_debug_info_mode_err(opts0).is_none()) { xac_debug_info_mode_err(opts0) } else { (if (!xac_o0_mode_err(opts0).is_none()) { xac_o0_mode_err(opts0) } else { (if (!xac_daemon_flags_conflict_err(opts0).is_none()) { xac_daemon_flags_conflict_err(opts0) } else { (if (!xac_no_typecheck_conflict_err(opts0).is_none()) { xac_no_typecheck_conflict_err(opts0) } else { (if (!xac_fmt_only_opt_err(opts0).is_none()) { cons("cli", xac_fmt_only_opt_err(opts0)) } else { (if al_truthy(&(opts0.get("fmt"))) { {
+                } } else { (if (!xac_strict_types_conflict_err(opts0).is_none()) { xac_strict_types_conflict_err(opts0) } else { (if (!xac_acr_conflict_err(opts0).is_none()) { xac_acr_conflict_err(opts0) } else { (if (!xac_debug_info_mode_err(opts0).is_none()) { xac_debug_info_mode_err(opts0) } else { (if (!xac_o0_mode_err(opts0).is_none()) { xac_o0_mode_err(opts0) } else { (if (!xac_daemon_flags_conflict_err(opts0).is_none()) { xac_daemon_flags_conflict_err(opts0) } else { (if (!xac_no_typecheck_conflict_err(opts0).is_none()) { xac_no_typecheck_conflict_err(opts0) } else { (if (!xac_fmt_only_opt_err(opts0).is_none()) { cons("cli", xac_fmt_only_opt_err(opts0)) } else { (if (!xac_mode_only_opt_err(opts0).is_none()) { cons("cli", xac_mode_only_opt_err(opts0)) } else { (if al_truthy(&(opts0.get("fmt"))) { {
                     let ce = xac_fmt_conflict_err(opts0);
                     if ce.is_none() {
                         None
@@ -1557,7 +1623,7 @@ pub fn xa_cli_main() -> i64 {
                     } else {
                         cons((if al_truthy(&(opts0.get("emit-air-l"))) { "emit-air-l" } else { "emit-air" }), ce)
                     }
-                } } else { (if (!xac_mt_conflict_err(opts0).is_none()) { xac_mt_conflict_err(opts0) } else { None }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
+                } } else { (if (!xac_mt_conflict_err(opts0).is_none()) { xac_mt_conflict_err(opts0) } else { None }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) }) });
                 if (!pre_err.is_none()) {
                     xac_err_opts(opts0, head(pre_err), tail(pre_err), 1, t0)
                 } else {

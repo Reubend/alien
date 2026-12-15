@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 36 fns, 0 structs | 12 effectful]
+// [Alien pure view (js) | 37 fns, 0 structs | 12 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -382,6 +382,32 @@ function xacFmtOnlyOptErr(opts) {
     return "--no-cond is only valid with --fmt/--fmt-in-place/--fmt-check";
   } else if (al_truthy((opts.get("no-and") ?? null))) {
     return "--no-and is only valid with --fmt/--fmt-in-place/--fmt-check";
+  } else {
+    return null;
+  }
+}
+
+/**
+ * Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+ * when their owning mode is not selected so options are never silently ignored.
+ */
+// local
+/** @param {XacOpts} opts @returns {unknown} */
+function xacModeOnlyOptErr(opts) {
+  if (((!((opts.get("lean-out") ?? null) === null)) &&
+    (!(al_truthy((opts.get("fmt") ?? null)))) &&
+    (!(al_truthy((opts.get("lean") ?? null)))) &&
+    ((opts.get("render") ?? null) === null) &&
+    (!(al_truthy((opts.get("expand-macros") ?? null)))) &&
+    (!(al_truthy((opts.get("emit-air") ?? null)))) &&
+    (!(al_truthy((opts.get("emit-air-l") ?? null)))))) {
+    return (xacFlagForKey(opts, "lean-out") + " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)");
+  } else if ((al_truthy((opts.get("dry-run") ?? null)) && ((opts.get("setup-git-diff") ?? null) === null))) {
+    return "--dry-run is only valid with --setup-git-diff";
+  } else if ((al_truthy((opts.get("annotate") ?? null)) && ((opts.get("render") ?? null) === null))) {
+    return "--annotate is only valid with --render";
+  } else if (((!((opts.get("lean-module") ?? null) === null)) && (!(al_truthy((opts.get("lean") ?? null)))))) {
+    return "--module/--lean-module is only valid with --lean";
   } else {
     return null;
   }
@@ -935,6 +961,47 @@ function xacReaderSelfTest() {
     const r2 = (mapp(s1) ? xacDupScanForms(f2, "b.aln", s1, null) : "");
     return (stringp(r2) && al_bool((stringFind(r2, "Duplicate definition of gid", 0n) >= 0n)));
   })();
+  const modeOptOk = (() => {
+    const p = ((xs) => {
+      const r = xacParseArgsLoop(xs, xacDefaultOpts());
+      if (al_truthy(head(r))) {
+        return xacModeOnlyOptErr(tail(r));
+      } else {
+        return "parse-err";
+      }
+    });
+    return (
+      stringp(p(["--file", "a.aln", "--out", "b"])) &&
+      (
+        stringp(p(["--file", "a.aln", "--lean-out", "b"])) &&
+        (
+          stringp(p(["--file", "a.aln", "--render-out", "b"])) &&
+          (
+            stringp(p(["--file", "a.aln", "--dry-run"])) &&
+            (
+              stringp(p(["--file", "a.aln", "--annotate"])) &&
+              (
+                stringp(p(["--file", "a.aln", "--module", "M"])) &&
+                (
+                  al_bool((p(["--file", "a.aln", "--lean", "--out", "b", "--module", "M"]) === null)) &&
+                  (
+                    al_bool((p(["--file", "a.aln", "--render", "py", "--out", "b", "--annotate"]) === null)) &&
+                    (
+                      al_bool((p(["--file", "a.aln", "--expand-macros", "--out", "b"]) === null)) &&
+                      (
+                        al_bool((p(["--file", "a.aln", "--emit-air", "--out", "b"]) === null)) &&
+                        al_bool((p(["--setup-git-diff", "py", "--dry-run"]) === null))
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    );
+  })();
   if ((cp === null)) {
     print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)");
   } else {
@@ -946,13 +1013,15 @@ function xacReaderSelfTest() {
   print(((al_truthy(bOk) ? "[PASS] " : "[FAIL] ") + "bundle-concat strips per-file byte-0 shebangs safely"));
   print(((al_truthy(argsOk) ? "[PASS] " : "[FAIL] ") + "--args accepts one proper list"));
   print(((al_truthy(dupOk) ? "[PASS] " : "[FAIL] ") + "dup-scan detects cross-file generic (def (f a) ...) duplicates"));
+  print(((al_truthy(modeOptOk) ? "[PASS] " : "[FAIL] ") + "mode-only flags fail closed outside their owning modes"));
   if (((e1 === null) &&
     (e2 === null) &&
     (e3 === null) &&
     al_truthy(impOk) &&
     al_truthy(bOk) &&
     al_truthy(argsOk) &&
-    al_truthy(dupOk))) {
+    al_truthy(dupOk) &&
+    al_truthy(modeOptOk))) {
     return 0n;
   } else {
     return 1n;
@@ -1620,7 +1689,7 @@ function xaCliMain() {
           } else {
             return cons("verify-native", ce);
           }
-        })() : ((!(xacStrictTypesConflictErr(opts0) === null)) ? xacStrictTypesConflictErr(opts0) : ((!(xacAcrConflictErr(opts0) === null)) ? xacAcrConflictErr(opts0) : ((!(xacDebugInfoModeErr(opts0) === null)) ? xacDebugInfoModeErr(opts0) : ((!(xacO0ModeErr(opts0) === null)) ? xacO0ModeErr(opts0) : ((!(xacDaemonFlagsConflictErr(opts0) === null)) ? xacDaemonFlagsConflictErr(opts0) : ((!(xacNoTypecheckConflictErr(opts0) === null)) ? xacNoTypecheckConflictErr(opts0) : ((!(xacFmtOnlyOptErr(opts0) === null)) ? cons("cli", xacFmtOnlyOptErr(opts0)) : (al_truthy((opts0.get("fmt") ?? null)) ? (() => {
+        })() : ((!(xacStrictTypesConflictErr(opts0) === null)) ? xacStrictTypesConflictErr(opts0) : ((!(xacAcrConflictErr(opts0) === null)) ? xacAcrConflictErr(opts0) : ((!(xacDebugInfoModeErr(opts0) === null)) ? xacDebugInfoModeErr(opts0) : ((!(xacO0ModeErr(opts0) === null)) ? xacO0ModeErr(opts0) : ((!(xacDaemonFlagsConflictErr(opts0) === null)) ? xacDaemonFlagsConflictErr(opts0) : ((!(xacNoTypecheckConflictErr(opts0) === null)) ? xacNoTypecheckConflictErr(opts0) : ((!(xacFmtOnlyOptErr(opts0) === null)) ? cons("cli", xacFmtOnlyOptErr(opts0)) : ((!(xacModeOnlyOptErr(opts0) === null)) ? cons("cli", xacModeOnlyOptErr(opts0)) : (al_truthy((opts0.get("fmt") ?? null)) ? (() => {
           const ce = xacFmtConflictErr(opts0);
           if ((ce === null)) {
             return null;
@@ -1641,7 +1710,7 @@ function xaCliMain() {
           } else {
             return cons((al_truthy((opts0.get("emit-air-l") ?? null)) ? "emit-air-l" : "emit-air"), ce);
           }
-        })() : ((!(xacMtConflictErr(opts0) === null)) ? xacMtConflictErr(opts0) : null))))))))))))))))))))));
+        })() : ((!(xacMtConflictErr(opts0) === null)) ? xacMtConflictErr(opts0) : null)))))))))))))))))))))));
         if ((!(preErr === null))) {
           return xacErrOpts(opts0, head(preErr), tail(preErr), 1n, t0);
         } else {

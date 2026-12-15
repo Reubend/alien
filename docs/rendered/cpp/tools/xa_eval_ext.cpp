@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 6 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 9 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -371,10 +371,63 @@ inline std::string al_read_file(const std::string&) { return {}; }
 inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 
+/// Format a user-facing CLI flag name for an alien-eval mode symbol.
+// local
+[[nodiscard]] std::string xae_mode_flag(auto m) {
+  if (al_eq(m, al_sym("self-test"))) {
+    return "--self-test";
+  } else if (al_eq(m, al_sym("eval-file"))) {
+    return "--eval-file";
+  } else if (al_eq(m, al_sym("eval-expr"))) {
+    return "--eval";
+  } else if (al_eq(m, al_sym("dist-node2"))) {
+    return "--dist-node2";
+  } else {
+    return "";
+  }
+}
+
+/// Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`.
+// local
+[[nodiscard]] AlVal xae_cli_set_mode(auto cur, auto new_mode) {
+  if (al_is_null(cur)) {
+    return nullptr;
+  } else {
+    return std::vector<AlVal>{
+      al_sym("err"),
+      al_cat("Conflicting mode flags: ", xae_mode_flag(cur), " and ", xae_mode_flag(new_mode)),
+    };
+  }
+}
+
+/// Reject CLI options that the selected mode cannot honor so flags are never silently dropped.
+// local
+[[nodiscard]] AlVal xae_cli_mode_err(auto cfg) {
+  const auto mode = al_at_c<0>(cfg);
+  const auto call_fn = al_at_c<2>(cfg);
+  const auto args_str = al_at_c<3>(cfg);
+  const auto raw_flag = al_at_c<4>(cfg);
+  const auto contracts = al_at_c<7>(cfg);
+  if (al_is_null(mode) || al_eq(mode, al_sym("err")) || al_eq(mode, al_sym("help"))) {
+    return nullptr;
+  } else if ((!al_is_null(call_fn)) && (!(al_eq(mode, al_sym("eval-file"))))) {
+    return al_cat("--call cannot be combined with ", xae_mode_flag(mode));
+  } else if ((!al_is_null(args_str)) && (!(al_eq(mode, al_sym("eval-file"))))) {
+    return al_cat("--args cannot be combined with ", xae_mode_flag(mode));
+  } else if ((!al_is_null(args_str)) && al_is_null(call_fn)) {
+    return "--args requires --call <fn>";
+  } else if ((al_eq(mode, al_sym("self-test")) || al_eq(mode, al_sym("dist-node2"))) &&
+    (al_truthy(raw_flag) || al_truthy(contracts))) {
+    return al_cat((al_truthy(raw_flag) ? "--raw" : "--check-contracts"), " cannot be combined with ", xae_mode_flag(mode));
+  } else {
+    return nullptr;
+  }
+}
+
 /// Parse flags once so a path or argument that spells --check-contracts stays data.
 [[nodiscard]] std::vector<AlVal> xae_cli_parse(XaeStrList argv, auto mode, auto eval_file, auto call_fn, auto args_str, bool raw_flag, auto eval_expr, auto dist_args, bool contracts) {
   if (al_is_null(argv)) {
-    return std::vector<AlVal>{
+    const auto cfg = std::vector<AlVal>{
       mode,
       eval_file,
       call_fn,
@@ -384,11 +437,17 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       dist_args,
       contracts,
     };
+    const auto merr = xae_cli_mode_err(cfg);
+    if (al_is_null(merr)) {
+      return cfg;
+    } else {
+      return std::vector<AlVal>{al_sym("err"), merr};
+    }
   } else {
     const auto a = al_head(argv);
     const auto rem = al_tail(argv);
     if (al_equal(a, "--")) {
-      return std::vector<AlVal>{
+      const auto cfg = std::vector<AlVal>{
         mode,
         eval_file,
         call_fn,
@@ -398,6 +457,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         dist_args,
         contracts,
       };
+      const auto merr = xae_cli_mode_err(cfg);
+      if (al_is_null(merr)) {
+        return cfg;
+      } else {
+        return std::vector<AlVal>{al_sym("err"), merr};
+      }
     } else if (al_equal(a, "--gc-size") || al_equal(a, "--gc-thresh")) {
       if (al_is_pair(rem)) {
         return xae_cli_parse(
@@ -441,17 +506,22 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     } else if (al_equal(a, "--help") || al_equal(a, "-h")) {
       return std::vector<AlVal>{al_sym("help")};
     } else if (al_equal(a, "--self-test")) {
-      return xae_cli_parse(
-        rem,
-        al_sym("self-test"),
-        eval_file,
-        call_fn,
-        args_str,
-        raw_flag,
-        eval_expr,
-        dist_args,
-        contracts
-      );
+      const auto ce = xae_cli_set_mode(mode, al_sym("self-test"));
+      if (al_is_null(ce)) {
+        return xae_cli_parse(
+          rem,
+          al_sym("self-test"),
+          eval_file,
+          call_fn,
+          args_str,
+          raw_flag,
+          eval_expr,
+          dist_args,
+          contracts
+        );
+      } else {
+        return ce;
+      }
     } else if (al_equal(a, "--raw")) {
       return xae_cli_parse(
         rem,
@@ -465,7 +535,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         contracts
       );
     } else if (al_equal(a, "--eval-file")) {
-      if (al_is_pair(rem)) {
+      const auto ce = xae_cli_set_mode(mode, al_sym("eval-file"));
+      if (!al_is_null(ce)) {
+        return ce;
+      } else if (al_is_pair(rem)) {
         return xae_cli_parse(
           al_tail(rem),
           al_sym("eval-file"),
@@ -513,7 +586,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         return std::vector<AlVal>{al_sym("err"), "Missing sexp for --args"};
       }
     } else if (al_equal(a, "--eval")) {
-      if (al_is_pair(rem)) {
+      const auto ce = xae_cli_set_mode(mode, al_sym("eval-expr"));
+      if (!al_is_null(ce)) {
+        return ce;
+      } else if (al_is_pair(rem)) {
         return xae_cli_parse(
           al_tail(rem),
           al_sym("eval-expr"),
@@ -529,7 +605,10 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         return std::vector<AlVal>{al_sym("err"), "Missing expr for --eval"};
       }
     } else if (al_equal(a, "--dist-node2")) {
-      if (al_is_pair(rem) && al_is_pair(al_tail(rem)) && al_is_pair(al_tail(al_tail(rem)))) {
+      const auto ce = xae_cli_set_mode(mode, al_sym("dist-node2"));
+      if (!al_is_null(ce)) {
+        return ce;
+      } else if (al_is_pair(rem) && al_is_pair(al_tail(rem)) && al_is_pair(al_tail(al_tail(rem)))) {
         return xae_cli_parse(
           al_tail(al_tail(al_tail(rem))),
           al_sym("dist-node2"),

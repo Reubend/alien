@@ -1257,7 +1257,7 @@ template <typename A = AlVal, typename B = AlVal>
   const auto ex = al_sys_exec(al_list(
     "/bin/sh",
     "-c",
-    "PATH=/usr/bin:/bin; umask 077; mktemp -d \"${TMPDIR:-/tmp}/xa_irv.XXXXXXXX\""
+    "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_irv.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
   ), "");
   const auto rc = al_nth(int64_t{0}, ex);
   const auto td = xav_rstrip_nl(al_nth(int64_t{1}, ex));

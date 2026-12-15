@@ -388,7 +388,11 @@ def xac_ux_rpc_read_request(pipe_p: bool) -> Any:
         else:
             return None
     else:
-        return (read_line() + "\n")
+        ln = read_line()
+        if stringp(ln):
+            return (ln + "\n")
+        else:
+            return None
 
 # The watchdog covers connect, send and receive together. A full accept queue
 # can block unix-connect even before the bounded read and write operations.
@@ -787,123 +791,119 @@ def xac_in_git_work_tree_p() -> bool:
 # Handle --setup-git-diff: configure diff.alien.textconv with a canonical render path and safely update .gitattributes.
 # !caps: (!io !fs !exec !try)
 def xac_do_setup_git_diff(opts: XacOpts, self_dir: str, t0: int) -> int:
-    return xac_let_ok_with(
-        e(xac_err_opts(opts, "setup-git-diff", e, 1, t0)),
-        (render_bin0(xac_resolve_render_bin(opts, self_dir)))(),
-        (
-            lambda render_bin:
-                (
-                    lambda lang:
-                        (
-                            lambda textconv:
-                                (
-                                    lambda attr_line:
-                                        (
-                                            lambda dry:
-                                                (xac_err_opts(
-                                                    opts,
-                                                    "setup-git-diff",
-                                                    ("refusing to store a non-absolute render path in git config: " + render_bin0),
-                                                    1,
-                                                    t0
-                                                ) if ((render_bin is None) or (not al_truthy(xac_abs_path_p(render_bin)))) else (xac_err_opts(
-                                                    opts,
-                                                    "setup-git-diff",
-                                                    ".gitattributes is a symlink or not a regular file; refusing to modify it",
-                                                    1,
-                                                    t0
-                                                ) if al_truthy(xac_gitattributes_unsafe_p()) else (xac_err_opts(
-                                                    opts,
-                                                    "setup-git-diff",
-                                                    "not inside a git work tree (run --setup-git-diff from within a git repository); nothing was written",
-                                                    1,
-                                                    t0
-                                                ) if ((not al_truthy(dry)) and (not al_truthy(xac_in_git_work_tree_p()))) else ((
-                                                    lambda ms:
-                                                        ((
-                                                            print(
-                                                                bytes_concat(
-                                                                    [
-                                                                        "{\"ok\":true,\"stage\":\"setup-git-diff\",\"dry_run\":true,\"lang\":",
-                                                                        xac_json_str(lang),
-                                                                        ",\"config_key\":\"diff.alien.textconv\"",
-                                                                        ",\"textconv\":",
-                                                                        xac_json_str(textconv),
-                                                                        ",\"attr\":",
-                                                                        xac_json_str(attr_line),
-                                                                        ",\"ms\":",
-                                                                        ms,
-                                                                        "}"
-                                                                    ]
-                                                                )
+    return xac_let_ok_with(e(xac_err_opts(opts, "setup-git-diff", e, 1, t0)), (render_bin0(xac_resolve_render_bin(opts, self_dir)))(), (
+        lambda render_bin:
+            (
+                lambda lang:
+                    (
+                        lambda textconv:
+                            (
+                                lambda attr_line:
+                                    (
+                                        lambda dry:
+                                            (xac_err_opts(
+                                                opts,
+                                                "setup-git-diff",
+                                                ("refusing to store a non-absolute render path in git config: " + render_bin0),
+                                                1,
+                                                t0
+                                            ) if ((render_bin is None) or (not al_truthy(xac_abs_path_p(render_bin)))) else (xac_err_opts(
+                                                opts,
+                                                "setup-git-diff",
+                                                ".gitattributes is a symlink or not a regular file; refusing to modify it",
+                                                1,
+                                                t0
+                                            ) if al_truthy(xac_gitattributes_unsafe_p()) else (xac_err_opts(
+                                                opts,
+                                                "setup-git-diff",
+                                                "not inside a git work tree (run --setup-git-diff from within a git repository); nothing was written",
+                                                1,
+                                                t0
+                                            ) if ((not al_truthy(dry)) and (not al_truthy(xac_in_git_work_tree_p()))) else ((
+                                                lambda ms:
+                                                    ((
+                                                        print(
+                                                            bytes_concat(
+                                                                [
+                                                                    "{\"ok\":true,\"stage\":\"setup-git-diff\",\"dry_run\":true,\"lang\":",
+                                                                    xac_json_str(lang),
+                                                                    ",\"config_key\":\"diff.alien.textconv\"",
+                                                                    ",\"textconv\":",
+                                                                    xac_json_str(textconv),
+                                                                    ",\"attr\":",
+                                                                    xac_json_str(attr_line),
+                                                                    ",\"ms\":",
+                                                                    ms,
+                                                                    "}"
+                                                                ]
                                                             )
-                                                            if al_truthy(opts.get("json"))
-                                                            else (print(("Would run: git config diff.alien.textconv \"" + textconv + "\"")), print(("Would ensure .gitattributes contains: " + attr_line)))[-1]
-                                                        ), 0)[-1]
-                                                )(xac_format_ms((sys_time_ns() - t0))) if al_truthy(dry) else (
-                                                    lambda ga:
-                                                        (
-                                                            xac_err_opts(
-                                                                opts,
-                                                                "setup-git-diff",
-                                                                xac_pick_err_msg(nth(1, ga), nth(2, ga), "failed to update .gitattributes"),
-                                                                1,
-                                                                t0
-                                                            )
-                                                            if (not al_num_eq(nth(0, ga), 0))
-                                                            else (
-                                                                lambda ex:
-                                                                    (
-                                                                        lambda rc:
-                                                                            (
-                                                                                lambda out:
-                                                                                    (
-                                                                                        lambda err:
-                                                                                            (
-                                                                                                xac_err_opts(
-                                                                                                    opts,
-                                                                                                    "setup-git-diff",
-                                                                                                    xac_pick_err_msg(out, err, "git config diff.alien.textconv failed"),
-                                                                                                    xac_norm_rc(rc),
-                                                                                                    t0
-                                                                                                )
-                                                                                                if (not al_num_eq(rc, 0))
-                                                                                                else (
-                                                                                                    lambda ms:
-                                                                                                        ((
-                                                                                                            print(
-                                                                                                                bytes_concat(
-                                                                                                                    [
-                                                                                                                        "{\"ok\":true,\"stage\":\"setup-git-diff\",\"dry_run\":false,\"lang\":",
-                                                                                                                        xac_json_str(lang),
-                                                                                                                        ",\"config_key\":\"diff.alien.textconv\"",
-                                                                                                                        ",\"textconv\":",
-                                                                                                                        xac_json_str(textconv),
-                                                                                                                        ",\"attr\":",
-                                                                                                                        xac_json_str(attr_line),
-                                                                                                                        ",\"ms\":",
-                                                                                                                        ms,
-                                                                                                                        "}"
-                                                                                                                    ]
-                                                                                                                )
-                                                                                                            )
-                                                                                                            if al_truthy(opts.get("json"))
-                                                                                                            else (print(("Configured git diff.alien.textconv -> " + textconv)), print(("Ensured .gitattributes contains: " + attr_line)))[-1]
-                                                                                                        ), 0)[-1]
-                                                                                                )(xac_format_ms((sys_time_ns() - t0)))
-                                                                                            )
-                                                                                    )(nth(2, ex))
-                                                                            )(nth(1, ex))
-                                                                    )(nth(0, ex))
-                                                            )(sys_exec(["git", "config", "diff.alien.textconv", textconv], ""))
                                                         )
-                                                )(xac_ensure_gitattributes(attr_line))))))
-                                        )(al_bool((not (opts.get("dry-run") is None))))
-                                )("*.aln diff=alien")
-                        )((xac_sh_quote(render_bin) + " --lang " + xac_sh_quote(lang) + " --file"))
-                )(opts.get("setup-git-diff"))
-        )(xac_realpath(render_bin0))
-    )
+                                                        if al_truthy(opts.get("json"))
+                                                        else (print(("Would run: git config diff.alien.textconv \"" + textconv + "\"")), print(("Would ensure .gitattributes contains: " + attr_line)))[-1]
+                                                    ), 0)[-1]
+                                            )(xac_format_ms((sys_time_ns() - t0))) if al_truthy(dry) else (
+                                                lambda ga:
+                                                    (
+                                                        xac_err_opts(
+                                                            opts,
+                                                            "setup-git-diff",
+                                                            xac_pick_err_msg(nth(1, ga), nth(2, ga), "failed to update .gitattributes"),
+                                                            1,
+                                                            t0
+                                                        )
+                                                        if (not al_num_eq(nth(0, ga), 0))
+                                                        else (
+                                                            lambda ex:
+                                                                (
+                                                                    lambda rc:
+                                                                        (
+                                                                            lambda out:
+                                                                                (
+                                                                                    lambda err:
+                                                                                        (
+                                                                                            xac_err_opts(
+                                                                                                opts,
+                                                                                                "setup-git-diff",
+                                                                                                xac_pick_err_msg(out, err, "git config diff.alien.textconv failed"),
+                                                                                                xac_norm_rc(rc),
+                                                                                                t0
+                                                                                            )
+                                                                                            if (not al_num_eq(rc, 0))
+                                                                                            else (
+                                                                                                lambda ms:
+                                                                                                    ((
+                                                                                                        print(
+                                                                                                            bytes_concat(
+                                                                                                                [
+                                                                                                                    "{\"ok\":true,\"stage\":\"setup-git-diff\",\"dry_run\":false,\"lang\":",
+                                                                                                                    xac_json_str(lang),
+                                                                                                                    ",\"config_key\":\"diff.alien.textconv\"",
+                                                                                                                    ",\"textconv\":",
+                                                                                                                    xac_json_str(textconv),
+                                                                                                                    ",\"attr\":",
+                                                                                                                    xac_json_str(attr_line),
+                                                                                                                    ",\"ms\":",
+                                                                                                                    ms,
+                                                                                                                    "}"
+                                                                                                                ]
+                                                                                                            )
+                                                                                                        )
+                                                                                                        if al_truthy(opts.get("json"))
+                                                                                                        else (print(("Configured git diff.alien.textconv -> " + textconv)), print(("Ensured .gitattributes contains: " + attr_line)))[-1]
+                                                                                                    ), 0)[-1]
+                                                                                            )(xac_format_ms((sys_time_ns() - t0)))
+                                                                                        )
+                                                                                )(nth(2, ex))
+                                                                        )(nth(1, ex))
+                                                                )(nth(0, ex))
+                                                        )(sys_exec(["git", "config", "diff.alien.textconv", textconv], ""))
+                                                    )
+                                            )(xac_ensure_gitattributes(attr_line))))))
+                                    )(al_bool((not (opts.get("dry-run") is None))))
+                            )("*.aln diff=alien")
+                    )((xac_sh_quote(render_bin) + " --lang " + xac_sh_quote(lang) + " --file"))
+            )(opts.get("setup-git-diff"))
+    )(xac_realpath(render_bin0)))
 
 # Reject --caps and --check-contracts when invoked in a mode that does not enforce them.
 def xac_unsupported_sec_flags_err(opts: XacOpts, mode: str) -> Any:
@@ -1336,170 +1336,166 @@ def xac_jit_resolve_runner(opts: XacOpts, self_dir: str) -> XacResult[Any]:
 # e.g. qemu-aarch64, when non-nil), and format output.
 # !caps: (!io !fs !exec !try)
 def xac_sjit_run_driver(opts: XacOpts, exec_pfx: XacStrlist, compiler: str, jit_path: str, io_pack: list[Any], fn_name: str, caps_str: str, max_bytes: str, max_steps: str, timeout_ms: str, safe_jit: bool, t0: int) -> int:
-    return xac_let_ok_with(
-        e(xac_err_opts(opts, "jit", e, 1, t0)),
-        tmp_dir(xac_mktemp_dir("xa_cli_sjit"))(),
-        (
-            lambda input_path:
-                (
-                    lambda driver_path:
-                        (
-                            lambda src:
-                                (
-                                    lambda args_src:
-                                        (
-                                            lambda args_body:
-                                                (
-                                                    lambda farg_data:
-                                                        (
-                                                            lambda lfarg_data:
-                                                                (
-                                                                    lambda wrapped_args:
-                                                                        (
-                                                                            lambda has_farg:
-                                                                                (
-                                                                                    lambda has_lfarg:
-                                                                                        (
-                                                                                            lambda farg_snap:
-                                                                                                (
-                                                                                                    lambda lfarg_snap:
-                                                                                                        (
-                                                                                                            lambda _w1:
-                                                                                                                (
-                                                                                                                    lambda _w1b:
-                                                                                                                        (
-                                                                                                                            lambda _w1c:
-                                                                                                                                (
-                                                                                                                                    lambda drv:
-                                                                                                                                        (
-                                                                                                                                            lambda _w3:
-                                                                                                                                                (
-                                                                                                                                                    lambda in_flag:
-                                                                                                                                                        (
-                                                                                                                                                            lambda r0:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda r0b:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda r1:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda r2:
-                                                                                                                                                                                        (
-                                                                                                                                                                                            lambda r3:
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    lambda gcsz_s:
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            lambda r4:
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    lambda r5:
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            lambda r6:
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    lambda cmd:
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            lambda ex:
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    lambda _rm:
-                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                            lambda rc:
-                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                    lambda out:
-                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                            lambda err:
-                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                    lambda nrc:
-                                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                                            lambda mode_s:
+    return xac_let_ok_with(e(xac_err_opts(opts, "jit", e, 1, t0)), tmp_dir(xac_mktemp_dir("xa_cli_sjit"))(), (
+        lambda input_path:
+            (
+                lambda driver_path:
+                    (
+                        lambda src:
+                            (
+                                lambda args_src:
+                                    (
+                                        lambda args_body:
+                                            (
+                                                lambda farg_data:
+                                                    (
+                                                        lambda lfarg_data:
+                                                            (
+                                                                lambda wrapped_args:
+                                                                    (
+                                                                        lambda has_farg:
+                                                                            (
+                                                                                lambda has_lfarg:
+                                                                                    (
+                                                                                        lambda farg_snap:
+                                                                                            (
+                                                                                                lambda lfarg_snap:
+                                                                                                    (
+                                                                                                        lambda _w1:
+                                                                                                            (
+                                                                                                                lambda _w1b:
+                                                                                                                    (
+                                                                                                                        lambda _w1c:
+                                                                                                                            (
+                                                                                                                                lambda drv:
+                                                                                                                                    (
+                                                                                                                                        lambda _w3:
+                                                                                                                                            (
+                                                                                                                                                lambda in_flag:
+                                                                                                                                                    (
+                                                                                                                                                        lambda r0:
+                                                                                                                                                            (
+                                                                                                                                                                lambda r0b:
+                                                                                                                                                                    (
+                                                                                                                                                                        lambda r1:
+                                                                                                                                                                            (
+                                                                                                                                                                                lambda r2:
+                                                                                                                                                                                    (
+                                                                                                                                                                                        lambda r3:
+                                                                                                                                                                                            (
+                                                                                                                                                                                                lambda gcsz_s:
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        lambda r4:
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                lambda r5:
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        lambda r6:
+                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                lambda cmd:
+                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                        lambda ex:
+                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                lambda _rm:
+                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                        lambda rc:
+                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                lambda out:
+                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                        lambda err:
+                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                lambda nrc:
+                                                                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                                                                        lambda mode_s:
+                                                                                                                                                                                                                                                                                            (
                                                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                                                                        (print(
-                                                                                                                                                                                                                                                                                                            bytes_concat(
-                                                                                                                                                                                                                                                                                                                [
-                                                                                                                                                                                                                                                                                                                    "{\"ok\":true,\"stage\":\"jit\",\"mode\":",
-                                                                                                                                                                                                                                                                                                                    xac_json_str(mode_s),
-                                                                                                                                                                                                                                                                                                                    ",\"file\":",
-                                                                                                                                                                                                                                                                                                                    xac_json_str(jit_path),
-                                                                                                                                                                                                                                                                                                                    ",\"fn\":",
-                                                                                                                                                                                                                                                                                                                    xac_json_str(fn_name),
-                                                                                                                                                                                                                                                                                                                    ",\"stdout\":",
-                                                                                                                                                                                                                                                                                                                    xac_json_str(out),
-                                                                                                                                                                                                                                                                                                                    ",\"stderr\":",
-                                                                                                                                                                                                                                                                                                                    xac_json_str(err),
-                                                                                                                                                                                                                                                                                                                    ",\"rc\":0,\"ms\":",
-                                                                                                                                                                                                                                                                                                                    xac_format_ms((sys_time_ns() - t0)),
-                                                                                                                                                                                                                                                                                                                    "}"
-                                                                                                                                                                                                                                                                                                                ]
-                                                                                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                                                                                        ), 0)[-1]
-                                                                                                                                                                                                                                                                                                        if al_num_eq(rc, 0)
-                                                                                                                                                                                                                                                                                                        else xac_emit_json_err_fn(
-                                                                                                                                                                                                                                                                                                            "jit",
-                                                                                                                                                                                                                                                                                                            xac_pick_err_msg(out, err, "JIT sandbox execution failed"),
-                                                                                                                                                                                                                                                                                                            fn_name,
-                                                                                                                                                                                                                                                                                                            nrc,
-                                                                                                                                                                                                                                                                                                            t0
+                                                                                                                                                                                                                                                                                                    (print(
+                                                                                                                                                                                                                                                                                                        bytes_concat(
+                                                                                                                                                                                                                                                                                                            [
+                                                                                                                                                                                                                                                                                                                "{\"ok\":true,\"stage\":\"jit\",\"mode\":",
+                                                                                                                                                                                                                                                                                                                xac_json_str(mode_s),
+                                                                                                                                                                                                                                                                                                                ",\"file\":",
+                                                                                                                                                                                                                                                                                                                xac_json_str(jit_path),
+                                                                                                                                                                                                                                                                                                                ",\"fn\":",
+                                                                                                                                                                                                                                                                                                                xac_json_str(fn_name),
+                                                                                                                                                                                                                                                                                                                ",\"stdout\":",
+                                                                                                                                                                                                                                                                                                                xac_json_str(out),
+                                                                                                                                                                                                                                                                                                                ",\"stderr\":",
+                                                                                                                                                                                                                                                                                                                xac_json_str(err),
+                                                                                                                                                                                                                                                                                                                ",\"rc\":0,\"ms\":",
+                                                                                                                                                                                                                                                                                                                xac_format_ms((sys_time_ns() - t0)),
+                                                                                                                                                                                                                                                                                                                "}"
+                                                                                                                                                                                                                                                                                                            ]
                                                                                                                                                                                                                                                                                                         )
+                                                                                                                                                                                                                                                                                                    ), 0)[-1]
+                                                                                                                                                                                                                                                                                                    if al_num_eq(rc, 0)
+                                                                                                                                                                                                                                                                                                    else xac_emit_json_err_fn(
+                                                                                                                                                                                                                                                                                                        "jit",
+                                                                                                                                                                                                                                                                                                        xac_pick_err_msg(out, err, "JIT sandbox execution failed"),
+                                                                                                                                                                                                                                                                                                        fn_name,
+                                                                                                                                                                                                                                                                                                        nrc,
+                                                                                                                                                                                                                                                                                                        t0
                                                                                                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                                                                                                    if al_truthy(opts.get("json"))
-                                                                                                                                                                                                                                                                                                    else (xac_forward_io(out, err), nrc)[-1]
                                                                                                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                                                                                        )(("safe-jit" if al_truthy(safe_jit) else "sandbox"))
-                                                                                                                                                                                                                                                                                )(xac_norm_rc(rc))
-                                                                                                                                                                                                                                                                        )(nth(2, ex))
-                                                                                                                                                                                                                                                                )(nth(1, ex))
-                                                                                                                                                                                                                                                        )(nth(0, ex))
-                                                                                                                                                                                                                                                )(xac_rm_temp_dir(tmp_dir))
-                                                                                                                                                                                                                                        )(sys_exec(cmd, ""))
-                                                                                                                                                                                                                                )(reverse(r6))
-                                                                                                                                                                                                                        )(xac_push_opt_flag(r5, "--strict-types", opts.get("strict-types")))
-                                                                                                                                                                                                                )(xac_push_opt_flag(r4, "--no-typecheck", opts.get("no-typecheck")))
-                                                                                                                                                                                                        )((xac_push_opt_kv(r3, "--gc-size", gcsz_s) if al_truthy(xac_pos_uint_str(gcsz_s)) else r3))
-                                                                                                                                                                                                )(opts.get("gc-size"))
-                                                                                                                                                                                        )(xac_push_opt_flag(r2, "--gc-stats", opts.get("gc-stats")))
-                                                                                                                                                                                )(xac_push_opt_flag(r1, "--format-program", opts.get("format-program")))
-                                                                                                                                                                        )(xac_push_opt_flag(r0b, "--raw", opts.get("raw")))
-                                                                                                                                                                )((xac_push_opt_kv(r0, "--aln-file-arg", lfarg_snap) if al_truthy(has_lfarg) else r0))
-                                                                                                                                                        )(reverse(
-                                                                                                                                                                append(
-                                                                                                                                                                    exec_pfx,
-                                                                                                                                                                    [
-                                                                                                                                                                        compiler,
-                                                                                                                                                                        "--jit-aln",
-                                                                                                                                                                        driver_path,
-                                                                                                                                                                        "--call",
-                                                                                                                                                                        "xac-safe-jit-run",
-                                                                                                                                                                        in_flag,
-                                                                                                                                                                        input_path,
-                                                                                                                                                                        "--args",
-                                                                                                                                                                        wrapped_args
-                                                                                                                                                                    ]
-                                                                                                                                                                )
-                                                                                                                                                            ))
-                                                                                                                                                )(("--file-arg" if al_truthy(safe_jit) else "--aln-file-arg"))
-                                                                                                                                        )(write_file(driver_path, drv))
-                                                                                                                                )(xac_sjit_driver_src(farg_snap, has_lfarg, fn_name, caps_str, max_bytes, max_steps, timeout_ms, safe_jit))
-                                                                                                                        )((write_file(lfarg_snap, lfarg_data) if al_truthy(has_lfarg) else None))
-                                                                                                                )((write_file(farg_snap, farg_data) if al_truthy(has_farg) else None))
-                                                                                                        )(write_file(input_path, src))
-                                                                                                )((xac_path_join(tmp_dir, "aln_file_arg.aln") if al_truthy(has_lfarg) else None))
-                                                                                        )((xac_path_join(tmp_dir, "file_arg.dat") if al_truthy(has_farg) else None))
-                                                                                )(al_bool((not (lfarg_data is None))))
-                                                                        )(al_bool((not (farg_data is None))))
-                                                                )((("((" + args_body + "\n))") if al_truthy(args_body) else "((nil))"))
-                                                        )(nth(3, io_pack))
-                                                )(nth(2, io_pack))
-                                        )((
-                                                (
-                                                    lambda sb:
-                                                        (al_sub(args_src, sb, al_len(args_src)) if (sb > 0) else args_src)
-                                                )(xac_skip_shebang(args_src, al_len(args_src)))
-                                                if al_truthy(args_src)
-                                                else None
-                                            ))
-                                )(nth(1, io_pack))
-                        )(nth(0, io_pack))
-                )(xac_path_join(tmp_dir, "driver.aln"))
-        )(xac_path_join(tmp_dir, "input.aln"))
-    )
+                                                                                                                                                                                                                                                                                                if al_truthy(opts.get("json"))
+                                                                                                                                                                                                                                                                                                else (xac_forward_io(out, err), nrc)[-1]
+                                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                                    )(("safe-jit" if al_truthy(safe_jit) else "sandbox"))
+                                                                                                                                                                                                                                                                            )(xac_norm_rc(rc))
+                                                                                                                                                                                                                                                                    )(nth(2, ex))
+                                                                                                                                                                                                                                                            )(nth(1, ex))
+                                                                                                                                                                                                                                                    )(nth(0, ex))
+                                                                                                                                                                                                                                            )(xac_rm_temp_dir(tmp_dir))
+                                                                                                                                                                                                                                    )(sys_exec(cmd, ""))
+                                                                                                                                                                                                                            )(reverse(r6))
+                                                                                                                                                                                                                    )(xac_push_opt_flag(r5, "--strict-types", opts.get("strict-types")))
+                                                                                                                                                                                                            )(xac_push_opt_flag(r4, "--no-typecheck", opts.get("no-typecheck")))
+                                                                                                                                                                                                    )((xac_push_opt_kv(r3, "--gc-size", gcsz_s) if al_truthy(xac_pos_uint_str(gcsz_s)) else r3))
+                                                                                                                                                                                            )(opts.get("gc-size"))
+                                                                                                                                                                                    )(xac_push_opt_flag(r2, "--gc-stats", opts.get("gc-stats")))
+                                                                                                                                                                            )(xac_push_opt_flag(r1, "--format-program", opts.get("format-program")))
+                                                                                                                                                                    )(xac_push_opt_flag(r0b, "--raw", opts.get("raw")))
+                                                                                                                                                            )((xac_push_opt_kv(r0, "--aln-file-arg", lfarg_snap) if al_truthy(has_lfarg) else r0))
+                                                                                                                                                    )(reverse(
+                                                                                                                                                            append(
+                                                                                                                                                                exec_pfx,
+                                                                                                                                                                [
+                                                                                                                                                                    compiler,
+                                                                                                                                                                    "--jit-aln",
+                                                                                                                                                                    driver_path,
+                                                                                                                                                                    "--call",
+                                                                                                                                                                    "xac-safe-jit-run",
+                                                                                                                                                                    in_flag,
+                                                                                                                                                                    input_path,
+                                                                                                                                                                    "--args",
+                                                                                                                                                                    wrapped_args
+                                                                                                                                                                ]
+                                                                                                                                                            )
+                                                                                                                                                        ))
+                                                                                                                                            )(("--file-arg" if al_truthy(safe_jit) else "--aln-file-arg"))
+                                                                                                                                    )(write_file(driver_path, drv))
+                                                                                                                            )(xac_sjit_driver_src(farg_snap, has_lfarg, fn_name, caps_str, max_bytes, max_steps, timeout_ms, safe_jit))
+                                                                                                                    )((write_file(lfarg_snap, lfarg_data) if al_truthy(has_lfarg) else None))
+                                                                                                            )((write_file(farg_snap, farg_data) if al_truthy(has_farg) else None))
+                                                                                                    )(write_file(input_path, src))
+                                                                                            )((xac_path_join(tmp_dir, "aln_file_arg.aln") if al_truthy(has_lfarg) else None))
+                                                                                    )((xac_path_join(tmp_dir, "file_arg.dat") if al_truthy(has_farg) else None))
+                                                                            )(al_bool((not (lfarg_data is None))))
+                                                                    )(al_bool((not (farg_data is None))))
+                                                            )((("((" + args_body + "\n))") if al_truthy(args_body) else "((nil))"))
+                                                    )(nth(3, io_pack))
+                                            )(nth(2, io_pack))
+                                    )((
+                                            (
+                                                lambda sb:
+                                                    (al_sub(args_src, sb, al_len(args_src)) if (sb > 0) else args_src)
+                                            )(xac_skip_shebang(args_src, al_len(args_src)))
+                                            if al_truthy(args_src)
+                                            else None
+                                        ))
+                            )(nth(1, io_pack))
+                    )(nth(0, io_pack))
+            )(xac_path_join(tmp_dir, "driver.aln"))
+    )(xac_path_join(tmp_dir, "input.aln")))
 
 # Handle --jit-aln with --sandbox or --safe-jit: enforce size/limit/caps guards, read inputs, and launch the sandbox driver.
 # !caps: (!io !fs !exec !try)

@@ -524,7 +524,12 @@ func xacUxRpcReadRequest(pipeP bool) any {
 			return nil
 		}
 	} else {
-		return alCat(readLine(), "\n")
+		ln := readLine()
+		if stringp(ln) {
+			return alCat(ln, "\n")
+		} else {
+			return nil
+		}
 	}
 }
 

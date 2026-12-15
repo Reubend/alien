@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 6 fns, 0 structs | 4 effectful]
+// [Alien pure view (ts) | 9 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -35,15 +35,77 @@ function al_at(v: any, i: any): any { // at: string -> byte code; negative i cou
   return (b instanceof Uint8Array || b instanceof Int32Array) ? BigInt(b[k]) : b[k]; // integer-typed arrays hold Numbers: widen to BigInt
 }
 
+/** Format a user-facing CLI flag name for an alien-eval mode symbol. */
+// local
+function xaeModeFlag(m: unknown): string {
+  if (al_eq(m, sym("self-test"))) {
+    return "--self-test";
+  } else if (al_eq(m, sym("eval-file"))) {
+    return "--eval-file";
+  } else if (al_eq(m, sym("eval-expr"))) {
+    return "--eval";
+  } else if (al_eq(m, sym("dist-node2"))) {
+    return "--dist-node2";
+  } else {
+    return "";
+  }
+}
+
+/** Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`. */
+// local
+function xaeCliSetMode(cur: unknown, newMode: unknown): unknown {
+  if ((cur === null)) {
+    return null;
+  } else {
+    return [sym("err"), ("Conflicting mode flags: " + xaeModeFlag(cur) + " and " + xaeModeFlag(newMode))];
+  }
+}
+
+/** Reject CLI options that the selected mode cannot honor so flags are never silently dropped. */
+// local
+function xaeCliModeErr(cfg: unknown): unknown {
+  const mode = al_at(cfg, 0n);
+  const callFn = al_at(cfg, 2n);
+  const argsStr = al_at(cfg, 3n);
+  const rawFlag = al_at(cfg, 4n);
+  const contracts = al_at(cfg, 7n);
+  if (((mode === null) || al_eq(mode, sym("err")) || al_eq(mode, sym("help")))) {
+    return null;
+  } else if (((!(callFn === null)) && (!(al_eq(mode, sym("eval-file")))))) {
+    return ("--call cannot be combined with " + xaeModeFlag(mode));
+  } else if (((!(argsStr === null)) && (!(al_eq(mode, sym("eval-file")))))) {
+    return ("--args cannot be combined with " + xaeModeFlag(mode));
+  } else if (((!(argsStr === null)) && (callFn === null))) {
+    return "--args requires --call <fn>";
+  } else if (((al_eq(mode, sym("self-test")) || al_eq(mode, sym("dist-node2"))) &&
+    (al_truthy(rawFlag) || al_truthy(contracts)))) {
+    return ((al_truthy(rawFlag) ? "--raw" : "--check-contracts") + " cannot be combined with " + xaeModeFlag(mode));
+  } else {
+    return null;
+  }
+}
+
 /** Parse flags once so a path or argument that spells --check-contracts stays data. */
 export function xaeCliParse(argv: XaeStrList, mode: unknown, evalFile: unknown, callFn: unknown, argsStr: unknown, rawFlag: boolean, evalExpr: unknown, distArgs: unknown, contracts: boolean): readonly unknown[] {
   if ((argv === null)) {
-    return [mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts];
+    const cfg = [mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts];
+    const merr = xaeCliModeErr(cfg);
+    if ((merr === null)) {
+      return cfg;
+    } else {
+      return [sym("err"), merr];
+    }
   } else {
     const a = head(argv);
     const rem = tail(argv);
     if (al_equal(a, "--")) {
-      return [mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts];
+      const cfg = [mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts];
+      const merr = xaeCliModeErr(cfg);
+      if ((merr === null)) {
+        return cfg;
+      } else {
+        return [sym("err"), merr];
+      }
     } else if ((al_equal(a, "--gc-size") || al_equal(a, "--gc-thresh"))) {
       if (pairp(rem)) {
         return xaeCliParse(tail(rem), mode, evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts);
@@ -57,11 +119,19 @@ export function xaeCliParse(argv: XaeStrList, mode: unknown, evalFile: unknown, 
     } else if ((al_equal(a, "--help") || al_equal(a, "-h"))) {
       return [sym("help")];
     } else if (al_equal(a, "--self-test")) {
-      return xaeCliParse(rem, sym("self-test"), evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts);
+      const ce = xaeCliSetMode(mode, sym("self-test"));
+      if ((ce === null)) {
+        return xaeCliParse(rem, sym("self-test"), evalFile, callFn, argsStr, rawFlag, evalExpr, distArgs, contracts);
+      } else {
+        return ce;
+      }
     } else if (al_equal(a, "--raw")) {
       return xaeCliParse(rem, mode, evalFile, callFn, argsStr, true, evalExpr, distArgs, contracts);
     } else if (al_equal(a, "--eval-file")) {
-      if (pairp(rem)) {
+      const ce = xaeCliSetMode(mode, sym("eval-file"));
+      if ((!(ce === null))) {
+        return ce;
+      } else if (pairp(rem)) {
         return xaeCliParse(tail(rem), sym("eval-file"), head(rem), callFn, argsStr, rawFlag, evalExpr, distArgs, contracts);
       } else {
         return [sym("err"), "Missing path for --eval-file"];
@@ -79,13 +149,19 @@ export function xaeCliParse(argv: XaeStrList, mode: unknown, evalFile: unknown, 
         return [sym("err"), "Missing sexp for --args"];
       }
     } else if (al_equal(a, "--eval")) {
-      if (pairp(rem)) {
+      const ce = xaeCliSetMode(mode, sym("eval-expr"));
+      if ((!(ce === null))) {
+        return ce;
+      } else if (pairp(rem)) {
         return xaeCliParse(tail(rem), sym("eval-expr"), evalFile, callFn, argsStr, rawFlag, head(rem), distArgs, contracts);
       } else {
         return [sym("err"), "Missing expr for --eval"];
       }
     } else if (al_equal(a, "--dist-node2")) {
-      if ((pairp(rem) && pairp(tail(rem)) && pairp(tail(tail(rem))))) {
+      const ce = xaeCliSetMode(mode, sym("dist-node2"));
+      if ((!(ce === null))) {
+        return ce;
+      } else if ((pairp(rem) && pairp(tail(rem)) && pairp(tail(tail(rem))))) {
         return xaeCliParse(tail(tail(tail(rem))), sym("dist-node2"), evalFile, callFn, argsStr, rawFlag, evalExpr, [head(rem), head(tail(rem)), nth(2n, rem)], contracts);
       } else {
         return [sym("err"), "Missing args for --dist-node2"];

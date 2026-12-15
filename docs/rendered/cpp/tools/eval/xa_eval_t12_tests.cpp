@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 28 fns, 0 structs | 26 effectful]
+// [Alien pure view (cpp) | 29 fns, 0 structs | 27 effectful]
 
 #include <any>
 #include <cstddef>
@@ -292,6 +292,7 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 [[nodiscard]] AlVal xae_test_t12_r73_mod();
 [[nodiscard]] AlVal xae_test_t12_r74();
 [[nodiscard]] AlVal xae_test_t12_t21pc();
+[[nodiscard]] AlVal xae_test_t12_sc_linear();
 [[nodiscard]] std::string xae_t12_nest_ty(std::string pfx, int64_t d, std::string leaf, std::string sfx);
 [[nodiscard]] std::string xae_t12_nest_ty_loop(std::string pfx, int64_t d, std::string leaf, std::string sfx, std::vector<std::string> pfxs, std::vector<std::string> sfxs);
 
@@ -3129,11 +3130,16 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
                                                                                                                             xae_make_env()
                                                                                                                           ),
                                                                                                                           [&]() -> AlVal {
-                                                                                                                            return xae_assert_err_msg(
-                                                                                                                              "t12-lazy-vec-disp-err",
-                                                                                                                              "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
-                                                                                                                              "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
-                                                                                                                              xae_make_env()
+                                                                                                                            return al_and(
+                                                                                                                              xae_assert_err_msg(
+                                                                                                                                "t12-lazy-vec-disp-err",
+                                                                                                                                "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                                "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                                xae_make_env()
+                                                                                                                              ),
+                                                                                                                              [&]() -> AlVal {
+                                                                                                                                return xae_test_t12_sc_linear();
+                                                                                                                              }
                                                                                                                             );
                                                                                                                           }
                                                                                                                         );
@@ -3183,6 +3189,62 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
                                 }
                               );
                             }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  );
+}
+
+/// Verify O(N) short-circuit `and`/`or` auditing and narrowing parity across deep right/left chains in T12 and T12s.
+// local
+// effects: (!io !fs !net !exec !actors !jit !try)
+[[nodiscard]] AlVal xae_test_t12_sc_linear() {
+  const auto r_and = xae_t12_nest_ty("(and t ", int64_t{2000}, "1", ")");
+  const auto r_or = xae_t12_nest_ty("(or nil ", int64_t{2000}, "1", ")");
+  const auto l_and = xae_t12_nest_ty("(and ", int64_t{2000}, "t", " t)");
+  const auto if_and = al_cat("(def f ((v (vec i64))) -> i64 (if ", xae_t12_nest_ty("(and (> (len v) 0) ", int64_t{1000}, "t", ")"), " 1 2)) (f (vec 1))");
+  return al_and(
+    xae_assert_run("t12-sc-right-and-2000-linear", r_and, int64_t{1}, xae_make_env()),
+    [&]() -> AlVal {
+      return al_and(
+        xae_assert_run("t12-sc-right-or-2000-linear", r_or, int64_t{1}, xae_make_env()),
+        [&]() -> AlVal {
+          return al_and(
+            xae_assert_run("t12-sc-left-and-2000-linear", l_and, true, xae_make_env()),
+            [&]() -> AlVal {
+              return al_and(
+                xae_assert_run("t12s-sc-if-and-1000-linear", if_and, int64_t{1}, xae_make_env()),
+                [&]() -> AlVal {
+                  return al_and(
+                    xae_assert_run(
+                      "t12-sc-nested-and-narrows-ok",
+                      "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (and (and (eq x 'a) t) t) (g x) 'a)) (f 'a)",
+                      al_sym("a"),
+                      xae_make_env()
+                    ),
+                    [&]() -> AlVal {
+                      return al_and(
+                        xae_assert_err_msg(
+                          "t12-sc-nested-or-narrows-err",
+                          "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (or (or (eq x 'a) nil) nil) 'a (g x))) 0",
+                          "argument to g expected 'a, got 'b",
+                          xae_make_env()
+                        ),
+                        [&]() -> AlVal {
+                          return xae_assert_run(
+                            "t12-sc-cond-and-narrows-ok",
+                            "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (cond ((and (eq x 'a) t) (g x)) (t 'a))) (f 'a)",
+                            al_sym("a"),
+                            xae_make_env()
                           );
                         }
                       );

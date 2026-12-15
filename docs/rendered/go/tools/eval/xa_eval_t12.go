@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 273 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1361,65 +1361,90 @@ func xaeT12NarrowSymTy(ty any, nm string, pol bool) any {
 	}
 }
 
-// Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
-func xaeT12NarrowEnv(condE any, pol bool, env any) any {
-	if (symbolp(condE) && (!(condE == nil))) {
-		k := stringDowncase(alStr(condE))
-		ty := alGet(env, k)
-		if (alTruthy(pol) && pairp(ty) && alEq(alHead(ty), alSym("opt"))) {
-			return alPut(env, k, alTail(ty))
-		} else {
-			return env
-		}
-	} else if (!(pairp(condE) && symbolp(alHead(condE)) && (!(alHead(condE) == nil)))) {
+// Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+// local
+func xaeT12RevPrefix(cs any, acc any) any {
+	if (!pairp(cs)) {
+		return acc
+	} else {
+		return xaeT12RevPrefix(alTail(cs), alCons(alHead(cs), acc))
+	}
+}
+
+// Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+// local
+func xaeT12PushPol(rcs any, pol bool, stk any) any {
+	if (rcs == nil) {
+		return stk
+	} else {
+		return xaeT12PushPol(alTail(rcs), pol, alCons(alCons(alHead(rcs), pol), stk))
+	}
+}
+
+// Explicit-stack worker applying flow-sensitive narrowing for `if`/`cond`/`and`/`or`/`not`/`null`/`eq`/`equal`.
+// local
+func xaeT12NarrowWork(stk any, env any) any {
+	if ((stk == nil) || (alLen(env) == 0)) {
 		return env
 	} else {
-		hn := stringDowncase(alStr(alHead(condE)))
-		args := alTail(condE)
-		if alHas(env, hn) {
-			return env
-		} else if (alEqual(hn, "not") && pairp(args) && (alTail(alTail(condE)) == nil)) {
-			return xaeT12NarrowEnv(alHead(args), (!alTruthy(pol)), env)
-		} else if (alEqual(hn, "and") && alTruthy(pol)) {
-			return xaeT12NarrowList(args, true, env)
-		} else if (alEqual(hn, "or") && (!alTruthy(pol))) {
-			return xaeT12NarrowList(args, nil, env)
-		} else if (alEqual(hn, "null") &&
-			pairp(args) &&
-			(alTail(args) == nil) &&
-			symbolp(alHead(args)) &&
-			(!(alHead(args) == nil))) {
-			k := stringDowncase(alStr(alHead(args)))
+		condE := alHead(alHead(stk))
+		pol := alTail(alHead(stk))
+		rest := alTail(stk)
+		if (symbolp(condE) && (!(condE == nil))) {
+			k := stringDowncase(alStr(condE))
 			ty := alGet(env, k)
-			if ((!alTruthy(pol)) && pairp(ty) && alEq(alHead(ty), alSym("opt"))) {
-				return alPut(env, k, alTail(ty))
-			} else {
-				return env
-			}
-		} else if (alEqual(hn, "eq") || alEqual(hn, "equal")) {
-			pr := xaeT12EqPair(args)
-			if (pr == nil) {
-				return env
-			} else {
-				ty := alGet(env, alHead(pr))
-				if (ty == nil) {
-					return env
-				} else {
-					return alPut(env, alHead(pr), xaeT12NarrowSymTy(ty, alTail(pr), pol))
-				}
-			}
+			return xaeT12NarrowWork(
+				rest,
+				func() any { if (alTruthy(pol) && pairp(ty) && alEq(alHead(ty), alSym("opt"))) { return alPut(env, k, alTail(ty)) }; return env }(),
+			)
+		} else if (!(pairp(condE) && symbolp(alHead(condE)) && (!(alHead(condE) == nil)))) {
+			return xaeT12NarrowWork(rest, env)
 		} else {
-			return env
+			hn := stringDowncase(alStr(alHead(condE)))
+			args := alTail(condE)
+			if alHas(env, hn) {
+				return xaeT12NarrowWork(rest, env)
+			} else if (alEqual(hn, "not") && pairp(args) && (alTail(alTail(condE)) == nil)) {
+				return xaeT12NarrowWork(alCons(alCons(alHead(args), (!alTruthy(pol))), rest), env)
+			} else if (alEqual(hn, "and") && alTruthy(pol)) {
+				return xaeT12NarrowWork(xaeT12PushPol(xaeT12RevPrefix(args, nil), true, rest), env)
+			} else if (alEqual(hn, "or") && (!alTruthy(pol))) {
+				return xaeT12NarrowWork(xaeT12PushPol(xaeT12RevPrefix(args, nil), nil, rest), env)
+			} else if (alEqual(hn, "null") &&
+				pairp(args) &&
+				(alTail(args) == nil) &&
+				symbolp(alHead(args)) &&
+				(!(alHead(args) == nil))) {
+				k := stringDowncase(alStr(alHead(args)))
+				ty := alGet(env, k)
+				return xaeT12NarrowWork(
+					rest,
+					func() any { if ((!alTruthy(pol)) && pairp(ty) && alEq(alHead(ty), alSym("opt"))) { return alPut(env, k, alTail(ty)) }; return env }(),
+				)
+			} else if (alEqual(hn, "eq") || alEqual(hn, "equal")) {
+				pr := xaeT12EqPair(args)
+				if (pr == nil) {
+					return xaeT12NarrowWork(rest, env)
+				} else {
+					ty := alGet(env, alHead(pr))
+					return xaeT12NarrowWork(
+						rest,
+						func() any { if (ty == nil) { return env }; return alPut(env, alHead(pr), xaeT12NarrowSymTy(ty, alTail(pr), pol)) }(),
+					)
+				}
+			} else {
+				return xaeT12NarrowWork(rest, env)
+			}
 		}
 	}
 }
 
-// Folds `xae-t12-narrow-env` across a conjunction or negated disjunction of tests.
-func xaeT12NarrowList(cs any, pol bool, env any) any {
-	if (!pairp(cs)) {
+// Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
+func xaeT12NarrowEnv(condE any, pol bool, env any) any {
+	if (alLen(env) == 0) {
 		return env
 	} else {
-		return xaeT12NarrowList(alTail(cs), pol, xaeT12NarrowEnv(alHead(cs), pol, env))
+		return xaeT12NarrowWork([]any{alCons(condE, pol)}, env)
 	}
 }
 
@@ -1724,39 +1749,101 @@ func xaeT12WalkClBodies(cls any, env any, noms any, smap any, fsigs any, clear_2
 	}
 }
 
-// Audits `if` with flow-sensitive narrowing on the true and false branches.
+// Audits `if` with flow-sensitive narrowing on both branches without re-traversing nested `and`/`or` tests.
 func xaeT12WalkIf(args any, env any, noms any, smap any, fsigs any) any {
 	if (!pairp(args)) {
 		return true
 	} else {
 		c := alHead(args)
-		xaeT12Walk(c, env, noms, smap, fsigs)
-		if pairp(alTail(args)) {
-			xaeT12Walk(alHead(alTail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs)
+		hasT := pairp(alTail(args))
+		hasF := pairp(alTail(alTail(args)))
+		mT := alAnd(hasT, func() any { return xaeT12ScMatchP(c, true, env) })
+		mF := alAnd(
+			(!alTruthy(mT)),
+			func() any {
+				return alAnd(hasF, func() any { return xaeT12ScMatchP(c, nil, env) })
+			},
+		)
+		if alTruthy(mT) {
+			et := xaeT12WalkNarrow(c, true, env, noms, smap, fsigs)
+			xaeT12Walk(alHead(alTail(args)), et, noms, smap, fsigs)
+			if alTruthy(hasF) {
+				return xaeT12Walk(nth(2, args), xaeT12NarrowEnv(c, nil, env), noms, smap, fsigs)
+			} else {
+				return true
+			}
+		} else if alTruthy(mF) {
+			ef := xaeT12WalkNarrow(c, nil, env, noms, smap, fsigs)
+			if alTruthy(hasT) {
+				xaeT12Walk(alHead(alTail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs)
+			} else {
+				_ = true
+			}
+			return xaeT12Walk(nth(2, args), ef, noms, smap, fsigs)
 		} else {
-			_ = true
-		}
-		if pairp(alTail(alTail(args))) {
-			return xaeT12Walk(nth(2, args), xaeT12NarrowEnv(c, nil, env), noms, smap, fsigs)
-		} else {
-			return true
+			xaeT12Walk(c, env, noms, smap, fsigs)
+			if alTruthy(hasT) {
+				xaeT12Walk(alHead(alTail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs)
+			} else {
+				_ = true
+			}
+			if alTruthy(hasF) {
+				return xaeT12Walk(nth(2, args), xaeT12NarrowEnv(c, nil, env), noms, smap, fsigs)
+			} else {
+				return true
+			}
 		}
 	}
 }
 
-// Audits `cond` clauses sequentially, propagating negated test narrowings to subsequent arms.
+// Audits `cond` clauses sequentially, propagating negated test narrowings in O(N) without re-traversing `and`/`or`.
 func xaeT12WalkCond(cls any, env any, noms any, smap any, fsigs any) any {
 	if (!pairp(cls)) {
 		return true
 	} else {
 		cl := alHead(cls)
+		more := pairp(alTail(cls))
 		if (!pairp(cl)) {
 			return xaeT12WalkCond(alTail(cls), env, noms, smap, fsigs)
 		} else {
 			test := alHead(cl)
-			xaeT12Walk(test, env, noms, smap, fsigs)
-			xaeT12WalkList(alTail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs)
-			return xaeT12WalkCond(alTail(cls), xaeT12NarrowEnv(test, nil, env), noms, smap, fsigs)
+			hasB := pairp(alTail(cl))
+			mT := alAnd(hasB, func() any { return xaeT12ScMatchP(test, true, env) })
+			mF := alAnd(
+				(!alTruthy(mT)),
+				func() any {
+					return alAnd(more, func() any { return xaeT12ScMatchP(test, nil, env) })
+				},
+			)
+			if alTruthy(mT) {
+				et := xaeT12WalkNarrow(test, true, env, noms, smap, fsigs)
+				xaeT12WalkList(alTail(cl), et, noms, smap, fsigs)
+				if alTruthy(more) {
+					return xaeT12WalkCond(alTail(cls), xaeT12NarrowEnv(test, nil, env), noms, smap, fsigs)
+				} else {
+					return true
+				}
+			} else if alTruthy(mF) {
+				ef := xaeT12WalkNarrow(test, nil, env, noms, smap, fsigs)
+				if alTruthy(hasB) {
+					xaeT12WalkList(alTail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs)
+				} else {
+					_ = true
+				}
+				return xaeT12WalkCond(alTail(cls), ef, noms, smap, fsigs)
+			} else {
+				xaeT12Walk(test, env, noms, smap, fsigs)
+				if alTruthy(hasB) {
+					xaeT12WalkList(alTail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs)
+				} else {
+					_ = true
+				}
+				if alTruthy(more) {
+					return xaeT12WalkCond(alTail(cls), xaeT12NarrowEnv(test, nil, env), noms, smap, fsigs)
+				} else {
+					return true
+				}
+			}
 		}
 	}
 }
@@ -1794,14 +1881,59 @@ func xaeT12WalkStore(op any, args any, env any, noms any, smap any, fsigs any) a
 	return xaeT12WalkList(args, env, noms, smap, fsigs)
 }
 
+// True when `e` is an unshadowed `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+// local
+func xaeT12ScMatchP(e any, pol bool, env any) bool {
+	return (pairp(e) &&
+		symbolp(alHead(e)) &&
+		(!(alHead(e) == nil)) &&
+		alTruthy(func() any {
+			hn := stringDowncase(alStr(alHead(e)))
+			return (alEqual(hn, func() any { if alTruthy(pol) { return "and" }; return "or" }()) &&
+				(!(alHas(env, hn))))
+		}()))
+}
+
+// Audits `e` and computes its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+// local
+func xaeT12WalkNarrow(e any, pol bool, env any, noms any, smap any, fsigs any) any {
+	if alTruthy(xaeT12ScMatchP(e, pol, env)) {
+		return xaeT12WalkScEnv(alTail(e), pol, env, noms, smap, fsigs, true)
+	} else {
+		xaeT12Walk(e, env, noms, smap, fsigs)
+		return xaeT12NarrowEnv(e, pol, env)
+	}
+}
+
+// Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+// local
+func xaeT12WalkScEnv(args any, pol bool, env any, noms any, smap any, fsigs any, needEnv bool) any {
+	if (!pairp(args)) {
+		return env
+	} else if (!pairp(alTail(args))) {
+		if alTruthy(needEnv) {
+			return xaeT12WalkNarrow(alHead(args), pol, env, noms, smap, fsigs)
+		} else {
+			xaeT12Walk(alHead(args), env, noms, smap, fsigs)
+			return env
+		}
+	} else {
+		return xaeT12WalkScEnv(
+			alTail(args),
+			pol,
+			xaeT12WalkNarrow(alHead(args), pol, env, noms, smap, fsigs),
+			noms,
+			smap,
+			fsigs,
+			needEnv,
+		)
+	}
+}
+
 // Audits short-circuit `and` / `or` operands sequentially, propagating truthy or falsy narrowings forward.
 func xaeT12WalkSc(args any, pol bool, env any, noms any, smap any, fsigs any) any {
-	if (!pairp(args)) {
-		return true
-	} else {
-		xaeT12Walk(alHead(args), env, noms, smap, fsigs)
-		return xaeT12WalkSc(alTail(args), pol, xaeT12NarrowEnv(alHead(args), pol, env), noms, smap, fsigs)
-	}
+	xaeT12WalkScEnv(args, pol, env, noms, smap, fsigs, nil)
+	return true
 }
 
 // Walks one expression for the Wave-T12 static audits, threading the scope of names whose static type is a

@@ -704,7 +704,7 @@ fun xavMktempDir(): Pair<Boolean, String> {
         listOf(
             "/bin/sh",
             "-c",
-            "PATH=/usr/bin:/bin; umask 077; mktemp -d \"\${TMPDIR:-/tmp}/xa_irv.XXXXXXXX\""
+            "PATH=/usr/bin:/bin; umask 077; base=\"\${TMPDIR:-/tmp}\"; case \"\$base\" in /*) ;; *) base=/tmp ;; esac; d=\$(mktemp -d -- \"\$base/xa_irv.XXXXXXXX\") && chmod 00700 -- \"\$d\" && printf '%s' \"\$d\""
         ),
         ""
     )

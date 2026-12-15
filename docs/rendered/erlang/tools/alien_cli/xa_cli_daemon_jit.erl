@@ -378,7 +378,12 @@ xac_ux_rpc_read_request(PipeP) ->
                     end;
                 false -> nil
             end;
-        false -> (read_line() ++ "\n")
+        false ->
+            Ln = read_line(),
+            case is_list(Ln) of
+                true -> (Ln ++ "\n");
+                false -> nil
+            end
     end.
 
 %% The watchdog covers connect, send and receive together. A full accept queue

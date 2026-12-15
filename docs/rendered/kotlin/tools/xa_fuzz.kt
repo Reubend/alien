@@ -3588,7 +3588,7 @@ fun xafMktempDir(): XafzOkStr {
             listOf(
                 "/bin/sh",
                 "-c",
-                "PATH=/usr/bin:/bin; umask 077; d=\$(mktemp -d -- \"\${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"\$d\" && printf '%s' \"\$d\""
+                "PATH=/usr/bin:/bin; umask 077; base=\"\${TMPDIR:-/tmp}\"; case \"\$base\" in /*) ;; *) base=/tmp ;; esac; d=\$(mktemp -d -- \"\$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"\$d\" && printf '%s' \"\$d\""
             ),
             ""
         )
@@ -3602,7 +3602,7 @@ fun xafMktempDir(): XafzOkStr {
     } else {
         val buf = pr.second
         val envTd = xafProcEnvFind(buf, 0L, buf.size, "TMPDIR", 6L)
-        val base = if (envTd != null && envTd.length > 0L) envTd else "/tmp"
+        val base = if (envTd != null && envTd.length > 0L && envTd[0] == 47L) envTd else "/tmp"
         val template = xafPathJoin(base, "xa_fuzz.XXXXXXXX")
         val ex = sysExec(listOf("mktemp", "-d", "--", template), "")
         val rc = nth(0L, ex)

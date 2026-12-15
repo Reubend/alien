@@ -323,7 +323,12 @@ private fun xacUxRpcReadRequest(pipeP: Boolean): Any? {
             return null
         }
     } else {
-        return readLine() + "\n"
+        val ln = readLine()
+        if (stringp(ln)) {
+            return ln + "\n"
+        } else {
+            return null
+        }
     }
 }
 

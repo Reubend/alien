@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 127 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1134,7 +1134,7 @@ function xaeT12sSty(e, env, cx) {
  * the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
  */
 function xaeT12sDropMentioned(stk, env) {
-  if ((!pairp(stk))) {
+  if (((!pairp(stk)) || (al_len(env) === 0n))) {
     return env;
   } else {
     const x = head(stk);
@@ -1170,7 +1170,7 @@ function xaeT12sDeadP(env) {
 /** True when an expression mentions any name bound in the local scope (a parameter or binder of any type). */
 /** @returns {boolean} */
 function xaeT12sMentionsLocalP(stk, env) {
-  if ((!pairp(stk))) {
+  if (((!pairp(stk)) || (al_len(env) === 0n))) {
     return null;
   } else {
     const x = head(stk);
@@ -1291,6 +1291,63 @@ function xaeT12sInertTestP(hn, env, cx) {
   return (env.has(hn) ? true : (xaeT12sCxSigs(cx).has(hn) ? true : xaeT12sCmpHeadP(hn)));
 }
 
+/** Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists. */
+// local
+function xaeT12sRevPrefix(cs, acc) {
+  if ((!pairp(cs))) {
+    return acc;
+  } else {
+    return xaeT12sRevPrefix(tail(cs), cons(head(cs), acc));
+  }
+}
+
+/** Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`. */
+// local
+/** @param {boolean} pol */
+function xaeT12sPushPol(rcs, pol, stk) {
+  if ((rcs === null)) {
+    return stk;
+  } else {
+    return xaeT12sPushPol(tail(rcs), pol, cons(cons(head(rcs), pol), stk));
+  }
+}
+
+/** Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests. */
+// local
+function xaeT12sNarrowWork(stk, env, cx) {
+  if (((stk === null) || al_truthy(xaeT12sDeadP(env)))) {
+    return env;
+  } else {
+    const c = head(head(stk));
+    const pol = tail(head(stk));
+    const rest = tail(stk);
+    const hn = xaeT12sHd(c);
+    if ((c === null)) {
+      return xaeT12sNarrowWork(rest, (al_truthy(pol) ? xaeT12sDead(env) : env), cx);
+    } else if (symbolp(c)) {
+      return xaeT12sNarrowWork(rest, (env.has(stringDowncase(al_str(c))) ? xaeT12sDropMentioned([c], env) : (al_truthy(pol) ? env : xaeT12sDead(env))), cx);
+    } else if ((!pairp(c))) {
+      return xaeT12sNarrowWork(rest, (al_truthy(pol) ? env : xaeT12sDead(env)), cx);
+    } else if ((hn === null)) {
+      return xaeT12sNarrowWork(rest, xaeT12sDead(env), cx);
+    } else if (al_truthy(xaeT12sInertTestP(hn, env, cx))) {
+      return xaeT12sNarrowWork(rest, xaeT12sDropMentioned([c], env), cx);
+    } else if ((al_equal(hn, "eq") || al_equal(hn, "equal"))) {
+      return xaeT12sNarrowWork(rest, xaeT12sNarrowEq(c, pol, env), cx);
+    } else if ((al_equal(hn, "not") && pairp(tail(c)) && (tail(tail(c)) === null))) {
+      return xaeT12sNarrowWork(cons(cons(head(tail(c)), al_bool((!al_truthy(pol)))), rest), env, cx);
+    } else if ((al_equal(hn, "and") && al_truthy(pol))) {
+      return xaeT12sNarrowWork(xaeT12sPushPol(xaeT12sRevPrefix(tail(c), null), true, rest), env, cx);
+    } else if ((al_equal(hn, "or") && (!al_truthy(pol)))) {
+      return xaeT12sNarrowWork(xaeT12sPushPol(xaeT12sRevPrefix(tail(c), null), null, rest), env, cx);
+    } else if (al_truthy(xaeT12sMentionsLocalP([c], env))) {
+      return xaeT12sNarrowWork(rest, xaeT12sDead(env), cx);
+    } else {
+      return xaeT12sNarrowWork(rest, env, cx);
+    }
+  }
+}
+
 /**
  * Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
  * and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
@@ -1299,53 +1356,10 @@ function xaeT12sInertTestP(hn, env, cx) {
  */
 /** @param {boolean} pol */
 function xaeT12sNarrow(c, pol, env, cx) {
-  const hn = xaeT12sHd(c);
-  if ((c === null)) {
-    if (al_truthy(pol)) {
-      return xaeT12sDead(env);
-    } else {
-      return env;
-    }
-  } else if (symbolp(c)) {
-    if (env.has(stringDowncase(al_str(c)))) {
-      return xaeT12sDropMentioned([c], env);
-    } else if (al_truthy(pol)) {
-      return env;
-    } else {
-      return xaeT12sDead(env);
-    }
-  } else if ((!pairp(c))) {
-    if (al_truthy(pol)) {
-      return env;
-    } else {
-      return xaeT12sDead(env);
-    }
-  } else if ((hn === null)) {
-    return xaeT12sDead(env);
-  } else if (al_truthy(xaeT12sInertTestP(hn, env, cx))) {
-    return xaeT12sDropMentioned([c], env);
-  } else if ((al_equal(hn, "eq") || al_equal(hn, "equal"))) {
-    return xaeT12sNarrowEq(c, pol, env);
-  } else if ((al_equal(hn, "not") && pairp(tail(c)) && (tail(tail(c)) === null))) {
-    return xaeT12sNarrow(head(tail(c)), al_bool((!al_truthy(pol))), env, cx);
-  } else if ((al_equal(hn, "and") && al_truthy(pol))) {
-    return xaeT12sNarrowFold(tail(c), true, env, cx);
-  } else if ((al_equal(hn, "or") && (!al_truthy(pol)))) {
-    return xaeT12sNarrowFold(tail(c), null, env, cx);
-  } else if (al_truthy(xaeT12sMentionsLocalP([c], env))) {
-    return xaeT12sDead(env);
-  } else {
-    return env;
-  }
-}
-
-/** Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch). */
-/** @param {boolean} pol */
-function xaeT12sNarrowFold(cs, pol, env, cx) {
-  if ((!pairp(cs))) {
+  if (al_truthy(xaeT12sDeadP(env))) {
     return env;
   } else {
-    return xaeT12sNarrowFold(tail(cs), pol, xaeT12sNarrow(head(cs), pol, env, cx), cx);
+    return xaeT12sNarrowWork([cons(c, pol)], env, cx);
   }
 }
 
@@ -1925,37 +1939,135 @@ function xaeT12sWalkBind(args, env, cx) {
   }
 }
 
-/** Audits `if` with narrowing on both branches. */
+/** True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form. */
+// local
+/** @param {boolean} pol @returns {boolean} */
+function xaeT12sScMatchP(e, pol, env, cx) {
+  const hn = xaeT12sHd(e);
+  return (
+    al_bool((!(hn === null))) &&
+    (
+      al_equal(hn, (al_truthy(pol) ? "and" : "or")) &&
+      al_bool((!(al_truthy(xaeT12sInertTestP(hn, env, cx)))))
+    )
+  );
+}
+
+/** Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`. */
+// local
+/** @param {boolean} pol */
+function xaeT12sWalkNarrow(e, pol, env, cx) {
+  if (al_truthy(xaeT12sScMatchP(e, pol, env, cx))) {
+    return xaeT12sWalkScEnv(tail(e), pol, env, cx, true);
+  } else {
+    xaeT12sWalk(e, env, cx);
+    return xaeT12sNarrow(e, pol, env, cx);
+  }
+}
+
+/** Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true. */
+// local
+/** @param {boolean} pol @param {boolean} needEnv */
+function xaeT12sWalkScEnv(args, pol, env, cx, needEnv) {
+  if ((!pairp(args))) {
+    return env;
+  } else if ((!pairp(tail(args)))) {
+    if (al_truthy(needEnv)) {
+      return xaeT12sWalkNarrow(head(args), pol, env, cx);
+    } else {
+      xaeT12sWalk(head(args), env, cx);
+      return env;
+    }
+  } else {
+    return xaeT12sWalkScEnv(tail(args), pol, xaeT12sWalkNarrow(head(args), pol, env, cx), cx, needEnv);
+  }
+}
+
+/** Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests. */
 function xaeT12sWalkIf(args, env, cx) {
   if ((!pairp(args))) {
     return true;
   } else {
-    xaeT12sWalk(head(args), env, cx);
-    if (pairp(tail(args))) {
-      xaeT12sWalk(head(tail(args)), xaeT12sNarrow(head(args), true, env, cx), cx);
+    const c = head(args);
+    const hasT = pairp(tail(args));
+    const hasF = pairp(tail(tail(args)));
+    const mT = (al_truthy(hasT) ? xaeT12sScMatchP(c, true, env, cx) : null);
+    const mF = ((!al_truthy(mT)) ? (al_truthy(hasF) ? xaeT12sScMatchP(c, null, env, cx) : null) : null);
+    if (al_truthy(mT)) {
+      const et = xaeT12sWalkNarrow(c, true, env, cx);
+      xaeT12sWalk(head(tail(args)), et, cx);
+      if (al_truthy(hasF)) {
+        return xaeT12sWalkList(tail(tail(args)), xaeT12sNarrow(c, null, env, cx), cx);
+      } else {
+        return true;
+      }
+    } else if (al_truthy(mF)) {
+      const ef = xaeT12sWalkNarrow(c, null, env, cx);
+      if (al_truthy(hasT)) {
+        xaeT12sWalk(head(tail(args)), xaeT12sNarrow(c, true, env, cx), cx);
+      } else {
+        true;
+      }
+      return xaeT12sWalkList(tail(tail(args)), ef, cx);
     } else {
-      true;
-    }
-    if (pairp(tail(tail(args)))) {
-      return xaeT12sWalkList(tail(tail(args)), xaeT12sNarrow(head(args), null, env, cx), cx);
-    } else {
-      return true;
+      xaeT12sWalk(c, env, cx);
+      if (al_truthy(hasT)) {
+        xaeT12sWalk(head(tail(args)), xaeT12sNarrow(c, true, env, cx), cx);
+      } else {
+        true;
+      }
+      if (al_truthy(hasF)) {
+        return xaeT12sWalkList(tail(tail(args)), xaeT12sNarrow(c, null, env, cx), cx);
+      } else {
+        return true;
+      }
     }
   }
 }
 
-/** Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation. */
+/** Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N). */
 function xaeT12sWalkCond(cls, env, cx) {
   if ((!pairp(cls))) {
     return true;
   } else {
     const cl = head(cls);
+    const more = pairp(tail(cls));
     if ((!pairp(cl))) {
       return xaeT12sWalkCond(tail(cls), env, cx);
     } else {
-      xaeT12sWalk(head(cl), env, cx);
-      xaeT12sWalkList(tail(cl), xaeT12sNarrow(head(cl), true, env, cx), cx);
-      return xaeT12sWalkCond(tail(cls), xaeT12sNarrow(head(cl), null, env, cx), cx);
+      const test = head(cl);
+      const hasB = pairp(tail(cl));
+      const mT = (al_truthy(hasB) ? xaeT12sScMatchP(test, true, env, cx) : null);
+      const mF = ((!al_truthy(mT)) ? (al_truthy(more) ? xaeT12sScMatchP(test, null, env, cx) : null) : null);
+      if (al_truthy(mT)) {
+        const et = xaeT12sWalkNarrow(test, true, env, cx);
+        xaeT12sWalkList(tail(cl), et, cx);
+        if (al_truthy(more)) {
+          return xaeT12sWalkCond(tail(cls), xaeT12sNarrow(test, null, env, cx), cx);
+        } else {
+          return true;
+        }
+      } else if (al_truthy(mF)) {
+        const ef = xaeT12sWalkNarrow(test, null, env, cx);
+        if (al_truthy(hasB)) {
+          xaeT12sWalkList(tail(cl), xaeT12sNarrow(test, true, env, cx), cx);
+        } else {
+          true;
+        }
+        return xaeT12sWalkCond(tail(cls), ef, cx);
+      } else {
+        xaeT12sWalk(test, env, cx);
+        if (al_truthy(hasB)) {
+          xaeT12sWalkList(tail(cl), xaeT12sNarrow(test, true, env, cx), cx);
+        } else {
+          true;
+        }
+        if (al_truthy(more)) {
+          return xaeT12sWalkCond(tail(cls), xaeT12sNarrow(test, null, env, cx), cx);
+        } else {
+          return true;
+        }
+      }
     }
   }
 }
@@ -1963,12 +2075,8 @@ function xaeT12sWalkCond(cls, env, cx) {
 /** Audits short-circuit `and` / `or` operands, narrowing each by the operands before it. */
 /** @param {boolean} pol */
 function xaeT12sWalkSc(args, pol, env, cx) {
-  if ((!pairp(args))) {
-    return true;
-  } else {
-    xaeT12sWalk(head(args), env, cx);
-    return xaeT12sWalkSc(tail(args), pol, xaeT12sNarrow(head(args), pol, env, cx), cx);
-  }
+  xaeT12sWalkScEnv(args, pol, env, cx, null);
+  return true;
 }
 
 /** Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm). */

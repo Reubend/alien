@@ -4377,7 +4377,7 @@ template <typename A = AlVal>
     const auto ex = al_sys_exec(al_list(
       "/bin/sh",
       "-c",
-      "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+      "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
     ), "");
     const auto rc = al_nth(int64_t{0}, ex);
     const auto td = xaf_rstrip_nl(al_nth(int64_t{1}, ex));
@@ -4389,7 +4389,15 @@ template <typename A = AlVal>
   } else {
     const auto buf = al_tail(pr);
     const auto env_td = xaf_proc_env_find(buf, int64_t{0}, al_len(buf), "TMPDIR", int64_t{6});
-    const auto base = al_if(((!al_is_null(env_td)) && (al_len(env_td) > int64_t{0})), [&]() { return env_td; }, [&]() { return "/tmp"; });
+    const auto base = [&]() -> AlVal {
+      if ((!al_is_null(env_td)) &&
+        (al_len(env_td) > int64_t{0}) &&
+        (al_at_c<0>(env_td) == int64_t{47})) {
+        return env_td;
+      } else {
+        return "/tmp";
+      }
+    }();
     const auto template_ = xaf_path_join(base, "xa_fuzz.XXXXXXXX");
     const auto ex = al_sys_exec(al_list("mktemp", "-d", "--", template_), "");
     const auto rc = al_nth(int64_t{0}, ex);

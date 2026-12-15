@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 122 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 127 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1032,7 +1032,7 @@ pub fn xae_t12s_sty(e: Val, env: Val, cx: Val) -> Val {
 /// Forgets the static type of every scoped name an expression mentions (names it never binds are left alone),
 /// the conservative fallback for a test this audit does not model: the compiler may narrow those names there.
 pub fn xae_t12s_drop_mentioned(stk: Val, env: Val) -> Val {
-    if (!pairp(stk)) {
+    if ((!pairp(stk)) || (env.len() == 0)) {
         env
     } else {
         let x = head(stk);
@@ -1064,7 +1064,7 @@ pub fn xae_t12s_dead_p(env: Val) -> bool {
 
 /// True when an expression mentions any name bound in the local scope (a parameter or binder of any type).
 pub fn xae_t12s_mentions_local_p(stk: Val, env: Val) -> bool {
-    if (!pairp(stk)) {
+    if ((!pairp(stk)) || (env.len() == 0)) {
         None
     } else {
         let x = head(stk);
@@ -1176,57 +1176,71 @@ pub fn xae_t12s_inert_test_p(hn: String, env: Val, cx: Val) -> bool {
     }
 }
 
+/// Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+// local
+fn xae_t12s_rev_prefix(cs: Val, acc: Val) -> Val {
+    if (!pairp(cs)) {
+        acc
+    } else {
+        xae_t12s_rev_prefix(tail(cs), cons(head(cs), acc))
+    }
+}
+
+/// Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+// local
+fn xae_t12s_push_pol(rcs: Val, pol: bool, stk: Val) -> Val {
+    if rcs.is_none() {
+        stk
+    } else {
+        xae_t12s_push_pol(tail(rcs), pol, cons(cons(head(rcs), pol), stk))
+    }
+}
+
+/// Explicit-stack worker narrowing a branch scope across `eq`/`equal`, `not`, `and`, `or`, and inert/constant tests.
+// local
+fn xae_t12s_narrow_work(stk: Val, env: Val, cx: Val) -> Val {
+    if (stk.is_none() || al_truthy(&(xae_t12s_dead_p(env)))) {
+        env
+    } else {
+        let c = head(head(stk));
+        let pol = tail(head(stk));
+        let rest = tail(stk);
+        let hn = xae_t12s_hd(c);
+        if c.is_none() {
+            xae_t12s_narrow_work(rest, (if al_truthy(&(pol)) { xae_t12s_dead(env) } else { env }), cx)
+        } else if symbolp(c) {
+            xae_t12s_narrow_work(rest, (if env.contains_key(string_downcase(c.to_string())) { xae_t12s_drop_mentioned(vec![c], env) } else { (if al_truthy(&(pol)) { env } else { xae_t12s_dead(env) }) }), cx)
+        } else if (!pairp(c)) {
+            xae_t12s_narrow_work(rest, (if al_truthy(&(pol)) { env } else { xae_t12s_dead(env) }), cx)
+        } else if hn.is_none() {
+            xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx)
+        } else if al_truthy(&(xae_t12s_inert_test_p(hn, env, cx))) {
+            xae_t12s_narrow_work(rest, xae_t12s_drop_mentioned(vec![c], env), cx)
+        } else if ((hn == "eq") || (hn == "equal")) {
+            xae_t12s_narrow_work(rest, xae_t12s_narrow_eq(c, pol, env), cx)
+        } else if ((hn == "not") && pairp(tail(c)) && tail(tail(c)).is_none()) {
+            xae_t12s_narrow_work(cons(cons(head(tail(c)), (!al_truthy(&(pol)))), rest), env, cx)
+        } else if ((hn == "and") && al_truthy(&(pol))) {
+            xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(tail(c), None), true, rest), env, cx)
+        } else if ((hn == "or") && (!al_truthy(&(pol)))) {
+            xae_t12s_narrow_work(xae_t12s_push_pol(xae_t12s_rev_prefix(tail(c), None), None, rest), env, cx)
+        } else if al_truthy(&(xae_t12s_mentions_local_p(vec![c], env))) {
+            xae_t12s_narrow_work(rest, xae_t12s_dead(env), cx)
+        } else {
+            xae_t12s_narrow_work(rest, env, cx)
+        }
+    }
+}
+
 /// Scope of one branch of a test. `eq`/`equal` against a quoted symbol, `not`, a conjunction on its true branch
 /// and a disjunction on its false branch are modeled; an inert test forgets the names it mentions; any other test
 /// (a type predicate, `null`, a struct predicate, ...) that mentions a local may prove the branch dead, so the
 /// branch is marked dead. A constant test marks its never-taken branch dead.
 pub fn xae_t12s_narrow(c: Val, pol: bool, env: Val, cx: Val) -> Val {
-    let hn = xae_t12s_hd(c);
-    if c.is_none() {
-        if al_truthy(&(pol)) {
-            xae_t12s_dead(env)
-        } else {
-            env
-        }
-    } else if symbolp(c) {
-        if env.contains_key(string_downcase(c.to_string())) {
-            xae_t12s_drop_mentioned(vec![c], env)
-        } else if al_truthy(&(pol)) {
-            env
-        } else {
-            xae_t12s_dead(env)
-        }
-    } else if (!pairp(c)) {
-        if al_truthy(&(pol)) {
-            env
-        } else {
-            xae_t12s_dead(env)
-        }
-    } else if hn.is_none() {
-        xae_t12s_dead(env)
-    } else if al_truthy(&(xae_t12s_inert_test_p(hn, env, cx))) {
-        xae_t12s_drop_mentioned(vec![c], env)
-    } else if ((hn == "eq") || (hn == "equal")) {
-        xae_t12s_narrow_eq(c, pol, env)
-    } else if ((hn == "not") && pairp(tail(c)) && tail(tail(c)).is_none()) {
-        xae_t12s_narrow(head(tail(c)), (!al_truthy(&(pol))), env, cx)
-    } else if ((hn == "and") && al_truthy(&(pol))) {
-        xae_t12s_narrow_fold(tail(c), true, env, cx)
-    } else if ((hn == "or") && (!al_truthy(&(pol)))) {
-        xae_t12s_narrow_fold(tail(c), None, env, cx)
-    } else if al_truthy(&(xae_t12s_mentions_local_p(vec![c], env))) {
-        xae_t12s_dead(env)
-    } else {
-        env
-    }
-}
-
-/// Folds `xae-t12s-narrow` across the operands of a conjunction (true branch) or disjunction (false branch).
-pub fn xae_t12s_narrow_fold(cs: Val, pol: bool, env: Val, cx: Val) -> Val {
-    if (!pairp(cs)) {
+    if al_truthy(&(xae_t12s_dead_p(env))) {
         env
     } else {
-        xae_t12s_narrow_fold(tail(cs), pol, xae_t12s_narrow(head(cs), pol, env, cx), cx)
+        xae_t12s_narrow_work(vec![cons(c, pol)], env, cx)
     }
 }
 
@@ -1810,49 +1824,148 @@ pub fn xae_t12s_walk_bind(args: Val, env: Val, cx: Val) -> Val {
     }
 }
 
-/// Audits `if` with narrowing on both branches.
+/// True when `e` is an unshadowed, non-inert `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+// local
+fn xae_t12s_sc_match_p(e: Val, pol: bool, env: Val, cx: Val) -> bool {
+    let hn = xae_t12s_hd(e);
+    (
+        (!hn.is_none()) &&
+        (
+            (hn == (if al_truthy(&(pol)) { "and" } else { "or" })) &&
+            (!(al_truthy(&(xae_t12s_inert_test_p(hn, env, cx)))))
+        )
+    )
+}
+
+/// Audits `e` and returns its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+// local
+fn xae_t12s_walk_narrow(e: Val, pol: bool, env: Val, cx: Val) -> Val {
+    if al_truthy(&(xae_t12s_sc_match_p(e, pol, env, cx))) {
+        xae_t12s_walk_sc_env(tail(e), pol, env, cx, true)
+    } else {
+        xae_t12s_walk(e, env, cx);
+        xae_t12s_narrow(e, pol, env, cx)
+    }
+}
+
+/// Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+// local
+fn xae_t12s_walk_sc_env(args: Val, pol: bool, env: Val, cx: Val, need_env: bool) -> Val {
+    if (!pairp(args)) {
+        env
+    } else if (!pairp(tail(args))) {
+        if al_truthy(&(need_env)) {
+            xae_t12s_walk_narrow(head(args), pol, env, cx)
+        } else {
+            xae_t12s_walk(head(args), env, cx);
+            env
+        }
+    } else {
+        xae_t12s_walk_sc_env(tail(args), pol, xae_t12s_walk_narrow(head(args), pol, env, cx), cx, need_env)
+    }
+}
+
+/// Audits `if` with narrowing on both branches without re-traversing nested `and`/`or` tests.
 pub fn xae_t12s_walk_if(args: Val, env: Val, cx: Val) -> Val {
     if (!pairp(args)) {
         true
     } else {
-        xae_t12s_walk(head(args), env, cx);
-        if pairp(tail(args)) {
-            xae_t12s_walk(head(tail(args)), xae_t12s_narrow(head(args), true, env, cx), cx);
+        let c = head(args);
+        let has_t = pairp(tail(args));
+        let has_f = pairp(tail(tail(args)));
+        let m_t = (if al_truthy(&(has_t)) { xae_t12s_sc_match_p(c, true, env, cx) } else { None });
+        let m_f = if (!al_truthy(&(m_t))) {
+            (if al_truthy(&(has_f)) { xae_t12s_sc_match_p(c, None, env, cx) } else { None })
         } else {
-            true;
-        }
-        if pairp(tail(tail(args))) {
-            xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(head(args), None, env, cx), cx)
+            None
+        };
+        if al_truthy(&(m_t)) {
+            let et = xae_t12s_walk_narrow(c, true, env, cx);
+            xae_t12s_walk(head(tail(args)), et, cx);
+            if al_truthy(&(has_f)) {
+                xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(c, None, env, cx), cx)
+            } else {
+                true
+            }
+        } else if al_truthy(&(m_f)) {
+            let ef = xae_t12s_walk_narrow(c, None, env, cx);
+            if al_truthy(&(has_t)) {
+                xae_t12s_walk(head(tail(args)), xae_t12s_narrow(c, true, env, cx), cx);
+            } else {
+                true;
+            }
+            xae_t12s_walk_list(tail(tail(args)), ef, cx)
         } else {
-            true
+            xae_t12s_walk(c, env, cx);
+            if al_truthy(&(has_t)) {
+                xae_t12s_walk(head(tail(args)), xae_t12s_narrow(c, true, env, cx), cx);
+            } else {
+                true;
+            }
+            if al_truthy(&(has_f)) {
+                xae_t12s_walk_list(tail(tail(args)), xae_t12s_narrow(c, None, env, cx), cx)
+            } else {
+                true
+            }
         }
     }
 }
 
-/// Audits `cond` clauses, narrowing each body by its test and later clauses by the earlier tests' negation.
+/// Audits `cond` clauses, narrowing each body by its test and later clauses by earlier tests' negation in O(N).
 pub fn xae_t12s_walk_cond(cls: Val, env: Val, cx: Val) -> Val {
     if (!pairp(cls)) {
         true
     } else {
         let cl = head(cls);
+        let more = pairp(tail(cls));
         if (!pairp(cl)) {
             xae_t12s_walk_cond(tail(cls), env, cx)
         } else {
-            xae_t12s_walk(head(cl), env, cx);
-            xae_t12s_walk_list(tail(cl), xae_t12s_narrow(head(cl), true, env, cx), cx);
-            xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(head(cl), None, env, cx), cx)
+            let test = head(cl);
+            let has_b = pairp(tail(cl));
+            let m_t = (if al_truthy(&(has_b)) { xae_t12s_sc_match_p(test, true, env, cx) } else { None });
+            let m_f = if (!al_truthy(&(m_t))) {
+                (if al_truthy(&(more)) { xae_t12s_sc_match_p(test, None, env, cx) } else { None })
+            } else {
+                None
+            };
+            if al_truthy(&(m_t)) {
+                let et = xae_t12s_walk_narrow(test, true, env, cx);
+                xae_t12s_walk_list(tail(cl), et, cx);
+                if al_truthy(&(more)) {
+                    xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(test, None, env, cx), cx)
+                } else {
+                    true
+                }
+            } else if al_truthy(&(m_f)) {
+                let ef = xae_t12s_walk_narrow(test, None, env, cx);
+                if al_truthy(&(has_b)) {
+                    xae_t12s_walk_list(tail(cl), xae_t12s_narrow(test, true, env, cx), cx);
+                } else {
+                    true;
+                }
+                xae_t12s_walk_cond(tail(cls), ef, cx)
+            } else {
+                xae_t12s_walk(test, env, cx);
+                if al_truthy(&(has_b)) {
+                    xae_t12s_walk_list(tail(cl), xae_t12s_narrow(test, true, env, cx), cx);
+                } else {
+                    true;
+                }
+                if al_truthy(&(more)) {
+                    xae_t12s_walk_cond(tail(cls), xae_t12s_narrow(test, None, env, cx), cx)
+                } else {
+                    true
+                }
+            }
         }
     }
 }
 
 /// Audits short-circuit `and` / `or` operands, narrowing each by the operands before it.
 pub fn xae_t12s_walk_sc(args: Val, pol: bool, env: Val, cx: Val) -> Val {
-    if (!pairp(args)) {
-        true
-    } else {
-        xae_t12s_walk(head(args), env, cx);
-        xae_t12s_walk_sc(tail(args), pol, xae_t12s_narrow(head(args), pol, env, cx), cx)
-    }
+    xae_t12s_walk_sc_env(args, pol, env, cx, None);
+    true
 }
 
 /// Audits `case`: arm bodies forget the scrutinee's names (the compiler may narrow them per arm).

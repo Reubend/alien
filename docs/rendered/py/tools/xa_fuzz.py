@@ -3024,7 +3024,7 @@ def xaf_mktemp_dir() -> XafzOkStr:
             [
                 "/bin/sh",
                 "-c",
-                "PATH=/usr/bin:/bin; umask 077; d=$(mktemp -d -- \"${TMPDIR:-/tmp}/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
+                "PATH=/usr/bin:/bin; umask 077; base=\"${TMPDIR:-/tmp}\"; case \"$base\" in /*) ;; *) base=/tmp ;; esac; d=$(mktemp -d -- \"$base/xa_fuzz.XXXXXXXX\") && chmod 00700 -- \"$d\" && printf '%s' \"$d\""
             ],
             ""
         )
@@ -3037,7 +3037,11 @@ def xaf_mktemp_dir() -> XafzOkStr:
     else:
         buf = tail(pr)
         env_td = xaf_proc_env_find(buf, 0, al_len(buf), "TMPDIR", 6)
-        base = (env_td if ((not (env_td is None)) and (al_len(env_td) > 0)) else "/tmp")
+        base = (
+            env_td
+            if ((not (env_td is None)) and (al_len(env_td) > 0) and al_num_eq(al_at(env_td, 0), 47))
+            else "/tmp"
+        )
         template = xaf_path_join(base, "xa_fuzz.XXXXXXXX")
         ex = sys_exec(["mktemp", "-d", "--", template], "")
         rc = nth(0, ex)

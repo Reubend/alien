@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 268 fns, 0 structs | 2 effectful]
+% [Alien pure view (erlang) | 273 fns, 0 structs | 2 effectful]
 -module(alien_mod).
--export([xae_t12_quote_type_p/1, xae_t12_singleton_name/1, xae_t12_chk_singleton/1, xae_t12_singleton_pt/1, xae_t12_singleton_ok_p/2, xae_t12_lenvar_pt_p/1, xae_t12_lenvar_head/1, xae_t12_lenvar_var/1, xae_t12_lenvar_name/1, xae_t12_len_pfx/1, xae_t12_lenvar_pt/2, xae_t12_len_sym_p/1, xae_t12_chk_lenvar_scope/3, xae_t12_val_len/1, xae_t12_any_lenvar_p/1, xae_t12_lookup_lenvar/3, xae_t12_lenvar_loop/4, xae_t12_check_lenvars/3, xae_t12_rt_lenvar/3, xae_t12_refine_bad_head_p/1, xae_t12_all_pairs_p/1, xae_t12_binder_p/1, xae_t12_refine_shape_p/1, xae_t12_refine_base_p/3, xae_t12_refine_p/3, xae_t12_binder_tp_p/3, xae_t12_chk_binder_tp/3, xae_t12_raise_tapp/2, xae_t12_chk_binder_tp_own/3, xae_t12_subst_sym/3, xae_t12_structured_p/1, xae_t12_push_elems/2, xae_t12_mentions_p/2, xae_t12_rebind_pred/3, xae_t12_subst_preds/4, xae_t12_lvl_p/1, xae_t12_refine_merge/5, xae_t12_base_lvls/4, xae_t12_validate_refine/4, xae_t12_mod_refine_base_arity_p/5, xae_t12_mod_refine_base_p/3, xae_t12_maybe_refined_p/3, xae_t12_refine_of/3, xae_t12_preds_for/4, xae_t12_lvl_preds/4, xae_t12_lvl_lets/5, xae_t12_conj/1, xae_t12_values_ret_preds/5, xae_t12_ret_refine/3, xae_t12_check_typed_binder/4, xae_t12_check_bind_list/4, xae_t12_bind_ens_results/2, xae_t12_bind_ens_slots/3, xae_t12_ret_alias2/3, xae_t12_unrefine/2, xae_t12_unrefine_list/3, xae_t12_field_reqs/4, xae_t12_field_upd_reqs/3, xae_t12_tscope/1, xae_t12_base_type/3, xae_t12_trait_sig/5, xae_t12_trait_params/5, xae_t12_reqs_onto/2, xae_t12_trait_ret/3, xae_t12_ret_pred_form_p/3, xae_t12_mem_p/2, xae_t12_missing/3, xae_t12_mems_name/2, xae_t12_singleton_members/2, xae_t12_static_ty/4, xae_t12_union_nom/2, xae_t12_case_keys/3, xae_t12_reject_quoted_key/1, xae_t12_chk_case_keys/4, xae_t12_key_names/2, xae_t12_chk_case_arms/3, xae_t12_env_ty/2, xae_t12_drop_mem/3, xae_t12_eq_pair/1, xae_t12_narrow_sym_ty/3, xae_t12_narrow_env/3, xae_t12_narrow_list/3, xae_t12_find_tparam_idx/3, xae_t12_expr_ty/5, xae_t12_collect_fsigs/2, xae_t12_raw_param_tys/2, xae_t12_walk_list/5, xae_t12_bind_one/5, xae_t12_bind_params/5, xae_t12_walk_def/5, xae_t12_walk_lambda/5, xae_t12_walk_let/6, xae_t12_walk_letstar_bnds/6, xae_t12_walk_bnd_inits/5, xae_t12_bind_bnds/4, xae_t12_walk_bind/5, xae_t12_walk_cl_bodies/6, xae_t12_walk_if/5, xae_t12_walk_cond/5, xae_t12_walk_case/5, xae_t12_walk_store/6, xae_t12_walk_sc/6, xae_t12_walk/5, xae_t12_collect_noms/3, xae_t12_add_nom/2, xae_t12_fv_lim/0, xae_t12_fv_binder_head_p/1, xae_t12_fv_opaque_head_p/1, xae_t12_qq_form_p/1, xae_t12_qq_code/1, xae_t12_qq_holes/2, xae_t12_qq_push_vec/4, xae_t12_qq_push_elems/3, xae_t12_special_p/1, xae_t12_fv_literal_sym_p/1, xae_t12_fv_bnd_name/1, xae_t12_fv_add_names/2, xae_t12_fv_push_inits/3, xae_t12_fv_push_body/3, xae_t12_fv_push_inits_seq/3, xae_t12_fv_pat_var_p/2, xae_t12_collect_vars/2, xae_t12_put_vars/2, xae_t12_fv_pat_names/3, xae_t12_fv_def_head_p/1, xae_t12_recv_after_p/1, xae_t12_clause_binds/3, xae_t12_fv_push_clauses/5, xae_t12_fv_push_spec/4, xae_t12_ctr_elems/2, xae_t12_ctr_ref_elems/2, xae_t12_len_idx_p/1, xae_t12_fv_push_leaves/4, xae_t12_rec_leaves/2, xae_t12_rec_types/2, xae_t12_unwrap_opt/1, xae_t12_type_kids/2, xae_t12_spec_leaves/3, xae_t12_ctr_form_p/2, xae_t12_typed_bnd_p/1, xae_t12_fv_push_bnd_specs/5, xae_t12_fv_push_var_specs/4, xae_t12_fv_push_lam_refs/5, xae_t12_fv_push_param_refs/4, xae_t12_fv_push_binder/4, xae_t12_fv_lam_body/1, xae_t12_fv_add_head/4, xae_t12_fv_scan/6, xae_t12_fv_chk_preds/4, xae_t12_chk_alias_fv/4, xae_t12_rec_self_hit/4, xae_t12_rec_alias_set/1, xae_t12_type_forms/2, xae_t12_rec_alias_seed/2, xae_t12_rec_alias_fix/3, xae_t12_rec_alias_step/2, xae_t12_ctr_alias_set/3, xae_t12_ctr_rec_set/3, xae_t12_ctr_reaches_p/4, xae_t12_fv_chk_rec/4, xae_t12_names_alias/3, xae_t12_names_alias_loop/3, xae_t12_collect_ref_aliases/3, xae_t12_chk_aliases/4, xae_t12_hy_heads/3, xae_t12_free_refs/3, xae_t12_alias_part/5, xae_t12_rec_alias_part/4, xae_t12_ctr_alias_part/4, xae_t12_ctr_alias_rhs/3, xae_t12_ctr_full_parts/7, xae_t12_alias_parts/5, xae_t12_opt_type_p/1, xae_t12_values_type_p/1, xae_t12_hy_chk_ret/5, xae_t12_slot_specs/3, xae_t12_hy_first_hit/2, xae_t12_hy_chk/4, xae_t12_hy_chk_binders/5, xae_t12_hy_chk_def/3, xae_t12_hdr_tps/2, xae_t12_ctr_tps/2, xae_t12_hy_chk_fields/4, xae_t12_hy_chk_struct/2, xae_t12_hy_chk_vars/4, xae_t12_hy_chk_data/2, xae_t12_req_method_p/1, xae_t12_hy_trait/3, xae_t12_hy_program/3, xae_t12_tp_chk_type/4, xae_t12_tp_chk_loop/3, xae_t12_fn_type_p/1, xae_t12_tp_push_elems/2, xae_t12_rec_push/2, xae_t12_tail/2, xae_t12_nth_or/2, xae_t12_def_hs_p/1, xae_t12_arrow_p/1, xae_t12_sc_tps/3, xae_t12_sc_env_add/2, xae_t12_sc_env_put/2, xae_t12_sc_push_list/3, xae_t12_sc_push_decls/3, xae_t12_sc_walk/2, xae_t12_decl_hs_p/1, xae_t12_sc_decl/4, xae_t12_sc_chk_decl/4, xae_t12_sc_push_decl/5, xae_t12_sc_push_raw_leaves/4, xae_t12_sc_push/5, xae_t12_sc_push_inits/3, xae_t12_sc_push_seq/4, xae_t12_sc_push_bnd_specs/5, xae_t12_sc_push_var_specs/4, xae_t12_sc_push_def/5, xae_t12_sc_push_lam/5, xae_t12_skip_cap/2, xae_t12_sc_push_ret/5, xae_t12_sc_push_slots/4, xae_t12_sc_push_spec/4, xae_t12_sc_push_recal/6, xae_t12_sc_push_leaves/4, xae_t12_sc_push_specs/4, xae_t12_sc_push_fields/4, xae_t12_sc_push_vars/4, xae_t12_sc_push_body/3, xae_t12_sc_push_cls/4, xae_t12_sc_push_trait/4, xae_t12_sc_push_sig/4, xae_t12_sc_chk_node/4, xae_t12_sc_chk_sig/5, xae_t12_sc_chk_fields/3, xae_t12_sc_chk_variants/3, xae_t12_sc_chk_trait/3, xae_t12_typed_var_p/1, xae_t12_sc_chk_bnd/5, xae_t12_sc_chk_let/5, xae_t12_sc_chk_seq/4, xae_t12_sc_chk_vars/5, xae_t12_priv_hit/2, xae_t12_vec_onto/3, xae_t12_chk_exported/3, xae_t12_rec_reach/6, xae_t12_recal_name/3, xae_t12_recal_rhs/3, xae_t12_ctral_name/3, xae_t12_ctral_rhs/3, xae_t12_mod_rw_rtype/4, xae_mod_rw_type_lex/4, xae_t12_mod_ctr_p/3, xae_t12_mod_ctr_spec_p/3, xae_t12_mod_spec_leaf_p/4, xae_t12_ctr_spec_p/3, xae_t12_any_refine_p/3, xae_t12_wrap_type_p/1, xae_mod_rw_wrap_types/5, xae_t12_field_lex/1, xae_t12_mod_rw_field_tail/2, xae_mtp_rw_rtype/4, xae_mtp_rw_hole_items/5, xae_mtp_rw_rec_items/5, xae_mtp_rw_wrap_types/5, xae_t12_mtp_no_hole_tail_p/1, xae_t12_static_program/3]).
+-export([xae_t12_quote_type_p/1, xae_t12_singleton_name/1, xae_t12_chk_singleton/1, xae_t12_singleton_pt/1, xae_t12_singleton_ok_p/2, xae_t12_lenvar_pt_p/1, xae_t12_lenvar_head/1, xae_t12_lenvar_var/1, xae_t12_lenvar_name/1, xae_t12_len_pfx/1, xae_t12_lenvar_pt/2, xae_t12_len_sym_p/1, xae_t12_chk_lenvar_scope/3, xae_t12_val_len/1, xae_t12_any_lenvar_p/1, xae_t12_lookup_lenvar/3, xae_t12_lenvar_loop/4, xae_t12_check_lenvars/3, xae_t12_rt_lenvar/3, xae_t12_refine_bad_head_p/1, xae_t12_all_pairs_p/1, xae_t12_binder_p/1, xae_t12_refine_shape_p/1, xae_t12_refine_base_p/3, xae_t12_refine_p/3, xae_t12_binder_tp_p/3, xae_t12_chk_binder_tp/3, xae_t12_raise_tapp/2, xae_t12_chk_binder_tp_own/3, xae_t12_subst_sym/3, xae_t12_structured_p/1, xae_t12_push_elems/2, xae_t12_mentions_p/2, xae_t12_rebind_pred/3, xae_t12_subst_preds/4, xae_t12_lvl_p/1, xae_t12_refine_merge/5, xae_t12_base_lvls/4, xae_t12_validate_refine/4, xae_t12_mod_refine_base_arity_p/5, xae_t12_mod_refine_base_p/3, xae_t12_maybe_refined_p/3, xae_t12_refine_of/3, xae_t12_preds_for/4, xae_t12_lvl_preds/4, xae_t12_lvl_lets/5, xae_t12_conj/1, xae_t12_values_ret_preds/5, xae_t12_ret_refine/3, xae_t12_check_typed_binder/4, xae_t12_check_bind_list/4, xae_t12_bind_ens_results/2, xae_t12_bind_ens_slots/3, xae_t12_ret_alias2/3, xae_t12_unrefine/2, xae_t12_unrefine_list/3, xae_t12_field_reqs/4, xae_t12_field_upd_reqs/3, xae_t12_tscope/1, xae_t12_base_type/3, xae_t12_trait_sig/5, xae_t12_trait_params/5, xae_t12_reqs_onto/2, xae_t12_trait_ret/3, xae_t12_ret_pred_form_p/3, xae_t12_mem_p/2, xae_t12_missing/3, xae_t12_mems_name/2, xae_t12_singleton_members/2, xae_t12_static_ty/4, xae_t12_union_nom/2, xae_t12_case_keys/3, xae_t12_reject_quoted_key/1, xae_t12_chk_case_keys/4, xae_t12_key_names/2, xae_t12_chk_case_arms/3, xae_t12_env_ty/2, xae_t12_drop_mem/3, xae_t12_eq_pair/1, xae_t12_narrow_sym_ty/3, xae_t12_narrow_env/3, xae_t12_find_tparam_idx/3, xae_t12_expr_ty/5, xae_t12_collect_fsigs/2, xae_t12_raw_param_tys/2, xae_t12_walk_list/5, xae_t12_bind_one/5, xae_t12_bind_params/5, xae_t12_walk_def/5, xae_t12_walk_lambda/5, xae_t12_walk_let/6, xae_t12_walk_letstar_bnds/6, xae_t12_walk_bnd_inits/5, xae_t12_bind_bnds/4, xae_t12_walk_bind/5, xae_t12_walk_cl_bodies/6, xae_t12_walk_if/5, xae_t12_walk_cond/5, xae_t12_walk_case/5, xae_t12_walk_store/6, xae_t12_walk_sc/6, xae_t12_walk/5, xae_t12_collect_noms/3, xae_t12_add_nom/2, xae_t12_fv_lim/0, xae_t12_fv_binder_head_p/1, xae_t12_fv_opaque_head_p/1, xae_t12_qq_form_p/1, xae_t12_qq_code/1, xae_t12_qq_holes/2, xae_t12_qq_push_vec/4, xae_t12_qq_push_elems/3, xae_t12_special_p/1, xae_t12_fv_literal_sym_p/1, xae_t12_fv_bnd_name/1, xae_t12_fv_add_names/2, xae_t12_fv_push_inits/3, xae_t12_fv_push_body/3, xae_t12_fv_push_inits_seq/3, xae_t12_fv_pat_var_p/2, xae_t12_collect_vars/2, xae_t12_put_vars/2, xae_t12_fv_pat_names/3, xae_t12_fv_def_head_p/1, xae_t12_recv_after_p/1, xae_t12_clause_binds/3, xae_t12_fv_push_clauses/5, xae_t12_fv_push_spec/4, xae_t12_ctr_elems/2, xae_t12_ctr_ref_elems/2, xae_t12_len_idx_p/1, xae_t12_fv_push_leaves/4, xae_t12_rec_leaves/2, xae_t12_rec_types/2, xae_t12_unwrap_opt/1, xae_t12_type_kids/2, xae_t12_spec_leaves/3, xae_t12_ctr_form_p/2, xae_t12_typed_bnd_p/1, xae_t12_fv_push_bnd_specs/5, xae_t12_fv_push_var_specs/4, xae_t12_fv_push_lam_refs/5, xae_t12_fv_push_param_refs/4, xae_t12_fv_push_binder/4, xae_t12_fv_lam_body/1, xae_t12_fv_add_head/4, xae_t12_fv_scan/6, xae_t12_fv_chk_preds/4, xae_t12_chk_alias_fv/4, xae_t12_rec_self_hit/4, xae_t12_rec_alias_set/1, xae_t12_type_forms/2, xae_t12_rec_alias_seed/2, xae_t12_rec_alias_fix/3, xae_t12_rec_alias_step/2, xae_t12_ctr_alias_set/3, xae_t12_ctr_rec_set/3, xae_t12_ctr_reaches_p/4, xae_t12_fv_chk_rec/4, xae_t12_names_alias/3, xae_t12_names_alias_loop/3, xae_t12_collect_ref_aliases/3, xae_t12_chk_aliases/4, xae_t12_hy_heads/3, xae_t12_free_refs/3, xae_t12_alias_part/5, xae_t12_rec_alias_part/4, xae_t12_ctr_alias_part/4, xae_t12_ctr_alias_rhs/3, xae_t12_ctr_full_parts/7, xae_t12_alias_parts/5, xae_t12_opt_type_p/1, xae_t12_values_type_p/1, xae_t12_hy_chk_ret/5, xae_t12_slot_specs/3, xae_t12_hy_first_hit/2, xae_t12_hy_chk/4, xae_t12_hy_chk_binders/5, xae_t12_hy_chk_def/3, xae_t12_hdr_tps/2, xae_t12_ctr_tps/2, xae_t12_hy_chk_fields/4, xae_t12_hy_chk_struct/2, xae_t12_hy_chk_vars/4, xae_t12_hy_chk_data/2, xae_t12_req_method_p/1, xae_t12_hy_trait/3, xae_t12_hy_program/3, xae_t12_tp_chk_type/4, xae_t12_tp_chk_loop/3, xae_t12_fn_type_p/1, xae_t12_tp_push_elems/2, xae_t12_rec_push/2, xae_t12_tail/2, xae_t12_nth_or/2, xae_t12_def_hs_p/1, xae_t12_arrow_p/1, xae_t12_sc_tps/3, xae_t12_sc_env_add/2, xae_t12_sc_env_put/2, xae_t12_sc_push_list/3, xae_t12_sc_push_decls/3, xae_t12_sc_walk/2, xae_t12_decl_hs_p/1, xae_t12_sc_decl/4, xae_t12_sc_chk_decl/4, xae_t12_sc_push_decl/5, xae_t12_sc_push_raw_leaves/4, xae_t12_sc_push/5, xae_t12_sc_push_inits/3, xae_t12_sc_push_seq/4, xae_t12_sc_push_bnd_specs/5, xae_t12_sc_push_var_specs/4, xae_t12_sc_push_def/5, xae_t12_sc_push_lam/5, xae_t12_skip_cap/2, xae_t12_sc_push_ret/5, xae_t12_sc_push_slots/4, xae_t12_sc_push_spec/4, xae_t12_sc_push_recal/6, xae_t12_sc_push_leaves/4, xae_t12_sc_push_specs/4, xae_t12_sc_push_fields/4, xae_t12_sc_push_vars/4, xae_t12_sc_push_body/3, xae_t12_sc_push_cls/4, xae_t12_sc_push_trait/4, xae_t12_sc_push_sig/4, xae_t12_sc_chk_node/4, xae_t12_sc_chk_sig/5, xae_t12_sc_chk_fields/3, xae_t12_sc_chk_variants/3, xae_t12_sc_chk_trait/3, xae_t12_typed_var_p/1, xae_t12_sc_chk_bnd/5, xae_t12_sc_chk_let/5, xae_t12_sc_chk_seq/4, xae_t12_sc_chk_vars/5, xae_t12_priv_hit/2, xae_t12_vec_onto/3, xae_t12_chk_exported/3, xae_t12_rec_reach/6, xae_t12_recal_name/3, xae_t12_recal_rhs/3, xae_t12_ctral_name/3, xae_t12_ctral_rhs/3, xae_t12_mod_rw_rtype/4, xae_mod_rw_type_lex/4, xae_t12_mod_ctr_p/3, xae_t12_mod_ctr_spec_p/3, xae_t12_mod_spec_leaf_p/4, xae_t12_ctr_spec_p/3, xae_t12_any_refine_p/3, xae_t12_wrap_type_p/1, xae_mod_rw_wrap_types/5, xae_t12_field_lex/1, xae_t12_mod_rw_field_tail/2, xae_mtp_rw_rtype/4, xae_mtp_rw_hole_items/5, xae_mtp_rw_rec_items/5, xae_mtp_rw_wrap_types/5, xae_t12_mtp_no_hole_tail_p/1, xae_t12_static_program/3]).
 
 %% Recognizes the reader's spelling of a singleton symbol literal type: `'ok` arrives as `(quote ok)`.
 % -spec xae_t12_quote_type_p(any()) -> boolean().
@@ -1261,72 +1261,105 @@ xae_t12_narrow_sym_ty(Ty, Nm, Pol) ->
         end
     end.
 
-%% Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
-% -spec xae_t12_narrow_env(any(), boolean(), any()) -> any().
-xae_t12_narrow_env(CondE, Pol, Env) ->
-    case (is_atom(CondE) andalso (not (CondE =:= nil orelse CondE =:= []))) of
-        true -> K = string:lowercase(al_str(CondE)),
-        Ty = maps:get(K, Env, nil),
-        case (al_truthy(Pol) andalso (is_list(Ty) andalso Ty =/= []) andalso (al_car(Ty) =:= opt)) of
-            true -> al_put(Env, K, al_cdr(Ty));
-            false -> Env
-        end;
-        false -> case (not ((is_list(CondE) andalso CondE =/= []) andalso
-            is_atom(al_car(CondE)) andalso
-            (not al_null(al_car(CondE))))) of
-            true -> Env;
-            false -> Hn = string:lowercase(al_str(al_car(CondE))),
-            Args = al_cdr(CondE),
-            case maps:is_key(Hn, Env) of
-                true -> Env;
-                false -> case ((Hn =:= "not") andalso
-                    (is_list(Args) andalso Args =/= []) andalso
-                    al_null(al_cdr(al_cdr(CondE)))) of
-                    true -> xae_t12_narrow_env(al_car(Args), (not al_truthy(Pol)), Env);
-                    false -> case ((Hn =:= "and") andalso al_truthy(Pol)) of
-                        true -> xae_t12_narrow_list(Args, true, Env);
-                        false -> case ((Hn =:= "or") andalso (not al_truthy(Pol))) of
-                            true -> xae_t12_narrow_list(Args, nil, Env);
-                            false -> case ((Hn =:= "null") andalso
-                                (is_list(Args) andalso Args =/= []) andalso
-                                al_null(al_cdr(Args)) andalso
-                                is_atom(al_car(Args)) andalso
-                                (not al_null(al_car(Args)))) of
-                                true -> K_1 = string:lowercase(al_str(al_car(Args))),
-                                Ty_1 = maps:get(K_1, Env, nil),
-                                case ((not al_truthy(Pol)) andalso
-                                    (is_list(Ty_1) andalso Ty_1 =/= []) andalso
-                                    (al_car(Ty_1) =:= opt)) of
-                                    true -> al_put(Env, K_1, al_cdr(Ty_1));
-                                    false -> Env
-                                end;
-                                false -> case ((Hn =:= "eq") orelse (Hn =:= "equal")) of
-                                    true -> Pr = xae_t12_eq_pair(Args),
-                                    case (Pr =:= nil orelse Pr =:= []) of
-                                        true -> Env;
-                                        false ->
-                                            Ty_2 = maps:get(al_car(Pr), Env, nil),
-                                            case (Ty_2 =:= nil orelse Ty_2 =:= []) of
-                                                true -> Env;
-                                                false -> al_put(Env, al_car(Pr), xae_t12_narrow_sym_ty(Ty_2, al_cdr(Pr), Pol))
+%% Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists.
+% local
+xae_t12_rev_prefix(Cs, Acc) ->
+    case (not (is_list(Cs) andalso Cs =/= [])) of
+        true -> Acc;
+        false -> xae_t12_rev_prefix(al_cdr(Cs), al_cons(al_car(Cs), Acc))
+    end.
+
+%% Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`.
+% local
+% -spec xae_t12_push_pol(any(), boolean(), any()) -> any().
+xae_t12_push_pol(Rcs, Pol, Stk) ->
+    case (Rcs =:= nil orelse Rcs =:= []) of
+        true -> Stk;
+        false -> xae_t12_push_pol(al_cdr(Rcs), Pol, al_cons(al_cons(al_car(Rcs), Pol), Stk))
+    end.
+
+%% Explicit-stack worker applying flow-sensitive narrowing for `if`/`cond`/`and`/`or`/`not`/`null`/`eq`/`equal`.
+% local
+xae_t12_narrow_work(Stk, Env) ->
+    case ((Stk =:= nil orelse Stk =:= []) orelse (al_len(Env) =:= 0)) of
+        true -> Env;
+        false ->
+            CondE = al_car(al_car(Stk)),
+            Pol = al_cdr(al_car(Stk)),
+            Rest = al_cdr(Stk),
+            case (is_atom(CondE) andalso (not (CondE =:= nil orelse CondE =:= []))) of
+                true -> K = string:lowercase(al_str(CondE)),
+                Ty = maps:get(K, Env, nil),
+                xae_t12_narrow_work(
+                    Rest,
+                    case (al_truthy(Pol) andalso (is_list(Ty) andalso Ty =/= []) andalso (al_car(Ty) =:= opt)) of
+                        true -> al_put(Env, K, al_cdr(Ty));
+                        false -> Env
+                    end
+                );
+                false -> case (not ((is_list(CondE) andalso CondE =/= []) andalso
+                    is_atom(al_car(CondE)) andalso
+                    (not al_null(al_car(CondE))))) of
+                    true -> xae_t12_narrow_work(Rest, Env);
+                    false -> Hn = string:lowercase(al_str(al_car(CondE))),
+                    Args = al_cdr(CondE),
+                    case maps:is_key(Hn, Env) of
+                        true -> xae_t12_narrow_work(Rest, Env);
+                        false -> case ((Hn =:= "not") andalso
+                            (is_list(Args) andalso Args =/= []) andalso
+                            al_null(al_cdr(al_cdr(CondE)))) of
+                            true -> xae_t12_narrow_work(al_cons(al_cons(al_car(Args), (not al_truthy(Pol))), Rest), Env);
+                            false -> case ((Hn =:= "and") andalso al_truthy(Pol)) of
+                                true -> xae_t12_narrow_work(xae_t12_push_pol(xae_t12_rev_prefix(Args, nil), true, Rest), Env);
+                                false -> case ((Hn =:= "or") andalso (not al_truthy(Pol))) of
+                                    true -> xae_t12_narrow_work(xae_t12_push_pol(xae_t12_rev_prefix(Args, nil), nil, Rest), Env);
+                                    false -> case ((Hn =:= "null") andalso
+                                        (is_list(Args) andalso Args =/= []) andalso
+                                        al_null(al_cdr(Args)) andalso
+                                        is_atom(al_car(Args)) andalso
+                                        (not al_null(al_car(Args)))) of
+                                        true -> K_1 = string:lowercase(al_str(al_car(Args))),
+                                        Ty_1 = maps:get(K_1, Env, nil),
+                                        xae_t12_narrow_work(
+                                            Rest,
+                                            case ((not al_truthy(Pol)) andalso
+                                                (is_list(Ty_1) andalso Ty_1 =/= []) andalso
+                                                (al_car(Ty_1) =:= opt)) of
+                                                true -> al_put(Env, K_1, al_cdr(Ty_1));
+                                                false -> Env
                                             end
-                                    end;
-                                    false -> Env
+                                        );
+                                        false -> case ((Hn =:= "eq") orelse (Hn =:= "equal")) of
+                                            true -> Pr = xae_t12_eq_pair(Args),
+                                            case (Pr =:= nil orelse Pr =:= []) of
+                                                true -> xae_t12_narrow_work(Rest, Env);
+                                                false ->
+                                                    Ty_2 = maps:get(al_car(Pr), Env, nil),
+                                                    xae_t12_narrow_work(
+                                                        Rest,
+                                                        case (Ty_2 =:= nil orelse Ty_2 =:= []) of
+                                                            true -> Env;
+                                                            false -> al_put(Env, al_car(Pr), xae_t12_narrow_sym_ty(Ty_2, al_cdr(Pr), Pol))
+                                                        end
+                                                    )
+                                            end;
+                                            false -> xae_t12_narrow_work(Rest, Env)
+                                        end
+                                    end
                                 end
                             end
                         end
                     end
                 end
             end
-        end
     end.
 
-%% Folds `xae-t12-narrow-env` across a conjunction or negated disjunction of tests.
-% -spec xae_t12_narrow_list(any(), boolean(), any()) -> any().
-xae_t12_narrow_list(Cs, Pol, Env) ->
-    case (not (is_list(Cs) andalso Cs =/= [])) of
+%% Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`.
+% -spec xae_t12_narrow_env(any(), boolean(), any()) -> any().
+xae_t12_narrow_env(CondE, Pol, Env) ->
+    case (al_len(Env) =:= 0) of
         true -> Env;
-        false -> xae_t12_narrow_list(al_cdr(Cs), Pol, xae_t12_narrow_env(al_car(Cs), Pol, Env))
+        false -> xae_t12_narrow_work([al_cons(CondE, Pol)], Env)
     end.
 
 %% Finds the parameter index whose raw type equals generic type parameter `tp`, or -1.
@@ -1625,36 +1658,90 @@ xae_t12_walk_cl_bodies(Cls, Env, Noms, Smap, Fsigs, Clear) ->
             xae_t12_walk_cl_bodies(al_cdr(Cls), Env, Noms, Smap, Fsigs, Clear)
     end.
 
-%% Audits `if` with flow-sensitive narrowing on the true and false branches.
+%% Audits `if` with flow-sensitive narrowing on both branches without re-traversing nested `and`/`or` tests.
 xae_t12_walk_if(Args, Env, Noms, Smap, Fsigs) ->
     case (not (is_list(Args) andalso Args =/= [])) of
         true -> true;
         false ->
             C = al_car(Args),
-            xae_t12_walk(C, Env, Noms, Smap, Fsigs),
-            case al_pairp(al_cdr(Args)) of
-                true -> xae_t12_walk(al_car(al_cdr(Args)), xae_t12_narrow_env(C, true, Env), Noms, Smap, Fsigs);
-                false -> true
+            HasT = al_pairp(al_cdr(Args)),
+            HasF = al_pairp(al_cdr(al_cdr(Args))),
+            MT = case al_truthy(HasT) of true -> xae_t12_sc_match_p(C, true, Env); false -> nil end,
+            MF = case (not al_truthy(MT)) of
+                true ->
+                    case al_truthy(HasF) of true -> xae_t12_sc_match_p(C, nil, Env); false -> nil end;
+                false -> nil
             end,
-            case al_pairp(al_cdr(al_cdr(Args))) of
-                true -> xae_t12_walk(al_nth(2, Args), xae_t12_narrow_env(C, nil, Env), Noms, Smap, Fsigs);
-                false -> true
+            case al_truthy(MT) of
+                true -> Et = xae_t12_walk_narrow(C, true, Env, Noms, Smap, Fsigs),
+                xae_t12_walk(al_car(al_cdr(Args)), Et, Noms, Smap, Fsigs),
+                case al_truthy(HasF) of
+                    true -> xae_t12_walk(al_nth(2, Args), xae_t12_narrow_env(C, nil, Env), Noms, Smap, Fsigs);
+                    false -> true
+                end;
+                false -> case al_truthy(MF) of
+                    true -> Ef = xae_t12_walk_narrow(C, nil, Env, Noms, Smap, Fsigs),
+                    case al_truthy(HasT) of
+                        true -> xae_t12_walk(al_car(al_cdr(Args)), xae_t12_narrow_env(C, true, Env), Noms, Smap, Fsigs);
+                        false -> true
+                    end,
+                    xae_t12_walk(al_nth(2, Args), Ef, Noms, Smap, Fsigs);
+                    false -> xae_t12_walk(C, Env, Noms, Smap, Fsigs),
+                    case al_truthy(HasT) of
+                        true -> xae_t12_walk(al_car(al_cdr(Args)), xae_t12_narrow_env(C, true, Env), Noms, Smap, Fsigs);
+                        false -> true
+                    end,
+                    case al_truthy(HasF) of
+                        true -> xae_t12_walk(al_nth(2, Args), xae_t12_narrow_env(C, nil, Env), Noms, Smap, Fsigs);
+                        false -> true
+                    end
+                end
             end
     end.
 
-%% Audits `cond` clauses sequentially, propagating negated test narrowings to subsequent arms.
+%% Audits `cond` clauses sequentially, propagating negated test narrowings in O(N) without re-traversing `and`/`or`.
 xae_t12_walk_cond(Cls, Env, Noms, Smap, Fsigs) ->
     case (not (is_list(Cls) andalso Cls =/= [])) of
         true -> true;
         false ->
             Cl = al_car(Cls),
+            More = al_pairp(al_cdr(Cls)),
             case (not (is_list(Cl) andalso Cl =/= [])) of
                 true -> xae_t12_walk_cond(al_cdr(Cls), Env, Noms, Smap, Fsigs);
                 false ->
                     Test = al_car(Cl),
-                    xae_t12_walk(Test, Env, Noms, Smap, Fsigs),
-                    xae_t12_walk_list(al_cdr(Cl), xae_t12_narrow_env(Test, true, Env), Noms, Smap, Fsigs),
-                    xae_t12_walk_cond(al_cdr(Cls), xae_t12_narrow_env(Test, nil, Env), Noms, Smap, Fsigs)
+                    HasB = al_pairp(al_cdr(Cl)),
+                    MT = case al_truthy(HasB) of true -> xae_t12_sc_match_p(Test, true, Env); false -> nil end,
+                    MF = case (not al_truthy(MT)) of
+                        true ->
+                            case al_truthy(More) of true -> xae_t12_sc_match_p(Test, nil, Env); false -> nil end;
+                        false -> nil
+                    end,
+                    case al_truthy(MT) of
+                        true -> Et = xae_t12_walk_narrow(Test, true, Env, Noms, Smap, Fsigs),
+                        xae_t12_walk_list(al_cdr(Cl), Et, Noms, Smap, Fsigs),
+                        case al_truthy(More) of
+                            true -> xae_t12_walk_cond(al_cdr(Cls), xae_t12_narrow_env(Test, nil, Env), Noms, Smap, Fsigs);
+                            false -> true
+                        end;
+                        false -> case al_truthy(MF) of
+                            true -> Ef = xae_t12_walk_narrow(Test, nil, Env, Noms, Smap, Fsigs),
+                            case al_truthy(HasB) of
+                                true -> xae_t12_walk_list(al_cdr(Cl), xae_t12_narrow_env(Test, true, Env), Noms, Smap, Fsigs);
+                                false -> true
+                            end,
+                            xae_t12_walk_cond(al_cdr(Cls), Ef, Noms, Smap, Fsigs);
+                            false -> xae_t12_walk(Test, Env, Noms, Smap, Fsigs),
+                            case al_truthy(HasB) of
+                                true -> xae_t12_walk_list(al_cdr(Cl), xae_t12_narrow_env(Test, true, Env), Noms, Smap, Fsigs);
+                                false -> true
+                            end,
+                            case al_truthy(More) of
+                                true -> xae_t12_walk_cond(al_cdr(Cls), xae_t12_narrow_env(Test, nil, Env), Noms, Smap, Fsigs);
+                                false -> true
+                            end
+                        end
+                    end
             end
     end.
 
@@ -1691,15 +1778,72 @@ xae_t12_walk_store(Op, Args, Env, Noms, Smap, Fsigs) ->
     end,
     xae_t12_walk_list(Args, Env, Noms, Smap, Fsigs).
 
+%% True when `e` is an unshadowed `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form.
+% local
+% -spec xae_t12_sc_match_p(any(), boolean(), any()) -> boolean().
+xae_t12_sc_match_p(E, Pol, Env) ->
+    case (is_list(E) andalso E =/= []) of
+        true ->
+            case is_atom(al_car(E)) of
+                true ->
+                    case (not al_null(al_car(E))) of
+                        true ->
+                            begin
+                                Hn = string:lowercase(al_str(al_car(E))),
+                                ((Hn =:= case al_truthy(Pol) of
+                                        true -> "and";
+                                        false -> "or"
+                                    end) andalso
+                                    (not maps:is_key(Hn, Env)))
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Audits `e` and computes its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`.
+% local
+% -spec xae_t12_walk_narrow(any(), boolean(), any(), any(), any(), any()) -> any().
+xae_t12_walk_narrow(E, Pol, Env, Noms, Smap, Fsigs) ->
+    case al_truthy(xae_t12_sc_match_p(E, Pol, Env)) of
+        true -> xae_t12_walk_sc_env(al_cdr(E), Pol, Env, Noms, Smap, Fsigs, true);
+        false ->
+            xae_t12_walk(E, Env, Noms, Smap, Fsigs),
+            xae_t12_narrow_env(E, Pol, Env)
+    end.
+
+%% Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true.
+% local
+% -spec xae_t12_walk_sc_env(any(), boolean(), any(), any(), any(), any(), boolean()) -> any().
+xae_t12_walk_sc_env(Args, Pol, Env, Noms, Smap, Fsigs, NeedEnv) ->
+    case (not (is_list(Args) andalso Args =/= [])) of
+        true -> Env;
+        false -> case (not al_pairp(al_cdr(Args))) of
+            true -> case al_truthy(NeedEnv) of
+                true -> xae_t12_walk_narrow(al_car(Args), Pol, Env, Noms, Smap, Fsigs);
+                false ->
+                    xae_t12_walk(al_car(Args), Env, Noms, Smap, Fsigs),
+                    Env
+            end;
+            false -> xae_t12_walk_sc_env(
+                al_cdr(Args),
+                Pol,
+                xae_t12_walk_narrow(al_car(Args), Pol, Env, Noms, Smap, Fsigs),
+                Noms,
+                Smap,
+                Fsigs,
+                NeedEnv
+            )
+        end
+    end.
+
 %% Audits short-circuit `and` / `or` operands sequentially, propagating truthy or falsy narrowings forward.
 % -spec xae_t12_walk_sc(any(), boolean(), any(), any(), any(), any()) -> any().
 xae_t12_walk_sc(Args, Pol, Env, Noms, Smap, Fsigs) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
-        true -> true;
-        false ->
-            xae_t12_walk(al_car(Args), Env, Noms, Smap, Fsigs),
-            xae_t12_walk_sc(al_cdr(Args), Pol, xae_t12_narrow_env(al_car(Args), Pol, Env), Noms, Smap, Fsigs)
-    end.
+    xae_t12_walk_sc_env(Args, Pol, Env, Noms, Smap, Fsigs, nil),
+    true.
 
 %% Walks one expression for the Wave-T12 static audits, threading the scope of names whose static type is a
 %% closed singleton union or a declared struct/ADT.

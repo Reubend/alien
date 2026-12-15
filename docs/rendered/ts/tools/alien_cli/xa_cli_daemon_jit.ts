@@ -389,7 +389,12 @@ function xacUxRpcReadRequest(pipeP: boolean): unknown {
       return null;
     }
   } else {
-    return (readLine() + "\n");
+    const ln = readLine();
+    if (stringp(ln)) {
+      return (ln + "\n");
+    } else {
+      return null;
+    }
   }
 }
 

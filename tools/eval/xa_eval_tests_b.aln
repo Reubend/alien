@@ -2160,10 +2160,25 @@
       (xae-assert-run "deep-quoted-20k-no-stack-overflow" src-plain t (xae-make-env))
       (xae-assert-run "deep-quoted-20k-intern-eq-parity" src-lit (list t t t) (xae-make-env)))))
 
+;; Verifies xae-cli-parse rejects conflicting modes and dropped mode-only options while accepting valid flag sets.
+(def- xae-parity-cli-mode-conflicts () -> bool
+  (let ((parse (lambda ((xs xae-str-list)) -> vec (xae-cli-parse xs nil nil nil nil nil nil nil nil))))
+    (and
+      (eq (at (funcall parse (list "--self-test" "--eval" "1")) 0) 'err)
+      (eq (at (funcall parse (list "--eval" "1" "--eval-file" "a.aln")) 0) 'err)
+      (eq (at (funcall parse (list "--eval" "1" "--call" "f")) 0) 'err)
+      (eq (at (funcall parse (list "--eval" "1" "--args" "()")) 0) 'err)
+      (eq (at (funcall parse (list "--eval-file" "a.aln" "--args" "()")) 0) 'err)
+      (eq (at (funcall parse (list "--self-test" "--raw")) 0) 'err)
+      (eq (at (funcall parse (list "--self-test" "--check-contracts")) 0) 'err)
+      (eq (at (funcall parse (list "--eval" "1" "--raw" "--check-contracts")) 0) 'eval-expr)
+      (eq (at (funcall parse (list "--eval-file" "a.aln" "--call" "main" "--args" "()" "--" "--extra")) 0) 'eval-file))))
+
 ;; Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 ;; typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 (def xae-parity-t7-types () (!io !fs !net !exec !actors !jit !try)
   (and
+    (xae-parity-cli-mode-conflicts)
     (xae-parity-cli-eval-file-hardening)
     (xae-parity-shift-shadow-and-u64)
     (xae-parity-nan-map-and-raw-vec-guards)

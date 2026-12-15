@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 38 fns, 0 structs | 18 effectful]
+// [Alien pure view (rust) | 40 fns, 0 structs | 18 effectful]
 // effects: sys-exec=1
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -391,45 +391,43 @@ pub fn xav_sym_name(x: Val) -> Option<String> {
     }
 }
 
-/// Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-/// `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-pub fn xav_mod_names(fs: Val, dm: Val, im: Val) -> (Vec<Val>, Vec<Val>) {
+/// Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+// local
+fn xav_mod_names_stk(fs: Val, stk: Val, dm: HashMap<String, bool>, im: Vec<Val>) -> (HashMap<String, bool>, Vec<Val>) {
     if (!pairp(fs)) {
-        cons(dm, im)
+        if stk.is_none() {
+            cons(dm, im)
+        } else {
+            xav_mod_names_stk(head(stk), tail(stk), dm, im)
+        }
     } else {
         let f = head(fs);
+        let rem = tail(fs);
         let h = (if pairp(f) { xav_sym_name(head(f)) } else { None });
         let nm = (if (stringp(h) && pairp(tail(f))) { xav_sym_name(nth(1, f)) } else { None });
         if ((h == "import") && stringp(nm)) {
-            xav_mod_names(tail(fs), dm, cons(nm, im))
+            xav_mod_names_stk(rem, stk, dm, cons(nm, im))
         } else if ((h == "module") && stringp(nm)) {
-            let r = xav_mod_names(tail(tail(f)), cons(nm, dm), im);
-            xav_mod_names(tail(fs), head(r), tail(r))
+            xav_mod_names_stk(tail(tail(f)), (if pairp(rem) { cons(rem, stk) } else { stk }), map_put(dm, nm, true), im)
         } else {
-            xav_mod_names(tail(fs), dm, im)
+            xav_mod_names_stk(rem, stk, dm, im)
         }
     }
 }
 
-/// True when some name of `im` is missing from `dm`.
-pub fn xav_names_missing_p(im: Val, dm: Val) -> bool {
+/// Module names the forms `fs` define and import, as (defined-set . imported-list).
+pub fn xav_mod_names(fs: Val, dm: HashMap<String, bool>, im: Vec<Val>) -> (HashMap<String, bool>, Vec<Val>) {
+    xav_mod_names_stk(fs, None, dm, im)
+}
+
+/// True when some name of `im` is missing from defined-module set `dm`.
+pub fn xav_names_missing_p(im: Val, dm: HashMap<String, bool>) -> bool {
     if im.is_none() {
         None
-    } else if al_truthy(&(xav_str_in_list_p(head(im), dm))) {
+    } else if dm.contains_key(head(im)) {
         xav_names_missing_p(tail(im), dm)
     } else {
         true
-    }
-}
-
-/// True when `s` is an element of the string list `xs`.
-pub fn xav_str_in_list_p(s: String, xs: Val) -> bool {
-    if xs.is_none() {
-        None
-    } else if (s == head(xs)) {
-        true
-    } else {
-        xav_str_in_list_p(s, tail(xs))
     }
 }
 
@@ -453,7 +451,7 @@ pub fn xav_file_imports_p(lp: String) -> bool {
                 if vecp(pr) {
                     if al_eq(al_at(pr, 0), sym("ok")) {
                         {
-                            let r = xav_mod_names(al_at(pr, 1), None, None);
+                            let r = xav_mod_names(al_at(pr, 1), HashMap::new(), None);
                             xav_names_missing_p(tail(r), head(r))
                         }
                     } else {
@@ -998,6 +996,30 @@ pub fn xav_verify_air_file_bound_rt(air_path: String, rt_tbls: Vec<Val>, req_arc
     }
 }
 
+/// Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+// local
+fn xav_nest_mod_form(n: i64, inner: Val) -> Val {
+    if (n <= 0) {
+        inner
+    } else {
+        xav_nest_mod_form(al_wrap((n - 1)), vec![sym("module"), string_to_symbol(concat("m", n.to_string())), inner])
+    }
+}
+
+/// Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+// local
+fn xav_cli_hardening_ok_p() -> bool {
+    let f_ok = vec![xav_nest_mod_form(2000, vec![sym("import"), sym("m1")])];
+    let r_ok = xav_mod_names(f_ok, HashMap::new(), None);
+    let f_miss = vec![xav_nest_mod_form(2000, vec![sym("import"), sym("ext_mod")])];
+    let r_miss = xav_mod_names(f_miss, HashMap::new(), None);
+    if (!(al_truthy(&(xav_names_missing_p(tail(r_ok), head(r_ok)))))) {
+        xav_names_missing_p(tail(r_miss), head(r_miss))
+    } else {
+        None
+    }
+}
+
 /// Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 // !caps: (!io !fs !exec !actors !try)
 pub fn xa_cli_main() -> Val {
@@ -1061,8 +1083,12 @@ pub fn xa_cli_main() -> Val {
                 } else {
                     let td = tail(td_res);
                     if al_truthy(&(cfg.get("self-test"))) {
-                        let (ok, msg) = xav_run_self_test(comp, td, cfg.get("verbose"), cfg.get("jobs"));
-                        xav_finish(td, t0, ok, msg)
+                        if (!al_truthy(&(xav_cli_hardening_ok_p()))) {
+                            xav_finish(td, t0, None, "xav-mod-names deep module regression check failed")
+                        } else {
+                            let (ok, msg) = xav_run_self_test(comp, td, cfg.get("verbose"), cfg.get("jobs"));
+                            xav_finish(td, t0, ok, msg)
+                        }
                     } else if al_truthy(&(cfg.get("check-encoder"))) {
                         let (ok, msg) = xav_run_check_encoder(comp, td);
                         xav_finish(td, t0, ok, msg)

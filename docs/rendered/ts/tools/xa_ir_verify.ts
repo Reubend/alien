@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 38 fns, 0 structs | 18 effectful]
+// [Alien pure view (ts) | 40 fns, 0 structs | 18 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -428,47 +428,43 @@ export function xavSymName(x: unknown): string | null {
   }
 }
 
-/**
- * Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
- * `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
- */
-export function xavModNames(fs: unknown, dm: unknown, im: unknown): [readonly unknown[], readonly unknown[]] {
+/** Explicit-stack collector for module names defined and imported across nested `(module ...)` forms. */
+// local
+function xavModNamesStk(fs: unknown, stk: unknown, dm: ReadonlyMap<string, boolean>, im: readonly unknown[]): [ReadonlyMap<string, boolean>, readonly unknown[]] {
   if ((!pairp(fs))) {
-    return cons(dm, im);
+    if ((stk === null)) {
+      return cons(dm, im);
+    } else {
+      return xavModNamesStk(head(stk), tail(stk), dm, im);
+    }
   } else {
     const f = head(fs);
+    const rem = tail(fs);
     const h = (pairp(f) ? xavSymName(head(f)) : null);
     const nm = ((stringp(h) && pairp(tail(f))) ? xavSymName(nth(1n, f)) : null);
     if ((al_equal(h, "import") && stringp(nm))) {
-      return xavModNames(tail(fs), dm, cons(nm, im));
+      return xavModNamesStk(rem, stk, dm, cons(nm, im));
     } else if ((al_equal(h, "module") && stringp(nm))) {
-      const r = xavModNames(tail(tail(f)), cons(nm, dm), im);
-      return xavModNames(tail(fs), r[0], r[1]);
+      return xavModNamesStk(tail(tail(f)), (pairp(rem) ? cons(rem, stk) : stk), mapPut(dm, nm, true), im);
     } else {
-      return xavModNames(tail(fs), dm, im);
+      return xavModNamesStk(rem, stk, dm, im);
     }
   }
 }
 
-/** True when some name of `im` is missing from `dm`. */
-export function xavNamesMissingP(im: unknown, dm: unknown): boolean {
+/** Module names the forms `fs` define and import, as (defined-set . imported-list). */
+export function xavModNames(fs: unknown, dm: ReadonlyMap<string, boolean>, im: readonly unknown[]): [ReadonlyMap<string, boolean>, readonly unknown[]] {
+  return xavModNamesStk(fs, null, dm, im);
+}
+
+/** True when some name of `im` is missing from defined-module set `dm`. */
+export function xavNamesMissingP(im: unknown, dm: ReadonlyMap<string, boolean>): boolean {
   if ((im === null)) {
     return null;
-  } else if (al_truthy(xavStrInListP(head(im), dm))) {
+  } else if (dm.has(head(im))) {
     return xavNamesMissingP(tail(im), dm);
   } else {
     return true;
-  }
-}
-
-/** True when `s` is an element of the string list `xs`. */
-export function xavStrInListP(s: string, xs: unknown): boolean {
-  if ((xs === null)) {
-    return null;
-  } else if (al_equal(s, head(xs))) {
-    return true;
-  } else {
-    return xavStrInListP(s, tail(xs));
   }
 }
 
@@ -498,7 +494,7 @@ export function xavFileImportsP(lp: string): boolean {
                 ? (
                   al_eq(al_at(pr, 0n), sym("ok"))
                     ? (() => {
-                      const r = xavModNames(al_at(pr, 1n), null, null);
+                      const r = xavModNames(al_at(pr, 1n), new Map(), null);
                       return xavNamesMissingP(r[1], r[0]);
                     })()
                     : null
@@ -1050,6 +1046,26 @@ export function xavVerifyAirFileBoundRt(airPath: string, rtTbls: readonly unknow
   }
 }
 
+/** Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing. */
+// local
+function xavNestModForm(n: bigint, inner: unknown): unknown {
+  if ((n <= 0n)) {
+    return inner;
+  } else {
+    return xavNestModForm(al_wrap((n - 1n)), [sym("module"), stringToSymbol(("m" + al_str(n))), inner]);
+  }
+}
+
+/** Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection. */
+// local
+function xavCliHardeningOkP(): boolean {
+  const fOk = [xavNestModForm(2000n, [sym("import"), sym("m1")])];
+  const rOk = xavModNames(fOk, new Map(), null);
+  const fMiss = [xavNestModForm(2000n, [sym("import"), sym("ext_mod")])];
+  const rMiss = xavModNames(fMiss, new Map(), null);
+  return ((!(al_truthy(xavNamesMissingP(rOk[1], rOk[0])))) ? xavNamesMissingP(rMiss[1], rMiss[0]) : null);
+}
+
 /** Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes. */
 /** @caps (!io !fs !exec !actors !try) */
 export function xaCliMain(): unknown {
@@ -1113,8 +1129,12 @@ export function xaCliMain(): unknown {
         } else {
           const td = tail(tdRes);
           if (al_truthy((cfg.get("self-test") ?? null))) {
-            const [ok, msg] = xavRunSelfTest(comp, td, (cfg.get("verbose") ?? null), (cfg.get("jobs") ?? null));
-            return xavFinish(td, t0, ok, msg);
+            if ((!al_truthy(xavCliHardeningOkP()))) {
+              return xavFinish(td, t0, null, "xav-mod-names deep module regression check failed");
+            } else {
+              const [ok, msg] = xavRunSelfTest(comp, td, (cfg.get("verbose") ?? null), (cfg.get("jobs") ?? null));
+              return xavFinish(td, t0, ok, msg);
+            }
           } else if (al_truthy((cfg.get("check-encoder") ?? null))) {
             const [ok, msg] = xavRunCheckEncoder(comp, td);
             return xavFinish(td, t0, ok, msg);

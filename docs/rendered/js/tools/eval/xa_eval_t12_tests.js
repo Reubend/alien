@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 28 fns, 0 structs | 26 effectful]
+// [Alien pure view (js) | 29 fns, 0 structs | 27 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2611,11 +2611,15 @@ function xaeTestT12T21pc() {
                                                                                                                             0n,
                                                                                                                             xaeMakeEnv()
                                                                                                                           ))
-                                                                                                                            ? xaeAssertErrMsg(
-                                                                                                                              "t12-lazy-vec-disp-err",
-                                                                                                                              "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
-                                                                                                                              "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
-                                                                                                                              xaeMakeEnv()
+                                                                                                                            ? (
+                                                                                                                              al_truthy(xaeAssertErrMsg(
+                                                                                                                                "t12-lazy-vec-disp-err",
+                                                                                                                                "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
+                                                                                                                                "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
+                                                                                                                                xaeMakeEnv()
+                                                                                                                              ))
+                                                                                                                                ? xaeTestT12ScLinear()
+                                                                                                                                : null
                                                                                                                             )
                                                                                                                             : null
                                                                                                                         )
@@ -2665,6 +2669,56 @@ function xaeTestT12T21pc() {
                                   : null
                               )
                               : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/** Verify O(N) short-circuit `and`/`or` auditing and narrowing parity across deep right/left chains in T12 and T12s. */
+// local
+/** @caps (!io !fs !net !exec !actors !jit !try) */
+function xaeTestT12ScLinear() {
+  const rAnd = xaeT12NestTy("(and t ", 2000n, "1", ")");
+  const rOr = xaeT12NestTy("(or nil ", 2000n, "1", ")");
+  const lAnd = xaeT12NestTy("(and ", 2000n, "t", " t)");
+  const ifAnd = ("(def f ((v (vec i64))) -> i64 (if " + xaeT12NestTy("(and (> (len v) 0) ", 1000n, "t", ")") + " 1 2)) (f (vec 1))");
+  return (
+    al_truthy(xaeAssertRun("t12-sc-right-and-2000-linear", rAnd, 1n, xaeMakeEnv()))
+      ? (
+        al_truthy(xaeAssertRun("t12-sc-right-or-2000-linear", rOr, 1n, xaeMakeEnv()))
+          ? (
+            al_truthy(xaeAssertRun("t12-sc-left-and-2000-linear", lAnd, true, xaeMakeEnv()))
+              ? (
+                al_truthy(xaeAssertRun("t12s-sc-if-and-1000-linear", ifAnd, 1n, xaeMakeEnv()))
+                  ? (
+                    al_truthy(xaeAssertRun(
+                      "t12-sc-nested-and-narrows-ok",
+                      "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (and (and (eq x 'a) t) t) (g x) 'a)) (f 'a)",
+                      sym("a"),
+                      xaeMakeEnv()
+                    ))
+                      ? (
+                        al_truthy(xaeAssertErrMsg(
+                          "t12-sc-nested-or-narrows-err",
+                          "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (or (or (eq x 'a) nil) nil) 'a (g x))) 0",
+                          "argument to g expected 'a, got 'b",
+                          xaeMakeEnv()
+                        ))
+                          ? xaeAssertRun(
+                            "t12-sc-cond-and-narrows-ok",
+                            "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (cond ((and (eq x 'a) t) (g x)) (t 'a))) (f 'a)",
+                            sym("a"),
+                            xaeMakeEnv()
                           )
                           : null
                       )

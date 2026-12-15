@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 38 fns, 0 structs | 18 effectful]
+# [Alien pure view (python) | 40 fns, 0 structs | 18 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -367,40 +367,38 @@ def xav_sym_name(x) -> str | None:
     else:
         return None
 
-# Module names the forms `fs` define and import, as (defined . imported) name lists consed onto `dm` / `im`: every
-# `(module NAME ...)` (nested ones included) defines NAME, every `(import NAME ...)` (also in module bodies) imports it.
-def xav_mod_names(fs, dm, im) -> tuple[list[Any], list[Any]]:
+# Explicit-stack collector for module names defined and imported across nested `(module ...)` forms.
+# local
+def xav_mod_names_stk(fs, stk, dm: dict[str, bool], im: list[Any]) -> tuple[dict[str, bool], list[Any]]:
     if (not pairp(fs)):
-        return cons(dm, im)
+        if (stk is None):
+            return cons(dm, im)
+        else:
+            return xav_mod_names_stk(head(stk), tail(stk), dm, im)
     else:
         f = head(fs)
+        rem = tail(fs)
         h = (xav_sym_name(head(f)) if pairp(f) else None)
         nm = (xav_sym_name(nth(1, f)) if (stringp(h) and pairp(tail(f))) else None)
         if (al_equal(h, "import") and stringp(nm)):
-            return xav_mod_names(tail(fs), dm, cons(nm, im))
+            return xav_mod_names_stk(rem, stk, dm, cons(nm, im))
         elif (al_equal(h, "module") and stringp(nm)):
-            r = xav_mod_names(tail(tail(f)), cons(nm, dm), im)
-            return xav_mod_names(tail(fs), head(r), tail(r))
+            return xav_mod_names_stk(tail(tail(f)), (cons(rem, stk) if pairp(rem) else stk), map_put(dm, nm, True), im)
         else:
-            return xav_mod_names(tail(fs), dm, im)
+            return xav_mod_names_stk(rem, stk, dm, im)
 
-# True when some name of `im` is missing from `dm`.
-def xav_names_missing_p(im, dm) -> bool:
+# Module names the forms `fs` define and import, as (defined-set . imported-list).
+def xav_mod_names(fs, dm: dict[str, bool], im: list[Any]) -> tuple[dict[str, bool], list[Any]]:
+    return xav_mod_names_stk(fs, None, dm, im)
+
+# True when some name of `im` is missing from defined-module set `dm`.
+def xav_names_missing_p(im, dm: dict[str, bool]) -> bool:
     if (im is None):
         return None
-    elif al_truthy(xav_str_in_list_p(head(im), dm)):
+    elif (head(im) in dm):
         return xav_names_missing_p(tail(im), dm)
     else:
         return True
-
-# True when `s` is an element of the string list `xs`.
-def xav_str_in_list_p(s: str, xs) -> bool:
-    if (xs is None):
-        return None
-    elif al_equal(s, head(xs)):
-        return True
-    else:
-        return xav_str_in_list_p(s, tail(xs))
 
 # True when the source file `lp` reads and parses and imports a module that it does not define itself (modules
 # defined in the same file are resolved by the compiler, so such a file is verified as is).
@@ -413,7 +411,7 @@ def xav_file_imports_p(lp: str) -> bool:
                 lambda pr:
                     (
                         (
-                            (lambda r: xav_names_missing_p(tail(r), head(r)))(xav_mod_names(al_at(pr, 1), None, None))
+                            (lambda r: xav_names_missing_p(tail(r), head(r)))(xav_mod_names(al_at(pr, 1), {}, None))
                             if al_eq(al_at(pr, 0), sym("ok"))
                             else None
                         )
@@ -861,6 +859,27 @@ def xav_verify_air_file_bound_rt(air_path: str, rt_tbls: list[Any], req_arch, fs
                 else:
                     return xav_verify_dump_form_bound_rt(head(forms), rt_tbls, req_arch, fs_target_p)
 
+# Build a D-deep nested `(module mN ...)` form in O(1) stack for `xav-mod-names` regression testing.
+# local
+def xav_nest_mod_form(n: int, inner: Any) -> Any:
+    if (n <= 0):
+        return inner
+    else:
+        return xav_nest_mod_form(al_wrap((n - 1)), [sym("module"), string_to_symbol(("m" + str(n))), inner])
+
+# Verify explicit-stack O(N) `xav-mod-names` on 2000-deep nested modules and missing-import detection.
+# local
+def xav_cli_hardening_ok_p() -> bool:
+    f_ok = [xav_nest_mod_form(2000, [sym("import"), sym("m1")])]
+    r_ok = xav_mod_names(f_ok, {}, None)
+    f_miss = [xav_nest_mod_form(2000, [sym("import"), sym("ext_mod")])]
+    r_miss = xav_mod_names(f_miss, {}, None)
+    return (
+        xav_names_missing_p(tail(r_miss), head(r_miss))
+        if (not al_truthy(xav_names_missing_p(tail(r_ok), head(r_ok))))
+        else None
+    )
+
 # Exported CLI entrypoint dispatching dump, binary binding, source and self-test modes.
 # !caps: (!io !fs !exec !actors !try)
 def xa_cli_main():
@@ -920,8 +939,11 @@ def xa_cli_main():
                 else:
                     td = tail(td_res)
                     if al_truthy(cfg.get("self-test")):
-                        ok, msg = xav_run_self_test(comp, td, cfg.get("verbose"), cfg.get("jobs"))
-                        return xav_finish(td, t0, ok, msg)
+                        if (not al_truthy(xav_cli_hardening_ok_p())):
+                            return xav_finish(td, t0, None, "xav-mod-names deep module regression check failed")
+                        else:
+                            ok, msg = xav_run_self_test(comp, td, cfg.get("verbose"), cfg.get("jobs"))
+                            return xav_finish(td, t0, ok, msg)
                     elif al_truthy(cfg.get("check-encoder")):
                         ok, msg = xav_run_check_encoder(comp, td)
                         return xav_finish(td, t0, ok, msg)

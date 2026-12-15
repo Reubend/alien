@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 6 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 9 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -31,15 +31,69 @@ def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
 
+# Format a user-facing CLI flag name for an alien-eval mode symbol.
+# local
+def xae_mode_flag(m) -> str:
+    if al_eq(m, sym("self-test")):
+        return "--self-test"
+    elif al_eq(m, sym("eval-file")):
+        return "--eval-file"
+    elif al_eq(m, sym("eval-expr")):
+        return "--eval"
+    elif al_eq(m, sym("dist-node2")):
+        return "--dist-node2"
+    else:
+        return ""
+
+# Reject conflicting or repeated mode flags, otherwise continue parsing with `new-mode`.
+# local
+def xae_cli_set_mode(cur, new_mode):
+    if (cur is None):
+        return None
+    else:
+        return [sym("err"), ("Conflicting mode flags: " + xae_mode_flag(cur) + " and " + xae_mode_flag(new_mode))]
+
+# Reject CLI options that the selected mode cannot honor so flags are never silently dropped.
+# local
+def xae_cli_mode_err(cfg):
+    mode = al_at(cfg, 0)
+    call_fn = al_at(cfg, 2)
+    args_str = al_at(cfg, 3)
+    raw_flag = al_at(cfg, 4)
+    contracts = al_at(cfg, 7)
+    if ((mode is None) or al_eq(mode, sym("err")) or al_eq(mode, sym("help"))):
+        return None
+    elif ((not (call_fn is None)) and (not al_eq(mode, sym("eval-file")))):
+        return ("--call cannot be combined with " + xae_mode_flag(mode))
+    elif ((not (args_str is None)) and (not al_eq(mode, sym("eval-file")))):
+        return ("--args cannot be combined with " + xae_mode_flag(mode))
+    elif ((not (args_str is None)) and (call_fn is None)):
+        return "--args requires --call <fn>"
+    elif ((al_eq(mode, sym("self-test")) or al_eq(mode, sym("dist-node2"))) and
+        (al_truthy(raw_flag) or al_truthy(contracts))):
+        return (("--raw" if al_truthy(raw_flag) else "--check-contracts") + " cannot be combined with " + xae_mode_flag(mode))
+    else:
+        return None
+
 # Parse flags once so a path or argument that spells --check-contracts stays data.
 def xae_cli_parse(argv: XaeStrList, mode, eval_file, call_fn, args_str, raw_flag: bool, eval_expr, dist_args, contracts: bool) -> list[Any]:
     if (argv is None):
-        return [mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+        cfg = [mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+        merr = xae_cli_mode_err(cfg)
+        if (merr is None):
+            return cfg
+        else:
+            return [sym("err"), merr]
     else:
         a = head(argv)
         rem = tail(argv)
         if al_equal(a, "--"):
-            return [mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+            cfg = [mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts]
+            merr = xae_cli_mode_err(cfg)
+            if (merr is None):
+                return cfg
+            else:
+                return [sym("err"), merr]
         elif (al_equal(a, "--gc-size") or al_equal(a, "--gc-thresh")):
             if pairp(rem):
                 return xae_cli_parse(tail(rem), mode, eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
@@ -52,11 +106,18 @@ def xae_cli_parse(argv: XaeStrList, mode, eval_file, call_fn, args_str, raw_flag
         elif (al_equal(a, "--help") or al_equal(a, "-h")):
             return [sym("help")]
         elif al_equal(a, "--self-test"):
-            return xae_cli_parse(rem, sym("self-test"), eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
+            ce = xae_cli_set_mode(mode, sym("self-test"))
+            if (ce is None):
+                return xae_cli_parse(rem, sym("self-test"), eval_file, call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
+            else:
+                return ce
         elif al_equal(a, "--raw"):
             return xae_cli_parse(rem, mode, eval_file, call_fn, args_str, True, eval_expr, dist_args, contracts)
         elif al_equal(a, "--eval-file"):
-            if pairp(rem):
+            ce = xae_cli_set_mode(mode, sym("eval-file"))
+            if (not (ce is None)):
+                return ce
+            elif pairp(rem):
                 return xae_cli_parse(tail(rem), sym("eval-file"), head(rem), call_fn, args_str, raw_flag, eval_expr, dist_args, contracts)
             else:
                 return [sym("err"), "Missing path for --eval-file"]
@@ -71,12 +132,18 @@ def xae_cli_parse(argv: XaeStrList, mode, eval_file, call_fn, args_str, raw_flag
             else:
                 return [sym("err"), "Missing sexp for --args"]
         elif al_equal(a, "--eval"):
-            if pairp(rem):
+            ce = xae_cli_set_mode(mode, sym("eval-expr"))
+            if (not (ce is None)):
+                return ce
+            elif pairp(rem):
                 return xae_cli_parse(tail(rem), sym("eval-expr"), eval_file, call_fn, args_str, raw_flag, head(rem), dist_args, contracts)
             else:
                 return [sym("err"), "Missing expr for --eval"]
         elif al_equal(a, "--dist-node2"):
-            if (pairp(rem) and pairp(tail(rem)) and pairp(tail(tail(rem)))):
+            ce = xae_cli_set_mode(mode, sym("dist-node2"))
+            if (not (ce is None)):
+                return ce
+            elif (pairp(rem) and pairp(tail(rem)) and pairp(tail(tail(rem)))):
                 return xae_cli_parse(tail(tail(tail(rem))), sym("dist-node2"), eval_file, call_fn, args_str, raw_flag, eval_expr, [head(rem), head(tail(rem)), nth(2, rem)], contracts)
             else:
                 return [sym("err"), "Missing args for --dist-node2"]

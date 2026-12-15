@@ -189,6 +189,27 @@
     ((get opts "no-and") "--no-and is only valid with --fmt/--fmt-in-place/--fmt-check")
     (t nil)))
 
+;; Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+;; when their owning mode is not selected so options are never silently ignored.
+(def- xac-mode-only-opt-err ((opts xac-Opts)) -> any
+  (cond
+    ((and (not (null (get opts "lean-out")))
+          (not (get opts "fmt"))
+          (not (get opts "lean"))
+          (null (get opts "render"))
+          (not (get opts "expand-macros"))
+          (not (get opts "emit-air"))
+          (not (get opts "emit-air-l")))
+     (cat (xac-flag-for-key opts "lean-out")
+          " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)"))
+    ((and (get opts "dry-run") (null (get opts "setup-git-diff")))
+     "--dry-run is only valid with --setup-git-diff")
+    ((and (get opts "annotate") (null (get opts "render")))
+     "--annotate is only valid with --render")
+    ((and (not (null (get opts "lean-module"))) (not (get opts "lean")))
+     "--module/--lean-module is only valid with --lean")
+    (t nil)))
+
 ;; Reject mutually exclusive or incompatible flag combinations with --fmt mode.
 (def xac-fmt-conflict-err ((opts xac-Opts)) -> any
   (cond
@@ -472,7 +493,22 @@
                         (f2 (cdr (xac-parse-lisp "(def (gid a) ((x a)) -> a x)")))
                         (s1 (xac-dup-scan-forms f1 "a.aln" (map) nil))
                         (r2 (if (mapp s1) (xac-dup-scan-forms f2 "b.aln" s1 nil) "")))
-                   (and (stringp r2) (fx>= (string-find r2 "Duplicate definition of gid" 0) 0)))))
+                   (and (stringp r2) (fx>= (string-find r2 "Duplicate definition of gid" 0) 0))))
+         (mode-opt-ok
+           (let ((p (lambda ((xs xac-StrList)) -> any
+                      (let ((r (xac-parse-args-loop xs (xac-default-opts))))
+                        (if (car r) (xac-mode-only-opt-err (cdr r)) "parse-err")))))
+             (and (stringp (funcall p (list "--file" "a.aln" "--out" "b")))
+                  (stringp (funcall p (list "--file" "a.aln" "--lean-out" "b")))
+                  (stringp (funcall p (list "--file" "a.aln" "--render-out" "b")))
+                  (stringp (funcall p (list "--file" "a.aln" "--dry-run")))
+                  (stringp (funcall p (list "--file" "a.aln" "--annotate")))
+                  (stringp (funcall p (list "--file" "a.aln" "--module" "M")))
+                  (null (funcall p (list "--file" "a.aln" "--lean" "--out" "b" "--module" "M")))
+                  (null (funcall p (list "--file" "a.aln" "--render" "py" "--out" "b" "--annotate")))
+                  (null (funcall p (list "--file" "a.aln" "--expand-macros" "--out" "b")))
+                  (null (funcall p (list "--file" "a.aln" "--emit-air" "--out" "b")))
+                  (null (funcall p (list "--setup-git-diff" "py" "--dry-run")))))))
     (progn
       (if (null cp)
         (print "[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)")
@@ -483,7 +519,8 @@
       (print (cat (if b-ok "[PASS] " "[FAIL] ") "bundle-concat strips per-file byte-0 shebangs safely"))
       (print (cat (if args-ok "[PASS] " "[FAIL] ") "--args accepts one proper list"))
       (print (cat (if dup-ok "[PASS] " "[FAIL] ") "dup-scan detects cross-file generic (def (f a) ...) duplicates"))
-      (if (and (null e1) (null e2) (null e3) imp-ok b-ok args-ok dup-ok) 0 1))))
+      (print (cat (if mode-opt-ok "[PASS] " "[FAIL] ") "mode-only flags fail closed outside their owning modes"))
+      (if (and (null e1) (null e2) (null e3) imp-ok b-ok args-ok dup-ok mode-opt-ok) 0 1))))
 
 ;; Reject --strict-types when combined with --no-typecheck or with non-compiling modes.
 (def xac-strict-types-conflict-err ((opts xac-Opts)) -> any
@@ -929,6 +966,8 @@
                     (xac-no-typecheck-conflict-err opts0))
                    ((not (null (xac-fmt-only-opt-err opts0)))
                     (cons "cli" (xac-fmt-only-opt-err opts0)))
+                   ((not (null (xac-mode-only-opt-err opts0)))
+                    (cons "cli" (xac-mode-only-opt-err opts0)))
                    ((get opts0 "fmt")
                     (let ((ce (xac-fmt-conflict-err opts0)))
                       (if (null ce) nil (cons "fmt" ce))))

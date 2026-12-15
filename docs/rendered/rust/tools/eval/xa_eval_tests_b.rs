@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 38 fns, 0 structs | 37 effectful]
+// [Alien pure view (rust) | 39 fns, 0 structs | 37 effectful]
 // effects: sys-exec=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -3315,27 +3315,64 @@ pub fn xae_parity_deep_quoted_intern() -> Val {
     }
 }
 
+/// Verifies xae-cli-parse rejects conflicting modes and dropped mode-only options while accepting valid flag sets.
+// local
+fn xae_parity_cli_mode_conflicts() -> bool {
+    let parse = (|xs: XaeStrList| -> Vec<Val> {
+        xae_cli_parse(xs, None, None, None, None, None, None, None, None)
+    });
+    (
+        al_eq(al_at(parse(vec!["--self-test", "--eval", "1"]), 0), sym("err")) &&
+        (
+            al_eq(al_at(parse(vec!["--eval", "1", "--eval-file", "a.aln"]), 0), sym("err")) &&
+            (
+                al_eq(al_at(parse(vec!["--eval", "1", "--call", "f"]), 0), sym("err")) &&
+                (
+                    al_eq(al_at(parse(vec!["--eval", "1", "--args", "()"]), 0), sym("err")) &&
+                    (
+                        al_eq(al_at(parse(vec!["--eval-file", "a.aln", "--args", "()"]), 0), sym("err")) &&
+                        (
+                            al_eq(al_at(parse(vec!["--self-test", "--raw"]), 0), sym("err")) &&
+                            (
+                                al_eq(al_at(parse(vec!["--self-test", "--check-contracts"]), 0), sym("err")) &&
+                                (
+                                    al_eq(al_at(parse(vec!["--eval", "1", "--raw", "--check-contracts"]), 0), sym("eval-expr")) &&
+                                    al_eq(al_at(parse(vec!["--eval-file", "a.aln", "--call", "main", "--args", "()", "--", "--extra"]), 0), sym("eval-file"))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+}
+
 /// Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 /// typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 // !caps: (!io !fs !net !exec !actors !jit !try)
 pub fn xae_parity_t7_types() -> Val {
-    if al_truthy(&(xae_parity_cli_eval_file_hardening())) {
-        if al_truthy(&(xae_parity_shift_shadow_and_u64())) {
-            if al_truthy(&(xae_parity_nan_map_and_raw_vec_guards())) {
-                if al_truthy(&(xae_parity_malformed_dotted_forms())) {
-                    if al_truthy(&(xae_parity_deep_quoted_intern())) {
-                        if al_truthy(&(xae_parity_t7_types_nullable_tuple_future())) {
-                            if al_truthy(&(xae_parity_t7_types_effects())) {
-                                if al_truthy(&(xae_parity_t7_types_typed_binders())) {
-                                    if al_truthy(&(xae_parity_t7_types_typed_return_regressions())) {
-                                        if al_truthy(&(xae_parity_t7_types_typed_representation_guards())) {
-                                            if al_truthy(&(xae_parity_t7_types_raw_structs())) {
-                                                if al_truthy(&(xae_parity_t7_types_wave8_eval())) {
-                                                    if al_truthy(&(xae_parity_t7_types_wave8_review())) {
-                                                        if al_truthy(&(xae_parity_t7_types_unions_and_pids())) {
-                                                            if al_truthy(&(xae_parity_t7_types_typed_rest())) {
-                                                                if al_truthy(&(xae_parity_t7_types_effect_headers())) {
-                                                                    xae_parity_t7_types_vector_lengths_and_aliases()
+    if al_truthy(&(xae_parity_cli_mode_conflicts())) {
+        if al_truthy(&(xae_parity_cli_eval_file_hardening())) {
+            if al_truthy(&(xae_parity_shift_shadow_and_u64())) {
+                if al_truthy(&(xae_parity_nan_map_and_raw_vec_guards())) {
+                    if al_truthy(&(xae_parity_malformed_dotted_forms())) {
+                        if al_truthy(&(xae_parity_deep_quoted_intern())) {
+                            if al_truthy(&(xae_parity_t7_types_nullable_tuple_future())) {
+                                if al_truthy(&(xae_parity_t7_types_effects())) {
+                                    if al_truthy(&(xae_parity_t7_types_typed_binders())) {
+                                        if al_truthy(&(xae_parity_t7_types_typed_return_regressions())) {
+                                            if al_truthy(&(xae_parity_t7_types_typed_representation_guards())) {
+                                                if al_truthy(&(xae_parity_t7_types_raw_structs())) {
+                                                    if al_truthy(&(xae_parity_t7_types_wave8_eval())) {
+                                                        if al_truthy(&(xae_parity_t7_types_wave8_review())) {
+                                                            if al_truthy(&(xae_parity_t7_types_unions_and_pids())) {
+                                                                if al_truthy(&(xae_parity_t7_types_typed_rest())) {
+                                                                    if al_truthy(&(xae_parity_t7_types_effect_headers())) {
+                                                                        xae_parity_t7_types_vector_lengths_and_aliases()
+                                                                    } else {
+                                                                        None
+                                                                    }
                                                                 } else {
                                                                     None
                                                                 }

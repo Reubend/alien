@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 36 fns, 0 structs | 12 effectful]
+// [Alien pure view (cpp) | 37 fns, 0 structs | 12 effectful]
 
 #include <any>
 #include <cstddef>
@@ -765,6 +765,29 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Reject mode-specific flags (--out/--lean-out/--render-out, --dry-run, --annotate, --module/--lean-module)
+/// when their owning mode is not selected so options are never silently ignored.
+// local
+[[nodiscard]] AlVal xac_mode_only_opt_err(XacOpts opts) {
+  if ((!(al_is_null(al_get(opts, "lean-out")))) &&
+    (!(al_truthy(al_get(opts, "fmt")))) &&
+    (!(al_truthy(al_get(opts, "lean")))) &&
+    al_is_null(al_get(opts, "render")) &&
+    (!(al_truthy(al_get(opts, "expand-macros")))) &&
+    (!(al_truthy(al_get(opts, "emit-air")))) &&
+    (!(al_truthy(al_get(opts, "emit-air-l"))))) {
+    return al_cat(xac_flag_for_key(opts, "lean-out"), " is only valid with --lean, --render, --expand-macros, or --emit-air/--emit-air-l (use --bin/--out-elf for executables)");
+  } else if (al_truthy(al_get(opts, "dry-run")) && al_is_null(al_get(opts, "setup-git-diff"))) {
+    return "--dry-run is only valid with --setup-git-diff";
+  } else if (al_truthy(al_get(opts, "annotate")) && al_is_null(al_get(opts, "render"))) {
+    return "--annotate is only valid with --render";
+  } else if ((!(al_is_null(al_get(opts, "lean-module")))) && (!(al_truthy(al_get(opts, "lean"))))) {
+    return "--module/--lean-module is only valid with --lean";
+  } else {
+    return nullptr;
+  }
+}
+
 /// Reject mutually exclusive or incompatible flag combinations with --fmt mode.
 [[nodiscard]] AlVal xac_fmt_conflict_err(XacOpts opts) {
   if (al_truthy(al_get(opts, "fmt-in-place")) && al_truthy(al_get(opts, "fmt-check"))) {
@@ -1220,6 +1243,27 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     return (al_is_str(r2) &&
       (al_string_find(r2, "Duplicate definition of gid", int64_t{0}) >= int64_t{0}));
   }();
+  const auto mode_opt_ok = [&]() -> AlVal {
+    const auto p = [=](XacStrlist xs) -> AlVal {
+      const auto r = xac_parse_args_loop(xs, xac_default_opts());
+      if (al_truthy(al_head(r))) {
+        return xac_mode_only_opt_err(al_tail(r));
+      } else {
+        return "parse-err";
+      }
+    };
+    return (al_is_str(p(al_list("--file", "a.aln", "--out", "b"))) &&
+      al_is_str(p(al_list("--file", "a.aln", "--lean-out", "b"))) &&
+      al_is_str(p(al_list("--file", "a.aln", "--render-out", "b"))) &&
+      al_is_str(p(al_list("--file", "a.aln", "--dry-run"))) &&
+      al_is_str(p(al_list("--file", "a.aln", "--annotate"))) &&
+      al_is_str(p(al_list("--file", "a.aln", "--module", "M"))) &&
+      al_is_null(p(al_list("--file", "a.aln", "--lean", "--out", "b", "--module", "M"))) &&
+      al_is_null(p(al_list("--file", "a.aln", "--render", "py", "--out", "b", "--annotate"))) &&
+      al_is_null(p(al_list("--file", "a.aln", "--expand-macros", "--out", "b"))) &&
+      al_is_null(p(al_list("--file", "a.aln", "--emit-air", "--out", "b"))) &&
+      al_is_null(p(al_list("--setup-git-diff", "py", "--dry-run"))));
+  }();
   if (al_is_null(cp)) {
     (void)(al_print("[SKIP] reader-corpus: tests/reader_corpus.aln not found (run from the repo root)"));
   } else {
@@ -1231,13 +1275,15 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   (void)(al_print(al_cat((al_truthy(b_ok) ? "[PASS] " : "[FAIL] "), "bundle-concat strips per-file byte-0 shebangs safely")));
   (void)(al_print(al_cat((al_truthy(args_ok) ? "[PASS] " : "[FAIL] "), "--args accepts one proper list")));
   (void)(al_print(al_cat((al_truthy(dup_ok) ? "[PASS] " : "[FAIL] "), "dup-scan detects cross-file generic (def (f a) ...) duplicates")));
+  (void)(al_print(al_cat((al_truthy(mode_opt_ok) ? "[PASS] " : "[FAIL] "), "mode-only flags fail closed outside their owning modes")));
   if (al_is_null(e1) &&
     al_is_null(e2) &&
     al_is_null(e3) &&
     al_truthy(imp_ok) &&
     al_truthy(b_ok) &&
     al_truthy(args_ok) &&
-    al_truthy(dup_ok)) {
+    al_truthy(dup_ok) &&
+    al_truthy(mode_opt_ok)) {
     return int64_t{0};
   } else {
     return int64_t{1};
@@ -1851,6 +1897,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
             return xac_no_typecheck_conflict_err(opts0);
           } else if (!al_is_null(xac_fmt_only_opt_err(opts0))) {
             return al_cons("cli", xac_fmt_only_opt_err(opts0));
+          } else if (!al_is_null(xac_mode_only_opt_err(opts0))) {
+            return al_cons("cli", xac_mode_only_opt_err(opts0));
           } else if (al_truthy(al_get(opts0, "fmt"))) {
             const auto ce = xac_fmt_conflict_err(opts0);
             if (al_is_null(ce)) {

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 28 fns, 0 structs | 26 effectful]
+% [Alien pure view (erlang) | 29 fns, 0 structs | 27 effectful]
 -module(alien_mod).
 -export([xae_test_t12/0, xae_test_t12_sing/0, xae_test_t12_sing_pos/0, xae_test_t12_case/0, xae_test_t12_case_bad/0, xae_test_t12_len/0, xae_test_t12_len_bad/0, xae_test_t12_refine/0, xae_test_t12_refine_bad/0, xae_test_t12_fields/0, xae_test_t12_vecset/0, xae_test_t12_binder/0, xae_test_t12_static/0, xae_test_t12_static_bad/0, xae_test_t12_r63/0, xae_test_t12_r65/0, xae_test_t12_r65_decl/0, xae_test_t12_r67/0, xae_test_t12_r67_mod/0, xae_test_t12_r69/0, xae_test_t12_r71/0, xae_test_t12_r71_mod/0, xae_test_t12_r73/0, xae_test_t12_r73_mod/0, xae_test_t12_r74/0, xae_test_t12_t21pc/0]).
 
@@ -2525,12 +2525,16 @@ xae_test_t12_t21pc() ->
                                                                                                                                                                                                                                                     xae_make_env()
                                                                                                                                                                                                                                                 )) of
                                                                                                                                                                                                                                                     true ->
-                                                                                                                                                                                                                                                        xae_assert_err_msg(
+                                                                                                                                                                                                                                                        case al_truthy(xae_assert_err_msg(
                                                                                                                                                                                                                                                             "t12-lazy-vec-disp-err",
                                                                                                                                                                                                                                                             "(def g ((x (vec (vec i64) 2))) -> i64 (len x)) (def f ((y (vec (vec i64)))) -> i64 (g y)) 0",
                                                                                                                                                                                                                                                             "argument to g expected (vec (vec i64) 2), got (vec (vec i64))",
                                                                                                                                                                                                                                                             xae_make_env()
-                                                                                                                                                                                                                                                        );
+                                                                                                                                                                                                                                                        )) of
+                                                                                                                                                                                                                                                            true ->
+                                                                                                                                                                                                                                                                xae_test_t12_sc_linear();
+                                                                                                                                                                                                                                                            false -> nil
+                                                                                                                                                                                                                                                        end;
                                                                                                                                                                                                                                                     false -> nil
                                                                                                                                                                                                                                                 end;
                                                                                                                                                                                                                                             false -> nil
@@ -2580,6 +2584,55 @@ xae_test_t12_t21pc() ->
                                                             end;
                                                         false -> nil
                                                     end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Verify O(N) short-circuit `and`/`or` auditing and narrowing parity across deep right/left chains in T12 and T12s.
+% local
+% !caps: (!io !fs !net !exec !actors !jit !try)
+xae_test_t12_sc_linear() ->
+    RAnd = xae_t12_nest_ty("(and t ", 2000, "1", ")"),
+    ROr = xae_t12_nest_ty("(or nil ", 2000, "1", ")"),
+    LAnd = xae_t12_nest_ty("(and ", 2000, "t", " t)"),
+    IfAnd = ("(def f ((v (vec i64))) -> i64 (if " ++ xae_t12_nest_ty("(and (> (len v) 0) ", 1000, "t", ")") ++ " 1 2)) (f (vec 1))"),
+    case al_truthy(xae_assert_run("t12-sc-right-and-2000-linear", RAnd, 1, xae_make_env())) of
+        true ->
+            case al_truthy(xae_assert_run("t12-sc-right-or-2000-linear", ROr, 1, xae_make_env())) of
+                true ->
+                    case al_truthy(xae_assert_run("t12-sc-left-and-2000-linear", LAnd, true, xae_make_env())) of
+                        true ->
+                            case al_truthy(xae_assert_run("t12s-sc-if-and-1000-linear", IfAnd, 1, xae_make_env())) of
+                                true ->
+                                    case al_truthy(xae_assert_run(
+                                        "t12-sc-nested-and-narrows-ok",
+                                        "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (and (and (eq x 'a) t) t) (g x) 'a)) (f 'a)",
+                                        a,
+                                        xae_make_env()
+                                    )) of
+                                        true ->
+                                            case al_truthy(xae_assert_err_msg(
+                                                "t12-sc-nested-or-narrows-err",
+                                                "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (if (or (or (eq x 'a) nil) nil) 'a (g x))) 0",
+                                                "argument to g expected 'a, got 'b",
+                                                xae_make_env()
+                                            )) of
+                                                true ->
+                                                    xae_assert_run(
+                                                        "t12-sc-cond-and-narrows-ok",
+                                                        "(def g ((x 'a)) -> sym x) (def f ((x (or 'a 'b))) -> sym (cond ((and (eq x 'a) t) (g x)) (t 'a))) (f 'a)",
+                                                        a,
+                                                        xae_make_env()
+                                                    );
                                                 false -> nil
                                             end;
                                         false -> nil

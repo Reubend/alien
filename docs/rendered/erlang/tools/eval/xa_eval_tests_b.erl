@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 38 fns, 0 structs | 37 effectful]
+% [Alien pure view (erlang) | 39 fns, 0 structs | 37 effectful]
 % effects: sys-exec=3
 -module(alien_mod).
 -export([xae_run_suite_by_name/1, xae_parity_state_reuse/0, xae_parity_error_wording/0, xae_test_reserved_twins/0, xae_test_parity/0, xae_parity_wave2_typing/0, xae_parity_deep_quoted_intern/0, xae_parity_t7_types/0, xae_run_all_suites/3, xae_run_self_test/0]).
@@ -3283,43 +3283,62 @@ xae_parity_deep_quoted_intern() ->
         false -> nil
     end.
 
+%% Verifies xae-cli-parse rejects conflicting modes and dropped mode-only options while accepting valid flag sets.
+% local
+% -spec xae_parity_cli_mode_conflicts() -> boolean().
+xae_parity_cli_mode_conflicts() ->
+    Parse = fun(Xs) -> xae_cli_parse(Xs, nil, nil, nil, nil, nil, nil, nil, nil) end,
+    ((al_at(Parse(["--self-test", "--eval", "1"]), 0) =:= err) andalso
+        (al_at(Parse(["--eval", "1", "--eval-file", "a.aln"]), 0) =:= err) andalso
+        (al_at(Parse(["--eval", "1", "--call", "f"]), 0) =:= err) andalso
+        (al_at(Parse(["--eval", "1", "--args", "()"]), 0) =:= err) andalso
+        (al_at(Parse(["--eval-file", "a.aln", "--args", "()"]), 0) =:= err) andalso
+        (al_at(Parse(["--self-test", "--raw"]), 0) =:= err) andalso
+        (al_at(Parse(["--self-test", "--check-contracts"]), 0) =:= err) andalso
+        (al_at(Parse(["--eval", "1", "--raw", "--check-contracts"]), 0) =:= 'eval-expr') andalso
+        (al_at(Parse(["--eval-file", "a.aln", "--call", "main", "--args", "()", "--", "--extra"]), 0) =:= 'eval-file')).
+
 %% Verifies T7 typing & effect parity: (? T), (tuple ...), (future T)/future, (values ...), (fn ... [eff]), effect-poly defs,
 %% typed lambda/bind, plus the Wave-T9A and Wave-T9B surface types layered on top.
 % !caps: (!io !fs !net !exec !actors !jit !try)
 xae_parity_t7_types() ->
-    case al_truthy(xae_parity_cli_eval_file_hardening()) of
+    case al_truthy(xae_parity_cli_mode_conflicts()) of
         true ->
-            case al_truthy(xae_parity_shift_shadow_and_u64()) of
+            case al_truthy(xae_parity_cli_eval_file_hardening()) of
                 true ->
-                    case al_truthy(xae_parity_nan_map_and_raw_vec_guards()) of
+                    case al_truthy(xae_parity_shift_shadow_and_u64()) of
                         true ->
-                            case al_truthy(xae_parity_malformed_dotted_forms()) of
+                            case al_truthy(xae_parity_nan_map_and_raw_vec_guards()) of
                                 true ->
-                                    case al_truthy(xae_parity_deep_quoted_intern()) of
+                                    case al_truthy(xae_parity_malformed_dotted_forms()) of
                                         true ->
-                                            case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
+                                            case al_truthy(xae_parity_deep_quoted_intern()) of
                                                 true ->
-                                                    case al_truthy(xae_parity_t7_types_effects()) of
+                                                    case al_truthy(xae_parity_t7_types_nullable_tuple_future()) of
                                                         true ->
-                                                            case al_truthy(xae_parity_t7_types_typed_binders()) of
+                                                            case al_truthy(xae_parity_t7_types_effects()) of
                                                                 true ->
-                                                                    case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
+                                                                    case al_truthy(xae_parity_t7_types_typed_binders()) of
                                                                         true ->
-                                                                            case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
+                                                                            case al_truthy(xae_parity_t7_types_typed_return_regressions()) of
                                                                                 true ->
-                                                                                    case al_truthy(xae_parity_t7_types_raw_structs()) of
+                                                                                    case al_truthy(xae_parity_t7_types_typed_representation_guards()) of
                                                                                         true ->
-                                                                                            case al_truthy(xae_parity_t7_types_wave8_eval()) of
+                                                                                            case al_truthy(xae_parity_t7_types_raw_structs()) of
                                                                                                 true ->
-                                                                                                    case al_truthy(xae_parity_t7_types_wave8_review()) of
+                                                                                                    case al_truthy(xae_parity_t7_types_wave8_eval()) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xae_parity_t7_types_unions_and_pids()) of
+                                                                                                            case al_truthy(xae_parity_t7_types_wave8_review()) of
                                                                                                                 true ->
-                                                                                                                    case al_truthy(xae_parity_t7_types_typed_rest()) of
+                                                                                                                    case al_truthy(xae_parity_t7_types_unions_and_pids()) of
                                                                                                                         true ->
-                                                                                                                            case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                                                            case al_truthy(xae_parity_t7_types_typed_rest()) of
                                                                                                                                 true ->
-                                                                                                                                    xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                                                    case al_truthy(xae_parity_t7_types_effect_headers()) of
+                                                                                                                                        true ->
+                                                                                                                                            xae_parity_t7_types_vector_lengths_and_aliases();
+                                                                                                                                        false -> nil
+                                                                                                                                    end;
                                                                                                                                 false -> nil
                                                                                                                             end;
                                                                                                                         false -> nil

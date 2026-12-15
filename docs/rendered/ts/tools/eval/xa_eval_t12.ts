@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 268 fns, 0 structs | 2 effectful]
+// [Alien pure view (ts) | 273 fns, 0 structs | 2 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1348,65 +1348,85 @@ export function xaeT12NarrowSymTy(ty: unknown, nm: string, pol: boolean): unknow
   }
 }
 
-/** Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`. */
-export function xaeT12NarrowEnv(condE: unknown, pol: boolean, env: unknown): unknown {
-  if ((symbolp(condE) && (!(condE === null)))) {
-    const k = stringDowncase(al_str(condE));
-    const ty = (env.get(k) ?? null);
-    if ((al_truthy(pol) && pairp(ty) && al_eq(head(ty), sym("opt")))) {
-      return mapPut(env, k, tail(ty));
-    } else {
-      return env;
-    }
-  } else if ((!(pairp(condE) && symbolp(head(condE)) && (!(head(condE) === null))))) {
+/** Collect the proper prefix of `cs` in reverse order into `acc` without crashing on improper lists. */
+// local
+function xaeT12RevPrefix(cs: unknown, acc: unknown): unknown {
+  if ((!pairp(cs))) {
+    return acc;
+  } else {
+    return xaeT12RevPrefix(tail(cs), cons(head(cs), acc));
+  }
+}
+
+/** Push reversed operand list `rcs` onto `stk` tagged with polarity `pol`. */
+// local
+function xaeT12PushPol(rcs: unknown, pol: boolean, stk: unknown): unknown {
+  if ((rcs === null)) {
+    return stk;
+  } else {
+    return xaeT12PushPol(tail(rcs), pol, cons(cons(head(rcs), pol), stk));
+  }
+}
+
+/** Explicit-stack worker applying flow-sensitive narrowing for `if`/`cond`/`and`/`or`/`not`/`null`/`eq`/`equal`. */
+// local
+function xaeT12NarrowWork(stk: unknown, env: unknown): unknown {
+  if (((stk === null) || (al_len(env) === 0n))) {
     return env;
   } else {
-    const hn = stringDowncase(al_str(head(condE)));
-    const args = tail(condE);
-    if (env.has(hn)) {
-      return env;
-    } else if ((al_equal(hn, "not") && pairp(args) && (tail(tail(condE)) === null))) {
-      return xaeT12NarrowEnv(head(args), al_bool((!al_truthy(pol))), env);
-    } else if ((al_equal(hn, "and") && al_truthy(pol))) {
-      return xaeT12NarrowList(args, true, env);
-    } else if ((al_equal(hn, "or") && (!al_truthy(pol)))) {
-      return xaeT12NarrowList(args, null, env);
-    } else if ((al_equal(hn, "null") &&
-      pairp(args) &&
-      (tail(args) === null) &&
-      symbolp(head(args)) &&
-      (!(head(args) === null)))) {
-      const k = stringDowncase(al_str(head(args)));
+    const condE = head(head(stk));
+    const pol = tail(head(stk));
+    const rest = tail(stk);
+    if ((symbolp(condE) && (!(condE === null)))) {
+      const k = stringDowncase(al_str(condE));
       const ty = (env.get(k) ?? null);
-      if (((!al_truthy(pol)) && pairp(ty) && al_eq(head(ty), sym("opt")))) {
-        return mapPut(env, k, tail(ty));
-      } else {
-        return env;
-      }
-    } else if ((al_equal(hn, "eq") || al_equal(hn, "equal"))) {
-      const pr = xaeT12EqPair(args);
-      if ((pr === null)) {
-        return env;
-      } else {
-        const ty = (env.get(head(pr)) ?? null);
-        if ((ty === null)) {
-          return env;
-        } else {
-          return mapPut(env, head(pr), xaeT12NarrowSymTy(ty, tail(pr), pol));
-        }
-      }
+      return xaeT12NarrowWork(rest, ((al_truthy(pol) && pairp(ty) && al_eq(head(ty), sym("opt"))) ? mapPut(env, k, tail(ty)) : env));
+    } else if ((!(pairp(condE) && symbolp(head(condE)) && (!(head(condE) === null))))) {
+      return xaeT12NarrowWork(rest, env);
     } else {
-      return env;
+      const hn = stringDowncase(al_str(head(condE)));
+      const args = tail(condE);
+      if (env.has(hn)) {
+        return xaeT12NarrowWork(rest, env);
+      } else if ((al_equal(hn, "not") && pairp(args) && (tail(tail(condE)) === null))) {
+        return xaeT12NarrowWork(cons(cons(head(args), al_bool((!al_truthy(pol)))), rest), env);
+      } else if ((al_equal(hn, "and") && al_truthy(pol))) {
+        return xaeT12NarrowWork(xaeT12PushPol(xaeT12RevPrefix(args, null), true, rest), env);
+      } else if ((al_equal(hn, "or") && (!al_truthy(pol)))) {
+        return xaeT12NarrowWork(xaeT12PushPol(xaeT12RevPrefix(args, null), null, rest), env);
+      } else if ((al_equal(hn, "null") &&
+        pairp(args) &&
+        (tail(args) === null) &&
+        symbolp(head(args)) &&
+        (!(head(args) === null)))) {
+        const k = stringDowncase(al_str(head(args)));
+        const ty = (env.get(k) ?? null);
+        return xaeT12NarrowWork(rest, (
+          ((!al_truthy(pol)) && pairp(ty) && al_eq(head(ty), sym("opt")))
+            ? mapPut(env, k, tail(ty))
+            : env
+        ));
+      } else if ((al_equal(hn, "eq") || al_equal(hn, "equal"))) {
+        const pr = xaeT12EqPair(args);
+        if ((pr === null)) {
+          return xaeT12NarrowWork(rest, env);
+        } else {
+          const ty = (env.get(head(pr)) ?? null);
+          return xaeT12NarrowWork(rest, ((ty === null) ? env : mapPut(env, head(pr), xaeT12NarrowSymTy(ty, tail(pr), pol))));
+        }
+      } else {
+        return xaeT12NarrowWork(rest, env);
+      }
     }
   }
 }
 
-/** Folds `xae-t12-narrow-env` across a conjunction or negated disjunction of tests. */
-export function xaeT12NarrowList(cs: unknown, pol: boolean, env: unknown): unknown {
-  if ((!pairp(cs))) {
+/** Applies flow-sensitive narrowing for unshadowed `if` / `cond` / `and` / `or` / `not` / `null` / `eq` / `equal` to `env`. */
+export function xaeT12NarrowEnv(condE: unknown, pol: boolean, env: unknown): unknown {
+  if ((al_len(env) === 0n)) {
     return env;
   } else {
-    return xaeT12NarrowList(tail(cs), pol, xaeT12NarrowEnv(head(cs), pol, env));
+    return xaeT12NarrowWork([cons(condE, pol)], env);
   }
 }
 
@@ -1668,39 +1688,91 @@ export function xaeT12WalkClBodies(cls: unknown, env: unknown, noms: unknown, sm
   }
 }
 
-/** Audits `if` with flow-sensitive narrowing on the true and false branches. */
+/** Audits `if` with flow-sensitive narrowing on both branches without re-traversing nested `and`/`or` tests. */
 export function xaeT12WalkIf(args: unknown, env: unknown, noms: unknown, smap: unknown, fsigs: unknown): unknown {
   if ((!pairp(args))) {
     return true;
   } else {
     const c = head(args);
-    xaeT12Walk(c, env, noms, smap, fsigs);
-    if (pairp(tail(args))) {
-      xaeT12Walk(head(tail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs);
+    const hasT = pairp(tail(args));
+    const hasF = pairp(tail(tail(args)));
+    const mT = (al_truthy(hasT) ? xaeT12ScMatchP(c, true, env) : null);
+    const mF = ((!al_truthy(mT)) ? (al_truthy(hasF) ? xaeT12ScMatchP(c, null, env) : null) : null);
+    if (al_truthy(mT)) {
+      const et = xaeT12WalkNarrow(c, true, env, noms, smap, fsigs);
+      xaeT12Walk(head(tail(args)), et, noms, smap, fsigs);
+      if (al_truthy(hasF)) {
+        return xaeT12Walk(nth(2n, args), xaeT12NarrowEnv(c, null, env), noms, smap, fsigs);
+      } else {
+        return true;
+      }
+    } else if (al_truthy(mF)) {
+      const ef = xaeT12WalkNarrow(c, null, env, noms, smap, fsigs);
+      if (al_truthy(hasT)) {
+        xaeT12Walk(head(tail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs);
+      } else {
+        true;
+      }
+      return xaeT12Walk(nth(2n, args), ef, noms, smap, fsigs);
     } else {
-      true;
-    }
-    if (pairp(tail(tail(args)))) {
-      return xaeT12Walk(nth(2n, args), xaeT12NarrowEnv(c, null, env), noms, smap, fsigs);
-    } else {
-      return true;
+      xaeT12Walk(c, env, noms, smap, fsigs);
+      if (al_truthy(hasT)) {
+        xaeT12Walk(head(tail(args)), xaeT12NarrowEnv(c, true, env), noms, smap, fsigs);
+      } else {
+        true;
+      }
+      if (al_truthy(hasF)) {
+        return xaeT12Walk(nth(2n, args), xaeT12NarrowEnv(c, null, env), noms, smap, fsigs);
+      } else {
+        return true;
+      }
     }
   }
 }
 
-/** Audits `cond` clauses sequentially, propagating negated test narrowings to subsequent arms. */
+/** Audits `cond` clauses sequentially, propagating negated test narrowings in O(N) without re-traversing `and`/`or`. */
 export function xaeT12WalkCond(cls: unknown, env: unknown, noms: unknown, smap: unknown, fsigs: unknown): unknown {
   if ((!pairp(cls))) {
     return true;
   } else {
     const cl = head(cls);
+    const more = pairp(tail(cls));
     if ((!pairp(cl))) {
       return xaeT12WalkCond(tail(cls), env, noms, smap, fsigs);
     } else {
       const test = head(cl);
-      xaeT12Walk(test, env, noms, smap, fsigs);
-      xaeT12WalkList(tail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs);
-      return xaeT12WalkCond(tail(cls), xaeT12NarrowEnv(test, null, env), noms, smap, fsigs);
+      const hasB = pairp(tail(cl));
+      const mT = (al_truthy(hasB) ? xaeT12ScMatchP(test, true, env) : null);
+      const mF = ((!al_truthy(mT)) ? (al_truthy(more) ? xaeT12ScMatchP(test, null, env) : null) : null);
+      if (al_truthy(mT)) {
+        const et = xaeT12WalkNarrow(test, true, env, noms, smap, fsigs);
+        xaeT12WalkList(tail(cl), et, noms, smap, fsigs);
+        if (al_truthy(more)) {
+          return xaeT12WalkCond(tail(cls), xaeT12NarrowEnv(test, null, env), noms, smap, fsigs);
+        } else {
+          return true;
+        }
+      } else if (al_truthy(mF)) {
+        const ef = xaeT12WalkNarrow(test, null, env, noms, smap, fsigs);
+        if (al_truthy(hasB)) {
+          xaeT12WalkList(tail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs);
+        } else {
+          true;
+        }
+        return xaeT12WalkCond(tail(cls), ef, noms, smap, fsigs);
+      } else {
+        xaeT12Walk(test, env, noms, smap, fsigs);
+        if (al_truthy(hasB)) {
+          xaeT12WalkList(tail(cl), xaeT12NarrowEnv(test, true, env), noms, smap, fsigs);
+        } else {
+          true;
+        }
+        if (al_truthy(more)) {
+          return xaeT12WalkCond(tail(cls), xaeT12NarrowEnv(test, null, env), noms, smap, fsigs);
+        } else {
+          return true;
+        }
+      }
     }
   }
 }
@@ -1742,14 +1814,59 @@ export function xaeT12WalkStore(op: unknown, args: unknown, env: unknown, noms: 
   return xaeT12WalkList(args, env, noms, smap, fsigs);
 }
 
+/** True when `e` is an unshadowed `and` (for `pol = t`) or `or` (for `pol = nil`) short-circuit form. */
+// local
+function xaeT12ScMatchP(e: unknown, pol: boolean, env: unknown): boolean {
+  return (
+    pairp(e)
+      ? (
+        symbolp(head(e))
+          ? (
+            (!(head(e) === null))
+              ? (() => {
+                const hn = stringDowncase(al_str(head(e)));
+                return (al_equal(hn, (al_truthy(pol) ? "and" : "or")) && al_bool((!env.has(hn))));
+              })()
+              : null
+          )
+          : null
+      )
+      : null
+  );
+}
+
+/** Audits `e` and computes its `pol`-narrowed scope in one O(N) pass without re-traversing nested `and`/`or`. */
+// local
+function xaeT12WalkNarrow(e: unknown, pol: boolean, env: unknown, noms: unknown, smap: unknown, fsigs: unknown): unknown {
+  if (al_truthy(xaeT12ScMatchP(e, pol, env))) {
+    return xaeT12WalkScEnv(tail(e), pol, env, noms, smap, fsigs, true);
+  } else {
+    xaeT12Walk(e, env, noms, smap, fsigs);
+    return xaeT12NarrowEnv(e, pol, env);
+  }
+}
+
+/** Walks short-circuit `and`/`or` operands once, computing the final narrowed scope only when `need-env` is true. */
+// local
+function xaeT12WalkScEnv(args: unknown, pol: boolean, env: unknown, noms: unknown, smap: unknown, fsigs: unknown, needEnv: boolean): unknown {
+  if ((!pairp(args))) {
+    return env;
+  } else if ((!pairp(tail(args)))) {
+    if (al_truthy(needEnv)) {
+      return xaeT12WalkNarrow(head(args), pol, env, noms, smap, fsigs);
+    } else {
+      xaeT12Walk(head(args), env, noms, smap, fsigs);
+      return env;
+    }
+  } else {
+    return xaeT12WalkScEnv(tail(args), pol, xaeT12WalkNarrow(head(args), pol, env, noms, smap, fsigs), noms, smap, fsigs, needEnv);
+  }
+}
+
 /** Audits short-circuit `and` / `or` operands sequentially, propagating truthy or falsy narrowings forward. */
 export function xaeT12WalkSc(args: unknown, pol: boolean, env: unknown, noms: unknown, smap: unknown, fsigs: unknown): unknown {
-  if ((!pairp(args))) {
-    return true;
-  } else {
-    xaeT12Walk(head(args), env, noms, smap, fsigs);
-    return xaeT12WalkSc(tail(args), pol, xaeT12NarrowEnv(head(args), pol, env), noms, smap, fsigs);
-  }
+  xaeT12WalkScEnv(args, pol, env, noms, smap, fsigs, null);
+  return true;
 }
 
 /**
