@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 92 fns, 3 structs | 79 effectful]
+# [Alien pure view (python) | 93 fns, 3 structs | 79 effectful]
 # effects: spawn=2
 from __future__ import annotations
 from dataclasses import dataclass
@@ -1478,13 +1478,33 @@ def acr_ets__ets_new(n_shards: int) -> AcrEts__EtsTable:
 def acr_ets__ets_shard_for(tbl: AcrEts__EtsTable, key: str) -> Pid[AcrEts__EtsShardCmd]:
     return al_vec_ref(acr_ets__etstable_shard_vec(tbl), core.ets_shard_idx_str_seeded(key, acr_ets__etstable_n_shards(tbl), acr_ets__etstable_seed(tbl)))
 
-# Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
+# Clamp one liveness-probe receive slice against remaining deadline ms.
+# local
+def acr_ets__ets_slice_ms(rem: int, slice: int) -> int:
+    if (rem <= 0):
+        return 0
+    elif (rem < slice):
+        return rem
+    else:
+        return slice
+
+# Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets__ets_await_ok(ref: int, dl: int, wait_ms: int) -> bool:
+def acr_ets__ets_await_ok(sh: Pid[AcrEts__EtsShardCmd], ref: int, dl: int, slice: int, wait_ms: int) -> bool:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets__ets_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets__ets_await_ok(sh, ref, dl, ns, acr_ets__ets_slice_ms(rem, ns))
+            else:
+                return acr_ets__ets_await_ok(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -1492,45 +1512,55 @@ def acr_ets__ets_await_ok(ref: int, dl: int, wait_ms: int) -> bool:
                 if al_num_eq(r2, ref):
                     return True
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyKeys(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyMany(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_ok(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_ok(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
 
-# Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
+# Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets__ets_await_val(ref: int, dl: int, wait_ms: int) -> str | None:
+def acr_ets__ets_await_val(sh: Pid[AcrEts__EtsShardCmd], ref: int, dl: int, slice: int, wait_ms: int) -> str | None:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets__ets_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets__ets_await_val(sh, ref, dl, ns, acr_ets__ets_slice_ms(rem, ns))
+            else:
+                return acr_ets__ets_await_val(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -1538,45 +1568,55 @@ def acr_ets__ets_await_val(ref: int, dl: int, wait_ms: int) -> str | None:
                 if al_num_eq(r2, ref):
                     return val
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyKeys(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyMany(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_val(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_val(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
 
-# Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
+# Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets__ets_await_bool(ref: int, dl: int, wait_ms: int) -> bool:
+def acr_ets__ets_await_bool(sh: Pid[AcrEts__EtsShardCmd], ref: int, dl: int, slice: int, wait_ms: int) -> bool:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets__ets_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets__ets_await_bool(sh, ref, dl, ns, acr_ets__ets_slice_ms(rem, ns))
+            else:
+                return acr_ets__ets_await_bool(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -1584,45 +1624,55 @@ def acr_ets__ets_await_bool(ref: int, dl: int, wait_ms: int) -> bool:
                 if al_num_eq(r2, ref):
                     return flag
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyKeys(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyMany(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_bool(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_bool(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
 
-# Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
+# Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets__ets_await_int(ref: int, dl: int, wait_ms: int) -> int | None:
+def acr_ets__ets_await_int(sh: Pid[AcrEts__EtsShardCmd], ref: int, dl: int, slice: int, wait_ms: int) -> int | None:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets__ets_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets__ets_await_int(sh, ref, dl, ns, acr_ets__ets_slice_ms(rem, ns))
+            else:
+                return acr_ets__ets_await_int(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -1630,37 +1680,37 @@ def acr_ets__ets_await_int(ref: int, dl: int, wait_ms: int) -> int | None:
                 if al_num_eq(r2, ref):
                     return num
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyKeys(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
             case AcrEts__EtsReplyMany(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets__ets_await_int(ref, dl, acr_ets__ets_batch_wait(dl))
+                    return acr_ets__ets_await_int(sh, ref, dl, slice, acr_ets__ets_slice_ms(acr_ets__ets_batch_wait(dl), slice))
 
 # Insert or update a persistent string key-value pair (cancels any prior TTL); returns nil on dead/badarg.
 # !caps: (!io !actors)
@@ -1676,7 +1726,7 @@ def acr_ets__ets_put(tbl: AcrEts__EtsTable, key: str, val: str) -> bool:
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdPut(key, val, me, ref_2, dl))
-            return acr_ets__ets_await_ok(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_ok(sh, ref_2, dl, 25, 25)
 
 # Insert or update a string key-value pair expiring after ttl-ms ms (ttl-ms <= 0 deletes).
 # !caps: (!io !actors)
@@ -1692,7 +1742,7 @@ def acr_ets__ets_put_ttl(tbl: AcrEts__EtsTable, key: str, val: str, ttl_ms: int)
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdPutTtl(key, val, ttl_ms, me, ref_2, dl))
-            return acr_ets__ets_await_ok(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_ok(sh, ref_2, dl, 25, 25)
 
 # Retrieve the value for key, or nil if absent, expired, malformed, or dead shard (zero-copy for >=1 KiB).
 # !caps: (!io !actors)
@@ -1708,7 +1758,7 @@ def acr_ets__ets_get(tbl: AcrEts__EtsTable, key: str) -> str | None:
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdGet(key, me, ref_2, dl))
-            return acr_ets__ets_await_val(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_val(sh, ref_2, dl, 25, 25)
 
 # Check whether a live string key exists in the table.
 # !caps: (!io !actors)
@@ -1724,7 +1774,7 @@ def acr_ets__ets_has(tbl: AcrEts__EtsTable, key: str) -> bool:
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdHas(key, me, ref_2, dl))
-            return acr_ets__ets_await_bool(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_bool(sh, ref_2, dl, 25, 25)
 
 # Delete a string key from the table via backward-shift deletion.
 # !caps: (!io !actors)
@@ -1740,7 +1790,7 @@ def acr_ets__ets_del(tbl: AcrEts__EtsTable, key: str) -> bool:
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdDel(key, me, ref_2, dl))
-            return acr_ets__ets_await_ok(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_ok(sh, ref_2, dl, 25, 25)
 
 # Query remaining TTL in ms for a string key (>0 expiring, -1 persistent, -2 absent/dead/badarg).
 # !caps: (!io !actors)
@@ -1756,7 +1806,7 @@ def acr_ets__ets_ttl(tbl: AcrEts__EtsTable, key: str) -> int:
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             _s = send(sh, AcrEts__EtsCmdTtl(key, me, ref_2, dl))
-            res = acr_ets__ets_await_int(ref_2, dl, acr_ets__ets_wait_ms())
+            res = acr_ets__ets_await_int(sh, ref_2, dl, 25, 25)
             if (res is None):
                 return -2
             else:
@@ -1776,7 +1826,7 @@ def acr_ets__ets_update_counter(tbl: AcrEts__EtsTable, key: str, delta: int) -> 
             ref_2 = acr_ets__ets_fresh_ref()
             dl = acr_ets__ets_deadline()
             send(sh, AcrEts__EtsCmdUpdateCounter(key, delta, me, ref_2, dl))
-            return acr_ets__ets_await_int(ref_2, dl, acr_ets__ets_wait_ms())
+            return acr_ets__ets_await_int(sh, ref_2, dl, 25, 25)
 
 # Group validated read keys into a flat affine vector of per-shard lists using the table's HashDoS seed.
 # local

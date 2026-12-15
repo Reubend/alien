@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 93 fns, 7 structs | 15 effectful]
+% [Alien pure view (erlang) | 94 fns, 7 structs | 16 effectful]
 % effects: spawn=1
 -module(acr_pg).
 -export([pg_protocol_v3/0, pg_max_msg_len/0, pg_max_cols/0, pg_max_rows/0, pg_max_result_bytes/0, pg_max_startup_msgs/0, pg_max_query_msgs/0, pg_max_startup_len/0, pg_max_err_fields/0, pg_max_timeout_ms/0, pg_md5_hex/1, pg_md5_password/3, pg_encode_startup/3, pg_encode_password/1, pg_encode_query/1, pg_encode_terminate/0, pg_encode_copy_fail/1, pg_encode_auth_ok/0, pg_encode_auth_cleartext/0, pg_encode_auth_md5/1, pg_encode_param_status/2, pg_encode_backend_key/2, pg_encode_ready/1, pg_encode_row_desc/1, pg_encode_data_row/1, pg_encode_cmd_complete/1, pg_encode_error/1, pg_decode_msg_at/2, pg_decode_msg/1, pg_error_message/1, pg_connect/6, pg_query/2, pg_close/1]).
@@ -879,9 +879,10 @@ decode_pg_counted(Blen, Buf, Bstart, Bend, Label, DecFn, Ctor) ->
         ]
     ].
 
-%% Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
+%% Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+%% via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
 % @macro
-pg_conn_rpc(Conn, ReqCtor, ReqArgs, ReplyCtor, DeadVal, TimeoutVal) ->
+pg_conn_rpc(Conn, ReqCtor, ReqArgs, AwaitFn, DeadVal, TimeoutVal) ->
     [
         'let',
         [[actor, ['pgconn-actor', Conn]]],
@@ -896,7 +897,7 @@ pg_conn_rpc(Conn, ReqCtor, ReqArgs, ReplyCtor, DeadVal, TimeoutVal) ->
                     'let',
                     [[ref, ['fresh-ref']], [wait, ['reply-wait-ms', Conn]]],
                     [send, actor, [ReqCtor | [[self] | al_cons(ref, ReqArgs)]]],
-                    ['recv-match', [[ReplyCtor, r, val], ':when', ['fx=', r, ref], val], [[':after', wait], TimeoutVal]]
+                    [AwaitFn, actor, ref, 25, wait, DeadVal, TimeoutVal]
                 ]
             ]
         ]
@@ -1667,6 +1668,49 @@ drain_pg_replies() ->
         false -> true
     end.
 
+%% Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+%% (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+% local
+% !caps: !actors
+% -spec await_pg_query(pid(), integer(), integer(), integer(), result(pgqueryresult(), string()), result(pgqueryresult(), string())) -> result(pgqueryresult(), string()).
+await_pg_query(Actor, Ref, Slice, Rem, DeadVal, TimeoutVal) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {pgqueryreply, R, Val} when (R =:= Ref) -> al_cons(true, Val)
+    after W ->
+        al_cons(nil, TimeoutVal)
+    end,
+    case al_truthy(al_car(Got)) of
+        true -> al_cdr(Got);
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> TimeoutVal;
+            false -> case al_truthy(a___acr_rt_pid_alive(Actor)) of
+                true -> await_pg_query(
+                    Actor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W)),
+                    DeadVal,
+                    TimeoutVal
+                );
+                false -> receive
+                    {pgqueryreply, R_1, Val_1} when (R_1 =:= Ref) -> Val_1
+                after 0 ->
+                    DeadVal
+                end
+            end
+        end
+    end.
+
 %% Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
 % !caps: (!io !actors)
 % -spec pg_query(pgconn(), string()) -> result(pgqueryresult(), string()).
@@ -1679,7 +1723,7 @@ pg_query(Conn, Sql) ->
                 Conn,
                 pgreqquery,
                 Sql(),
-                pgqueryreply,
+                fun await_pg_query/6,
                 err("io: Postgres connection closed"),
                 err("io: pg-query actor reply timeout")
             )

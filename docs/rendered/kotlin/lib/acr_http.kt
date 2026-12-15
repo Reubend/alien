@@ -1974,8 +1974,9 @@ object AcrHttp {
         }
     }
 
-    // Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-    // answer unless the client already closed), and notifies reaper before exiting.
+    // Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+    // per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+    // and notifies reaper before exiting.
     // !caps: (!io !actors !e)
     private fun <V> connActor(fd: Long, handler: (HttpReq) -> Map<String, V>, cfg: Httpcfg, reaper: Any? /* pid<HttpReaperMsg> */): String {
         val tag = connServeLoop(
@@ -1988,10 +1989,16 @@ object AcrHttp {
             emptyWireCache(),
             noPrevReq()
         )
-        if (tag == "eof" || tag == "eof-partial") {
-            null
-        } else {
-            lingerDrain(fd, 0L)
+        when {
+            (tag == "eof" || tag == "eof-partial") -> {
+                null
+            }
+            (tag == "too-large" || tag == "body-too-large" || tag == "bad-request") -> {
+                lingerDrain(fd, 20L)
+            }
+            else -> {
+                lingerDrain(fd, 0L)
+            }
         }
         Net.acrTcpClose(fd)
         send(reaper, Pair("closed", Pair(self(), null)))

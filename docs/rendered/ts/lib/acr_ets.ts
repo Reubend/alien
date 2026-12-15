@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 92 fns, 3 structs | 79 effectful]
+// [Alien pure view (ts) | 93 fns, 3 structs | 79 effectful]
 // effects: spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1613,13 +1613,37 @@ export namespace acr_ets {
     return al_vec_ref(etstableShardVec(tbl), core.etsShardIdxStrSeeded(key, etstableNShards(tbl), etstableSeed(tbl)));
   }
 
-  /** Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush. */
+  /** Clamp one liveness-probe receive slice against remaining deadline ms. */
+  // local
+  function etsSliceMs(rem: bigint, slice: bigint): bigint {
+    if ((rem <= 0n)) {
+      return 0n;
+    } else if ((rem < slice)) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }
+
+  /** Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function etsAwaitOk(ref: bigint, dl: bigint, waitMs: bigint): boolean {
+  function etsAwaitOk(sh: Pid<EtsShardCmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): boolean {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = etsBatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return etsAwaitOk(sh, ref, dl, ns, etsSliceMs(rem, ns));
+        } else {
+          return etsAwaitOk(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyOk")) {
@@ -1627,7 +1651,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return true;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyVal")) {
@@ -1635,7 +1659,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyBool")) {
@@ -1643,7 +1667,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyInt")) {
@@ -1651,7 +1675,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyKeys")) {
@@ -1659,7 +1683,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyMany")) {
@@ -1667,7 +1691,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyErr")) {
@@ -1675,20 +1699,32 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitOk(ref, dl, etsBatchWait(dl));
+          return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline. */
+  /** Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function etsAwaitVal(ref: bigint, dl: bigint, waitMs: bigint): string | null {
+  function etsAwaitVal(sh: Pid<EtsShardCmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): string | null {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = etsBatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return etsAwaitVal(sh, ref, dl, ns, etsSliceMs(rem, ns));
+        } else {
+          return etsAwaitVal(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyVal")) {
@@ -1697,7 +1733,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return val;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyOk")) {
@@ -1705,7 +1741,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyBool")) {
@@ -1713,7 +1749,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyInt")) {
@@ -1721,7 +1757,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyKeys")) {
@@ -1729,7 +1765,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyMany")) {
@@ -1737,7 +1773,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyErr")) {
@@ -1745,20 +1781,32 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitVal(ref, dl, etsBatchWait(dl));
+          return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline. */
+  /** Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function etsAwaitBool(ref: bigint, dl: bigint, waitMs: bigint): boolean {
+  function etsAwaitBool(sh: Pid<EtsShardCmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): boolean {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = etsBatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return etsAwaitBool(sh, ref, dl, ns, etsSliceMs(rem, ns));
+        } else {
+          return etsAwaitBool(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyBool")) {
@@ -1767,7 +1815,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return flag;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyOk")) {
@@ -1775,7 +1823,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyVal")) {
@@ -1783,7 +1831,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyInt")) {
@@ -1791,7 +1839,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyKeys")) {
@@ -1799,7 +1847,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyMany")) {
@@ -1807,7 +1855,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyErr")) {
@@ -1815,20 +1863,32 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitBool(ref, dl, etsBatchWait(dl));
+          return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline. */
+  /** Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function etsAwaitInt(ref: bigint, dl: bigint, waitMs: bigint): bigint | null {
+  function etsAwaitInt(sh: Pid<EtsShardCmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): bigint | null {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = etsBatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return etsAwaitInt(sh, ref, dl, ns, etsSliceMs(rem, ns));
+        } else {
+          return etsAwaitInt(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyInt")) {
@@ -1837,7 +1897,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return num;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyErr")) {
@@ -1845,7 +1905,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyOk")) {
@@ -1853,7 +1913,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyVal")) {
@@ -1861,7 +1921,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyBool")) {
@@ -1869,7 +1929,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyKeys")) {
@@ -1877,7 +1937,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsReplyMany")) {
@@ -1885,7 +1945,7 @@ export namespace acr_ets {
         if ((r2 === ref)) {
           return null;
         } else {
-          return etsAwaitInt(ref, dl, etsBatchWait(dl));
+          return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice));
         }
       }
       return null;
@@ -1906,7 +1966,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdPut(key, val, me, ref_2, dl));
-        return etsAwaitOk(ref_2, dl, etsWaitMs());
+        return etsAwaitOk(sh, ref_2, dl, 25n, 25n);
       }
     }
   }
@@ -1925,7 +1985,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdPutTtl(key, val, ttlMs, me, ref_2, dl));
-        return etsAwaitOk(ref_2, dl, etsWaitMs());
+        return etsAwaitOk(sh, ref_2, dl, 25n, 25n);
       }
     }
   }
@@ -1944,7 +2004,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdGet(key, me, ref_2, dl));
-        return etsAwaitVal(ref_2, dl, etsWaitMs());
+        return etsAwaitVal(sh, ref_2, dl, 25n, 25n);
       }
     }
   }
@@ -1963,7 +2023,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdHas(key, me, ref_2, dl));
-        return etsAwaitBool(ref_2, dl, etsWaitMs());
+        return etsAwaitBool(sh, ref_2, dl, 25n, 25n);
       }
     }
   }
@@ -1982,7 +2042,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdDel(key, me, ref_2, dl));
-        return etsAwaitOk(ref_2, dl, etsWaitMs());
+        return etsAwaitOk(sh, ref_2, dl, 25n, 25n);
       }
     }
   }
@@ -2001,7 +2061,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         const _s = send(sh, EtsCmdTtl(key, me, ref_2, dl));
-        const res = etsAwaitInt(ref_2, dl, etsWaitMs());
+        const res = etsAwaitInt(sh, ref_2, dl, 25n, 25n);
         if ((res === null)) {
           return -2n;
         } else {
@@ -2025,7 +2085,7 @@ export namespace acr_ets {
         const ref_2 = etsFreshRef();
         const dl = etsDeadline();
         send(sh, EtsCmdUpdateCounter(key, delta, me, ref_2, dl));
-        return etsAwaitInt(ref_2, dl, etsWaitMs());
+        return etsAwaitInt(sh, ref_2, dl, 25n, 25n);
       }
     }
   }

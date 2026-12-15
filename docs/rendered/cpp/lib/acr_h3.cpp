@@ -4266,23 +4266,58 @@ template <typename M = AlVal>
 }
 
 /// Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-/// with H3_NO_ERROR, then close the listener. Returns t once stopped.
+/// with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+/// consumes its DOWN notice so zero stale mail leaks.
 // effects: (!io !actors)
 [[nodiscard]] bool acr_h3_stop(H3Server s) {
-  const auto tag = al_sys_time_ns();
-  (void)(al_send(s.pid, H3Stop{al_self(), tag}));
-  const auto xar_msg = al_recv_timeout(int64_t{30000}); // recv-match
-  if (al_is_null(xar_msg)) {
+  const auto ap = s.pid;
+  if (!_x_acr_rt_pid_alive(ap)) {
     return false;
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
-    if (const auto* xar_v = al_get_if<H3Ok>(xar_m)) {
-      const auto tg = xar_v->tag;
-      if (tg == tag) {
-        return true;
+    const auto tag = al_sys_time_ns();
+    (void)(al_monitor(ap));
+    (void)(al_send(ap, H3Stop{al_self(), tag}));
+    const auto xar_msg = al_recv_timeout(int64_t{30000}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return false;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<H3Ok>(xar_m)) {
+        const auto tg = xar_v->tag;
+        if (tg == tag) {
+          {
+            const auto xar_msg_2 = al_recv_timeout(int64_t{2000}); // recv-match
+            if (al_is_null(xar_msg_2)) {
+              (void)(nullptr);
+            } else {
+              const auto xar_m_2 = al_at_c<1>(xar_msg_2);
+              bool xar_mdone = false;
+              if (!xar_mdone && ((al_is_pair(xar_m_2) &&
+                al_eq(al_head(xar_m_2), al_sym("down")) &&
+                (al_is_pair(al_tail(xar_m_2)) &&
+                  (al_is_pair(al_tail(al_tail(xar_m_2))) && al_is_null(al_tail(al_tail(al_tail(xar_m_2))))))))) {
+                const auto p = al_head(al_tail(xar_m_2));
+                if (al_equal(p, ap)) {
+                  xar_mdone = true;
+                  (void)(true);
+                }
+              }
+            }
+          }
+          return true;
+        }
       }
+      if (al_is_pair(xar_m) &&
+        al_eq(al_head(xar_m), al_sym("down")) &&
+        (al_is_pair(al_tail(xar_m)) &&
+          (al_is_pair(al_tail(al_tail(xar_m))) && al_is_null(al_tail(al_tail(al_tail(xar_m))))))) {
+        const auto p = al_head(al_tail(xar_m));
+        if (al_equal(p, ap)) {
+          return false;
+        }
+      }
+      return false;
     }
-    return false;
   }
 }
 
@@ -4290,29 +4325,81 @@ template <typename M = AlVal>
 /// with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
 // effects: (!io !actors)
 [[nodiscard]] bool acr_h3_stop_deadline(H3Server s, int64_t dl_ns) {
-  const auto now = net::acr_monotonic_ns();
-  const auto inner0 = al_fx_sub(dl_ns, int64_t{250000000});
-  const auto inner_dl = al_if((inner0 > now), [&]() { return inner0; }, [&]() { return now; });
-  const auto tag = now;
   const auto ap = s.pid;
-  const AlPid<H3Ack> me = al_self();
-  const auto rem_ms = al_fx_div(al_fx_sub(dl_ns, now), int64_t{1000000});
-  const auto wait_ms = al_if((rem_ms > int64_t{0}), [&]() { return rem_ms; }, [&]() { return int64_t{0}; });
-  (void)(al_send(ap, H3StopDeadline{me, tag, inner_dl}));
-  const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
-  if (al_is_null(xar_msg)) {
-    (void)(sup::exit_actor(ap, al_sym("kill")));
+  if (!_x_acr_rt_pid_alive(ap)) {
     return false;
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
-    if (const auto* xar_v = al_get_if<H3Ok>(xar_m)) {
-      const auto tg = xar_v->tag;
-      const auto v = xar_v->v;
-      if (tg == tag) {
-        return (v == int64_t{1});
+    const auto now = net::acr_monotonic_ns();
+    const auto inner0 = al_fx_sub(dl_ns, int64_t{250000000});
+    const auto inner_dl = al_if((inner0 > now), [&]() { return inner0; }, [&]() { return now; });
+    const auto tag = now;
+    const AlPid<H3Ack> me = al_self();
+    const auto rem_ms = al_fx_div(al_fx_sub(dl_ns, now), int64_t{1000000});
+    const auto wait_ms = al_if((rem_ms > int64_t{0}), [&]() { return rem_ms; }, [&]() { return int64_t{0}; });
+    (void)(al_monitor(ap));
+    (void)(al_send(ap, H3StopDeadline{me, tag, inner_dl}));
+    const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
+    if (al_is_null(xar_msg)) {
+      (void)(sup::exit_actor(ap, al_sym("kill")));
+      {
+        const auto xar_msg_2 = al_recv_timeout(int64_t{500}); // recv-match
+        if (al_is_null(xar_msg_2)) {
+          (void)(nullptr);
+        } else {
+          const auto xar_m = al_at_c<1>(xar_msg_2);
+          bool xar_mdone = false;
+          if (!xar_mdone && ((al_is_pair(xar_m) &&
+            al_eq(al_head(xar_m), al_sym("down")) &&
+            (al_is_pair(al_tail(xar_m)) &&
+              (al_is_pair(al_tail(al_tail(xar_m))) && al_is_null(al_tail(al_tail(al_tail(xar_m))))))))) {
+            const auto p = al_head(al_tail(xar_m));
+            if (al_equal(p, ap)) {
+              xar_mdone = true;
+              (void)(true);
+            }
+          }
+        }
       }
+      return false;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<H3Ok>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto v = xar_v->v;
+        if (tg == tag) {
+          {
+            const auto xar_msg_2 = al_recv_timeout(int64_t{2000}); // recv-match
+            if (al_is_null(xar_msg_2)) {
+              (void)(nullptr);
+            } else {
+              const auto xar_m_2 = al_at_c<1>(xar_msg_2);
+              bool xar_mdone = false;
+              if (!xar_mdone && ((al_is_pair(xar_m_2) &&
+                al_eq(al_head(xar_m_2), al_sym("down")) &&
+                (al_is_pair(al_tail(xar_m_2)) &&
+                  (al_is_pair(al_tail(al_tail(xar_m_2))) && al_is_null(al_tail(al_tail(al_tail(xar_m_2))))))))) {
+                const auto p = al_head(al_tail(xar_m_2));
+                if (al_equal(p, ap)) {
+                  xar_mdone = true;
+                  (void)(true);
+                }
+              }
+            }
+          }
+          return (v == int64_t{1});
+        }
+      }
+      if (al_is_pair(xar_m) &&
+        al_eq(al_head(xar_m), al_sym("down")) &&
+        (al_is_pair(al_tail(xar_m)) &&
+          (al_is_pair(al_tail(al_tail(xar_m))) && al_is_null(al_tail(al_tail(al_tail(xar_m))))))) {
+        const auto p = al_head(al_tail(xar_m));
+        if (al_equal(p, ap)) {
+          return false;
+        }
+      }
+      return false;
     }
-    return false;
   }
 }
 

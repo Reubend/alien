@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 93 fns, 7 structs | 15 effectful]
+// [Alien pure view (js) | 94 fns, 7 structs | 16 effectful]
 // effects: spawn=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1011,9 +1011,12 @@ function acr_pg__decodePgCounted(blen, buf, bstart, bend, label, decFn, ctor) {
   ];
 }
 
-/** Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref. */
+/**
+ * Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+ * via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
+ */
 // macro
-function acr_pg__pgConnRpc(conn, reqCtor, reqArgs, replyCtor, deadVal, timeoutVal) {
+function acr_pg__pgConnRpc(conn, reqCtor, reqArgs, awaitFn, deadVal, timeoutVal) {
   return [
     sym("let"),
     [[sym("actor"), [sym("pgconn-actor"), conn]]],
@@ -1028,11 +1031,7 @@ function acr_pg__pgConnRpc(conn, reqCtor, reqArgs, replyCtor, deadVal, timeoutVa
           sym("let"),
           [[sym("ref"), [sym("fresh-ref")]], [sym("wait"), [sym("reply-wait-ms"), conn]]],
           [sym("send"), sym("actor"), cons(reqCtor, cons([sym("self")], cons(sym("ref"), reqArgs)))],
-          [
-            sym("recv-match"),
-            [[replyCtor, sym("r"), sym("val")], sym(":when"), [sym("fx="), sym("r"), sym("ref")], sym("val")],
-            [[sym(":after"), sym("wait")], timeoutVal]
-          ]
+          [awaitFn, sym("actor"), sym("ref"), 25n, sym("wait"), deadVal, timeoutVal]
         ]
       ]
     ]
@@ -1823,6 +1822,54 @@ function acr_pg__drainPgReplies() {
   }
 }
 
+/**
+ * Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+ * (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+ */
+// local
+/** @param {Pid<AcrPg__PgConnMsg>} actor @param {bigint} ref @param {bigint} slice @param {bigint} rem @param {Result<AcrPg__PgQueryResult, string>} deadVal @param {Result<AcrPg__PgQueryResult, string>} timeoutVal @caps !actors @returns {Result<AcrPg__PgQueryResult, string>} */
+function acr_pg__awaitPgQuery(actor, ref, slice, rem, deadVal, timeoutVal) {
+  const w = ((rem <= 0n) ? 0n : ((rem < slice) ? rem : slice));
+  const got = (() => {
+    const __xar_msg = recvTimeout(w); // recv-match
+    if (__xar_msg === null) {
+      return cons(null, timeoutVal);
+    } else {
+      const __xar_m = __xar_msg[1];
+      if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrPg__PgQueryReply")) {
+        const r = __xar_m.ref;
+        const val = __xar_m.res;
+        if ((r === ref)) {
+          return cons(true, val);
+        }
+      }
+      return null;
+    }
+  })();
+  if (al_truthy(head(got))) {
+    return tail(got);
+  } else if ((al_wrap((rem - w)) <= 0n)) {
+    return timeoutVal;
+  } else if (al_truthy(acr_pg____acr_rt_pid_alive(actor))) {
+    return acr_pg__awaitPgQuery(actor, ref, ((slice < 250n) ? al_wrap((slice * 2n)) : 250n), al_wrap((rem - w)), deadVal, timeoutVal);
+  } else {
+    const __xar_msg = recvTimeout(0n); // recv-match
+    if (__xar_msg === null) {
+      return deadVal;
+    } else {
+      const __xar_m = __xar_msg[1];
+      if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrPg__PgQueryReply")) {
+        const r = __xar_m.ref;
+        const val = __xar_m.res;
+        if ((r === ref)) {
+          return val;
+        }
+      }
+      return null;
+    }
+  }
+}
+
 /** Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message). */
 /** @param {AcrPg__PgConn} conn @param {string} sql @caps (!io !actors) @returns {Result<AcrPg__PgQueryResult, string>} */
 function acr_pg__pgQuery(conn, sql) {
@@ -1831,7 +1878,7 @@ function acr_pg__pgQuery(conn, sql) {
   } else if ((al_len(sql) > 16777211n)) {
     return err("limit: Postgres message body exceeds 16 MiB");
   } else {
-    return acr_pg__pgConnRpc(conn, acr_pg__pgreqquery, sql(), acr_pg__pgqueryreply, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"));
+    return acr_pg__pgConnRpc(conn, acr_pg__pgreqquery, sql(), acr_pg__awaitPgQuery, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"));
   }
 }
 

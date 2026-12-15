@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 64 fns, 3 structs | 47 effectful]
+// [Alien pure view (go) | 65 fns, 3 structs | 47 effectful]
 // effects: spawn=2
 package acr_ets_i64
 
@@ -1271,13 +1271,37 @@ func i64ShardFor(tbl EtsI64Table, key int64) AlPid[EtsI64Cmd] {
 	return alVecRef(etsi64tableShards(tbl), core.etsShardIdxI64Seeded(key, etsi64tableNShards(tbl), etsi64tableSeed(tbl)))
 }
 
-// Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
+// Clamp one liveness-probe receive slice against remaining deadline ms.
+// local
+func i64SliceMs(rem int64, slice int64) int64 {
+	if (rem <= 0) {
+		return 0
+	} else if (rem < slice) {
+		return rem
+	} else {
+		return slice
+	}
+}
+
+// Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
+func i64AwaitOk(sh AlPid[EtsI64Cmd], ref int64, dl int64, slice int64, waitMs int64) bool {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := i64BatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return i64AwaitOk(sh, ref, dl, ns, i64SliceMs(rem, ns))
+			} else {
+				return i64AwaitOk(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsI64ReplyOk); ok {
@@ -1286,7 +1310,7 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return true
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyVal); ok {
@@ -1295,7 +1319,7 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyBool); ok {
@@ -1304,7 +1328,7 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyInt); ok {
@@ -1313,7 +1337,7 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyMany); ok {
@@ -1322,7 +1346,7 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyErr); ok {
@@ -1331,20 +1355,32 @@ func i64AwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitOk(ref, dl, i64BatchWait(dl))
+				return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
+// Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
+func i64AwaitVal(sh AlPid[EtsI64Cmd], ref int64, dl int64, slice int64, waitMs int64) *int64 {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := i64BatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return i64AwaitVal(sh, ref, dl, ns, i64SliceMs(rem, ns))
+			} else {
+				return i64AwaitVal(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsI64ReplyVal); ok {
@@ -1355,7 +1391,7 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return val
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyOk); ok {
@@ -1364,7 +1400,7 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyBool); ok {
@@ -1373,7 +1409,7 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyInt); ok {
@@ -1382,7 +1418,7 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyMany); ok {
@@ -1391,7 +1427,7 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyErr); ok {
@@ -1400,20 +1436,32 @@ func i64AwaitVal(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitVal(ref, dl, i64BatchWait(dl))
+				return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
+// Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
+func i64AwaitBool(sh AlPid[EtsI64Cmd], ref int64, dl int64, slice int64, waitMs int64) bool {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := i64BatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return i64AwaitBool(sh, ref, dl, ns, i64SliceMs(rem, ns))
+			} else {
+				return i64AwaitBool(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsI64ReplyBool); ok {
@@ -1424,7 +1472,7 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return flag
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyOk); ok {
@@ -1433,7 +1481,7 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyVal); ok {
@@ -1442,7 +1490,7 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyInt); ok {
@@ -1451,7 +1499,7 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyMany); ok {
@@ -1460,7 +1508,7 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyErr); ok {
@@ -1469,20 +1517,32 @@ func i64AwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitBool(ref, dl, i64BatchWait(dl))
+				return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
+// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
+func i64AwaitInt(sh AlPid[EtsI64Cmd], ref int64, dl int64, slice int64, waitMs int64) *int64 {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := i64BatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return i64AwaitInt(sh, ref, dl, ns, i64SliceMs(rem, ns))
+			} else {
+				return i64AwaitInt(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsI64ReplyInt); ok {
@@ -1493,7 +1553,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return num
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyErr); ok {
@@ -1502,7 +1562,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyOk); ok {
@@ -1511,7 +1571,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyVal); ok {
@@ -1520,7 +1580,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyBool); ok {
@@ -1529,7 +1589,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsI64ReplyMany); ok {
@@ -1538,7 +1598,7 @@ func i64AwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return i64AwaitInt(ref, dl, i64BatchWait(dl))
+				return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
@@ -1556,7 +1616,7 @@ func etsI64Put(tbl EtsI64Table, key int64, val int64) bool {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		send(sh, EtsI64CmdPut{Key: key, Val: val, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		return i64AwaitOk(ref_2, dl, i64WaitMs())
+		return i64AwaitOk(sh, ref_2, dl, 25, 25)
 	}
 }
 
@@ -1574,7 +1634,7 @@ func etsI64PutTtl(tbl EtsI64Table, key int64, val int64, ttlMs int64) bool {
 			sh,
 			EtsI64CmdPutTtl{Key: key, Val: val, TtlMs: ttlMs, ReplyTo: me, Ref: ref_2, Deadline: dl},
 		)
-		return i64AwaitOk(ref_2, dl, i64WaitMs())
+		return i64AwaitOk(sh, ref_2, dl, 25, 25)
 	}
 }
 
@@ -1589,7 +1649,7 @@ func etsI64Get(tbl EtsI64Table, key int64) *int64 {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		send(sh, EtsI64CmdGet{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		return i64AwaitVal(ref_2, dl, i64WaitMs())
+		return i64AwaitVal(sh, ref_2, dl, 25, 25)
 	}
 }
 
@@ -1604,7 +1664,7 @@ func etsI64Has(tbl EtsI64Table, key int64) bool {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		send(sh, EtsI64CmdHas{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		return i64AwaitBool(ref_2, dl, i64WaitMs())
+		return i64AwaitBool(sh, ref_2, dl, 25, 25)
 	}
 }
 
@@ -1619,7 +1679,7 @@ func etsI64Del(tbl EtsI64Table, key int64) bool {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		send(sh, EtsI64CmdDel{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		return i64AwaitOk(ref_2, dl, i64WaitMs())
+		return i64AwaitOk(sh, ref_2, dl, 25, 25)
 	}
 }
 
@@ -1634,7 +1694,7 @@ func etsI64Ttl(tbl EtsI64Table, key int64) int64 {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		_s := send(sh, EtsI64CmdTtl{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		res := i64AwaitInt(ref_2, dl, i64WaitMs())
+		res := i64AwaitInt(sh, ref_2, dl, 25, 25)
 		if (res == nil) {
 			return -2
 		} else {
@@ -1654,7 +1714,7 @@ func etsI64Incr(tbl EtsI64Table, key int64, delta int64) *int64 {
 		ref_2 := i64FreshRef()
 		dl := i64Deadline()
 		send(sh, EtsI64CmdIncr{Key: key, Delta: delta, ReplyTo: me, Ref: ref_2, Deadline: dl})
-		return i64AwaitInt(ref_2, dl, i64WaitMs())
+		return i64AwaitInt(sh, ref_2, dl, 25, 25)
 	}
 }
 

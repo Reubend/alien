@@ -1915,14 +1915,19 @@ def acr_http__linger_drain_loop(fd: int, deadline_ns: int) -> bool:
         else:
             return acr_http__linger_drain_loop(fd, deadline_ns)
 
-# Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-# answer unless the client already closed), and notifies reaper before exiting.
+# Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+# per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+# and notifies reaper before exiting.
 # local
 # !caps: (!io !actors !e)
 def acr_http__conn_actor[V](fd: int, handler: Callable[[AcrHttp__HttpReq], dict[str, V]], cfg: Httpcfg, reaper: Pid[AcrHttp__HttpReaperMsg]) -> str:
     tag = acr_http__conn_serve_loop(fd, "", 0, handler, cfg, cfg.get(sym(":max-keep-alive-requests")), acr_http__empty_wire_cache(), no_prev_req())
     if (al_eq(tag, sym("eof")) or al_eq(tag, sym("eof-partial"))):
         None
+    elif (al_eq(tag, sym("too-large")) or
+        al_eq(tag, sym("body-too-large")) or
+        al_eq(tag, sym("bad-request"))):
+        acr_http__linger_drain(fd, 20)
     else:
         acr_http__linger_drain(fd, 0)
     net.acr_tcp_close(fd)

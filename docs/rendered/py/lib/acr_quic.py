@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 217 fns, 16 structs | 72 effectful]
+# [Alien pure view (python) | 218 fns, 16 structs | 73 effectful]
 # effects: spawn=6
 from __future__ import annotations
 from dataclasses import dataclass
@@ -60,6 +60,7 @@ import acr_quic_cc as qcc
 
 import acr_quic_tx as qtx
 
+# 1. Wire re-exports: hex, RFC 9000 Section 16 varints & Section 17.1 packet numbers
 # Lowercase hex encoding of a byte string, used by tests and diagnostics.
 def acr_quic__quic_hex(s: str) -> str:
     return hex_loop(s, al_wrap((al_len(s) - 1)), None)
@@ -3853,33 +3854,98 @@ def acr_quic__quic_listener_port(l: AcrQuic__QuicListener) -> int:
 def acr_quic__quic_accept_async(l: AcrQuic__QuicListener, tag: int, tmo: int) -> bool:
     return send(acr_quic__quiclistener_pid(l), AcrQuic__QAccept(self(), tag, tmo))
 
-# Wait for a reply whose first field matches the request tag, or use the timeout result.
+# Await any QReply matching tag from peer up to rem ms, fast-failing if peer exits (zero leaked monitors).
+# local
+# !caps: !actors
+def acr_quic__await_qreply(peer: Pid[AcrQuic__QMsg], tag: int, slice: int, rem: int) -> AcrQuic__QReply | None:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                None
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda tg, v: AcrQuic__QRBool(tg, v))(__xar_m.tag, __xar_m.ok)
+                            if (isinstance(__xar_m, AcrQuic__QRBool) and (lambda tg, v: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.ok))
+                            else (
+                                (lambda tg, v: AcrQuic__QRInt(tg, v))(__xar_m.tag, __xar_m.v)
+                                if (isinstance(__xar_m, AcrQuic__QRInt) and (lambda tg, v: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.v))
+                                else (
+                                    (lambda tg, d, f, ok: AcrQuic__QRData(tg, d, f, ok))(__xar_m.tag, __xar_m.data, __xar_m.fin, __xar_m.ok)
+                                    if (isinstance(__xar_m, AcrQuic__QRData) and (lambda tg, d, f, ok: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.data, __xar_m.fin, __xar_m.ok))
+                                    else (
+                                        (lambda tg, p: AcrQuic__QRConn(tg, p))(__xar_m.tag, __xar_m.conn)
+                                        if (isinstance(__xar_m, AcrQuic__QRConn) and (lambda tg, p: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.conn))
+                                        else (
+                                            (lambda tg, info: AcrQuic__QRInfo(tg, info))(__xar_m.tag, __xar_m.info)
+                                            if (isinstance(__xar_m, AcrQuic__QRInfo) and (lambda tg, info: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.info))
+                                            else (
+                                                (lambda tg, a, b: AcrQuic__QRPair(tg, a, b))(__xar_m.tag, __xar_m.a, __xar_m.b)
+                                                if (isinstance(__xar_m, AcrQuic__QRPair) and (lambda tg, a, b: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.a, __xar_m.b))
+                                                else (
+                                                    (lambda tg, s, d, f, ok: AcrQuic__QRRpc(tg, s, d, f, ok))(__xar_m.tag, __xar_m.sid, __xar_m.data, __xar_m.fin, __xar_m.ok)
+                                                    if (isinstance(__xar_m, AcrQuic__QRRpc) and (lambda tg, s, d, f, ok: al_num_eq(tg, tag))(__xar_m.tag, __xar_m.sid, __xar_m.data, __xar_m.fin, __xar_m.ok))
+                                                    else None
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if (not (got is None)):
+        return got
+    elif (al_wrap((rem - w)) <= 0):
+        return None
+    elif al_truthy(qtx.pid_alive_p(peer)):
+        return acr_quic__await_qreply(peer, tag, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        return acr_quic__await_qreply(peer, tag, 0, 0)
+
+# Wait for a reply whose first field matches tag from peer, fast-failing if peer exits.
 # macro
-def acr_quic__quic_await(tag, wait, reply, result, timed_out):
-    return [sym("recv-match"), [reply, sym(":when"), [sym("fx="), head(tail(reply)), tag], result], [[sym(":after"), wait], timed_out]]
+def acr_quic__quic_await(peer, tag, wait, reply, result, timed_out):
+    return [sym("match"), [sym("await-qreply"), peer, tag, 25, wait], [reply, result], [sym("_"), timed_out]]
 
 # Wait up to tmo ms for the next established server connection.
 # !caps: (!io !actors)
 def acr_quic__quic_accept(l: AcrQuic__QuicListener, tmo: int) -> AcrQuic__QuicConn | None:
-    tag = call_tag()
-    acr_quic__quic_accept_async(l, tag, tmo)
-    return acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRConn(tg, p), (acr_quic__make_quicconn(p, None) if al_truthy(pidp(p)) else None), None)
+    p = acr_quic__quiclistener_pid(l)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return None
+    else:
+        tag = call_tag()
+        acr_quic__quic_accept_async(l, tag, tmo)
+        return acr_quic__quic_await(p, tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRConn(tg, c), (acr_quic__make_quicconn(c, None) if al_truthy(pidp(c)) else None), None)
 
 # Number of live server connection actors of a listener (handshaking, established or lingering),
 # or -1 when the listener does not answer.
 # !caps: (!io !actors)
 def acr_quic__quic_listener_conns(l: AcrQuic__QuicListener) -> int:
-    tag = call_tag()
-    send(acr_quic__quiclistener_pid(l), AcrQuic__QInfo(self(), tag))
-    return acr_quic__quic_await(tag, 5000, AcrQuic__QRInt(tg, v), v, -1)
+    p = acr_quic__quiclistener_pid(l)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return -1
+    else:
+        tag = call_tag()
+        send(p, AcrQuic__QInfo(self(), tag))
+        return acr_quic__quic_await(p, tag, 5000, AcrQuic__QRInt(tg, v), v, -1)
 
 # Close every connection of the listener, stop it and release its socket; true only when every
 # connection actor and the reader confirmed their exit before the socket was closed.
 # !caps: (!io !actors)
 def acr_quic__quic_listener_close(l: AcrQuic__QuicListener) -> bool:
-    tag = call_tag()
-    send(acr_quic__quiclistener_pid(l), AcrQuic__QStop(self(), tag))
-    return acr_quic__quic_await(tag, 60000, AcrQuic__QRBool(tg, ok), ok, None)
+    p = acr_quic__quiclistener_pid(l)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return None
+    else:
+        tag = call_tag()
+        send(p, AcrQuic__QStop(self(), tag))
+        return acr_quic__quic_await(p, tag, 60000, AcrQuic__QRBool(tg, ok), ok, None)
 
 # Connect to host:port with an optional TLS 1.3 cipher preference (0, 0x1301, 0x1302 or 0x1303) OR qc/kex-* bits.
 # !caps: (!io !actors !fs-ro)
@@ -3894,7 +3960,7 @@ def acr_quic__quic_connect_cipher(host: str, port: int, cfg: AcrQuic__QuicConfig
         pid = spawn((lambda : acr_quic__client_actor(fd, ip, port, cfg, seed, cipher_pref)), None)
         tag = call_tag()
         send(pid, AcrQuic__QWaitReady(self(), tag, tmo))
-        ok = acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRBool(tg, ok), ok, None)
+        ok = acr_quic__quic_await(pid, tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRBool(tg, ok), ok, None)
         if al_truthy(ok):
             return acr_quic__make_quicconn(pid, True)
         else:
@@ -3913,19 +3979,27 @@ def acr_quic__quic_migrate(c: AcrQuic__QuicConn) -> bool:
     tag = call_tag()
     return acr_quic__call_bool(c, AcrQuic__QMigrate(self(), tag), tag, 10000)
 
-# Send a request and wait for its QRInt reply.
+# Send a request and wait for its QRInt reply, fast-failing if the connection actor is gone.
 # local
 # !caps: (!io !actors)
 def acr_quic__call_int(c: AcrQuic__QuicConn, msg: AcrQuic__QMsg, tag: int, wait: int) -> int:
-    send(acr_quic__quicconn_pid(c), msg)
-    return acr_quic__quic_await(tag, wait, AcrQuic__QRInt(tg, v), v, -1)
+    p = acr_quic__quicconn_pid(c)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return -1
+    else:
+        send(p, msg)
+        return acr_quic__quic_await(p, tag, wait, AcrQuic__QRInt(tg, v), v, -1)
 
-# Send a request and wait for its QRBool reply.
+# Send a request and wait for its QRBool reply, fast-failing if the connection actor is gone.
 # local
 # !caps: (!io !actors)
 def acr_quic__call_bool(c: AcrQuic__QuicConn, msg: AcrQuic__QMsg, tag: int, wait: int) -> bool:
-    send(acr_quic__quicconn_pid(c), msg)
-    return acr_quic__quic_await(tag, wait, AcrQuic__QRBool(tg, v), v, None)
+    p = acr_quic__quicconn_pid(c)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return None
+    else:
+        send(p, msg)
+        return acr_quic__quic_await(p, tag, wait, AcrQuic__QRBool(tg, v), v, None)
 
 # Open a bidirectional (bidi t) or unidirectional stream; returns its id or -1.
 # !caps: (!io !actors)
@@ -3968,28 +4042,31 @@ def acr_quic__quic_open_send(c: AcrQuic__QuicConn, bidi: bool, data: str, fin: b
 # first response chunk as (sid . (data . fin)), or nil (also nil once quic-set-goaway was set).
 # !caps: (!io !actors)
 def acr_quic__quic_stream_rpc(c: AcrQuic__QuicConn, data: str, tmo: int) -> tuple[int, tuple[str, bool]] | None:
-    tag = call_tag()
     p = acr_quic__quicconn_pid(c)
-    big = al_bool((al_len(data) > 3600))
-    cs = (qtx.split_send_chunks(data, 3600) if al_truthy(big) else None)
-    sid = (
-        acr_quic__call_int(c, AcrQuic__QOpenBuf(self(), tag, head(cs)), tag, 10000)
-        if al_truthy(big)
-        else 0
-    )
-    rtag = (call_tag() if al_truthy(big) else tag)
-    if (sid < 0):
+    if (not al_truthy(qtx.pid_alive_p(p))):
         return None
     else:
-        send(
-            p,
-            (
-                AcrQuic__QSendRecv(self(), rtag, sid, acr_quic__send_parts(p, sid, tail(cs)), tmo)
-                if al_truthy(big)
-                else AcrQuic__QOpenSendRecv(self(), tag, data, tmo)
-            )
+        tag = call_tag()
+        big = al_bool((al_len(data) > 3600))
+        cs = (qtx.split_send_chunks(data, 3600) if al_truthy(big) else None)
+        sid = (
+            acr_quic__call_int(c, AcrQuic__QOpenBuf(self(), tag, head(cs)), tag, 10000)
+            if al_truthy(big)
+            else 0
         )
-        return acr_quic__quic_await(rtag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRRpc(tg, s2, d, fin, ok), (cons(s2, cons(d, fin)) if al_truthy(ok) else None), None)
+        rtag = (call_tag() if al_truthy(big) else tag)
+        if (sid < 0):
+            return None
+        else:
+            send(
+                p,
+                (
+                    AcrQuic__QSendRecv(self(), rtag, sid, acr_quic__send_parts(p, sid, tail(cs)), tmo)
+                    if al_truthy(big)
+                    else AcrQuic__QOpenSendRecv(self(), tag, data, tmo)
+                )
+            )
+            return acr_quic__quic_await(p, rtag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRRpc(tg, s2, d, fin, ok), (cons(s2, cons(d, fin)) if al_truthy(ok) else None), None)
 
 # Record an application-level GOAWAY id on the QUIC connection so quic-stream-rpc fails fast without an extra RPC.
 # !caps: (!io !actors)
@@ -4003,12 +4080,16 @@ def acr_quic__quic_key_update(c: AcrQuic__QuicConn) -> bool:
     tag = call_tag()
     return acr_quic__call_bool(c, AcrQuic__QKeyUpdate(self(), tag), tag, 10000)
 
-# Send a request and wait for its QRPair reply, returning defval on timeout.
+# Send a request and wait for its QRPair reply, returning defval on timeout or dead connection.
 # local
 # !caps: (!io !actors)
 def acr_quic__call_pair(c: AcrQuic__QuicConn, msg: AcrQuic__QMsg, tag: int, defval: tuple[int, int]) -> tuple[int, int]:
-    send(acr_quic__quicconn_pid(c), msg)
-    return acr_quic__quic_await(tag, 5000, AcrQuic__QRPair(tg, a, b), cons(a, b), defval)
+    p = acr_quic__quicconn_pid(c)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return defval
+    else:
+        send(p, msg)
+        return acr_quic__quic_await(p, tag, 5000, AcrQuic__QRPair(tg, a, b), cons(a, b), defval)
 
 # Return (tx-key-phase . completed-key-updates) for a connection, or (-1 . -1) if closed.
 # !caps: (!io !actors)
@@ -4025,9 +4106,13 @@ def acr_quic__quic_gso_stats(c: AcrQuic__QuicConn) -> tuple[int, int]:
 # Receive available stream data: (data . fin), ("" . nil) on timeout, nil on reset/close/error.
 # !caps: (!io !actors)
 def acr_quic__quic_stream_recv(c: AcrQuic__QuicConn, sid: int, tmo: int) -> tuple[str, bool] | None:
-    tag = call_tag()
-    send(acr_quic__quicconn_pid(c), AcrQuic__QRecv(self(), tag, sid, tmo))
-    return acr_quic__quic_await(tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRData(tg, d, fin, ok), (cons(d, fin) if al_truthy(ok) else None), None)
+    p = acr_quic__quicconn_pid(c)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return None
+    else:
+        tag = call_tag()
+        send(p, AcrQuic__QRecv(self(), tag, sid, tmo))
+        return acr_quic__quic_await(p, tag, fx_sat_add(imax(0, tmo), 5000), AcrQuic__QRData(tg, d, fin, ok), (cons(d, fin) if al_truthy(ok) else None), None)
 
 # Abort sending on a stream with RESET_STREAM and an application error code.
 # !caps: (!io !actors)
@@ -4067,7 +4152,11 @@ def acr_quic__quic_close(c: AcrQuic__QuicConn, code: int, reason: str) -> bool:
 # Snapshot of congestion, loss and close statistics, or nil if the connection actor is gone.
 # !caps: (!io !actors)
 def acr_quic__quic_stats(c: AcrQuic__QuicConn) -> AcrQuic__QuicStats | None:
-    tag = call_tag()
-    send(acr_quic__quicconn_pid(c), AcrQuic__QInfo(self(), tag))
-    return acr_quic__quic_await(tag, 5000, AcrQuic__QRInfo(tg, info), info, None)
+    p = acr_quic__quicconn_pid(c)
+    if (not al_truthy(qtx.pid_alive_p(p))):
+        return None
+    else:
+        tag = call_tag()
+        send(p, AcrQuic__QInfo(self(), tag))
+        return acr_quic__quic_await(p, tag, 5000, AcrQuic__QRInfo(tg, info), info, None)
 

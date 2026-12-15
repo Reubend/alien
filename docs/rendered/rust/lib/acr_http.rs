@@ -1747,8 +1747,9 @@ pub mod acr_http {
         }
     }
 
-    /// Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-    /// answer unless the client already closed), and notifies reaper before exiting.
+    /// Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+    /// per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+    /// and notifies reaper before exiting.
     // local
     // !caps: (!io !actors !e)
     fn conn_actor<V>(fd: i64, handler: impl Fn(HttpReq) -> HashMap<Symbol, V>, cfg: Httpcfg, reaper: Pid<HttpReaperMsg>) -> Symbol {
@@ -1756,6 +1757,10 @@ pub mod acr_http {
             let tag = conn_serve_loop(fd, "", 0, handler, cfg, cfg.get(sym(":max-keep-alive-requests")), empty_wire_cache(), no_prev_req());
             if (al_eq(tag, sym("eof")) || al_eq(tag, sym("eof-partial"))) {
                 None;
+            } else if (al_eq(tag, sym("too-large")) ||
+                al_eq(tag, sym("body-too-large")) ||
+                al_eq(tag, sym("bad-request"))) {
+                linger_drain(fd, 20);
             } else {
                 linger_drain(fd, 0);
             }

@@ -2436,8 +2436,9 @@ func lingerDrainLoop(fd int64, deadlineNs int64) bool {
 	}
 }
 
-// Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-// answer unless the client already closed), and notifies reaper before exiting.
+// Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+// per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+// and notifies reaper before exiting.
 // local
 // !caps: (!io !actors !e)
 func connActor[V any](fd int64, handler func(HttpReq) map[AlSym]V, cfg Httpcfg, reaper AlPid[HttpReaperMsg]) AlSym {
@@ -2454,6 +2455,10 @@ func connActor[V any](fd int64, handler func(HttpReq) map[AlSym]V, cfg Httpcfg, 
 		)
 		if (alEq(tag, alSym("eof")) || alEq(tag, alSym("eof-partial"))) {
 			_ = nil
+		} else if (alEq(tag, alSym("too-large")) ||
+			alEq(tag, alSym("body-too-large")) ||
+			alEq(tag, alSym("bad-request"))) {
+			lingerDrain(fd, 20)
 		} else {
 			lingerDrain(fd, 0)
 		}

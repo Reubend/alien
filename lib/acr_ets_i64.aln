@@ -518,49 +518,85 @@
     (vec-ref (etsi64table-shards tbl)
       (core/ets-shard-idx-i64-seeded key (etsi64table-n-shards tbl) (etsi64table-seed tbl))))
 
-  ;; Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
-  (def- i64-await-ok ((ref i64) (dl i64) (wait-ms i64)) -> bool (!io !actors)
-    (recv-match
-      ((EtsI64ReplyOk r2) (if (fx= r2 ref) t (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-ok ref dl (i64-batch-wait dl))))
-      ((:after wait-ms) nil)))
+  ;; Clamp one liveness-probe receive slice against remaining deadline ms.
+  (def- i64-slice-ms ((rem i64) (slice i64)) -> i64
+    (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
 
-  ;; Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
-  (def- i64-await-val ((ref i64) (dl i64) (wait-ms i64)) -> (? i64) (!io !actors)
+  ;; Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- i64-await-ok ((sh (pid EtsI64Cmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> bool (!io !actors)
     (recv-match
-      ((EtsI64ReplyVal r2 val) (if (fx= r2 ref) val (i64-await-val ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-val ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-val ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-val ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-val ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-val ref dl (i64-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsI64ReplyOk r2) (if (fx= r2 ref) t (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-ok sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (i64-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (i64-await-ok sh ref dl ns (i64-slice-ms rem ns))))
+             (t (i64-await-ok sh ref dl 0 0))))))))
 
-  ;; Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
-  (def- i64-await-bool ((ref i64) (dl i64) (wait-ms i64)) -> bool (!io !actors)
+  ;; Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- i64-await-val ((sh (pid EtsI64Cmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> (? i64) (!io !actors)
     (recv-match
-      ((EtsI64ReplyBool r2 flag) (if (fx= r2 ref) flag (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-bool ref dl (i64-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsI64ReplyVal r2 val) (if (fx= r2 ref) val (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-val sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (i64-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (i64-await-val sh ref dl ns (i64-slice-ms rem ns))))
+             (t (i64-await-val sh ref dl 0 0))))))))
 
-  ;; Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
-  (def- i64-await-int ((ref i64) (dl i64) (wait-ms i64)) -> (? i64) (!io !actors)
+  ;; Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- i64-await-bool ((sh (pid EtsI64Cmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> bool (!io !actors)
     (recv-match
-      ((EtsI64ReplyInt r2 num) (if (fx= r2 ref) num (i64-await-int ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-int ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-int ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-int ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-int ref dl (i64-batch-wait dl))))
-      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-int ref dl (i64-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsI64ReplyBool r2 flag) (if (fx= r2 ref) flag (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyInt r2 _) (if (fx= r2 ref) nil (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-bool sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (i64-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (i64-await-bool sh ref dl ns (i64-slice-ms rem ns))))
+             (t (i64-await-bool sh ref dl 0 0))))))))
+
+  ;; Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
+  (def- i64-await-int ((sh (pid EtsI64Cmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> (? i64) (!io !actors)
+    (recv-match
+      ((EtsI64ReplyInt r2 num) (if (fx= r2 ref) num (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyErr r2 _) (if (fx= r2 ref) nil (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyOk r2) (if (fx= r2 ref) nil (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyVal r2 _) (if (fx= r2 ref) nil (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyBool r2 _) (if (fx= r2 ref) nil (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((EtsI64ReplyMany r2 _ _) (if (fx= r2 ref) nil (i64-await-int sh ref dl slice (i64-slice-ms (i64-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (i64-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (i64-await-int sh ref dl ns (i64-slice-ms rem ns))))
+             (t (i64-await-int sh ref dl 0 0))))))))
 
   ;; Insert or update a persistent i64 key-value pair (cancels any prior TTL).
   (def ets-i64-put ((tbl EtsI64Table) (key i64) (val i64)) -> bool (!io !actors)
@@ -571,7 +607,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdPut key val me ref dl))
-          (i64-await-ok ref dl (i64-wait-ms))))))
+          (i64-await-ok sh ref dl 25 25)))))
 
   ;; Insert or update an i64 key-value pair expiring after ttl-ms ms (ttl-ms <= 0 deletes).
   (def ets-i64-put-ttl ((tbl EtsI64Table) (key i64) (val i64) (ttl-ms i64)) -> bool (!io !actors)
@@ -582,7 +618,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdPutTtl key val ttl-ms me ref dl))
-          (i64-await-ok ref dl (i64-wait-ms))))))
+          (i64-await-ok sh ref dl 25 25)))))
 
   ;; Retrieve the i64 value for key, or nil if absent, expired, or dead shard.
   (def ets-i64-get ((tbl EtsI64Table) (key i64)) -> (? i64) (!io !actors)
@@ -593,7 +629,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdGet key me ref dl))
-          (i64-await-val ref dl (i64-wait-ms))))))
+          (i64-await-val sh ref dl 25 25)))))
 
   ;; Check whether a live i64 key exists in the packed table.
   (def ets-i64-has ((tbl EtsI64Table) (key i64)) -> bool (!io !actors)
@@ -604,7 +640,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdHas key me ref dl))
-          (i64-await-bool ref dl (i64-wait-ms))))))
+          (i64-await-bool sh ref dl 25 25)))))
 
   ;; Delete an i64 key via backward-shift deletion.
   (def ets-i64-del ((tbl EtsI64Table) (key i64)) -> bool (!io !actors)
@@ -615,7 +651,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdDel key me ref dl))
-          (i64-await-ok ref dl (i64-wait-ms))))))
+          (i64-await-ok sh ref dl 25 25)))))
 
   ;; Query remaining TTL in ms for an i64 key (>0 expiring, -1 persistent, -2 absent/dead).
   (def ets-i64-ttl ((tbl EtsI64Table) (key i64)) -> i64 (!io !actors)
@@ -626,7 +662,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline))
                (_s (send sh (EtsI64CmdTtl key me ref dl)))
-               (res (i64-await-int ref dl (i64-wait-ms))))
+               (res (i64-await-int sh ref dl 25 25)))
           (if (null res) -2 res)))))
 
   ;; Atomically add delta to an i64 counter key, returning nil on 61-bit overflow or timeout.
@@ -638,7 +674,7 @@
                (ref (i64-fresh-ref))
                (dl (i64-deadline)))
           (send sh (EtsI64CmdIncr key delta me ref dl))
-          (i64-await-int ref dl (i64-wait-ms))))))
+          (i64-await-int sh ref dl 25 25)))))
 
   ;; Compute keyed shard index for each key in O(N) into sids[i].
   (def- i64-assign-sids ((ks i64-vec) (i i64) (n i64) (ns i64) (seed i64) (sids !i32-vec)) -> i32-vec

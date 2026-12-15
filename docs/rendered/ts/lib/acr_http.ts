@@ -2124,8 +2124,9 @@ export namespace acr_http {
   }
 
   /**
-   * Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-   * answer unless the client already closed), and notifies reaper before exiting.
+   * Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+   * per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+   * and notifies reaper before exiting.
    */
   // local
   /** @caps (!io !actors !e) */
@@ -2134,6 +2135,10 @@ export namespace acr_http {
       const tag = connServeLoop(fd, "", 0n, handler, cfg, (cfg.get(sym(":max-keep-alive-requests")) ?? null), emptyWireCache(), noPrevReq());
       if ((al_eq(tag, sym("eof")) || al_eq(tag, sym("eof-partial")))) {
         null;
+      } else if ((al_eq(tag, sym("too-large")) ||
+        al_eq(tag, sym("body-too-large")) ||
+        al_eq(tag, sym("bad-request")))) {
+        lingerDrain(fd, 20n);
       } else {
         lingerDrain(fd, 0n);
       }

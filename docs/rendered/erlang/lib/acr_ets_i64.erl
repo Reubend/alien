@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 64 fns, 3 structs | 47 effectful]
+% [Alien pure view (erlang) | 65 fns, 3 structs | 47 effectful]
 % effects: spawn=2
 -module(acr_ets_i64).
 -export([ets_i64_new_cap/2, ets_i64_new/1, ets_i64_put/3, ets_i64_put_ttl/4, ets_i64_get/2, ets_i64_has/2, ets_i64_del/2, ets_i64_ttl/2, ets_i64_incr/3, ets_i64_put_many/3, ets_i64_get_many/2, ets_i64_size/1, ets_i64_expire_now/1, ets_i64_delete_table/1, i64_self_check_stale/0]).
@@ -759,140 +759,212 @@ ets_i64_new(NShards) ->
 i64_shard_for(Tbl, Key) ->
     al_at(etsi64table_shards(Tbl), acr_ets_core:ets_shard_idx_i64_seeded(Key, etsi64table_n_shards(Tbl), etsi64table_seed(Tbl))).
 
-%% Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
+%% Clamp one liveness-probe receive slice against remaining deadline ms.
+% local
+% -spec i64_slice_ms(integer(), integer()) -> integer().
+i64_slice_ms(Rem, Slice) ->
+    case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end.
+
+%% Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec i64_await_ok(integer(), integer(), integer()) -> boolean().
-i64_await_ok(Ref, Dl, WaitMs) ->
+% -spec i64_await_ok(pid(), integer(), integer(), integer(), integer()) -> boolean().
+i64_await_ok(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsi64replyok, R2} -> case (R2 =:= Ref) of
             true -> true;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyval, R2_1, _} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replybool, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replymany, R2_4, _, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyerr, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> i64_await_ok(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_ok(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = i64_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        i64_await_ok(Sh, Ref, Dl, Ns, i64_slice_ms(Rem, Ns));
+                        false -> i64_await_ok(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
+%% Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec i64_await_val(integer(), integer(), integer()) -> integer() | nil.
-i64_await_val(Ref, Dl, WaitMs) ->
+% -spec i64_await_val(pid(), integer(), integer(), integer(), integer()) -> integer() | nil.
+i64_await_val(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsi64replyval, R2, Val} -> case (R2 =:= Ref) of
             true -> Val;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyok, R2_1} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replybool, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replymany, R2_4, _, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyerr, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> i64_await_val(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_val(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = i64_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        i64_await_val(Sh, Ref, Dl, Ns, i64_slice_ms(Rem, Ns));
+                        false -> i64_await_val(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
+%% Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec i64_await_bool(integer(), integer(), integer()) -> boolean().
-i64_await_bool(Ref, Dl, WaitMs) ->
+% -spec i64_await_bool(pid(), integer(), integer(), integer(), integer()) -> boolean().
+i64_await_bool(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsi64replybool, R2, Flag} -> case (R2 =:= Ref) of
             true -> Flag;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyok, R2_1} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyval, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replymany, R2_4, _, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyerr, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> i64_await_bool(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_bool(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = i64_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        i64_await_bool(Sh, Ref, Dl, Ns, i64_slice_ms(Rem, Ns));
+                        false -> i64_await_bool(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
+%% Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec i64_await_int(integer(), integer(), integer()) -> integer() | nil.
-i64_await_int(Ref, Dl, WaitMs) ->
+% -spec i64_await_int(pid(), integer(), integer(), integer(), integer()) -> integer() | nil.
+i64_await_int(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsi64replyint, R2, Num} -> case (R2 =:= Ref) of
             true -> Num;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyerr, R2_1, _} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyok, R2_2} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replyval, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replybool, R2_4, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end;
         {etsi64replymany, R2_5, _, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> i64_await_int(Ref, Dl, i64_batch_wait(Dl))
+            false -> i64_await_int(Sh, Ref, Dl, Slice, i64_slice_ms(i64_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = i64_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        i64_await_int(Sh, Ref, Dl, Ns, i64_slice_ms(Rem, Ns));
+                        false -> i64_await_int(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
 %% Insert or update a persistent i64 key-value pair (cancels any prior TTL).
@@ -907,7 +979,7 @@ ets_i64_put(Tbl, Key, Val) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmdput, Key, Val, Me, Ref, Dl}),
-            i64_await_ok(Ref, Dl, i64_wait_ms())
+            i64_await_ok(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Insert or update an i64 key-value pair expiring after ttl-ms ms (ttl-ms <= 0 deletes).
@@ -922,7 +994,7 @@ ets_i64_put_ttl(Tbl, Key, Val, TtlMs) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmdputttl, Key, Val, TtlMs, Me, Ref, Dl}),
-            i64_await_ok(Ref, Dl, i64_wait_ms())
+            i64_await_ok(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Retrieve the i64 value for key, or nil if absent, expired, or dead shard.
@@ -937,7 +1009,7 @@ ets_i64_get(Tbl, Key) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmdget, Key, Me, Ref, Dl}),
-            i64_await_val(Ref, Dl, i64_wait_ms())
+            i64_await_val(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Check whether a live i64 key exists in the packed table.
@@ -952,7 +1024,7 @@ ets_i64_has(Tbl, Key) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmdhas, Key, Me, Ref, Dl}),
-            i64_await_bool(Ref, Dl, i64_wait_ms())
+            i64_await_bool(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Delete an i64 key via backward-shift deletion.
@@ -967,7 +1039,7 @@ ets_i64_del(Tbl, Key) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmddel, Key, Me, Ref, Dl}),
-            i64_await_ok(Ref, Dl, i64_wait_ms())
+            i64_await_ok(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Query remaining TTL in ms for an i64 key (>0 expiring, -1 persistent, -2 absent/dead).
@@ -982,7 +1054,7 @@ ets_i64_ttl(Tbl, Key) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             _S = (Sh ! {etsi64cmdttl, Key, Me, Ref, Dl}),
-            Res = i64_await_int(Ref, Dl, i64_wait_ms()),
+            Res = i64_await_int(Sh, Ref, Dl, 25, 25),
             case (Res =:= nil orelse Res =:= []) of
                 true -> -2;
                 false -> Res
@@ -1001,7 +1073,7 @@ ets_i64_incr(Tbl, Key, Delta) ->
             Ref = i64_fresh_ref(),
             Dl = i64_deadline(),
             (Sh ! {etsi64cmdincr, Key, Delta, Me, Ref, Dl}),
-            i64_await_int(Ref, Dl, i64_wait_ms())
+            i64_await_int(Sh, Ref, Dl, 25, 25)
     end.
 
 %% Compute keyed shard index for each key in O(N) into sids[i].

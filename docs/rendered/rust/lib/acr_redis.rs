@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 101 fns, 14 structs | 43 effectful]
+// [Alien pure view (rust) | 108 fns, 14 structs | 50 effectful]
 // effects: spawn=3
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -1231,8 +1231,52 @@ pub mod acr_redis {
         }
     }
 
+    /// Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+    // local
+    // !caps: !io
+    fn resp_fill_read(fd: i64, chunks: Vec<String>, total: i64, sc: RespScan, deadline: i64, blocking: bool) -> Result<(RespVal, (String, i64)), String> {
+        let tmo = (if al_truthy(&(blocking)) { remaining_ms(deadline) } else { 0 });
+        let rem_cap = al_wrap((16842768 - total));
+        let sk = respscan_skip(sc);
+        let rem_exact = (if ((sk > 0) && (respscan_rem(sc) == 1)) { sk } else { rem_cap });
+        let want0 = (if (rem_exact < rem_cap) { rem_exact } else { rem_cap });
+        let want = (if (want0 > 65536) { 65536 } else { (if (want0 < 1) { 1 } else { want0 }) });
+        if (al_truthy(&(blocking)) && (tmo <= 0)) {
+            err("io: Redis request deadline exceeded")
+        } else {
+            let chunk = net::acr_tcp_read_opt(fd, want, tmo);
+            if chunk.is_none() {
+                if al_truthy(&(blocking)) {
+                    err("io: TCP read timeout or error")
+                } else {
+                    resp_fill_read(fd, chunks, total, sc, deadline, true)
+                }
+            } else if (chunk.len() == 0) {
+                let joined = join_chunks(chunks);
+                let __xar_m = resp_decode_at(joined, 0);
+                if false {
+                    ok(cons(head(p), cons(joined, tail(p))))
+                } else if false {
+                    if al_truthy(&(err_incomplete_p(e))) {
+                        err("io: unexpected EOF from Redis server")
+                    } else {
+                        err(e)
+                    }
+                } else {
+                    None
+                }
+            } else {
+                let cn = chunk.len();
+                let sc1 = resp_scan_chunk(sc, chunk, 0, cn);
+                resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
+            }
+        }
+    }
+
     /// Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
     /// or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+    /// On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+    /// the loop can never spin without I/O progress or bypass deadline.
     // local
     // !caps: !io
     fn resp_fill(fd: i64, chunks: Vec<String>, total: i64, sc: RespScan, deadline: i64, blocking: bool) -> Result<(RespVal, (String, i64)), String> {
@@ -1247,7 +1291,7 @@ pub mod acr_redis {
                         err("limit: RESP frame buffer exceeded 16 MiB")
                     } else {
                         let sc2 = resp_scan_chunk(make_respscan(0, 1, 0, None, 0, None), joined, 0, total);
-                        resp_fill(fd, vec![joined], total, sc2, deadline, true)
+                        resp_fill_read(fd, vec![joined], total, sc2, deadline, true)
                     }
                 } else {
                     err(e)
@@ -1256,42 +1300,7 @@ pub mod acr_redis {
                 None
             }
         } else {
-            let tmo = (if al_truthy(&(blocking)) { remaining_ms(deadline) } else { 0 });
-            let rem_cap = al_wrap((16842768 - total));
-            let sk = respscan_skip(sc);
-            let rem_exact = (if ((sk > 0) && (respscan_rem(sc) == 1)) { sk } else { rem_cap });
-            let want0 = (if (rem_exact < rem_cap) { rem_exact } else { rem_cap });
-            let want = (if (want0 > 65536) { 65536 } else { (if (want0 < 1) { 1 } else { want0 }) });
-            if (al_truthy(&(blocking)) && (tmo <= 0)) {
-                err("io: Redis request deadline exceeded")
-            } else {
-                let chunk = net::acr_tcp_read_opt(fd, want, tmo);
-                if chunk.is_none() {
-                    if al_truthy(&(blocking)) {
-                        err("io: TCP read timeout or error")
-                    } else {
-                        resp_fill(fd, chunks, total, sc, deadline, true)
-                    }
-                } else if (chunk.len() == 0) {
-                    let joined = join_chunks(chunks);
-                    let __xar_m = resp_decode_at(joined, 0);
-                    if false {
-                        ok(cons(head(p), cons(joined, tail(p))))
-                    } else if false {
-                        if al_truthy(&(err_incomplete_p(e))) {
-                            err("io: unexpected EOF from Redis server")
-                        } else {
-                            err(e)
-                        }
-                    } else {
-                        None
-                    }
-                } else {
-                    let cn = chunk.len();
-                    let sc1 = resp_scan_chunk(sc, chunk, 0, cn);
-                    resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
-                }
-            }
+            resp_fill_read(fd, chunks, total, sc, deadline, blocking)
         }
     }
 
@@ -1561,9 +1570,100 @@ pub mod acr_redis {
         }
     }
 
-    /// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+    /// Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+    // local
+    // !caps: !actors
+    fn await_rconn_val(actor: Pid<RedisConnMsg>, ref_: i64, slice: i64, rem: i64, dead_val: Result<RespVal, String>, timeout_val: Result<RespVal, String>) -> Result<RespVal, String> {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    cons(None, timeout_val)
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisConnReply::RConnValReply(r, val) if (r == ref_) => {
+                            cons(true, val)
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if al_truthy(&(head(got))) {
+            tail(got)
+        } else if (al_wrap((rem - w)) <= 0) {
+            timeout_val
+        } else if al_truthy(&(__acr_rt_pid_alive(actor))) {
+            await_rconn_val(actor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)), dead_val, timeout_val)
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    dead_val
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisConnReply::RConnValReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
+    /// Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+    // local
+    // !caps: !actors
+    fn await_rconn_pipe(actor: Pid<RedisConnMsg>, ref_: i64, slice: i64, rem: i64, dead_val: Result<Vec<RespVal>, String>, timeout_val: Result<Vec<RespVal>, String>) -> Result<Vec<RespVal>, String> {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    cons(None, timeout_val)
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisConnReply::RConnPipeReply(r, val) if (r == ref_) => {
+                            cons(true, val)
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if al_truthy(&(head(got))) {
+            tail(got)
+        } else if (al_wrap((rem - w)) <= 0) {
+            timeout_val
+        } else if al_truthy(&(__acr_rt_pid_alive(actor))) {
+            await_rconn_pipe(actor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)), dead_val, timeout_val)
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    dead_val
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisConnReply::RConnPipeReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
+    /// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+    /// and await matching ref via sliced liveness probing (zero leaked monitors).
     // macro
-    pub fn conn_rpc(conn: Val, req_ctor: Val, req_args: Val, reply_ctor: Val, dead_val: Val, timeout_val: Val) -> Val {
+    pub fn conn_rpc(conn: Val, req_ctor: Val, req_args: Val, await_fn: Val, dead_val: Val, timeout_val: Val) -> Val {
         vec![
             sym("let"),
             vec![vec![sym("actor"), vec![sym("redisconn-actor"), conn]]],
@@ -1578,16 +1678,7 @@ pub mod acr_redis {
                         sym("let"),
                         vec![vec![sym("ref"), vec![sym("fresh-ref")]], vec![sym("wait"), vec![sym("reply-wait-ms"), conn]]],
                         vec![sym("send"), sym("actor"), cons(req_ctor, cons(vec![sym("self")], cons(sym("ref"), req_args)))],
-                        vec![
-                            sym("recv-match"),
-                            vec![
-                                vec![reply_ctor, sym("r"), sym("val")],
-                                sym(":when"),
-                                vec![sym("fx="), sym("r"), sym("ref")],
-                                sym("val")
-                            ],
-                            vec![vec![sym(":after"), sym("wait")], timeout_val]
-                        ]
+                        vec![await_fn, sym("actor"), sym("ref"), 25, sym("wait"), dead_val, timeout_val]
                     ]
                 ]
             ]
@@ -1620,7 +1711,7 @@ pub mod acr_redis {
     /// Execute a raw Redis command (list of argument strings) and return the decoded RespVal.
     // !caps: (!io !actors)
     pub fn redis_cmd(conn: RedisConn, args: Vec<String>) -> Result<RespVal, String> {
-        conn_rpc(conn, rconncmd, args(), rconnvalreply, err("io: connection closed"), err("io: redis-cmd actor reply timeout"))
+        conn_rpc(conn, rconncmd, args(), await_rconn_val, err("io: connection closed"), err("io: redis-cmd actor reply timeout"))
     }
 
     /// Execute GET key, returning (Ok nil) on RESP null, (Ok val) on string, or (Err msg).
@@ -1650,7 +1741,7 @@ pub mod acr_redis {
     /// Send a batch of Redis commands in a single TCP write and return all RespVal replies in order.
     // !caps: (!io !actors)
     pub fn redis_pipeline(conn: RedisConn, cmds: Vec<Vec<String>>) -> Result<Vec<RespVal>, String> {
-        conn_rpc(conn, rconnpipeline, cmds(), rconnpipereply, err("io: connection closed"), err("io: redis-pipeline actor reply timeout"))
+        conn_rpc(conn, rconnpipeline, cmds(), await_rconn_pipe, err("io: connection closed"), err("io: redis-pipeline actor reply timeout"))
     }
 
     /// Close the underlying Redis TCP connection, stop its connection actor, and consume its DOWN so
@@ -2212,6 +2303,100 @@ pub mod acr_redis {
         }
     }
 
+    /// Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+    // local
+    // !caps: !actors
+    fn await_rpool_conn(pactor: Pid<RedisPoolMsg>, ref_: i64, slice: i64, rem: i64) -> P {
+        let result = {
+            let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+            let got = {
+                let __xar_msg = recv_timeout(w); // recv-match
+                match __xar_msg {
+                    None => {
+                        None
+                    }
+                    Some(__xar_m) => {
+                        match __xar_m {
+                            acr_redis::RedisPoolReply::RPoolConnReply(r, res) if (r == ref_) => {
+                                res
+                            }
+                            _ => None
+                        }
+                    }
+                }
+            };
+            if (!got.is_none()) {
+                got
+            } else if (al_wrap((rem - w)) <= 0) {
+                None
+            } else if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+                await_rpool_conn(pactor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)))
+            } else {
+                let __xar_msg = recv_timeout(0); // recv-match
+                match __xar_msg {
+                    None => {
+                        None
+                    }
+                    Some(__xar_m) => {
+                        match __xar_m {
+                            acr_redis::RedisPoolReply::RPoolConnReply(r, res) if (r == ref_) => {
+                                res
+                            }
+                            _ => None
+                        }
+                    }
+                }
+            }
+        };
+        debug_assert!(al_truthy(&(result(redisconn, str))));
+        result
+    }
+
+    /// Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+    // local
+    // !caps: !actors
+    fn await_rpool_cancel(pactor: Pid<RedisPoolMsg>, ref_: i64, slice: i64, rem: i64) -> bool {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolCancelAck(r) if (r == ref_) => {
+                            true
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if al_truthy(&(got)) {
+            true
+        } else if (al_wrap((rem - w)) <= 0) {
+            None
+        } else if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+            await_rpool_cancel(pactor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)))
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolCancelAck(r) if (r == ref_) => {
+                            true
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
     /// Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
     /// timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
     // !caps: (!io !actors)
@@ -2226,41 +2411,21 @@ pub mod acr_redis {
             let ref__2 = fresh_ref();
             let me = self_();
             send(pactor, acr_redis::RedisPoolMsg::RPoolCheckout(me, ref__2));
-            let __xar_msg = recv_timeout(timeout_ms); // recv-match
-            match __xar_msg {
-                None => {
-                    if al_truthy(&(__acr_rt_pid_alive(pactor))) {
-                        send(pactor, acr_redis::RedisPoolMsg::RPoolCancel(me, ref__2));
-                        let __xar_msg_2 = recv_timeout(5000); // recv-match
-                        match __xar_msg_2 {
-                            None => {
-                                None;
-                            }
-                            Some(__xar_m) => {
-                                match __xar_m {
-                                    acr_redis::RedisPoolReply::RPoolCancelAck(r) if (r == ref__2) => {
-                                        true;
-                                    }
-                                    _ => {}
-                                }
-                            }
-                        }
-                    }
-                    drain_pool_replies();
-                    if al_truthy(&(__acr_rt_pid_alive(pactor))) {
-                        err("pool: checkout timeout")
-                    } else {
-                        err("pool: stopped")
-                    }
+            let __xar_t18_tmp475 = await_rpool_conn(pactor, ref__2, 25, timeout_ms);
+            if (__xar_t18_tmp475).is_none() {
+                if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+                    send(pactor, acr_redis::RedisPoolMsg::RPoolCancel(me, ref__2));
+                    await_rpool_cancel(pactor, ref__2, 25, 5000);
                 }
-                Some(__xar_m) => {
-                    match __xar_m {
-                        acr_redis::RedisPoolReply::RPoolConnReply(r, res) if (r == ref__2) => {
-                            res
-                        }
-                        _ => None
-                    }
+                drain_pool_replies();
+                if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+                    err("pool: checkout timeout")
+                } else {
+                    err("pool: stopped")
                 }
+            } else {
+                let res = __xar_t18_tmp475;
+                res
             }
         }
     }
@@ -2309,9 +2474,100 @@ pub mod acr_redis {
         redis_pool_cmd_opts(pool, args, 30000)
     }
 
-    /// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+    /// Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+    // local
+    // !caps: !actors
+    fn await_rpool_stats(pactor: Pid<RedisPoolMsg>, ref_: i64, slice: i64, rem: i64) -> Option<RedisPoolStats> {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolStatsReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if (!got.is_none()) {
+            got
+        } else if (al_wrap((rem - w)) <= 0) {
+            None
+        } else if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+            await_rpool_stats(pactor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)))
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolStatsReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
+    /// Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+    // local
+    // !caps: !actors
+    fn await_rpool_stop(pactor: Pid<RedisPoolMsg>, ref_: i64, slice: i64, rem: i64) -> bool {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    cons(None, None)
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolStopReply(r, val) if (r == ref_) => {
+                            cons(true, val)
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if al_truthy(&(head(got))) {
+            tail(got)
+        } else if (al_wrap((rem - w)) <= 0) {
+            None
+        } else if al_truthy(&(__acr_rt_pid_alive(pactor))) {
+            await_rpool_stop(pactor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)))
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_redis::RedisPoolReply::RPoolStopReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
+    /// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+    /// and await matching ref via sliced liveness probing (zero leaked monitors).
     // macro
-    pub fn pool_rpc(pool: Val, req_ctor: Val, reply_ctor: Val, timeout_ms: Val) -> Val {
+    pub fn pool_rpc(pool: Val, req_ctor: Val, await_fn: Val, timeout_ms: Val) -> Val {
         vec![
             sym("let"),
             vec![vec![sym("pactor"), vec![sym("redispool-actor"), pool]]],
@@ -2326,16 +2582,7 @@ pub mod acr_redis {
                         sym("let"),
                         vec![vec![sym("ref"), vec![sym("fresh-ref")]]],
                         vec![sym("send"), sym("pactor"), vec![req_ctor, vec![sym("self")], sym("ref")]],
-                        vec![
-                            sym("recv-match"),
-                            vec![
-                                vec![reply_ctor, sym("r"), sym("val")],
-                                sym(":when"),
-                                vec![sym("fx="), sym("r"), sym("ref")],
-                                sym("val")
-                            ],
-                            vec![vec![sym(":after"), timeout_ms], None]
-                        ]
+                        vec![await_fn, sym("pactor"), sym("ref"), 25, timeout_ms]
                     ]
                 ]
             ]
@@ -2345,14 +2592,14 @@ pub mod acr_redis {
     /// Query pool accounting, returning nil if the pool does not answer within 5 seconds.
     // !caps: (!io !actors)
     pub fn redis_pool_stats(pool: RedisPool) -> Option<RedisPoolStats> {
-        pool_rpc(pool, rpoolstats, rpoolstatsreply, 5000)
+        pool_rpc(pool, rpoolstats, await_rpool_stats, 5000)
     }
 
     /// Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
     /// and shut down leased conns as they are returned or their holders exit.
     // !caps: (!io !actors)
     pub fn redis_pool_stop(pool: RedisPool) -> bool {
-        pool_rpc(pool, rpoolstop, rpoolstopreply, 10000)
+        pool_rpc(pool, rpoolstop, await_rpool_stop, 10000)
     }
 
 }

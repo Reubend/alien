@@ -1463,17 +1463,32 @@
       ((ObsEngineReply r e) :when (fx= r ref) (ObsEngineReply r e))
       ((:after timeout-ms) nil)))
 
-  ;; Await the ObsReply matching correlation ref with a 5s safety timeout, raising on timeout.
-  (def- await-obs-reply ((ref i64)) -> ObsReply !actors
-    (if-some (rep (await-obs-reply-opt ref 5000))
+  ;; Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
+  (def- (__acr_rt_pid_alive m) ((p (pid m))) -> bool !actors
+    (let ((_s (self))) (if (eq p _s) t (pidp p))))
+
+  ;; Await ObsReply matching ref from target up to rem ms, fast-failing if target exits (zero leaked monitors).
+  (def- await-obs-reply-on ((target (pid ObsCmd)) (ref i64) (slice i64) (rem i64)) -> (? ObsReply) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (await-obs-reply-opt ref w)))
+      (cond
+        ((not (null got)) got)
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive target)
+         (await-obs-reply-on target ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t (await-obs-reply-opt ref 0)))))
+
+  ;; Await the ObsReply matching correlation ref from target with a 5s safety timeout, raising on timeout/dead target.
+  (def- await-obs-reply ((target (pid ObsCmd)) (ref i64)) -> ObsReply !actors
+    (if-some (rep (await-obs-reply-on target ref 25 5000))
       rep
       (error "acr_observer: engine rpc timeout")))
 
   ;; Fetch a JSON string reply from engine with correlated ref, returning nil if engine is unavailable.
   (def- rpc-json-opt ((engine (pid ObsCmd)) (ref i64) (cmd ObsCmd) (timeout-ms i64)) -> (? str) (!actors !try)
-    (if (not (try-send-engine engine cmd))
+    (if (or (not (__acr_rt_pid_alive engine)) (not (try-send-engine engine cmd)))
       nil
-      (when-some (rep (await-obs-reply-opt ref timeout-ms))
+      (when-some (rep (await-obs-reply-on engine ref 25 timeout-ms))
         (match rep
           ((ObsJsonReply _ j) j)
           (_ nil)))))
@@ -1632,9 +1647,9 @@
             (if (fx<= id 0)
               (http-json-resp 400 "{\"ok\":false,\"error\":\"invalid_pid\"}")
               (let ((ref (next-rpc-ref)))
-                (if (not (try-send-engine engine (ObsKillById (self) ref id origin)))
+                (if (or (not (__acr_rt_pid_alive engine)) (not (try-send-engine engine (ObsKillById (self) ref id origin))))
                   (http-json-resp 503 "{\"ok\":false,\"error\":\"engine_unavailable\"}")
-                  (if-some (rep (await-obs-reply-opt ref 1500))
+                  (if-some (rep (await-obs-reply-on engine ref 25 1500))
                     (match rep
                       ((ObsKillReply _ st body) (http-json-resp st body))
                       (_ (http-json-resp 500 "{\"ok\":false,\"error\":\"internal_error\"}")))
@@ -1719,9 +1734,9 @@
   ;; Query the observer engine for its bound HTTP port, returning -1 if the engine is unavailable.
   (def- query-engine-http-port ((engine (pid ObsCmd))) -> i64 (!io !actors !try)
     (let ((ref (next-rpc-ref)))
-      (if (not (try-send-engine engine (ObsGetHttpPort (self) ref)))
+      (if (or (not (__acr_rt_pid_alive engine)) (not (try-send-engine engine (ObsGetHttpPort (self) ref))))
         -1
-        (if-some (rep (await-obs-reply-opt ref 1500))
+        (if-some (rep (await-obs-reply-on engine ref 25 1500))
           (match rep
             ((ObsIdReply _ p) p)
             (_ -1))
@@ -1748,8 +1763,9 @@
          (let* ((pusher (spawn (lambda () (ws-pusher-loop conn engine)) nil))
                 (_mon (monitor pusher))
                 (aref (next-rpc-ref)))
-           (if (and (try-send-engine engine (ObsWsAttach (self) aref pusher))
-                    (not (null (await-obs-reply-opt aref 1500))))
+           (if (and (__acr_rt_pid_alive engine)
+                    (try-send-engine engine (ObsWsAttach (self) aref pusher))
+                    (not (null (await-obs-reply-on engine aref 25 1500))))
              (let ((sref (next-rpc-ref)))
                (when-some (snap (rpc-json-opt engine sref (ObsGetSnapshotJson (self) sref) 1500))
                  (if (ws/acr-ws-send-text conn snap)
@@ -1786,24 +1802,28 @@
   ;; Return the typed handle of the live (possibly restarted) engine as reported by the router, or the
   ;; stable router handle itself when no engine answers within 2 s (both reach the current engine).
   (def observer-pid ((o Observer)) -> (pid ObsCmd) (!io !actors)
-    (let ((router (observer-router o))
-          (ref (next-rpc-ref)))
-      (send router (ObsGetEngine (self) ref))
-      (if-some (rep (await-obs-reply-opt ref 2000))
-        (match rep
-          ((ObsEngineReply _ e) e)
-          (_ router))
-        router)))
+    (let ((router (observer-router o)))
+      (if (not (__acr_rt_pid_alive router))
+        router
+        (let ((ref (next-rpc-ref)))
+          (send router (ObsGetEngine (self) ref))
+          (if-some (rep (await-obs-reply-on router ref 25 2000))
+            (match rep
+              ((ObsEngineReply _ e) e)
+              (_ router))
+            router)))))
 
   ;; Stop the router (which stops the engine supervisor and any live engine), returning t once it confirms.
   (def- stop-router ((router (pid ObsCmd))) -> bool (!io !actors !try)
-    (let ((ref (next-rpc-ref)))
-      (if (not (try-send-engine router (ObsRouterStop (self) ref)))
-        nil
-        (when-some (rep (await-obs-reply-opt ref 6000))
-          (match rep
-            ((ObsAck _ ok) ok)
-            (_ nil))))))
+    (if (not (__acr_rt_pid_alive router))
+      nil
+      (let ((ref (next-rpc-ref)))
+        (if (not (try-send-engine router (ObsRouterStop (self) ref)))
+          nil
+          (when-some (rep (await-obs-reply-on router ref 25 6000))
+            (match rep
+              ((ObsAck _ ok) ok)
+              (_ nil)))))))
 
   ;; Start a supervised observer with explicit kill-token; fails closed on invalid port or empty token when allow-kill is t.
   ;; The HTTP/WS handlers and the handle hold the stable router, so they keep working across engine restarts.
@@ -1867,9 +1887,12 @@
           (sref (next-rpc-ref)))
       (http/acr-http-stop (observer-http-srv o))
       (when-some (w ws-srv) (ws/acr-ws-stop w))
-      (try-send-engine router (ObsShutdown me sref))
-      (await-obs-reply-opt sref 1500)
-      (stop-router router)))
+      (if (not (__acr_rt_pid_alive router))
+        nil
+        (progn
+          (try-send-engine router (ObsShutdown me sref))
+          (await-obs-reply-on router sref 25 1500)
+          (stop-router router)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Public API: Process Registration, Metrics, Events & Supervisor Topology
@@ -1877,20 +1900,25 @@
 
   ;; Send a typed observer request and extract its reply payload, with a per-call fallback.
   (defmacro obs-call (engine command args reply fallback)
-    (list 'let (list (list 'ref# (list 'next-rpc-ref)))
-      (list 'send engine (cons command (cons '(self) (cons 'ref# args))))
-      (list 'match (list 'await-obs-reply 'ref#)
-        (list (list reply '_ 'value#) 'value#)
-        (list '_ fallback))))
+    (list 'let (list (list 'eng# engine) (list 'ref# (list 'next-rpc-ref)))
+      (list 'if '(not (__acr_rt_pid_alive eng#))
+        '(error "acr_observer: engine rpc timeout")
+        (list 'progn
+          (list 'send 'eng# (cons command (cons '(self) (cons 'ref# args))))
+          (list 'match (list 'await-obs-reply 'eng# 'ref#)
+            (list (list reply '_ 'value#) 'value#)
+            (list '_ fallback))))))
 
   ;; Register actor target with name, role, and tags; automatically monitors target for DOWN notices.
   ;; Returns the assigned stable integer process ID.
   (def (observer-register m) ((o Observer) (target (pid m)) (name str) (role str) (tags (list str)))
                              -> i64 (!io !actors)
-    (let* ((router (observer-router o))
-           (key (str target))
-           (proxy (spawn-target-proxy target router key)))
-      (obs-call router ObsReg (key proxy name role tags) ObsIdReply 0)))
+    (let ((router (observer-router o)))
+      (if (not (__acr_rt_pid_alive router))
+        (error "acr_observer: engine rpc timeout")
+        (let* ((key (str target))
+               (proxy (spawn-target-proxy target router key)))
+          (obs-call router ObsReg (key proxy name role tags) ObsIdReply 0)))))
 
   ;; Remove actor target from the observer registry and log an unregister event.
   (def (observer-unregister m) ((o Observer) (target (pid m))) -> bool (!io !actors)
@@ -1927,10 +1955,12 @@
   (def (observer-register-supervisor m) ((o Observer) (sup-pid (pid m)) (name str) (strategy str)
                                          (parent-id i64) (children (list i64))
                                          (restarts i64) (health str)) -> i64 (!io !actors)
-    (let* ((router (observer-router o))
-           (key (str sup-pid))
-           (proxy (spawn-target-proxy sup-pid router key)))
-      (obs-call router ObsRegSup (key proxy name strategy parent-id children restarts health) ObsIdReply 0)))
+    (let ((router (observer-router o)))
+      (if (not (__acr_rt_pid_alive router))
+        (error "acr_observer: engine rpc timeout")
+        (let* ((key (str sup-pid))
+               (proxy (spawn-target-proxy sup-pid router key)))
+          (obs-call router ObsRegSup (key proxy name strategy parent-id children restarts health) ObsIdReply 0)))))
 
   ;; Remove supervisor node sup-pid from the observer topology registry.
   (def (observer-unregister-supervisor m) ((o Observer) (sup-pid (pid m))) -> bool (!io !actors)

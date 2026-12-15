@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 217 fns, 16 structs | 72 effectful]
+// [Alien pure view (cpp) | 218 fns, 16 structs | 73 effectful]
 // effects: spawn=6
 
 #include <any>
@@ -1195,6 +1195,7 @@ struct QEp;
 [[nodiscard]] AlSym reader_start(int64_t fd, AlPid<QMsg> target);
 [[nodiscard]] bool call_bool(QuicConn c, QMsg msg, int64_t tag, int64_t wait);
 
+/// 1. Wire re-exports: hex, RFC 9000 Section 16 varints & Section 17.1 packet numbers
 /// Lowercase hex encoding of a byte string, used by tests and diagnostics.
 [[nodiscard]] std::string quic_hex(std::string s) {
   return hex_loop(s, al_fx_sub(al_len(s), int64_t{1}), nullptr);
@@ -5375,51 +5376,162 @@ struct QEp;
   return al_truthy(al_send(l.pid, QAccept{al_self(), tag, tmo}));
 }
 
-/// Wait for a reply whose first field matches the request tag, or use the timeout result.
+/// Await any QReply matching tag from peer up to rem ms, fast-failing if peer exits (zero leaked monitors).
+// local
+// effects: !actors
+[[nodiscard]] std::optional<QReply> await_qreply(AlPid<QMsg> peer, int64_t tag, int64_t slice, int64_t rem) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return nullptr;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<QRBool>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto v = xar_v->ok;
+        if (tg == tag) {
+          return QRBool{tg, al_truthy(v)};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRInt>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto v = xar_v->v;
+        if (tg == tag) {
+          return QRInt{tg, v};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRData>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto d = xar_v->data;
+        const auto f = xar_v->fin;
+        const auto ok = xar_v->ok;
+        if (tg == tag) {
+          return QRData{tg, d, al_truthy(f), al_truthy(ok)};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRConn>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto p = xar_v->conn;
+        if (tg == tag) {
+          return QRConn{tg, p};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRInfo>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto info = xar_v->info;
+        if (tg == tag) {
+          return QRInfo{tg, info};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRPair>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto a = xar_v->a;
+        const auto b = xar_v->b;
+        if (tg == tag) {
+          return QRPair{tg, a, b};
+        }
+      }
+      if (const auto* xar_v = al_get_if<QRRpc>(xar_m)) {
+        const auto tg = xar_v->tag;
+        const auto s = xar_v->sid;
+        const auto d = xar_v->data;
+        const auto f = xar_v->fin;
+        const auto ok = xar_v->ok;
+        if (tg == tag) {
+          return QRRpc{tg, s, d, al_truthy(f), al_truthy(ok)};
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (!al_is_null(got)) {
+    return got;
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return std::nullopt;
+  } else if (al_truthy(qtx::pid_alive_p(peer))) {
+    return await_qreply(
+      peer,
+      tag,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w)
+    );
+  } else {
+    return await_qreply(peer, tag, int64_t{0}, int64_t{0});
+  }
+}
+
+/// Wait for a reply whose first field matches tag from peer, fast-failing if peer exits.
 // macro
-[[nodiscard]] AlVal quic_await(auto tag, auto wait, auto reply, auto result, auto timed_out) {
+[[nodiscard]] AlVal quic_await(auto peer, auto tag, auto wait, auto reply, auto result, auto timed_out) {
   return al_quasiquote(sexp(
-    al_sym("recv-match"),
+    al_sym("match"),
     sexp(
-      al_unquote(reply),
-      al_sym(":when"),
-      sexp(al_sym("fx="), al_unquote(al_head(al_tail(reply))), al_unquote(tag)),
-      al_unquote(result)
+      al_sym("await-qreply"),
+      al_unquote(peer),
+      al_unquote(tag),
+      int64_t{25},
+      al_unquote(wait)
     ),
-    sexp(sexp(al_sym(":after"), al_unquote(wait)), al_unquote(timed_out))
+    sexp(al_unquote(reply), al_unquote(result)),
+    sexp(al_sym("_"), al_unquote(timed_out))
   ));
 }
 
 /// Wait up to tmo ms for the next established server connection.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<QuicConn> quic_accept(QuicListener l, int64_t tmo) {
-  const auto tag = call_tag();
-  (void)(quic_accept_async(l, tag, tmo));
-  return quic_await(
-    tag,
-    fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
-    QRConn{tg, p},
-    al_if(al_is_pid(p), [&]() { return make_quicconn(p, nullptr); }, [&]() { return nullptr; }),
-    nullptr
-  );
+  const auto p = l.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return std::nullopt;
+  } else {
+    const auto tag = call_tag();
+    (void)(quic_accept_async(l, tag, tmo));
+    return quic_await(
+      p,
+      tag,
+      fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
+      QRConn{tg, c},
+      al_if(al_is_pid(c), [&]() { return make_quicconn(c, nullptr); }, [&]() { return nullptr; }),
+      nullptr
+    );
+  }
 }
 
 /// Number of live server connection actors of a listener (handshaking, established or lingering),
 /// or -1 when the listener does not answer.
 // effects: (!io !actors)
 [[nodiscard]] int64_t quic_listener_conns(QuicListener l) {
-  const auto tag = call_tag();
-  (void)(al_send(l.pid, QInfo{al_self(), tag}));
-  return quic_await(tag, int64_t{5000}, QRInt{tg, v}, v, int64_t{-1});
+  const auto p = l.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return int64_t{-1};
+  } else {
+    const auto tag = call_tag();
+    (void)(al_send(p, QInfo{al_self(), tag}));
+    return quic_await(p, tag, int64_t{5000}, QRInt{tg, v}, v, int64_t{-1});
+  }
 }
 
 /// Close every connection of the listener, stop it and release its socket; true only when every
 /// connection actor and the reader confirmed their exit before the socket was closed.
 // effects: (!io !actors)
 [[nodiscard]] bool quic_listener_close(QuicListener l) {
-  const auto tag = call_tag();
-  (void)(al_send(l.pid, QStop{al_self(), tag}));
-  return al_truthy(quic_await(tag, int64_t{60000}, QRBool{tg, al_truthy(ok)}, ok, nullptr));
+  const auto p = l.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return false;
+  } else {
+    const auto tag = call_tag();
+    (void)(al_send(p, QStop{al_self(), tag}));
+    return al_truthy(quic_await(p, tag, int64_t{60000}, QRBool{tg, al_truthy(ok)}, ok, nullptr));
+  }
 }
 
 /// Connect to host:port with an optional TLS 1.3 cipher preference (0, 0x1301, 0x1302 or 0x1303) OR qc/kex-* bits.
@@ -5438,6 +5550,7 @@ struct QEp;
     const auto tag = call_tag();
     (void)(al_send(pid, QWaitReady{al_self(), tag, tmo}));
     const auto ok = quic_await(
+      pid,
       tag,
       fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
       QRBool{tg, al_truthy(ok)},
@@ -5472,20 +5585,30 @@ struct QEp;
   return call_bool(c, QMigrate{al_self(), tag}, tag, int64_t{10000});
 }
 
-/// Send a request and wait for its QRInt reply.
+/// Send a request and wait for its QRInt reply, fast-failing if the connection actor is gone.
 // local
 // effects: (!io !actors)
 [[nodiscard]] int64_t call_int(QuicConn c, QMsg msg, int64_t tag, int64_t wait) {
-  (void)(al_send(c.pid, msg));
-  return quic_await(tag, wait, QRInt{tg, v}, v, int64_t{-1});
+  const auto p = c.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return int64_t{-1};
+  } else {
+    (void)(al_send(p, msg));
+    return quic_await(p, tag, wait, QRInt{tg, v}, v, int64_t{-1});
+  }
 }
 
-/// Send a request and wait for its QRBool reply.
+/// Send a request and wait for its QRBool reply, fast-failing if the connection actor is gone.
 // local
 // effects: (!io !actors)
 [[nodiscard]] bool call_bool(QuicConn c, QMsg msg, int64_t tag, int64_t wait) {
-  (void)(al_send(c.pid, msg));
-  return al_truthy(quic_await(tag, wait, QRBool{tg, al_truthy(v)}, v, nullptr));
+  const auto p = c.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return false;
+  } else {
+    (void)(al_send(p, msg));
+    return al_truthy(quic_await(p, tag, wait, QRBool{tg, al_truthy(v)}, v, nullptr));
+  }
 }
 
 /// Open a bidirectional (bidi t) or unidirectional stream; returns its id or -1.
@@ -5532,23 +5655,28 @@ struct QEp;
 /// first response chunk as (sid . (data . fin)), or nil (also nil once quic-set-goaway was set).
 // effects: (!io !actors)
 [[nodiscard]] std::optional<std::pair<int64_t, std::pair<std::string, bool>>> quic_stream_rpc(QuicConn c, std::string data, int64_t tmo) {
-  const auto tag = call_tag();
   const auto p = c.pid;
-  const auto big = (al_len(data) > int64_t{3600});
-  const auto cs = al_if(al_truthy(big), [&]() { return qtx::split_send_chunks(data, int64_t{3600}); }, [&]() { return nullptr; });
-  const auto sid = al_if(al_truthy(big), [&]() { return call_int(c, QOpenBuf{al_self(), tag, al_head(cs)}, tag, int64_t{10000}); }, [&]() { return int64_t{0}; });
-  const auto rtag = al_if(al_truthy(big), [&]() { return call_tag(); }, [&]() { return tag; });
-  if (sid < int64_t{0}) {
+  if (!al_truthy(qtx::pid_alive_p(p))) {
     return std::nullopt;
   } else {
-    (void)(al_send(p, al_if(al_truthy(big), [&]() { return QSendRecv{al_self(), rtag, sid, send_parts(p, sid, al_tail(cs)), tmo}; }, [&]() { return QOpenSendRecv{al_self(), tag, data, tmo}; })));
-    return quic_await(
-      rtag,
-      fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
-      QRRpc{tg, s2, d, al_truthy(fin), al_truthy(ok)},
-      al_if(al_truthy(ok), [&]() { return al_cons(s2, al_cons(d, fin)); }, [&]() { return nullptr; }),
-      nullptr
-    );
+    const auto tag = call_tag();
+    const auto big = (al_len(data) > int64_t{3600});
+    const auto cs = al_if(al_truthy(big), [&]() { return qtx::split_send_chunks(data, int64_t{3600}); }, [&]() { return nullptr; });
+    const auto sid = al_if(al_truthy(big), [&]() { return call_int(c, QOpenBuf{al_self(), tag, al_head(cs)}, tag, int64_t{10000}); }, [&]() { return int64_t{0}; });
+    const auto rtag = al_if(al_truthy(big), [&]() { return call_tag(); }, [&]() { return tag; });
+    if (sid < int64_t{0}) {
+      return std::nullopt;
+    } else {
+      (void)(al_send(p, al_if(al_truthy(big), [&]() { return QSendRecv{al_self(), rtag, sid, send_parts(p, sid, al_tail(cs)), tmo}; }, [&]() { return QOpenSendRecv{al_self(), tag, data, tmo}; })));
+      return quic_await(
+        p,
+        rtag,
+        fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
+        QRRpc{tg, s2, d, al_truthy(fin), al_truthy(ok)},
+        al_if(al_truthy(ok), [&]() { return al_cons(s2, al_cons(d, fin)); }, [&]() { return nullptr; }),
+        nullptr
+      );
+    }
   }
 }
 
@@ -5566,12 +5694,17 @@ struct QEp;
   return call_bool(c, QKeyUpdate{al_self(), tag}, tag, int64_t{10000});
 }
 
-/// Send a request and wait for its QRPair reply, returning defval on timeout.
+/// Send a request and wait for its QRPair reply, returning defval on timeout or dead connection.
 // local
 // effects: (!io !actors)
 [[nodiscard]] std::pair<int64_t, int64_t> call_pair(QuicConn c, QMsg msg, int64_t tag, std::pair<int64_t, int64_t> defval) {
-  (void)(al_send(c.pid, msg));
-  return quic_await(tag, int64_t{5000}, QRPair{tg, a, b}, al_cons(a, b), defval);
+  const auto p = c.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return defval;
+  } else {
+    (void)(al_send(p, msg));
+    return quic_await(p, tag, int64_t{5000}, QRPair{tg, a, b}, al_cons(a, b), defval);
+  }
 }
 
 /// Return (tx-key-phase . completed-key-updates) for a connection, or (-1 . -1) if closed.
@@ -5601,15 +5734,21 @@ struct QEp;
 /// Receive available stream data: (data . fin), ("" . nil) on timeout, nil on reset/close/error.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<std::pair<std::string, bool>> quic_stream_recv(QuicConn c, int64_t sid, int64_t tmo) {
-  const auto tag = call_tag();
-  (void)(al_send(c.pid, QRecv{al_self(), tag, sid, tmo}));
-  return quic_await(
-    tag,
-    fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
-    QRData{tg, d, al_truthy(fin), al_truthy(ok)},
-    al_if(al_truthy(ok), [&]() { return al_cons(d, fin); }, [&]() { return nullptr; }),
-    nullptr
-  );
+  const auto p = c.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return std::nullopt;
+  } else {
+    const auto tag = call_tag();
+    (void)(al_send(p, QRecv{al_self(), tag, sid, tmo}));
+    return quic_await(
+      p,
+      tag,
+      fx_sat_add(imax(int64_t{0}, tmo), int64_t{5000}),
+      QRData{tg, d, al_truthy(fin), al_truthy(ok)},
+      al_if(al_truthy(ok), [&]() { return al_cons(d, fin); }, [&]() { return nullptr; }),
+      nullptr
+    );
+  }
 }
 
 /// Abort sending on a stream with RESET_STREAM and an application error code.
@@ -5661,9 +5800,14 @@ struct QEp;
 /// Snapshot of congestion, loss and close statistics, or nil if the connection actor is gone.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<QuicStats> quic_stats(QuicConn c) {
-  const auto tag = call_tag();
-  (void)(al_send(c.pid, QInfo{al_self(), tag}));
-  return quic_await(tag, int64_t{5000}, QRInfo{tg, info}, info, nullptr);
+  const auto p = c.pid;
+  if (!al_truthy(qtx::pid_alive_p(p))) {
+    return std::nullopt;
+  } else {
+    const auto tag = call_tag();
+    (void)(al_send(p, QInfo{al_self(), tag}));
+    return quic_await(p, tag, int64_t{5000}, QRInfo{tg, info}, info, nullptr);
+  }
 }
 
 }  // namespace acr_quic

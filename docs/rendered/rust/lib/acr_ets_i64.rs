@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 64 fns, 3 structs | 47 effectful]
+// [Alien pure view (rust) | 65 fns, 3 structs | 47 effectful]
 // effects: spawn=2
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -895,14 +895,38 @@ pub mod acr_ets_i64 {
         al_vec_ref(etsi64table_shards(tbl), core::ets_shard_idx_i64_seeded(key, etsi64table_n_shards(tbl), etsi64table_seed(tbl)))
     }
 
-    /// Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
+    /// Clamp one liveness-probe receive slice against remaining deadline ms.
+    // local
+    fn i64_slice_ms(rem: i64, slice: i64) -> i64 {
+        if (rem <= 0) {
+            0
+        } else if (rem < slice) {
+            rem
+        } else {
+            slice
+        }
+    }
+
+    /// Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn i64_await_ok(ref_: i64, dl: i64, wait_ms: i64) -> bool {
+    fn i64_await_ok(sh: Pid<EtsI64Cmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> bool {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = i64_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        i64_await_ok(sh, ref_, dl, ns, i64_slice_ms(rem, ns))
+                    } else {
+                        i64_await_ok(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -910,42 +934,42 @@ pub mod acr_ets_i64 {
                         if (r2 == ref_) {
                             true
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyMany(r2, _, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_ok(ref_, dl, i64_batch_wait(dl))
+                            i64_await_ok(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -953,14 +977,26 @@ pub mod acr_ets_i64 {
         }
     }
 
-    /// Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
+    /// Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn i64_await_val(ref_: i64, dl: i64, wait_ms: i64) -> Option<i64> {
+    fn i64_await_val(sh: Pid<EtsI64Cmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> Option<i64> {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = i64_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        i64_await_val(sh, ref_, dl, ns, i64_slice_ms(rem, ns))
+                    } else {
+                        i64_await_val(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -968,42 +1004,42 @@ pub mod acr_ets_i64 {
                         if (r2 == ref_) {
                             val
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyMany(r2, _, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_val(ref_, dl, i64_batch_wait(dl))
+                            i64_await_val(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1011,14 +1047,26 @@ pub mod acr_ets_i64 {
         }
     }
 
-    /// Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
+    /// Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn i64_await_bool(ref_: i64, dl: i64, wait_ms: i64) -> bool {
+    fn i64_await_bool(sh: Pid<EtsI64Cmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> bool {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = i64_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        i64_await_bool(sh, ref_, dl, ns, i64_slice_ms(rem, ns))
+                    } else {
+                        i64_await_bool(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1026,42 +1074,42 @@ pub mod acr_ets_i64 {
                         if (r2 == ref_) {
                             flag
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyMany(r2, _, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_bool(ref_, dl, i64_batch_wait(dl))
+                            i64_await_bool(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1069,14 +1117,26 @@ pub mod acr_ets_i64 {
         }
     }
 
-    /// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
+    /// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn i64_await_int(ref_: i64, dl: i64, wait_ms: i64) -> Option<i64> {
+    fn i64_await_int(sh: Pid<EtsI64Cmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> Option<i64> {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = i64_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        i64_await_int(sh, ref_, dl, ns, i64_slice_ms(rem, ns))
+                    } else {
+                        i64_await_int(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1084,42 +1144,42 @@ pub mod acr_ets_i64 {
                         if (r2 == ref_) {
                             num
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                     acr_ets_i64::EtsI64Reply::EtsI64ReplyMany(r2, _, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            i64_await_int(ref_, dl, i64_batch_wait(dl))
+                            i64_await_int(sh, ref_, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1138,7 +1198,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdPut(key, val, me, ref__2, dl));
-            i64_await_ok(ref__2, dl, i64_wait_ms())
+            i64_await_ok(sh, ref__2, dl, 25, 25)
         }
     }
 
@@ -1153,7 +1213,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdPutTtl(key, val, ttl_ms, me, ref__2, dl));
-            i64_await_ok(ref__2, dl, i64_wait_ms())
+            i64_await_ok(sh, ref__2, dl, 25, 25)
         }
     }
 
@@ -1168,7 +1228,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdGet(key, me, ref__2, dl));
-            i64_await_val(ref__2, dl, i64_wait_ms())
+            i64_await_val(sh, ref__2, dl, 25, 25)
         }
     }
 
@@ -1183,7 +1243,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdHas(key, me, ref__2, dl));
-            i64_await_bool(ref__2, dl, i64_wait_ms())
+            i64_await_bool(sh, ref__2, dl, 25, 25)
         }
     }
 
@@ -1198,7 +1258,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdDel(key, me, ref__2, dl));
-            i64_await_ok(ref__2, dl, i64_wait_ms())
+            i64_await_ok(sh, ref__2, dl, 25, 25)
         }
     }
 
@@ -1213,7 +1273,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             let _s = send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdTtl(key, me, ref__2, dl));
-            let res = i64_await_int(ref__2, dl, i64_wait_ms());
+            let res = i64_await_int(sh, ref__2, dl, 25, 25);
             if res.is_none() {
                 -2
             } else {
@@ -1233,7 +1293,7 @@ pub mod acr_ets_i64 {
             let ref__2 = i64_fresh_ref();
             let dl = i64_deadline();
             send(sh, acr_ets_i64::EtsI64Cmd::EtsI64CmdIncr(key, delta, me, ref__2, dl));
-            i64_await_int(ref__2, dl, i64_wait_ms())
+            i64_await_int(sh, ref__2, dl, 25, 25)
         }
     }
 

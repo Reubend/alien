@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 123 fns, 22 structs | 72 effectful]
+% [Alien pure view (erlang) | 125 fns, 22 structs | 74 effectful]
 % effects: spawn=4
 -module(acr_grpc_stream).
 -export([grpc_status_name_impl/1, grpc_code_impl/1, gs_decode_frame_impl/1, gs_read_frame_step/3, gs_write_loop_impl/4, tls_opts_ok_impl/3, gs_hs_ms_impl/2, grpc_msgs_bytes/2, mq_empty/0, mq_empty_p/1, mq_push_one/2, mq_push_list/2, mq_pop/1, mq_peek/1, mq_to_list/1, mq_pressure_bytes/1, mq_max_queued_msgs/0, grpc_max_conn_buf/0, grpc_in_buffered/2, grpc_buf_sub/2, grpc_input_empty/0, grpc_input_pending_p/1, grpc_feed_frames/4, grpc_h2_tls_transport/1, grpc_tls_link/1, grpc_h2_start_tls/4, grpc_h2_connect_tls/4, grpc_h2_tls_rekey/2, grpc_call_raw_impl/5, grpc_connect_impl/2, grpc_connect_tls_impl/4, grpc_call_stream_impl/6, grpc_call_impl/6, grpc_rekey_impl/2, grpc_close_impl/1, grpc_stream_connect_opts/4, grpc_stream_connect/2, grpc_stream_connect_tls_opts/6, grpc_stream_connect_tls/4, grpc_open_bidi/5, grpc_open_client_stream/5, grpc_client_send/2, grpc_client_close_send/1, grpc_client_recv_timeout/2, grpc_client_recv/1, grpc_client_cancel/1, grpc_client_finish/1, grpc_stream_rekey/2, grpc_stream_close/1, gs_tls_accept_loop/5, gs_tcp_accept_loop/2]).
@@ -300,11 +300,11 @@ gs_read_frame_step(Tr, Buf, Off) ->
                             case ((Ftype =:= 8) andalso (Plen =:= 4) andalso (acr_h2_hpack:read_u31_be(Payload, 0) =:= 0)) of
                                 true -> {gsrfok, Frame, Nbuf, Noff};
                                 false ->
-                                    _XarT18Tmp802 = acr_h2_hpack:validate_h2_frame(Frame),
-                                    case (_XarT18Tmp802 =:= nil orelse _XarT18Tmp802 =:= false) of
+                                    _XarT18Tmp807 = acr_h2_hpack:validate_h2_frame(Frame),
+                                    case (_XarT18Tmp807 =:= nil orelse _XarT18Tmp807 =:= false) of
                                         true -> {gsrfok, Frame, Nbuf, Noff};
                                         false ->
-                                            Verr = _XarT18Tmp802,
+                                            Verr = _XarT18Tmp807,
                                             {gsrferr, al_car(Verr), al_cdr(Verr)}
                                     end
                             end
@@ -2552,28 +2552,81 @@ end ++ ":" ++ al_str(Port)),
 grpc_stream_connect_tls(Host, Port, Sni, Opts) ->
     grpc_stream_connect_tls_opts(Host, Port, Sni, Opts, 4194304, 4194304).
 
-%% Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+%% Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
+% local
+% !caps: !actors
+% -spec a___acr_rt_pid_alive(pid()) -> boolean().
+a___acr_rt_pid_alive(P) ->
+    _S = self(),
+    case (P =:= _S) of
+        true -> true;
+        false -> is_pid(P)
+    end.
+
+%% Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+% local
+% !caps: !actors
+% -spec await_gc_reply(pid(), integer(), integer(), integer()) -> gcreply() | nil.
+await_gc_reply(Coord, Tok, Slice, Rem) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {gcopenres, T0, S} when (T0 =:= Tok) -> {gcopenres, T0, S};
+        {gcboolres, T0_1, Ok} when (T0_1 =:= Tok) -> {gcboolres, T0_1, Ok};
+        {gcrecvres, T0_2, Item} when (T0_2 =:= Tok) -> {gcrecvres, T0_2, Item};
+        {gcfinishres, T0_3, Resp} when (T0_3 =:= Tok) -> {gcfinishres, T0_3, Resp}
+    after W ->
+        nil
+    end,
+    case (not (Got =:= nil orelse Got =:= [])) of
+        true -> Got;
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> nil;
+            false -> case al_truthy(a___acr_rt_pid_alive(Coord)) of
+                true -> await_gc_reply(
+                    Coord,
+                    Tok,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W))
+                );
+                false -> await_gc_reply(Coord, Tok, 0, 0)
+            end
+        end
+    end.
+
+%% Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
 % local
 % !caps: (!io !actors)
 % -spec open_stream_impl(grpcstreamconn(), string(), string(), #{string() => string()}, integer()) -> grpcclientstream() | nil.
 open_stream_impl(Conn, Service, Method, Md, TimeoutMs) ->
     Coord = grpcstreamconn_coord(Conn),
-    Path = ("/" ++ Service ++ "/" ++ Method),
-    Tok = acr_net:acr_monotonic_ns(),
-    Deadline = case (TimeoutMs > 0) of
-        true -> al_wrap((Tok + al_wrap((acr_grpc_codec:imin(TimeoutMs, 86400000) * 1000000))));
-        false -> 0
-    end,
-    Me = self(),
-    (Coord ! {gcopen, Path, Md, TimeoutMs, Me, Tok}),
-    Sid = receive
-        {gcopenres, T0, S} when (T0 =:= Tok) -> S
-    after 10000 ->
-        -1
-    end,
-    case (Sid < 0) of
+    case (not al_truthy(a___acr_rt_pid_alive(Coord))) of
         true -> nil;
-        false -> make_grpcclientstream(Coord, Sid, Deadline)
+        false ->
+            Path = ("/" ++ Service ++ "/" ++ Method),
+            Tok = acr_net:acr_monotonic_ns(),
+            Deadline = case (TimeoutMs > 0) of
+                true -> al_wrap((Tok + al_wrap((acr_grpc_codec:imin(TimeoutMs, 86400000) * 1000000))));
+                false -> 0
+            end,
+            Me = self(),
+            (Coord ! {gcopen, Path, Md, TimeoutMs, Me, Tok}),
+            Sid = case await_gc_reply(Coord, Tok, 25, 10000) of
+                {gcopenres, _, S} -> S;
+                _ -> -1
+            end,
+            case (Sid < 0) of
+                true -> nil;
+                false -> make_grpcclientstream(Coord, Sid, Deadline)
+            end
     end.
 
 %% Open a bidirectional streaming RPC on conn; returns nil if the stream cannot be opened.
@@ -2604,16 +2657,22 @@ stream_wait_ms(Cs, CapMs) ->
 % -spec grpc_client_send(grpcclientstream(), string()) -> boolean().
 grpc_client_send(Cs, Payload) ->
     Coord = grpcclientstream_coord(Cs),
-    Sid = grpcclientstream_sid(Cs),
-    Tok = acr_net:acr_monotonic_ns(),
-    Me = self(),
-    Wait = stream_wait_ms(Cs, 60000),
-    (Coord ! {gcsend, Sid, Payload, Me, Tok}),
-    receive
-        {gcboolres, T0, Ok} when (T0 =:= Tok) -> Ok
-    after Wait ->
-        (Coord ! {gcsendcancel, Sid, Tok}),
-        nil
+    case (not al_truthy(a___acr_rt_pid_alive(Coord))) of
+        true -> nil;
+        false ->
+            Sid = grpcclientstream_sid(Cs),
+            Tok = acr_net:acr_monotonic_ns(),
+            Me = self(),
+            Wait = stream_wait_ms(Cs, 60000),
+            (Coord ! {gcsend, Sid, Payload, Me, Tok}),
+            case await_gc_reply(Coord, Tok, 25, Wait) of
+                {gcboolres, _, Ok} -> Ok;
+                _ -> case al_truthy(a___acr_rt_pid_alive(Coord)) of
+                    true -> (Coord ! {gcsendcancel, Sid, Tok});
+                    false -> nil
+                end,
+                nil
+            end
     end.
 
 %% Half-close the client send side (HTTP/2 END_STREAM on DATA) after flushing queued messages.
@@ -2621,16 +2680,22 @@ grpc_client_send(Cs, Payload) ->
 % -spec grpc_client_close_send(grpcclientstream()) -> boolean().
 grpc_client_close_send(Cs) ->
     Coord = grpcclientstream_coord(Cs),
-    Sid = grpcclientstream_sid(Cs),
-    Tok = acr_net:acr_monotonic_ns(),
-    Me = self(),
-    Wait = stream_wait_ms(Cs, 30000),
-    (Coord ! {gcclosesend, Sid, Me, Tok}),
-    receive
-        {gcboolres, T0, Ok} when (T0 =:= Tok) -> Ok
-    after Wait ->
-        (Coord ! {gcclosesendcancel, Sid, Tok}),
-        nil
+    case (not al_truthy(a___acr_rt_pid_alive(Coord))) of
+        true -> nil;
+        false ->
+            Sid = grpcclientstream_sid(Cs),
+            Tok = acr_net:acr_monotonic_ns(),
+            Me = self(),
+            Wait = stream_wait_ms(Cs, 30000),
+            (Coord ! {gcclosesend, Sid, Me, Tok}),
+            case await_gc_reply(Coord, Tok, 25, Wait) of
+                {gcboolres, _, Ok} -> Ok;
+                _ -> case al_truthy(a___acr_rt_pid_alive(Coord)) of
+                    true -> (Coord ! {gcclosesendcancel, Sid, Tok});
+                    false -> nil
+                end,
+                nil
+            end
     end.
 
 %% Receive the next framed message (or EOF/error) from the server, waiting at most timeout-ms.
@@ -2638,19 +2703,26 @@ grpc_client_close_send(Cs) ->
 % -spec grpc_client_recv_timeout(grpcclientstream(), integer()) -> grpcrecvitem().
 grpc_client_recv_timeout(Cs, TimeoutMs) ->
     Coord = grpcclientstream_coord(Cs),
-    Sid = grpcclientstream_sid(Cs),
-    Tok = acr_net:acr_monotonic_ns(),
-    Me = self(),
-    Wait = case (TimeoutMs > 0) of
-        true -> TimeoutMs;
-        false -> stream_wait_ms(Cs, 60000)
-    end,
-    (Coord ! {gcrecv, Sid, Me, Tok}),
-    receive
-        {gcrecvres, T0, Item} when (T0 =:= Tok) -> Item
-    after Wait ->
-        (Coord ! {gcrecvcancel, Sid, Tok}),
-        {grpcrecverr, 4, "recv timeout"}
+    case (not al_truthy(a___acr_rt_pid_alive(Coord))) of
+        true -> {grpcrecverr, 14, "connection closed"};
+        false ->
+            Sid = grpcclientstream_sid(Cs),
+            Tok = acr_net:acr_monotonic_ns(),
+            Me = self(),
+            Wait = case (TimeoutMs > 0) of
+                true -> TimeoutMs;
+                false -> stream_wait_ms(Cs, 60000)
+            end,
+            (Coord ! {gcrecv, Sid, Me, Tok}),
+            case await_gc_reply(Coord, Tok, 25, Wait) of
+                {gcrecvres, _, Item} -> Item;
+                _ -> case al_truthy(a___acr_rt_pid_alive(Coord)) of
+                    true ->
+                        (Coord ! {gcrecvcancel, Sid, Tok}),
+                        {grpcrecverr, 4, "recv timeout"};
+                    false -> {grpcrecverr, 14, "connection closed"}
+                end
+            end
     end.
 
 %% Receive the next framed message (or EOF/error) from the server, bounded by the RPC deadline.
@@ -2671,14 +2743,20 @@ grpc_client_cancel(Cs) ->
 % -spec grpc_client_finish(grpcclientstream()) -> grpcstreamresponse().
 grpc_client_finish(Cs) ->
     Coord = grpcclientstream_coord(Cs),
-    Tok = acr_net:acr_monotonic_ns(),
-    Me = self(),
-    Wait = stream_wait_ms(Cs, 60000),
-    (Coord ! {gcfinish, grpcclientstream_sid(Cs), Me, Tok}),
-    receive
-        {gcfinishres, T0, Resp} when (T0 =:= Tok) -> Resp
-    after Wait ->
-        stream_err(4, "deadline exceeded")
+    case (not al_truthy(a___acr_rt_pid_alive(Coord))) of
+        true -> stream_err(14, "connection closed");
+        false ->
+            Tok = acr_net:acr_monotonic_ns(),
+            Me = self(),
+            Wait = stream_wait_ms(Cs, 60000),
+            (Coord ! {gcfinish, grpcclientstream_sid(Cs), Me, Tok}),
+            case await_gc_reply(Coord, Tok, 25, Wait) of
+                {gcfinishres, _, Resp} -> Resp;
+                _ -> case al_truthy(a___acr_rt_pid_alive(Coord)) of
+                    true -> stream_err(4, "deadline exceeded");
+                    false -> stream_err(14, "connection closed")
+                end
+            end
     end.
 
 %% Rotate TLS sending keys on a streaming client connection; nil on h2c.

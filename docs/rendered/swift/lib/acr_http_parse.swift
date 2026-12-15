@@ -1910,11 +1910,15 @@ enum AcrHttpParse {
         if total > maxBody {
             return DlRes(tag: "too-large", data: "body too large", rest: "", src: s)
         } else {
-            let rd = dlRead(s, 16384, dl)
+            let rem = maxBody - total
+            let ask = (rem < 16383 ? rem + 1 : 16384)
+            let rd = dlRead(s, ask, dl)
             if !(rd[0] == "ok") {
                 return dlFail(rd, "err-partial")
             } else if Int64(rd[2].count) == 0 {
                 return DlRes(tag: "ok", data: dlJoin(parts), rest: "", src: rd[1])
+            } else if Int64(rd[2].count) > rem {
+                return DlRes(tag: "too-large", data: "body too large", rest: "", src: rd[1])
             } else {
                 return readUntilEofDl(rd[1], (rd[2], parts), total + Int64(rd[2].count), maxBody, dl)
             }

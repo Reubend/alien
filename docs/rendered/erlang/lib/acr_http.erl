@@ -2779,8 +2779,9 @@ linger_drain_loop(Fd, DeadlineNs) ->
             end
     end.
 
-%% Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-%% answer unless the client already closed), and notifies reaper before exiting.
+%% Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+%% per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+%% and notifies reaper before exiting.
 % local
 % !caps: (!io !actors !e)
 % -spec conn_actor(integer(), fun((httpreq()) -> #{atom() => V}), httpcfg(), pid()) -> atom().
@@ -2798,7 +2799,10 @@ conn_actor(Fd, Handler, Cfg, Reaper) ->
         ),
         case ((Tag =:= eof) orelse (Tag =:= 'eof-partial')) of
             true -> nil;
-            false -> linger_drain(Fd, 0)
+            false -> case ((Tag =:= 'too-large') orelse (Tag =:= 'body-too-large') orelse (Tag =:= 'bad-request')) of
+                true -> linger_drain(Fd, 20);
+                false -> linger_drain(Fd, 0)
+            end
         end
     end,
     acr_net:acr_tcp_close(Fd),

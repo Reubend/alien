@@ -2970,20 +2970,40 @@ enum AcrH3 {
     }
 
     /// Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-    /// with H3_NO_ERROR, then close the listener. Returns t once stopped.
+    /// with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+    /// consumes its DOWN notice so zero stale mail leaks.
     // !caps: (!io !actors)
     static func acrH3Stop(_ s: H3Server) -> Bool {
-        let tag = sysTimeNs()
-        send(s.pid, H3Ctl.h3stop(`self`(), tag))
-        let __msg = alRecvTimeout(30000) // recv-match
-        if __msg == nil {
+        let ap = s.pid
+        if !__acr_rt_pid_alive(ap) {
             return nil
         } else {
-            switch __msg {
-            case .h3ok(let tg, _) where tg == tag:
-                return true
-            default:
-                fatalError("non-exhaustive")
+            let tag = sysTimeNs()
+            monitor(ap)
+            send(ap, H3Ctl.h3stop(`self`(), tag))
+            let __msg = alRecvTimeout(30000) // recv-match
+            if __msg == nil {
+                return nil
+            } else {
+                let __match = __msg
+                if ({ if case H3Ack.h3ok(let _p0, let _p1) = __match { return true }; return false }()) && ({ if case H3Ack.h3ok(let _e, _) = __match { return _e }; fatalError("match") }()) == tag {
+                    let tg = ({ if case H3Ack.h3ok(let _e, _) = __match { return _e }; fatalError("match") }())
+                    let __msg_2 = alRecvTimeout(2000) // recv-match
+                    if __msg_2 == nil {
+                    } else {
+                        let __match_2 = __msg_2
+                        if __match_2.count == 3 && __match_2[0] == "down" && __match_2[1] == ap {
+                            let p = __match_2[1]
+                            true
+                        }
+                    }
+                    return true
+                } else if __match.count == 3 && __match[0] == "down" && __match[1] == ap {
+                    let p = __match[1]
+                    return nil
+                } else {
+                    fatalError("non-exhaustive")
+                }
             }
         }
     }
@@ -2992,25 +3012,53 @@ enum AcrH3 {
     /// with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
     // !caps: (!io !actors)
     static func acrH3StopDeadline(_ s: H3Server, _ dlNs: Int64) -> Bool {
-        let now = Net.acrMonotonicNs()
-        let inner0 = dlNs - 250000000
-        let innerDl = (inner0 > now ? inner0 : now)
-        let tag = now
         let ap = s.pid
-        let me: Any /* pid<H3Ack> */ = `self`()
-        let remMs = (dlNs - now) / 1000000
-        let waitMs = (remMs > 0 ? remMs : 0)
-        send(ap, H3Ctl.h3stopdeadline(me, tag, innerDl))
-        let __msg = alRecvTimeout(waitMs) // recv-match
-        if __msg == nil {
-            Sup.exitActor(ap, "kill")
+        if !__acr_rt_pid_alive(ap) {
             return nil
         } else {
-            switch __msg {
-            case .h3ok(let tg, let v) where tg == tag:
-                return v == 1
-            default:
-                fatalError("non-exhaustive")
+            let now = Net.acrMonotonicNs()
+            let inner0 = dlNs - 250000000
+            let innerDl = (inner0 > now ? inner0 : now)
+            let tag = now
+            let me: Any /* pid<H3Ack> */ = `self`()
+            let remMs = (dlNs - now) / 1000000
+            let waitMs = (remMs > 0 ? remMs : 0)
+            monitor(ap)
+            send(ap, H3Ctl.h3stopdeadline(me, tag, innerDl))
+            let __msg = alRecvTimeout(waitMs) // recv-match
+            if __msg == nil {
+                Sup.exitActor(ap, "kill")
+                let __msg_2 = alRecvTimeout(500) // recv-match
+                if __msg_2 == nil {
+                } else {
+                    let __match = __msg_2
+                    if __match.count == 3 && __match[0] == "down" && __match[1] == ap {
+                        let p = __match[1]
+                        true
+                    }
+                }
+                return nil
+            } else {
+                let __match = __msg
+                if ({ if case H3Ack.h3ok(let _p0, let _p1) = __match { return true }; return false }()) && ({ if case H3Ack.h3ok(let _e, _) = __match { return _e }; fatalError("match") }()) == tag {
+                    let tg = ({ if case H3Ack.h3ok(let _e, _) = __match { return _e }; fatalError("match") }())
+                    let v = ({ if case H3Ack.h3ok(_, let _e) = __match { return _e }; fatalError("match") }())
+                    let __msg_2 = alRecvTimeout(2000) // recv-match
+                    if __msg_2 == nil {
+                    } else {
+                        let __match_2 = __msg_2
+                        if __match_2.count == 3 && __match_2[0] == "down" && __match_2[1] == ap {
+                            let p = __match_2[1]
+                            true
+                        }
+                    }
+                    return v == 1
+                } else if __match.count == 3 && __match[0] == "down" && __match[1] == ap {
+                    let p = __match[1]
+                    return nil
+                } else {
+                    fatalError("non-exhaustive")
+                }
             }
         }
     }

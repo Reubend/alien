@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 217 fns, 16 structs | 72 effectful]
+// [Alien pure view (go) | 218 fns, 16 structs | 73 effectful]
 // effects: spawn=6
 package acr_quic
 
@@ -215,6 +215,7 @@ func alUnquote(x any) any { return x }
 
 // import acr_quic_tx as qtx
 
+// 1. Wire re-exports: hex, RFC 9000 Section 16 varints & Section 17.1 packet numbers
 // Lowercase hex encoding of a byte string, used by tests and diagnostics.
 func quicHex(s string) string {
 	return hexLoop(s, alWrap((alLen(s) - 1)), nil)
@@ -4944,42 +4945,171 @@ func quicAcceptAsync(l QuicListener, tag int64, tmo int64) bool {
 	return send(quiclistenerPid(l), QAccept{Reply: self(), Tag: tag, Tmo: tmo})
 }
 
-// Wait for a reply whose first field matches the request tag, or use the timeout result.
+// Await any QReply matching tag from peer up to rem ms, fast-failing if peer exits (zero leaked monitors).
+// local
+// !caps: !actors
+func awaitQreply(peer AlPid[QMsg], tag int64, slice int64, rem int64) *QReply {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(QRBool); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				v := __xar_v.Ok
+				_ = v
+				if (tg == tag) {
+					return QRBool{Tag: tg, Ok: v}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRInt); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				v := __xar_v.V
+				_ = v
+				if (tg == tag) {
+					return QRInt{Tag: tg, V: v}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRData); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				d := __xar_v.Data
+				_ = d
+				f := __xar_v.Fin
+				_ = f
+				ok := __xar_v.Ok
+				_ = ok
+				if (tg == tag) {
+					return QRData{Tag: tg, Data: d, Fin: f, Ok: ok}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRConn); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				p := __xar_v.Conn
+				_ = p
+				if (tg == tag) {
+					return QRConn{Tag: tg, Conn: p}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRInfo); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				info := __xar_v.Info
+				_ = info
+				if (tg == tag) {
+					return QRInfo{Tag: tg, Info: info}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRPair); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				a := __xar_v.A
+				_ = a
+				b := __xar_v.B
+				_ = b
+				if (tg == tag) {
+					return QRPair{Tag: tg, A: a, B: b}
+				}
+			}
+			if __xar_v, ok := __xar_m.(QRRpc); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				s := __xar_v.Sid
+				_ = s
+				d := __xar_v.Data
+				_ = d
+				f := __xar_v.Fin
+				_ = f
+				ok := __xar_v.Ok
+				_ = ok
+				if (tg == tag) {
+					return QRRpc{Tag: tg, Sid: s, Data: d, Fin: f, Ok: ok}
+				}
+			}
+			return nil
+		}
+	}()
+	if (!(got == nil)) {
+		return got
+	} else if (alWrap((rem - w)) <= 0) {
+		return nil
+	} else if alTruthy(qtx.pidAliveP(peer)) {
+		return awaitQreply(
+			peer,
+			tag,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+		)
+	} else {
+		return awaitQreply(peer, tag, 0, 0)
+	}
+}
+
+// Wait for a reply whose first field matches tag from peer, fast-failing if peer exits.
 // macro
-func quicAwait(tag any, wait any, reply any, result any, timedOut any) any {
-	return alQuasiquote(alList(alSym("recv-match"), alList(alUnquote(reply), alSym(":when"), alList(alSym("fx="), alUnquote(alHead(alTail(reply))), alUnquote(tag)), alUnquote(result)), alList(alList(alSym(":after"), alUnquote(wait)), alUnquote(timedOut))))
+func quicAwait(peer any, tag any, wait any, reply any, result any, timedOut any) any {
+	return alQuasiquote(alList(alSym("match"), alList(alSym("await-qreply"), alUnquote(peer), alUnquote(tag), 25, alUnquote(wait)), alList(alUnquote(reply), alUnquote(result)), alList(alSym("_"), alUnquote(timedOut))))
 }
 
 // Wait up to tmo ms for the next established server connection.
 // !caps: (!io !actors)
 func quicAccept(l QuicListener, tmo int64) *QuicConn {
-	tag := callTag()
-	quicAcceptAsync(l, tag, tmo)
-	return quicAwait(
-		tag,
-		fxSatAdd(imax(0, tmo), 5000),
-		QRConn{Tag: tg, Conn: p},
-		func() any { if alTruthy(pidp(p)) { return makeQuicconn(p, nil) }; return nil }(),
-		nil,
-	)
+	p := quiclistenerPid(l)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return nil
+	} else {
+		tag := callTag()
+		quicAcceptAsync(l, tag, tmo)
+		return quicAwait(
+			p,
+			tag,
+			fxSatAdd(imax(0, tmo), 5000),
+			QRConn{Tag: tg, Conn: c},
+			func() any { if alTruthy(pidp(c)) { return makeQuicconn(c, nil) }; return nil }(),
+			nil,
+		)
+	}
 }
 
 // Number of live server connection actors of a listener (handshaking, established or lingering),
 // or -1 when the listener does not answer.
 // !caps: (!io !actors)
 func quicListenerConns(l QuicListener) int64 {
-	tag := callTag()
-	send(quiclistenerPid(l), QInfo{Reply: self(), Tag: tag})
-	return quicAwait(tag, 5000, QRInt{Tag: tg, V: v}, v, -1)
+	p := quiclistenerPid(l)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return -1
+	} else {
+		tag := callTag()
+		send(p, QInfo{Reply: self(), Tag: tag})
+		return quicAwait(p, tag, 5000, QRInt{Tag: tg, V: v}, v, -1)
+	}
 }
 
 // Close every connection of the listener, stop it and release its socket; true only when every
 // connection actor and the reader confirmed their exit before the socket was closed.
 // !caps: (!io !actors)
 func quicListenerClose(l QuicListener) bool {
-	tag := callTag()
-	send(quiclistenerPid(l), QStop{Reply: self(), Tag: tag})
-	return quicAwait(tag, 60000, QRBool{Tag: tg, Ok: ok}, ok, nil)
+	p := quiclistenerPid(l)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return nil
+	} else {
+		tag := callTag()
+		send(p, QStop{Reply: self(), Tag: tag})
+		return quicAwait(p, tag, 60000, QRBool{Tag: tg, Ok: ok}, ok, nil)
+	}
 }
 
 // Connect to host:port with an optional TLS 1.3 cipher preference (0, 0x1301, 0x1302 or 0x1303) OR qc/kex-* bits.
@@ -5000,7 +5130,7 @@ func quicConnectCipher(host string, port int64, cfg QuicConfig, tmo int64, ciphe
 		)
 		tag := callTag()
 		send(pid, QWaitReady{Reply: self(), Tag: tag, Tmo: tmo})
-		ok := quicAwait(tag, fxSatAdd(imax(0, tmo), 5000), QRBool{Tag: tg, Ok: ok}, ok, nil)
+		ok := quicAwait(pid, tag, fxSatAdd(imax(0, tmo), 5000), QRBool{Tag: tg, Ok: ok}, ok, nil)
 		if alTruthy(ok) {
 			return makeQuicconn(pid, true)
 		} else {
@@ -5029,20 +5159,30 @@ func quicMigrate(c QuicConn) bool {
 	return callBool(c, QMigrate{Reply: self(), Tag: tag}, tag, 10000)
 }
 
-// Send a request and wait for its QRInt reply.
+// Send a request and wait for its QRInt reply, fast-failing if the connection actor is gone.
 // local
 // !caps: (!io !actors)
 func callInt(c QuicConn, msg QMsg, tag int64, wait int64) int64 {
-	send(quicconnPid(c), msg)
-	return quicAwait(tag, wait, QRInt{Tag: tg, V: v}, v, -1)
+	p := quicconnPid(c)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return -1
+	} else {
+		send(p, msg)
+		return quicAwait(p, tag, wait, QRInt{Tag: tg, V: v}, v, -1)
+	}
 }
 
-// Send a request and wait for its QRBool reply.
+// Send a request and wait for its QRBool reply, fast-failing if the connection actor is gone.
 // local
 // !caps: (!io !actors)
 func callBool(c QuicConn, msg QMsg, tag int64, wait int64) bool {
-	send(quicconnPid(c), msg)
-	return quicAwait(tag, wait, QRBool{Tag: tg, Ok: v}, v, nil)
+	p := quicconnPid(c)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return nil
+	} else {
+		send(p, msg)
+		return quicAwait(p, tag, wait, QRBool{Tag: tg, Ok: v}, v, nil)
+	}
 }
 
 // Open a bidirectional (bidi t) or unidirectional stream; returns its id or -1.
@@ -5092,26 +5232,31 @@ func quicOpenSend(c QuicConn, bidi bool, data string, fin bool) int64 {
 // first response chunk as (sid . (data . fin)), or nil (also nil once quic-set-goaway was set).
 // !caps: (!io !actors)
 func quicStreamRpc(c QuicConn, data string, tmo int64) *struct{ Head int64; Tail struct{ Head string; Tail bool } } {
-	tag := callTag()
 	p := quicconnPid(c)
-	big := (alLen(data) > 3600)
-	cs := func() any { if alTruthy(big) { return qtx.splitSendChunks(data, 3600) }; return nil }()
-	sid := func() any { if alTruthy(big) { return callInt(c, QOpenBuf{Reply: self(), Tag: tag, Data: alHead(cs)}, tag, 10000) }; return 0 }()
-	rtag := func() any { if alTruthy(big) { return callTag() }; return tag }()
-	if (sid < 0) {
+	if (!alTruthy(qtx.pidAliveP(p))) {
 		return nil
 	} else {
-		send(
-			p,
-			func() any { if alTruthy(big) { return QSendRecv{Reply: self(), Tag: rtag, Sid: sid, Data: sendParts(p, sid, alTail(cs)), Tmo: tmo} }; return QOpenSendRecv{Reply: self(), Tag: tag, Data: data, Tmo: tmo} }(),
-		)
-		return quicAwait(
-			rtag,
-			fxSatAdd(imax(0, tmo), 5000),
-			QRRpc{Tag: tg, Sid: s2, Data: d, Fin: fin, Ok: ok},
-			func() any { if alTruthy(ok) { return alCons(s2, alCons(d, fin)) }; return nil }(),
-			nil,
-		)
+		tag := callTag()
+		big := (alLen(data) > 3600)
+		cs := func() any { if alTruthy(big) { return qtx.splitSendChunks(data, 3600) }; return nil }()
+		sid := func() any { if alTruthy(big) { return callInt(c, QOpenBuf{Reply: self(), Tag: tag, Data: alHead(cs)}, tag, 10000) }; return 0 }()
+		rtag := func() any { if alTruthy(big) { return callTag() }; return tag }()
+		if (sid < 0) {
+			return nil
+		} else {
+			send(
+				p,
+				func() any { if alTruthy(big) { return QSendRecv{Reply: self(), Tag: rtag, Sid: sid, Data: sendParts(p, sid, alTail(cs)), Tmo: tmo} }; return QOpenSendRecv{Reply: self(), Tag: tag, Data: data, Tmo: tmo} }(),
+			)
+			return quicAwait(
+				p,
+				rtag,
+				fxSatAdd(imax(0, tmo), 5000),
+				QRRpc{Tag: tg, Sid: s2, Data: d, Fin: fin, Ok: ok},
+				func() any { if alTruthy(ok) { return alCons(s2, alCons(d, fin)) }; return nil }(),
+				nil,
+			)
+		}
 	}
 }
 
@@ -5129,12 +5274,17 @@ func quicKeyUpdate(c QuicConn) bool {
 	return callBool(c, QKeyUpdate{Reply: self(), Tag: tag}, tag, 10000)
 }
 
-// Send a request and wait for its QRPair reply, returning defval on timeout.
+// Send a request and wait for its QRPair reply, returning defval on timeout or dead connection.
 // local
 // !caps: (!io !actors)
 func callPair(c QuicConn, msg QMsg, tag int64, defval struct{ Head int64; Tail int64 }) struct{ Head int64; Tail int64 } {
-	send(quicconnPid(c), msg)
-	return quicAwait(tag, 5000, QRPair{Tag: tg, A: a, B: b}, alCons(a, b), defval)
+	p := quicconnPid(c)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return defval
+	} else {
+		send(p, msg)
+		return quicAwait(p, tag, 5000, QRPair{Tag: tg, A: a, B: b}, alCons(a, b), defval)
+	}
 }
 
 // Return (tx-key-phase . completed-key-updates) for a connection, or (-1 . -1) if closed.
@@ -5154,15 +5304,21 @@ func quicGsoStats(c QuicConn) struct{ Head int64; Tail int64 } {
 // Receive available stream data: (data . fin), ("" . nil) on timeout, nil on reset/close/error.
 // !caps: (!io !actors)
 func quicStreamRecv(c QuicConn, sid int64, tmo int64) *struct{ Head string; Tail bool } {
-	tag := callTag()
-	send(quicconnPid(c), QRecv{Reply: self(), Tag: tag, Sid: sid, Tmo: tmo})
-	return quicAwait(
-		tag,
-		fxSatAdd(imax(0, tmo), 5000),
-		QRData{Tag: tg, Data: d, Fin: fin, Ok: ok},
-		func() any { if alTruthy(ok) { return alCons(d, fin) }; return nil }(),
-		nil,
-	)
+	p := quicconnPid(c)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return nil
+	} else {
+		tag := callTag()
+		send(p, QRecv{Reply: self(), Tag: tag, Sid: sid, Tmo: tmo})
+		return quicAwait(
+			p,
+			tag,
+			fxSatAdd(imax(0, tmo), 5000),
+			QRData{Tag: tg, Data: d, Fin: fin, Ok: ok},
+			func() any { if alTruthy(ok) { return alCons(d, fin) }; return nil }(),
+			nil,
+		)
+	}
 }
 
 // Abort sending on a stream with RESET_STREAM and an application error code.
@@ -5209,8 +5365,13 @@ func quicClose(c QuicConn, code int64, reason string) bool {
 // Snapshot of congestion, loss and close statistics, or nil if the connection actor is gone.
 // !caps: (!io !actors)
 func quicStats(c QuicConn) *QuicStats {
-	tag := callTag()
-	send(quicconnPid(c), QInfo{Reply: self(), Tag: tag})
-	return quicAwait(tag, 5000, QRInfo{Tag: tg, Info: info}, info, nil)
+	p := quicconnPid(c)
+	if (!alTruthy(qtx.pidAliveP(p))) {
+		return nil
+	} else {
+		tag := callTag()
+		send(p, QInfo{Reply: self(), Tag: tag})
+		return quicAwait(p, tag, 5000, QRInfo{Tag: tg, Info: info}, info, nil)
+	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 123 fns, 22 structs | 72 effectful]
+// [Alien pure view (rust) | 125 fns, 22 structs | 74 effectful]
 // effects: spawn=4
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -254,11 +254,11 @@ pub mod acr_grpc_stream {
                     if ((ftype == 8) && (plen == 4) && (hp::read_u31_be(payload, 0) == 0)) {
                         acr_grpc_stream::GsReadFrame::GsRfOk(frame, nbuf, noff)
                     } else {
-                        let __xar_t18_tmp802 = hp::validate_h2_frame(frame);
-                        if (__xar_t18_tmp802).is_none() {
+                        let __xar_t18_tmp807 = hp::validate_h2_frame(frame);
+                        if (__xar_t18_tmp807).is_none() {
                             acr_grpc_stream::GsReadFrame::GsRfOk(frame, nbuf, noff)
                         } else {
-                            let verr = __xar_t18_tmp802;
+                            let verr = __xar_t18_tmp807;
                             acr_grpc_stream::GsReadFrame::GsRfErr(head(verr), tail(verr))
                         }
                     }
@@ -2455,40 +2455,91 @@ pub mod acr_grpc_stream {
         grpc_stream_connect_tls_opts(host, port, sni, opts, 4194304, 4194304)
     }
 
-    /// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+    /// Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
     // local
-    // !caps: (!io !actors)
-    fn open_stream_impl(conn: GrpcStreamConn, service: String, method: String, md: HashMap<String, String>, timeout_ms: i64) -> Option<GrpcClientStream> {
-        let coord = grpcstreamconn_coord(conn);
-        let path = concat("/", service, "/", method);
-        let tok = net::acr_monotonic_ns();
-        let deadline = if (timeout_ms > 0) {
-            al_wrap((tok + al_wrap((gc::imin(timeout_ms, 86400000) * 1000000))))
+    // !caps: !actors
+    fn __acr_rt_pid_alive<M>(p: Pid<M>) -> bool {
+        let _s = self_();
+        if al_eq(p, _s) {
+            true
         } else {
-            0
-        };
-        let me: Pid<GcReply> = self_();
-        send(coord, acr_grpc_stream::GcMsg::GcOpen(path, md, timeout_ms, me, tok));
-        let sid = {
-            let __xar_msg = recv_timeout(10000); // recv-match
+            pidp(p)
+        }
+    }
+
+    /// Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+    // local
+    // !caps: !actors
+    fn await_gc_reply(coord: Pid<GcMsg>, tok: i64, slice: i64, rem: i64) -> Option<GcReply> {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
             match __xar_msg {
                 None => {
-                    -1
+                    None
                 }
                 Some(__xar_m) => {
                     match __xar_m {
                         acr_grpc_stream::GcReply::GcOpenRes(t0, s) if (t0 == tok) => {
-                            s
+                            acr_grpc_stream::GcReply::GcOpenRes(t0, s)
+                        }
+                        acr_grpc_stream::GcReply::GcBoolRes(t0, ok) if (t0 == tok) => {
+                            acr_grpc_stream::GcReply::GcBoolRes(t0, ok)
+                        }
+                        acr_grpc_stream::GcReply::GcRecvRes(t0, item) if (t0 == tok) => {
+                            acr_grpc_stream::GcReply::GcRecvRes(t0, item)
+                        }
+                        acr_grpc_stream::GcReply::GcFinishRes(t0, resp) if (t0 == tok) => {
+                            acr_grpc_stream::GcReply::GcFinishRes(t0, resp)
                         }
                         _ => None
                     }
                 }
             }
         };
-        if (sid < 0) {
+        if (!got.is_none()) {
+            got
+        } else if (al_wrap((rem - w)) <= 0) {
+            None
+        } else if al_truthy(&(__acr_rt_pid_alive(coord))) {
+            await_gc_reply(coord, tok, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)))
+        } else {
+            await_gc_reply(coord, tok, 0, 0)
+        }
+    }
+
+    /// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
+    // local
+    // !caps: (!io !actors)
+    fn open_stream_impl(conn: GrpcStreamConn, service: String, method: String, md: HashMap<String, String>, timeout_ms: i64) -> Option<GrpcClientStream> {
+        let coord = grpcstreamconn_coord(conn);
+        if (!al_truthy(&(__acr_rt_pid_alive(coord)))) {
             None
         } else {
-            make_grpcclientstream(coord, sid, deadline)
+            let path = concat("/", service, "/", method);
+            let tok = net::acr_monotonic_ns();
+            let deadline = if (timeout_ms > 0) {
+                al_wrap((tok + al_wrap((gc::imin(timeout_ms, 86400000) * 1000000))))
+            } else {
+                0
+            };
+            let me: Pid<GcReply> = self_();
+            send(coord, acr_grpc_stream::GcMsg::GcOpen(path, md, timeout_ms, me, tok));
+            let sid = {
+                match await_gc_reply(coord, tok, 25, 10000) {
+                    acr_grpc_stream::GcReply::GcOpenRes(_, s) => {
+                        s
+                    }
+                    _ => {
+                        -1
+                    }
+                }
+            };
+            if (sid < 0) {
+                None
+            } else {
+                make_grpcclientstream(coord, sid, deadline)
+            }
         }
     }
 
@@ -2520,23 +2571,23 @@ pub mod acr_grpc_stream {
     // !caps: (!io !actors)
     pub fn grpc_client_send(cs: GrpcClientStream, payload: String) -> bool {
         let coord = grpcclientstream_coord(cs);
-        let sid = grpcclientstream_sid(cs);
-        let tok = net::acr_monotonic_ns();
-        let me: Pid<GcReply> = self_();
-        let wait = stream_wait_ms(cs, 60000);
-        send(coord, acr_grpc_stream::GcMsg::GcSend(sid, payload, me, tok));
-        let __xar_msg = recv_timeout(wait); // recv-match
-        match __xar_msg {
-            None => {
-                send(coord, acr_grpc_stream::GcMsg::GcSendCancel(sid, tok));
-                None
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_grpc_stream::GcReply::GcBoolRes(t0, ok) if (t0 == tok) => {
-                        ok
+        if (!al_truthy(&(__acr_rt_pid_alive(coord)))) {
+            None
+        } else {
+            let sid = grpcclientstream_sid(cs);
+            let tok = net::acr_monotonic_ns();
+            let me: Pid<GcReply> = self_();
+            let wait = stream_wait_ms(cs, 60000);
+            send(coord, acr_grpc_stream::GcMsg::GcSend(sid, payload, me, tok));
+            match await_gc_reply(coord, tok, 25, wait) {
+                acr_grpc_stream::GcReply::GcBoolRes(_, ok) => {
+                    ok
+                }
+                _ => {
+                    if al_truthy(&(__acr_rt_pid_alive(coord))) {
+                        send(coord, acr_grpc_stream::GcMsg::GcSendCancel(sid, tok));
                     }
-                    _ => None
+                    None
                 }
             }
         }
@@ -2546,23 +2597,23 @@ pub mod acr_grpc_stream {
     // !caps: (!io !actors)
     pub fn grpc_client_close_send(cs: GrpcClientStream) -> bool {
         let coord = grpcclientstream_coord(cs);
-        let sid = grpcclientstream_sid(cs);
-        let tok = net::acr_monotonic_ns();
-        let me: Pid<GcReply> = self_();
-        let wait = stream_wait_ms(cs, 30000);
-        send(coord, acr_grpc_stream::GcMsg::GcCloseSend(sid, me, tok));
-        let __xar_msg = recv_timeout(wait); // recv-match
-        match __xar_msg {
-            None => {
-                send(coord, acr_grpc_stream::GcMsg::GcCloseSendCancel(sid, tok));
-                None
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_grpc_stream::GcReply::GcBoolRes(t0, ok) if (t0 == tok) => {
-                        ok
+        if (!al_truthy(&(__acr_rt_pid_alive(coord)))) {
+            None
+        } else {
+            let sid = grpcclientstream_sid(cs);
+            let tok = net::acr_monotonic_ns();
+            let me: Pid<GcReply> = self_();
+            let wait = stream_wait_ms(cs, 30000);
+            send(coord, acr_grpc_stream::GcMsg::GcCloseSend(sid, me, tok));
+            match await_gc_reply(coord, tok, 25, wait) {
+                acr_grpc_stream::GcReply::GcBoolRes(_, ok) => {
+                    ok
+                }
+                _ => {
+                    if al_truthy(&(__acr_rt_pid_alive(coord))) {
+                        send(coord, acr_grpc_stream::GcMsg::GcCloseSendCancel(sid, tok));
                     }
-                    _ => None
+                    None
                 }
             }
         }
@@ -2572,23 +2623,25 @@ pub mod acr_grpc_stream {
     // !caps: (!io !actors)
     pub fn grpc_client_recv_timeout(cs: GrpcClientStream, timeout_ms: i64) -> GrpcRecvItem {
         let coord = grpcclientstream_coord(cs);
-        let sid = grpcclientstream_sid(cs);
-        let tok = net::acr_monotonic_ns();
-        let me: Pid<GcReply> = self_();
-        let wait = (if (timeout_ms > 0) { timeout_ms } else { stream_wait_ms(cs, 60000) });
-        send(coord, acr_grpc_stream::GcMsg::GcRecv(sid, me, tok));
-        let __xar_msg = recv_timeout(wait); // recv-match
-        match __xar_msg {
-            None => {
-                send(coord, acr_grpc_stream::GcMsg::GcRecvCancel(sid, tok));
-                acr_grpc_stream::GrpcRecvItem::GrpcRecvErr(4, "recv timeout")
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_grpc_stream::GcReply::GcRecvRes(t0, item) if (t0 == tok) => {
-                        item
+        if (!al_truthy(&(__acr_rt_pid_alive(coord)))) {
+            acr_grpc_stream::GrpcRecvItem::GrpcRecvErr(14, "connection closed")
+        } else {
+            let sid = grpcclientstream_sid(cs);
+            let tok = net::acr_monotonic_ns();
+            let me: Pid<GcReply> = self_();
+            let wait = (if (timeout_ms > 0) { timeout_ms } else { stream_wait_ms(cs, 60000) });
+            send(coord, acr_grpc_stream::GcMsg::GcRecv(sid, me, tok));
+            match await_gc_reply(coord, tok, 25, wait) {
+                acr_grpc_stream::GcReply::GcRecvRes(_, item) => {
+                    item
+                }
+                _ => {
+                    if al_truthy(&(__acr_rt_pid_alive(coord))) {
+                        send(coord, acr_grpc_stream::GcMsg::GcRecvCancel(sid, tok));
+                        acr_grpc_stream::GrpcRecvItem::GrpcRecvErr(4, "recv timeout")
+                    } else {
+                        acr_grpc_stream::GrpcRecvItem::GrpcRecvErr(14, "connection closed")
                     }
-                    _ => None
                 }
             }
         }
@@ -2611,21 +2664,23 @@ pub mod acr_grpc_stream {
     // !caps: (!io !actors)
     pub fn grpc_client_finish(cs: GrpcClientStream) -> GrpcStreamResponse {
         let coord = grpcclientstream_coord(cs);
-        let tok = net::acr_monotonic_ns();
-        let me: Pid<GcReply> = self_();
-        let wait = stream_wait_ms(cs, 60000);
-        send(coord, acr_grpc_stream::GcMsg::GcFinish(grpcclientstream_sid(cs), me, tok));
-        let __xar_msg = recv_timeout(wait); // recv-match
-        match __xar_msg {
-            None => {
-                stream_err(4, "deadline exceeded")
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_grpc_stream::GcReply::GcFinishRes(t0, resp) if (t0 == tok) => {
-                        resp
+        if (!al_truthy(&(__acr_rt_pid_alive(coord)))) {
+            stream_err(14, "connection closed")
+        } else {
+            let tok = net::acr_monotonic_ns();
+            let me: Pid<GcReply> = self_();
+            let wait = stream_wait_ms(cs, 60000);
+            send(coord, acr_grpc_stream::GcMsg::GcFinish(grpcclientstream_sid(cs), me, tok));
+            match await_gc_reply(coord, tok, 25, wait) {
+                acr_grpc_stream::GcReply::GcFinishRes(_, resp) => {
+                    resp
+                }
+                _ => {
+                    if al_truthy(&(__acr_rt_pid_alive(coord))) {
+                        stream_err(4, "deadline exceeded")
+                    } else {
+                        stream_err(14, "connection closed")
                     }
-                    _ => None
                 }
             }
         }

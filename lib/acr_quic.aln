@@ -35,28 +35,20 @@
   (import acr_quic_tx :as qtx)
 
   ;; 1. Wire re-exports: hex, RFC 9000 Section 16 varints & Section 17.1 packet numbers
-
   ;; Lowercase hex encoding of a byte string, used by tests and diagnostics.
   (def quic-hex ((s str)) -> str (hex-loop s (fx- (len s) 1) nil))
-
   ;; Decode a hex string to bytes, or nil for odd length or invalid digits.
   (def quic-unhex ((s str)) -> (? str) (unhex s))
-
   ;; Minimal encoded size of v in bytes (1, 2, 4 or 8).
   (def quic-vlq-len ((v i64)) -> i64 (vlq-len v))
-
   ;; Minimal varint encoding of v, or nil when v is negative or above the fixnum ceiling.
   (def quic-vlq-encode ((v i64)) -> (? str) (vlq-encode v))
-
   ;; Decode a varint at off as (value . next-offset), or nil when truncated or overflowing.
   (def quic-vlq-decode ((s str) (off i64)) -> (? (pair i64 i64)) (vlq-decode s off))
-
   ;; Like quic-vlq-decode but also rejects non-minimal encodings (required for frame types).
   (def quic-vlq-decode-min ((s str) (off i64)) -> (? (pair i64 i64)) (vlq-decode-min s off))
-
   ;; Bytes needed to encode pn so the peer can recover it given our largest acknowledged packet.
   (def quic-pn-encode-len ((pn i64) (largest-acked i64)) -> i64 (pn-encode-len pn largest-acked))
-
   ;; Recover a full packet number from its truncated nbits encoding (RFC 9000 Appendix A.3).
   (def quic-pn-decode ((largest i64) (truncated i64) (nbits i64)) -> i64 (pn-decode largest truncated nbits))
 
@@ -1829,47 +1821,59 @@
   ;; Bind a UDP socket on host:port and start a QUIC listener with an optional cipher preference OR qc/kex-* bits.
   (def quic-listen-cipher ((host str) (port i64) (cfg QuicConfig) (cipher-pref i64)) -> (? QuicListener) (!io !actors !fs-ro)
     (listen-opts host port cfg cipher-pref nil))
-
   ;; Bind a UDP socket on host:port and start a QUIC listener advertising disable_active_migration (0x0c).
   (def quic-listen-no-mig ((host str) (port i64) (cfg QuicConfig)) -> (? QuicListener) (!io !actors !fs-ro)
     (listen-opts host port cfg 0 t))
-
   ;; Bind a UDP socket on host:port (port 0 picks an ephemeral port) and start a QUIC listener.
   (def quic-listen ((host str) (port i64) (cfg QuicConfig)) -> (? QuicListener) (!io !actors !fs-ro)
     (quic-listen-cipher host port cfg 0))
-
   ;; Bound UDP port of a listener.
   (def quic-listener-port ((l QuicListener)) -> i64 (quiclistener-port l))
-
   ;; Ask the listener for the next established connection; the reply is (QRConn tag conn-or-nil).
   (def quic-accept-async ((l QuicListener) (tag i64) (tmo i64)) -> bool !actors
     (send (quiclistener-pid l) (QAccept (self) tag tmo)))
 
-  ;; Wait for a reply whose first field matches the request tag, or use the timeout result.
-  (defmacro quic-await (tag wait reply result timed-out)
-    `(recv-match
-       (,reply :when (fx= ,(car (cdr reply)) ,tag) ,result)
-       ((:after ,wait) ,timed-out)))
+  ;; Await any QReply matching tag from peer up to rem ms, fast-failing if peer exits (zero leaked monitors).
+  (def- await-qreply ((peer (pid QMsg)) (tag i64) (slice i64) (rem i64)) -> (? QReply) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((QRBool tg v) :when (fx= tg tag) (QRBool tg v))
+                  ((QRInt tg v) :when (fx= tg tag) (QRInt tg v))
+                  ((QRData tg d f ok) :when (fx= tg tag) (QRData tg d f ok))
+                  ((QRConn tg p) :when (fx= tg tag) (QRConn tg p))
+                  ((QRInfo tg info) :when (fx= tg tag) (QRInfo tg info))
+                  ((QRPair tg a b) :when (fx= tg tag) (QRPair tg a b))
+                  ((QRRpc tg s d f ok) :when (fx= tg tag) (QRRpc tg s d f ok))
+                  ((:after w) nil))))
+      (cond ((not (null got)) got) ((fx<= (fx- rem w) 0) nil)
+            ((qtx/pid-alive-p peer) (await-qreply peer tag (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+            (t (await-qreply peer tag 0 0)))))
+
+  ;; Wait for a reply whose first field matches tag from peer, fast-failing if peer exits.
+  (defmacro quic-await (peer tag wait reply result timed-out)
+    `(match (await-qreply ,peer ,tag 25 ,wait) (,reply ,result) (_ ,timed-out)))
 
   ;; Wait up to tmo ms for the next established server connection.
   (def quic-accept ((l QuicListener) (tmo i64)) -> (? QuicConn) (!io !actors)
-    (let ((tag (call-tag)))
-      (quic-accept-async l tag tmo)
-      (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRConn tg p) (if (pidp p) (make-quicconn p nil) nil) nil)))
+    (let ((p (quiclistener-pid l)))
+      (if (not (qtx/pid-alive-p p)) nil
+        (let ((tag (call-tag)))
+          (quic-accept-async l tag tmo)
+          (quic-await p tag (fx-sat-add (imax 0 tmo) 5000) (QRConn tg c) (if (pidp c) (make-quicconn c nil) nil) nil)))))
 
   ;; Number of live server connection actors of a listener (handshaking, established or lingering),
   ;; or -1 when the listener does not answer.
   (def quic-listener-conns ((l QuicListener)) -> i64 (!io !actors)
-    (let ((tag (call-tag)))
-      (send (quiclistener-pid l) (QInfo (self) tag))
-      (quic-await tag 5000 (QRInt tg v) v -1)))
+    (let ((p (quiclistener-pid l)))
+      (if (not (qtx/pid-alive-p p)) -1
+        (let ((tag (call-tag))) (send p (QInfo (self) tag)) (quic-await p tag 5000 (QRInt tg v) v -1)))))
 
   ;; Close every connection of the listener, stop it and release its socket; true only when every
   ;; connection actor and the reader confirmed their exit before the socket was closed.
   (def quic-listener-close ((l QuicListener)) -> bool (!io !actors)
-    (let ((tag (call-tag)))
-      (send (quiclistener-pid l) (QStop (self) tag))
-      (quic-await tag 60000 (QRBool tg ok) ok nil)))
+    (let ((p (quiclistener-pid l)))
+      (if (not (qtx/pid-alive-p p)) nil
+        (let ((tag (call-tag))) (send p (QStop (self) tag)) (quic-await p tag 60000 (QRBool tg ok) ok nil)))))
 
   ;; Connect to host:port with an optional TLS 1.3 cipher preference (0, 0x1301, 0x1302 or 0x1303) OR qc/kex-* bits.
   (def quic-connect-cipher ((host str) (port i64) (cfg QuicConfig) (tmo i64) (cipher-pref i64))
@@ -1882,7 +1886,7 @@
                (pid (spawn (lambda () (client-actor fd ip port cfg seed cipher-pref)) nil))
                (tag (call-tag)))
           (send pid (QWaitReady (self) tag tmo))
-          (let ((ok (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRBool tg ok) ok nil)))
+          (let ((ok (quic-await pid tag (fx-sat-add (imax 0 tmo) 5000) (QRBool tg ok) ok nil)))
             (if ok (make-quicconn pid t)
               (let ((ctag (call-tag)))
                 (call-bool (make-quicconn pid t) (QClose (self) ctag 0 "connect failed") ctag 3000)
@@ -1895,30 +1899,26 @@
   ;; Trigger RFC 9000 Section 9 active connection migration on a client connection (rebind UDP socket + PATH_CHALLENGE).
   (def quic-migrate ((c QuicConn)) -> bool (!io !actors) (let ((tag (call-tag))) (call-bool c (QMigrate (self) tag) tag 10000)))
 
-  ;; Send a request and wait for its QRInt reply.
+  ;; Send a request and wait for its QRInt reply, fast-failing if the connection actor is gone.
   (def- call-int ((c QuicConn) (msg QMsg) (tag i64) (wait i64)) -> i64 (!io !actors)
-    (progn (send (quicconn-pid c) msg) (quic-await tag wait (QRInt tg v) v -1)))
+    (let ((p (quicconn-pid c))) (if (not (qtx/pid-alive-p p)) -1 (progn (send p msg) (quic-await p tag wait (QRInt tg v) v -1)))))
 
-  ;; Send a request and wait for its QRBool reply.
+  ;; Send a request and wait for its QRBool reply, fast-failing if the connection actor is gone.
   (def- call-bool ((c QuicConn) (msg QMsg) (tag i64) (wait i64)) -> bool (!io !actors)
-    (progn (send (quicconn-pid c) msg) (quic-await tag wait (QRBool tg v) v nil)))
+    (let ((p (quicconn-pid c))) (if (not (qtx/pid-alive-p p)) nil (progn (send p msg) (quic-await p tag wait (QRBool tg v) v nil)))))
 
   ;; Open a bidirectional (bidi t) or unidirectional stream; returns its id or -1.
   (def quic-open-stream ((c QuicConn) (bidi bool)) -> i64 (!io !actors)
     (let ((tag (call-tag))) (call-int c (QOpen (self) tag bidi) tag 10000)))
-
   ;; Queue data (and optionally FIN) on a stream; returns nil if the stream cannot send.
   (def quic-stream-send ((c QuicConn) (sid i64) (data str) (fin bool)) -> bool (!io !actors)
     (let ((tag (call-tag))) (call-bool c (QSend (self) tag sid data fin) tag 10000)))
-
   ;; Send every chunk of a non-empty list but the last as QSendPart and return the last one.
   (def- send-parts ((p (pid QMsg)) (sid i64) (cs (list str))) -> str !actors
     (if (null (cdr cs)) (car cs) (progn (send p (QSendPart sid (car cs))) (send-parts p sid (cdr cs)))))
-
   ;; Queue data (and optionally FIN) on a stream asynchronously in <= 3600 B slab-friendly chunks.
   (def quic-stream-send-async ((c QuicConn) (sid i64) (data str) (fin bool)) -> bool !actors
     (let ((p (quicconn-pid c))) (send p (QSendAsync sid (send-parts p sid (qtx/split-send-chunks data 3600)) fin))))
-
   ;; Open a stream and queue data (and optionally FIN) in one actor message; returns stream id or -1.
   (def quic-open-send ((c QuicConn) (bidi bool) (data str) (fin bool)) -> i64 (!io !actors)
     (let ((tag (call-tag))) (call-int c (QOpenSend (self) tag bidi data fin) tag 10000)))
@@ -1926,14 +1926,16 @@
   ;; Open a bidi stream, send data+FIN in <= 3600 B slab-friendly chunks, and wait up to tmo ms for the
   ;; first response chunk as (sid . (data . fin)), or nil (also nil once quic-set-goaway was set).
   (def quic-stream-rpc ((c QuicConn) (data str) (tmo i64)) -> (? (pair i64 (pair str bool))) (!io !actors)
-    (let* ((tag (call-tag)) (p (quicconn-pid c)) (big (fx> (len data) 3600))
-           (cs (if big (qtx/split-send-chunks data 3600) nil))
-           (sid (if big (call-int c (QOpenBuf (self) tag (car cs)) tag 10000) 0))
-           (rtag (if big (call-tag) tag)))
-      (if (fx< sid 0) nil
-        (progn
-          (send p (if big (QSendRecv (self) rtag sid (send-parts p sid (cdr cs)) tmo) (QOpenSendRecv (self) tag data tmo)))
-          (quic-await rtag (fx-sat-add (imax 0 tmo) 5000) (QRRpc tg s2 d fin ok) (if ok (cons s2 (cons d fin)) nil) nil)))))
+    (let ((p (quicconn-pid c)))
+      (if (not (qtx/pid-alive-p p)) nil
+        (let* ((tag (call-tag)) (big (fx> (len data) 3600))
+               (cs (if big (qtx/split-send-chunks data 3600) nil))
+               (sid (if big (call-int c (QOpenBuf (self) tag (car cs)) tag 10000) 0))
+               (rtag (if big (call-tag) tag)))
+          (if (fx< sid 0) nil
+            (progn
+              (send p (if big (QSendRecv (self) rtag sid (send-parts p sid (cdr cs)) tmo) (QOpenSendRecv (self) tag data tmo)))
+              (quic-await p rtag (fx-sat-add (imax 0 tmo) 5000) (QRRpc tg s2 d fin ok) (if ok (cons s2 (cons d fin)) nil) nil)))))))
 
   ;; Record an application-level GOAWAY id on the QUIC connection so quic-stream-rpc fails fast without an extra RPC.
   (def quic-set-goaway ((c QuicConn) (id i64)) -> bool (!io !actors)
@@ -1942,9 +1944,9 @@
   ;; Initiate an RFC 9001 Section 6.2 self-initiated 1-RTT Key Update; returns nil if not yet permitted.
   (def quic-key-update ((c QuicConn)) -> bool (!io !actors) (let ((tag (call-tag))) (call-bool c (QKeyUpdate (self) tag) tag 10000)))
 
-  ;; Send a request and wait for its QRPair reply, returning defval on timeout.
+  ;; Send a request and wait for its QRPair reply, returning defval on timeout or dead connection.
   (def- call-pair ((c QuicConn) (msg QMsg) (tag i64) (defval (pair i64 i64))) -> (pair i64 i64) (!io !actors)
-    (progn (send (quicconn-pid c) msg) (quic-await tag 5000 (QRPair tg a b) (cons a b) defval)))
+    (let ((p (quicconn-pid c))) (if (not (qtx/pid-alive-p p)) defval (progn (send p msg) (quic-await p tag 5000 (QRPair tg a b) (cons a b) defval)))))
 
   ;; Return (tx-key-phase . completed-key-updates) for a connection, or (-1 . -1) if closed.
   (def quic-key-phase ((c QuicConn)) -> (pair i64 i64) (!io !actors)
@@ -1956,9 +1958,11 @@
 
   ;; Receive available stream data: (data . fin), ("" . nil) on timeout, nil on reset/close/error.
   (def quic-stream-recv ((c QuicConn) (sid i64) (tmo i64)) -> (? (pair str bool)) (!io !actors)
-    (let ((tag (call-tag)))
-      (send (quicconn-pid c) (QRecv (self) tag sid tmo))
-      (quic-await tag (fx-sat-add (imax 0 tmo) 5000) (QRData tg d fin ok) (if ok (cons d fin) nil) nil)))
+    (let ((p (quicconn-pid c)))
+      (if (not (qtx/pid-alive-p p)) nil
+        (let ((tag (call-tag)))
+          (send p (QRecv (self) tag sid tmo))
+          (quic-await p tag (fx-sat-add (imax 0 tmo) 5000) (QRData tg d fin ok) (if ok (cons d fin) nil) nil)))))
 
   ;; Abort sending on a stream with RESET_STREAM and an application error code.
   (def quic-stream-reset ((c QuicConn) (sid i64) (code i64)) -> bool (!io !actors)
@@ -1987,6 +1991,6 @@
 
   ;; Snapshot of congestion, loss and close statistics, or nil if the connection actor is gone.
   (def quic-stats ((c QuicConn)) -> (? QuicStats) (!io !actors)
-    (let ((tag (call-tag)))
-      (send (quicconn-pid c) (QInfo (self) tag))
-      (quic-await tag 5000 (QRInfo tg info) info nil))))
+    (let ((p (quicconn-pid c)))
+      (if (not (qtx/pid-alive-p p)) nil
+        (let ((tag (call-tag))) (send p (QInfo (self) tag)) (quic-await p tag 5000 (QRInfo tg info) info nil))))))

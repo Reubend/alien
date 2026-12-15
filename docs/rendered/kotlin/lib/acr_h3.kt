@@ -3393,22 +3393,44 @@ object AcrH3 {
     }
 
     // Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-    // with H3_NO_ERROR, then close the listener. Returns t once stopped.
+    // with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+    // consumes its DOWN notice so zero stale mail leaks.
     // !caps: (!io !actors)
     fun acrH3Stop(s: H3Server): Boolean {
-        val tag = sysTimeNs()
-        send(s.pid, H3Ctl.H3stop(self(), tag))
-        val __msg = alRecvTimeout(30000L) // recv-match
-        if (__msg == null) {
+        val ap = s.pid
+        if (!__acr_rt_pid_alive(ap)) {
             return null
         } else {
-            when {
-                __msg is H3Ack.H3ok && __msg.tag == tag -> {
-                    val tg = __msg.tag
-                    return true
-                }
-                else -> {
-                    error("non-exhaustive")
+            val tag = sysTimeNs()
+            monitor(ap)
+            send(ap, H3Ctl.H3stop(self(), tag))
+            val __msg = alRecvTimeout(30000L) // recv-match
+            if (__msg == null) {
+                return null
+            } else {
+                when {
+                    __msg is H3Ack.H3ok && __msg.tag == tag -> {
+                        val tg = __msg.tag
+                        val __msg_2 = alRecvTimeout(2000L) // recv-match
+                        if (__msg_2 == null) {
+                            null
+                        } else {
+                            when {
+                                __msg_2 is List<*> && __msg_2.size == 3 && __msg_2[0] == "down" && __msg_2[1] == ap -> {
+                                    val p = __msg_2[1]
+                                    true
+                                }
+                            }
+                        }
+                        return true
+                    }
+                    __msg is List<*> && __msg.size == 3 && __msg[0] == "down" && __msg[1] == ap -> {
+                        val p = __msg[1]
+                        return null
+                    }
+                    else -> {
+                        error("non-exhaustive")
+                    }
                 }
             }
         }
@@ -3418,28 +3440,59 @@ object AcrH3 {
     // with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
     // !caps: (!io !actors)
     fun acrH3StopDeadline(s: H3Server, dlNs: Long): Boolean {
-        val now = Net.acrMonotonicNs()
-        val inner0 = dlNs - 250000000L
-        val innerDl = if (inner0 > now) inner0 else now
-        val tag = now
         val ap = s.pid
-        val me: Any? /* pid<H3Ack> */ = self()
-        val remMs = (dlNs - now) / 1000000L
-        val waitMs = if (remMs > 0L) remMs else 0L
-        send(ap, H3Ctl.H3stopdeadline(me, tag, innerDl))
-        val __msg = alRecvTimeout(waitMs) // recv-match
-        if (__msg == null) {
-            Sup.exitActor(ap, "kill")
+        if (!__acr_rt_pid_alive(ap)) {
             return null
         } else {
-            when {
-                __msg is H3Ack.H3ok && __msg.tag == tag -> {
-                    val tg = __msg.tag
-                    val v = __msg.v
-                    return v == 1L
+            val now = Net.acrMonotonicNs()
+            val inner0 = dlNs - 250000000L
+            val innerDl = if (inner0 > now) inner0 else now
+            val tag = now
+            val me: Any? /* pid<H3Ack> */ = self()
+            val remMs = (dlNs - now) / 1000000L
+            val waitMs = if (remMs > 0L) remMs else 0L
+            monitor(ap)
+            send(ap, H3Ctl.H3stopdeadline(me, tag, innerDl))
+            val __msg = alRecvTimeout(waitMs) // recv-match
+            if (__msg == null) {
+                Sup.exitActor(ap, "kill")
+                val __msg_2 = alRecvTimeout(500L) // recv-match
+                if (__msg_2 == null) {
+                    null
+                } else {
+                    when {
+                        __msg_2 is List<*> && __msg_2.size == 3 && __msg_2[0] == "down" && __msg_2[1] == ap -> {
+                            val p = __msg_2[1]
+                            true
+                        }
+                    }
                 }
-                else -> {
-                    error("non-exhaustive")
+                return null
+            } else {
+                when {
+                    __msg is H3Ack.H3ok && __msg.tag == tag -> {
+                        val tg = __msg.tag
+                        val v = __msg.v
+                        val __msg_2 = alRecvTimeout(2000L) // recv-match
+                        if (__msg_2 == null) {
+                            null
+                        } else {
+                            when {
+                                __msg_2 is List<*> && __msg_2.size == 3 && __msg_2[0] == "down" && __msg_2[1] == ap -> {
+                                    val p = __msg_2[1]
+                                    true
+                                }
+                            }
+                        }
+                        return v == 1L
+                    }
+                    __msg is List<*> && __msg.size == 3 && __msg[0] == "down" && __msg[1] == ap -> {
+                        val p = __msg[1]
+                        return null
+                    }
+                    else -> {
+                        error("non-exhaustive")
+                    }
                 }
             }
         }

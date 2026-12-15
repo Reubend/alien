@@ -1952,11 +1952,15 @@ def acr_http_parse__read_until_eof_dl(s: AcrHttpParse__DlSrc, parts: list[str], 
     if (total > max_body):
         return acr_http_parse__make_dlres(sym("too-large"), "body too large", "", s)
     else:
-        rd = acr_http_parse__dl_read(s, 16384, dl)
+        rem = al_wrap((max_body - total))
+        ask = (al_wrap((rem + 1)) if (rem < 16383) else 16384)
+        rd = acr_http_parse__dl_read(s, ask, dl)
         if (not al_eq(al_at(rd, 0), sym("ok"))):
             return acr_http_parse__dl_fail(rd, sym("err-partial"))
         elif al_num_eq(al_len(al_at(rd, 2)), 0):
             return acr_http_parse__make_dlres(sym("ok"), acr_http_parse__dl_join(parts), "", al_at(rd, 1))
+        elif (al_len(al_at(rd, 2)) > rem):
+            return acr_http_parse__make_dlres(sym("too-large"), "body too large", "", al_at(rd, 1))
         else:
             return acr_http_parse__read_until_eof_dl(al_at(rd, 1), cons(al_at(rd, 2), parts), al_wrap((total + al_len(al_at(rd, 2)))), max_body, dl)
 

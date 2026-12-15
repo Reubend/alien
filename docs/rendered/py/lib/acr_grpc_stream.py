@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 123 fns, 22 structs | 72 effectful]
+# [Alien pure view (python) | 125 fns, 22 structs | 74 effectful]
 # effects: spawn=4
 from __future__ import annotations
 from dataclasses import dataclass
@@ -241,11 +241,11 @@ def acr_grpc_stream__gs_read_frame_step(tr: h2.H2transport, buf: str, off: int) 
                 if (al_num_eq(ftype, 8) and al_num_eq(plen, 4) and al_num_eq(hp.read_u31_be(payload, 0), 0)):
                     return AcrGrpcStream__GsRfOk(frame, nbuf, noff)
                 else:
-                    __xar_t18_tmp802 = hp.validate_h2_frame(frame)
-                    if (__xar_t18_tmp802 is None):
+                    __xar_t18_tmp807 = hp.validate_h2_frame(frame)
+                    if (__xar_t18_tmp807 is None):
                         return AcrGrpcStream__GsRfOk(frame, nbuf, noff)
                     else:
-                        verr = __xar_t18_tmp802
+                        verr = __xar_t18_tmp807
                         return AcrGrpcStream__GsRfErr(head(verr), tail(verr))
 
 # Write data from off in 256 KiB chunks, each under its own ms budget.
@@ -2259,35 +2259,75 @@ def acr_grpc_stream__grpc_stream_connect_tls_opts(host: str, port: int, sni: str
 def acr_grpc_stream__grpc_stream_connect_tls(host: str, port: int, sni: str, opts: dict[str, str]) -> AcrGrpcStream__GrpcStreamConn | None:
     return acr_grpc_stream__grpc_stream_connect_tls_opts(host, port, sni, opts, 4194304, 4194304)
 
-# Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+# Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
 # local
-# !caps: (!io !actors)
-def acr_grpc_stream__open_stream_impl(conn: AcrGrpcStream__GrpcStreamConn, service: str, method: str, md: dict[str, str], timeout_ms: int) -> AcrGrpcStream__GrpcClientStream | None:
-    coord = acr_grpc_stream__grpcstreamconn_coord(conn)
-    path = ("/" + service + "/" + method)
-    tok = net.acr_monotonic_ns()
-    deadline = (al_wrap((tok + al_wrap((gc.imin(timeout_ms, 86400000) * 1000000)))) if (timeout_ms > 0) else 0)
-    me: Pid[AcrGrpcStream__GcReply] = self()
-    send(coord, AcrGrpcStream__GcOpen(path, md, timeout_ms, me, tok))
-    sid = (
+# !caps: !actors
+def acr_grpc_stream____acr_rt_pid_alive[M](p: Pid[M]) -> bool:
+    _s = self()
+    if al_eq(p, _s):
+        return True
+    else:
+        return pidp(p)
+
+# Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+# local
+# !caps: !actors
+def acr_grpc_stream__await_gc_reply(coord: Pid[AcrGrpcStream__GcMsg], tok: int, slice: int, rem: int) -> AcrGrpcStream__GcReply | None:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
         lambda __xar_msg:
             (
-                -1
+                None
                 if (__xar_msg is None)
                 else (
                     lambda __xar_m:
                         (
-                            (lambda t0, s: s)(__xar_m.tok, __xar_m.sid)
+                            (lambda t0, s: AcrGrpcStream__GcOpenRes(t0, s))(__xar_m.tok, __xar_m.sid)
                             if (isinstance(__xar_m, AcrGrpcStream__GcOpenRes) and (lambda t0, s: al_num_eq(t0, tok))(__xar_m.tok, __xar_m.sid))
-                            else None
+                            else (
+                                (lambda t0, ok: AcrGrpcStream__GcBoolRes(t0, ok))(__xar_m.tok, __xar_m.ok)
+                                if (isinstance(__xar_m, AcrGrpcStream__GcBoolRes) and (lambda t0, ok: al_num_eq(t0, tok))(__xar_m.tok, __xar_m.ok))
+                                else (
+                                    (lambda t0, item: AcrGrpcStream__GcRecvRes(t0, item))(__xar_m.tok, __xar_m.item)
+                                    if (isinstance(__xar_m, AcrGrpcStream__GcRecvRes) and (lambda t0, item: al_num_eq(t0, tok))(__xar_m.tok, __xar_m.item))
+                                    else (
+                                        (lambda t0, resp: AcrGrpcStream__GcFinishRes(t0, resp))(__xar_m.tok, __xar_m.resp)
+                                        if (isinstance(__xar_m, AcrGrpcStream__GcFinishRes) and (lambda t0, resp: al_num_eq(t0, tok))(__xar_m.tok, __xar_m.resp))
+                                        else None
+                                    )
+                                )
+                            )
                         )
                 )(__xar_msg[1])
             )
-    )(recv_timeout(10000))
-    if (sid < 0):
+    )(recv_timeout(w))
+    if (not (got is None)):
+        return got
+    elif (al_wrap((rem - w)) <= 0):
+        return None
+    elif al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord)):
+        return acr_grpc_stream__await_gc_reply(coord, tok, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        return acr_grpc_stream__await_gc_reply(coord, tok, 0, 0)
+
+# Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
+# local
+# !caps: (!io !actors)
+def acr_grpc_stream__open_stream_impl(conn: AcrGrpcStream__GrpcStreamConn, service: str, method: str, md: dict[str, str], timeout_ms: int) -> AcrGrpcStream__GrpcClientStream | None:
+    coord = acr_grpc_stream__grpcstreamconn_coord(conn)
+    if (not al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord))):
         return None
     else:
-        return acr_grpc_stream__make_grpcclientstream(coord, sid, deadline)
+        path = ("/" + service + "/" + method)
+        tok = net.acr_monotonic_ns()
+        deadline = (al_wrap((tok + al_wrap((gc.imin(timeout_ms, 86400000) * 1000000)))) if (timeout_ms > 0) else 0)
+        me: Pid[AcrGrpcStream__GcReply] = self()
+        send(coord, AcrGrpcStream__GcOpen(path, md, timeout_ms, me, tok))
+        sid = (lambda __xar_m: ((lambda s: s)(__xar_m.sid) if isinstance(__xar_m, AcrGrpcStream__GcOpenRes) else -1))(acr_grpc_stream__await_gc_reply(coord, tok, 25, 10000))
+        if (sid < 0):
+            return None
+        else:
+            return acr_grpc_stream__make_grpcclientstream(coord, sid, deadline)
 
 # Open a bidirectional streaming RPC on conn; returns nil if the stream cannot be opened.
 # !caps: (!io !actors)
@@ -2313,58 +2353,63 @@ def acr_grpc_stream__stream_wait_ms(cs: AcrGrpcStream__GrpcClientStream, cap_ms:
 # !caps: (!io !actors)
 def acr_grpc_stream__grpc_client_send(cs: AcrGrpcStream__GrpcClientStream, payload: str) -> bool:
     coord = acr_grpc_stream__grpcclientstream_coord(cs)
-    sid = acr_grpc_stream__grpcclientstream_sid(cs)
-    tok = net.acr_monotonic_ns()
-    me: Pid[AcrGrpcStream__GcReply] = self()
-    wait = acr_grpc_stream__stream_wait_ms(cs, 60000)
-    send(coord, AcrGrpcStream__GcSend(sid, payload, me, tok))
-    __xar_msg = recv_timeout(wait)  # recv-match
-    if __xar_msg is None:
-        send(coord, AcrGrpcStream__GcSendCancel(sid, tok))
+    if (not al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord))):
         return None
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrGrpcStream__GcBoolRes(t0, ok) if al_num_eq(t0, tok):
+        sid = acr_grpc_stream__grpcclientstream_sid(cs)
+        tok = net.acr_monotonic_ns()
+        me: Pid[AcrGrpcStream__GcReply] = self()
+        wait = acr_grpc_stream__stream_wait_ms(cs, 60000)
+        send(coord, AcrGrpcStream__GcSend(sid, payload, me, tok))
+        match acr_grpc_stream__await_gc_reply(coord, tok, 25, wait):
+            case AcrGrpcStream__GcBoolRes(_, ok):
                 return ok
+            case _:
+                if al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord)):
+                    send(coord, AcrGrpcStream__GcSendCancel(sid, tok))
+                return None
 
 # Half-close the client send side (HTTP/2 END_STREAM on DATA) after flushing queued messages.
 # !caps: (!io !actors)
 def acr_grpc_stream__grpc_client_close_send(cs: AcrGrpcStream__GrpcClientStream) -> bool:
     coord = acr_grpc_stream__grpcclientstream_coord(cs)
-    sid = acr_grpc_stream__grpcclientstream_sid(cs)
-    tok = net.acr_monotonic_ns()
-    me: Pid[AcrGrpcStream__GcReply] = self()
-    wait = acr_grpc_stream__stream_wait_ms(cs, 30000)
-    send(coord, AcrGrpcStream__GcCloseSend(sid, me, tok))
-    __xar_msg = recv_timeout(wait)  # recv-match
-    if __xar_msg is None:
-        send(coord, AcrGrpcStream__GcCloseSendCancel(sid, tok))
+    if (not al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord))):
         return None
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrGrpcStream__GcBoolRes(t0, ok) if al_num_eq(t0, tok):
+        sid = acr_grpc_stream__grpcclientstream_sid(cs)
+        tok = net.acr_monotonic_ns()
+        me: Pid[AcrGrpcStream__GcReply] = self()
+        wait = acr_grpc_stream__stream_wait_ms(cs, 30000)
+        send(coord, AcrGrpcStream__GcCloseSend(sid, me, tok))
+        match acr_grpc_stream__await_gc_reply(coord, tok, 25, wait):
+            case AcrGrpcStream__GcBoolRes(_, ok):
                 return ok
+            case _:
+                if al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord)):
+                    send(coord, AcrGrpcStream__GcCloseSendCancel(sid, tok))
+                return None
 
 # Receive the next framed message (or EOF/error) from the server, waiting at most timeout-ms.
 # !caps: (!io !actors)
 def acr_grpc_stream__grpc_client_recv_timeout(cs: AcrGrpcStream__GrpcClientStream, timeout_ms: int) -> AcrGrpcStream__GrpcRecvItem:
     coord = acr_grpc_stream__grpcclientstream_coord(cs)
-    sid = acr_grpc_stream__grpcclientstream_sid(cs)
-    tok = net.acr_monotonic_ns()
-    me: Pid[AcrGrpcStream__GcReply] = self()
-    wait = (timeout_ms if (timeout_ms > 0) else acr_grpc_stream__stream_wait_ms(cs, 60000))
-    send(coord, AcrGrpcStream__GcRecv(sid, me, tok))
-    __xar_msg = recv_timeout(wait)  # recv-match
-    if __xar_msg is None:
-        send(coord, AcrGrpcStream__GcRecvCancel(sid, tok))
-        return AcrGrpcStream__GrpcRecvErr(4, "recv timeout")
+    if (not al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord))):
+        return AcrGrpcStream__GrpcRecvErr(14, "connection closed")
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrGrpcStream__GcRecvRes(t0, item) if al_num_eq(t0, tok):
+        sid = acr_grpc_stream__grpcclientstream_sid(cs)
+        tok = net.acr_monotonic_ns()
+        me: Pid[AcrGrpcStream__GcReply] = self()
+        wait = (timeout_ms if (timeout_ms > 0) else acr_grpc_stream__stream_wait_ms(cs, 60000))
+        send(coord, AcrGrpcStream__GcRecv(sid, me, tok))
+        match acr_grpc_stream__await_gc_reply(coord, tok, 25, wait):
+            case AcrGrpcStream__GcRecvRes(_, item):
                 return item
+            case _:
+                if al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord)):
+                    send(coord, AcrGrpcStream__GcRecvCancel(sid, tok))
+                    return AcrGrpcStream__GrpcRecvErr(4, "recv timeout")
+                else:
+                    return AcrGrpcStream__GrpcRecvErr(14, "connection closed")
 
 # Receive the next framed message (or EOF/error) from the server, bounded by the RPC deadline.
 # !caps: (!io !actors)
@@ -2384,18 +2429,21 @@ def acr_grpc_stream__grpc_client_cancel(cs: AcrGrpcStream__GrpcClientStream) -> 
 # !caps: (!io !actors)
 def acr_grpc_stream__grpc_client_finish(cs: AcrGrpcStream__GrpcClientStream) -> AcrGrpcStream__GrpcStreamResponse:
     coord = acr_grpc_stream__grpcclientstream_coord(cs)
-    tok = net.acr_monotonic_ns()
-    me: Pid[AcrGrpcStream__GcReply] = self()
-    wait = acr_grpc_stream__stream_wait_ms(cs, 60000)
-    send(coord, AcrGrpcStream__GcFinish(acr_grpc_stream__grpcclientstream_sid(cs), me, tok))
-    __xar_msg = recv_timeout(wait)  # recv-match
-    if __xar_msg is None:
-        return acr_grpc_stream__stream_err(4, "deadline exceeded")
+    if (not al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord))):
+        return acr_grpc_stream__stream_err(14, "connection closed")
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrGrpcStream__GcFinishRes(t0, resp) if al_num_eq(t0, tok):
+        tok = net.acr_monotonic_ns()
+        me: Pid[AcrGrpcStream__GcReply] = self()
+        wait = acr_grpc_stream__stream_wait_ms(cs, 60000)
+        send(coord, AcrGrpcStream__GcFinish(acr_grpc_stream__grpcclientstream_sid(cs), me, tok))
+        match acr_grpc_stream__await_gc_reply(coord, tok, 25, wait):
+            case AcrGrpcStream__GcFinishRes(_, resp):
                 return resp
+            case _:
+                if al_truthy(acr_grpc_stream____acr_rt_pid_alive(coord)):
+                    return acr_grpc_stream__stream_err(4, "deadline exceeded")
+                else:
+                    return acr_grpc_stream__stream_err(14, "connection closed")
 
 # Rotate TLS sending keys on a streaming client connection; nil on h2c.
 # !caps: !actors

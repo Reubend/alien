@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 78 fns, 10 structs | 9 effectful]
+% [Alien pure view (erlang) | 80 fns, 10 structs | 11 effectful]
 -module(acr_quic_tx).
--export([tx_gso_send/5, gro_drain/3, ku_empty/0, ku_init/3, ku_can_initiate/2, ku_clear_prev/1, ku_derive_key_iv/2, ku_rotate_tx/3, ku_inc_tx_pkts/1, ku_precompute_next_rx/2, ku_unprotect_1rtt_cached/12, ku_unprotect_1rtt/9, sku_empty/0, sku_live_p/1, sku_init/3, sku_can_initiate/2, sku_clear_prev_bang/1, sku_rotate_tx_bang/2, sku_inc_tx_pkts/1, sku_unprotect_1rtt/5, sku_commit_rx_bang/4, sku_protect_1rtt/6, sku_mig_finish_probe/6, sku_wipe_bang/1, hs_step_msg/13, stream_part_check/8, mig_build_probe/10, ack_fold/5, stream_gc_ready/3, pull_rx_chunks/4, stream_append_tx/3, stream_reset_tx/1, fill_one_stream/4, split_send_chunks/2, pto_deadline_val/4, chunk_dgrams/1, recv_dgram_batch/2, stop_reader_generic/2, close_after_reader_generic/2, kill_all_generic/1, close_all_generic/3, app_frame_room/2, ku_next_deadline/13, close_space_idx/4, mig_finish_probe/10, protect_space_pkt/12, bind_any_udp/1, initial_secrets_raw/1, conn_idle_expired/7]).
+-export([tx_gso_send/5, gro_drain/3, ku_empty/0, ku_init/3, ku_can_initiate/2, ku_clear_prev/1, ku_derive_key_iv/2, ku_rotate_tx/3, ku_inc_tx_pkts/1, ku_precompute_next_rx/2, ku_unprotect_1rtt_cached/12, ku_unprotect_1rtt/9, sku_empty/0, sku_live_p/1, sku_init/3, sku_can_initiate/2, sku_clear_prev_bang/1, sku_rotate_tx_bang/2, sku_inc_tx_pkts/1, sku_unprotect_1rtt/5, sku_commit_rx_bang/4, sku_protect_1rtt/6, sku_mig_finish_probe/6, sku_wipe_bang/1, hs_step_msg/13, stream_part_check/8, mig_build_probe/10, ack_fold/5, stream_gc_ready/3, pull_rx_chunks/4, stream_append_tx/3, stream_reset_tx/1, fill_one_stream/4, split_send_chunks/2, pto_deadline_val/4, chunk_dgrams/1, recv_dgram_batch/2, stop_reader_generic/2, close_after_reader_generic/2, kill_all_generic/1, close_all_generic/3, app_frame_room/2, ku_next_deadline/13, close_space_idx/4, mig_finish_probe/10, protect_space_pkt/12, bind_any_udp/1, initial_secrets_raw/1, conn_idle_expired/7, pid_alive_p/1]).
 
 %% Per-connection UDP GSO/GRO runtime state and transmit telemetry.
 -record(qgso, {ok, gro, bursts, pkts}).
@@ -1855,6 +1855,23 @@ initial_secrets_raw(Odcid) ->
 conn_idle_expired(Now, LastRx, IdleMs, Client, State, Born, HsTmo) ->
     ((al_wrap((Now - LastRx)) >= idle_timeout_ns(IdleMs)) orelse
         ((not al_truthy(Client)) andalso (State =:= 0) andalso (al_wrap((Now - Born)) >= HsTmo))).
+
+%% Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
+% local
+% !caps: !actors
+% -spec a___acr_rt_pid_alive(pid()) -> boolean().
+a___acr_rt_pid_alive(P) ->
+    _S = self(),
+    case (P =:= _S) of
+        true -> true;
+        false -> is_pid(P)
+    end.
+
+%% Return t iff local actor p is still alive (zero leaked monitors).
+% !caps: !actors
+% -spec pid_alive_p(pid()) -> boolean().
+pid_alive_p(P) ->
+    a___acr_rt_pid_alive(P).
 
 %% Alien semantics helpers
 

@@ -2731,42 +2731,80 @@ def acr_h3__acr_h3_port(s: AcrH3__H3Server) -> int:
     return acr_h3__h3server_port(s)
 
 # Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-# with H3_NO_ERROR, then close the listener. Returns t once stopped.
+# with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+# consumes its DOWN notice so zero stale mail leaks.
 # !caps: (!io !actors)
 def acr_h3__acr_h3_stop(s: AcrH3__H3Server) -> bool:
-    tag = sys_time_ns()
-    send(acr_h3__h3server_pid(s), AcrH3__H3Stop(self(), tag))
-    __xar_msg = recv_timeout(30000)  # recv-match
-    if __xar_msg is None:
+    ap = acr_h3__h3server_pid(s)
+    if (not al_truthy(acr_h3____acr_rt_pid_alive(ap))):
         return None
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrH3__H3Ok(tg, _) if al_num_eq(tg, tag):
-                return True
+        tag = sys_time_ns()
+        monitor(ap)
+        send(ap, AcrH3__H3Stop(self(), tag))
+        __xar_msg = recv_timeout(30000)  # recv-match
+        if __xar_msg is None:
+            return None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrH3__H3Ok(tg, _) if al_num_eq(tg, tag):
+                    __xar_msg_2 = recv_timeout(2000)  # recv-match
+                    if __xar_msg_2 is None:
+                        None
+                    else:
+                        __xar_m_2 = __xar_msg_2[1]
+                        match __xar_m_2:
+                            case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, ap)):
+                                True
+                    return True
+                case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, ap)):
+                    return None
 
 # Bounded deadline stop: bounds connection drain and quic-listener-close to monotonic dl-ns
 # with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
 # !caps: (!io !actors)
 def acr_h3__acr_h3_stop_deadline(s: AcrH3__H3Server, dl_ns: int) -> bool:
-    now = net.acr_monotonic_ns()
-    inner0 = al_wrap((dl_ns - 250000000))
-    inner_dl = (inner0 if (inner0 > now) else now)
-    tag = now
     ap = acr_h3__h3server_pid(s)
-    me: Pid[AcrH3__H3Ack] = self()
-    rem_ms = al_wrap((al_wrap((dl_ns - now)) // 1000000))
-    wait_ms = (rem_ms if (rem_ms > 0) else 0)
-    send(ap, AcrH3__H3StopDeadline(me, tag, inner_dl))
-    __xar_msg = recv_timeout(wait_ms)  # recv-match
-    if __xar_msg is None:
-        sup.exit_actor(ap, sym("kill"))
+    if (not al_truthy(acr_h3____acr_rt_pid_alive(ap))):
         return None
     else:
-        __xar_m = __xar_msg[1]
-        match __xar_m:
-            case AcrH3__H3Ok(tg, v) if al_num_eq(tg, tag):
-                return al_bool(al_num_eq(v, 1))
+        now = net.acr_monotonic_ns()
+        inner0 = al_wrap((dl_ns - 250000000))
+        inner_dl = (inner0 if (inner0 > now) else now)
+        tag = now
+        me: Pid[AcrH3__H3Ack] = self()
+        rem_ms = al_wrap((al_wrap((dl_ns - now)) // 1000000))
+        wait_ms = (rem_ms if (rem_ms > 0) else 0)
+        monitor(ap)
+        send(ap, AcrH3__H3StopDeadline(me, tag, inner_dl))
+        __xar_msg = recv_timeout(wait_ms)  # recv-match
+        if __xar_msg is None:
+            sup.exit_actor(ap, sym("kill"))
+            __xar_msg_2 = recv_timeout(500)  # recv-match
+            if __xar_msg_2 is None:
+                None
+            else:
+                __xar_m = __xar_msg_2[1]
+                match __xar_m:
+                    case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, ap)):
+                        True
+            return None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrH3__H3Ok(tg, v) if al_num_eq(tg, tag):
+                    __xar_msg_2 = recv_timeout(2000)  # recv-match
+                    if __xar_msg_2 is None:
+                        None
+                    else:
+                        __xar_m_2 = __xar_msg_2[1]
+                        match __xar_m_2:
+                            case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, ap)):
+                                True
+                    return al_bool(al_num_eq(v, 1))
+                case [_xa_m0, p, _] if (_xa_m0 == sym("down") and al_equal(p, ap)):
+                    return None
 
 # Client helper actor: read server unidirectional streams, enforce critical stream uniqueness,
 # drive RFC 9204 QPACK dynamic table streams, and track GOAWAY until the QUIC connection closes.

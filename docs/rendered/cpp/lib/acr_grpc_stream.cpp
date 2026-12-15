@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 123 fns, 22 structs | 72 effectful]
+// [Alien pure view (cpp) | 125 fns, 22 structs | 74 effectful]
 // effects: spawn=4
 
 #include <any>
@@ -379,6 +379,14 @@ template <typename T> inline bool al_is_pair(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_pair(*x);
   else { (void)x; return false; }
 }
+template <typename T> inline bool al_is_int(const T& x) {
+  using D = std::decay_t<T>;
+  if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) { (void)x; return true; }
+  else if constexpr (requires { x.is_int(); }) return x.is_int();
+  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() && al_is_int(*x);
+  else { (void)x; return false; }
+}
+template <typename T> inline bool al_is_pid(const T& x) { return al_is_int(x); }
 template <typename T> inline int64_t al_int(const T& x) {
   using D = std::decay_t<T>;
   if constexpr (std::is_integral_v<D> && !std::is_same_v<D, bool>) return static_cast<int64_t>(x);
@@ -1133,11 +1141,11 @@ struct GcPass;
           (hp::read_u31_be(payload, int64_t{0}) == int64_t{0})) {
           return GsRfOk{frame, nbuf, noff};
         } else {
-          [[maybe_unused]] const auto _x_xar_t18_tmp802 = hp::validate_h2_frame(frame);
-          if (al_is_null(_x_xar_t18_tmp802)) {
+          [[maybe_unused]] const auto _x_xar_t18_tmp807 = hp::validate_h2_frame(frame);
+          if (al_is_null(_x_xar_t18_tmp807)) {
             return GsRfOk{frame, nbuf, noff};
           } else {
-            const auto verr = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp802);
+            const auto verr = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp807);
             return GsRfErr{al_head(verr), al_tail(verr)};
           }
         }
@@ -3378,36 +3386,111 @@ struct GcPass;
   return grpc_stream_connect_tls_opts(host, port, sni, opts, int64_t{4194304}, int64_t{4194304});
 }
 
-/// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+/// Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
 // local
-// effects: (!io !actors)
-[[nodiscard]] std::optional<GrpcClientStream> open_stream_impl(GrpcStreamConn conn, std::string service, std::string method, std::unordered_map<std::string, std::string> md, int64_t timeout_ms) {
-  const auto coord = conn.coord;
-  const auto path = al_cat("/", service, "/", method);
-  const auto tok = net::acr_monotonic_ns();
-  const auto deadline = al_if((timeout_ms > int64_t{0}), [&]() { return al_fx_add(tok, al_fx_mul(gc::imin(timeout_ms, int64_t{86400000}), int64_t{1000000})); }, [&]() { return int64_t{0}; });
-  const AlPid<GcReply> me = al_self();
-  (void)(al_send(coord, GcOpen{path, md, timeout_ms, me, tok}));
-  const auto sid = [&]() -> AlVal {
-    const auto xar_msg = al_recv_timeout(int64_t{10000}); // recv-match
+// effects: !actors
+template <typename M = AlVal>
+[[nodiscard]] bool _x_acr_rt_pid_alive(AlPid<M> p) {
+  [[maybe_unused]] const auto _s = al_self();
+  if (al_eq(p, _s)) {
+    return true;
+  } else {
+    return al_is_pid(p);
+  }
+}
+
+/// Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+// local
+// effects: !actors
+[[nodiscard]] std::optional<GcReply> await_gc_reply(AlPid<GcMsg> coord, int64_t tok, int64_t slice, int64_t rem) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
     if (al_is_null(xar_msg)) {
-      return int64_t{-1};
+      return nullptr;
     } else {
       const auto xar_m = al_at_c<1>(xar_msg);
       if (const auto* xar_v = al_get_if<GcOpenRes>(xar_m)) {
         const auto t0 = xar_v->tok;
         const auto s = xar_v->sid;
         if (t0 == tok) {
-          return s;
+          return GcOpenRes{t0, s};
+        }
+      }
+      if (const auto* xar_v = al_get_if<GcBoolRes>(xar_m)) {
+        const auto t0 = xar_v->tok;
+        const auto ok = xar_v->ok;
+        if (t0 == tok) {
+          return GcBoolRes{t0, al_truthy(ok)};
+        }
+      }
+      if (const auto* xar_v = al_get_if<GcRecvRes>(xar_m)) {
+        const auto t0 = xar_v->tok;
+        const auto item = xar_v->item;
+        if (t0 == tok) {
+          return GcRecvRes{t0, item};
+        }
+      }
+      if (const auto* xar_v = al_get_if<GcFinishRes>(xar_m)) {
+        const auto t0 = xar_v->tok;
+        const auto resp = xar_v->resp;
+        if (t0 == tok) {
+          return GcFinishRes{t0, resp};
         }
       }
       return nullptr;
     }
   }();
-  if (sid < int64_t{0}) {
+  if (!al_is_null(got)) {
+    return got;
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return std::nullopt;
+  } else if (_x_acr_rt_pid_alive(coord)) {
+    return await_gc_reply(
+      coord,
+      tok,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w)
+    );
+  } else {
+    return await_gc_reply(coord, tok, int64_t{0}, int64_t{0});
+  }
+}
+
+/// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
+// local
+// effects: (!io !actors)
+[[nodiscard]] std::optional<GrpcClientStream> open_stream_impl(GrpcStreamConn conn, std::string service, std::string method, std::unordered_map<std::string, std::string> md, int64_t timeout_ms) {
+  const auto coord = conn.coord;
+  if (!_x_acr_rt_pid_alive(coord)) {
     return std::nullopt;
   } else {
-    return make_grpcclientstream(coord, sid, deadline);
+    const auto path = al_cat("/", service, "/", method);
+    const auto tok = net::acr_monotonic_ns();
+    const auto deadline = al_if((timeout_ms > int64_t{0}), [&]() { return al_fx_add(tok, al_fx_mul(gc::imin(timeout_ms, int64_t{86400000}), int64_t{1000000})); }, [&]() { return int64_t{0}; });
+    const AlPid<GcReply> me = al_self();
+    (void)(al_send(coord, GcOpen{path, md, timeout_ms, me, tok}));
+    const auto sid = [&]() -> AlVal {
+      const auto xar_m = await_gc_reply(coord, tok, int64_t{25}, int64_t{10000});
+      if (const auto* xar_v = al_get_if<GcOpenRes>(xar_m)) {
+        const auto s = xar_v->sid;
+        return s;
+      }
+      return int64_t{-1};
+    }();
+    if (sid < int64_t{0}) {
+      return std::nullopt;
+    } else {
+      return make_grpcclientstream(coord, sid, deadline);
+    }
   }
 }
 
@@ -3439,23 +3522,21 @@ struct GcPass;
 // effects: (!io !actors)
 [[nodiscard]] bool grpc_client_send(GrpcClientStream cs, std::string payload) {
   const auto coord = cs.coord;
-  const auto sid = cs.sid;
-  const auto tok = net::acr_monotonic_ns();
-  const AlPid<GcReply> me = al_self();
-  const auto wait = stream_wait_ms(cs, int64_t{60000});
-  (void)(al_send(coord, GcSend{sid, payload, me, tok}));
-  const auto xar_msg = al_recv_timeout(wait); // recv-match
-  if (al_is_null(xar_msg)) {
-    (void)(al_send(coord, GcSendCancel{sid, tok}));
+  if (!_x_acr_rt_pid_alive(coord)) {
     return false;
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
+    const auto sid = cs.sid;
+    const auto tok = net::acr_monotonic_ns();
+    const AlPid<GcReply> me = al_self();
+    const auto wait = stream_wait_ms(cs, int64_t{60000});
+    (void)(al_send(coord, GcSend{sid, payload, me, tok}));
+    const auto xar_m = await_gc_reply(coord, tok, int64_t{25}, wait);
     if (const auto* xar_v = al_get_if<GcBoolRes>(xar_m)) {
-      const auto t0 = xar_v->tok;
       const auto ok = xar_v->ok;
-      if (t0 == tok) {
-        return al_truthy(ok);
-      }
+      return al_truthy(ok);
+    }
+    if (_x_acr_rt_pid_alive(coord)) {
+      (void)(al_send(coord, GcSendCancel{sid, tok}));
     }
     return false;
   }
@@ -3465,23 +3546,21 @@ struct GcPass;
 // effects: (!io !actors)
 [[nodiscard]] bool grpc_client_close_send(GrpcClientStream cs) {
   const auto coord = cs.coord;
-  const auto sid = cs.sid;
-  const auto tok = net::acr_monotonic_ns();
-  const AlPid<GcReply> me = al_self();
-  const auto wait = stream_wait_ms(cs, int64_t{30000});
-  (void)(al_send(coord, GcCloseSend{sid, me, tok}));
-  const auto xar_msg = al_recv_timeout(wait); // recv-match
-  if (al_is_null(xar_msg)) {
-    (void)(al_send(coord, GcCloseSendCancel{sid, tok}));
+  if (!_x_acr_rt_pid_alive(coord)) {
     return false;
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
+    const auto sid = cs.sid;
+    const auto tok = net::acr_monotonic_ns();
+    const AlPid<GcReply> me = al_self();
+    const auto wait = stream_wait_ms(cs, int64_t{30000});
+    (void)(al_send(coord, GcCloseSend{sid, me, tok}));
+    const auto xar_m = await_gc_reply(coord, tok, int64_t{25}, wait);
     if (const auto* xar_v = al_get_if<GcBoolRes>(xar_m)) {
-      const auto t0 = xar_v->tok;
       const auto ok = xar_v->ok;
-      if (t0 == tok) {
-        return al_truthy(ok);
-      }
+      return al_truthy(ok);
+    }
+    if (_x_acr_rt_pid_alive(coord)) {
+      (void)(al_send(coord, GcCloseSendCancel{sid, tok}));
     }
     return false;
   }
@@ -3491,25 +3570,25 @@ struct GcPass;
 // effects: (!io !actors)
 [[nodiscard]] GrpcRecvItem grpc_client_recv_timeout(GrpcClientStream cs, int64_t timeout_ms) {
   const auto coord = cs.coord;
-  const auto sid = cs.sid;
-  const auto tok = net::acr_monotonic_ns();
-  const AlPid<GcReply> me = al_self();
-  const auto wait = al_if((timeout_ms > int64_t{0}), [&]() { return timeout_ms; }, [&]() { return stream_wait_ms(cs, int64_t{60000}); });
-  (void)(al_send(coord, GcRecv{sid, me, tok}));
-  const auto xar_msg = al_recv_timeout(wait); // recv-match
-  if (al_is_null(xar_msg)) {
-    (void)(al_send(coord, GcRecvCancel{sid, tok}));
-    return GrpcRecvErr{int64_t{4}, "recv timeout"};
+  if (!_x_acr_rt_pid_alive(coord)) {
+    return GrpcRecvErr{int64_t{14}, "connection closed"};
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
+    const auto sid = cs.sid;
+    const auto tok = net::acr_monotonic_ns();
+    const AlPid<GcReply> me = al_self();
+    const auto wait = al_if((timeout_ms > int64_t{0}), [&]() { return timeout_ms; }, [&]() { return stream_wait_ms(cs, int64_t{60000}); });
+    (void)(al_send(coord, GcRecv{sid, me, tok}));
+    const auto xar_m = await_gc_reply(coord, tok, int64_t{25}, wait);
     if (const auto* xar_v = al_get_if<GcRecvRes>(xar_m)) {
-      const auto t0 = xar_v->tok;
       const auto item = xar_v->item;
-      if (t0 == tok) {
-        return item;
-      }
+      return item;
     }
-    return {};
+    if (_x_acr_rt_pid_alive(coord)) {
+      (void)(al_send(coord, GcRecvCancel{sid, tok}));
+      return GrpcRecvErr{int64_t{4}, "recv timeout"};
+    } else {
+      return GrpcRecvErr{int64_t{14}, "connection closed"};
+    }
   }
 }
 
@@ -3530,23 +3609,23 @@ struct GcPass;
 // effects: (!io !actors)
 [[nodiscard]] GrpcStreamResponse grpc_client_finish(GrpcClientStream cs) {
   const auto coord = cs.coord;
-  const auto tok = net::acr_monotonic_ns();
-  const AlPid<GcReply> me = al_self();
-  const auto wait = stream_wait_ms(cs, int64_t{60000});
-  (void)(al_send(coord, GcFinish{cs.sid, me, tok}));
-  const auto xar_msg = al_recv_timeout(wait); // recv-match
-  if (al_is_null(xar_msg)) {
-    return stream_err(int64_t{4}, "deadline exceeded");
+  if (!_x_acr_rt_pid_alive(coord)) {
+    return stream_err(int64_t{14}, "connection closed");
   } else {
-    const auto xar_m = al_at_c<1>(xar_msg);
+    const auto tok = net::acr_monotonic_ns();
+    const AlPid<GcReply> me = al_self();
+    const auto wait = stream_wait_ms(cs, int64_t{60000});
+    (void)(al_send(coord, GcFinish{cs.sid, me, tok}));
+    const auto xar_m = await_gc_reply(coord, tok, int64_t{25}, wait);
     if (const auto* xar_v = al_get_if<GcFinishRes>(xar_m)) {
-      const auto t0 = xar_v->tok;
       const auto resp = xar_v->resp;
-      if (t0 == tok) {
-        return resp;
-      }
+      return resp;
     }
-    return {};
+    if (_x_acr_rt_pid_alive(coord)) {
+      return stream_err(int64_t{4}, "deadline exceeded");
+    } else {
+      return stream_err(int64_t{14}, "connection closed");
+    }
   }
 }
 

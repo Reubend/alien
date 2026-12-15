@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 123 fns, 22 structs | 72 effectful]
+// [Alien pure view (go) | 125 fns, 22 structs | 74 effectful]
 // effects: spawn=4
 package acr_grpc_stream
 
@@ -441,11 +441,11 @@ func gsReadFrameStep(tr h2.H2transport, buf string, off int64) GsReadFrame {
 				if ((ftype == 8) && (plen == 4) && (hp.readU31Be(payload, 0) == 0)) {
 					return GsRfOk{Frame: frame, Buf: nbuf, Off: noff}
 				} else {
-					__xar_t18_tmp802 := hp.validateH2Frame(frame)
-					if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp802) {
+					__xar_t18_tmp807 := hp.validateH2Frame(frame)
+					if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp807) {
 						return GsRfOk{Frame: frame, Buf: nbuf, Off: noff}
 					} else {
-						verr := __xar_t18_tmp802
+						verr := __xar_t18_tmp807
 						return GsRfErr{Code: alHead(verr), Detail: alTail(verr)}
 					}
 				}
@@ -2999,20 +2999,35 @@ func grpcStreamConnectTls(host string, port int64, sni string, opts map[AlSym]st
 	return grpcStreamConnectTlsOpts(host, port, sni, opts, 4194304, 4194304)
 }
 
-// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+// Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
 // local
-// !caps: (!io !actors)
-func openStreamImpl(conn GrpcStreamConn, service string, method string, md map[string]string, timeoutMs int64) *GrpcClientStream {
-	coord := grpcstreamconnCoord(conn)
-	path := alCat("/", service, "/", method)
-	tok := net.acrMonotonicNs()
-	deadline := func() any { if (timeoutMs > 0) { return alWrap((tok + alWrap((gc.imin(timeoutMs, 86400000) * 1000000)))) }; return 0 }()
-	var me AlPid[GcReply] = self()
-	send(coord, GcOpen{Path: path, Md: md, TimeoutMs: timeoutMs, ReplyTo: me, Tok: tok})
-	sid := func() any {
-		__xar_msg := alRecvTimeout(10000) // recv-match
+// !caps: !actors
+func __acr_rt_pid_alive[M any](p AlPid[M]) bool {
+	_s := self()
+	if alEq(p, _s) {
+		return true
+	} else {
+		return pidp(p)
+	}
+}
+
+// Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+// local
+// !caps: !actors
+func awaitGcReply(coord AlPid[GcMsg], tok int64, slice int64, rem int64) *GcReply {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
 		if __xar_msg == nil {
-			return -1
+			return nil
 		} else {
 			__xar_m := alAt(__xar_msg, 1)
 			if __xar_v, ok := __xar_m.(GcOpenRes); ok {
@@ -3021,16 +3036,82 @@ func openStreamImpl(conn GrpcStreamConn, service string, method string, md map[s
 				s := __xar_v.Sid
 				_ = s
 				if (t0 == tok) {
-					return s
+					return GcOpenRes{Tok: t0, Sid: s}
+				}
+			}
+			if __xar_v, ok := __xar_m.(GcBoolRes); ok {
+				t0 := __xar_v.Tok
+				_ = t0
+				ok := __xar_v.Ok
+				_ = ok
+				if (t0 == tok) {
+					return GcBoolRes{Tok: t0, Ok: ok}
+				}
+			}
+			if __xar_v, ok := __xar_m.(GcRecvRes); ok {
+				t0 := __xar_v.Tok
+				_ = t0
+				item := __xar_v.Item
+				_ = item
+				if (t0 == tok) {
+					return GcRecvRes{Tok: t0, Item: item}
+				}
+			}
+			if __xar_v, ok := __xar_m.(GcFinishRes); ok {
+				t0 := __xar_v.Tok
+				_ = t0
+				resp := __xar_v.Resp
+				_ = resp
+				if (t0 == tok) {
+					return GcFinishRes{Tok: t0, Resp: resp}
 				}
 			}
 			return nil
 		}
 	}()
-	if (sid < 0) {
+	if (!(got == nil)) {
+		return got
+	} else if (alWrap((rem - w)) <= 0) {
+		return nil
+	} else if alTruthy(__acr_rt_pid_alive(coord)) {
+		return awaitGcReply(
+			coord,
+			tok,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+		)
+	} else {
+		return awaitGcReply(coord, tok, 0, 0)
+	}
+}
+
+// Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
+// local
+// !caps: (!io !actors)
+func openStreamImpl(conn GrpcStreamConn, service string, method string, md map[string]string, timeoutMs int64) *GrpcClientStream {
+	coord := grpcstreamconnCoord(conn)
+	if (!alTruthy(__acr_rt_pid_alive(coord))) {
 		return nil
 	} else {
-		return makeGrpcclientstream(coord, sid, deadline)
+		path := alCat("/", service, "/", method)
+		tok := net.acrMonotonicNs()
+		deadline := func() any { if (timeoutMs > 0) { return alWrap((tok + alWrap((gc.imin(timeoutMs, 86400000) * 1000000)))) }; return 0 }()
+		var me AlPid[GcReply] = self()
+		send(coord, GcOpen{Path: path, Md: md, TimeoutMs: timeoutMs, ReplyTo: me, Tok: tok})
+		sid := func() any {
+			__xar_m := awaitGcReply(coord, tok, 25, 10000)
+			if __xar_v, ok := __xar_m.(GcOpenRes); ok {
+				s := __xar_v.Sid
+				_ = s
+				return s
+			}
+			return -1
+		}()
+		if (sid < 0) {
+			return nil
+		} else {
+			return makeGrpcclientstream(coord, sid, deadline)
+		}
 	}
 }
 
@@ -3062,27 +3143,24 @@ func streamWaitMs(cs GrpcClientStream, capMs int64) int64 {
 // !caps: (!io !actors)
 func grpcClientSend(cs GrpcClientStream, payload string) bool {
 	coord := grpcclientstreamCoord(cs)
-	sid := grpcclientstreamSid(cs)
-	tok := net.acrMonotonicNs()
-	var me AlPid[GcReply] = self()
-	wait := streamWaitMs(cs, 60000)
-	send(coord, GcSend{Sid: sid, Payload: payload, ReplyTo: me, Tok: tok})
-	__xar_msg := alRecvTimeout(wait) // recv-match
-	if __xar_msg == nil {
-		send(coord, GcSendCancel{Sid: sid, Tok: tok})
+	if (!alTruthy(__acr_rt_pid_alive(coord))) {
 		return nil
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
+		sid := grpcclientstreamSid(cs)
+		tok := net.acrMonotonicNs()
+		var me AlPid[GcReply] = self()
+		wait := streamWaitMs(cs, 60000)
+		send(coord, GcSend{Sid: sid, Payload: payload, ReplyTo: me, Tok: tok})
+		__xar_m := awaitGcReply(coord, tok, 25, wait)
 		if __xar_v, ok := __xar_m.(GcBoolRes); ok {
-			t0 := __xar_v.Tok
-			_ = t0
 			ok := __xar_v.Ok
 			_ = ok
-			if (t0 == tok) {
-				return ok
-			}
+			return ok
 		}
-		panic("non-exhaustive")
+		if alTruthy(__acr_rt_pid_alive(coord)) {
+			send(coord, GcSendCancel{Sid: sid, Tok: tok})
+		}
+		return nil
 	}
 }
 
@@ -3090,27 +3168,24 @@ func grpcClientSend(cs GrpcClientStream, payload string) bool {
 // !caps: (!io !actors)
 func grpcClientCloseSend(cs GrpcClientStream) bool {
 	coord := grpcclientstreamCoord(cs)
-	sid := grpcclientstreamSid(cs)
-	tok := net.acrMonotonicNs()
-	var me AlPid[GcReply] = self()
-	wait := streamWaitMs(cs, 30000)
-	send(coord, GcCloseSend{Sid: sid, ReplyTo: me, Tok: tok})
-	__xar_msg := alRecvTimeout(wait) // recv-match
-	if __xar_msg == nil {
-		send(coord, GcCloseSendCancel{Sid: sid, Tok: tok})
+	if (!alTruthy(__acr_rt_pid_alive(coord))) {
 		return nil
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
+		sid := grpcclientstreamSid(cs)
+		tok := net.acrMonotonicNs()
+		var me AlPid[GcReply] = self()
+		wait := streamWaitMs(cs, 30000)
+		send(coord, GcCloseSend{Sid: sid, ReplyTo: me, Tok: tok})
+		__xar_m := awaitGcReply(coord, tok, 25, wait)
 		if __xar_v, ok := __xar_m.(GcBoolRes); ok {
-			t0 := __xar_v.Tok
-			_ = t0
 			ok := __xar_v.Ok
 			_ = ok
-			if (t0 == tok) {
-				return ok
-			}
+			return ok
 		}
-		panic("non-exhaustive")
+		if alTruthy(__acr_rt_pid_alive(coord)) {
+			send(coord, GcCloseSendCancel{Sid: sid, Tok: tok})
+		}
+		return nil
 	}
 }
 
@@ -3118,27 +3193,26 @@ func grpcClientCloseSend(cs GrpcClientStream) bool {
 // !caps: (!io !actors)
 func grpcClientRecvTimeout(cs GrpcClientStream, timeoutMs int64) GrpcRecvItem {
 	coord := grpcclientstreamCoord(cs)
-	sid := grpcclientstreamSid(cs)
-	tok := net.acrMonotonicNs()
-	var me AlPid[GcReply] = self()
-	wait := func() any { if (timeoutMs > 0) { return timeoutMs }; return streamWaitMs(cs, 60000) }()
-	send(coord, GcRecv{Sid: sid, ReplyTo: me, Tok: tok})
-	__xar_msg := alRecvTimeout(wait) // recv-match
-	if __xar_msg == nil {
-		send(coord, GcRecvCancel{Sid: sid, Tok: tok})
-		return GrpcRecvErr{Code: 4, Detail: "recv timeout"}
+	if (!alTruthy(__acr_rt_pid_alive(coord))) {
+		return GrpcRecvErr{Code: 14, Detail: "connection closed"}
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
+		sid := grpcclientstreamSid(cs)
+		tok := net.acrMonotonicNs()
+		var me AlPid[GcReply] = self()
+		wait := func() any { if (timeoutMs > 0) { return timeoutMs }; return streamWaitMs(cs, 60000) }()
+		send(coord, GcRecv{Sid: sid, ReplyTo: me, Tok: tok})
+		__xar_m := awaitGcReply(coord, tok, 25, wait)
 		if __xar_v, ok := __xar_m.(GcRecvRes); ok {
-			t0 := __xar_v.Tok
-			_ = t0
 			item := __xar_v.Item
 			_ = item
-			if (t0 == tok) {
-				return item
-			}
+			return item
 		}
-		panic("non-exhaustive")
+		if alTruthy(__acr_rt_pid_alive(coord)) {
+			send(coord, GcRecvCancel{Sid: sid, Tok: tok})
+			return GrpcRecvErr{Code: 4, Detail: "recv timeout"}
+		} else {
+			return GrpcRecvErr{Code: 14, Detail: "connection closed"}
+		}
 	}
 }
 
@@ -3159,25 +3233,24 @@ func grpcClientCancel(cs GrpcClientStream) bool {
 // !caps: (!io !actors)
 func grpcClientFinish(cs GrpcClientStream) GrpcStreamResponse {
 	coord := grpcclientstreamCoord(cs)
-	tok := net.acrMonotonicNs()
-	var me AlPid[GcReply] = self()
-	wait := streamWaitMs(cs, 60000)
-	send(coord, GcFinish{Sid: grpcclientstreamSid(cs), ReplyTo: me, Tok: tok})
-	__xar_msg := alRecvTimeout(wait) // recv-match
-	if __xar_msg == nil {
-		return streamErr(4, "deadline exceeded")
+	if (!alTruthy(__acr_rt_pid_alive(coord))) {
+		return streamErr(14, "connection closed")
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
+		tok := net.acrMonotonicNs()
+		var me AlPid[GcReply] = self()
+		wait := streamWaitMs(cs, 60000)
+		send(coord, GcFinish{Sid: grpcclientstreamSid(cs), ReplyTo: me, Tok: tok})
+		__xar_m := awaitGcReply(coord, tok, 25, wait)
 		if __xar_v, ok := __xar_m.(GcFinishRes); ok {
-			t0 := __xar_v.Tok
-			_ = t0
 			resp := __xar_v.Resp
 			_ = resp
-			if (t0 == tok) {
-				return resp
-			}
+			return resp
 		}
-		panic("non-exhaustive")
+		if alTruthy(__acr_rt_pid_alive(coord)) {
+			return streamErr(4, "deadline exceeded")
+		} else {
+			return streamErr(14, "connection closed")
+		}
 	}
 }
 

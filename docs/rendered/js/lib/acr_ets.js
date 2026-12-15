@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 92 fns, 3 structs | 79 effectful]
+// [Alien pure view (js) | 93 fns, 3 structs | 79 effectful]
 // effects: spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -1651,13 +1651,38 @@ function acr_ets__etsShardFor(tbl, key) {
   return al_vec_ref(acr_ets__etstableShardVec(tbl), core.etsShardIdxStrSeeded(key, acr_ets__etstableNShards(tbl), acr_ets__etstableSeed(tbl)));
 }
 
-/** Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush. */
+/** Clamp one liveness-probe receive slice against remaining deadline ms. */
 // local
-/** @param {bigint} ref @param {bigint} dl @param {bigint} waitMs @caps (!io !actors) @returns {boolean} */
-function acr_ets__etsAwaitOk(ref, dl, waitMs) {
+/** @param {bigint} rem @param {bigint} slice @returns {bigint} */
+function acr_ets__etsSliceMs(rem, slice) {
+  if ((rem <= 0n)) {
+    return 0n;
+  } else if ((rem < slice)) {
+    return rem;
+  } else {
+    return slice;
+  }
+}
+
+/** Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits. */
+// local
+/** @param {Pid<AcrEts__EtsShardCmd>} sh @param {bigint} ref @param {bigint} dl @param {bigint} slice @param {bigint} waitMs @caps (!io !actors) @returns {boolean} */
+function acr_ets__etsAwaitOk(sh, ref, dl, slice, waitMs) {
   const __xar_msg = recvTimeout(waitMs); // recv-match
   if (__xar_msg === null) {
-    return null;
+    if ((slice <= 0n)) {
+      return null;
+    } else {
+      const rem = acr_ets__etsBatchWait(dl);
+      if ((rem <= 0n)) {
+        return null;
+      } else if (al_truthy(acr_ets____acr_rt_pid_alive(sh))) {
+        const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+        return acr_ets__etsAwaitOk(sh, ref, dl, ns, acr_ets__etsSliceMs(rem, ns));
+      } else {
+        return acr_ets__etsAwaitOk(sh, ref, dl, 0n, 0n);
+      }
+    }
   } else {
     const __xar_m = __xar_msg[1];
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyOk")) {
@@ -1665,7 +1690,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return true;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyVal")) {
@@ -1673,7 +1698,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyBool")) {
@@ -1681,7 +1706,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyInt")) {
@@ -1689,7 +1714,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyKeys")) {
@@ -1697,7 +1722,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyMany")) {
@@ -1705,7 +1730,7 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyErr")) {
@@ -1713,20 +1738,32 @@ function acr_ets__etsAwaitOk(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitOk(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitOk(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     return null;
   }
 }
 
-/** Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline. */
+/** Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits. */
 // local
-/** @param {bigint} ref @param {bigint} dl @param {bigint} waitMs @caps (!io !actors) @returns {(string | null)} */
-function acr_ets__etsAwaitVal(ref, dl, waitMs) {
+/** @param {Pid<AcrEts__EtsShardCmd>} sh @param {bigint} ref @param {bigint} dl @param {bigint} slice @param {bigint} waitMs @caps (!io !actors) @returns {(string | null)} */
+function acr_ets__etsAwaitVal(sh, ref, dl, slice, waitMs) {
   const __xar_msg = recvTimeout(waitMs); // recv-match
   if (__xar_msg === null) {
-    return null;
+    if ((slice <= 0n)) {
+      return null;
+    } else {
+      const rem = acr_ets__etsBatchWait(dl);
+      if ((rem <= 0n)) {
+        return null;
+      } else if (al_truthy(acr_ets____acr_rt_pid_alive(sh))) {
+        const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+        return acr_ets__etsAwaitVal(sh, ref, dl, ns, acr_ets__etsSliceMs(rem, ns));
+      } else {
+        return acr_ets__etsAwaitVal(sh, ref, dl, 0n, 0n);
+      }
+    }
   } else {
     const __xar_m = __xar_msg[1];
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyVal")) {
@@ -1735,7 +1772,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return val;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyOk")) {
@@ -1743,7 +1780,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyBool")) {
@@ -1751,7 +1788,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyInt")) {
@@ -1759,7 +1796,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyKeys")) {
@@ -1767,7 +1804,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyMany")) {
@@ -1775,7 +1812,7 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyErr")) {
@@ -1783,20 +1820,32 @@ function acr_ets__etsAwaitVal(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitVal(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitVal(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     return null;
   }
 }
 
-/** Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline. */
+/** Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits. */
 // local
-/** @param {bigint} ref @param {bigint} dl @param {bigint} waitMs @caps (!io !actors) @returns {boolean} */
-function acr_ets__etsAwaitBool(ref, dl, waitMs) {
+/** @param {Pid<AcrEts__EtsShardCmd>} sh @param {bigint} ref @param {bigint} dl @param {bigint} slice @param {bigint} waitMs @caps (!io !actors) @returns {boolean} */
+function acr_ets__etsAwaitBool(sh, ref, dl, slice, waitMs) {
   const __xar_msg = recvTimeout(waitMs); // recv-match
   if (__xar_msg === null) {
-    return null;
+    if ((slice <= 0n)) {
+      return null;
+    } else {
+      const rem = acr_ets__etsBatchWait(dl);
+      if ((rem <= 0n)) {
+        return null;
+      } else if (al_truthy(acr_ets____acr_rt_pid_alive(sh))) {
+        const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+        return acr_ets__etsAwaitBool(sh, ref, dl, ns, acr_ets__etsSliceMs(rem, ns));
+      } else {
+        return acr_ets__etsAwaitBool(sh, ref, dl, 0n, 0n);
+      }
+    }
   } else {
     const __xar_m = __xar_msg[1];
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyBool")) {
@@ -1805,7 +1854,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return flag;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyOk")) {
@@ -1813,7 +1862,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyVal")) {
@@ -1821,7 +1870,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyInt")) {
@@ -1829,7 +1878,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyKeys")) {
@@ -1837,7 +1886,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyMany")) {
@@ -1845,7 +1894,7 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyErr")) {
@@ -1853,20 +1902,32 @@ function acr_ets__etsAwaitBool(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitBool(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitBool(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     return null;
   }
 }
 
-/** Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline. */
+/** Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits. */
 // local
-/** @param {bigint} ref @param {bigint} dl @param {bigint} waitMs @caps (!io !actors) @returns {(bigint | null)} */
-function acr_ets__etsAwaitInt(ref, dl, waitMs) {
+/** @param {Pid<AcrEts__EtsShardCmd>} sh @param {bigint} ref @param {bigint} dl @param {bigint} slice @param {bigint} waitMs @caps (!io !actors) @returns {(bigint | null)} */
+function acr_ets__etsAwaitInt(sh, ref, dl, slice, waitMs) {
   const __xar_msg = recvTimeout(waitMs); // recv-match
   if (__xar_msg === null) {
-    return null;
+    if ((slice <= 0n)) {
+      return null;
+    } else {
+      const rem = acr_ets__etsBatchWait(dl);
+      if ((rem <= 0n)) {
+        return null;
+      } else if (al_truthy(acr_ets____acr_rt_pid_alive(sh))) {
+        const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+        return acr_ets__etsAwaitInt(sh, ref, dl, ns, acr_ets__etsSliceMs(rem, ns));
+      } else {
+        return acr_ets__etsAwaitInt(sh, ref, dl, 0n, 0n);
+      }
+    }
   } else {
     const __xar_m = __xar_msg[1];
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyInt")) {
@@ -1875,7 +1936,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return num;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyErr")) {
@@ -1883,7 +1944,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyOk")) {
@@ -1891,7 +1952,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyVal")) {
@@ -1899,7 +1960,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyBool")) {
@@ -1907,7 +1968,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyKeys")) {
@@ -1915,7 +1976,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "AcrEts__EtsReplyMany")) {
@@ -1923,7 +1984,7 @@ function acr_ets__etsAwaitInt(ref, dl, waitMs) {
       if ((r2 === ref)) {
         return null;
       } else {
-        return acr_ets__etsAwaitInt(ref, dl, acr_ets__etsBatchWait(dl));
+        return acr_ets__etsAwaitInt(sh, ref, dl, slice, acr_ets__etsSliceMs(acr_ets__etsBatchWait(dl), slice));
       }
     }
     return null;
@@ -1944,7 +2005,7 @@ function acr_ets__etsPut(tbl, key, val) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdPut(key, val, me, ref_2, dl));
-      return acr_ets__etsAwaitOk(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 }
@@ -1963,7 +2024,7 @@ function acr_ets__etsPutTtl(tbl, key, val, ttlMs) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdPutTtl(key, val, ttlMs, me, ref_2, dl));
-      return acr_ets__etsAwaitOk(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 }
@@ -1982,7 +2043,7 @@ function acr_ets__etsGet(tbl, key) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdGet(key, me, ref_2, dl));
-      return acr_ets__etsAwaitVal(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitVal(sh, ref_2, dl, 25n, 25n);
     }
   }
 }
@@ -2001,7 +2062,7 @@ function acr_ets__etsHas(tbl, key) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdHas(key, me, ref_2, dl));
-      return acr_ets__etsAwaitBool(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitBool(sh, ref_2, dl, 25n, 25n);
     }
   }
 }
@@ -2020,7 +2081,7 @@ function acr_ets__etsDel(tbl, key) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdDel(key, me, ref_2, dl));
-      return acr_ets__etsAwaitOk(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 }
@@ -2039,7 +2100,7 @@ function acr_ets__etsTtl(tbl, key) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       const _s = send(sh, AcrEts__EtsCmdTtl(key, me, ref_2, dl));
-      const res = acr_ets__etsAwaitInt(ref_2, dl, acr_ets__etsWaitMs());
+      const res = acr_ets__etsAwaitInt(sh, ref_2, dl, 25n, 25n);
       if ((res === null)) {
         return -2n;
       } else {
@@ -2063,7 +2124,7 @@ function acr_ets__etsUpdateCounter(tbl, key, delta) {
       const ref_2 = acr_ets__etsFreshRef();
       const dl = acr_ets__etsDeadline();
       send(sh, AcrEts__EtsCmdUpdateCounter(key, delta, me, ref_2, dl));
-      return acr_ets__etsAwaitInt(ref_2, dl, acr_ets__etsWaitMs());
+      return acr_ets__etsAwaitInt(sh, ref_2, dl, 25n, 25n);
     }
   }
 }

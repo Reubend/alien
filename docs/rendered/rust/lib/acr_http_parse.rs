@@ -2233,11 +2233,15 @@ pub mod acr_http_parse {
         if (total > max_body) {
             make_dlres(sym("too-large"), "body too large", "", s)
         } else {
-            let rd = dl_read(s, 16384, dl);
+            let rem = al_wrap((max_body - total));
+            let ask = (if (rem < 16383) { al_wrap((rem + 1)) } else { 16384 });
+            let rd = dl_read(s, ask, dl);
             if (!(al_eq(al_at(rd, 0), sym("ok")))) {
                 dl_fail(rd, sym("err-partial"))
             } else if ((al_at(rd, 2)).len() == 0) {
                 make_dlres(sym("ok"), dl_join(parts), "", al_at(rd, 1))
+            } else if ((al_at(rd, 2)).len() > rem) {
+                make_dlres(sym("too-large"), "body too large", "", al_at(rd, 1))
             } else {
                 read_until_eof_dl(al_at(rd, 1), cons(al_at(rd, 2), parts), al_wrap((total + (al_at(rd, 2)).len())), max_body, dl)
             }

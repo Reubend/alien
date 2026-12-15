@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 64 fns, 3 structs | 47 effectful]
+# [Alien pure view (python) | 65 fns, 3 structs | 47 effectful]
 # effects: spawn=2
 from __future__ import annotations
 from dataclasses import dataclass
@@ -788,13 +788,33 @@ def acr_ets_i64__i64_shard_for(tbl: AcrEtsI64__EtsI64Table, key: int) -> Pid[Acr
         acr_ets_i64__etsi64table_seed(tbl)
     ))
 
-# Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
+# Clamp one liveness-probe receive slice against remaining deadline ms.
+# local
+def acr_ets_i64__i64_slice_ms(rem: int, slice: int) -> int:
+    if (rem <= 0):
+        return 0
+    elif (rem < slice):
+        return rem
+    else:
+        return slice
+
+# Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets_i64__i64_await_ok(ref: int, dl: int, wait_ms: int) -> bool:
+def acr_ets_i64__i64_await_ok(sh: Pid[AcrEtsI64__EtsI64Cmd], ref: int, dl: int, slice: int, wait_ms: int) -> bool:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets_i64__i64_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets_i64____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets_i64__i64_await_ok(sh, ref, dl, ns, acr_ets_i64__i64_slice_ms(rem, ns))
+            else:
+                return acr_ets_i64__i64_await_ok(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -802,40 +822,50 @@ def acr_ets_i64__i64_await_ok(ref: int, dl: int, wait_ms: int) -> bool:
                 if al_num_eq(r2, ref):
                     return True
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyMany(r2, _, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_ok(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_ok(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
 
-# Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
+# Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets_i64__i64_await_val(ref: int, dl: int, wait_ms: int) -> int | None:
+def acr_ets_i64__i64_await_val(sh: Pid[AcrEtsI64__EtsI64Cmd], ref: int, dl: int, slice: int, wait_ms: int) -> int | None:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets_i64__i64_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets_i64____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets_i64__i64_await_val(sh, ref, dl, ns, acr_ets_i64__i64_slice_ms(rem, ns))
+            else:
+                return acr_ets_i64__i64_await_val(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -843,40 +873,50 @@ def acr_ets_i64__i64_await_val(ref: int, dl: int, wait_ms: int) -> int | None:
                 if al_num_eq(r2, ref):
                     return val
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyMany(r2, _, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_val(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_val(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
 
-# Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
+# Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets_i64__i64_await_bool(ref: int, dl: int, wait_ms: int) -> bool:
+def acr_ets_i64__i64_await_bool(sh: Pid[AcrEtsI64__EtsI64Cmd], ref: int, dl: int, slice: int, wait_ms: int) -> bool:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets_i64__i64_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets_i64____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets_i64__i64_await_bool(sh, ref, dl, ns, acr_ets_i64__i64_slice_ms(rem, ns))
+            else:
+                return acr_ets_i64__i64_await_bool(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -884,40 +924,50 @@ def acr_ets_i64__i64_await_bool(ref: int, dl: int, wait_ms: int) -> bool:
                 if al_num_eq(r2, ref):
                     return flag
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyInt(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyMany(r2, _, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_bool(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_bool(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
 
-# Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
+# Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 # local
 # !caps: (!io !actors)
-def acr_ets_i64__i64_await_int(ref: int, dl: int, wait_ms: int) -> int | None:
+def acr_ets_i64__i64_await_int(sh: Pid[AcrEtsI64__EtsI64Cmd], ref: int, dl: int, slice: int, wait_ms: int) -> int | None:
     __xar_msg = recv_timeout(wait_ms)  # recv-match
     if __xar_msg is None:
-        return None
+        if (slice <= 0):
+            return None
+        else:
+            rem = acr_ets_i64__i64_batch_wait(dl)
+            if (rem <= 0):
+                return None
+            elif al_truthy(acr_ets_i64____acr_rt_pid_alive(sh)):
+                ns = (al_wrap((slice * 2)) if (slice < 250) else 250)
+                return acr_ets_i64__i64_await_int(sh, ref, dl, ns, acr_ets_i64__i64_slice_ms(rem, ns))
+            else:
+                return acr_ets_i64__i64_await_int(sh, ref, dl, 0, 0)
     else:
         __xar_m = __xar_msg[1]
         match __xar_m:
@@ -925,32 +975,32 @@ def acr_ets_i64__i64_await_int(ref: int, dl: int, wait_ms: int) -> int | None:
                 if al_num_eq(r2, ref):
                     return num
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyErr(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyOk(r2):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyVal(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyBool(r2, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
             case AcrEtsI64__EtsI64ReplyMany(r2, _, _):
                 if al_num_eq(r2, ref):
                     return None
                 else:
-                    return acr_ets_i64__i64_await_int(ref, dl, acr_ets_i64__i64_batch_wait(dl))
+                    return acr_ets_i64__i64_await_int(sh, ref, dl, slice, acr_ets_i64__i64_slice_ms(acr_ets_i64__i64_batch_wait(dl), slice))
 
 # Insert or update a persistent i64 key-value pair (cancels any prior TTL).
 # !caps: (!io !actors)
@@ -963,7 +1013,7 @@ def acr_ets_i64__ets_i64_put(tbl: AcrEtsI64__EtsI64Table, key: int, val: int) ->
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdPut(key, val, me, ref_2, dl))
-        return acr_ets_i64__i64_await_ok(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_ok(sh, ref_2, dl, 25, 25)
 
 # Insert or update an i64 key-value pair expiring after ttl-ms ms (ttl-ms <= 0 deletes).
 # !caps: (!io !actors)
@@ -976,7 +1026,7 @@ def acr_ets_i64__ets_i64_put_ttl(tbl: AcrEtsI64__EtsI64Table, key: int, val: int
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdPutTtl(key, val, ttl_ms, me, ref_2, dl))
-        return acr_ets_i64__i64_await_ok(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_ok(sh, ref_2, dl, 25, 25)
 
 # Retrieve the i64 value for key, or nil if absent, expired, or dead shard.
 # !caps: (!io !actors)
@@ -989,7 +1039,7 @@ def acr_ets_i64__ets_i64_get(tbl: AcrEtsI64__EtsI64Table, key: int) -> int | Non
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdGet(key, me, ref_2, dl))
-        return acr_ets_i64__i64_await_val(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_val(sh, ref_2, dl, 25, 25)
 
 # Check whether a live i64 key exists in the packed table.
 # !caps: (!io !actors)
@@ -1002,7 +1052,7 @@ def acr_ets_i64__ets_i64_has(tbl: AcrEtsI64__EtsI64Table, key: int) -> bool:
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdHas(key, me, ref_2, dl))
-        return acr_ets_i64__i64_await_bool(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_bool(sh, ref_2, dl, 25, 25)
 
 # Delete an i64 key via backward-shift deletion.
 # !caps: (!io !actors)
@@ -1015,7 +1065,7 @@ def acr_ets_i64__ets_i64_del(tbl: AcrEtsI64__EtsI64Table, key: int) -> bool:
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdDel(key, me, ref_2, dl))
-        return acr_ets_i64__i64_await_ok(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_ok(sh, ref_2, dl, 25, 25)
 
 # Query remaining TTL in ms for an i64 key (>0 expiring, -1 persistent, -2 absent/dead).
 # !caps: (!io !actors)
@@ -1028,7 +1078,7 @@ def acr_ets_i64__ets_i64_ttl(tbl: AcrEtsI64__EtsI64Table, key: int) -> int:
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         _s = send(sh, AcrEtsI64__EtsI64CmdTtl(key, me, ref_2, dl))
-        res = acr_ets_i64__i64_await_int(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        res = acr_ets_i64__i64_await_int(sh, ref_2, dl, 25, 25)
         if (res is None):
             return -2
         else:
@@ -1045,7 +1095,7 @@ def acr_ets_i64__ets_i64_incr(tbl: AcrEtsI64__EtsI64Table, key: int, delta: int)
         ref_2 = acr_ets_i64__i64_fresh_ref()
         dl = acr_ets_i64__i64_deadline()
         send(sh, AcrEtsI64__EtsI64CmdIncr(key, delta, me, ref_2, dl))
-        return acr_ets_i64__i64_await_int(ref_2, dl, acr_ets_i64__i64_wait_ms())
+        return acr_ets_i64__i64_await_int(sh, ref_2, dl, 25, 25)
 
 # Compute keyed shard index for each key in O(N) into sids[i].
 # local

@@ -1006,6 +1006,35 @@
          (fx= (core/ets-pow2-cap 0 -5) 16)))
   1)
 
+;; Hammer ets-put / ets-get while another actor drops the table concurrently to verify mid-RPC fast-fail.
+(def- ets-drop-race-loop ((tbl ets/EtsTable) (i i64)) -> bool (!io !actors)
+  (cond
+    ((fx<= i 0) t)
+    ((ets/ets-put tbl "race-k" "v")
+     (progn (ets/ets-get tbl "race-k") (ets-drop-race-loop tbl (fx- i 1))))
+    (t t)))
+
+;; Hammer ets-i64-put / ets-i64-get while another actor drops the table concurrently to verify mid-RPC fast-fail.
+(def- i64-drop-race-loop ((tbl ets/EtsI64Table) (i i64)) -> bool (!io !actors)
+  (cond
+    ((fx<= i 0) t)
+    ((ets/ets-i64-put tbl 7 i)
+     (progn (ets/ets-i64-get tbl 7) (i64-drop-race-loop tbl (fx- i 1))))
+    (t t)))
+
+;; Regression: concurrent ets-drop / ets-i64-drop mid-RPC unblocks callers within 1s instead of hanging 7s.
+(def- test-ets-concurrent-drop-fast-fail () -> i64 (!io !actors)
+  (let* ((t1 (ets/ets-new 4))
+         (t2 (ets/ets-i64-new 4))
+         (s0 (sys-time-ns)))
+    (spawn (lambda () -> bool (recv-match ((:after 10) nil)) (ets/ets-delete-table t1)) nil)
+    (ets-drop-race-loop t1 50000)
+    (spawn (lambda () -> bool (recv-match ((:after 10) nil)) (ets/ets-i64-delete-table t2)) nil)
+    (i64-drop-race-loop t2 50000)
+    (check "concurrent ets/ets-i64 drop mid-RPC fast-fails (< 1500ms)"
+      (fx< (fx/ (fx- (sys-time-ns) s0) 1000000) 1500))
+    1))
+
 ;; Run all phases (pure StrTab, I64Tab, Wheel oracle, live ACR, and audit regressions) and print PASS.
 (def xa-cli-main () -> i64 (!io !actors)
   (let* ((p1a (test-str-wrap-collisions))
@@ -1017,7 +1046,7 @@
          (p3b (test-simultaneous-colliding-expiry))
          (p3c (fuzz-wheel-oracle (wh/wheel-new 0 16) (map) (map) 0 0 4000 555123456))
          (p4 (test-live-acr))
-         (p5 (fx+ (test-audit-regressions) (test-wheel-edge-regressions))))
+         (p5 (fx+ (test-audit-regressions) (fx+ (test-wheel-edge-regressions) (test-ets-concurrent-drop-fast-fail)))))
     (print (cat "PASS t74_acr_ets_packed: str_fuzz=" (str p1b)
                 " i64_fuzz=" (str p2b)
                 " wheel_oracle=" (str p3c)

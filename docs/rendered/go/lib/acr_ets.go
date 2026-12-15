@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 92 fns, 3 structs | 79 effectful]
+// [Alien pure view (go) | 93 fns, 3 structs | 79 effectful]
 // effects: spawn=2
 package acr_ets
 
@@ -2183,13 +2183,37 @@ func etsShardFor(tbl EtsTable, key string) AlPid[EtsShardCmd] {
 	return alVecRef(etstableShardVec(tbl), core.etsShardIdxStrSeeded(key, etstableNShards(tbl), etstableSeed(tbl)))
 }
 
-// Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
+// Clamp one liveness-probe receive slice against remaining deadline ms.
+// local
+func etsSliceMs(rem int64, slice int64) int64 {
+	if (rem <= 0) {
+		return 0
+	} else if (rem < slice) {
+		return rem
+	} else {
+		return slice
+	}
+}
+
+// Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
+func etsAwaitOk(sh AlPid[EtsShardCmd], ref int64, dl int64, slice int64, waitMs int64) bool {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := etsBatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return etsAwaitOk(sh, ref, dl, ns, etsSliceMs(rem, ns))
+			} else {
+				return etsAwaitOk(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsReplyOk); ok {
@@ -2198,7 +2222,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return true
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyVal); ok {
@@ -2207,7 +2231,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyBool); ok {
@@ -2216,7 +2240,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyInt); ok {
@@ -2225,7 +2249,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyKeys); ok {
@@ -2234,7 +2258,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyMany); ok {
@@ -2243,7 +2267,7 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyErr); ok {
@@ -2252,20 +2276,32 @@ func etsAwaitOk(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitOk(ref, dl, etsBatchWait(dl))
+				return etsAwaitOk(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
+// Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
+func etsAwaitVal(sh AlPid[EtsShardCmd], ref int64, dl int64, slice int64, waitMs int64) *string {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := etsBatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return etsAwaitVal(sh, ref, dl, ns, etsSliceMs(rem, ns))
+			} else {
+				return etsAwaitVal(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsReplyVal); ok {
@@ -2276,7 +2312,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return val
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyOk); ok {
@@ -2285,7 +2321,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyBool); ok {
@@ -2294,7 +2330,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyInt); ok {
@@ -2303,7 +2339,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyKeys); ok {
@@ -2312,7 +2348,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyMany); ok {
@@ -2321,7 +2357,7 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyErr); ok {
@@ -2330,20 +2366,32 @@ func etsAwaitVal(ref int64, dl int64, waitMs int64) *string {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitVal(ref, dl, etsBatchWait(dl))
+				return etsAwaitVal(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
+// Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
+func etsAwaitBool(sh AlPid[EtsShardCmd], ref int64, dl int64, slice int64, waitMs int64) bool {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := etsBatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return etsAwaitBool(sh, ref, dl, ns, etsSliceMs(rem, ns))
+			} else {
+				return etsAwaitBool(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsReplyBool); ok {
@@ -2354,7 +2402,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return flag
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyOk); ok {
@@ -2363,7 +2411,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyVal); ok {
@@ -2372,7 +2420,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyInt); ok {
@@ -2381,7 +2429,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyKeys); ok {
@@ -2390,7 +2438,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyMany); ok {
@@ -2399,7 +2447,7 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyErr); ok {
@@ -2408,20 +2456,32 @@ func etsAwaitBool(ref int64, dl int64, waitMs int64) bool {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitBool(ref, dl, etsBatchWait(dl))
+				return etsAwaitBool(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
 	}
 }
 
-// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
+// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 // local
 // !caps: (!io !actors)
-func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
+func etsAwaitInt(sh AlPid[EtsShardCmd], ref int64, dl int64, slice int64, waitMs int64) *int64 {
 	__xar_msg := alRecvTimeout(waitMs) // recv-match
 	if __xar_msg == nil {
-		return nil
+		if (slice <= 0) {
+			return nil
+		} else {
+			rem := etsBatchWait(dl)
+			if (rem <= 0) {
+				return nil
+			} else if alTruthy(__acr_rt_pid_alive(sh)) {
+				ns := func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }()
+				return etsAwaitInt(sh, ref, dl, ns, etsSliceMs(rem, ns))
+			} else {
+				return etsAwaitInt(sh, ref, dl, 0, 0)
+			}
+		}
 	} else {
 		__xar_m := alAt(__xar_msg, 1)
 		if __xar_v, ok := __xar_m.(EtsReplyInt); ok {
@@ -2432,7 +2492,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return num
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyErr); ok {
@@ -2441,7 +2501,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyOk); ok {
@@ -2450,7 +2510,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyVal); ok {
@@ -2459,7 +2519,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyBool); ok {
@@ -2468,7 +2528,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyKeys); ok {
@@ -2477,7 +2537,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		if __xar_v, ok := __xar_m.(EtsReplyMany); ok {
@@ -2486,7 +2546,7 @@ func etsAwaitInt(ref int64, dl int64, waitMs int64) *int64 {
 			if (r2 == ref) {
 				return nil
 			} else {
-				return etsAwaitInt(ref, dl, etsBatchWait(dl))
+				return etsAwaitInt(sh, ref, dl, slice, etsSliceMs(etsBatchWait(dl), slice))
 			}
 		}
 		panic("non-exhaustive")
@@ -2507,7 +2567,7 @@ func etsPut(tbl EtsTable, key string, val string) bool {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdPut{Key: key, Val: val, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitOk(ref_2, dl, etsWaitMs())
+			return etsAwaitOk(sh, ref_2, dl, 25, 25)
 		}
 	}
 }
@@ -2526,7 +2586,7 @@ func etsPutTtl(tbl EtsTable, key string, val string, ttlMs int64) bool {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdPutTtl{Key: key, Val: val, TtlMs: ttlMs, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitOk(ref_2, dl, etsWaitMs())
+			return etsAwaitOk(sh, ref_2, dl, 25, 25)
 		}
 	}
 }
@@ -2545,7 +2605,7 @@ func etsGet(tbl EtsTable, key string) *string {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdGet{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitVal(ref_2, dl, etsWaitMs())
+			return etsAwaitVal(sh, ref_2, dl, 25, 25)
 		}
 	}
 }
@@ -2564,7 +2624,7 @@ func etsHas(tbl EtsTable, key string) bool {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdHas{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitBool(ref_2, dl, etsWaitMs())
+			return etsAwaitBool(sh, ref_2, dl, 25, 25)
 		}
 	}
 }
@@ -2583,7 +2643,7 @@ func etsDel(tbl EtsTable, key string) bool {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdDel{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitOk(ref_2, dl, etsWaitMs())
+			return etsAwaitOk(sh, ref_2, dl, 25, 25)
 		}
 	}
 }
@@ -2602,7 +2662,7 @@ func etsTtl(tbl EtsTable, key string) int64 {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			_s := send(sh, EtsCmdTtl{Key: key, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			res := etsAwaitInt(ref_2, dl, etsWaitMs())
+			res := etsAwaitInt(sh, ref_2, dl, 25, 25)
 			if (res == nil) {
 				return -2
 			} else {
@@ -2626,7 +2686,7 @@ func etsUpdateCounter(tbl EtsTable, key string, delta int64) *int64 {
 			ref_2 := etsFreshRef()
 			dl := etsDeadline()
 			send(sh, EtsCmdUpdateCounter{Key: key, Delta: delta, ReplyTo: me, Ref: ref_2, Deadline: dl})
-			return etsAwaitInt(ref_2, dl, etsWaitMs())
+			return etsAwaitInt(sh, ref_2, dl, 25, 25)
 		}
 	}
 }

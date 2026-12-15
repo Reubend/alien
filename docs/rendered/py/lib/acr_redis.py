@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 101 fns, 14 structs | 43 effectful]
+# [Alien pure view (python) | 108 fns, 14 structs | 50 effectful]
 # effects: spawn=3
 from __future__ import annotations
 from dataclasses import dataclass
@@ -1137,8 +1137,46 @@ def acr_redis__resp_scan_chunk(sc: AcrRedis__RespScan, chunk: str, pos: int, n: 
                     None
                 ), chunk, al_wrap((lf + 1)), n)
 
+# Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+# local
+# !caps: !io
+def acr_redis__resp_fill_read(fd: int, chunks: list[str], total: int, sc: AcrRedis__RespScan, deadline: int, blocking: bool) -> Result[tuple[AcrRedis__RespVal, tuple[str, int]], str]:
+    tmo = (acr_redis__remaining_ms(deadline) if al_truthy(blocking) else 0)
+    rem_cap = al_wrap((16842768 - total))
+    sk = acr_redis__respscan_skip(sc)
+    rem_exact = (sk if ((sk > 0) and al_num_eq(acr_redis__respscan_rem(sc), 1)) else rem_cap)
+    want0 = (rem_exact if (rem_exact < rem_cap) else rem_cap)
+    want = (65536 if (want0 > 65536) else (1 if (want0 < 1) else want0))
+    if (al_truthy(blocking) and (tmo <= 0)):
+        return err("io: Redis request deadline exceeded")
+    else:
+        chunk = net.acr_tcp_read_opt(fd, want, tmo)
+        if (chunk is None):
+            if al_truthy(blocking):
+                return err("io: TCP read timeout or error")
+            else:
+                return acr_redis__resp_fill_read(fd, chunks, total, sc, deadline, True)
+        elif al_num_eq(al_len(chunk), 0):
+            joined = acr_redis__join_chunks(chunks)
+            __xar_m = acr_redis__resp_decode_at(joined, 0)
+            if False:
+                return ok(cons(head(p), cons(joined, tail(p))))
+            elif False:
+                if al_truthy(acr_redis__err_incomplete_p(e)):
+                    return err("io: unexpected EOF from Redis server")
+                else:
+                    return err(e)
+            else:
+                return None
+        else:
+            cn = al_len(chunk)
+            sc1 = acr_redis__resp_scan_chunk(sc, chunk, 0, cn)
+            return acr_redis__resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
+
 # Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
 # or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+# On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+# the loop can never spin without I/O progress or bypass deadline.
 # local
 # !caps: !io
 def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, sc: AcrRedis__RespScan, deadline: int, blocking: bool) -> Result[tuple[AcrRedis__RespVal, tuple[str, int]], str]:
@@ -1153,43 +1191,13 @@ def acr_redis__resp_fill(fd: int, chunks: list[str], total: int, sc: AcrRedis__R
                     return err("limit: RESP frame buffer exceeded 16 MiB")
                 else:
                     sc2 = acr_redis__resp_scan_chunk(acr_redis__make_respscan(0, 1, 0, None, 0, None), joined, 0, total)
-                    return acr_redis__resp_fill(fd, [joined], total, sc2, deadline, True)
+                    return acr_redis__resp_fill_read(fd, [joined], total, sc2, deadline, True)
             else:
                 return err(e)
         else:
             return None
     else:
-        tmo = (acr_redis__remaining_ms(deadline) if al_truthy(blocking) else 0)
-        rem_cap = al_wrap((16842768 - total))
-        sk = acr_redis__respscan_skip(sc)
-        rem_exact = (sk if ((sk > 0) and al_num_eq(acr_redis__respscan_rem(sc), 1)) else rem_cap)
-        want0 = (rem_exact if (rem_exact < rem_cap) else rem_cap)
-        want = (65536 if (want0 > 65536) else (1 if (want0 < 1) else want0))
-        if (al_truthy(blocking) and (tmo <= 0)):
-            return err("io: Redis request deadline exceeded")
-        else:
-            chunk = net.acr_tcp_read_opt(fd, want, tmo)
-            if (chunk is None):
-                if al_truthy(blocking):
-                    return err("io: TCP read timeout or error")
-                else:
-                    return acr_redis__resp_fill(fd, chunks, total, sc, deadline, True)
-            elif al_num_eq(al_len(chunk), 0):
-                joined = acr_redis__join_chunks(chunks)
-                __xar_m = acr_redis__resp_decode_at(joined, 0)
-                if False:
-                    return ok(cons(head(p), cons(joined, tail(p))))
-                elif False:
-                    if al_truthy(acr_redis__err_incomplete_p(e)):
-                        return err("io: unexpected EOF from Redis server")
-                    else:
-                        return err(e)
-                else:
-                    return None
-            else:
-                cn = al_len(chunk)
-                sc1 = acr_redis__resp_scan_chunk(sc, chunk, 0, cn)
-                return acr_redis__resp_fill(fd, cons(chunk, chunks), al_wrap((total + cn)), sc1, deadline, None)
+        return acr_redis__resp_fill_read(fd, chunks, total, sc, deadline, blocking)
 
 # Read one complete RESP frame at cursor cur (buffer . offset). Frames already buffered decode in
 # place without copying; otherwise the unread tail is compacted once and more bytes are read.
@@ -1406,9 +1414,82 @@ def acr_redis__drain_conn_replies() -> bool:
     else:
         return True
 
-# Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+# Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+# local
+# !caps: !actors
+def acr_redis__await_rconn_val(actor: Pid[AcrRedis__RedisConnMsg], ref: int, slice: int, rem: int, dead_val: Result[AcrRedis__RespVal, str], timeout_val: Result[AcrRedis__RespVal, str]) -> Result[AcrRedis__RespVal, str]:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                cons(None, timeout_val)
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, val: cons(True, val))(__xar_m.ref, __xar_m.res)
+                            if (isinstance(__xar_m, AcrRedis__RConnValReply) and (lambda r, val: al_num_eq(r, ref))(__xar_m.ref, __xar_m.res))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if al_truthy(head(got)):
+        return tail(got)
+    elif (al_wrap((rem - w)) <= 0):
+        return timeout_val
+    elif al_truthy(acr_redis____acr_rt_pid_alive(actor)):
+        return acr_redis__await_rconn_val(actor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)), dead_val, timeout_val)
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return dead_val
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RConnValReply(r, val) if al_num_eq(r, ref):
+                    return val
+
+# Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+# local
+# !caps: !actors
+def acr_redis__await_rconn_pipe(actor: Pid[AcrRedis__RedisConnMsg], ref: int, slice: int, rem: int, dead_val: Result[list[AcrRedis__RespVal], str], timeout_val: Result[list[AcrRedis__RespVal], str]) -> Result[list[AcrRedis__RespVal], str]:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                cons(None, timeout_val)
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, val: cons(True, val))(__xar_m.ref, __xar_m.res)
+                            if (isinstance(__xar_m, AcrRedis__RConnPipeReply) and (lambda r, val: al_num_eq(r, ref))(__xar_m.ref, __xar_m.res))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if al_truthy(head(got)):
+        return tail(got)
+    elif (al_wrap((rem - w)) <= 0):
+        return timeout_val
+    elif al_truthy(acr_redis____acr_rt_pid_alive(actor)):
+        return acr_redis__await_rconn_pipe(actor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)), dead_val, timeout_val)
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return dead_val
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RConnPipeReply(r, val) if al_num_eq(r, ref):
+                    return val
+
+# Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+# and await matching ref via sliced liveness probing (zero leaked monitors).
 # macro
-def acr_redis__conn_rpc(conn, req_ctor, req_args, reply_ctor, dead_val, timeout_val):
+def acr_redis__conn_rpc(conn, req_ctor, req_args, await_fn, dead_val, timeout_val):
     return [
         sym("let"),
         [[sym("actor"), [sym("redisconn-actor"), conn]]],
@@ -1423,11 +1504,7 @@ def acr_redis__conn_rpc(conn, req_ctor, req_args, reply_ctor, dead_val, timeout_
                     sym("let"),
                     [[sym("ref"), [sym("fresh-ref")]], [sym("wait"), [sym("reply-wait-ms"), conn]]],
                     [sym("send"), sym("actor"), cons(req_ctor, cons([sym("self")], cons(sym("ref"), req_args)))],
-                    [
-                        sym("recv-match"),
-                        [[reply_ctor, sym("r"), sym("val")], sym(":when"), [sym("fx="), sym("r"), sym("ref")], sym("val")],
-                        [[sym(":after"), sym("wait")], timeout_val]
-                    ]
+                    [await_fn, sym("actor"), sym("ref"), 25, sym("wait"), dead_val, timeout_val]
                 ]
             ]
         ]
@@ -1458,7 +1535,7 @@ def acr_redis__redis_cmd_match(conn, cmd_expr, cmd_name, *clauses):
 # Execute a raw Redis command (list of argument strings) and return the decoded RespVal.
 # !caps: (!io !actors)
 def acr_redis__redis_cmd(conn: AcrRedis__RedisConn, args: list[str]) -> Result[AcrRedis__RespVal, str]:
-    return acr_redis__conn_rpc(conn, acr_redis__rconncmd, args(), acr_redis__rconnvalreply, err("io: connection closed"), err("io: redis-cmd actor reply timeout"))
+    return acr_redis__conn_rpc(conn, acr_redis__rconncmd, args(), acr_redis__await_rconn_val, err("io: connection closed"), err("io: redis-cmd actor reply timeout"))
 
 # Execute GET key, returning (Ok nil) on RESP null, (Ok val) on string, or (Err msg).
 # !caps: (!io !actors)
@@ -1483,7 +1560,7 @@ def acr_redis__redis_incr(conn: AcrRedis__RedisConn, key: str) -> Result[int, st
 # Send a batch of Redis commands in a single TCP write and return all RespVal replies in order.
 # !caps: (!io !actors)
 def acr_redis__redis_pipeline(conn: AcrRedis__RedisConn, cmds: list[list[str]]) -> Result[list[AcrRedis__RespVal], str]:
-    return acr_redis__conn_rpc(conn, acr_redis__rconnpipeline, cmds(), acr_redis__rconnpipereply, err("io: connection closed"), err("io: redis-pipeline actor reply timeout"))
+    return acr_redis__conn_rpc(conn, acr_redis__rconnpipeline, cmds(), acr_redis__await_rconn_pipe, err("io: connection closed"), err("io: redis-pipeline actor reply timeout"))
 
 # Close the underlying Redis TCP connection, stop its connection actor, and consume its DOWN so
 # subsequent operations observe the closed actor immediately with zero stale mail.
@@ -1960,6 +2037,80 @@ def acr_redis__drain_pool_replies() -> bool:
     else:
         return True
 
+# Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+# local
+# !caps: !actors
+def acr_redis__await_rpool_conn(pactor: Pid[AcrRedis__RedisPoolMsg], ref: int, slice: int, rem: int) -> P:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                None
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, res: res)(__xar_m.ref, __xar_m.res)
+                            if (isinstance(__xar_m, AcrRedis__RPoolConnReply) and (lambda r, res: al_num_eq(r, ref))(__xar_m.ref, __xar_m.res))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if (not (got is None)):
+        result = got
+    elif (al_wrap((rem - w)) <= 0):
+        result = None
+    elif al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
+        result = acr_redis__await_rpool_conn(pactor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            result = None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RPoolConnReply(r, res) if al_num_eq(r, ref):
+                    result = res
+    assert al_truthy(result(acr_redis__redisconn, str)), "ensures"
+    return result
+
+# Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+# local
+# !caps: !actors
+def acr_redis__await_rpool_cancel(pactor: Pid[AcrRedis__RedisPoolMsg], ref: int, slice: int, rem: int) -> bool:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                None
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r: True)(__xar_m.ref)
+                            if (isinstance(__xar_m, AcrRedis__RPoolCancelAck) and (lambda r: al_num_eq(r, ref))(__xar_m.ref))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if al_truthy(got):
+        return True
+    elif (al_wrap((rem - w)) <= 0):
+        return None
+    elif al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
+        return acr_redis__await_rpool_cancel(pactor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RPoolCancelAck(r) if al_num_eq(r, ref):
+                    return True
+
 # Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
 # timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
 # !caps: (!io !actors)
@@ -1974,28 +2125,19 @@ def acr_redis__redis_pool_checkout(pool: AcrRedis__RedisPool, timeout_ms: int) -
         ref_2 = acr_redis__fresh_ref()
         me = self()
         send(pactor, AcrRedis__RPoolCheckout(me, ref_2))
-        __xar_msg = recv_timeout(timeout_ms)  # recv-match
-        if __xar_msg is None:
+        __xar_t18_tmp475 = acr_redis__await_rpool_conn(pactor, ref_2, 25, timeout_ms)
+        if (__xar_t18_tmp475 is None):
             if al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
                 send(pactor, AcrRedis__RPoolCancel(me, ref_2))
-                __xar_msg_2 = recv_timeout(5000)  # recv-match
-                if __xar_msg_2 is None:
-                    None
-                else:
-                    __xar_m = __xar_msg_2[1]
-                    match __xar_m:
-                        case AcrRedis__RPoolCancelAck(r) if al_num_eq(r, ref_2):
-                            True
+                acr_redis__await_rpool_cancel(pactor, ref_2, 25, 5000)
             acr_redis__drain_pool_replies()
             if al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
                 return err("pool: checkout timeout")
             else:
                 return err("pool: stopped")
         else:
-            __xar_m = __xar_msg[1]
-            match __xar_m:
-                case AcrRedis__RPoolConnReply(r, res) if al_num_eq(r, ref_2):
-                    return res
+            res = __xar_t18_tmp475
+            return res
 
 # Return a healthy checked-out connection to the pool.
 # !caps: !actors
@@ -2035,9 +2177,82 @@ def acr_redis__redis_pool_cmd_opts(pool: AcrRedis__RedisPool, args: list[str], c
 def acr_redis__redis_pool_cmd(pool: AcrRedis__RedisPool, args: list[str]) -> Result[AcrRedis__RespVal, str]:
     return acr_redis__redis_pool_cmd_opts(pool, args, 30000)
 
-# Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+# Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+# local
+# !caps: !actors
+def acr_redis__await_rpool_stats(pactor: Pid[AcrRedis__RedisPoolMsg], ref: int, slice: int, rem: int) -> AcrRedis__RedisPoolStats | None:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                None
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, val: val)(__xar_m.ref, __xar_m.stats)
+                            if (isinstance(__xar_m, AcrRedis__RPoolStatsReply) and (lambda r, val: al_num_eq(r, ref))(__xar_m.ref, __xar_m.stats))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if (not (got is None)):
+        return got
+    elif (al_wrap((rem - w)) <= 0):
+        return None
+    elif al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
+        return acr_redis__await_rpool_stats(pactor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RPoolStatsReply(r, val) if al_num_eq(r, ref):
+                    return val
+
+# Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+# local
+# !caps: !actors
+def acr_redis__await_rpool_stop(pactor: Pid[AcrRedis__RedisPoolMsg], ref: int, slice: int, rem: int) -> bool:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                cons(None, None)
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, val: cons(True, val))(__xar_m.ref, __xar_m.ok)
+                            if (isinstance(__xar_m, AcrRedis__RPoolStopReply) and (lambda r, val: al_num_eq(r, ref))(__xar_m.ref, __xar_m.ok))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if al_truthy(head(got)):
+        return tail(got)
+    elif (al_wrap((rem - w)) <= 0):
+        return None
+    elif al_truthy(acr_redis____acr_rt_pid_alive(pactor)):
+        return acr_redis__await_rpool_stop(pactor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)))
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return None
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrRedis__RPoolStopReply(r, val) if al_num_eq(r, ref):
+                    return val
+
+# Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+# and await matching ref via sliced liveness probing (zero leaked monitors).
 # macro
-def acr_redis__pool_rpc(pool, req_ctor, reply_ctor, timeout_ms):
+def acr_redis__pool_rpc(pool, req_ctor, await_fn, timeout_ms):
     return [
         sym("let"),
         [[sym("pactor"), [sym("redispool-actor"), pool]]],
@@ -2052,11 +2267,7 @@ def acr_redis__pool_rpc(pool, req_ctor, reply_ctor, timeout_ms):
                     sym("let"),
                     [[sym("ref"), [sym("fresh-ref")]]],
                     [sym("send"), sym("pactor"), [req_ctor, [sym("self")], sym("ref")]],
-                    [
-                        sym("recv-match"),
-                        [[reply_ctor, sym("r"), sym("val")], sym(":when"), [sym("fx="), sym("r"), sym("ref")], sym("val")],
-                        [[sym(":after"), timeout_ms], None]
-                    ]
+                    [await_fn, sym("pactor"), sym("ref"), 25, timeout_ms]
                 ]
             ]
         ]
@@ -2065,11 +2276,11 @@ def acr_redis__pool_rpc(pool, req_ctor, reply_ctor, timeout_ms):
 # Query pool accounting, returning nil if the pool does not answer within 5 seconds.
 # !caps: (!io !actors)
 def acr_redis__redis_pool_stats(pool: AcrRedis__RedisPool) -> AcrRedis__RedisPoolStats | None:
-    return acr_redis__pool_rpc(pool, acr_redis__rpoolstats, acr_redis__rpoolstatsreply, 5000)
+    return acr_redis__pool_rpc(pool, acr_redis__rpoolstats, acr_redis__await_rpool_stats, 5000)
 
 # Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
 # and shut down leased conns as they are returned or their holders exit.
 # !caps: (!io !actors)
 def acr_redis__redis_pool_stop(pool: AcrRedis__RedisPool) -> bool:
-    return acr_redis__pool_rpc(pool, acr_redis__rpoolstop, acr_redis__rpoolstopreply, 10000)
+    return acr_redis__pool_rpc(pool, acr_redis__rpoolstop, acr_redis__await_rpool_stop, 10000)
 

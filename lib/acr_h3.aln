@@ -1651,31 +1651,46 @@
   (def acr-h3-port ((s H3Server)) -> i64 (h3server-port s))
 
   ;; Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-  ;; with H3_NO_ERROR, then close the listener. Returns t once stopped.
+  ;; with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+  ;; consumes its DOWN notice so zero stale mail leaks.
   (def acr-h3-stop ((s H3Server)) -> bool (!io !actors)
-    (let ((tag (sys-time-ns)))
-      (send (h3server-pid s) (H3Stop (self) tag))
-      (recv-match
-        ((H3Ok tg _) :when (fx= tg tag) t)
-        ((:after 30000) nil))))
+    (let ((ap (h3server-pid s)))
+      (if (not (__acr_rt_pid_alive ap))
+        nil
+        (let ((tag (sys-time-ns)))
+          (monitor ap)
+          (send ap (H3Stop (self) tag))
+          (recv-match
+            ((H3Ok tg _) :when (fx= tg tag)
+             (recv-match ((list 'down p _) :when (equal p ap) t) ((:after 2000) nil))
+             t)
+            ((list 'down p _) :when (equal p ap) nil)
+            ((:after 30000) nil))))))
 
   ;; Bounded deadline stop: bounds connection drain and quic-listener-close to monotonic dl-ns
   ;; with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
   (def acr-h3-stop-deadline ((s H3Server) (dl-ns i64)) -> bool (!io !actors)
-    (let* ((now (net/acr-monotonic-ns))
-           (inner0 (fx- dl-ns 250000000))
-           (inner-dl (if (fx> inner0 now) inner0 now))
-           (tag now)
-           (ap (h3server-pid s))
-           ((me (pid H3Ack)) (self))
-           (rem-ms (fx/ (fx- dl-ns now) 1000000))
-           (wait-ms (if (fx> rem-ms 0) rem-ms 0)))
-      (send ap (H3StopDeadline me tag inner-dl))
-      (recv-match
-        ((H3Ok tg v) :when (fx= tg tag) (fx= v 1))
-        ((:after wait-ms)
-         (sup/exit-actor ap 'kill)
-         nil))))
+    (let ((ap (h3server-pid s)))
+      (if (not (__acr_rt_pid_alive ap))
+        nil
+        (let* ((now (net/acr-monotonic-ns))
+               (inner0 (fx- dl-ns 250000000))
+               (inner-dl (if (fx> inner0 now) inner0 now))
+               (tag now)
+               ((me (pid H3Ack)) (self))
+               (rem-ms (fx/ (fx- dl-ns now) 1000000))
+               (wait-ms (if (fx> rem-ms 0) rem-ms 0)))
+          (monitor ap)
+          (send ap (H3StopDeadline me tag inner-dl))
+          (recv-match
+            ((H3Ok tg v) :when (fx= tg tag)
+             (recv-match ((list 'down p _) :when (equal p ap) t) ((:after 2000) nil))
+             (fx= v 1))
+            ((list 'down p _) :when (equal p ap) nil)
+            ((:after wait-ms)
+             (sup/exit-actor ap 'kill)
+             (recv-match ((list 'down p _) :when (equal p ap) t) ((:after 500) nil))
+             nil))))))
 
   ;; ==========================================================================
   ;; 8. Client

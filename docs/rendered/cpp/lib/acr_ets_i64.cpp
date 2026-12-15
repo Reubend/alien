@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 64 fns, 3 structs | 47 effectful]
+// [Alien pure view (cpp) | 65 fns, 3 structs | 47 effectful]
 // effects: spawn=2
 
 #include <any>
@@ -1530,13 +1530,37 @@ template <typename M = AlVal>
   return al_vec_ref(tbl.shards, core::ets_shard_idx_i64_seeded(key, tbl.n_shards, tbl.seed));
 }
 
-/// Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline.
+/// Clamp one liveness-probe receive slice against remaining deadline ms.
+// local
+[[nodiscard]] int64_t i64_slice_ms(int64_t rem, int64_t slice) {
+  if (rem <= int64_t{0}) {
+    return int64_t{0};
+  } else if (rem < slice) {
+    return rem;
+  } else {
+    return slice;
+  }
+}
+
+/// Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] bool i64_await_ok(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] bool i64_await_ok(AlPid<EtsI64Cmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return false;
+    if (slice <= int64_t{0}) {
+      return false;
+    } else {
+      const auto rem = i64_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return false;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return i64_await_ok(sh, ref, dl, ns, i64_slice_ms(rem, ns));
+      } else {
+        return i64_await_ok(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsI64ReplyOk>(xar_m)) {
@@ -1544,7 +1568,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return true;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyVal>(xar_m)) {
@@ -1552,7 +1576,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyBool>(xar_m)) {
@@ -1560,7 +1584,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyInt>(xar_m)) {
@@ -1568,7 +1592,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyMany>(xar_m)) {
@@ -1576,7 +1600,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyErr>(xar_m)) {
@@ -1584,20 +1608,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_ok(ref, dl, i64_batch_wait(dl));
+        return i64_await_ok(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     return false;
   }
 }
 
-/// Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline.
+/// Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] std::optional<int64_t> i64_await_val(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] std::optional<int64_t> i64_await_val(AlPid<EtsI64Cmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return std::nullopt;
+    if (slice <= int64_t{0}) {
+      return std::nullopt;
+    } else {
+      const auto rem = i64_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return std::nullopt;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return i64_await_val(sh, ref, dl, ns, i64_slice_ms(rem, ns));
+      } else {
+        return i64_await_val(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsI64ReplyVal>(xar_m)) {
@@ -1606,7 +1642,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return val;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyOk>(xar_m)) {
@@ -1614,7 +1650,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyBool>(xar_m)) {
@@ -1622,7 +1658,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyInt>(xar_m)) {
@@ -1630,7 +1666,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyMany>(xar_m)) {
@@ -1638,7 +1674,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyErr>(xar_m)) {
@@ -1646,20 +1682,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_val(ref, dl, i64_batch_wait(dl));
+        return i64_await_val(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     return std::nullopt;
   }
 }
 
-/// Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline.
+/// Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] bool i64_await_bool(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] bool i64_await_bool(AlPid<EtsI64Cmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return false;
+    if (slice <= int64_t{0}) {
+      return false;
+    } else {
+      const auto rem = i64_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return false;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return i64_await_bool(sh, ref, dl, ns, i64_slice_ms(rem, ns));
+      } else {
+        return i64_await_bool(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsI64ReplyBool>(xar_m)) {
@@ -1668,7 +1716,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return al_truthy(flag);
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyOk>(xar_m)) {
@@ -1676,7 +1724,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyVal>(xar_m)) {
@@ -1684,7 +1732,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyInt>(xar_m)) {
@@ -1692,7 +1740,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyMany>(xar_m)) {
@@ -1700,7 +1748,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyErr>(xar_m)) {
@@ -1708,20 +1756,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return i64_await_bool(ref, dl, i64_batch_wait(dl));
+        return i64_await_bool(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     return false;
   }
 }
 
-/// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline.
+/// Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] std::optional<int64_t> i64_await_int(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] std::optional<int64_t> i64_await_int(AlPid<EtsI64Cmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return std::nullopt;
+    if (slice <= int64_t{0}) {
+      return std::nullopt;
+    } else {
+      const auto rem = i64_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return std::nullopt;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return i64_await_int(sh, ref, dl, ns, i64_slice_ms(rem, ns));
+      } else {
+        return i64_await_int(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsI64ReplyInt>(xar_m)) {
@@ -1730,7 +1790,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return num;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyErr>(xar_m)) {
@@ -1738,7 +1798,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyOk>(xar_m)) {
@@ -1746,7 +1806,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyVal>(xar_m)) {
@@ -1754,7 +1814,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyBool>(xar_m)) {
@@ -1762,7 +1822,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsI64ReplyMany>(xar_m)) {
@@ -1770,7 +1830,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return i64_await_int(ref, dl, i64_batch_wait(dl));
+        return i64_await_int(sh, ref, dl, slice, i64_slice_ms(i64_batch_wait(dl), slice));
       }
     }
     return std::nullopt;
@@ -1788,7 +1848,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdPut{key, val, me, ref_2, dl}));
-    return i64_await_ok(ref_2, dl, i64_wait_ms());
+    return i64_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 
@@ -1803,7 +1863,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdPutTtl{key, val, ttl_ms, me, ref_2, dl}));
-    return i64_await_ok(ref_2, dl, i64_wait_ms());
+    return i64_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 
@@ -1818,7 +1878,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdGet{key, me, ref_2, dl}));
-    return i64_await_val(ref_2, dl, i64_wait_ms());
+    return i64_await_val(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 
@@ -1833,7 +1893,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdHas{key, me, ref_2, dl}));
-    return i64_await_bool(ref_2, dl, i64_wait_ms());
+    return i64_await_bool(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 
@@ -1848,7 +1908,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdDel{key, me, ref_2, dl}));
-    return i64_await_ok(ref_2, dl, i64_wait_ms());
+    return i64_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 
@@ -1863,7 +1923,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     [[maybe_unused]] const auto _s = al_send(sh, EtsI64CmdTtl{key, me, ref_2, dl});
-    const auto res = i64_await_int(ref_2, dl, i64_wait_ms());
+    const auto res = i64_await_int(sh, ref_2, dl, int64_t{25}, int64_t{25});
     if (al_is_null(res)) {
       return int64_t{-2};
     } else {
@@ -1883,7 +1943,7 @@ template <typename M = AlVal>
     const auto ref_2 = i64_fresh_ref();
     const auto dl = i64_deadline();
     (void)(al_send(sh, EtsI64CmdIncr{key, delta, me, ref_2, dl}));
-    return i64_await_int(ref_2, dl, i64_wait_ms());
+    return i64_await_int(sh, ref_2, dl, int64_t{25}, int64_t{25});
   }
 }
 

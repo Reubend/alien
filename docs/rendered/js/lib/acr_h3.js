@@ -3408,24 +3408,50 @@ function acr_h3__acrH3Port(s) {
 
 /**
  * Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
- * with H3_NO_ERROR, then close the listener. Returns t once stopped.
+ * with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+ * consumes its DOWN notice so zero stale mail leaks.
  */
 /** @param {AcrH3__H3Server} s @caps (!io !actors) @returns {boolean} */
 function acr_h3__acrH3Stop(s) {
-  const tag = sysTimeNs();
-  send(acr_h3__h3serverPid(s), AcrH3__H3Stop(self(), tag));
-  const __xar_msg = recvTimeout(30000n); // recv-match
-  if (__xar_msg === null) {
+  const ap = acr_h3__h3serverPid(s);
+  if ((!al_truthy(acr_h3____acr_rt_pid_alive(ap)))) {
     return null;
   } else {
-    const __xar_m = __xar_msg[1];
-    if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "AcrH3__H3Ok")) {
-      const tg = __xar_m.tag;
-      if ((tg === tag)) {
-        return true;
+    const tag = sysTimeNs();
+    monitor(ap);
+    send(ap, AcrH3__H3Stop(self(), tag));
+    const __xar_msg = recvTimeout(30000n); // recv-match
+    if (__xar_msg === null) {
+      return null;
+    } else {
+      const __xar_m = __xar_msg[1];
+      if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "AcrH3__H3Ok")) {
+        const tg = __xar_m.tag;
+        if ((tg === tag)) {
+          {
+            const __xar_msg_2 = recvTimeout(2000n); // recv-match
+            if (__xar_msg_2 === null) {
+              null;
+            } else {
+              const __xar_m_2 = __xar_msg_2[1];
+              if (((isPair(__xar_m_2) && (head(__xar_m_2) === sym("down")) && (isPair(tail(__xar_m_2)) && true && (isPair(tail(tail(__xar_m_2))) && true && (tail(tail(tail(__xar_m_2))) === null)))) &&
+                ((p) => al_equal(p, ap))(head(tail(__xar_m_2))))) {
+                const p = head(tail(__xar_m_2));
+                true;
+              }
+            }
+          }
+          return true;
+        }
       }
+      if ((isPair(__xar_m) && (head(__xar_m) === sym("down")) && (isPair(tail(__xar_m)) && true && (isPair(tail(tail(__xar_m))) && true && (tail(tail(tail(__xar_m))) === null))))) {
+        const p = head(tail(__xar_m));
+        if (al_equal(p, ap)) {
+          return null;
+        }
+      }
+      return null;
     }
-    return null;
   }
 }
 
@@ -3435,29 +3461,66 @@ function acr_h3__acrH3Stop(s) {
  */
 /** @param {AcrH3__H3Server} s @param {bigint} dlNs @caps (!io !actors) @returns {boolean} */
 function acr_h3__acrH3StopDeadline(s, dlNs) {
-  const now = net.acrMonotonicNs();
-  const inner0 = al_wrap((dlNs - 250000000n));
-  const innerDl = ((inner0 > now) ? inner0 : now);
-  const tag = now;
   const ap = acr_h3__h3serverPid(s);
-  const me = self();
-  const remMs = al_wrap(al_div(al_wrap((dlNs - now)), 1000000n));
-  const waitMs = ((remMs > 0n) ? remMs : 0n);
-  send(ap, AcrH3__H3StopDeadline(me, tag, innerDl));
-  const __xar_msg = recvTimeout(waitMs); // recv-match
-  if (__xar_msg === null) {
-    sup.exitActor(ap, sym("kill"));
+  if ((!al_truthy(acr_h3____acr_rt_pid_alive(ap)))) {
     return null;
   } else {
-    const __xar_m = __xar_msg[1];
-    if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "AcrH3__H3Ok")) {
-      const tg = __xar_m.tag;
-      const v = __xar_m.v;
-      if ((tg === tag)) {
-        return al_bool((v === 1n));
+    const now = net.acrMonotonicNs();
+    const inner0 = al_wrap((dlNs - 250000000n));
+    const innerDl = ((inner0 > now) ? inner0 : now);
+    const tag = now;
+    const me = self();
+    const remMs = al_wrap(al_div(al_wrap((dlNs - now)), 1000000n));
+    const waitMs = ((remMs > 0n) ? remMs : 0n);
+    monitor(ap);
+    send(ap, AcrH3__H3StopDeadline(me, tag, innerDl));
+    const __xar_msg = recvTimeout(waitMs); // recv-match
+    if (__xar_msg === null) {
+      sup.exitActor(ap, sym("kill"));
+      {
+        const __xar_msg_2 = recvTimeout(500n); // recv-match
+        if (__xar_msg_2 === null) {
+          null;
+        } else {
+          const __xar_m = __xar_msg_2[1];
+          if (((isPair(__xar_m) && (head(__xar_m) === sym("down")) && (isPair(tail(__xar_m)) && true && (isPair(tail(tail(__xar_m))) && true && (tail(tail(tail(__xar_m))) === null)))) &&
+            ((p) => al_equal(p, ap))(head(tail(__xar_m))))) {
+            const p = head(tail(__xar_m));
+            true;
+          }
+        }
       }
+      return null;
+    } else {
+      const __xar_m = __xar_msg[1];
+      if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m._tag === "AcrH3__H3Ok")) {
+        const tg = __xar_m.tag;
+        const v = __xar_m.v;
+        if ((tg === tag)) {
+          {
+            const __xar_msg_2 = recvTimeout(2000n); // recv-match
+            if (__xar_msg_2 === null) {
+              null;
+            } else {
+              const __xar_m_2 = __xar_msg_2[1];
+              if (((isPair(__xar_m_2) && (head(__xar_m_2) === sym("down")) && (isPair(tail(__xar_m_2)) && true && (isPair(tail(tail(__xar_m_2))) && true && (tail(tail(tail(__xar_m_2))) === null)))) &&
+                ((p) => al_equal(p, ap))(head(tail(__xar_m_2))))) {
+                const p = head(tail(__xar_m_2));
+                true;
+              }
+            }
+          }
+          return al_bool((v === 1n));
+        }
+      }
+      if ((isPair(__xar_m) && (head(__xar_m) === sym("down")) && (isPair(tail(__xar_m)) && true && (isPair(tail(tail(__xar_m))) && true && (tail(tail(tail(__xar_m))) === null))))) {
+        const p = head(tail(__xar_m));
+        if (al_equal(p, ap)) {
+          return null;
+        }
+      }
+      return null;
     }
-    return null;
   }
 }
 

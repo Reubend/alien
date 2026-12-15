@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 92 fns, 3 structs | 79 effectful]
+% [Alien pure view (erlang) | 93 fns, 3 structs | 79 effectful]
 % effects: spawn=2
 -module(acr_ets).
 -export([ets_new_cap/2, ets_new/1, ets_put/3, ets_put_ttl/4, ets_get/2, ets_has/2, ets_del/2, ets_ttl/2, ets_update_counter/3, ets_get_many/2, ets_put_many/2, ets_size/1, ets_expire_now/1, ets_keys/1, ets_delete_table/1, ets_i64_new_cap/2, ets_i64_new/1, ets_i64_put/3, ets_i64_put_ttl/4, ets_i64_get/2, ets_i64_has/2, ets_i64_del/2, ets_i64_ttl/2, ets_i64_incr/3, ets_i64_put_many/3, ets_i64_get_many/2, ets_i64_size/1, ets_i64_expire_now/1, ets_i64_delete_table/1, ets_self_check_stale/0]).
@@ -1746,156 +1746,228 @@ ets_new(NShards) ->
 ets_shard_for(Tbl, Key) ->
     al_at(etstable_shard_vec(Tbl), acr_ets_core:ets_shard_idx_str_seeded(Key, etstable_n_shards(Tbl), etstable_seed(Tbl))).
 
-%% Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
+%% Clamp one liveness-probe receive slice against remaining deadline ms.
+% local
+% -spec ets_slice_ms(integer(), integer()) -> integer().
+ets_slice_ms(Rem, Slice) ->
+    case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end.
+
+%% Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec ets_await_ok(integer(), integer(), integer()) -> boolean().
-ets_await_ok(Ref, Dl, WaitMs) ->
+% -spec ets_await_ok(pid(), integer(), integer(), integer(), integer()) -> boolean().
+ets_await_ok(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsreplyok, R2} -> case (R2 =:= Ref) of
             true -> true;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyval, R2_1, _} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplybool, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplykeys, R2_4, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplymany, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyerr, R2_6, _} -> case (R2_6 =:= Ref) of
             true -> nil;
-            false -> ets_await_ok(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_ok(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = ets_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        ets_await_ok(Sh, Ref, Dl, Ns, ets_slice_ms(Rem, Ns));
+                        false -> ets_await_ok(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
+%% Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec ets_await_val(integer(), integer(), integer()) -> string() | nil.
-ets_await_val(Ref, Dl, WaitMs) ->
+% -spec ets_await_val(pid(), integer(), integer(), integer(), integer()) -> string() | nil.
+ets_await_val(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsreplyval, R2, Val} -> case (R2 =:= Ref) of
             true -> Val;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyok, R2_1} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplybool, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplykeys, R2_4, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplymany, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyerr, R2_6, _} -> case (R2_6 =:= Ref) of
             true -> nil;
-            false -> ets_await_val(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_val(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = ets_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        ets_await_val(Sh, Ref, Dl, Ns, ets_slice_ms(Rem, Ns));
+                        false -> ets_await_val(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
+%% Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec ets_await_bool(integer(), integer(), integer()) -> boolean().
-ets_await_bool(Ref, Dl, WaitMs) ->
+% -spec ets_await_bool(pid(), integer(), integer(), integer(), integer()) -> boolean().
+ets_await_bool(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsreplybool, R2, Flag} -> case (R2 =:= Ref) of
             true -> Flag;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyok, R2_1} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyval, R2_2, _} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyint, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplykeys, R2_4, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplymany, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyerr, R2_6, _} -> case (R2_6 =:= Ref) of
             true -> nil;
-            false -> ets_await_bool(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_bool(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = ets_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        ets_await_bool(Sh, Ref, Dl, Ns, ets_slice_ms(Rem, Ns));
+                        false -> ets_await_bool(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
-%% Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
+%% Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 % local
 % !caps: (!io !actors)
-% -spec ets_await_int(integer(), integer(), integer()) -> integer() | nil.
-ets_await_int(Ref, Dl, WaitMs) ->
+% -spec ets_await_int(pid(), integer(), integer(), integer(), integer()) -> integer() | nil.
+ets_await_int(Sh, Ref, Dl, Slice, WaitMs) ->
     receive
         {etsreplyint, R2, Num} -> case (R2 =:= Ref) of
             true -> Num;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyerr, R2_1, _} -> case (R2_1 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyok, R2_2} -> case (R2_2 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplyval, R2_3, _} -> case (R2_3 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplybool, R2_4, _} -> case (R2_4 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplykeys, R2_5, _} -> case (R2_5 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end;
         {etsreplymany, R2_6, _} -> case (R2_6 =:= Ref) of
             true -> nil;
-            false -> ets_await_int(Ref, Dl, ets_batch_wait(Dl))
+            false -> ets_await_int(Sh, Ref, Dl, Slice, ets_slice_ms(ets_batch_wait(Dl), Slice))
         end
     after WaitMs ->
-        nil
+        case (Slice =< 0) of
+            true -> nil;
+            false ->
+                Rem = ets_batch_wait(Dl),
+                case (Rem =< 0) of
+                    true -> nil;
+                    false -> case al_truthy(a___acr_rt_pid_alive(Sh)) of
+                        true -> Ns = case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        ets_await_int(Sh, Ref, Dl, Ns, ets_slice_ms(Rem, Ns));
+                        false -> ets_await_int(Sh, Ref, Dl, 0, 0)
+                    end
+                end
+        end
     end.
 
 %% Insert or update a persistent string key-value pair (cancels any prior TTL); returns nil on dead/badarg.
@@ -1913,7 +1985,7 @@ ets_put(Tbl, Key, Val) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmdput, Key, Val, Me, Ref, Dl}),
-                    ets_await_ok(Ref, Dl, ets_wait_ms())
+                    ets_await_ok(Sh, Ref, Dl, 25, 25)
             end
     end.
 
@@ -1932,7 +2004,7 @@ ets_put_ttl(Tbl, Key, Val, TtlMs) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmdputttl, Key, Val, TtlMs, Me, Ref, Dl}),
-                    ets_await_ok(Ref, Dl, ets_wait_ms())
+                    ets_await_ok(Sh, Ref, Dl, 25, 25)
             end
     end.
 
@@ -1951,7 +2023,7 @@ ets_get(Tbl, Key) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmdget, Key, Me, Ref, Dl}),
-                    ets_await_val(Ref, Dl, ets_wait_ms())
+                    ets_await_val(Sh, Ref, Dl, 25, 25)
             end
     end.
 
@@ -1970,7 +2042,7 @@ ets_has(Tbl, Key) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmdhas, Key, Me, Ref, Dl}),
-                    ets_await_bool(Ref, Dl, ets_wait_ms())
+                    ets_await_bool(Sh, Ref, Dl, 25, 25)
             end
     end.
 
@@ -1989,7 +2061,7 @@ ets_del(Tbl, Key) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmddel, Key, Me, Ref, Dl}),
-                    ets_await_ok(Ref, Dl, ets_wait_ms())
+                    ets_await_ok(Sh, Ref, Dl, 25, 25)
             end
     end.
 
@@ -2008,7 +2080,7 @@ ets_ttl(Tbl, Key) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     _S = (Sh ! {etscmdttl, Key, Me, Ref, Dl}),
-                    Res = ets_await_int(Ref, Dl, ets_wait_ms()),
+                    Res = ets_await_int(Sh, Ref, Dl, 25, 25),
                     case (Res =:= nil orelse Res =:= []) of
                         true -> -2;
                         false -> Res
@@ -2031,7 +2103,7 @@ ets_update_counter(Tbl, Key, Delta) ->
                     Ref = ets_fresh_ref(),
                     Dl = ets_deadline(),
                     (Sh ! {etscmdupdatecounter, Key, Delta, Me, Ref, Dl}),
-                    ets_await_int(Ref, Dl, ets_wait_ms())
+                    ets_await_int(Sh, Ref, Dl, 25, 25)
             end
     end.
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 64 fns, 3 structs | 47 effectful]
+// [Alien pure view (ts) | 65 fns, 3 structs | 47 effectful]
 // effects: spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -908,13 +908,37 @@ export namespace acr_ets_i64 {
     return al_vec_ref(etsi64tableShards(tbl), core.etsShardIdxI64Seeded(key, etsi64tableNShards(tbl), etsi64tableSeed(tbl)));
   }
 
-  /** Await EtsI64ReplyOk matching ref, discarding stale EtsI64Reply* messages inline. */
+  /** Clamp one liveness-probe receive slice against remaining deadline ms. */
+  // local
+  function i64SliceMs(rem: bigint, slice: bigint): bigint {
+    if ((rem <= 0n)) {
+      return 0n;
+    } else if ((rem < slice)) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }
+
+  /** Await EtsI64ReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function i64AwaitOk(ref: bigint, dl: bigint, waitMs: bigint): boolean {
+  function i64AwaitOk(sh: Pid<EtsI64Cmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): boolean {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = i64BatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return i64AwaitOk(sh, ref, dl, ns, i64SliceMs(rem, ns));
+        } else {
+          return i64AwaitOk(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyOk")) {
@@ -922,7 +946,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return true;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyVal")) {
@@ -930,7 +954,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyBool")) {
@@ -938,7 +962,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyInt")) {
@@ -946,7 +970,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyMany")) {
@@ -954,7 +978,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyErr")) {
@@ -962,20 +986,32 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitOk(ref, dl, i64BatchWait(dl));
+          return i64AwaitOk(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsI64ReplyVal matching ref, discarding stale EtsI64Reply* messages inline. */
+  /** Await EtsI64ReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function i64AwaitVal(ref: bigint, dl: bigint, waitMs: bigint): bigint | null {
+  function i64AwaitVal(sh: Pid<EtsI64Cmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): bigint | null {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = i64BatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return i64AwaitVal(sh, ref, dl, ns, i64SliceMs(rem, ns));
+        } else {
+          return i64AwaitVal(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyVal")) {
@@ -984,7 +1020,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return val;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyOk")) {
@@ -992,7 +1028,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyBool")) {
@@ -1000,7 +1036,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyInt")) {
@@ -1008,7 +1044,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyMany")) {
@@ -1016,7 +1052,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyErr")) {
@@ -1024,20 +1060,32 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitVal(ref, dl, i64BatchWait(dl));
+          return i64AwaitVal(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsI64ReplyBool matching ref, discarding stale EtsI64Reply* messages inline. */
+  /** Await EtsI64ReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function i64AwaitBool(ref: bigint, dl: bigint, waitMs: bigint): boolean {
+  function i64AwaitBool(sh: Pid<EtsI64Cmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): boolean {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = i64BatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return i64AwaitBool(sh, ref, dl, ns, i64SliceMs(rem, ns));
+        } else {
+          return i64AwaitBool(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyBool")) {
@@ -1046,7 +1094,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return flag;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyOk")) {
@@ -1054,7 +1102,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyVal")) {
@@ -1062,7 +1110,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyInt")) {
@@ -1070,7 +1118,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyMany")) {
@@ -1078,7 +1126,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyErr")) {
@@ -1086,20 +1134,32 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitBool(ref, dl, i64BatchWait(dl));
+          return i64AwaitBool(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       return null;
     }
   }
 
-  /** Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref, discarding stale replies inline. */
+  /** Await EtsI64ReplyInt (or EtsI64ReplyErr -> nil) matching ref from sh, fast-failing if sh exits. */
   // local
   /** @caps (!io !actors) */
-  function i64AwaitInt(ref: bigint, dl: bigint, waitMs: bigint): bigint | null {
+  function i64AwaitInt(sh: Pid<EtsI64Cmd>, ref: bigint, dl: bigint, slice: bigint, waitMs: bigint): bigint | null {
     const __xar_msg = recvTimeout(waitMs); // recv-match
     if (__xar_msg === null) {
-      return null;
+      if ((slice <= 0n)) {
+        return null;
+      } else {
+        const rem = i64BatchWait(dl);
+        if ((rem <= 0n)) {
+          return null;
+        } else if (al_truthy(__acr_rt_pid_alive(sh))) {
+          const ns = ((slice < 250n) ? al_wrap((slice * 2n)) : 250n);
+          return i64AwaitInt(sh, ref, dl, ns, i64SliceMs(rem, ns));
+        } else {
+          return i64AwaitInt(sh, ref, dl, 0n, 0n);
+        }
+      }
     } else {
       const __xar_m = __xar_msg[1];
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyInt")) {
@@ -1108,7 +1168,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return num;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyErr")) {
@@ -1116,7 +1176,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyOk")) {
@@ -1124,7 +1184,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyVal")) {
@@ -1132,7 +1192,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyBool")) {
@@ -1140,7 +1200,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "EtsI64ReplyMany")) {
@@ -1148,7 +1208,7 @@ export namespace acr_ets_i64 {
         if ((r2 === ref)) {
           return null;
         } else {
-          return i64AwaitInt(ref, dl, i64BatchWait(dl));
+          return i64AwaitInt(sh, ref, dl, slice, i64SliceMs(i64BatchWait(dl), slice));
         }
       }
       return null;
@@ -1166,7 +1226,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdPut(key, val, me, ref_2, dl));
-      return i64AwaitOk(ref_2, dl, i64WaitMs());
+      return i64AwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 
@@ -1181,7 +1241,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdPutTtl(key, val, ttlMs, me, ref_2, dl));
-      return i64AwaitOk(ref_2, dl, i64WaitMs());
+      return i64AwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 
@@ -1196,7 +1256,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdGet(key, me, ref_2, dl));
-      return i64AwaitVal(ref_2, dl, i64WaitMs());
+      return i64AwaitVal(sh, ref_2, dl, 25n, 25n);
     }
   }
 
@@ -1211,7 +1271,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdHas(key, me, ref_2, dl));
-      return i64AwaitBool(ref_2, dl, i64WaitMs());
+      return i64AwaitBool(sh, ref_2, dl, 25n, 25n);
     }
   }
 
@@ -1226,7 +1286,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdDel(key, me, ref_2, dl));
-      return i64AwaitOk(ref_2, dl, i64WaitMs());
+      return i64AwaitOk(sh, ref_2, dl, 25n, 25n);
     }
   }
 
@@ -1241,7 +1301,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       const _s = send(sh, EtsI64CmdTtl(key, me, ref_2, dl));
-      const res = i64AwaitInt(ref_2, dl, i64WaitMs());
+      const res = i64AwaitInt(sh, ref_2, dl, 25n, 25n);
       if ((res === null)) {
         return -2n;
       } else {
@@ -1261,7 +1321,7 @@ export namespace acr_ets_i64 {
       const ref_2 = i64FreshRef();
       const dl = i64Deadline();
       send(sh, EtsI64CmdIncr(key, delta, me, ref_2, dl));
-      return i64AwaitInt(ref_2, dl, i64WaitMs());
+      return i64AwaitInt(sh, ref_2, dl, 25n, 25n);
     }
   }
 

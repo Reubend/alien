@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 93 fns, 7 structs | 15 effectful]
+// [Alien pure view (rust) | 94 fns, 7 structs | 16 effectful]
 // effects: spawn=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -894,9 +894,10 @@ pub mod acr_pg {
         ]
     }
 
-    /// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
+    /// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+    /// via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
     // macro
-    pub fn pg_conn_rpc(conn: Val, req_ctor: Val, req_args: Val, reply_ctor: Val, dead_val: Val, timeout_val: Val) -> Val {
+    pub fn pg_conn_rpc(conn: Val, req_ctor: Val, req_args: Val, await_fn: Val, dead_val: Val, timeout_val: Val) -> Val {
         vec![
             sym("let"),
             vec![vec![sym("actor"), vec![sym("pgconn-actor"), conn]]],
@@ -911,16 +912,7 @@ pub mod acr_pg {
                         sym("let"),
                         vec![vec![sym("ref"), vec![sym("fresh-ref")]], vec![sym("wait"), vec![sym("reply-wait-ms"), conn]]],
                         vec![sym("send"), sym("actor"), cons(req_ctor, cons(vec![sym("self")], cons(sym("ref"), req_args)))],
-                        vec![
-                            sym("recv-match"),
-                            vec![
-                                vec![reply_ctor, sym("r"), sym("val")],
-                                sym(":when"),
-                                vec![sym("fx="), sym("r"), sym("ref")],
-                                sym("val")
-                            ],
-                            vec![vec![sym(":after"), sym("wait")], timeout_val]
-                        ]
+                        vec![await_fn, sym("actor"), sym("ref"), 25, sym("wait"), dead_val, timeout_val]
                     ]
                 ]
             ]
@@ -1681,6 +1673,52 @@ pub mod acr_pg {
         }
     }
 
+    /// Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+    /// (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+    // local
+    // !caps: !actors
+    fn await_pg_query(actor: Pid<PgConnMsg>, ref_: i64, slice: i64, rem: i64, dead_val: Result<PgQueryResult, String>, timeout_val: Result<PgQueryResult, String>) -> Result<PgQueryResult, String> {
+        let w = (if (rem <= 0) { 0 } else { (if (rem < slice) { rem } else { slice }) });
+        let got = {
+            let __xar_msg = recv_timeout(w); // recv-match
+            match __xar_msg {
+                None => {
+                    cons(None, timeout_val)
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_pg::PgConnReply::PgQueryReply(r, val) if (r == ref_) => {
+                            cons(true, val)
+                        }
+                        _ => None
+                    }
+                }
+            }
+        };
+        if al_truthy(&(head(got))) {
+            tail(got)
+        } else if (al_wrap((rem - w)) <= 0) {
+            timeout_val
+        } else if al_truthy(&(__acr_rt_pid_alive(actor))) {
+            await_pg_query(actor, ref_, (if (slice < 250) { al_wrap((slice * 2)) } else { 250 }), al_wrap((rem - w)), dead_val, timeout_val)
+        } else {
+            let __xar_msg = recv_timeout(0); // recv-match
+            match __xar_msg {
+                None => {
+                    dead_val
+                }
+                Some(__xar_m) => {
+                    match __xar_m {
+                        acr_pg::PgConnReply::PgQueryReply(r, val) if (r == ref_) => {
+                            val
+                        }
+                        _ => None
+                    }
+                }
+            }
+        }
+    }
+
     /// Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
     // !caps: (!io !actors)
     pub fn pg_query(conn: PgConn, sql: String) -> Result<PgQueryResult, String> {
@@ -1689,7 +1727,7 @@ pub mod acr_pg {
         } else if (sql.len() > 16777211) {
             err("limit: Postgres message body exceeds 16 MiB")
         } else {
-            pg_conn_rpc(conn, pgreqquery, sql(), pgqueryreply, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"))
+            pg_conn_rpc(conn, pgreqquery, sql(), await_pg_query, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"))
         }
     }
 

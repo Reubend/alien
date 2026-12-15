@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 123 fns, 22 structs | 72 effectful]
+// [Alien pure view (ts) | 125 fns, 22 structs | 74 effectful]
 // effects: spawn=4
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -263,11 +263,11 @@ export namespace acr_grpc_stream {
           if (((ftype === 8n) && (plen === 4n) && (hp.readU31Be(payload, 0n) === 0n))) {
             return GsRfOk(frame, nbuf, noff);
           } else {
-            const __xar_t18_tmp802 = hp.validateH2Frame(frame);
-            if ((__xar_t18_tmp802 === null)) {
+            const __xar_t18_tmp807 = hp.validateH2Frame(frame);
+            if ((__xar_t18_tmp807 === null)) {
               return GsRfOk(frame, nbuf, noff);
             } else {
-              const verr = __xar_t18_tmp802;
+              const verr = __xar_t18_tmp807;
               return GsRfErr(head(verr), tail(verr));
             }
           }
@@ -2409,36 +2409,97 @@ export namespace acr_grpc_stream {
     return grpcStreamConnectTlsOpts(host, port, sni, opts, 4194304n, 4194304n);
   }
 
-  /** Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid. */
+  /** Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p). */
   // local
-  /** @caps (!io !actors) */
-  function openStreamImpl(conn: GrpcStreamConn, service: string, method: string, md: ReadonlyMap<string, string>, timeoutMs: bigint): GrpcClientStream | null {
-    const coord = grpcstreamconnCoord(conn);
-    const path = ("/" + service + "/" + method);
-    const tok = net.acrMonotonicNs();
-    const deadline = ((timeoutMs > 0n) ? al_wrap((tok + al_wrap((gc.imin(timeoutMs, 86400000n) * 1000000n)))) : 0n);
-    const me: Pid<GcReply> = self();
-    send(coord, GcOpen(path, md, timeoutMs, me, tok));
-    const sid = (() => {
-      const __xar_msg = recvTimeout(10000n); // recv-match
+  /** @caps !actors */
+  function __acr_rt_pid_alive<M>(p: Pid<M>): boolean {
+    const _s = self();
+    if (al_eq(p, _s)) {
+      return true;
+    } else {
+      return pidp(p);
+    }
+  }
+
+  /** Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors). */
+  // local
+  /** @caps !actors */
+  function awaitGcReply(coord: Pid<GcMsg>, tok: bigint, slice: bigint, rem: bigint): GcReply | null {
+    const w = ((rem <= 0n) ? 0n : ((rem < slice) ? rem : slice));
+    const got = (() => {
+      const __xar_msg = recvTimeout(w); // recv-match
       if (__xar_msg === null) {
-        return -1n;
+        return null;
       } else {
         const __xar_m = __xar_msg[1];
         if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcOpenRes")) {
           const t0 = __xar_m.tok;
           const s = __xar_m.sid;
           if ((t0 === tok)) {
-            return s;
+            return GcOpenRes(t0, s);
+          }
+        }
+        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcBoolRes")) {
+          const t0 = __xar_m.tok;
+          const ok = __xar_m.ok;
+          if ((t0 === tok)) {
+            return GcBoolRes(t0, ok);
+          }
+        }
+        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcRecvRes")) {
+          const t0 = __xar_m.tok;
+          const item = __xar_m.item;
+          if ((t0 === tok)) {
+            return GcRecvRes(t0, item);
+          }
+        }
+        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcFinishRes")) {
+          const t0 = __xar_m.tok;
+          const resp = __xar_m.resp;
+          if ((t0 === tok)) {
+            return GcFinishRes(t0, resp);
           }
         }
         return null;
       }
     })();
-    if ((sid < 0n)) {
+    if ((!(got === null))) {
+      return got;
+    } else if ((al_wrap((rem - w)) <= 0n)) {
+      return null;
+    } else if (al_truthy(__acr_rt_pid_alive(coord))) {
+      return awaitGcReply(coord, tok, ((slice < 250n) ? al_wrap((slice * 2n)) : 250n), al_wrap((rem - w)));
+    } else {
+      return awaitGcReply(coord, tok, 0n, 0n);
+    }
+  }
+
+  /** Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid. */
+  // local
+  /** @caps (!io !actors) */
+  function openStreamImpl(conn: GrpcStreamConn, service: string, method: string, md: ReadonlyMap<string, string>, timeoutMs: bigint): GrpcClientStream | null {
+    const coord = grpcstreamconnCoord(conn);
+    if ((!al_truthy(__acr_rt_pid_alive(coord)))) {
       return null;
     } else {
-      return makeGrpcclientstream(coord, sid, deadline);
+      const path = ("/" + service + "/" + method);
+      const tok = net.acrMonotonicNs();
+      const deadline = ((timeoutMs > 0n) ? al_wrap((tok + al_wrap((gc.imin(timeoutMs, 86400000n) * 1000000n)))) : 0n);
+      const me: Pid<GcReply> = self();
+      send(coord, GcOpen(path, md, timeoutMs, me, tok));
+      const sid = (() => {
+        const __xar_m = awaitGcReply(coord, tok, 25n, 10000n);
+        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcOpenRes")) {
+          const s = __xar_m.sid;
+          return s;
+        }
+        return -1n;
+      })();
+      if ((sid < 0n)) {
+        return null;
+      } else {
+        return makeGrpcclientstream(coord, sid, deadline);
+      }
     }
   }
 
@@ -2470,23 +2531,21 @@ export namespace acr_grpc_stream {
   /** @caps (!io !actors) */
   export function grpcClientSend(cs: GrpcClientStream, payload: string): boolean {
     const coord = grpcclientstreamCoord(cs);
-    const sid = grpcclientstreamSid(cs);
-    const tok = net.acrMonotonicNs();
-    const me: Pid<GcReply> = self();
-    const wait = streamWaitMs(cs, 60000n);
-    send(coord, GcSend(sid, payload, me, tok));
-    const __xar_msg = recvTimeout(wait); // recv-match
-    if (__xar_msg === null) {
-      send(coord, GcSendCancel(sid, tok));
+    if ((!al_truthy(__acr_rt_pid_alive(coord)))) {
       return null;
     } else {
-      const __xar_m = __xar_msg[1];
+      const sid = grpcclientstreamSid(cs);
+      const tok = net.acrMonotonicNs();
+      const me: Pid<GcReply> = self();
+      const wait = streamWaitMs(cs, 60000n);
+      send(coord, GcSend(sid, payload, me, tok));
+      const __xar_m = awaitGcReply(coord, tok, 25n, wait);
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcBoolRes")) {
-        const t0 = __xar_m.tok;
         const ok = __xar_m.ok;
-        if ((t0 === tok)) {
-          return ok;
-        }
+        return ok;
+      }
+      if (al_truthy(__acr_rt_pid_alive(coord))) {
+        send(coord, GcSendCancel(sid, tok));
       }
       return null;
     }
@@ -2496,23 +2555,21 @@ export namespace acr_grpc_stream {
   /** @caps (!io !actors) */
   export function grpcClientCloseSend(cs: GrpcClientStream): boolean {
     const coord = grpcclientstreamCoord(cs);
-    const sid = grpcclientstreamSid(cs);
-    const tok = net.acrMonotonicNs();
-    const me: Pid<GcReply> = self();
-    const wait = streamWaitMs(cs, 30000n);
-    send(coord, GcCloseSend(sid, me, tok));
-    const __xar_msg = recvTimeout(wait); // recv-match
-    if (__xar_msg === null) {
-      send(coord, GcCloseSendCancel(sid, tok));
+    if ((!al_truthy(__acr_rt_pid_alive(coord)))) {
       return null;
     } else {
-      const __xar_m = __xar_msg[1];
+      const sid = grpcclientstreamSid(cs);
+      const tok = net.acrMonotonicNs();
+      const me: Pid<GcReply> = self();
+      const wait = streamWaitMs(cs, 30000n);
+      send(coord, GcCloseSend(sid, me, tok));
+      const __xar_m = awaitGcReply(coord, tok, 25n, wait);
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcBoolRes")) {
-        const t0 = __xar_m.tok;
         const ok = __xar_m.ok;
-        if ((t0 === tok)) {
-          return ok;
-        }
+        return ok;
+      }
+      if (al_truthy(__acr_rt_pid_alive(coord))) {
+        send(coord, GcCloseSendCancel(sid, tok));
       }
       return null;
     }
@@ -2522,25 +2579,25 @@ export namespace acr_grpc_stream {
   /** @caps (!io !actors) */
   export function grpcClientRecvTimeout(cs: GrpcClientStream, timeoutMs: bigint): GrpcRecvItem {
     const coord = grpcclientstreamCoord(cs);
-    const sid = grpcclientstreamSid(cs);
-    const tok = net.acrMonotonicNs();
-    const me: Pid<GcReply> = self();
-    const wait = ((timeoutMs > 0n) ? timeoutMs : streamWaitMs(cs, 60000n));
-    send(coord, GcRecv(sid, me, tok));
-    const __xar_msg = recvTimeout(wait); // recv-match
-    if (__xar_msg === null) {
-      send(coord, GcRecvCancel(sid, tok));
-      return GrpcRecvErr(4n, "recv timeout");
+    if ((!al_truthy(__acr_rt_pid_alive(coord)))) {
+      return GrpcRecvErr(14n, "connection closed");
     } else {
-      const __xar_m = __xar_msg[1];
+      const sid = grpcclientstreamSid(cs);
+      const tok = net.acrMonotonicNs();
+      const me: Pid<GcReply> = self();
+      const wait = ((timeoutMs > 0n) ? timeoutMs : streamWaitMs(cs, 60000n));
+      send(coord, GcRecv(sid, me, tok));
+      const __xar_m = awaitGcReply(coord, tok, 25n, wait);
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcRecvRes")) {
-        const t0 = __xar_m.tok;
         const item = __xar_m.item;
-        if ((t0 === tok)) {
-          return item;
-        }
+        return item;
       }
-      return null;
+      if (al_truthy(__acr_rt_pid_alive(coord))) {
+        send(coord, GcRecvCancel(sid, tok));
+        return GrpcRecvErr(4n, "recv timeout");
+      } else {
+        return GrpcRecvErr(14n, "connection closed");
+      }
     }
   }
 
@@ -2561,23 +2618,23 @@ export namespace acr_grpc_stream {
   /** @caps (!io !actors) */
   export function grpcClientFinish(cs: GrpcClientStream): GrpcStreamResponse {
     const coord = grpcclientstreamCoord(cs);
-    const tok = net.acrMonotonicNs();
-    const me: Pid<GcReply> = self();
-    const wait = streamWaitMs(cs, 60000n);
-    send(coord, GcFinish(grpcclientstreamSid(cs), me, tok));
-    const __xar_msg = recvTimeout(wait); // recv-match
-    if (__xar_msg === null) {
-      return streamErr(4n, "deadline exceeded");
+    if ((!al_truthy(__acr_rt_pid_alive(coord)))) {
+      return streamErr(14n, "connection closed");
     } else {
-      const __xar_m = __xar_msg[1];
+      const tok = net.acrMonotonicNs();
+      const me: Pid<GcReply> = self();
+      const wait = streamWaitMs(cs, 60000n);
+      send(coord, GcFinish(grpcclientstreamSid(cs), me, tok));
+      const __xar_m = awaitGcReply(coord, tok, 25n, wait);
       if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "GcFinishRes")) {
-        const t0 = __xar_m.tok;
         const resp = __xar_m.resp;
-        if ((t0 === tok)) {
-          return resp;
-        }
+        return resp;
       }
-      return null;
+      if (al_truthy(__acr_rt_pid_alive(coord))) {
+        return streamErr(4n, "deadline exceeded");
+      } else {
+        return streamErr(14n, "connection closed");
+      }
     }
   }
 

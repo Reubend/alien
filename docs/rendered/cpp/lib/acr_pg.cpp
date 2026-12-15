@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 93 fns, 7 structs | 15 effectful]
+// [Alien pure view (cpp) | 94 fns, 7 structs | 16 effectful]
 // effects: spawn=1
 
 #include <any>
@@ -1524,9 +1524,10 @@ struct PgStartupState;
   );
 }
 
-/// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
+/// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+/// via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
 // macro
-[[nodiscard]] AlVal pg_conn_rpc(auto conn, auto req_ctor, auto req_args, auto reply_ctor, auto dead_val, auto timeout_val) {
+[[nodiscard]] AlVal pg_conn_rpc(auto conn, auto req_ctor, auto req_args, auto await_fn, auto dead_val, auto timeout_val) {
   return al_list(
     al_sym("let"),
     al_list(al_list(al_sym("actor"), al_list(al_sym("pgconn-actor"), conn))),
@@ -1549,14 +1550,13 @@ struct PgStartupState;
             al_cons(req_ctor, al_cons(sexp(al_sym("self")), al_cons(al_sym("ref"), req_args)))
           ),
           al_list(
-            al_sym("recv-match"),
-            al_list(
-              al_list(reply_ctor, al_sym("r"), al_sym("val")),
-              al_sym(":when"),
-              sexp(al_sym("fx="), al_sym("r"), al_sym("ref")),
-              al_sym("val")
-            ),
-            al_list(sexp(al_sym(":after"), al_sym("wait")), timeout_val)
+            await_fn,
+            al_sym("actor"),
+            al_sym("ref"),
+            int64_t{25},
+            al_sym("wait"),
+            dead_val,
+            timeout_val
           )
         )
       )
@@ -2527,6 +2527,67 @@ template <typename M = AlVal>
   }
 }
 
+/// Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+/// (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+// local
+// effects: !actors
+[[nodiscard]] Result<PgQueryResult, std::string> await_pg_query(AlPid<PgConnMsg> actor, int64_t ref, int64_t slice, int64_t rem, Result<PgQueryResult, std::string> dead_val, Result<PgQueryResult, std::string> timeout_val) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return al_cons(nullptr, timeout_val);
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<PgQueryReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return al_cons(true, val);
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (al_truthy(al_head(got))) {
+    return al_tail(got);
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return timeout_val;
+  } else if (_x_acr_rt_pid_alive(actor)) {
+    return await_pg_query(
+      actor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w),
+      dead_val,
+      timeout_val
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return dead_val;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<PgQueryReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return val;
+        }
+      }
+      return {};
+    }
+  }
+}
+
 /// Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
 // effects: (!io !actors)
 [[nodiscard]] Result<PgQueryResult, std::string> pg_query(PgConn conn, std::string sql) {
@@ -2539,7 +2600,7 @@ template <typename M = AlVal>
       conn,
       pgreqquery,
       sql(),
-      pgqueryreply,
+      await_pg_query,
       err("io: Postgres connection closed"),
       err("io: pg-query actor reply timeout")
     );

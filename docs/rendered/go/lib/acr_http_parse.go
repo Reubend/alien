@@ -2471,11 +2471,15 @@ func readUntilEofDl(s DlSrc, parts []string, total int64, maxBody int64, dl int6
 	if (total > maxBody) {
 		return makeDlres(alSym("too-large"), "body too large", "", s)
 	} else {
-		rd := dlRead(s, 16384, dl)
+		rem := alWrap((maxBody - total))
+		ask := func() any { if (rem < 16383) { return alWrap((rem + 1)) }; return 16384 }()
+		rd := dlRead(s, ask, dl)
 		if (!(alEq(alAt(rd, 0), alSym("ok")))) {
 			return dlFail(rd, alSym("err-partial"))
 		} else if (alLen(alAt(rd, 2)) == 0) {
 			return makeDlres(alSym("ok"), dlJoin(parts), "", alAt(rd, 1))
+		} else if (alLen(alAt(rd, 2)) > rem) {
+			return makeDlres(alSym("too-large"), "body too large", "", alAt(rd, 1))
 		} else {
 			return readUntilEofDl(
 				alAt(rd, 1),

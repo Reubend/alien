@@ -2356,18 +2356,26 @@ read_until_eof_dl(S, Parts, Total, MaxBody, Dl) ->
     case (Total > MaxBody) of
         true -> make_dlres('too-large', "body too large", "", S);
         false ->
-            Rd = dl_read(S, 16384, Dl),
+            Rem = al_wrap((MaxBody - Total)),
+            Ask = case (Rem < 16383) of
+                true -> al_wrap((Rem + 1));
+                false -> 16384
+            end,
+            Rd = dl_read(S, Ask, Dl),
             case (not (al_at(Rd, 0) =:= ok)) of
                 true -> dl_fail(Rd, 'err-partial');
                 false -> case (al_len(al_at(Rd, 2)) =:= 0) of
                     true -> make_dlres(ok, dl_join(Parts), "", al_at(Rd, 1));
-                    false -> read_until_eof_dl(
-                        al_at(Rd, 1),
-                        al_cons(al_at(Rd, 2), Parts),
-                        al_wrap((Total + al_len(al_at(Rd, 2)))),
-                        MaxBody,
-                        Dl
-                    )
+                    false -> case (al_len(al_at(Rd, 2)) > Rem) of
+                        true -> make_dlres('too-large', "body too large", "", al_at(Rd, 1));
+                        false -> read_until_eof_dl(
+                            al_at(Rd, 1),
+                            al_cons(al_at(Rd, 2), Parts),
+                            al_wrap((Total + al_len(al_at(Rd, 2)))),
+                            MaxBody,
+                            Dl
+                        )
+                    end
                 end
             end
     end.

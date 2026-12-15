@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 93 fns, 7 structs | 15 effectful]
+# [Alien pure view (python) | 94 fns, 7 structs | 16 effectful]
 # effects: spawn=1
 from __future__ import annotations
 from dataclasses import dataclass
@@ -852,9 +852,10 @@ def acr_pg__decode_pg_counted(blen, buf, bstart, bend, label, dec_fn, ctor):
         ]
     ]
 
-# Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
+# Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+# via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
 # macro
-def acr_pg__pg_conn_rpc(conn, req_ctor, req_args, reply_ctor, dead_val, timeout_val):
+def acr_pg__pg_conn_rpc(conn, req_ctor, req_args, await_fn, dead_val, timeout_val):
     return [
         sym("let"),
         [[sym("actor"), [sym("pgconn-actor"), conn]]],
@@ -869,11 +870,7 @@ def acr_pg__pg_conn_rpc(conn, req_ctor, req_args, reply_ctor, dead_val, timeout_
                     sym("let"),
                     [[sym("ref"), [sym("fresh-ref")]], [sym("wait"), [sym("reply-wait-ms"), conn]]],
                     [sym("send"), sym("actor"), cons(req_ctor, cons([sym("self")], cons(sym("ref"), req_args)))],
-                    [
-                        sym("recv-match"),
-                        [[reply_ctor, sym("r"), sym("val")], sym(":when"), [sym("fx="), sym("r"), sym("ref")], sym("val")],
-                        [[sym(":after"), sym("wait")], timeout_val]
-                    ]
+                    [await_fn, sym("actor"), sym("ref"), 25, sym("wait"), dead_val, timeout_val]
                 ]
             ]
         ]
@@ -1492,6 +1489,43 @@ def acr_pg__drain_pg_replies() -> bool:
     else:
         return True
 
+# Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+# (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+# local
+# !caps: !actors
+def acr_pg__await_pg_query(actor: Pid[AcrPg__PgConnMsg], ref: int, slice: int, rem: int, dead_val: Result[AcrPg__PgQueryResult, str], timeout_val: Result[AcrPg__PgQueryResult, str]) -> Result[AcrPg__PgQueryResult, str]:
+    w = (0 if (rem <= 0) else (rem if (rem < slice) else slice))
+    got = (
+        lambda __xar_msg:
+            (
+                cons(None, timeout_val)
+                if (__xar_msg is None)
+                else (
+                    lambda __xar_m:
+                        (
+                            (lambda r, val: cons(True, val))(__xar_m.ref, __xar_m.res)
+                            if (isinstance(__xar_m, AcrPg__PgQueryReply) and (lambda r, val: al_num_eq(r, ref))(__xar_m.ref, __xar_m.res))
+                            else None
+                        )
+                )(__xar_msg[1])
+            )
+    )(recv_timeout(w))
+    if al_truthy(head(got)):
+        return tail(got)
+    elif (al_wrap((rem - w)) <= 0):
+        return timeout_val
+    elif al_truthy(acr_pg____acr_rt_pid_alive(actor)):
+        return acr_pg__await_pg_query(actor, ref, (al_wrap((slice * 2)) if (slice < 250) else 250), al_wrap((rem - w)), dead_val, timeout_val)
+    else:
+        __xar_msg = recv_timeout(0)  # recv-match
+        if __xar_msg is None:
+            return dead_val
+        else:
+            __xar_m = __xar_msg[1]
+            match __xar_m:
+                case AcrPg__PgQueryReply(r, val) if al_num_eq(r, ref):
+                    return val
+
 # Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
 # !caps: (!io !actors)
 def acr_pg__pg_query(conn: AcrPg__PgConn, sql: str) -> Result[AcrPg__PgQueryResult, str]:
@@ -1500,7 +1534,7 @@ def acr_pg__pg_query(conn: AcrPg__PgConn, sql: str) -> Result[AcrPg__PgQueryResu
     elif (al_len(sql) > 16777211):
         return err("limit: Postgres message body exceeds 16 MiB")
     else:
-        return acr_pg__pg_conn_rpc(conn, acr_pg__pgreqquery, sql(), acr_pg__pgqueryreply, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"))
+        return acr_pg__pg_conn_rpc(conn, acr_pg__pgreqquery, sql(), acr_pg__await_pg_query, err("io: Postgres connection closed"), err("io: pg-query actor reply timeout"))
 
 # Send PostgreSQL Terminate ('X'), close the TCP socket, stop the connection actor, and consume
 # its DOWN so subsequent operations observe the closed actor immediately with zero stale mail.

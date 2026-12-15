@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 92 fns, 3 structs | 79 effectful]
+// [Alien pure view (rust) | 93 fns, 3 structs | 79 effectful]
 // effects: spawn=2
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
@@ -1643,14 +1643,38 @@ pub mod acr_ets {
         al_vec_ref(etstable_shard_vec(tbl), core::ets_shard_idx_str_seeded(key, etstable_n_shards(tbl), etstable_seed(tbl)))
     }
 
-    /// Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
+    /// Clamp one liveness-probe receive slice against remaining deadline ms.
+    // local
+    fn ets_slice_ms(rem: i64, slice: i64) -> i64 {
+        if (rem <= 0) {
+            0
+        } else if (rem < slice) {
+            rem
+        } else {
+            slice
+        }
+    }
+
+    /// Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn ets_await_ok(ref_: i64, dl: i64, wait_ms: i64) -> bool {
+    fn ets_await_ok(sh: Pid<EtsShardCmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> bool {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = ets_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        ets_await_ok(sh, ref_, dl, ns, ets_slice_ms(rem, ns))
+                    } else {
+                        ets_await_ok(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1658,49 +1682,49 @@ pub mod acr_ets {
                         if (r2 == ref_) {
                             true
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyKeys(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyMany(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_ok(ref_, dl, ets_batch_wait(dl))
+                            ets_await_ok(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1708,14 +1732,26 @@ pub mod acr_ets {
         }
     }
 
-    /// Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
+    /// Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn ets_await_val(ref_: i64, dl: i64, wait_ms: i64) -> Option<String> {
+    fn ets_await_val(sh: Pid<EtsShardCmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> Option<String> {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = ets_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        ets_await_val(sh, ref_, dl, ns, ets_slice_ms(rem, ns))
+                    } else {
+                        ets_await_val(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1723,49 +1759,49 @@ pub mod acr_ets {
                         if (r2 == ref_) {
                             val
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyKeys(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyMany(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_val(ref_, dl, ets_batch_wait(dl))
+                            ets_await_val(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1773,14 +1809,26 @@ pub mod acr_ets {
         }
     }
 
-    /// Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
+    /// Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn ets_await_bool(ref_: i64, dl: i64, wait_ms: i64) -> bool {
+    fn ets_await_bool(sh: Pid<EtsShardCmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> bool {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = ets_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        ets_await_bool(sh, ref_, dl, ns, ets_slice_ms(rem, ns))
+                    } else {
+                        ets_await_bool(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1788,49 +1836,49 @@ pub mod acr_ets {
                         if (r2 == ref_) {
                             flag
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyInt(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyKeys(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyMany(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_bool(ref_, dl, ets_batch_wait(dl))
+                            ets_await_bool(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1838,14 +1886,26 @@ pub mod acr_ets {
         }
     }
 
-    /// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
+    /// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
     // local
     // !caps: (!io !actors)
-    fn ets_await_int(ref_: i64, dl: i64, wait_ms: i64) -> Option<i64> {
+    fn ets_await_int(sh: Pid<EtsShardCmd>, ref_: i64, dl: i64, slice: i64, wait_ms: i64) -> Option<i64> {
         let __xar_msg = recv_timeout(wait_ms); // recv-match
         match __xar_msg {
             None => {
-                None
+                if (slice <= 0) {
+                    None
+                } else {
+                    let rem = ets_batch_wait(dl);
+                    if (rem <= 0) {
+                        None
+                    } else if al_truthy(&(__acr_rt_pid_alive(sh))) {
+                        let ns = (if (slice < 250) { al_wrap((slice * 2)) } else { 250 });
+                        ets_await_int(sh, ref_, dl, ns, ets_slice_ms(rem, ns))
+                    } else {
+                        ets_await_int(sh, ref_, dl, 0, 0)
+                    }
+                }
             }
             Some(__xar_m) => {
                 match __xar_m {
@@ -1853,49 +1913,49 @@ pub mod acr_ets {
                         if (r2 == ref_) {
                             num
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyErr(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyOk(r2) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyVal(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyBool(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyKeys(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                     acr_ets::EtsShardReply::EtsReplyMany(r2, _) => {
                         if (r2 == ref_) {
                             None
                         } else {
-                            ets_await_int(ref_, dl, ets_batch_wait(dl))
+                            ets_await_int(sh, ref_, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice))
                         }
                     }
                 }
@@ -1917,7 +1977,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdPut(key, val, me, ref__2, dl));
-                ets_await_ok(ref__2, dl, ets_wait_ms())
+                ets_await_ok(sh, ref__2, dl, 25, 25)
             }
         }
     }
@@ -1936,7 +1996,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdPutTtl(key, val, ttl_ms, me, ref__2, dl));
-                ets_await_ok(ref__2, dl, ets_wait_ms())
+                ets_await_ok(sh, ref__2, dl, 25, 25)
             }
         }
     }
@@ -1955,7 +2015,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdGet(key, me, ref__2, dl));
-                ets_await_val(ref__2, dl, ets_wait_ms())
+                ets_await_val(sh, ref__2, dl, 25, 25)
             }
         }
     }
@@ -1974,7 +2034,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdHas(key, me, ref__2, dl));
-                ets_await_bool(ref__2, dl, ets_wait_ms())
+                ets_await_bool(sh, ref__2, dl, 25, 25)
             }
         }
     }
@@ -1993,7 +2053,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdDel(key, me, ref__2, dl));
-                ets_await_ok(ref__2, dl, ets_wait_ms())
+                ets_await_ok(sh, ref__2, dl, 25, 25)
             }
         }
     }
@@ -2012,7 +2072,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 let _s = send(sh, acr_ets::EtsShardCmd::EtsCmdTtl(key, me, ref__2, dl));
-                let res = ets_await_int(ref__2, dl, ets_wait_ms());
+                let res = ets_await_int(sh, ref__2, dl, 25, 25);
                 if res.is_none() {
                     -2
                 } else {
@@ -2036,7 +2096,7 @@ pub mod acr_ets {
                 let ref__2 = ets_fresh_ref();
                 let dl = ets_deadline();
                 send(sh, acr_ets::EtsShardCmd::EtsCmdUpdateCounter(key, delta, me, ref__2, dl));
-                ets_await_int(ref__2, dl, ets_wait_ms())
+                ets_await_int(sh, ref__2, dl, 25, 25)
             }
         }
     }

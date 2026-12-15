@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 110 fns, 16 structs | 62 effectful]
+// [Alien pure view (ts) | 112 fns, 16 structs | 64 effectful]
 // effects: spawn=3
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -2381,15 +2381,44 @@ export namespace acr_observer {
     }
   }
 
-  /** Await the ObsReply matching correlation ref with a 5s safety timeout, raising on timeout. */
+  /** Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p). */
   // local
   /** @caps !actors */
-  function awaitObsReply(ref: bigint): ObsReply {
-    const __xar_t18_tmp756 = awaitObsReplyOpt(ref, 5000n);
-    if ((__xar_t18_tmp756 === null)) {
+  function __acr_rt_pid_alive<M>(p: Pid<M>): boolean {
+    const _s = self();
+    if (al_eq(p, _s)) {
+      return true;
+    } else {
+      return pidp(p);
+    }
+  }
+
+  /** Await ObsReply matching ref from target up to rem ms, fast-failing if target exits (zero leaked monitors). */
+  // local
+  /** @caps !actors */
+  function awaitObsReplyOn(target: Pid<ObsCmd>, ref: bigint, slice: bigint, rem: bigint): ObsReply | null {
+    const w = ((rem <= 0n) ? 0n : ((rem < slice) ? rem : slice));
+    const got = awaitObsReplyOpt(ref, w);
+    if ((!(got === null))) {
+      return got;
+    } else if ((al_wrap((rem - w)) <= 0n)) {
+      return null;
+    } else if (al_truthy(__acr_rt_pid_alive(target))) {
+      return awaitObsReplyOn(target, ref, ((slice < 250n) ? al_wrap((slice * 2n)) : 250n), al_wrap((rem - w)));
+    } else {
+      return awaitObsReplyOpt(ref, 0n);
+    }
+  }
+
+  /** Await the ObsReply matching correlation ref from target with a 5s safety timeout, raising on timeout/dead target. */
+  // local
+  /** @caps !actors */
+  function awaitObsReply(target: Pid<ObsCmd>, ref: bigint): ObsReply {
+    const __xar_t18_tmp762 = awaitObsReplyOn(target, ref, 25n, 5000n);
+    if ((__xar_t18_tmp762 === null)) {
       throw new Error("acr_observer: engine rpc timeout");
     } else {
-      const rep = __xar_t18_tmp756;
+      const rep = __xar_t18_tmp762;
       return rep;
     }
   }
@@ -2398,14 +2427,14 @@ export namespace acr_observer {
   // local
   /** @caps (!actors !try) */
   function rpcJsonOpt(engine: Pid<ObsCmd>, ref: bigint, cmd: ObsCmd, timeoutMs: bigint): string | null {
-    if ((!(al_truthy(trySendEngine(engine, cmd))))) {
+    if (((!al_truthy(__acr_rt_pid_alive(engine))) || (!(al_truthy(trySendEngine(engine, cmd)))))) {
       return null;
     } else {
-      const __xar_t18_tmp756 = awaitObsReplyOpt(ref, timeoutMs);
-      if ((__xar_t18_tmp756 === null)) {
+      const __xar_t18_tmp762 = awaitObsReplyOn(engine, ref, 25n, timeoutMs);
+      if ((__xar_t18_tmp762 === null)) {
         return null;
       } else {
-        const rep = __xar_t18_tmp756;
+        const rep = __xar_t18_tmp762;
         const __xar_m = rep;
         if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsJsonReply")) {
           const j = __xar_m.json;
@@ -2554,21 +2583,21 @@ export namespace acr_observer {
   /** Extract lowercase HTTP header hname from request record req, returning "" if absent. */
   // local
   function reqHeader(req: http.Httpreq, hname: string): string {
-    const __xar_t18_tmp756 = req;
-    const __xar_t18_tmp757 = (__xar_t18_tmp756 instanceof Map);
-    const __xar_t18_tmp758 = (al_truthy(__xar_t18_tmp757) ? ((__xar_t18_tmp756).get(sym(":headers")) ?? null) : null);
-    const __xar_t18_tmp759 = (
-      al_truthy(__xar_t18_tmp757)
-        ? ((__xar_t18_tmp758 === null) ? (__xar_t18_tmp756).has(sym(":headers")) : true)
+    const __xar_t18_tmp762 = req;
+    const __xar_t18_tmp763 = (__xar_t18_tmp762 instanceof Map);
+    const __xar_t18_tmp764 = (al_truthy(__xar_t18_tmp763) ? ((__xar_t18_tmp762).get(sym(":headers")) ?? null) : null);
+    const __xar_t18_tmp765 = (
+      al_truthy(__xar_t18_tmp763)
+        ? ((__xar_t18_tmp764 === null) ? (__xar_t18_tmp762).has(sym(":headers")) : true)
         : null
     );
-    if ((al_truthy(__xar_t18_tmp757) && al_truthy(__xar_t18_tmp759))) {
-      const hdrs = __xar_t18_tmp758;
-      const __xar_t18_tmp756_2 = (hdrs.get(hname) ?? null);
-      if ((__xar_t18_tmp756_2 === null)) {
+    if ((al_truthy(__xar_t18_tmp763) && al_truthy(__xar_t18_tmp765))) {
+      const hdrs = __xar_t18_tmp764;
+      const __xar_t18_tmp762_2 = (hdrs.get(hname) ?? null);
+      if ((__xar_t18_tmp762_2 === null)) {
         return "";
       } else {
-        const val = __xar_t18_tmp756_2;
+        const val = __xar_t18_tmp762_2;
         if (stringp(val)) {
           return val;
         } else {
@@ -2583,16 +2612,16 @@ export namespace acr_observer {
   /** Report whether request record req carries header hname at all, so an empty value is told apart from absence. */
   // local
   function reqHasHeader(req: http.Httpreq, hname: string): boolean {
-    const __xar_t18_tmp756 = req;
-    const __xar_t18_tmp757 = (__xar_t18_tmp756 instanceof Map);
-    const __xar_t18_tmp758 = (al_truthy(__xar_t18_tmp757) ? ((__xar_t18_tmp756).get(sym(":headers")) ?? null) : null);
-    const __xar_t18_tmp759 = (
-      al_truthy(__xar_t18_tmp757)
-        ? ((__xar_t18_tmp758 === null) ? (__xar_t18_tmp756).has(sym(":headers")) : true)
+    const __xar_t18_tmp762 = req;
+    const __xar_t18_tmp763 = (__xar_t18_tmp762 instanceof Map);
+    const __xar_t18_tmp764 = (al_truthy(__xar_t18_tmp763) ? ((__xar_t18_tmp762).get(sym(":headers")) ?? null) : null);
+    const __xar_t18_tmp765 = (
+      al_truthy(__xar_t18_tmp763)
+        ? ((__xar_t18_tmp764 === null) ? (__xar_t18_tmp762).has(sym(":headers")) : true)
         : null
     );
-    if ((al_truthy(__xar_t18_tmp757) && al_truthy(__xar_t18_tmp759))) {
-      const hdrs = __xar_t18_tmp758;
+    if ((al_truthy(__xar_t18_tmp763) && al_truthy(__xar_t18_tmp765))) {
+      const hdrs = __xar_t18_tmp764;
       return al_bool(hdrs.has(hname));
     } else {
       throw new Error("Match failure");
@@ -2603,11 +2632,11 @@ export namespace acr_observer {
   // local
   /** @caps (!actors !try) */
   function httpJsonRpcResp(engine: Pid<ObsCmd>, ref: bigint, cmd: ObsCmd): http.Httpresp {
-    const __xar_t18_tmp756 = rpcJsonOpt(engine, ref, cmd, 1500n);
-    if ((__xar_t18_tmp756 === null)) {
+    const __xar_t18_tmp762 = rpcJsonOpt(engine, ref, cmd, 1500n);
+    if ((__xar_t18_tmp762 === null)) {
       return httpJsonResp(503n, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
     } else {
-      const body = __xar_t18_tmp756;
+      const body = __xar_t18_tmp762;
       return httpJsonResp(200n, body);
     }
   }
@@ -2636,14 +2665,15 @@ export namespace acr_observer {
           return httpJsonResp(400n, "{\"ok\":false,\"error\":\"invalid_pid\"}");
         } else {
           const ref = nextRpcRef();
-          if ((!(al_truthy(trySendEngine(engine, ObsKillById(self(), ref, id, origin)))))) {
+          if (((!al_truthy(__acr_rt_pid_alive(engine))) ||
+            (!(al_truthy(trySendEngine(engine, ObsKillById(self(), ref, id, origin))))))) {
             return httpJsonResp(503n, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
           } else {
-            const __xar_t18_tmp756 = awaitObsReplyOpt(ref, 1500n);
-            if ((__xar_t18_tmp756 === null)) {
+            const __xar_t18_tmp762 = awaitObsReplyOn(engine, ref, 25n, 1500n);
+            if ((__xar_t18_tmp762 === null)) {
               return httpJsonResp(503n, "{\"ok\":false,\"error\":\"engine_unavailable\"}");
             } else {
-              const rep = __xar_t18_tmp756;
+              const rep = __xar_t18_tmp762;
               const __xar_m_2 = rep;
               if ((__xar_m_2 !== null && typeof __xar_m_2 === "object" && __xar_m_2.tag === "ObsKillReply")) {
                 const st = __xar_m_2.status;
@@ -2669,152 +2699,152 @@ export namespace acr_observer {
     if ((!(al_truthy(hostHeaderOkP(reqHasHeader(req, "host"), reqHeader(req, "host")))))) {
       return httpJsonResp(403n, "{\"ok\":false,\"error\":\"forbidden_host\"}");
     } else {
-      const __xar_t18_tmp756 = req;
-      const __xar_t18_tmp757 = (__xar_t18_tmp756 instanceof Map);
-      const __xar_t18_tmp758 = (al_truthy(__xar_t18_tmp757) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-      const __xar_t18_tmp759 = (
-        al_truthy(__xar_t18_tmp757)
-          ? ((__xar_t18_tmp758 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+      const __xar_t18_tmp762 = req;
+      const __xar_t18_tmp763 = (__xar_t18_tmp762 instanceof Map);
+      const __xar_t18_tmp764 = (al_truthy(__xar_t18_tmp763) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+      const __xar_t18_tmp765 = (
+        al_truthy(__xar_t18_tmp763)
+          ? ((__xar_t18_tmp764 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
           : null
       );
-      const __xar_t18_tmp760 = (
-        al_truthy((al_truthy(__xar_t18_tmp757) ? __xar_t18_tmp759 : null))
-          ? (al_equal(__xar_t18_tmp758, "GET") === true)
+      const __xar_t18_tmp766 = (
+        al_truthy((al_truthy(__xar_t18_tmp763) ? __xar_t18_tmp765 : null))
+          ? (al_equal(__xar_t18_tmp764, "GET") === true)
           : null
       );
-      const __xar_t18_tmp761 = (al_truthy(__xar_t18_tmp760) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-      const __xar_t18_tmp762 = (
-        al_truthy(__xar_t18_tmp760)
-          ? ((__xar_t18_tmp761 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+      const __xar_t18_tmp767 = (al_truthy(__xar_t18_tmp766) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+      const __xar_t18_tmp768 = (
+        al_truthy(__xar_t18_tmp766)
+          ? ((__xar_t18_tmp767 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
           : null
       );
-      if (((al_truthy(__xar_t18_tmp760) && al_truthy(__xar_t18_tmp762)) &&
-        (al_equal(__xar_t18_tmp761, "/") === true))) {
+      if (((al_truthy(__xar_t18_tmp766) && al_truthy(__xar_t18_tmp768)) &&
+        (al_equal(__xar_t18_tmp767, "/") === true))) {
         return httpHtmlResp(200n, htmlBody);
       } else {
-        const __xar_t18_tmp757_2 = (__xar_t18_tmp756 instanceof Map);
-        const __xar_t18_tmp758_2 = (al_truthy(__xar_t18_tmp757_2) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-        const __xar_t18_tmp759_2 = (
-          al_truthy(__xar_t18_tmp757_2)
-            ? ((__xar_t18_tmp758_2 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+        const __xar_t18_tmp763_2 = (__xar_t18_tmp762 instanceof Map);
+        const __xar_t18_tmp764_2 = (al_truthy(__xar_t18_tmp763_2) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+        const __xar_t18_tmp765_2 = (
+          al_truthy(__xar_t18_tmp763_2)
+            ? ((__xar_t18_tmp764_2 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
             : null
         );
-        const __xar_t18_tmp760_2 = (
-          al_truthy((al_truthy(__xar_t18_tmp757_2) ? __xar_t18_tmp759_2 : null))
-            ? (al_equal(__xar_t18_tmp758_2, "GET") === true)
+        const __xar_t18_tmp766_2 = (
+          al_truthy((al_truthy(__xar_t18_tmp763_2) ? __xar_t18_tmp765_2 : null))
+            ? (al_equal(__xar_t18_tmp764_2, "GET") === true)
             : null
         );
-        const __xar_t18_tmp761_2 = (al_truthy(__xar_t18_tmp760_2) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-        const __xar_t18_tmp762_2 = (
-          al_truthy(__xar_t18_tmp760_2)
-            ? ((__xar_t18_tmp761_2 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+        const __xar_t18_tmp767_2 = (al_truthy(__xar_t18_tmp766_2) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+        const __xar_t18_tmp768_2 = (
+          al_truthy(__xar_t18_tmp766_2)
+            ? ((__xar_t18_tmp767_2 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
             : null
         );
-        if (((al_truthy(__xar_t18_tmp760_2) && al_truthy(__xar_t18_tmp762_2)) &&
-          (al_equal(__xar_t18_tmp761_2, "/api/summary") === true))) {
+        if (((al_truthy(__xar_t18_tmp766_2) && al_truthy(__xar_t18_tmp768_2)) &&
+          (al_equal(__xar_t18_tmp767_2, "/api/summary") === true))) {
           const ref = nextRpcRef();
           return httpJsonRpcResp(engine, ref, ObsGetSummaryJson(self(), ref));
         } else {
-          const __xar_t18_tmp757_3 = (__xar_t18_tmp756 instanceof Map);
-          const __xar_t18_tmp758_3 = (al_truthy(__xar_t18_tmp757_3) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-          const __xar_t18_tmp759_3 = (
-            al_truthy(__xar_t18_tmp757_3)
-              ? ((__xar_t18_tmp758_3 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+          const __xar_t18_tmp763_3 = (__xar_t18_tmp762 instanceof Map);
+          const __xar_t18_tmp764_3 = (al_truthy(__xar_t18_tmp763_3) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+          const __xar_t18_tmp765_3 = (
+            al_truthy(__xar_t18_tmp763_3)
+              ? ((__xar_t18_tmp764_3 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
               : null
           );
-          const __xar_t18_tmp760_3 = (
-            al_truthy((al_truthy(__xar_t18_tmp757_3) ? __xar_t18_tmp759_3 : null))
-              ? (al_equal(__xar_t18_tmp758_3, "GET") === true)
+          const __xar_t18_tmp766_3 = (
+            al_truthy((al_truthy(__xar_t18_tmp763_3) ? __xar_t18_tmp765_3 : null))
+              ? (al_equal(__xar_t18_tmp764_3, "GET") === true)
               : null
           );
-          const __xar_t18_tmp761_3 = (al_truthy(__xar_t18_tmp760_3) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-          const __xar_t18_tmp762_3 = (
-            al_truthy(__xar_t18_tmp760_3)
-              ? ((__xar_t18_tmp761_3 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+          const __xar_t18_tmp767_3 = (al_truthy(__xar_t18_tmp766_3) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+          const __xar_t18_tmp768_3 = (
+            al_truthy(__xar_t18_tmp766_3)
+              ? ((__xar_t18_tmp767_3 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
               : null
           );
-          if (((al_truthy(__xar_t18_tmp760_3) && al_truthy(__xar_t18_tmp762_3)) &&
-            (al_equal(__xar_t18_tmp761_3, "/api/processes") === true))) {
+          if (((al_truthy(__xar_t18_tmp766_3) && al_truthy(__xar_t18_tmp768_3)) &&
+            (al_equal(__xar_t18_tmp767_3, "/api/processes") === true))) {
             const ref = nextRpcRef();
             return httpJsonRpcResp(engine, ref, ObsGetProcessesJson(self(), ref));
           } else {
-            const __xar_t18_tmp757_4 = (__xar_t18_tmp756 instanceof Map);
-            const __xar_t18_tmp758_4 = (al_truthy(__xar_t18_tmp757_4) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-            const __xar_t18_tmp759_4 = (
-              al_truthy(__xar_t18_tmp757_4)
-                ? ((__xar_t18_tmp758_4 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+            const __xar_t18_tmp763_4 = (__xar_t18_tmp762 instanceof Map);
+            const __xar_t18_tmp764_4 = (al_truthy(__xar_t18_tmp763_4) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+            const __xar_t18_tmp765_4 = (
+              al_truthy(__xar_t18_tmp763_4)
+                ? ((__xar_t18_tmp764_4 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
                 : null
             );
-            const __xar_t18_tmp760_4 = (
-              al_truthy((al_truthy(__xar_t18_tmp757_4) ? __xar_t18_tmp759_4 : null))
-                ? (al_equal(__xar_t18_tmp758_4, "GET") === true)
+            const __xar_t18_tmp766_4 = (
+              al_truthy((al_truthy(__xar_t18_tmp763_4) ? __xar_t18_tmp765_4 : null))
+                ? (al_equal(__xar_t18_tmp764_4, "GET") === true)
                 : null
             );
-            const __xar_t18_tmp761_4 = (al_truthy(__xar_t18_tmp760_4) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-            const __xar_t18_tmp762_4 = (
-              al_truthy(__xar_t18_tmp760_4)
-                ? ((__xar_t18_tmp761_4 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+            const __xar_t18_tmp767_4 = (al_truthy(__xar_t18_tmp766_4) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+            const __xar_t18_tmp768_4 = (
+              al_truthy(__xar_t18_tmp766_4)
+                ? ((__xar_t18_tmp767_4 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
                 : null
             );
-            if (((al_truthy(__xar_t18_tmp760_4) && al_truthy(__xar_t18_tmp762_4)) &&
-              (al_equal(__xar_t18_tmp761_4, "/api/tree") === true))) {
+            if (((al_truthy(__xar_t18_tmp766_4) && al_truthy(__xar_t18_tmp768_4)) &&
+              (al_equal(__xar_t18_tmp767_4, "/api/tree") === true))) {
               const ref = nextRpcRef();
               return httpJsonRpcResp(engine, ref, ObsGetTreeJson(self(), ref));
             } else {
-              const __xar_t18_tmp757_5 = (__xar_t18_tmp756 instanceof Map);
-              const __xar_t18_tmp758_5 = (al_truthy(__xar_t18_tmp757_5) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-              const __xar_t18_tmp759_5 = (
-                al_truthy(__xar_t18_tmp757_5)
-                  ? ((__xar_t18_tmp758_5 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+              const __xar_t18_tmp763_5 = (__xar_t18_tmp762 instanceof Map);
+              const __xar_t18_tmp764_5 = (al_truthy(__xar_t18_tmp763_5) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+              const __xar_t18_tmp765_5 = (
+                al_truthy(__xar_t18_tmp763_5)
+                  ? ((__xar_t18_tmp764_5 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
                   : null
               );
-              const __xar_t18_tmp760_5 = (
-                al_truthy((al_truthy(__xar_t18_tmp757_5) ? __xar_t18_tmp759_5 : null))
-                  ? (al_equal(__xar_t18_tmp758_5, "GET") === true)
+              const __xar_t18_tmp766_5 = (
+                al_truthy((al_truthy(__xar_t18_tmp763_5) ? __xar_t18_tmp765_5 : null))
+                  ? (al_equal(__xar_t18_tmp764_5, "GET") === true)
                   : null
               );
-              const __xar_t18_tmp761_5 = (al_truthy(__xar_t18_tmp760_5) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-              const __xar_t18_tmp762_5 = (
-                al_truthy(__xar_t18_tmp760_5)
-                  ? ((__xar_t18_tmp761_5 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+              const __xar_t18_tmp767_5 = (al_truthy(__xar_t18_tmp766_5) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+              const __xar_t18_tmp768_5 = (
+                al_truthy(__xar_t18_tmp766_5)
+                  ? ((__xar_t18_tmp767_5 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
                   : null
               );
-              if (((al_truthy(__xar_t18_tmp760_5) && al_truthy(__xar_t18_tmp762_5)) &&
-                (al_equal(__xar_t18_tmp761_5, "/api/events") === true))) {
+              if (((al_truthy(__xar_t18_tmp766_5) && al_truthy(__xar_t18_tmp768_5)) &&
+                (al_equal(__xar_t18_tmp767_5, "/api/events") === true))) {
                 const ref = nextRpcRef();
                 return httpJsonRpcResp(engine, ref, ObsGetEventsJson(self(), ref));
               } else {
-                const __xar_t18_tmp757_6 = (__xar_t18_tmp756 instanceof Map);
-                const __xar_t18_tmp758_6 = (al_truthy(__xar_t18_tmp757_6) ? ((__xar_t18_tmp756).get(sym(":method")) ?? null) : null);
-                const __xar_t18_tmp759_6 = (
-                  al_truthy(__xar_t18_tmp757_6)
-                    ? ((__xar_t18_tmp758_6 === null) ? (__xar_t18_tmp756).has(sym(":method")) : true)
+                const __xar_t18_tmp763_6 = (__xar_t18_tmp762 instanceof Map);
+                const __xar_t18_tmp764_6 = (al_truthy(__xar_t18_tmp763_6) ? ((__xar_t18_tmp762).get(sym(":method")) ?? null) : null);
+                const __xar_t18_tmp765_6 = (
+                  al_truthy(__xar_t18_tmp763_6)
+                    ? ((__xar_t18_tmp764_6 === null) ? (__xar_t18_tmp762).has(sym(":method")) : true)
                     : null
                 );
-                const __xar_t18_tmp760_6 = (
-                  al_truthy((al_truthy(__xar_t18_tmp757_6) ? __xar_t18_tmp759_6 : null))
-                    ? (al_equal(__xar_t18_tmp758_6, "POST") === true)
+                const __xar_t18_tmp766_6 = (
+                  al_truthy((al_truthy(__xar_t18_tmp763_6) ? __xar_t18_tmp765_6 : null))
+                    ? (al_equal(__xar_t18_tmp764_6, "POST") === true)
                     : null
                 );
-                const __xar_t18_tmp761_6 = (al_truthy(__xar_t18_tmp760_6) ? ((__xar_t18_tmp756).get(sym(":path")) ?? null) : null);
-                const __xar_t18_tmp762_6 = (
-                  al_truthy(__xar_t18_tmp760_6)
-                    ? ((__xar_t18_tmp761_6 === null) ? (__xar_t18_tmp756).has(sym(":path")) : true)
+                const __xar_t18_tmp767_6 = (al_truthy(__xar_t18_tmp766_6) ? ((__xar_t18_tmp762).get(sym(":path")) ?? null) : null);
+                const __xar_t18_tmp768_6 = (
+                  al_truthy(__xar_t18_tmp766_6)
+                    ? ((__xar_t18_tmp767_6 === null) ? (__xar_t18_tmp762).has(sym(":path")) : true)
                     : null
                 );
-                const __xar_t18_tmp763 = (
-                  al_truthy((al_truthy(__xar_t18_tmp760_6) ? __xar_t18_tmp762_6 : null))
-                    ? (al_equal(__xar_t18_tmp761_6, "/api/kill") === true)
+                const __xar_t18_tmp769 = (
+                  al_truthy((al_truthy(__xar_t18_tmp766_6) ? __xar_t18_tmp768_6 : null))
+                    ? (al_equal(__xar_t18_tmp767_6, "/api/kill") === true)
                     : null
                 );
-                const __xar_t18_tmp764 = (al_truthy(__xar_t18_tmp763) ? ((__xar_t18_tmp756).get(sym(":query")) ?? null) : null);
-                const __xar_t18_tmp765 = (
-                  al_truthy(__xar_t18_tmp763)
-                    ? ((__xar_t18_tmp764 === null) ? (__xar_t18_tmp756).has(sym(":query")) : true)
+                const __xar_t18_tmp770 = (al_truthy(__xar_t18_tmp769) ? ((__xar_t18_tmp762).get(sym(":query")) ?? null) : null);
+                const __xar_t18_tmp771 = (
+                  al_truthy(__xar_t18_tmp769)
+                    ? ((__xar_t18_tmp770 === null) ? (__xar_t18_tmp762).has(sym(":query")) : true)
                     : null
                 );
-                if ((al_truthy(__xar_t18_tmp763) && al_truthy(__xar_t18_tmp765))) {
-                  const query = __xar_t18_tmp764;
+                if ((al_truthy(__xar_t18_tmp769) && al_truthy(__xar_t18_tmp771))) {
+                  const query = __xar_t18_tmp770;
                   return handleHttpKill(engine, opts, killToken, query, reqHeader(req, "origin"), reqHeader(req, "x-observer-token"));
                 } else {
                   return httpJsonResp(404n, "{\"error\":\"not_found\"}");
@@ -2857,11 +2887,11 @@ export namespace acr_observer {
     } else if (al_eq(k, sym("text"))) {
       if ((al_equal(ws.wsmessageData(msg), "snapshot") || al_equal(ws.wsmessageData(msg), "refresh"))) {
         const ref = nextRpcRef();
-        const __xar_t18_tmp756 = rpcJsonOpt(engine, ref, ObsGetSnapshotJson(self(), ref), 1500n);
-        if ((__xar_t18_tmp756 === null)) {
+        const __xar_t18_tmp762 = rpcJsonOpt(engine, ref, ObsGetSnapshotJson(self(), ref), 1500n);
+        if ((__xar_t18_tmp762 === null)) {
           return null;
         } else {
-          const snap = __xar_t18_tmp756;
+          const snap = __xar_t18_tmp762;
           return ws.acrWsSendText(conn, snap);
         }
       } else {
@@ -2894,20 +2924,20 @@ export namespace acr_observer {
     if (al_truthy(pusherDead)) {
       return sym("pusher-dead");
     } else {
-      const __xar_t18_tmp756 = ws.acrWsRecvTimeout(conn, 2000n);
-      if ((__xar_t18_tmp756 === null)) {
+      const __xar_t18_tmp762 = ws.acrWsRecvTimeout(conn, 2000n);
+      if ((__xar_t18_tmp762 === null)) {
         const t0 = sysTimeNs();
         const probe = ws.acrWsRecvTimeout(conn, 60n);
         const dtMs = al_div((sysTimeNs() - t0), 1000000n);
-        const __xar_t18_tmp756_2 = probe;
-        if ((__xar_t18_tmp756_2 === null)) {
+        const __xar_t18_tmp762_2 = probe;
+        if ((__xar_t18_tmp762_2 === null)) {
           if ((dtMs < 25n)) {
             return sym("eof");
           } else {
             return wsRecvLoop(conn, engine, pusher);
           }
         } else {
-          const pmsg = __xar_t18_tmp756_2;
+          const pmsg = __xar_t18_tmp762_2;
           if (al_truthy(wsHandleIncoming(conn, engine, pmsg))) {
             return wsRecvLoop(conn, engine, pusher);
           } else {
@@ -2915,7 +2945,7 @@ export namespace acr_observer {
           }
         }
       } else {
-        const msg = __xar_t18_tmp756;
+        const msg = __xar_t18_tmp762;
         if (al_truthy(wsHandleIncoming(conn, engine, msg))) {
           return wsRecvLoop(conn, engine, pusher);
         } else {
@@ -2930,14 +2960,15 @@ export namespace acr_observer {
   /** @caps (!io !actors !try) */
   function queryEngineHttpPort(engine: Pid<ObsCmd>): bigint {
     const ref = nextRpcRef();
-    if ((!(al_truthy(trySendEngine(engine, ObsGetHttpPort(self(), ref)))))) {
+    if (((!al_truthy(__acr_rt_pid_alive(engine))) ||
+      (!(al_truthy(trySendEngine(engine, ObsGetHttpPort(self(), ref))))))) {
       return -1n;
     } else {
-      const __xar_t18_tmp756 = awaitObsReplyOpt(ref, 1500n);
-      if ((__xar_t18_tmp756 === null)) {
+      const __xar_t18_tmp762 = awaitObsReplyOn(engine, ref, 25n, 1500n);
+      if ((__xar_t18_tmp762 === null)) {
         return -1n;
       } else {
-        const rep = __xar_t18_tmp756;
+        const rep = __xar_t18_tmp762;
         const __xar_m = rep;
         if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsIdReply")) {
           const p = __xar_m.id;
@@ -2977,14 +3008,15 @@ export namespace acr_observer {
       );
       const _mon = monitor(pusher);
       const aref = nextRpcRef();
-      if ((al_truthy(trySendEngine(engine, ObsWsAttach(self(), aref, pusher))) &&
-        (!(awaitObsReplyOpt(aref, 1500n) === null)))) {
+      if ((al_truthy(__acr_rt_pid_alive(engine)) &&
+        al_truthy(trySendEngine(engine, ObsWsAttach(self(), aref, pusher))) &&
+        (!(awaitObsReplyOn(engine, aref, 25n, 1500n) === null)))) {
         const sref = nextRpcRef();
-        const __xar_t18_tmp756 = rpcJsonOpt(engine, sref, ObsGetSnapshotJson(self(), sref), 1500n);
-        if ((__xar_t18_tmp756 === null)) {
+        const __xar_t18_tmp762 = rpcJsonOpt(engine, sref, ObsGetSnapshotJson(self(), sref), 1500n);
+        if ((__xar_t18_tmp762 === null)) {
           null;
         } else {
-          const snap = __xar_t18_tmp756;
+          const snap = __xar_t18_tmp762;
           if (al_truthy(ws.acrWsSendText(conn, snap))) {
             wsRecvLoop(conn, engine, pusher);
           }
@@ -3034,19 +3066,23 @@ export namespace acr_observer {
   /** @caps (!io !actors) */
   export function observerPid(o: Observer): Pid<ObsCmd> {
     const router = observerRouter(o);
-    const ref = nextRpcRef();
-    send(router, ObsGetEngine(self(), ref));
-    const __xar_t18_tmp756 = awaitObsReplyOpt(ref, 2000n);
-    if ((__xar_t18_tmp756 === null)) {
+    if ((!al_truthy(__acr_rt_pid_alive(router)))) {
       return router;
     } else {
-      const rep = __xar_t18_tmp756;
-      const __xar_m = rep;
-      if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsEngineReply")) {
-        const e = __xar_m.engine;
-        return e;
+      const ref = nextRpcRef();
+      send(router, ObsGetEngine(self(), ref));
+      const __xar_t18_tmp762 = awaitObsReplyOn(router, ref, 25n, 2000n);
+      if ((__xar_t18_tmp762 === null)) {
+        return router;
+      } else {
+        const rep = __xar_t18_tmp762;
+        const __xar_m = rep;
+        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsEngineReply")) {
+          const e = __xar_m.engine;
+          return e;
+        }
+        return router;
       }
-      return router;
     }
   }
 
@@ -3054,21 +3090,25 @@ export namespace acr_observer {
   // local
   /** @caps (!io !actors !try) */
   function stopRouter(router: Pid<ObsCmd>): boolean {
-    const ref = nextRpcRef();
-    if ((!(al_truthy(trySendEngine(router, ObsRouterStop(self(), ref)))))) {
+    if ((!al_truthy(__acr_rt_pid_alive(router)))) {
       return null;
     } else {
-      const __xar_t18_tmp756 = awaitObsReplyOpt(ref, 6000n);
-      if ((__xar_t18_tmp756 === null)) {
+      const ref = nextRpcRef();
+      if ((!(al_truthy(trySendEngine(router, ObsRouterStop(self(), ref)))))) {
         return null;
       } else {
-        const rep = __xar_t18_tmp756;
-        const __xar_m = rep;
-        if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsAck")) {
-          const ok = __xar_m.ok;
-          return ok;
+        const __xar_t18_tmp762 = awaitObsReplyOn(router, ref, 25n, 6000n);
+        if ((__xar_t18_tmp762 === null)) {
+          return null;
+        } else {
+          const rep = __xar_t18_tmp762;
+          const __xar_m = rep;
+          if ((__xar_m !== null && typeof __xar_m === "object" && __xar_m.tag === "ObsAck")) {
+            const ok = __xar_m.ok;
+            return ok;
+          }
+          return null;
         }
-        return null;
       }
     }
   }
@@ -3112,11 +3152,11 @@ export namespace acr_observer {
             : null
         );
         const wport = (() => {
-          const __xar_t18_tmp756 = wsSrv;
-          if ((__xar_t18_tmp756 === null)) {
+          const __xar_t18_tmp762 = wsSrv;
+          if ((__xar_t18_tmp762 === null)) {
             return 0n;
           } else {
-            const w = __xar_t18_tmp756;
+            const w = __xar_t18_tmp762;
             return ws.acrWsPort(w);
           }
         })();
@@ -3131,15 +3171,15 @@ export namespace acr_observer {
             return hopts;
           })()
         );
-        const __xar_t18_tmp756 = httpSrv;
-        if ((__xar_t18_tmp756 === null)) {
+        const __xar_t18_tmp762 = httpSrv;
+        if ((__xar_t18_tmp762 === null)) {
           const sref = nextRpcRef();
           {
-            const __xar_t18_tmp756_2 = wsSrv;
-            if ((__xar_t18_tmp756_2 === null)) {
+            const __xar_t18_tmp762_2 = wsSrv;
+            if ((__xar_t18_tmp762_2 === null)) {
               null;
             } else {
-              const w = __xar_t18_tmp756_2;
+              const w = __xar_t18_tmp762_2;
               ws.acrWsStop(w);
             }
           }
@@ -3148,7 +3188,7 @@ export namespace acr_observer {
           stopRouter(router);
           return null;
         } else {
-          const srv = __xar_t18_tmp756;
+          const srv = __xar_t18_tmp762;
           const boundPort = http.acrHttpPort(srv);
           const pref = nextRpcRef();
           send(router, ObsSetHttpPort(me, pref, boundPort));
@@ -3185,17 +3225,21 @@ export namespace acr_observer {
     const sref = nextRpcRef();
     http.acrHttpStop(observerHttpSrv(o));
     {
-      const __xar_t18_tmp756 = wsSrv;
-      if ((__xar_t18_tmp756 === null)) {
+      const __xar_t18_tmp762 = wsSrv;
+      if ((__xar_t18_tmp762 === null)) {
         null;
       } else {
-        const w = __xar_t18_tmp756;
+        const w = __xar_t18_tmp762;
         ws.acrWsStop(w);
       }
     }
-    trySendEngine(router, ObsShutdown(me, sref));
-    awaitObsReplyOpt(sref, 1500n);
-    return stopRouter(router);
+    if ((!al_truthy(__acr_rt_pid_alive(router)))) {
+      return null;
+    } else {
+      trySendEngine(router, ObsShutdown(me, sref));
+      awaitObsReplyOn(router, sref, 25n, 1500n);
+      return stopRouter(router);
+    }
   }
 
   /** Send a typed observer request and extract its reply payload, with a per-call fallback. */
@@ -3203,13 +3247,21 @@ export namespace acr_observer {
   export function obsCall(engine: unknown, command: unknown, args: unknown, reply: unknown, fallback: unknown): unknown {
     return [
       sym("let"),
-      [[sym("ref#"), [sym("next-rpc-ref")]]],
-      [sym("send"), engine, cons(command, cons([sym("self")], cons(sym("ref#"), args)))],
+      [[sym("eng#"), engine], [sym("ref#"), [sym("next-rpc-ref")]]],
       [
-        sym("match"),
-        [sym("await-obs-reply"), sym("ref#")],
-        [[reply, sym("_"), sym("value#")], sym("value#")],
-        [sym("_"), fallback]
+        sym("if"),
+        [sym("not"), [sym("__acr_rt_pid_alive"), sym("eng#")]],
+        [sym("error"), "acr_observer: engine rpc timeout"],
+        [
+          sym("progn"),
+          [sym("send"), sym("eng#"), cons(command, cons([sym("self")], cons(sym("ref#"), args)))],
+          [
+            sym("match"),
+            [sym("await-obs-reply"), sym("eng#"), sym("ref#")],
+            [[reply, sym("_"), sym("value#")], sym("value#")],
+            [sym("_"), fallback]
+          ]
+        ]
       ]
     ];
   }
@@ -3221,9 +3273,13 @@ export namespace acr_observer {
   /** @caps (!io !actors) */
   export function observerRegister<M>(o: Observer, target: Pid<M>, name: string, role: string, tags: readonly string[]): bigint {
     const router = observerRouter(o);
-    const key = al_str(target);
-    const proxy = spawnTargetProxy(target, router, key);
-    return obsCall(router, obsreg, key(proxy, name, role, tags), obsidreply, 0n);
+    if ((!al_truthy(__acr_rt_pid_alive(router)))) {
+      throw new Error("acr_observer: engine rpc timeout");
+    } else {
+      const key = al_str(target);
+      const proxy = spawnTargetProxy(target, router, key);
+      return obsCall(router, obsreg, key(proxy, name, role, tags), obsidreply, 0n);
+    }
   }
 
   /** Remove actor target from the observer registry and log an unregister event. */
@@ -3275,9 +3331,13 @@ export namespace acr_observer {
   /** @caps (!io !actors) */
   export function observerRegisterSupervisor<M>(o: Observer, supPid: Pid<M>, name: string, strategy: string, parentId: bigint, children: readonly bigint[], restarts: bigint, health: string): bigint {
     const router = observerRouter(o);
-    const key = al_str(supPid);
-    const proxy = spawnTargetProxy(supPid, router, key);
-    return obsCall(router, obsregsup, key(proxy, name, strategy, parentId, children, restarts, health), obsidreply, 0n);
+    if ((!al_truthy(__acr_rt_pid_alive(router)))) {
+      throw new Error("acr_observer: engine rpc timeout");
+    } else {
+      const key = al_str(supPid);
+      const proxy = spawnTargetProxy(supPid, router, key);
+      return obsCall(router, obsregsup, key(proxy, name, strategy, parentId, children, restarts, health), obsidreply, 0n);
+    }
   }
 
   /** Remove supervisor node sup-pid from the observer topology registry. */

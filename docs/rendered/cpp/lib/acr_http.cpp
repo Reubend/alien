@@ -2955,8 +2955,9 @@ template <typename V>
   }
 }
 
-/// Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-/// answer unless the client already closed), and notifies reaper before exiting.
+/// Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+/// per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+/// and notifies reaper before exiting.
 // local
 // effects: (!io !actors !e)
 template <typename V = AlVal>
@@ -2974,6 +2975,10 @@ template <typename V = AlVal>
     );
     if (al_eq(tag, al_sym("eof")) || al_eq(tag, al_sym("eof-partial"))) {
       (void)(nullptr);
+    } else if (al_eq(tag, al_sym("too-large")) ||
+      al_eq(tag, al_sym("body-too-large")) ||
+      al_eq(tag, al_sym("bad-request"))) {
+      (void)(linger_drain(fd, int64_t{20}));
     } else {
       (void)(linger_drain(fd, int64_t{0}));
     }

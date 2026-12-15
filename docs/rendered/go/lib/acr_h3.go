@@ -3874,24 +3874,58 @@ func acrH3Port(s H3Server) int64 {
 }
 
 // Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-// with H3_NO_ERROR, then close the listener. Returns t once stopped.
+// with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+// consumes its DOWN notice so zero stale mail leaks.
 // !caps: (!io !actors)
 func acrH3Stop(s H3Server) bool {
-	tag := sysTimeNs()
-	send(h3serverPid(s), H3Stop{Reply: self(), Tag: tag})
-	__xar_msg := alRecvTimeout(30000) // recv-match
-	if __xar_msg == nil {
+	ap := h3serverPid(s)
+	if (!alTruthy(__acr_rt_pid_alive(ap))) {
 		return nil
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
-		if __xar_v, ok := __xar_m.(H3Ok); ok {
-			tg := __xar_v.Tag
-			_ = tg
-			if (tg == tag) {
-				return true
+		tag := sysTimeNs()
+		monitor(ap)
+		send(ap, H3Stop{Reply: self(), Tag: tag})
+		__xar_msg := alRecvTimeout(30000) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(H3Ok); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				if (tg == tag) {
+					{
+						__xar_msg_2 := alRecvTimeout(2000) // recv-match
+						if __xar_msg_2 == nil {
+							_ = nil
+						} else {
+							__xar_m_2 := alAt(__xar_msg_2, 1)
+							if ((alIsPair(__xar_m_2) &&
+									(alHead(__xar_m_2) == alSym("down")) &&
+									(alIsPair(alTail(__xar_m_2)) &&
+										(alIsPair(alTail(alTail(__xar_m_2))) && (alTail(alTail(alTail(__xar_m_2))) == nil)))) &&
+								func() bool { p := alHead(alTail(__xar_m_2)); _ = p; return alEqual(p, ap) }()) {
+								p := alHead(alTail(__xar_m_2))
+								_ = p
+								_ = true
+							}
+						}
+					}
+					return true
+				}
 			}
+			if (alIsPair(__xar_m) &&
+				(alHead(__xar_m) == alSym("down")) &&
+				(alIsPair(alTail(__xar_m)) &&
+					(alIsPair(alTail(alTail(__xar_m))) && (alTail(alTail(alTail(__xar_m))) == nil)))) {
+				p := alHead(alTail(__xar_m))
+				_ = p
+				if alEqual(p, ap) {
+					return nil
+				}
+			}
+			panic("non-exhaustive")
 		}
-		panic("non-exhaustive")
 	}
 }
 
@@ -3899,31 +3933,80 @@ func acrH3Stop(s H3Server) bool {
 // with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
 // !caps: (!io !actors)
 func acrH3StopDeadline(s H3Server, dlNs int64) bool {
-	now := net.acrMonotonicNs()
-	inner0 := alWrap((dlNs - 250000000))
-	innerDl := func() any { if (inner0 > now) { return inner0 }; return now }()
-	tag := now
 	ap := h3serverPid(s)
-	var me AlPid[H3Ack] = self()
-	remMs := alWrap(alDiv(alWrap((dlNs - now)), 1000000))
-	waitMs := func() any { if (remMs > 0) { return remMs }; return 0 }()
-	send(ap, H3StopDeadline{Reply: me, Tag: tag, DlNs: innerDl})
-	__xar_msg := alRecvTimeout(waitMs) // recv-match
-	if __xar_msg == nil {
-		sup.exitActor(ap, alSym("kill"))
+	if (!alTruthy(__acr_rt_pid_alive(ap))) {
 		return nil
 	} else {
-		__xar_m := alAt(__xar_msg, 1)
-		if __xar_v, ok := __xar_m.(H3Ok); ok {
-			tg := __xar_v.Tag
-			_ = tg
-			v := __xar_v.V
-			_ = v
-			if (tg == tag) {
-				return (v == 1)
+		now := net.acrMonotonicNs()
+		inner0 := alWrap((dlNs - 250000000))
+		innerDl := func() any { if (inner0 > now) { return inner0 }; return now }()
+		tag := now
+		var me AlPid[H3Ack] = self()
+		remMs := alWrap(alDiv(alWrap((dlNs - now)), 1000000))
+		waitMs := func() any { if (remMs > 0) { return remMs }; return 0 }()
+		monitor(ap)
+		send(ap, H3StopDeadline{Reply: me, Tag: tag, DlNs: innerDl})
+		__xar_msg := alRecvTimeout(waitMs) // recv-match
+		if __xar_msg == nil {
+			sup.exitActor(ap, alSym("kill"))
+			{
+				__xar_msg_2 := alRecvTimeout(500) // recv-match
+				if __xar_msg_2 == nil {
+					_ = nil
+				} else {
+					__xar_m := alAt(__xar_msg_2, 1)
+					if ((alIsPair(__xar_m) &&
+							(alHead(__xar_m) == alSym("down")) &&
+							(alIsPair(alTail(__xar_m)) &&
+								(alIsPair(alTail(alTail(__xar_m))) && (alTail(alTail(alTail(__xar_m))) == nil)))) &&
+						func() bool { p := alHead(alTail(__xar_m)); _ = p; return alEqual(p, ap) }()) {
+						p := alHead(alTail(__xar_m))
+						_ = p
+						_ = true
+					}
+				}
 			}
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(H3Ok); ok {
+				tg := __xar_v.Tag
+				_ = tg
+				v := __xar_v.V
+				_ = v
+				if (tg == tag) {
+					{
+						__xar_msg_2 := alRecvTimeout(2000) // recv-match
+						if __xar_msg_2 == nil {
+							_ = nil
+						} else {
+							__xar_m_2 := alAt(__xar_msg_2, 1)
+							if ((alIsPair(__xar_m_2) &&
+									(alHead(__xar_m_2) == alSym("down")) &&
+									(alIsPair(alTail(__xar_m_2)) &&
+										(alIsPair(alTail(alTail(__xar_m_2))) && (alTail(alTail(alTail(__xar_m_2))) == nil)))) &&
+								func() bool { p := alHead(alTail(__xar_m_2)); _ = p; return alEqual(p, ap) }()) {
+								p := alHead(alTail(__xar_m_2))
+								_ = p
+								_ = true
+							}
+						}
+					}
+					return (v == 1)
+				}
+			}
+			if (alIsPair(__xar_m) &&
+				(alHead(__xar_m) == alSym("down")) &&
+				(alIsPair(alTail(__xar_m)) &&
+					(alIsPair(alTail(alTail(__xar_m))) && (alTail(alTail(alTail(__xar_m))) == nil)))) {
+				p := alHead(alTail(__xar_m))
+				_ = p
+				if alEqual(p, ap) {
+					return nil
+				}
+			}
+			panic("non-exhaustive")
 		}
-		panic("non-exhaustive")
 	}
 }
 

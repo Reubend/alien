@@ -2469,11 +2469,15 @@ function acr_http_parse__readUntilEofDl(s, parts, total, maxBody, dl) {
   if ((total > maxBody)) {
     return acr_http_parse__makeDlres(sym("too-large"), "body too large", "", s);
   } else {
-    const rd = acr_http_parse__dlRead(s, 16384n, dl);
+    const rem = al_wrap((maxBody - total));
+    const ask = ((rem < 16383n) ? al_wrap((rem + 1n)) : 16384n);
+    const rd = acr_http_parse__dlRead(s, ask, dl);
     if ((!(al_eq(al_at(rd, 0n), sym("ok"))))) {
       return acr_http_parse__dlFail(rd, sym("err-partial"));
     } else if ((al_len(al_at(rd, 2n)) === 0n)) {
       return acr_http_parse__makeDlres(sym("ok"), acr_http_parse__dlJoin(parts), "", al_at(rd, 1n));
+    } else if ((al_len(al_at(rd, 2n)) > rem)) {
+      return acr_http_parse__makeDlres(sym("too-large"), "body too large", "", al_at(rd, 1n));
     } else {
       return acr_http_parse__readUntilEofDl(al_at(rd, 1n), cons(al_at(rd, 2n), parts), al_wrap((total + al_len(al_at(rd, 2n)))), maxBody, dl);
     }

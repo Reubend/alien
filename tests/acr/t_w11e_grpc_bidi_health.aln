@@ -1138,7 +1138,24 @@
             (progn
               (check "tls alpn h2" (equal (grpc/grpcstreamconn-alpn sc) "h2"))
               (run-suite "tls13" uc sc h audit)
-              (check "tls stream close" (grpc/grpc-stream-close sc))
+              (let ((dead-cs (grpc/grpc-open-bidi sc "echo.Echo" "Bidi" (map) 60000)))
+                (check "tls stream close" (grpc/grpc-stream-close sc))
+                ;; Regression: streaming client calls on a closed GrpcStreamConn fast-fail (< 500ms), never hanging 60s.
+                (let* ((t0 (sys-time-ns))
+                       (op2 (grpc/grpc-open-bidi sc "echo.Echo" "Bidi" (map) 60000))
+                       (s2 (if (null dead-cs) nil (grpc/grpc-client-send dead-cs "x")))
+                       (cs2 (if (null dead-cs) nil (grpc/grpc-client-close-send dead-cs)))
+                       (rv2 (if (null dead-cs) (gs/GrpcRecvErr 14 "closed") (grpc/grpc-client-recv dead-cs)))
+                       (fn2 (if (null dead-cs) (gs/make-grpcstreamresponse 14 "closed" nil (map) (map)) (grpc/grpc-client-finish dead-cs)))
+                       (dt-ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
+                  (check "closed stream open returns nil" (null op2))
+                  (check "closed stream send returns nil" (not s2))
+                  (check "closed stream close-send returns nil" (not cs2))
+                  (check "closed stream recv returns UNAVAILABLE (14)"
+                    (match rv2 ((gs/GrpcRecvErr code _) (fx= code 14)) (_ nil)))
+                  (check "closed stream finish returns UNAVAILABLE (14)"
+                    (fx= (grpc/grpcstreamresponse-status fn2) 14))
+                  (check "closed stream RPCs fast-fail (< 500ms)" (fx< dt-ms 500))))
               (check "tls unary close" (grpc/grpc-close uc))))
           (check "tls server stop" (grpc/grpc-server-stop srv-tls)))))
     (check "health stop" (health/grpc-health-stop h))

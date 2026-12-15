@@ -1181,53 +1181,89 @@
     (vec-ref (etstable-shard-vec tbl)
       (core/ets-shard-idx-str-seeded key (etstable-n-shards tbl) (etstable-seed tbl))))
 
-  ;; Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
-  (def- ets-await-ok ((ref i64) (dl i64) (wait-ms i64)) -> bool (!io !actors)
-    (recv-match
-      ((EtsReplyOk r2) (if (fx= r2 ref) t (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-ok ref dl (ets-batch-wait dl))))
-      ((:after wait-ms) nil)))
+  ;; Clamp one liveness-probe receive slice against remaining deadline ms.
+  (def- ets-slice-ms ((rem i64) (slice i64)) -> i64
+    (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
 
-  ;; Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
-  (def- ets-await-val ((ref i64) (dl i64) (wait-ms i64)) -> (? str) (!io !actors)
+  ;; Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- ets-await-ok ((sh (pid EtsShardCmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> bool (!io !actors)
     (recv-match
-      ((EtsReplyVal r2 val) (if (fx= r2 ref) val (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-val ref dl (ets-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsReplyOk r2) (if (fx= r2 ref) t (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-ok sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (ets-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (ets-await-ok sh ref dl ns (ets-slice-ms rem ns))))
+             (t (ets-await-ok sh ref dl 0 0))))))))
 
-  ;; Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
-  (def- ets-await-bool ((ref i64) (dl i64) (wait-ms i64)) -> bool (!io !actors)
+  ;; Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- ets-await-val ((sh (pid EtsShardCmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> (? str) (!io !actors)
     (recv-match
-      ((EtsReplyBool r2 flag) (if (fx= r2 ref) flag (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-bool ref dl (ets-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsReplyVal r2 val) (if (fx= r2 ref) val (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-val sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (ets-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (ets-await-val sh ref dl ns (ets-slice-ms rem ns))))
+             (t (ets-await-val sh ref dl 0 0))))))))
 
-  ;; Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
-  (def- ets-await-int ((ref i64) (dl i64) (wait-ms i64)) -> (? i64) (!io !actors)
+  ;; Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
+  (def- ets-await-bool ((sh (pid EtsShardCmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> bool (!io !actors)
     (recv-match
-      ((EtsReplyInt r2 num) (if (fx= r2 ref) num (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-int ref dl (ets-batch-wait dl))))
-      ((:after wait-ms) nil)))
+      ((EtsReplyBool r2 flag) (if (fx= r2 ref) flag (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyInt r2 _) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-bool sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (ets-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (ets-await-bool sh ref dl ns (ets-slice-ms rem ns))))
+             (t (ets-await-bool sh ref dl 0 0))))))))
+
+  ;; Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
+  (def- ets-await-int ((sh (pid EtsShardCmd)) (ref i64) (dl i64) (slice i64) (wait-ms i64)) -> (? i64) (!io !actors)
+    (recv-match
+      ((EtsReplyInt r2 num) (if (fx= r2 ref) num (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyErr r2 _) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyOk r2) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyVal r2 _) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyBool r2 _) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyKeys r2 _) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((EtsReplyMany r2 _) (if (fx= r2 ref) nil (ets-await-int sh ref dl slice (ets-slice-ms (ets-batch-wait dl) slice))))
+      ((:after wait-ms)
+       (if (fx<= slice 0) nil
+         (let ((rem (ets-batch-wait dl)))
+           (cond
+             ((fx<= rem 0) nil)
+             ((__acr_rt_pid_alive sh)
+              (let ((ns (if (fx< slice 250) (fx* slice 2) 250)))
+                (ets-await-int sh ref dl ns (ets-slice-ms rem ns))))
+             (t (ets-await-int sh ref dl 0 0))))))))
 
   ;; Insert or update a persistent string key-value pair (cancels any prior TTL); returns nil on dead/badarg.
   (def ets-put ((tbl EtsTable) (key str) (val str)) -> bool (!io !actors)
@@ -1240,7 +1276,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdPut key val me ref dl))
-            (ets-await-ok ref dl (ets-wait-ms)))))))
+            (ets-await-ok sh ref dl 25 25))))))
 
   ;; Insert or update a string key-value pair expiring after ttl-ms ms (ttl-ms <= 0 deletes).
   (def ets-put-ttl ((tbl EtsTable) (key str) (val str) (ttl-ms i64)) -> bool (!io !actors)
@@ -1253,7 +1289,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdPutTtl key val ttl-ms me ref dl))
-            (ets-await-ok ref dl (ets-wait-ms)))))))
+            (ets-await-ok sh ref dl 25 25))))))
 
   ;; Retrieve the value for key, or nil if absent, expired, malformed, or dead shard (zero-copy for >=1 KiB).
   (def ets-get ((tbl EtsTable) (key str)) -> (? str) (!io !actors)
@@ -1266,7 +1302,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdGet key me ref dl))
-            (ets-await-val ref dl (ets-wait-ms)))))))
+            (ets-await-val sh ref dl 25 25))))))
 
   ;; Check whether a live string key exists in the table.
   (def ets-has ((tbl EtsTable) (key str)) -> bool (!io !actors)
@@ -1279,7 +1315,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdHas key me ref dl))
-            (ets-await-bool ref dl (ets-wait-ms)))))))
+            (ets-await-bool sh ref dl 25 25))))))
 
   ;; Delete a string key from the table via backward-shift deletion.
   (def ets-del ((tbl EtsTable) (key str)) -> bool (!io !actors)
@@ -1292,7 +1328,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdDel key me ref dl))
-            (ets-await-ok ref dl (ets-wait-ms)))))))
+            (ets-await-ok sh ref dl 25 25))))))
 
   ;; Query remaining TTL in ms for a string key (>0 expiring, -1 persistent, -2 absent/dead/badarg).
   (def ets-ttl ((tbl EtsTable) (key str)) -> i64 (!io !actors)
@@ -1305,7 +1341,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline))
                  (_s (send sh (EtsCmdTtl key me ref dl)))
-                 (res (ets-await-int ref dl (ets-wait-ms))))
+                 (res (ets-await-int sh ref dl 25 25)))
             (if (null res) -2 res))))))
 
   ;; Atomically add delta to a decimal counter key, returning nil on invalid input, overflow or timeout.
@@ -1319,7 +1355,7 @@
                  (ref (ets-fresh-ref))
                  (dl (ets-deadline)))
             (send sh (EtsCmdUpdateCounter key delta me ref dl))
-            (ets-await-int ref dl (ets-wait-ms)))))))
+            (ets-await-int sh ref dl 25 25))))))
 
   ;; Group validated read keys into a flat affine vector of per-shard lists using the table's HashDoS seed.
   (def- ets-group-keys ((keys (list str)) (n i64) (seed i64) (groups (!vec (list str)))) -> (vec (list str))

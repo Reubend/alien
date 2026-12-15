@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 217 fns, 16 structs | 72 effectful]
+% [Alien pure view (erlang) | 218 fns, 16 structs | 73 effectful]
 % effects: spawn=6
 -module(acr_quic).
 -export([quic_hex/1, quic_unhex/1, quic_vlq_len/1, quic_vlq_encode/1, quic_vlq_decode/2, quic_vlq_decode_min/2, quic_pn_encode_len/2, quic_pn_decode/3, quic_encode_frame/1, quic_encode_frames/1, quic_decode_frames/1, quic_derive_keys/1, quic_derive_aes128_keys/1, quic_derive_keys_for/2, quic_initial_secrets/1, quic_protect_short/5, quic_protect_long/8, quic_parse_header/2, quic_unprotect/4, quicconfig_max_dgram/1, quic_new_identity/0, quic_server_config/2, quic_client_config/2, quic_config_with_drop/2, quic_config_with_windows/3, quic_config_with_max_datagram/2, quic_pn_window_add/3, quic_pn_window_dup/3, quic_debug_frames/4, quic_debug_abort/4, quic_debug_dgrams/4, quic_debug_acks/6, quic_debug_mig/3, quic_debug_ku/9, quic_listen_cipher/4, quic_listen_no_mig/3, quic_listen/3, quic_listener_port/1, quic_accept_async/3, quic_accept/2, quic_listener_conns/1, quic_listener_close/1, quic_connect_cipher/5, quic_connect/4, quic_migrate/1, quic_open_stream/2, quic_stream_send/4, quic_stream_send_async/4, quic_open_send/4, quic_stream_rpc/3, quic_set_goaway/2, quic_key_update/1, quic_key_phase/1, quic_gso_stats/1, quic_stream_recv/3, quic_stream_reset/3, quic_stream_abort/3, quic_accept_stream_async/3, quic_accept_stream_data_async/3, quic_accept_stream/2, quic_close/3, quic_stats/1]).
@@ -62,6 +62,7 @@
 
 % module acr_quic
 
+%% 1. Wire re-exports: hex, RFC 9000 Section 16 varints & Section 17.1 packet numbers
 %% Lowercase hex encoding of a byte string, used by tests and diagnostics.
 % -spec quic_hex(string()) -> string().
 quic_hex(S) ->
@@ -4063,45 +4064,103 @@ quic_listener_port(L) ->
 quic_accept_async(L, Tag, Tmo) ->
     (quiclistener_pid(L) ! {qaccept, self(), Tag, Tmo}).
 
-%% Wait for a reply whose first field matches the request tag, or use the timeout result.
+%% Await any QReply matching tag from peer up to rem ms, fast-failing if peer exits (zero leaked monitors).
+% local
+% !caps: !actors
+% -spec await_qreply(pid(), integer(), integer(), integer()) -> qreply() | nil.
+await_qreply(Peer, Tag, Slice, Rem) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {qrbool, Tg, V} when (Tg =:= Tag) -> {qrbool, Tg, V};
+        {qrint, Tg_1, V_1} when (Tg_1 =:= Tag) -> {qrint, Tg_1, V_1};
+        {qrdata, Tg_2, D, F, Ok} when (Tg_2 =:= Tag) -> {qrdata, Tg_2, D, F, Ok};
+        {qrconn, Tg_3, P} when (Tg_3 =:= Tag) -> {qrconn, Tg_3, P};
+        {qrinfo, Tg_4, Info} when (Tg_4 =:= Tag) -> {qrinfo, Tg_4, Info};
+        {qrpair, Tg_5, A, B} when (Tg_5 =:= Tag) -> {qrpair, Tg_5, A, B};
+        {qrrpc, Tg_6, S, D_1, F_1, Ok_1} when (Tg_6 =:= Tag) -> {qrrpc, Tg_6, S, D_1, F_1, Ok_1}
+    after W ->
+        nil
+    end,
+    case (not (Got =:= nil orelse Got =:= [])) of
+        true -> Got;
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> nil;
+            false -> case al_truthy(acr_quic_tx:pid_alive_p(Peer)) of
+                true -> await_qreply(
+                    Peer,
+                    Tag,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W))
+                );
+                false -> await_qreply(Peer, Tag, 0, 0)
+            end
+        end
+    end.
+
+%% Wait for a reply whose first field matches tag from peer, fast-failing if peer exits.
 % @macro
-quic_await(Tag, Wait, Reply, Result, TimedOut) ->
-    ['recv-match', [Reply, ':when', ['fx=', al_car(al_cdr(Reply)), Tag], Result], [[':after', Wait], TimedOut]].
+quic_await(Peer, Tag, Wait, Reply, Result, TimedOut) ->
+    [match, ['await-qreply', Peer, Tag, 25, Wait], [Reply, Result], ['_', TimedOut]].
 
 %% Wait up to tmo ms for the next established server connection.
 % !caps: (!io !actors)
 % -spec quic_accept(quiclistener(), integer()) -> quicconn() | nil.
 quic_accept(L, Tmo) ->
-    Tag = call_tag(),
-    quic_accept_async(L, Tag, Tmo),
-    quic_await(
-        Tag,
-        fx_sat_add(imax(0, Tmo), 5000),
-        {qrconn, tg, p},
-        case is_pid(p) of
-            true -> make_quicconn(p, nil);
-            false -> nil
-        end,
-        nil
-    ).
+    P = quiclistener_pid(L),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> nil;
+        false ->
+            Tag = call_tag(),
+            quic_accept_async(L, Tag, Tmo),
+            quic_await(
+                P,
+                Tag,
+                fx_sat_add(imax(0, Tmo), 5000),
+                {qrconn, tg, c},
+                case is_pid(c) of
+                    true -> make_quicconn(c, nil);
+                    false -> nil
+                end,
+                nil
+            )
+    end.
 
 %% Number of live server connection actors of a listener (handshaking, established or lingering),
 %% or -1 when the listener does not answer.
 % !caps: (!io !actors)
 % -spec quic_listener_conns(quiclistener()) -> integer().
 quic_listener_conns(L) ->
-    Tag = call_tag(),
-    (quiclistener_pid(L) ! {qinfo, self(), Tag}),
-    quic_await(Tag, 5000, {qrint, tg, v}, v, -1).
+    P = quiclistener_pid(L),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> -1;
+        false ->
+            Tag = call_tag(),
+            (P ! {qinfo, self(), Tag}),
+            quic_await(P, Tag, 5000, {qrint, tg, v}, v, -1)
+    end.
 
 %% Close every connection of the listener, stop it and release its socket; true only when every
 %% connection actor and the reader confirmed their exit before the socket was closed.
 % !caps: (!io !actors)
 % -spec quic_listener_close(quiclistener()) -> boolean().
 quic_listener_close(L) ->
-    Tag = call_tag(),
-    (quiclistener_pid(L) ! {qstop, self(), Tag}),
-    quic_await(Tag, 60000, {qrbool, tg, ok}, ok, nil).
+    P = quiclistener_pid(L),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> nil;
+        false ->
+            Tag = call_tag(),
+            (P ! {qstop, self(), Tag}),
+            quic_await(P, Tag, 60000, {qrbool, tg, ok}, ok, nil)
+    end.
 
 %% Connect to host:port with an optional TLS 1.3 cipher preference (0, 0x1301, 0x1302 or 0x1303) OR qc/kex-* bits.
 % !caps: (!io !actors !fs-ro)
@@ -4120,7 +4179,7 @@ quic_connect_cipher(Host, Port, Cfg, Tmo, CipherPref) ->
             Pid = spawn(fun() -> al_apply(fun() -> client_actor(Fd, Ip, Port, Cfg, Seed, CipherPref) end, nil) end),
             Tag = call_tag(),
             (Pid ! {qwaitready, self(), Tag, Tmo}),
-            Ok = quic_await(Tag, fx_sat_add(imax(0, Tmo), 5000), {qrbool, tg, ok}, ok, nil),
+            Ok = quic_await(Pid, Tag, fx_sat_add(imax(0, Tmo), 5000), {qrbool, tg, ok}, ok, nil),
             case al_truthy(Ok) of
                 true -> make_quicconn(Pid, true);
                 false ->
@@ -4143,21 +4202,31 @@ quic_migrate(C) ->
     Tag = call_tag(),
     call_bool(C, {qmigrate, self(), Tag}, Tag, 10000).
 
-%% Send a request and wait for its QRInt reply.
+%% Send a request and wait for its QRInt reply, fast-failing if the connection actor is gone.
 % local
 % !caps: (!io !actors)
 % -spec call_int(quicconn(), qmsg(), integer(), integer()) -> integer().
 call_int(C, Msg, Tag, Wait) ->
-    (quicconn_pid(C) ! Msg),
-    quic_await(Tag, Wait, {qrint, tg, v}, v, -1).
+    P = quicconn_pid(C),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> -1;
+        false ->
+            (P ! Msg),
+            quic_await(P, Tag, Wait, {qrint, tg, v}, v, -1)
+    end.
 
-%% Send a request and wait for its QRBool reply.
+%% Send a request and wait for its QRBool reply, fast-failing if the connection actor is gone.
 % local
 % !caps: (!io !actors)
 % -spec call_bool(quicconn(), qmsg(), integer(), integer()) -> boolean().
 call_bool(C, Msg, Tag, Wait) ->
-    (quicconn_pid(C) ! Msg),
-    quic_await(Tag, Wait, {qrbool, tg, v}, v, nil).
+    P = quicconn_pid(C),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> nil;
+        false ->
+            (P ! Msg),
+            quic_await(P, Tag, Wait, {qrbool, tg, v}, v, nil)
+    end.
 
 %% Open a bidirectional (bidi t) or unidirectional stream; returns its id or -1.
 % !caps: (!io !actors)
@@ -4204,38 +4273,43 @@ quic_open_send(C, Bidi, Data, Fin) ->
 % !caps: (!io !actors)
 % -spec quic_stream_rpc(quicconn(), string(), integer()) -> {integer(), {string(), boolean()}} | nil.
 quic_stream_rpc(C, Data, Tmo) ->
-    Tag = call_tag(),
     P = quicconn_pid(C),
-    Big = (al_len(Data) > 3600),
-    Cs = case al_truthy(Big) of
-        true -> acr_quic_tx:split_send_chunks(Data, 3600);
-        false -> nil
-    end,
-    Sid = case al_truthy(Big) of
-        true -> call_int(C, {qopenbuf, self(), Tag, al_car(Cs)}, Tag, 10000);
-        false -> 0
-    end,
-    Rtag = case al_truthy(Big) of
-        true -> call_tag();
-        false -> Tag
-    end,
-    case (Sid < 0) of
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
         true -> nil;
         false ->
-            (P ! case al_truthy(Big) of
+            Tag = call_tag(),
+            Big = (al_len(Data) > 3600),
+            Cs = case al_truthy(Big) of
+                true -> acr_quic_tx:split_send_chunks(Data, 3600);
+                false -> nil
+            end,
+            Sid = case al_truthy(Big) of
+                true -> call_int(C, {qopenbuf, self(), Tag, al_car(Cs)}, Tag, 10000);
+                false -> 0
+            end,
+            Rtag = case al_truthy(Big) of
+                true -> call_tag();
+                false -> Tag
+            end,
+            case (Sid < 0) of
+                true -> nil;
+                false ->
+                    (P ! case al_truthy(Big) of
     true -> {qsendrecv, self(), Rtag, Sid, send_parts(P, Sid, al_cdr(Cs)), Tmo};
     false -> {qopensendrecv, self(), Tag, Data, Tmo}
 end),
-            quic_await(
-                Rtag,
-                fx_sat_add(imax(0, Tmo), 5000),
-                {qrrpc, tg, s2, d, fin, ok},
-                case al_truthy(ok) of
-                    true -> [s2 | al_cons(d, fin)];
-                    false -> nil
-                end,
-                nil
-            )
+                    quic_await(
+                        P,
+                        Rtag,
+                        fx_sat_add(imax(0, Tmo), 5000),
+                        {qrrpc, tg, s2, d, fin, ok},
+                        case al_truthy(ok) of
+                            true -> [s2 | al_cons(d, fin)];
+                            false -> nil
+                        end,
+                        nil
+                    )
+            end
     end.
 
 %% Record an application-level GOAWAY id on the QUIC connection so quic-stream-rpc fails fast without an extra RPC.
@@ -4252,13 +4326,18 @@ quic_key_update(C) ->
     Tag = call_tag(),
     call_bool(C, {qkeyupdate, self(), Tag}, Tag, 10000).
 
-%% Send a request and wait for its QRPair reply, returning defval on timeout.
+%% Send a request and wait for its QRPair reply, returning defval on timeout or dead connection.
 % local
 % !caps: (!io !actors)
 % -spec call_pair(quicconn(), qmsg(), integer(), {integer(), integer()}) -> {integer(), integer()}.
 call_pair(C, Msg, Tag, Defval) ->
-    (quicconn_pid(C) ! Msg),
-    quic_await(Tag, 5000, {qrpair, tg, a, b}, al_cons(a, b), Defval).
+    P = quicconn_pid(C),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> Defval;
+        false ->
+            (P ! Msg),
+            quic_await(P, Tag, 5000, {qrpair, tg, a, b}, al_cons(a, b), Defval)
+    end.
 
 %% Return (tx-key-phase . completed-key-updates) for a connection, or (-1 . -1) if closed.
 % !caps: (!io !actors)
@@ -4278,18 +4357,24 @@ quic_gso_stats(C) ->
 % !caps: (!io !actors)
 % -spec quic_stream_recv(quicconn(), integer(), integer()) -> {string(), boolean()} | nil.
 quic_stream_recv(C, Sid, Tmo) ->
-    Tag = call_tag(),
-    (quicconn_pid(C) ! {qrecv, self(), Tag, Sid, Tmo}),
-    quic_await(
-        Tag,
-        fx_sat_add(imax(0, Tmo), 5000),
-        {qrdata, tg, d, fin, ok},
-        case al_truthy(ok) of
-            true -> al_cons(d, fin);
-            false -> nil
-        end,
-        nil
-    ).
+    P = quicconn_pid(C),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> nil;
+        false ->
+            Tag = call_tag(),
+            (P ! {qrecv, self(), Tag, Sid, Tmo}),
+            quic_await(
+                P,
+                Tag,
+                fx_sat_add(imax(0, Tmo), 5000),
+                {qrdata, tg, d, fin, ok},
+                case al_truthy(ok) of
+                    true -> al_cons(d, fin);
+                    false -> nil
+                end,
+                nil
+            )
+    end.
 
 %% Abort sending on a stream with RESET_STREAM and an application error code.
 % !caps: (!io !actors)
@@ -4336,9 +4421,14 @@ quic_close(C, Code, Reason) ->
 % !caps: (!io !actors)
 % -spec quic_stats(quicconn()) -> quicstats() | nil.
 quic_stats(C) ->
-    Tag = call_tag(),
-    (quicconn_pid(C) ! {qinfo, self(), Tag}),
-    quic_await(Tag, 5000, {qrinfo, tg, info}, info, nil).
+    P = quicconn_pid(C),
+    case (not al_truthy(acr_quic_tx:pid_alive_p(P))) of
+        true -> nil;
+        false ->
+            Tag = call_tag(),
+            (P ! {qinfo, self(), Tag}),
+            quic_await(P, Tag, 5000, {qrinfo, tg, info}, info, nil)
+    end.
 
 %% Alien semantics helpers
 

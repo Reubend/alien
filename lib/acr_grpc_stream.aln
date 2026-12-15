@@ -1448,21 +1448,43 @@
       -> (? GrpcStreamConn) (!io !fs-ro !actors !try)
     (grpc-stream-connect-tls-opts host port sni opts 4194304 4194304))
 
-  ;; Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused or invalid.
+  ;; Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
+  (def- (__acr_rt_pid_alive m) ((p (pid m))) -> bool !actors
+    (let ((_s (self))) (if (eq p _s) t (pidp p))))
+
+  ;; Await any GcReply matching tok from coord up to rem ms, fast-failing if coord exits (zero leaked monitors).
+  (def- await-gc-reply ((coord (pid GcMsg)) (tok i64) (slice i64) (rem i64)) -> (? GcReply) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((GcOpenRes t0 s) :when (fx= t0 tok) (GcOpenRes t0 s))
+                  ((GcBoolRes t0 ok) :when (fx= t0 tok) (GcBoolRes t0 ok))
+                  ((GcRecvRes t0 item) :when (fx= t0 tok) (GcRecvRes t0 item))
+                  ((GcFinishRes t0 resp) :when (fx= t0 tok) (GcFinishRes t0 resp))
+                  ((:after w) nil))))
+      (cond
+        ((not (null got)) got)
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive coord)
+         (await-gc-reply coord tok (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t (await-gc-reply coord tok 0 0)))))
+
+  ;; Open a streaming gRPC RPC (bidi or client-stream) on conn; returns nil when refused, closed, or invalid.
   (def- open-stream-impl ((conn GrpcStreamConn) (service str) (method str) (md (map str str))
                           (timeout-ms i64)) -> (? GrpcClientStream) (!io !actors)
-    (let* ((coord (grpcstreamconn-coord conn))
-           (path (cat "/" service "/" method))
-           (tok (net/acr-monotonic-ns))
-           (deadline (if (fx> timeout-ms 0)
-                       (fx+ tok (fx* (gc/imin timeout-ms 86400000) 1000000))
-                       0))
-           ((me (pid GcReply)) (self)))
-      (send coord (GcOpen path md timeout-ms me tok))
-      (let ((sid (recv-match
-                   ((GcOpenRes t0 s) :when (fx= t0 tok) s)
-                   ((:after 10000) -1))))
-        (if (fx< sid 0) nil (make-grpcclientstream coord sid deadline)))))
+    (let ((coord (grpcstreamconn-coord conn)))
+      (if (not (__acr_rt_pid_alive coord))
+        nil
+        (let* ((path (cat "/" service "/" method))
+               (tok (net/acr-monotonic-ns))
+               (deadline (if (fx> timeout-ms 0)
+                           (fx+ tok (fx* (gc/imin timeout-ms 86400000) 1000000))
+                           0))
+               ((me (pid GcReply)) (self)))
+          (send coord (GcOpen path md timeout-ms me tok))
+          (let ((sid (match (await-gc-reply coord tok 25 10000)
+                       ((GcOpenRes _ s) s)
+                       (_ -1))))
+            (if (fx< sid 0) nil (make-grpcclientstream coord sid deadline)))))))
 
   ;; Open a bidirectional streaming RPC on conn; returns nil if the stream cannot be opened.
   (def grpc-open-bidi ((conn GrpcStreamConn) (service str) (method str) (md (map str str))
@@ -1481,45 +1503,52 @@
 
   ;; Send one framed protobuf payload message on an open client/bidi stream; nil if closed/failed.
   (def grpc-client-send ((cs GrpcClientStream) (payload str)) -> bool (!io !actors)
-    (let* ((coord (grpcclientstream-coord cs))
-           (sid (grpcclientstream-sid cs))
-           (tok (net/acr-monotonic-ns))
-           ((me (pid GcReply)) (self))
-           (wait (stream-wait-ms cs 60000)))
-      (send coord (GcSend sid payload me tok))
-      (recv-match
-        ((GcBoolRes t0 ok) :when (fx= t0 tok) ok)
-        ((:after wait)
-         (send coord (GcSendCancel sid tok))
-         nil))))
+    (let ((coord (grpcclientstream-coord cs)))
+      (if (not (__acr_rt_pid_alive coord))
+        nil
+        (let* ((sid (grpcclientstream-sid cs))
+               (tok (net/acr-monotonic-ns))
+               ((me (pid GcReply)) (self))
+               (wait (stream-wait-ms cs 60000)))
+          (send coord (GcSend sid payload me tok))
+          (match (await-gc-reply coord tok 25 wait)
+            ((GcBoolRes _ ok) ok)
+            (_
+             (if (__acr_rt_pid_alive coord) (send coord (GcSendCancel sid tok)) nil)
+             nil))))))
 
   ;; Half-close the client send side (HTTP/2 END_STREAM on DATA) after flushing queued messages.
   (def grpc-client-close-send ((cs GrpcClientStream)) -> bool (!io !actors)
-    (let* ((coord (grpcclientstream-coord cs))
-           (sid (grpcclientstream-sid cs))
-           (tok (net/acr-monotonic-ns))
-           ((me (pid GcReply)) (self))
-           (wait (stream-wait-ms cs 30000)))
-      (send coord (GcCloseSend sid me tok))
-      (recv-match
-        ((GcBoolRes t0 ok) :when (fx= t0 tok) ok)
-        ((:after wait)
-         (send coord (GcCloseSendCancel sid tok))
-         nil))))
+    (let ((coord (grpcclientstream-coord cs)))
+      (if (not (__acr_rt_pid_alive coord))
+        nil
+        (let* ((sid (grpcclientstream-sid cs))
+               (tok (net/acr-monotonic-ns))
+               ((me (pid GcReply)) (self))
+               (wait (stream-wait-ms cs 30000)))
+          (send coord (GcCloseSend sid me tok))
+          (match (await-gc-reply coord tok 25 wait)
+            ((GcBoolRes _ ok) ok)
+            (_
+             (if (__acr_rt_pid_alive coord) (send coord (GcCloseSendCancel sid tok)) nil)
+             nil))))))
 
   ;; Receive the next framed message (or EOF/error) from the server, waiting at most timeout-ms.
   (def grpc-client-recv-timeout ((cs GrpcClientStream) (timeout-ms i64)) -> GrpcRecvItem (!io !actors)
-    (let* ((coord (grpcclientstream-coord cs))
-           (sid (grpcclientstream-sid cs))
-           (tok (net/acr-monotonic-ns))
-           ((me (pid GcReply)) (self))
-           (wait (if (fx> timeout-ms 0) timeout-ms (stream-wait-ms cs 60000))))
-      (send coord (GcRecv sid me tok))
-      (recv-match
-        ((GcRecvRes t0 item) :when (fx= t0 tok) item)
-        ((:after wait)
-         (send coord (GcRecvCancel sid tok))
-         (GrpcRecvErr 4 "recv timeout")))))
+    (let ((coord (grpcclientstream-coord cs)))
+      (if (not (__acr_rt_pid_alive coord))
+        (GrpcRecvErr 14 "connection closed")
+        (let* ((sid (grpcclientstream-sid cs))
+               (tok (net/acr-monotonic-ns))
+               ((me (pid GcReply)) (self))
+               (wait (if (fx> timeout-ms 0) timeout-ms (stream-wait-ms cs 60000))))
+          (send coord (GcRecv sid me tok))
+          (match (await-gc-reply coord tok 25 wait)
+            ((GcRecvRes _ item) item)
+            (_
+             (if (__acr_rt_pid_alive coord)
+               (progn (send coord (GcRecvCancel sid tok)) (GrpcRecvErr 4 "recv timeout"))
+               (GrpcRecvErr 14 "connection closed"))))))))
 
   ;; Receive the next framed message (or EOF/error) from the server, bounded by the RPC deadline.
   (def grpc-client-recv ((cs GrpcClientStream)) -> GrpcRecvItem (!io !actors)
@@ -1532,14 +1561,16 @@
 
   ;; Await stream completion and return final gRPC status, message, headers, trailers, and any unread messages.
   (def grpc-client-finish ((cs GrpcClientStream)) -> GrpcStreamResponse (!io !actors)
-    (let* ((coord (grpcclientstream-coord cs))
-           (tok (net/acr-monotonic-ns))
-           ((me (pid GcReply)) (self))
-           (wait (stream-wait-ms cs 60000)))
-      (send coord (GcFinish (grpcclientstream-sid cs) me tok))
-      (recv-match
-        ((GcFinishRes t0 resp) :when (fx= t0 tok) resp)
-        ((:after wait) (stream-err 4 "deadline exceeded")))))
+    (let ((coord (grpcclientstream-coord cs)))
+      (if (not (__acr_rt_pid_alive coord))
+        (stream-err 14 "connection closed")
+        (let* ((tok (net/acr-monotonic-ns))
+               ((me (pid GcReply)) (self))
+               (wait (stream-wait-ms cs 60000)))
+          (send coord (GcFinish (grpcclientstream-sid cs) me tok))
+          (match (await-gc-reply coord tok 25 wait)
+            ((GcFinishRes _ resp) resp)
+            (_ (if (__acr_rt_pid_alive coord) (stream-err 4 "deadline exceeded") (stream-err 14 "connection closed"))))))))
 
   ;; Rotate TLS sending keys on a streaming client connection; nil on h2c.
   (def grpc-stream-rekey ((conn GrpcStreamConn) (request-peer bool)) -> bool !actors

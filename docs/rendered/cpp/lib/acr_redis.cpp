@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 101 fns, 14 structs | 43 effectful]
+// [Alien pure view (cpp) | 108 fns, 14 structs | 50 effectful]
 // effects: spawn=3
 
 #include <any>
@@ -460,6 +460,7 @@ template <typename... Args> inline std::string al_cat(const Args&... args) {
   (out.append(al_str(args)), ...);
   return out;
 }
+inline void al_assert(bool ok, const char* kind) { if (!ok) throw std::runtime_error(kind); }
 inline AlVal al_recv() { return nullptr; }
 inline AlVal al_recv_timeout(const AlVal&) { return nullptr; }
 template <typename C> inline auto al_reverse(const C& xs) {
@@ -816,6 +817,7 @@ struct PoolLease;
 struct PoolSt;
 [[nodiscard]] bool valid_bignum_p(std::string s);
 [[nodiscard]] Result<double, std::string> parse_resp_double(std::string s);
+[[nodiscard]] Result<std::pair<RespVal, std::pair<std::string, int64_t>>, std::string> resp_fill(int64_t fd, std::vector<std::string> chunks, int64_t total, RespScan sc, int64_t deadline, bool blocking);
 
 /// Maximum aggregate nesting depth allowed during RESP3/RESP2 encoding and decoding.
 [[nodiscard]] int64_t resp_max_depth() {
@@ -2150,8 +2152,60 @@ template <typename M = AlVal>
   }
 }
 
+/// Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+// local
+// effects: !io
+[[nodiscard]] Result<std::pair<RespVal, std::pair<std::string, int64_t>>, std::string> resp_fill_read(int64_t fd, std::vector<std::string> chunks, int64_t total, RespScan sc, int64_t deadline, bool blocking) {
+  const auto tmo = al_if(blocking, [&]() { return remaining_ms(deadline); }, [&]() { return int64_t{0}; });
+  const auto rem_cap = al_fx_sub(int64_t{16842768}, total);
+  const auto sk = sc.skip;
+  const auto rem_exact = al_if(((sk > int64_t{0}) && (sc.rem == int64_t{1})), [&]() { return sk; }, [&]() { return rem_cap; });
+  const auto want0 = al_if((rem_exact < rem_cap), [&]() { return rem_exact; }, [&]() { return rem_cap; });
+  const auto want = [&]() -> AlVal {
+    if (want0 > int64_t{65536}) {
+      return int64_t{65536};
+    } else if (want0 < int64_t{1}) {
+      return int64_t{1};
+    } else {
+      return want0;
+    }
+  }();
+  if (blocking && (tmo <= int64_t{0})) {
+    return err("io: Redis request deadline exceeded");
+  } else {
+    const auto chunk = net::acr_tcp_read_opt(fd, want, tmo);
+    if (al_is_null(chunk)) {
+      if (blocking) {
+        return err("io: TCP read timeout or error");
+      } else {
+        return resp_fill_read(fd, chunks, total, sc, deadline, true);
+      }
+    } else if (al_len(chunk) == int64_t{0}) {
+      const auto joined = join_chunks(chunks);
+      (void)(resp_decode_at(joined, int64_t{0}));
+      if (false) {
+        return ok(al_cons(al_head(p), al_cons(joined, al_tail(p))));
+      }
+      if (false) {
+        if (err_incomplete_p(e)) {
+          return err("io: unexpected EOF from Redis server");
+        } else {
+          return err(e);
+        }
+      }
+      return {};
+    } else {
+      const auto cn = al_len(chunk);
+      const auto sc1 = resp_scan_chunk(sc, chunk, int64_t{0}, cn);
+      return resp_fill(fd, al_cons(chunk, chunks), al_fx_add(total, cn), sc1, deadline, false);
+    }
+  }
+}
+
 /// Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
 /// or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+/// On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+/// the loop can never spin without I/O progress or bypass deadline.
 // local
 // effects: !io
 [[nodiscard]] Result<std::pair<RespVal, std::pair<std::string, int64_t>>, std::string> resp_fill(int64_t fd, std::vector<std::string> chunks, int64_t total, RespScan sc, int64_t deadline, bool blocking) {
@@ -2172,7 +2226,7 @@ template <typename M = AlVal>
             int64_t{0},
             total
           );
-          return resp_fill(fd, std::vector<std::string>{joined}, total, sc2, deadline, true);
+          return resp_fill_read(fd, std::vector<std::string>{joined}, total, sc2, deadline, true);
         }
       } else {
         return err(e);
@@ -2180,50 +2234,7 @@ template <typename M = AlVal>
     }
     return {};
   } else {
-    const auto tmo = al_if(blocking, [&]() { return remaining_ms(deadline); }, [&]() { return int64_t{0}; });
-    const auto rem_cap = al_fx_sub(int64_t{16842768}, total);
-    const auto sk = sc.skip;
-    const auto rem_exact = al_if(((sk > int64_t{0}) && (sc.rem == int64_t{1})), [&]() { return sk; }, [&]() { return rem_cap; });
-    const auto want0 = al_if((rem_exact < rem_cap), [&]() { return rem_exact; }, [&]() { return rem_cap; });
-    const auto want = [&]() -> AlVal {
-      if (want0 > int64_t{65536}) {
-        return int64_t{65536};
-      } else if (want0 < int64_t{1}) {
-        return int64_t{1};
-      } else {
-        return want0;
-      }
-    }();
-    if (blocking && (tmo <= int64_t{0})) {
-      return err("io: Redis request deadline exceeded");
-    } else {
-      const auto chunk = net::acr_tcp_read_opt(fd, want, tmo);
-      if (al_is_null(chunk)) {
-        if (blocking) {
-          return err("io: TCP read timeout or error");
-        } else {
-          return resp_fill(fd, chunks, total, sc, deadline, true);
-        }
-      } else if (al_len(chunk) == int64_t{0}) {
-        const auto joined = join_chunks(chunks);
-        (void)(resp_decode_at(joined, int64_t{0}));
-        if (false) {
-          return ok(al_cons(al_head(p), al_cons(joined, al_tail(p))));
-        }
-        if (false) {
-          if (err_incomplete_p(e)) {
-            return err("io: unexpected EOF from Redis server");
-          } else {
-            return err(e);
-          }
-        }
-        return {};
-      } else {
-        const auto cn = al_len(chunk);
-        const auto sc1 = resp_scan_chunk(sc, chunk, int64_t{0}, cn);
-        return resp_fill(fd, al_cons(chunk, chunks), al_fx_add(total, cn), sc1, deadline, false);
-      }
-    }
+    return resp_fill_read(fd, chunks, total, sc, deadline, blocking);
   }
 }
 
@@ -2519,9 +2530,130 @@ template <typename M = AlVal>
   }
 }
 
-/// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+/// Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+// local
+// effects: !actors
+[[nodiscard]] Result<RespVal, std::string> await_rconn_val(AlPid<RedisConnMsg> actor, int64_t ref, int64_t slice, int64_t rem, Result<RespVal, std::string> dead_val, Result<RespVal, std::string> timeout_val) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return al_cons(nullptr, timeout_val);
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RConnValReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return al_cons(true, val);
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (al_truthy(al_head(got))) {
+    return al_tail(got);
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return timeout_val;
+  } else if (_x_acr_rt_pid_alive(actor)) {
+    return await_rconn_val(
+      actor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w),
+      dead_val,
+      timeout_val
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return dead_val;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RConnValReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return val;
+        }
+      }
+      return {};
+    }
+  }
+}
+
+/// Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+// local
+// effects: !actors
+[[nodiscard]] Result<std::vector<RespVal>, std::string> await_rconn_pipe(AlPid<RedisConnMsg> actor, int64_t ref, int64_t slice, int64_t rem, Result<std::vector<RespVal>, std::string> dead_val, Result<std::vector<RespVal>, std::string> timeout_val) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return al_cons(nullptr, timeout_val);
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RConnPipeReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return al_cons(true, val);
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (al_truthy(al_head(got))) {
+    return al_tail(got);
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return timeout_val;
+  } else if (_x_acr_rt_pid_alive(actor)) {
+    return await_rconn_pipe(
+      actor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w),
+      dead_val,
+      timeout_val
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return dead_val;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RConnPipeReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->res;
+        if (r == ref) {
+          return val;
+        }
+      }
+      return {};
+    }
+  }
+}
+
+/// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+/// and await matching ref via sliced liveness probing (zero leaked monitors).
 // macro
-[[nodiscard]] AlVal conn_rpc(auto conn, auto req_ctor, auto req_args, auto reply_ctor, auto dead_val, auto timeout_val) {
+[[nodiscard]] AlVal conn_rpc(auto conn, auto req_ctor, auto req_args, auto await_fn, auto dead_val, auto timeout_val) {
   return al_list(
     al_sym("let"),
     al_list(al_list(al_sym("actor"), al_list(al_sym("redisconn-actor"), conn))),
@@ -2544,14 +2676,13 @@ template <typename M = AlVal>
             al_cons(req_ctor, al_cons(sexp(al_sym("self")), al_cons(al_sym("ref"), req_args)))
           ),
           al_list(
-            al_sym("recv-match"),
-            al_list(
-              al_list(reply_ctor, al_sym("r"), al_sym("val")),
-              al_sym(":when"),
-              sexp(al_sym("fx="), al_sym("r"), al_sym("ref")),
-              al_sym("val")
-            ),
-            al_list(sexp(al_sym(":after"), al_sym("wait")), timeout_val)
+            await_fn,
+            al_sym("actor"),
+            al_sym("ref"),
+            int64_t{25},
+            al_sym("wait"),
+            dead_val,
+            timeout_val
           )
         )
       )
@@ -2589,7 +2720,7 @@ template <typename M = AlVal>
     conn,
     rconncmd,
     args(),
-    rconnvalreply,
+    await_rconn_val,
     err("io: connection closed"),
     err("io: redis-cmd actor reply timeout")
   );
@@ -2639,7 +2770,7 @@ template <typename M = AlVal>
     conn,
     rconnpipeline,
     cmds(),
-    rconnpipereply,
+    await_rconn_pipe,
     err("io: connection closed"),
     err("io: redis-pipeline actor reply timeout")
   );
@@ -3169,6 +3300,124 @@ template <typename M = AlVal>
   }
 }
 
+/// Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+// local
+// effects: !actors
+[[nodiscard]] P await_rpool_conn(AlPid<RedisPoolMsg> pactor, int64_t ref, int64_t slice, int64_t rem) {
+  const P result_2 = [&]() -> P {
+    const auto w = [&]() -> AlVal {
+      if (rem <= int64_t{0}) {
+        return int64_t{0};
+      } else if (rem < slice) {
+        return rem;
+      } else {
+        return slice;
+      }
+    }();
+    const auto got = [&]() -> AlVal {
+      const auto xar_msg = al_recv_timeout(w); // recv-match
+      if (al_is_null(xar_msg)) {
+        return nullptr;
+      } else {
+        const auto xar_m = al_at_c<1>(xar_msg);
+        if (const auto* xar_v = al_get_if<RPoolConnReply>(xar_m)) {
+          const auto r = xar_v->ref;
+          const auto res = xar_v->res;
+          if (r == ref) {
+            return res;
+          }
+        }
+        return nullptr;
+      }
+    }();
+    if (!al_is_null(got)) {
+      return got;
+    } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+      return nullptr;
+    } else if (_x_acr_rt_pid_alive(pactor)) {
+      return await_rpool_conn(
+        pactor,
+        ref,
+        al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+        al_fx_sub(rem, w)
+      );
+    } else {
+      const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+      if (al_is_null(xar_msg)) {
+        return nullptr;
+      } else {
+        const auto xar_m = al_at_c<1>(xar_msg);
+        if (const auto* xar_v = al_get_if<RPoolConnReply>(xar_m)) {
+          const auto r = xar_v->ref;
+          const auto res = xar_v->res;
+          if (r == ref) {
+            return res;
+          }
+        }
+        return {};
+      }
+    }
+  }();
+  al_assert(al_truthy(result_2(redisconn, str)), "ensures");
+  return result_2;
+}
+
+/// Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// effects: !actors
+[[nodiscard]] bool await_rpool_cancel(AlPid<RedisPoolMsg> pactor, int64_t ref, int64_t slice, int64_t rem) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return nullptr;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolCancelAck>(xar_m)) {
+        const auto r = xar_v->ref;
+        if (r == ref) {
+          return true;
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (al_truthy(got)) {
+    return true;
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return false;
+  } else if (_x_acr_rt_pid_alive(pactor)) {
+    return await_rpool_cancel(
+      pactor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w)
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return false;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolCancelAck>(xar_m)) {
+        const auto r = xar_v->ref;
+        if (r == ref) {
+          return true;
+        }
+      }
+      return false;
+    }
+  }
+}
+
 /// Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
 /// timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
 // effects: (!io !actors)
@@ -3183,24 +3432,11 @@ template <typename M = AlVal>
     const auto ref_2 = fresh_ref();
     const auto me = al_self();
     (void)(al_send(pactor, RPoolCheckout{me, ref_2}));
-    const auto xar_msg = al_recv_timeout(timeout_ms); // recv-match
-    if (al_is_null(xar_msg)) {
+    [[maybe_unused]] const auto _x_xar_t18_tmp475 = await_rpool_conn(pactor, ref_2, int64_t{25}, timeout_ms);
+    if (al_is_null(_x_xar_t18_tmp475)) {
       if (_x_acr_rt_pid_alive(pactor)) {
         (void)(al_send(pactor, RPoolCancel{me, ref_2}));
-        const auto xar_msg_2 = al_recv_timeout(int64_t{5000}); // recv-match
-        if (al_is_null(xar_msg_2)) {
-          (void)(nullptr);
-        } else {
-          const auto xar_m = al_at_c<1>(xar_msg_2);
-          bool xar_mdone = false;
-          if (const auto* xar_v = al_get_if<RPoolCancelAck>(xar_m); !xar_mdone && xar_v != nullptr) {
-            const auto r = xar_v->ref;
-            if (r == ref_2) {
-              xar_mdone = true;
-              (void)(true);
-            }
-          }
-        }
+        (void)(await_rpool_cancel(pactor, ref_2, int64_t{25}, int64_t{5000}));
       }
       (void)(drain_pool_replies());
       if (_x_acr_rt_pid_alive(pactor)) {
@@ -3209,15 +3445,8 @@ template <typename M = AlVal>
         return err("pool: stopped");
       }
     } else {
-      const auto xar_m = al_at_c<1>(xar_msg);
-      if (const auto* xar_v = al_get_if<RPoolConnReply>(xar_m)) {
-        const auto r = xar_v->ref;
-        const auto res = xar_v->res;
-        if (r == ref_2) {
-          return res;
-        }
-      }
-      return {};
+      const auto res = ([]<typename T>(const T& x) { if constexpr (requires { x.has_value(); *x; }) return *x; else return x; })(_x_xar_t18_tmp475);
+      return res;
     }
   }
 }
@@ -3266,9 +3495,126 @@ template <typename M = AlVal>
   return redis_pool_cmd_opts(pool, args, int64_t{30000});
 }
 
-/// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+/// Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// effects: !actors
+[[nodiscard]] std::optional<RedisPoolStats> await_rpool_stats(AlPid<RedisPoolMsg> pactor, int64_t ref, int64_t slice, int64_t rem) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return nullptr;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolStatsReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->stats;
+        if (r == ref) {
+          return val;
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (!al_is_null(got)) {
+    return got;
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return std::nullopt;
+  } else if (_x_acr_rt_pid_alive(pactor)) {
+    return await_rpool_stats(
+      pactor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w)
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return std::nullopt;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolStatsReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->stats;
+        if (r == ref) {
+          return val;
+        }
+      }
+      return std::nullopt;
+    }
+  }
+}
+
+/// Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// effects: !actors
+[[nodiscard]] bool await_rpool_stop(AlPid<RedisPoolMsg> pactor, int64_t ref, int64_t slice, int64_t rem) {
+  const auto w = [&]() -> AlVal {
+    if (rem <= int64_t{0}) {
+      return int64_t{0};
+    } else if (rem < slice) {
+      return rem;
+    } else {
+      return slice;
+    }
+  }();
+  const auto got = [&]() -> AlVal {
+    const auto xar_msg = al_recv_timeout(w); // recv-match
+    if (al_is_null(xar_msg)) {
+      return al_cons(nullptr, nullptr);
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolStopReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->ok;
+        if (r == ref) {
+          return al_cons(true, val);
+        }
+      }
+      return nullptr;
+    }
+  }();
+  if (al_truthy(al_head(got))) {
+    return al_truthy(al_tail(got));
+  } else if (al_fx_sub(rem, w) <= int64_t{0}) {
+    return false;
+  } else if (_x_acr_rt_pid_alive(pactor)) {
+    return await_rpool_stop(
+      pactor,
+      ref,
+      al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; }),
+      al_fx_sub(rem, w)
+    );
+  } else {
+    const auto xar_msg = al_recv_timeout(int64_t{0}); // recv-match
+    if (al_is_null(xar_msg)) {
+      return false;
+    } else {
+      const auto xar_m = al_at_c<1>(xar_msg);
+      if (const auto* xar_v = al_get_if<RPoolStopReply>(xar_m)) {
+        const auto r = xar_v->ref;
+        const auto val = xar_v->ok;
+        if (r == ref) {
+          return al_truthy(val);
+        }
+      }
+      return false;
+    }
+  }
+}
+
+/// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+/// and await matching ref via sliced liveness probing (zero leaked monitors).
 // macro
-[[nodiscard]] AlVal pool_rpc(auto pool, auto req_ctor, auto reply_ctor, auto timeout_ms) {
+[[nodiscard]] AlVal pool_rpc(auto pool, auto req_ctor, auto await_fn, auto timeout_ms) {
   return al_list(
     al_sym("let"),
     al_list(al_list(al_sym("pactor"), al_list(al_sym("redispool-actor"), pool))),
@@ -3287,16 +3633,7 @@ template <typename M = AlVal>
             al_sym("pactor"),
             al_list(req_ctor, sexp(al_sym("self")), al_sym("ref"))
           ),
-          al_list(
-            al_sym("recv-match"),
-            al_list(
-              al_list(reply_ctor, al_sym("r"), al_sym("val")),
-              al_sym(":when"),
-              sexp(al_sym("fx="), al_sym("r"), al_sym("ref")),
-              al_sym("val")
-            ),
-            al_list(al_list(al_sym(":after"), timeout_ms), nullptr)
-          )
+          al_list(await_fn, al_sym("pactor"), al_sym("ref"), int64_t{25}, timeout_ms)
         )
       )
     )
@@ -3306,14 +3643,14 @@ template <typename M = AlVal>
 /// Query pool accounting, returning nil if the pool does not answer within 5 seconds.
 // effects: (!io !actors)
 [[nodiscard]] std::optional<RedisPoolStats> redis_pool_stats(RedisPool pool) {
-  return pool_rpc(pool, rpoolstats, rpoolstatsreply, int64_t{5000});
+  return pool_rpc(pool, rpoolstats, await_rpool_stats, int64_t{5000});
 }
 
 /// Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
 /// and shut down leased conns as they are returned or their holders exit.
 // effects: (!io !actors)
 [[nodiscard]] bool redis_pool_stop(RedisPool pool) {
-  return al_truthy(pool_rpc(pool, rpoolstop, rpoolstopreply, int64_t{10000}));
+  return al_truthy(pool_rpc(pool, rpoolstop, await_rpool_stop, int64_t{10000}));
 }
 
 }  // namespace acr_redis

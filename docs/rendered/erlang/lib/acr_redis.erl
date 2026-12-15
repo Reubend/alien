@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 101 fns, 14 structs | 43 effectful]
+% [Alien pure view (erlang) | 108 fns, 14 structs | 50 effectful]
 % effects: spawn=3
 -module(acr_redis).
 -export([resp_max_depth/0, resp_max_bulk_len/0, resp_max_elems/0, resp_max_line_len/0, resp_max_push_skip/0, redis_max_timeout_ms/0, redis_pool_checkout_ms/0, resp_encode/1, resp_encode_cmd/1, resp_decode_at/2, resp_decode/1, redis_connect/3, redis_cmd/2, redis_get/2, redis_set/3, redis_del/2, redis_incr/2, redis_pipeline/2, redis_close/1, redis_pool_start/4, redis_pool_checkout/2, redis_pool_checkin/2, redis_pool_drop/2, redis_pool_cmd_opts/3, redis_pool_cmd/2, redis_pool_stats/1, redis_pool_stop/1]).
@@ -1250,8 +1250,62 @@ resp_scan_chunk(Sc, Chunk, Pos, N) ->
         end
     end.
 
+%% Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+% local
+% !caps: !io
+% -spec resp_fill_read(integer(), list(string()), integer(), respscan(), integer(), boolean()) -> result({respval(), {string(), integer()}}, string()).
+resp_fill_read(Fd, Chunks, Total, Sc, Deadline, Blocking) ->
+    Tmo = case al_truthy(Blocking) of
+        true -> remaining_ms(Deadline);
+        false -> 0
+    end,
+    RemCap = al_wrap((16842768 - Total)),
+    Sk = respscan_skip(Sc),
+    RemExact = case ((Sk > 0) andalso (respscan_rem(Sc) =:= 1)) of
+        true -> Sk;
+        false -> RemCap
+    end,
+    Want0 = case (RemExact < RemCap) of
+        true -> RemExact;
+        false -> RemCap
+    end,
+    Want = case (Want0 > 65536) of
+        true -> 65536;
+        false -> case (Want0 < 1) of
+            true -> 1;
+            false -> Want0
+        end
+    end,
+    case (al_truthy(Blocking) andalso (Tmo =< 0)) of
+        true -> err("io: Redis request deadline exceeded");
+        false ->
+            Chunk = acr_net:acr_tcp_read_opt(Fd, Want, Tmo),
+            case (Chunk =:= nil orelse Chunk =:= []) of
+                true -> case al_truthy(Blocking) of
+                    true -> err("io: TCP read timeout or error");
+                    false -> resp_fill_read(Fd, Chunks, Total, Sc, Deadline, true)
+                end;
+                false -> case (al_len(Chunk) =:= 0) of
+                    true -> Joined = join_chunks(Chunks),
+                    case resp_decode_at(Joined, 0) of
+                        _ -> ok([al_car(p) | al_cons(Joined, al_cdr(p))]);
+                        _ -> case al_truthy(err_incomplete_p(e)) of
+                            true -> err("io: unexpected EOF from Redis server");
+                            false -> err(e)
+                        end;
+                        _ -> nil
+                    end;
+                    false -> Cn = al_len(Chunk),
+                    Sc1 = resp_scan_chunk(Sc, Chunk, 0, Cn),
+                    resp_fill(Fd, al_cons(Chunk, Chunks), al_wrap((Total + Cn)), Sc1, Deadline, nil)
+                end
+            end
+    end.
+
 %% Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
 %% or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+%% On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+%% the loop can never spin without I/O progress or bypass deadline.
 % local
 % !caps: !io
 % -spec resp_fill(integer(), list(string()), integer(), respscan(), integer(), boolean()) -> result({respval(), {string(), integer()}}, string()).
@@ -1267,59 +1321,13 @@ resp_fill(Fd, Chunks, Total, Sc, Deadline, Blocking) ->
                             true -> err("limit: RESP frame buffer exceeded 16 MiB");
                             false ->
                                 Sc2 = resp_scan_chunk(make_respscan(0, 1, 0, nil, 0, nil), Joined, 0, Total),
-                                resp_fill(Fd, [Joined], Total, Sc2, Deadline, true)
+                                resp_fill_read(Fd, [Joined], Total, Sc2, Deadline, true)
                         end;
                     false -> err(e)
                 end;
                 _ -> nil
             end;
-        false ->
-            Tmo = case al_truthy(Blocking) of
-                true -> remaining_ms(Deadline);
-                false -> 0
-            end,
-            RemCap = al_wrap((16842768 - Total)),
-            Sk = respscan_skip(Sc),
-            RemExact = case ((Sk > 0) andalso (respscan_rem(Sc) =:= 1)) of
-                true -> Sk;
-                false -> RemCap
-            end,
-            Want0 = case (RemExact < RemCap) of
-                true -> RemExact;
-                false -> RemCap
-            end,
-            Want = case (Want0 > 65536) of
-                true -> 65536;
-                false -> case (Want0 < 1) of
-                    true -> 1;
-                    false -> Want0
-                end
-            end,
-            case (al_truthy(Blocking) andalso (Tmo =< 0)) of
-                true -> err("io: Redis request deadline exceeded");
-                false ->
-                    Chunk = acr_net:acr_tcp_read_opt(Fd, Want, Tmo),
-                    case (Chunk =:= nil orelse Chunk =:= []) of
-                        true -> case al_truthy(Blocking) of
-                            true -> err("io: TCP read timeout or error");
-                            false -> resp_fill(Fd, Chunks, Total, Sc, Deadline, true)
-                        end;
-                        false -> case (al_len(Chunk) =:= 0) of
-                            true -> Joined_1 = join_chunks(Chunks),
-                            case resp_decode_at(Joined_1, 0) of
-                                _ -> ok([al_car(p) | al_cons(Joined_1, al_cdr(p))]);
-                                _ -> case al_truthy(err_incomplete_p(e)) of
-                                    true -> err("io: unexpected EOF from Redis server");
-                                    false -> err(e)
-                                end;
-                                _ -> nil
-                            end;
-                            false -> Cn = al_len(Chunk),
-                            Sc1 = resp_scan_chunk(Sc, Chunk, 0, Cn),
-                            resp_fill(Fd, al_cons(Chunk, Chunks), al_wrap((Total + Cn)), Sc1, Deadline, nil)
-                        end
-                    end
-            end
+        false -> resp_fill_read(Fd, Chunks, Total, Sc, Deadline, Blocking)
     end.
 
 %% Read one complete RESP frame at cursor cur (buffer . offset). Frames already buffered decode in
@@ -1558,9 +1566,94 @@ drain_conn_replies() ->
         false -> true
     end.
 
-%% Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+%% Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+% local
+% !caps: !actors
+% -spec await_rconn_val(pid(), integer(), integer(), integer(), result(respval(), string()), result(respval(), string())) -> result(respval(), string()).
+await_rconn_val(Actor, Ref, Slice, Rem, DeadVal, TimeoutVal) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {rconnvalreply, R, Val} when (R =:= Ref) -> al_cons(true, Val)
+    after W ->
+        al_cons(nil, TimeoutVal)
+    end,
+    case al_truthy(al_car(Got)) of
+        true -> al_cdr(Got);
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> TimeoutVal;
+            false -> case al_truthy(a___acr_rt_pid_alive(Actor)) of
+                true -> await_rconn_val(
+                    Actor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W)),
+                    DeadVal,
+                    TimeoutVal
+                );
+                false -> receive
+                    {rconnvalreply, R_1, Val_1} when (R_1 =:= Ref) -> Val_1
+                after 0 ->
+                    DeadVal
+                end
+            end
+        end
+    end.
+
+%% Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+% local
+% !caps: !actors
+% -spec await_rconn_pipe(pid(), integer(), integer(), integer(), result(list(respval()), string()), result(list(respval()), string())) -> result(list(respval()), string()).
+await_rconn_pipe(Actor, Ref, Slice, Rem, DeadVal, TimeoutVal) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {rconnpipereply, R, Val} when (R =:= Ref) -> al_cons(true, Val)
+    after W ->
+        al_cons(nil, TimeoutVal)
+    end,
+    case al_truthy(al_car(Got)) of
+        true -> al_cdr(Got);
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> TimeoutVal;
+            false -> case al_truthy(a___acr_rt_pid_alive(Actor)) of
+                true -> await_rconn_pipe(
+                    Actor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W)),
+                    DeadVal,
+                    TimeoutVal
+                );
+                false -> receive
+                    {rconnpipereply, R_1, Val_1} when (R_1 =:= Ref) -> Val_1
+                after 0 ->
+                    DeadVal
+                end
+            end
+        end
+    end.
+
+%% Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+%% and await matching ref via sliced liveness probing (zero leaked monitors).
 % @macro
-conn_rpc(Conn, ReqCtor, ReqArgs, ReplyCtor, DeadVal, TimeoutVal) ->
+conn_rpc(Conn, ReqCtor, ReqArgs, AwaitFn, DeadVal, TimeoutVal) ->
     [
         'let',
         [[actor, ['redisconn-actor', Conn]]],
@@ -1575,7 +1668,7 @@ conn_rpc(Conn, ReqCtor, ReqArgs, ReplyCtor, DeadVal, TimeoutVal) ->
                     'let',
                     [[ref, ['fresh-ref']], [wait, ['reply-wait-ms', Conn]]],
                     [send, actor, [ReqCtor | [[self] | al_cons(ref, ReqArgs)]]],
-                    ['recv-match', [[ReplyCtor, r, val], ':when', ['fx=', r, ref], val], [[':after', wait], TimeoutVal]]
+                    [AwaitFn, actor, ref, 25, wait, DeadVal, TimeoutVal]
                 ]
             ]
         ]
@@ -1602,7 +1695,7 @@ redis_cmd(Conn, Args) ->
         Conn,
         rconncmd,
         Args(),
-        rconnvalreply,
+        fun await_rconn_val/6,
         err("io: connection closed"),
         err("io: redis-cmd actor reply timeout")
     ).
@@ -1655,7 +1748,7 @@ redis_pipeline(Conn, Cmds) ->
         Conn,
         rconnpipeline,
         Cmds(),
-        rconnpipereply,
+        fun await_rconn_pipe/6,
         err("io: connection closed"),
         err("io: redis-pipeline actor reply timeout")
     ).
@@ -2140,6 +2233,90 @@ drain_pool_replies() ->
         false -> true
     end.
 
+%% Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+% local
+% !caps: !actors
+% -spec await_rpool_conn(pid(), integer(), integer(), integer()) -> a__p().
+await_rpool_conn(Pactor, Ref, Slice, Rem) ->
+    Result_1 = begin
+        W = case (Rem =< 0) of
+            true -> 0;
+            false -> case (Rem < Slice) of
+                true -> Rem;
+                false -> Slice
+            end
+        end,
+        Got = receive
+            {rpoolconnreply, R, Res} when (R =:= Ref) -> Res
+        after W ->
+            nil
+        end,
+        case (not (Got =:= nil orelse Got =:= [])) of
+            true -> Got;
+            false -> case (al_wrap((Rem - W)) =< 0) of
+                true -> nil;
+                false -> case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                    true -> await_rpool_conn(
+                        Pactor,
+                        Ref,
+                        case (Slice < 250) of
+                            true -> al_wrap((Slice * 2));
+                            false -> 250
+                        end,
+                        al_wrap((Rem - W))
+                    );
+                    false -> receive
+                        {rpoolconnreply, R_1, Res_1} when (R_1 =:= Ref) -> Res_1
+                    after 0 ->
+                        nil
+                    end
+                end
+            end
+        end
+    end,
+    al_assert(al_truthy(Result_1(redisconn, str)), "ensures"),
+    Result_1.
+
+%% Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+% local
+% !caps: !actors
+% -spec await_rpool_cancel(pid(), integer(), integer(), integer()) -> boolean().
+await_rpool_cancel(Pactor, Ref, Slice, Rem) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {rpoolcancelack, R} when (R =:= Ref) -> true
+    after W ->
+        nil
+    end,
+    case al_truthy(Got) of
+        true -> true;
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> nil;
+            false -> case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                true -> await_rpool_cancel(
+                    Pactor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W))
+                );
+                false -> receive
+                    {rpoolcancelack, R_1} when (R_1 =:= Ref) -> true
+                after 0 ->
+                    nil
+                end
+            end
+        end
+    end.
+
 %% Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
 %% timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
 % !caps: (!io !actors)
@@ -2154,24 +2331,23 @@ redis_pool_checkout(Pool, TimeoutMs) ->
             Ref = fresh_ref(),
             Me = self(),
             (Pactor ! {rpoolcheckout, Me, Ref}),
-            receive
-                {rpoolconnreply, R, Res} when (R =:= Ref) -> Res
-            after TimeoutMs ->
-                case al_truthy(a___acr_rt_pid_alive(Pactor)) of
-                    true ->
-                        (Pactor ! {rpoolcancel, Me, Ref}),
-                        receive
-                            {rpoolcancelack, R_1} when (R_1 =:= Ref) -> true
-                        after 5000 ->
-                            nil
-                        end;
-                    false -> nil
-                end,
-                drain_pool_replies(),
-                case al_truthy(a___acr_rt_pid_alive(Pactor)) of
-                    true -> err("pool: checkout timeout");
-                    false -> err("pool: stopped")
-                end
+            _XarT18Tmp475 = await_rpool_conn(Pactor, Ref, 25, TimeoutMs),
+            case (_XarT18Tmp475 =:= nil orelse _XarT18Tmp475 =:= false) of
+                true ->
+                    case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                        true ->
+                            (Pactor ! {rpoolcancel, Me, Ref}),
+                            await_rpool_cancel(Pactor, Ref, 25, 5000);
+                        false -> nil
+                    end,
+                    drain_pool_replies(),
+                    case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                        true -> err("pool: checkout timeout");
+                        false -> err("pool: stopped")
+                    end;
+                false ->
+                    Res = _XarT18Tmp475,
+                    Res
             end
         end
     end.
@@ -2214,9 +2390,90 @@ redis_pool_cmd_opts(Pool, Args, CheckoutMs) ->
 redis_pool_cmd(Pool, Args) ->
     redis_pool_cmd_opts(Pool, Args, 30000).
 
-%% Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+%% Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+% local
+% !caps: !actors
+% -spec await_rpool_stats(pid(), integer(), integer(), integer()) -> redispoolstats() | nil.
+await_rpool_stats(Pactor, Ref, Slice, Rem) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {rpoolstatsreply, R, Val} when (R =:= Ref) -> Val
+    after W ->
+        nil
+    end,
+    case (not (Got =:= nil orelse Got =:= [])) of
+        true -> Got;
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> nil;
+            false -> case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                true -> await_rpool_stats(
+                    Pactor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W))
+                );
+                false -> receive
+                    {rpoolstatsreply, R_1, Val_1} when (R_1 =:= Ref) -> Val_1
+                after 0 ->
+                    nil
+                end
+            end
+        end
+    end.
+
+%% Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+% local
+% !caps: !actors
+% -spec await_rpool_stop(pid(), integer(), integer(), integer()) -> boolean().
+await_rpool_stop(Pactor, Ref, Slice, Rem) ->
+    W = case (Rem =< 0) of
+        true -> 0;
+        false -> case (Rem < Slice) of
+            true -> Rem;
+            false -> Slice
+        end
+    end,
+    Got = receive
+        {rpoolstopreply, R, Val} when (R =:= Ref) -> al_cons(true, Val)
+    after W ->
+        [nil]
+    end,
+    case al_truthy(al_car(Got)) of
+        true -> al_cdr(Got);
+        false -> case (al_wrap((Rem - W)) =< 0) of
+            true -> nil;
+            false -> case al_truthy(a___acr_rt_pid_alive(Pactor)) of
+                true -> await_rpool_stop(
+                    Pactor,
+                    Ref,
+                    case (Slice < 250) of
+                        true -> al_wrap((Slice * 2));
+                        false -> 250
+                    end,
+                    al_wrap((Rem - W))
+                );
+                false -> receive
+                    {rpoolstopreply, R_1, Val_1} when (R_1 =:= Ref) -> Val_1
+                after 0 ->
+                    nil
+                end
+            end
+        end
+    end.
+
+%% Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+%% and await matching ref via sliced liveness probing (zero leaked monitors).
 % @macro
-pool_rpc(Pool, ReqCtor, ReplyCtor, TimeoutMs) ->
+pool_rpc(Pool, ReqCtor, AwaitFn, TimeoutMs) ->
     [
         'let',
         [[pactor, ['redispool-actor', Pool]]],
@@ -2231,7 +2488,7 @@ pool_rpc(Pool, ReqCtor, ReplyCtor, TimeoutMs) ->
                     'let',
                     [[ref, ['fresh-ref']]],
                     [send, pactor, [ReqCtor, [self], ref]],
-                    ['recv-match', [[ReplyCtor, r, val], ':when', ['fx=', r, ref], val], [[':after', TimeoutMs], nil]]
+                    [AwaitFn, pactor, ref, 25, TimeoutMs]
                 ]
             ]
         ]
@@ -2241,20 +2498,26 @@ pool_rpc(Pool, ReqCtor, ReplyCtor, TimeoutMs) ->
 % !caps: (!io !actors)
 % -spec redis_pool_stats(redispool()) -> redispoolstats() | nil.
 redis_pool_stats(Pool) ->
-    pool_rpc(Pool, rpoolstats, rpoolstatsreply, 5000).
+    pool_rpc(Pool, rpoolstats, fun await_rpool_stats/4, 5000).
 
 %% Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
 %% and shut down leased conns as they are returned or their holders exit.
 % !caps: (!io !actors)
 % -spec redis_pool_stop(redispool()) -> boolean().
 redis_pool_stop(Pool) ->
-    pool_rpc(Pool, rpoolstop, rpoolstopreply, 10000).
+    pool_rpc(Pool, rpoolstop, fun await_rpool_stop/4, 10000).
 
 %% Alien semantics helpers
 
 al_truthy(nil) -> false;
 al_truthy(false) -> false;
 al_truthy(_) -> true.
+
+al_assert(Cond, Kind) ->
+    case al_truthy(Cond) of
+        true -> ok;
+        false -> erlang:error({contract_failed, Kind})
+    end.
 
 al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
     Q = A div B,

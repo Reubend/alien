@@ -2325,11 +2325,15 @@ export namespace acr_http_parse {
     if ((total > maxBody)) {
       return makeDlres(sym("too-large"), "body too large", "", s);
     } else {
-      const rd = dlRead(s, 16384n, dl);
+      const rem = al_wrap((maxBody - total));
+      const ask = ((rem < 16383n) ? al_wrap((rem + 1n)) : 16384n);
+      const rd = dlRead(s, ask, dl);
       if ((!(al_eq(al_at(rd, 0n), sym("ok"))))) {
         return dlFail(rd, sym("err-partial"));
       } else if ((al_len(al_at(rd, 2n)) === 0n)) {
         return makeDlres(sym("ok"), dlJoin(parts), "", al_at(rd, 1n));
+      } else if ((al_len(al_at(rd, 2n)) > rem)) {
+        return makeDlres(sym("too-large"), "body too large", "", al_at(rd, 1n));
       } else {
         return readUntilEofDl(al_at(rd, 1n), cons(al_at(rd, 2n), parts), al_wrap((total + al_len(al_at(rd, 2n)))), maxBody, dl);
       }

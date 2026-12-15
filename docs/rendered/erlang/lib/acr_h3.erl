@@ -3395,16 +3395,29 @@ acr_h3_port(S) ->
     h3server_port(S).
 
 %% Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-%% with H3_NO_ERROR, then close the listener. Returns t once stopped.
+%% with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+%% consumes its DOWN notice so zero stale mail leaks.
 % !caps: (!io !actors)
 % -spec acr_h3_stop(h3server()) -> boolean().
 acr_h3_stop(S) ->
-    Tag = sys_time_ns(),
-    (h3server_pid(S) ! {h3stop, self(), Tag}),
-    receive
-        {h3ok, Tg, _} when (Tg =:= Tag) -> true
-    after 30000 ->
-        nil
+    Ap = h3server_pid(S),
+    case (not al_truthy(a___acr_rt_pid_alive(Ap))) of
+        true -> nil;
+        false ->
+            Tag = sys_time_ns(),
+            erlang:monitor(process, Ap),
+            (Ap ! {h3stop, self(), Tag}),
+            receive
+                {h3ok, Tg, _} when (Tg =:= Tag) -> receive
+                    [down, P, _] when (P =:= Ap) -> true
+                after 2000 ->
+                    nil
+                end,
+                true;
+                [down, P_1, _] when (P_1 =:= Ap) -> nil
+            after 30000 ->
+                nil
+            end
     end.
 
 %% Bounded deadline stop: bounds connection drain and quic-listener-close to monotonic dl-ns
@@ -3412,26 +3425,42 @@ acr_h3_stop(S) ->
 % !caps: (!io !actors)
 % -spec acr_h3_stop_deadline(h3server(), integer()) -> boolean().
 acr_h3_stop_deadline(S, DlNs) ->
-    Now = acr_net:acr_monotonic_ns(),
-    Inner0 = al_wrap((DlNs - 250000000)),
-    InnerDl = case (Inner0 > Now) of
-        true -> Inner0;
-        false -> Now
-    end,
-    Tag = Now,
     Ap = h3server_pid(S),
-    Me = self(),
-    RemMs = al_wrap(al_div(al_wrap((DlNs - Now)), 1000000)),
-    WaitMs = case (RemMs > 0) of
-        true -> RemMs;
-        false -> 0
-    end,
-    (Ap ! {h3stopdeadline, Me, Tag, InnerDl}),
-    receive
-        {h3ok, Tg, V} when (Tg =:= Tag) -> (V =:= 1)
-    after WaitMs ->
-        acr_supervisor:exit_actor(Ap, kill),
-        nil
+    case (not al_truthy(a___acr_rt_pid_alive(Ap))) of
+        true -> nil;
+        false ->
+            Now = acr_net:acr_monotonic_ns(),
+            Inner0 = al_wrap((DlNs - 250000000)),
+            InnerDl = case (Inner0 > Now) of
+                true -> Inner0;
+                false -> Now
+            end,
+            Tag = Now,
+            Me = self(),
+            RemMs = al_wrap(al_div(al_wrap((DlNs - Now)), 1000000)),
+            WaitMs = case (RemMs > 0) of
+                true -> RemMs;
+                false -> 0
+            end,
+            erlang:monitor(process, Ap),
+            (Ap ! {h3stopdeadline, Me, Tag, InnerDl}),
+            receive
+                {h3ok, Tg, V} when (Tg =:= Tag) -> receive
+                    [down, P, _] when (P =:= Ap) -> true
+                after 2000 ->
+                    nil
+                end,
+                (V =:= 1);
+                [down, P_1, _] when (P_1 =:= Ap) -> nil
+            after WaitMs ->
+                acr_supervisor:exit_actor(Ap, kill),
+                receive
+                    [down, P_2, _] when (P_2 =:= Ap) -> true
+                after 500 ->
+                    nil
+                end,
+                nil
+            end
     end.
 
 %% Client helper actor: read server unidirectional streams, enforce critical stream uniqueness,

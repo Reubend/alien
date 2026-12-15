@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 92 fns, 3 structs | 79 effectful]
+// [Alien pure view (cpp) | 93 fns, 3 structs | 79 effectful]
 // effects: spawn=2
 
 #include <any>
@@ -2747,13 +2747,37 @@ template <typename M = AlVal>
   return al_vec_ref(tbl.shard_vec, core::ets_shard_idx_str_seeded(key, tbl.n_shards, tbl.seed));
 }
 
-/// Await EtsReplyOk matching ref, discarding stale EtsReply* messages inline without a pre-flush.
+/// Clamp one liveness-probe receive slice against remaining deadline ms.
+// local
+[[nodiscard]] int64_t ets_slice_ms(int64_t rem, int64_t slice) {
+  if (rem <= int64_t{0}) {
+    return int64_t{0};
+  } else if (rem < slice) {
+    return rem;
+  } else {
+    return slice;
+  }
+}
+
+/// Await EtsReplyOk matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] bool ets_await_ok(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] bool ets_await_ok(AlPid<EtsShardCmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return false;
+    if (slice <= int64_t{0}) {
+      return false;
+    } else {
+      const auto rem = ets_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return false;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return ets_await_ok(sh, ref, dl, ns, ets_slice_ms(rem, ns));
+      } else {
+        return ets_await_ok(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsReplyOk>(xar_m)) {
@@ -2761,7 +2785,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return true;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyVal>(xar_m)) {
@@ -2769,7 +2793,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyBool>(xar_m)) {
@@ -2777,7 +2801,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyInt>(xar_m)) {
@@ -2785,7 +2809,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyKeys>(xar_m)) {
@@ -2793,7 +2817,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyMany>(xar_m)) {
@@ -2801,7 +2825,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyErr>(xar_m)) {
@@ -2809,20 +2833,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_ok(ref, dl, ets_batch_wait(dl));
+        return ets_await_ok(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     return false;
   }
 }
 
-/// Await EtsReplyVal matching ref, discarding stale EtsReply* messages inline.
+/// Await EtsReplyVal matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] std::optional<std::string> ets_await_val(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] std::optional<std::string> ets_await_val(AlPid<EtsShardCmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return std::nullopt;
+    if (slice <= int64_t{0}) {
+      return std::nullopt;
+    } else {
+      const auto rem = ets_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return std::nullopt;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return ets_await_val(sh, ref, dl, ns, ets_slice_ms(rem, ns));
+      } else {
+        return ets_await_val(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsReplyVal>(xar_m)) {
@@ -2831,7 +2867,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return val;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyOk>(xar_m)) {
@@ -2839,7 +2875,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyBool>(xar_m)) {
@@ -2847,7 +2883,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyInt>(xar_m)) {
@@ -2855,7 +2891,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyKeys>(xar_m)) {
@@ -2863,7 +2899,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyMany>(xar_m)) {
@@ -2871,7 +2907,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyErr>(xar_m)) {
@@ -2879,20 +2915,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_val(ref, dl, ets_batch_wait(dl));
+        return ets_await_val(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     return std::nullopt;
   }
 }
 
-/// Await EtsReplyBool matching ref, discarding stale EtsReply* messages inline.
+/// Await EtsReplyBool matching ref from sh, discarding stale replies and fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] bool ets_await_bool(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] bool ets_await_bool(AlPid<EtsShardCmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return false;
+    if (slice <= int64_t{0}) {
+      return false;
+    } else {
+      const auto rem = ets_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return false;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return ets_await_bool(sh, ref, dl, ns, ets_slice_ms(rem, ns));
+      } else {
+        return ets_await_bool(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsReplyBool>(xar_m)) {
@@ -2901,7 +2949,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return al_truthy(flag);
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyOk>(xar_m)) {
@@ -2909,7 +2957,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyVal>(xar_m)) {
@@ -2917,7 +2965,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyInt>(xar_m)) {
@@ -2925,7 +2973,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyKeys>(xar_m)) {
@@ -2933,7 +2981,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyMany>(xar_m)) {
@@ -2941,7 +2989,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyErr>(xar_m)) {
@@ -2949,20 +2997,32 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return false;
       } else {
-        return ets_await_bool(ref, dl, ets_batch_wait(dl));
+        return ets_await_bool(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     return false;
   }
 }
 
-/// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref, discarding stale EtsReply* messages inline.
+/// Await EtsReplyInt (or EtsReplyErr -> nil) matching ref from sh, fast-failing if sh exits.
 // local
 // effects: (!io !actors)
-[[nodiscard]] std::optional<int64_t> ets_await_int(int64_t ref, int64_t dl, int64_t wait_ms) {
+[[nodiscard]] std::optional<int64_t> ets_await_int(AlPid<EtsShardCmd> sh, int64_t ref, int64_t dl, int64_t slice, int64_t wait_ms) {
   const auto xar_msg = al_recv_timeout(wait_ms); // recv-match
   if (al_is_null(xar_msg)) {
-    return std::nullopt;
+    if (slice <= int64_t{0}) {
+      return std::nullopt;
+    } else {
+      const auto rem = ets_batch_wait(dl);
+      if (rem <= int64_t{0}) {
+        return std::nullopt;
+      } else if (_x_acr_rt_pid_alive(sh)) {
+        const auto ns = al_if((slice < int64_t{250}), [&]() { return al_fx_mul(slice, int64_t{2}); }, [&]() { return int64_t{250}; });
+        return ets_await_int(sh, ref, dl, ns, ets_slice_ms(rem, ns));
+      } else {
+        return ets_await_int(sh, ref, dl, int64_t{0}, int64_t{0});
+      }
+    }
   } else {
     const auto xar_m = al_at_c<1>(xar_msg);
     if (const auto* xar_v = al_get_if<EtsReplyInt>(xar_m)) {
@@ -2971,7 +3031,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return num;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyErr>(xar_m)) {
@@ -2979,7 +3039,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyOk>(xar_m)) {
@@ -2987,7 +3047,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyVal>(xar_m)) {
@@ -2995,7 +3055,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyBool>(xar_m)) {
@@ -3003,7 +3063,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyKeys>(xar_m)) {
@@ -3011,7 +3071,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     if (const auto* xar_v = al_get_if<EtsReplyMany>(xar_m)) {
@@ -3019,7 +3079,7 @@ template <typename M = AlVal>
       if (r2 == ref) {
         return std::nullopt;
       } else {
-        return ets_await_int(ref, dl, ets_batch_wait(dl));
+        return ets_await_int(sh, ref, dl, slice, ets_slice_ms(ets_batch_wait(dl), slice));
       }
     }
     return std::nullopt;
@@ -3040,7 +3100,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdPut{key, val, me, ref_2, dl}));
-      return ets_await_ok(ref_2, dl, ets_wait_ms());
+      return ets_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }
@@ -3059,7 +3119,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdPutTtl{key, val, ttl_ms, me, ref_2, dl}));
-      return ets_await_ok(ref_2, dl, ets_wait_ms());
+      return ets_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }
@@ -3078,7 +3138,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdGet{key, me, ref_2, dl}));
-      return ets_await_val(ref_2, dl, ets_wait_ms());
+      return ets_await_val(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }
@@ -3097,7 +3157,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdHas{key, me, ref_2, dl}));
-      return ets_await_bool(ref_2, dl, ets_wait_ms());
+      return ets_await_bool(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }
@@ -3116,7 +3176,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdDel{key, me, ref_2, dl}));
-      return ets_await_ok(ref_2, dl, ets_wait_ms());
+      return ets_await_ok(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }
@@ -3135,7 +3195,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       [[maybe_unused]] const auto _s = al_send(sh, EtsCmdTtl{key, me, ref_2, dl});
-      const auto res = ets_await_int(ref_2, dl, ets_wait_ms());
+      const auto res = ets_await_int(sh, ref_2, dl, int64_t{25}, int64_t{25});
       if (al_is_null(res)) {
         return int64_t{-2};
       } else {
@@ -3159,7 +3219,7 @@ template <typename M = AlVal>
       const auto ref_2 = ets_fresh_ref();
       const auto dl = ets_deadline();
       (void)(al_send(sh, EtsCmdUpdateCounter{key, delta, me, ref_2, dl}));
-      return ets_await_int(ref_2, dl, ets_wait_ms());
+      return ets_await_int(sh, ref_2, dl, int64_t{25}, int64_t{25});
     }
   }
 }

@@ -3113,22 +3113,48 @@ pub mod acr_h3 {
     }
 
     /// Gracefully stop: GOAWAY on every connection, drain in-flight requests, CONNECTION_CLOSE
-    /// with H3_NO_ERROR, then close the listener. Returns t once stopped.
+    /// with H3_NO_ERROR, then close the listener. Fast-fails if the acceptor is already gone and
+    /// consumes its DOWN notice so zero stale mail leaks.
     // !caps: (!io !actors)
     pub fn acr_h3_stop(s: H3Server) -> bool {
-        let tag = sys_time_ns();
-        send(h3server_pid(s), acr_h3::H3Ctl::H3Stop(self_(), tag));
-        let __xar_msg = recv_timeout(30000); // recv-match
-        match __xar_msg {
-            None => {
-                None
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_h3::H3Ack::H3Ok(tg, _) if (tg == tag) => {
+        let ap = h3server_pid(s);
+        if (!al_truthy(&(__acr_rt_pid_alive(ap)))) {
+            None
+        } else {
+            let tag = sys_time_ns();
+            monitor(ap);
+            send(ap, acr_h3::H3Ctl::H3Stop(self_(), tag));
+            let __xar_msg = recv_timeout(30000); // recv-match
+            match __xar_msg {
+                None => {
+                    None
+                }
+                Some(__xar_m) => {
+                    if (matches!(__xar_m, acr_h3::H3Ack::H3Ok(..)) && (|tg| (tg == tag))(__xar_m.tag)) {
+                        let tg = __xar_m.tag;
+                        {
+                            let __xar_msg_2 = recv_timeout(2000); // recv-match
+                            match __xar_msg_2 {
+                                None => {
+                                    None;
+                                }
+                                Some(__xar_m_2) => {
+                                    if ((is_pair(__xar_m_2) && (head(__xar_m_2) == sym("down")) && (is_pair(tail(__xar_m_2)) && (is_pair(tail(tail(__xar_m_2))) && tail(tail(tail(__xar_m_2))).is_none()))) &&
+                                        (|p| (p == ap))(head(tail(__xar_m_2)))) {
+                                        let p = head(tail(__xar_m_2));
+                                        true;
+                                    }
+                                }
+                            }
+                        }
                         true
+                    } else if ((is_pair(__xar_m) && (head(__xar_m) == sym("down")) && (is_pair(tail(__xar_m)) && (is_pair(tail(tail(__xar_m))) && tail(tail(tail(__xar_m))).is_none()))) &&
+                        (|p| (p == ap))(head(tail(__xar_m)))) {
+                        let p = head(tail(__xar_m));
+                        None
+                    } else {
+                        None
                     }
-                    _ => None
                 }
             }
         }
@@ -3138,27 +3164,67 @@ pub mod acr_h3 {
     /// with a 250 ms inner margin so the acceptor completes force-kill cleanup before the caller times out.
     // !caps: (!io !actors)
     pub fn acr_h3_stop_deadline(s: H3Server, dl_ns: i64) -> bool {
-        let now = net::acr_monotonic_ns();
-        let inner0 = al_wrap((dl_ns - 250000000));
-        let inner_dl = (if (inner0 > now) { inner0 } else { now });
-        let tag = now;
         let ap = h3server_pid(s);
-        let me: Pid<H3Ack> = self_();
-        let rem_ms = al_wrap(al_div(al_wrap((dl_ns - now)), 1000000));
-        let wait_ms = (if (rem_ms > 0) { rem_ms } else { 0 });
-        send(ap, acr_h3::H3Ctl::H3StopDeadline(me, tag, inner_dl));
-        let __xar_msg = recv_timeout(wait_ms); // recv-match
-        match __xar_msg {
-            None => {
-                sup::exit_actor(ap, sym("kill"));
-                None
-            }
-            Some(__xar_m) => {
-                match __xar_m {
-                    acr_h3::H3Ack::H3Ok(tg, v) if (tg == tag) => {
-                        (v == 1)
+        if (!al_truthy(&(__acr_rt_pid_alive(ap)))) {
+            None
+        } else {
+            let now = net::acr_monotonic_ns();
+            let inner0 = al_wrap((dl_ns - 250000000));
+            let inner_dl = (if (inner0 > now) { inner0 } else { now });
+            let tag = now;
+            let me: Pid<H3Ack> = self_();
+            let rem_ms = al_wrap(al_div(al_wrap((dl_ns - now)), 1000000));
+            let wait_ms = (if (rem_ms > 0) { rem_ms } else { 0 });
+            monitor(ap);
+            send(ap, acr_h3::H3Ctl::H3StopDeadline(me, tag, inner_dl));
+            let __xar_msg = recv_timeout(wait_ms); // recv-match
+            match __xar_msg {
+                None => {
+                    sup::exit_actor(ap, sym("kill"));
+                    {
+                        let __xar_msg_2 = recv_timeout(500); // recv-match
+                        match __xar_msg_2 {
+                            None => {
+                                None;
+                            }
+                            Some(__xar_m) => {
+                                if ((is_pair(__xar_m) && (head(__xar_m) == sym("down")) && (is_pair(tail(__xar_m)) && (is_pair(tail(tail(__xar_m))) && tail(tail(tail(__xar_m))).is_none()))) &&
+                                    (|p| (p == ap))(head(tail(__xar_m)))) {
+                                    let p = head(tail(__xar_m));
+                                    true;
+                                }
+                            }
+                        }
                     }
-                    _ => None
+                    None
+                }
+                Some(__xar_m) => {
+                    if (matches!(__xar_m, acr_h3::H3Ack::H3Ok(..)) && (|tg, v| (tg == tag))(__xar_m.tag, __xar_m.v)) {
+                        let tg = __xar_m.tag;
+                        let v = __xar_m.v;
+                        {
+                            let __xar_msg_2 = recv_timeout(2000); // recv-match
+                            match __xar_msg_2 {
+                                None => {
+                                    None;
+                                }
+                                Some(__xar_m_2) => {
+                                    if ((is_pair(__xar_m_2) && (head(__xar_m_2) == sym("down")) && (is_pair(tail(__xar_m_2)) && (is_pair(tail(tail(__xar_m_2))) && tail(tail(tail(__xar_m_2))).is_none()))) &&
+                                        (|p| (p == ap))(head(tail(__xar_m_2)))) {
+                                        let p = head(tail(__xar_m_2));
+                                        true;
+                                    }
+                                }
+                            }
+                        }
+                        (v == 1)
+                    } else if ((is_pair(__xar_m) && (head(__xar_m) == sym("down")) && (is_pair(tail(__xar_m)) && (is_pair(tail(tail(__xar_m))) && tail(tail(tail(__xar_m))).is_none()))) &&
+                        (|p| (p == ap))(head(tail(__xar_m)))) {
+                        let p = head(tail(__xar_m));
+                        None
+                    } else {
+                        None
+                    }
                 }
             }
         }

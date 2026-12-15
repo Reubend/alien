@@ -2286,13 +2286,18 @@ object AcrHttpParse {
         if (total > maxBody) {
             return DlRes("too-large", "body too large", "", s)
         } else {
-            val rd = dlRead(s, 16384L, dl)
+            val rem = maxBody - total
+            val ask = if (rem < 16383L) rem + 1L else 16384L
+            val rd = dlRead(s, ask, dl)
             when {
                 !(rd[0] == "ok") -> {
                     return dlFail(rd, "err-partial")
                 }
                 rd[2].size == 0L -> {
                     return DlRes("ok", dlJoin(parts), "", rd[1])
+                }
+                rd[2].size > rem -> {
+                    return DlRes("too-large", "body too large", "", rd[1])
                 }
                 else -> {
                     return readUntilEofDl(rd[1], Pair(rd[2], parts), total + rd[2].size, maxBody, dl)

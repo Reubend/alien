@@ -1881,8 +1881,9 @@ enum AcrHttp {
         }
     }
 
-    /// Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-    /// answer unless the client already closed), and notifies reaper before exiting.
+    /// Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+    /// per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+    /// and notifies reaper before exiting.
     // !caps: (!io !actors !e)
     private static func connActor<V>(_ fd: Int64, _ handler: (HttpReq) -> [String: V], _ cfg: Httpcfg, _ reaper: Any /* pid<HttpReaperMsg> */) -> String {
         let tag = connServeLoop(
@@ -1896,6 +1897,8 @@ enum AcrHttp {
             noPrevReq()
         )
         if (tag == "eof" || tag == "eof-partial") {
+        } else if (tag == "too-large" || tag == "body-too-large" || tag == "bad-request") {
+            lingerDrain(fd, 20)
         } else {
             lingerDrain(fd, 0)
         }

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 93 fns, 7 structs | 15 effectful]
+// [Alien pure view (go) | 94 fns, 7 structs | 16 effectful]
 // effects: spawn=1
 package acr_pg
 
@@ -1173,9 +1173,10 @@ func decodePgCounted(blen any, buf any, bstart any, bend any, label any, decFn a
 	}
 }
 
-// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
+// Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+// via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
 // macro
-func pgConnRpc(conn any, reqCtor any, reqArgs any, replyCtor any, deadVal any, timeoutVal any) any {
+func pgConnRpc(conn any, reqCtor any, reqArgs any, awaitFn any, deadVal any, timeoutVal any) any {
 	return []any{
 		alSym("let"),
 		[]any{[]any{alSym("actor"), []any{alSym("pgconn-actor"), conn}}},
@@ -1197,16 +1198,7 @@ func pgConnRpc(conn any, reqCtor any, reqArgs any, replyCtor any, deadVal any, t
 						alSym("actor"),
 						alCons(reqCtor, alCons([]any{alSym("self")}, alCons(alSym("ref"), reqArgs))),
 					},
-					[]any{
-						alSym("recv-match"),
-						[]any{
-							[]any{replyCtor, alSym("r"), alSym("val")},
-							alSym(":when"),
-							[]any{alSym("fx="), alSym("r"), alSym("ref")},
-							alSym("val"),
-						},
-						[]any{[]any{alSym(":after"), alSym("wait")}, timeoutVal},
-					},
+					[]any{awaitFn, alSym("actor"), alSym("ref"), 25, alSym("wait"), deadVal, timeoutVal},
 				},
 			},
 		},
@@ -2094,6 +2086,71 @@ func drainPgReplies() bool {
 	}
 }
 
+// Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+// (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+// local
+// !caps: !actors
+func awaitPgQuery(actor AlPid[PgConnMsg], ref int64, slice int64, rem int64, deadVal Result[PgQueryResult, string], timeoutVal Result[PgQueryResult, string]) Result[PgQueryResult, string] {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return alCons(nil, timeoutVal)
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(PgQueryReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return alCons(true, val)
+				}
+			}
+			return nil
+		}
+	}()
+	if alTruthy(alHead(got)) {
+		return alTail(got)
+	} else if (alWrap((rem - w)) <= 0) {
+		return timeoutVal
+	} else if alTruthy(__acr_rt_pid_alive(actor)) {
+		return awaitPgQuery(
+			actor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+			deadVal,
+			timeoutVal,
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return deadVal
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(PgQueryReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
 // !caps: (!io !actors)
 func pgQuery(conn PgConn, sql string) Result[PgQueryResult, string] {
@@ -2106,7 +2163,7 @@ func pgQuery(conn PgConn, sql string) Result[PgQueryResult, string] {
 			conn,
 			pgreqquery,
 			sql(),
-			pgqueryreply,
+			awaitPgQuery,
 			err("io: Postgres connection closed"),
 			err("io: pg-query actor reply timeout"),
 		)

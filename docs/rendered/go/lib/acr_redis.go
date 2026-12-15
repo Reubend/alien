@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 101 fns, 14 structs | 43 effectful]
+// [Alien pure view (go) | 108 fns, 14 structs | 50 effectful]
 // effects: spawn=3
 package acr_redis
 
@@ -162,6 +162,7 @@ func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
 func alIsPair(x any) bool { _, ok := x.(AlPair); return ok }
+func alAssert(ok bool, kind string) { if !ok { panic(kind + " contract failed") } }
 func alRecv() any { return nil }
 func alRecvTimeout(ms int64) any { _ = ms; return nil }
 func alSliceHeadOpt[T any](xs []T) *T {
@@ -1796,8 +1797,60 @@ func respScanChunk(sc RespScan, chunk string, pos int64, n int64) RespScan {
 	}
 }
 
+// Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+// local
+// !caps: !io
+func respFillRead(fd int64, chunks []string, total int64, sc RespScan, deadline int64, blocking bool) Result[struct{ Head RespVal; Tail struct{ Head string; Tail int64 } }, string] {
+	tmo := func() any { if alTruthy(blocking) { return remainingMs(deadline) }; return 0 }()
+	remCap := alWrap((16842768 - total))
+	sk := respscanSkip(sc)
+	remExact := func() any { if ((sk > 0) && (respscanRem(sc) == 1)) { return sk }; return remCap }()
+	want0 := func() any { if (remExact < remCap) { return remExact }; return remCap }()
+	want := func() any {
+		if (want0 > 65536) {
+			return 65536
+		} else if (want0 < 1) {
+			return 1
+		} else {
+			return want0
+		}
+	}()
+	if (alTruthy(blocking) && (tmo <= 0)) {
+		return err("io: Redis request deadline exceeded")
+	} else {
+		chunk := net.acrTcpReadOpt(fd, want, tmo)
+		if (chunk == nil) {
+			if alTruthy(blocking) {
+				return err("io: TCP read timeout or error")
+			} else {
+				return respFillRead(fd, chunks, total, sc, deadline, true)
+			}
+		} else if (alLen(chunk) == 0) {
+			joined := joinChunks(chunks)
+			_ = respDecodeAt(joined, 0)
+			if false {
+				return ok(alCons(alHead(p), alCons(joined, alTail(p))))
+			}
+			if false {
+				if alTruthy(errIncompleteP(e)) {
+					return err("io: unexpected EOF from Redis server")
+				} else {
+					return err(e)
+				}
+			}
+			panic("non-exhaustive")
+		} else {
+			cn := alLen(chunk)
+			sc1 := respScanChunk(sc, chunk, 0, cn)
+			return respFill(fd, alCons(chunk, chunks), alWrap((total + cn)), sc1, deadline, nil)
+		}
+	}
+}
+
 // Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
 // or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+// On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+// the loop can never spin without I/O progress or bypass deadline.
 // local
 // !caps: !io
 func respFill(fd int64, chunks []string, total int64, sc RespScan, deadline int64, blocking bool) Result[struct{ Head RespVal; Tail struct{ Head string; Tail int64 } }, string] {
@@ -1813,7 +1866,7 @@ func respFill(fd int64, chunks []string, total int64, sc RespScan, deadline int6
 					return err("limit: RESP frame buffer exceeded 16 MiB")
 				} else {
 					sc2 := respScanChunk(makeRespscan(0, 1, 0, nil, 0, nil), joined, 0, total)
-					return respFill(fd, []any{joined}, total, sc2, deadline, true)
+					return respFillRead(fd, []any{joined}, total, sc2, deadline, true)
 				}
 			} else {
 				return err(e)
@@ -1821,50 +1874,7 @@ func respFill(fd int64, chunks []string, total int64, sc RespScan, deadline int6
 		}
 		panic("non-exhaustive")
 	} else {
-		tmo := func() any { if alTruthy(blocking) { return remainingMs(deadline) }; return 0 }()
-		remCap := alWrap((16842768 - total))
-		sk := respscanSkip(sc)
-		remExact := func() any { if ((sk > 0) && (respscanRem(sc) == 1)) { return sk }; return remCap }()
-		want0 := func() any { if (remExact < remCap) { return remExact }; return remCap }()
-		want := func() any {
-			if (want0 > 65536) {
-				return 65536
-			} else if (want0 < 1) {
-				return 1
-			} else {
-				return want0
-			}
-		}()
-		if (alTruthy(blocking) && (tmo <= 0)) {
-			return err("io: Redis request deadline exceeded")
-		} else {
-			chunk := net.acrTcpReadOpt(fd, want, tmo)
-			if (chunk == nil) {
-				if alTruthy(blocking) {
-					return err("io: TCP read timeout or error")
-				} else {
-					return respFill(fd, chunks, total, sc, deadline, true)
-				}
-			} else if (alLen(chunk) == 0) {
-				joined := joinChunks(chunks)
-				_ = respDecodeAt(joined, 0)
-				if false {
-					return ok(alCons(alHead(p), alCons(joined, alTail(p))))
-				}
-				if false {
-					if alTruthy(errIncompleteP(e)) {
-						return err("io: unexpected EOF from Redis server")
-					} else {
-						return err(e)
-					}
-				}
-				panic("non-exhaustive")
-			} else {
-				cn := alLen(chunk)
-				sc1 := respScanChunk(sc, chunk, 0, cn)
-				return respFill(fd, alCons(chunk, chunks), alWrap((total + cn)), sc1, deadline, nil)
-			}
-		}
+		return respFillRead(fd, chunks, total, sc, deadline, blocking)
 	}
 }
 
@@ -2149,9 +2159,138 @@ func drainConnReplies() bool {
 	}
 }
 
-// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+// Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+// local
+// !caps: !actors
+func awaitRconnVal(actor AlPid[RedisConnMsg], ref int64, slice int64, rem int64, deadVal Result[RespVal, string], timeoutVal Result[RespVal, string]) Result[RespVal, string] {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return alCons(nil, timeoutVal)
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RConnValReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return alCons(true, val)
+				}
+			}
+			return nil
+		}
+	}()
+	if alTruthy(alHead(got)) {
+		return alTail(got)
+	} else if (alWrap((rem - w)) <= 0) {
+		return timeoutVal
+	} else if alTruthy(__acr_rt_pid_alive(actor)) {
+		return awaitRconnVal(
+			actor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+			deadVal,
+			timeoutVal,
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return deadVal
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RConnValReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+// local
+// !caps: !actors
+func awaitRconnPipe(actor AlPid[RedisConnMsg], ref int64, slice int64, rem int64, deadVal Result[[]RespVal, string], timeoutVal Result[[]RespVal, string]) Result[[]RespVal, string] {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return alCons(nil, timeoutVal)
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RConnPipeReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return alCons(true, val)
+				}
+			}
+			return nil
+		}
+	}()
+	if alTruthy(alHead(got)) {
+		return alTail(got)
+	} else if (alWrap((rem - w)) <= 0) {
+		return timeoutVal
+	} else if alTruthy(__acr_rt_pid_alive(actor)) {
+		return awaitRconnPipe(
+			actor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+			deadVal,
+			timeoutVal,
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return deadVal
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RConnPipeReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Res
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+// and await matching ref via sliced liveness probing (zero leaked monitors).
 // macro
-func connRpc(conn any, reqCtor any, reqArgs any, replyCtor any, deadVal any, timeoutVal any) any {
+func connRpc(conn any, reqCtor any, reqArgs any, awaitFn any, deadVal any, timeoutVal any) any {
 	return []any{
 		alSym("let"),
 		[]any{[]any{alSym("actor"), []any{alSym("redisconn-actor"), conn}}},
@@ -2173,16 +2312,7 @@ func connRpc(conn any, reqCtor any, reqArgs any, replyCtor any, deadVal any, tim
 						alSym("actor"),
 						alCons(reqCtor, alCons([]any{alSym("self")}, alCons(alSym("ref"), reqArgs))),
 					},
-					[]any{
-						alSym("recv-match"),
-						[]any{
-							[]any{replyCtor, alSym("r"), alSym("val")},
-							alSym(":when"),
-							[]any{alSym("fx="), alSym("r"), alSym("ref")},
-							alSym("val"),
-						},
-						[]any{[]any{alSym(":after"), alSym("wait")}, timeoutVal},
-					},
+					[]any{awaitFn, alSym("actor"), alSym("ref"), 25, alSym("wait"), deadVal, timeoutVal},
 				},
 			},
 		},
@@ -2213,7 +2343,7 @@ func redisCmd(conn RedisConn, args []string) Result[RespVal, string] {
 		conn,
 		rconncmd,
 		args(),
-		rconnvalreply,
+		awaitRconnVal,
 		err("io: connection closed"),
 		err("io: redis-cmd actor reply timeout"),
 	)
@@ -2263,7 +2393,7 @@ func redisPipeline(conn RedisConn, cmds [][]string) Result[[]RespVal, string] {
 		conn,
 		rconnpipeline,
 		cmds(),
-		rconnpipereply,
+		awaitRconnPipe,
 		err("io: connection closed"),
 		err("io: redis-pipeline actor reply timeout"),
 	)
@@ -2865,6 +2995,130 @@ func drainPoolReplies() bool {
 	}
 }
 
+// Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+// local
+// !caps: !actors
+func awaitRpoolConn(pactor AlPid[RedisPoolMsg], ref int64, slice int64, rem int64) P {
+	result_2 := func() P {
+		w := func() any {
+			if (rem <= 0) {
+				return 0
+			} else if (rem < slice) {
+				return rem
+			} else {
+				return slice
+			}
+		}()
+		got := func() any {
+			__xar_msg := alRecvTimeout(w) // recv-match
+			if __xar_msg == nil {
+				return nil
+			} else {
+				__xar_m := alAt(__xar_msg, 1)
+				if __xar_v, ok := __xar_m.(RPoolConnReply); ok {
+					r := __xar_v.Ref
+					_ = r
+					res := __xar_v.Res
+					_ = res
+					if (r == ref) {
+						return res
+					}
+				}
+				return nil
+			}
+		}()
+		if (!(got == nil)) {
+			return got
+		} else if (alWrap((rem - w)) <= 0) {
+			return nil
+		} else if alTruthy(__acr_rt_pid_alive(pactor)) {
+			return awaitRpoolConn(
+				pactor,
+				ref,
+				func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+				alWrap((rem - w)),
+			)
+		} else {
+			__xar_msg := alRecvTimeout(0) // recv-match
+			if __xar_msg == nil {
+				return nil
+			} else {
+				__xar_m := alAt(__xar_msg, 1)
+				if __xar_v, ok := __xar_m.(RPoolConnReply); ok {
+					r := __xar_v.Ref
+					_ = r
+					res := __xar_v.Res
+					_ = res
+					if (r == ref) {
+						return res
+					}
+				}
+				panic("non-exhaustive")
+			}
+		}
+	}()
+	alAssert(alTruthy(result_2(redisconn, str)), "ensures")
+	return result_2
+}
+
+// Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// !caps: !actors
+func awaitRpoolCancel(pactor AlPid[RedisPoolMsg], ref int64, slice int64, rem int64) bool {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolCancelAck); ok {
+				r := __xar_v.Ref
+				_ = r
+				if (r == ref) {
+					return true
+				}
+			}
+			return nil
+		}
+	}()
+	if alTruthy(got) {
+		return true
+	} else if (alWrap((rem - w)) <= 0) {
+		return nil
+	} else if alTruthy(__acr_rt_pid_alive(pactor)) {
+		return awaitRpoolCancel(
+			pactor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolCancelAck); ok {
+				r := __xar_v.Ref
+				_ = r
+				if (r == ref) {
+					return true
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
 // Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
 // timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
 // !caps: (!io !actors)
@@ -2879,22 +3133,11 @@ func redisPoolCheckout(pool RedisPool, timeoutMs int64) Result[RedisConn, string
 		ref_2 := freshRef()
 		me := self()
 		send(pactor, RPoolCheckout{Reply: me, Ref: ref_2})
-		__xar_msg := alRecvTimeout(timeoutMs) // recv-match
-		if __xar_msg == nil {
+		__xar_t18_tmp475 := awaitRpoolConn(pactor, ref_2, 25, timeoutMs)
+		if func(x any) bool { switch p := x.(type) { case nil: return true; case bool: return !p; case *int64: return p == nil; case *int: return p == nil; case *float64: return p == nil; case *string: return p == nil; case *bool: return p == nil || !*p; case *AlSym: return p == nil; case *map[any]any: return p == nil; default: return false } }(__xar_t18_tmp475) {
 			if alTruthy(__acr_rt_pid_alive(pactor)) {
 				send(pactor, RPoolCancel{Reply: me, Ref: ref_2})
-				__xar_msg_2 := alRecvTimeout(5000) // recv-match
-				if __xar_msg_2 == nil {
-					_ = nil
-				} else {
-					__xar_m := alAt(__xar_msg_2, 1)
-					if (func() bool { _, ok := __xar_m.(RPoolCancelAck); return ok }() &&
-						func() bool { r := __xar_m.(RPoolCancelAck).Ref; _ = r; return (r == ref_2) }()) {
-						r := __xar_m.(RPoolCancelAck).Ref
-						_ = r
-						_ = true
-					}
-				}
+				awaitRpoolCancel(pactor, ref_2, 25, 5000)
 			}
 			drainPoolReplies()
 			if alTruthy(__acr_rt_pid_alive(pactor)) {
@@ -2903,17 +3146,8 @@ func redisPoolCheckout(pool RedisPool, timeoutMs int64) Result[RedisConn, string
 				return err("pool: stopped")
 			}
 		} else {
-			__xar_m := alAt(__xar_msg, 1)
-			if __xar_v, ok := __xar_m.(RPoolConnReply); ok {
-				r := __xar_v.Ref
-				_ = r
-				res := __xar_v.Res
-				_ = res
-				if (r == ref_2) {
-					return res
-				}
-			}
-			panic("non-exhaustive")
+			res := __xar_t18_tmp475
+			return res
 		}
 	}
 }
@@ -2962,9 +3196,134 @@ func redisPoolCmd(pool RedisPool, args []string) Result[RespVal, string] {
 	return redisPoolCmdOpts(pool, args, 30000)
 }
 
-// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
+// Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// !caps: !actors
+func awaitRpoolStats(pactor AlPid[RedisPoolMsg], ref int64, slice int64, rem int64) *RedisPoolStats {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolStatsReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Stats
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			return nil
+		}
+	}()
+	if (!(got == nil)) {
+		return got
+	} else if (alWrap((rem - w)) <= 0) {
+		return nil
+	} else if alTruthy(__acr_rt_pid_alive(pactor)) {
+		return awaitRpoolStats(
+			pactor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolStatsReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Stats
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+// local
+// !caps: !actors
+func awaitRpoolStop(pactor AlPid[RedisPoolMsg], ref int64, slice int64, rem int64) bool {
+	w := func() any {
+		if (rem <= 0) {
+			return 0
+		} else if (rem < slice) {
+			return rem
+		} else {
+			return slice
+		}
+	}()
+	got := func() any {
+		__xar_msg := alRecvTimeout(w) // recv-match
+		if __xar_msg == nil {
+			return alCons(nil, nil)
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolStopReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Ok
+				_ = val
+				if (r == ref) {
+					return alCons(true, val)
+				}
+			}
+			return nil
+		}
+	}()
+	if alTruthy(alHead(got)) {
+		return alTail(got)
+	} else if (alWrap((rem - w)) <= 0) {
+		return nil
+	} else if alTruthy(__acr_rt_pid_alive(pactor)) {
+		return awaitRpoolStop(
+			pactor,
+			ref,
+			func() any { if (slice < 250) { return alWrap((slice * 2)) }; return 250 }(),
+			alWrap((rem - w)),
+		)
+	} else {
+		__xar_msg := alRecvTimeout(0) // recv-match
+		if __xar_msg == nil {
+			return nil
+		} else {
+			__xar_m := alAt(__xar_msg, 1)
+			if __xar_v, ok := __xar_m.(RPoolStopReply); ok {
+				r := __xar_v.Ref
+				_ = r
+				val := __xar_v.Ok
+				_ = val
+				if (r == ref) {
+					return val
+				}
+			}
+			panic("non-exhaustive")
+		}
+	}
+}
+
+// Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+// and await matching ref via sliced liveness probing (zero leaked monitors).
 // macro
-func poolRpc(pool any, reqCtor any, replyCtor any, timeoutMs any) any {
+func poolRpc(pool any, reqCtor any, awaitFn any, timeoutMs any) any {
 	return []any{
 		alSym("let"),
 		[]any{[]any{alSym("pactor"), []any{alSym("redispool-actor"), pool}}},
@@ -2979,16 +3338,7 @@ func poolRpc(pool any, reqCtor any, replyCtor any, timeoutMs any) any {
 					alSym("let"),
 					[]any{[]any{alSym("ref"), []any{alSym("fresh-ref")}}},
 					[]any{alSym("send"), alSym("pactor"), []any{reqCtor, []any{alSym("self")}, alSym("ref")}},
-					[]any{
-						alSym("recv-match"),
-						[]any{
-							[]any{replyCtor, alSym("r"), alSym("val")},
-							alSym(":when"),
-							[]any{alSym("fx="), alSym("r"), alSym("ref")},
-							alSym("val"),
-						},
-						[]any{[]any{alSym(":after"), timeoutMs}, nil},
-					},
+					[]any{awaitFn, alSym("pactor"), alSym("ref"), 25, timeoutMs},
 				},
 			},
 		},
@@ -2998,13 +3348,13 @@ func poolRpc(pool any, reqCtor any, replyCtor any, timeoutMs any) any {
 // Query pool accounting, returning nil if the pool does not answer within 5 seconds.
 // !caps: (!io !actors)
 func redisPoolStats(pool RedisPool) *RedisPoolStats {
-	return poolRpc(pool, rpoolstats, rpoolstatsreply, 5000)
+	return poolRpc(pool, rpoolstats, awaitRpoolStats, 5000)
 }
 
 // Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
 // and shut down leased conns as they are returned or their holders exit.
 // !caps: (!io !actors)
 func redisPoolStop(pool RedisPool) bool {
-	return poolRpc(pool, rpoolstop, rpoolstopreply, 10000)
+	return poolRpc(pool, rpoolstop, awaitRpoolStop, 10000)
 }
 

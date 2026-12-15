@@ -3031,11 +3031,15 @@ struct DlRes;
   if (total > max_body) {
     return make_dlres(al_sym("too-large"), "body too large", "", s);
   } else {
-    const auto rd = dl_read(s, int64_t{16384}, dl);
+    const auto rem = al_fx_sub(max_body, total);
+    const auto ask = al_if((rem < int64_t{16383}), [&]() { return al_fx_add(rem, int64_t{1}); }, [&]() { return int64_t{16384}; });
+    const auto rd = dl_read(s, ask, dl);
     if (!(al_eq(al_at_c<0>(rd), al_sym("ok")))) {
       return dl_fail(rd, al_sym("err-partial"));
     } else if (al_len(al_at_c<2>(rd)) == int64_t{0}) {
       return make_dlres(al_sym("ok"), dl_join(parts), "", al_at_c<1>(rd));
+    } else if (al_len(al_at_c<2>(rd)) > rem) {
+      return make_dlres(al_sym("too-large"), "body too large", "", al_at_c<1>(rd));
     } else {
       return read_until_eof_dl(
         al_at_c<1>(rd),
