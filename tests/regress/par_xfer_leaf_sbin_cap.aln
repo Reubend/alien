@@ -1,0 +1,70 @@
+;; regress: modes=o1,o2,gc64k,a64
+;; Regression: parallel leaf snapshots (rt_w2p_xf_leaf_snapshot / rt_w2p_xfer_unpack_refs),
+;; actor SHARED_BIN string transfers (rt_w2p_enc_str / rt_w2p_dec_val op=10), and with-arena
+;; soft-nursery restoration across pmap work-stealing (TC+73768 in rt_w2p_pool_enter_steal).
+
+;; Doubles string s k times to build a >= 4 KiB SHARED_BIN candidate.
+(def- mk-str-lp ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (mk-str-lp (string-append s s) (fx- k 1))))
+
+;; Builds a 64 KiB string with a leading tag digit.
+(def- mk-64k ((tag str)) -> str
+  (string-append tag (mk-str-lp "0123456789abcdef" 12)))
+
+;; Builds a 1.5 MiB i64-vec (>= 1 MiB leaf snapshot threshold) with tagged endpoints.
+(def- mk-big-leaf ((k i64))
+  (let* ((n 196608)
+         (v (i64-vec-make n k))
+         (v (i64-vec-set v 0 (fx+ k 100)))
+         (v (i64-vec-set v (fx- n 1) (fx+ k 200))))
+    v))
+
+;; Builds a list of n cons cells for arena growth and work-stealing checks.
+(def- mk-list ((n i64) acc)
+  (if (fx<= n 0) acc (mk-list (fx- n 1) (cons n acc))))
+
+;; Sends n 64 KiB strings to parent followed by the done sentinel.
+(def- str-sender (parent (n i64)) !actors
+  (if (fx<= n 0)
+    (send parent 'done)
+    (progn
+      (send parent (mk-64k (number-to-string n)))
+      (str-sender parent (fx- n 1)))))
+
+;; Collects all actor messages until the done sentinel arrives.
+(def- recv-all (acc) !actors
+  (let ((m (recv)))
+    (if (eq m 'done) acc (recv-all (cons m acc)))))
+
+;; Exercises SHARED_BIN strings and >= 1 MiB leaves across actor recv, pmap, future, and with-arena.
+(def main () !actors
+  (let* ((me (self))
+         (_p (spawn str-sender (list me 4)))
+         (strs (recv-all nil))
+         (s0 (car strs))
+         (pm-s (pmap (lambda (k) (list k s0 s0)) (list 1 2)))
+         (f-s (future s0))
+         (fs (force f-s))
+         (arena-res
+           (with-arena
+             (let* ((xs (mk-list 60000 nil))
+                    (vs (pmap mk-big-leaf (list 1 2)))
+                    (fv (force (future (mk-big-leaf 7)))))
+               (list (car xs)
+                     (i64-vec-ref (car vs) 0)
+                     (i64-vec-ref (car vs) 196607)
+                     (i64-vec-ref fv 0)
+                     (i64-vec-ref fv 196607)
+                     fv))))
+         (esc-v (nth 5 arena-res)))
+    (list (len strs)
+          (len s0)
+          (equal fs s0)
+          (equal (nth 1 (car pm-s)) (nth 2 (car pm-s)))
+          (nth 0 arena-res)
+          (nth 1 arena-res)
+          (nth 2 arena-res)
+          (nth 3 arena-res)
+          (nth 4 arena-res)
+          (i64-vec-ref esc-v 0)
+          (i64-vec-ref esc-v 196607))))
