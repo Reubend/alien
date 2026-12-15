@@ -1468,12 +1468,17 @@
            ((d0 !u8-vec) (u8-vec-set-u32 dst (fx+ 16384 (fxshl i 2)) w)))
       (mk-flt16-mini-q (fx+ i 1) (u8-vec-set-u32 d0 (fx+ 16640 (fxshl i 2)) w)))))
 
-;; Positive write-bounds canary test for flt=16 scaled modes 1 (1/2), 2 (1/4), 3 (1/8) with 256B gap + 64B tail canary.
+;; Positive write-bounds canary test for flt=16 modes 1..6 (1/2, 1/4, 1/8, 4:4:4, 4:2:2, Gray) with 256B gap + 64B tail.
 (def- test-flt16-scaled-canary ((mode i64) (tab u8-vec) (raw str)) -> i64
-  (let* ((ms (fxshr 16 mode))
+  (let* ((sh (cond ((fx<= mode 3) (fx- 4 mode)) ((fx= mode 5) 4) (t 3)))
+         (ms (fxshl 1 sh))
          (nmcu 3)
          (pw (fx* nmcu ms))
-         (used (fx* pw (fx* 3 ms)))
+         (used (cond
+                 ((fx<= mode 3) (fx* pw (fx* 3 ms)))
+                 ((fx= mode 4) (fx* pw 24))
+                 ((fx= mode 5) (fx* pw 16))
+                 (t (fx* pw 8))))
          (st-off (fx+ used 256))
          (tot (fx+ st-off 128))
          ((s0 !u8-vec) (u8-vec-make tot 165))
@@ -1495,19 +1500,31 @@
          (cat "flt16 mode=" (cat (str mode) " dc=128 exact"))))
   0)
 
-;; Verifies flt=16 scaled modes (0..3) reject OOB cleanly AND preserve 256B gap + 64B tail canaries on modes 1..3.
+;; Verifies flt=16 modes 0..6, flt=15 modes 12/13, and flt=10 is_422 reject OOB cleanly & preserve mode 1..6 canaries.
 (def- test-flt16-scaled-oob () -> i64 (!try)
   (let ((tab (u8-vec-make 19456 0))
         (mtab (mk-flt16-mini-tab 0 (u8-vec-make 19456 0)))
         (raw "abcdefgh")
         (zraw (bytes-from-tvec (u8-vec-make 32 0) 0 32)))
-    (chk-err (lambda () (u8-vec-png-unfilter-row 16 4 (u8-vec-make 512 0) 16 raw 8 tab 384 1)) "flt16 mode=4 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 7 (u8-vec-make 512 0) 16 raw 8 tab 384 1)) "flt16 mode=7 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 1 (u8-vec-make 512 0) 12 raw 8 tab 288 1)) "flt16 mode=1 unaligned pw=12 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 2 (u8-vec-make 256 0) 8 raw 8 tab 95 2)) "flt16 mode=2 short st_off=95 < 96 OOB")
     (chk-err (lambda () (u8-vec-png-unfilter-row 16 3 (u8-vec-make 256 0) 4 raw 8 tab 24 3)) "flt16 mode=3 nmcu=3 > pw/2 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 4 (u8-vec-make 512 0) 8 raw 8 tab 191 1)) "flt16 mode=4 short st_off=191 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 5 (u8-vec-make 512 0) 8 raw 8 tab 128 1)) "flt16 mode=5 unaligned pw=8 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 16 6 (u8-vec-make 512 0) 16 raw 8 tab 128 3)) "flt16 mode=6 nmcu=3 > pw/8 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 15 13 (u8-vec-make 4096 0) 24 (u8-vec-make 192 0) 0 tab 1 2)) "flt15 mode=13 nmcu>stride/24 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 15 12 (u8-vec-make 4096 0) 8 (u8-vec-make 191 0) 0 tab 0 1)) "flt15 mode=12 short strip OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 10 11 (u8-vec-make 4096 0) 0 (u8-vec-make 512 0) (fxor (fxshl 9 8) (fxor 131072 (fxshl 16 24))) (u8-vec-make 0 0) 8 16))
+             "flt10 is_422 r1=9 > 8 OOB")
+    (chk-err (lambda () (u8-vec-png-unfilter-row 10 11 (u8-vec-make 4096 0) 0 (u8-vec-make 512 0) (fxor (fxshl 8 8) (fxor 196608 (fxshl 16 24))) (u8-vec-make 64 0) 8 16))
+             "flt10 is_422 hprev=1 OOB")
     (test-flt16-scaled-canary 1 mtab zraw)
     (test-flt16-scaled-canary 2 mtab zraw)
-    (test-flt16-scaled-canary 3 mtab zraw))
+    (test-flt16-scaled-canary 3 mtab zraw)
+    (test-flt16-scaled-canary 4 mtab zraw)
+    (test-flt16-scaled-canary 5 mtab zraw)
+    (test-flt16-scaled-canary 6 mtab zraw))
   0)
 
 ;; Entry point: runs all R5 suites + Wave 18 extended ops + Wave 39/40 NEON regressions + GC clone stress and returns hex digest.

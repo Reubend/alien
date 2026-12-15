@@ -575,42 +575,75 @@
     (let ((v (vec-ref np ci)))
       (if (or in-scan (fx> (i32-vec-len v) 0)) v (vec-ref old-p ci))))
 
-  ;; Returns true when a baseline multi-component scan is standard 3-comp 4:2:0 YCbCr eligible for direct R5 flt=16.
-  (def- fast-420-r5-ok? ((st JpegSt) (ctx jscan/ScanCtx)) -> bool
+  ;; Returns R5 fast-path kind for a 3-comp YCbCr baseline scan: 420, 444, 422, or 0 (none).
+  (def- fast-ycc-r5-kind ((st JpegSt) (ctx jscan/ScanCtx)) -> i64
+    (if (and (fx= (jpegst-scan-count st) 1)
+             (not (jpegst-progressive st))
+             (fx= (jpegst-dri st) 0)
+             (fx= (jpegst-ncomp st) 3)
+             (fx= (jscan/scanctx-ns ctx) 3)
+             (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 0) 0)
+             (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 1) 1)
+             (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 2) 2)
+             (fx= (i64-vec-ref (jpegst-comp-h st) 1) 1) (fx= (i64-vec-ref (jpegst-comp-v st) 1) 1)
+             (fx= (i64-vec-ref (jpegst-comp-h st) 2) 1) (fx= (i64-vec-ref (jpegst-comp-v st) 2) 1)
+             (fx= (i64-vec-ref (jscan/scanctx-sc-td ctx) 1) (i64-vec-ref (jscan/scanctx-sc-td ctx) 2))
+             (fx= (i64-vec-ref (jscan/scanctx-sc-ta ctx) 1) (i64-vec-ref (jscan/scanctx-sc-ta ctx) 2))
+             (fx= (i64-vec-ref (jpegst-comp-qt st) 1) (i64-vec-ref (jpegst-comp-qt st) 2))
+             (eq (resolve-colorspace-fields 3 (jpegst-comp-id st) (jpegst-saw-jfif st)
+                                            (jpegst-saw-adobe st) (jpegst-adobe-transform st)) 'ycbcr))
+      (let ((h0 (i64-vec-ref (jpegst-comp-h st) 0)) (v0 (i64-vec-ref (jpegst-comp-v st) 0)))
+        (cond
+          ((and (fx= h0 2) (fx= v0 2)) 420)
+          ((and (fx= h0 1) (fx= v0 1)) 444)
+          ((and (fx= h0 2) (fx= v0 1)) 422)
+          (t 0)))
+      0))
+
+  ;; Returns true when a 1-comp baseline Grayscale scan is eligible for direct R5 flt=16 mode=6.
+  (def- fast-gray-r5-ok? ((st JpegSt) (ctx jscan/ScanCtx)) -> bool
     (and (fx= (jpegst-scan-count st) 1)
          (not (jpegst-progressive st))
          (fx= (jpegst-dri st) 0)
-         (fx= (jpegst-ncomp st) 3)
-         (fx= (jscan/scanctx-ns ctx) 3)
-         (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 0) 0)
-         (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 1) 1)
-         (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 2) 2)
-         (fx= (i64-vec-ref (jpegst-comp-h st) 0) 2) (fx= (i64-vec-ref (jpegst-comp-v st) 0) 2)
-         (fx= (i64-vec-ref (jpegst-comp-h st) 1) 1) (fx= (i64-vec-ref (jpegst-comp-v st) 1) 1)
-         (fx= (i64-vec-ref (jpegst-comp-h st) 2) 1) (fx= (i64-vec-ref (jpegst-comp-v st) 2) 1)
-         (fx= (i64-vec-ref (jscan/scanctx-sc-td ctx) 1) (i64-vec-ref (jscan/scanctx-sc-td ctx) 2))
-         (fx= (i64-vec-ref (jscan/scanctx-sc-ta ctx) 1) (i64-vec-ref (jscan/scanctx-sc-ta ctx) 2))
-         (fx= (i64-vec-ref (jpegst-comp-qt st) 1) (i64-vec-ref (jpegst-comp-qt st) 2))
-         (eq (resolve-colorspace-fields 3 (jpegst-comp-id st) (jpegst-saw-jfif st)
-                                        (jpegst-saw-adobe st) (jpegst-adobe-transform st)) 'ycbcr)))
+         (fx= (jpegst-ncomp st) 1)
+         (fx= (jscan/scanctx-ns ctx) 1)
+         (fx= (i64-vec-ref (jscan/scanctx-sc-idx ctx) 0) 0)))
 
-  ;; Runs a baseline multi-component (ns>1) scan, using direct R5 flt=16+10 on standard 4:2:0 YCbCr (non-recursive).
-  (def- run-base-multi ((data str) (n i64) (end i64) (st1 JpegSt) (rem-work i64)
+  ;; Attempts direct R5 flt=16 mode=6 decode for a 1-comp Grayscale baseline scan (returns Err "" on fallback).
+  (def- try-gray-r5 ((data str) (n i64) (end i64) (st1 JpegSt) (lim img/ImageLimits) (rw2 i64)
+                     (ctx jscan/ScanCtx)) -> (res/Result ProgLoopOut str)
+    (if (and (or (fx< rw2 0) (fx>= rw2 n)) (fast-gray-r5-ok? st1 ctx))
+      (let* ((td0 (i64-vec-ref (jscan/scanctx-sc-td ctx) 0))
+             (ta0 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 0))
+             (q0 (vec-ref (jpegst-qts st1) (i64-vec-ref (jpegst-comp-qt st1) 0))))
+        (match (jcol/decode-gray-r5-direct-work
+                 data end n (jpegst-w st1) (jpegst-h st1) (img/imagelimits-max-bytes lim)
+                 (vec-ref (jpegst-dc-tabs st1) td0) (vec-ref (jpegst-ac-tabs st1) ta0) q0)
+          ((res/Ok pr) (res/Ok (make-progloopout st1 (if (fx>= rw2 0) (fx- rw2 (cdr pr)) rw2) (car pr))))
+          ((res/Err e) (res/Err e))))
+      (res/Err "")))
+
+  ;; Runs a baseline multi-component (ns>1) scan, using direct R5 flt=16 on 4:2:0 / 4:4:4 / 4:2:2 YCbCr (non-recursive).
+  (def- run-base-multi ((data str) (n i64) (end i64) (st1 JpegSt) (lim img/ImageLimits) (rem-work i64)
                         (ctx jscan/ScanCtx) (c0 !i32-vec) (c1 !i32-vec)
                         (c2 !i32-vec) (c3 !i32-vec)) -> (res/Result BaseMultiRes str)
-    (let ((fast-r
-            (if (and (or (fx< rem-work 0) (fx>= rem-work n)) (fast-420-r5-ok? st1 ctx))
-              (let* ((td0 (i64-vec-ref (jscan/scanctx-sc-td ctx) 0))
-                     (ta0 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 0))
-                     (td1 (i64-vec-ref (jscan/scanctx-sc-td ctx) 1))
-                     (ta1 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 1))
-                     (q0 (vec-ref (jpegst-qts st1) (i64-vec-ref (jpegst-comp-qt st1) 0)))
-                     (q1 (vec-ref (jpegst-qts st1) (i64-vec-ref (jpegst-comp-qt st1) 1))))
-                (jcol/decode-420-r5-direct-work data end n (jpegst-w st1) (jpegst-h st1)
-                                                (vec-ref (jpegst-dc-tabs st1) td0) (vec-ref (jpegst-ac-tabs st1) ta0)
-                                                (vec-ref (jpegst-dc-tabs st1) td1) (vec-ref (jpegst-ac-tabs st1) ta1)
-                                                q0 q1))
-              (res/Err ""))))
+    (let* ((fk (if (or (fx< rem-work 0) (fx>= rem-work n)) (fast-ycc-r5-kind st1 ctx) 0))
+           (fast-r
+             (if (fx> fk 0)
+               (let* ((td0 (i64-vec-ref (jscan/scanctx-sc-td ctx) 0))
+                      (ta0 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 0))
+                      (td1 (i64-vec-ref (jscan/scanctx-sc-td ctx) 1))
+                      (ta1 (i64-vec-ref (jscan/scanctx-sc-ta ctx) 1))
+                      (dc0 (vec-ref (jpegst-dc-tabs st1) td0)) (ac0 (vec-ref (jpegst-ac-tabs st1) ta0))
+                      (dc1 (vec-ref (jpegst-dc-tabs st1) td1)) (ac1 (vec-ref (jpegst-ac-tabs st1) ta1))
+                      (q0 (vec-ref (jpegst-qts st1) (i64-vec-ref (jpegst-comp-qt st1) 0)))
+                      (q1 (vec-ref (jpegst-qts st1) (i64-vec-ref (jpegst-comp-qt st1) 1)))
+                      (mb (img/imagelimits-max-bytes lim)))
+                 (cond
+                   ((fx= fk 420) (jcol/decode-420-r5-direct-work data end n (jpegst-w st1) (jpegst-h st1) dc0 ac0 dc1 ac1 q0 q1))
+                   ((fx= fk 444) (jcol/decode-444-r5-direct-work data end n (jpegst-w st1) (jpegst-h st1) mb dc0 ac0 dc1 ac1 q0 q1))
+                   (t (jcol/decode-422-r5-direct-work data end n (jpegst-w st1) (jpegst-h st1) mb dc0 ac0 dc1 ac1 q0 q1))))
+               (res/Err ""))))
       (match fast-r
         ((res/Ok pr)
          (res/Ok (BaseMultiFast (make-progloopout st1 (if (fx>= rem-work 0) (fx- rem-work (cdr pr)) rem-work) (car pr)))))
@@ -1069,7 +1102,7 @@
                                  (st1 (jpegst-with-scan-count st-p (fx+ (jpegst-scan-count st-p) 1))))
                             (cond
                               ((and (not prog) (fx> (jscan/scanctx-ns ctx) 1))
-                               (match (run-base-multi data n end st1 rw2 ctx c0 c1 c2 c3)
+                               (match (run-base-multi data n end st1 lim rw2 ctx c0 c1 c2 c3)
                                  ((res/Err e) (res/Err e))
                                  ((res/Ok bm)
                                   (match bm
@@ -1091,13 +1124,16 @@
                               (t (let ((ci0 (sosparsed-ci0 sp)))
                                    (cond
                                      ((fx= ci0 0)
-                                      (let* (((q0 !i32-vec) (run-inplace-1comp prog st1 ctx end 0 first c0))
-                                             (tl (fx- (i32-vec-len q0) 4)) (err (i32-vec-ref q0 (fx+ tl 2))))
-                                        (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
-                                          (marker-loop data n (i32-vec-ref q0 tl) (i32-vec-ref q0 (fx+ tl 1)) st1 lim prog-only rw2 q0
-                                                       (prep-other-1comp prog st1 1 first c1)
-                                                       (prep-other-1comp prog st1 2 first c2)
-                                                       (prep-other-1comp prog st1 3 first c3)))))
+                                      (match (if (not prog) (try-gray-r5 data n end st1 lim rw2 ctx) (res/Err ""))
+                                        ((res/Ok out) (res/Ok out))
+                                        ((res/Err _)
+                                         (let* (((q0 !i32-vec) (run-inplace-1comp prog st1 ctx end 0 first c0))
+                                                (tl (fx- (i32-vec-len q0) 4)) (err (i32-vec-ref q0 (fx+ tl 2))))
+                                           (if (not (fx= err 0)) (res/Err (jscan/scan-err-msg err))
+                                             (marker-loop data n (i32-vec-ref q0 tl) (i32-vec-ref q0 (fx+ tl 1)) st1 lim prog-only rw2 q0
+                                                          (prep-other-1comp prog st1 1 first c1)
+                                                          (prep-other-1comp prog st1 2 first c2)
+                                                          (prep-other-1comp prog st1 3 first c3)))))))
                                      ((fx= ci0 1)
                                       (let* (((q1 !i32-vec) (run-inplace-1comp prog st1 ctx end 1 first c1))
                                              (tl (fx- (i32-vec-len q1) 4)) (err (i32-vec-ref q1 (fx+ tl 2))))

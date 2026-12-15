@@ -89,7 +89,7 @@
     "xa_be_leaf_unify.aln" "xa_be_leaf_splice.aln" "xa_be_leaf_frame.aln" "xa_be_leaf_mir.aln"
     "xa_be_leaf_a64.aln" "xa_be_leaf_unwind.aln" "xa_be_leaf_meta.aln" "xa_be_x64_media_leaf.aln" "xa_be_x64_r5_leaf.aln"
     "xa_be_a64.aln" "xa_be_a64_asm_a.aln" "xa_be_a64_asm_b.aln" "xa_be_a64_elf.aln" "xa_be_a64_abi.aln" "xa_be_a64_isel_a.aln" "xa_be_a64_isel_b.aln"
-    "xa_be_a64_term.aln" "xa_be_a64_api_a.aln" "xa_be_a64_api_b.aln" "xa_be_a64_peep.aln" "xa_be_a64_prog_a.aln" "xa_be_a64_prog_b.aln" "xa_be_a64_media_leaf.aln" "xa_be_a64_r5_leaf.aln" "xa_be_a64_tramp.aln"
+    "xa_be_a64_term.aln" "xa_be_a64_api_a.aln" "xa_be_a64_api_b.aln" "xa_be_a64_peep.aln" "xa_be_a64_prog_a.aln" "xa_be_a64_prog_b.aln" "xa_be_a64_media_leaf.aln" "xa_be_a64_r5_leaf.aln" "xa_be_a64_r5_leaf_b.aln" "xa_be_a64_tramp.aln"
     "xa_be_wasm.aln"
     "xa_be_wasm_isel.aln" "xa_be_wasm_isel_b.aln" "xa_be_wasm_vec.aln" "xa_be_wasm_vec_b.aln" "xa_be_wasm_diet.aln" "xa_be_wasm_cfg.aln" "xa_be_wasm_media_leaf.aln" "xa_be_wasm_r5_leaf.aln"
     "xa_comp_mac.aln"

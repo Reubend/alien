@@ -6,7 +6,9 @@
 (module jpeg_color
   (export parse-exif-orientation YccTabs make-ycc-tabs pick-color-mode
           render-color-strip-window render-color-strip-u8 concat-str-strips concat-u8-strips
-          assemble-jpeg-image decode-420-r5-direct decode-420-r5-direct-work decode-420-scaled-r5-direct
+          assemble-jpeg-image decode-420-r5-direct decode-420-r5-direct-work
+          decode-444-r5-direct-work decode-422-r5-direct-work decode-gray-r5-direct-work
+          decode-420-scaled-r5-direct
           prog-idct-r5-hw-ok? prog-ac-r5-scan prog-dc-r5-scan prog-dc-scatter-r5! prog-render-420-r5 prog-render-420-r5-into!)
 
   (import result :as res)
@@ -732,7 +734,7 @@
       (t 3)))
 
   ;; Upsamples and color-converts decoded 4-px-per-i32 component planes into image storage (tuple bytes chunks chunk-rows).
-  ;; geom packs 5 i64 per component: (stride4, comp-w, comp-h, h-scale, v-scale). Uses pmap-vec + R4 SIMD strip kernels.
+  ;; geom packs 5 i64 per component: (stride4, comp-w, comp-h, h-scale, v-scale). Single-pass zero-copy R4/R5 strip render.
   (def assemble-jpeg-image ((w i64) (h i64) (ncomp i64) (cs sym) (planes (vec i32-vec))
                             (geom i64-vec)) -> (tuple u8-vec (vec u8-vec) i64)
     (let* ((drow (fx* w ncomp))
@@ -742,14 +744,7 @@
            (yb0 (i64-vec-make 4 0))
            (max-srows (imax 1 (fx/ 33554432 drow))))
       (if (fx<= tot (ops/max-u8-vec-bytes))
-        (if (and (fx>= (fx* w h) 4194304) (fx>= h 32))
-          (let* ((step (imin max-srows (imax 16 (fx/ (fx+ h 7) 8))))
-                 (ranges (make-ranges 0 h step nil))
-                 (strips (pmap-vec (lambda ((rg (pair i64 i64))) -> u8-vec
-                                     (render-color-strip-u8 planes geom yb0 tabs mode w drow (car rg) (cdr rg)))
-                                   ranges)))
-            (vec (concat-u8-strips (u8-vec-make tot 0) strips 0 (vec-len strips) 0) (vec) 0))
-          (vec (render-color-strip-u8 planes geom yb0 tabs mode w drow 0 h) (vec) 0))
+        (vec (render-color-strip-u8 planes geom yb0 tabs mode w drow 0 h) (vec) 0)
         (vec (u8-vec-make 0 0) (render-chunked planes geom yb0 tabs mode w h drow max-srows 0 nil) max-srows))))
 
   ;; ---------------------------------------------------------------------------
@@ -1064,6 +1059,161 @@
                    ((cp0 !u8-vec) (u8-vec-make (if (fx= pw sw) 0 (fxshl sw 1)) 0))
                    ((d1 !u8-vec) (render-420-scaled-rows! d0 s6 cp0 my 0 rend ms sw pw)))
               (jdec-420-scaled-r5-rows cfg mode ms (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 s6 d1)))))))
+
+  ;; Direct single-pass streaming Baseline 4:4:4 YCbCr->RGB24 decoder (flt=16 mode=4 + flt=9 bpp=3; zero full-frame planes).
+  (def decode-444-r5-direct-work ((data str) (pos i64) (end i64) (w i64) (h i64) (max-bytes i64)
+                                  (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
+                                  (qy i64-vec) (qc i64-vec)) -> (res/Result (pair u8-vec i64) str)
+    (if (or (fx< w 8) (fx> w 65535) (fx< h 8) (fx> h 65535)
+            (fx< pos 0) (fx< end pos) (fx> end (len data))
+            (fx< (i64-vec-len dc0) 2336) (fx< (i64-vec-len ac0) 2336)
+            (fx< (i64-vec-len dc1) 2336) (fx< (i64-vec-len ac1) 2336)
+            (fx< (i64-vec-len qy) 64) (fx< (i64-vec-len qc) 64))
+      (res/Err "")
+      (let* ((mc (fxshr (fx+ w 7) 3))
+             (mrows (fxshr (fx+ h 7) 3))
+             (pw (fxshl mc 3))
+             (st-off (fx* pw 24))
+             (out-b (fx* (fx* w h) 3))
+             (lim-b (imin max-bytes (ops/max-u8-vec-bytes))))
+        (if (or (fx> out-b lim-b) (not (qtab-s16-ok? qy 0)) (not (qtab-s16-ok? qc 0)))
+          (res/Err "")
+          (let* ((tab (build-jdec-r5-tab dc0 ac0 dc1 ac1 qy qc))
+                 (cfg (make-jdecr5cfg data end w h pw pw h mc mrows st-off tab)))
+            (jdec-420-scaled-r5-rows cfg 4 8 0 pos 0 0 0 0 0
+                                     (u8-vec-make (fx+ st-off 64) 0)
+                                     (u8-vec-make 0 0)))))))
+
+  ;; Zero-alloc streaming Baseline 4:2:2 MCU-row loop (flt=16 mode=5 + single-call 8-row flt=10 bpp=11 is_422=1!).
+  (def- jdec-422-r5-rows ((cfg JdecR5Cfg) (my i64) (pos i64) (bb i64) (bc i64)
+                          (dc0 i64) (dc1 i64) (dc2 i64)
+                          (cur-s !u8-vec) (dum &u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
+    (let ((mrows (jdecr5cfg-mrows cfg)))
+      (if (fx>= my mrows)
+        (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg))
+               (p-back (fx- pos (fxshr bc 3)))
+               (eoi-c (check-eoi-cost data end p-back pos)))
+          (if (fx>= eoi-c 2)
+            (res/Ok (cons (ops/freeze-u8-local dst) eoi-c))
+            (res/Err "")))
+        (let* ((st-off (jdecr5cfg-st-off cfg)) (pw (jdecr5cfg-pw cfg)) (cw (jdecr5cfg-cw cfg))
+               (w (jdecr5cfg-w cfg)) (h (jdecr5cfg-h cfg)) (mc (jdecr5cfg-mc cfg))
+               ((s0 !u8-vec) (put-s64-le! cur-s st-off pos))
+               ((s1 !u8-vec) (put-s64-le! s0 (fx+ st-off 8) bb))
+               ((s2 !u8-vec) (put-s64-le! s1 (fx+ st-off 16) bc))
+               ((s3 !u8-vec) (put-s64-le! s2 (fx+ st-off 24) dc0))
+               ((s4 !u8-vec) (put-s64-le! s3 (fx+ st-off 32) dc1))
+               ((s5 !u8-vec) (put-s64-le! s4 (fx+ st-off 40) dc2))
+               ((s6 !u8-vec) (u8-vec-png-unfilter-row 16 5 s5 pw (jdecr5cfg-data cfg)
+                                                      (jdecr5cfg-end cfg) (jdecr5cfg-tab cfg) st-off mc))
+               (done (get-s64-le s6 (fx+ st-off 48)))
+               (stat (get-s64-le s6 (fx+ st-off 56))))
+          (if (or (not (fx= done mc)) (not (fx= stat 0)))
+            (res/Err "")
+            (let* ((pos1 (get-s64-le s6 st-off))
+                   (bb1 (get-s64-le s6 (fx+ st-off 8)))
+                   (bc1 (get-s64-le s6 (fx+ st-off 16)))
+                   (dc01 (get-s64-le s6 (fx+ st-off 24)))
+                   (dc11 (get-s64-le s6 (fx+ st-off 32)))
+                   (dc21 (get-s64-le s6 (fx+ st-off 40)))
+                   ((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* (fx* w h) 3) 0) dst))
+                   (y0 (fxshl my 3))
+                   (rend (imin 8 (fx- h y0)))
+                   ;; Bit 17 = is_422: exact 16px/iter AVX2 & NEON h2v1 fancy upsampling + YCbCr->RGB24 in ONE call!
+                   (roff (fxor (fxshl rend 8) (fxor 131072 (fxshl pw 24))))
+                   ((d1 !u8-vec) (u8-vec-png-unfilter-row 10 11 d0 (fx* y0 (fx* w 3)) s6 roff dum cw w)))
+              (jdec-422-r5-rows cfg (fx+ my 1) pos1 bb1 bc1 dc01 dc11 dc21 s6 dum d1)))))))
+
+  ;; Direct single-pass streaming Baseline 4:2:2 YCbCr->RGB24 decoder (flt=16 mode=5 + flt=10 bpp=11 is_422=1).
+  (def decode-422-r5-direct-work ((data str) (pos i64) (end i64) (w i64) (h i64) (max-bytes i64)
+                                  (dc0 i64-vec) (ac0 i64-vec) (dc1 i64-vec) (ac1 i64-vec)
+                                  (qy i64-vec) (qc i64-vec)) -> (res/Result (pair u8-vec i64) str)
+    (if (or (fx< w 32) (fx> w 65535) (fx< h 8) (fx> h 65535)
+            (fx< pos 0) (fx< end pos) (fx> end (len data))
+            (fx< (i64-vec-len dc0) 2336) (fx< (i64-vec-len ac0) 2336)
+            (fx< (i64-vec-len dc1) 2336) (fx< (i64-vec-len ac1) 2336)
+            (fx< (i64-vec-len qy) 64) (fx< (i64-vec-len qc) 64))
+      (res/Err "")
+      (let* ((mc (fxshr (fx+ w 15) 4))
+             (mrows (fxshr (fx+ h 7) 3))
+             (pw (fxshl mc 4))
+             (cw (fxshr pw 1))
+             (st-off (fx* pw 16))
+             (out-b (fx* (fx* w h) 3))
+             (lim-b (imin max-bytes (ops/max-u8-vec-bytes))))
+        (if (or (not (fx= cw (fxshr (fx+ w 1) 1))) (fx> out-b lim-b)
+                (not (qtab-s16-ok? qy 0)) (not (qtab-s16-ok? qc 0)))
+          (res/Err "")
+          (let* ((tab (build-jdec-r5-tab dc0 ac0 dc1 ac1 qy qc))
+                 (cfg (make-jdecr5cfg data end w h pw cw h mc mrows st-off tab))
+                 (dum (ops/freeze-u8-local (u8-vec-make 0 0))))
+            (jdec-422-r5-rows cfg 0 pos 0 0 0 0 0
+                              (u8-vec-make (fx+ st-off 64) 0) dum
+                              (u8-vec-make 0 0)))))))
+
+  ;; Copies rows r..rend-1 of an 8-row Gray8 strip into dst (single bulk copy when pw == w!).
+  (def- copy-gray-rows! ((dst !u8-vec) (cur-s &u8-vec) (y0 i64) (r i64) (rend i64) (w i64) (pw i64)) -> !u8-vec
+    (cond
+      ((fx>= r rend) dst)
+      ((and (fx= r 0) (fx= pw w)) (u8-vec-copy dst (fx* y0 w) cur-s 0 (fx* rend w)))
+      (t (copy-gray-rows! (u8-vec-copy dst (fx* (fx+ y0 r) w) cur-s (fx* r pw) w) cur-s y0 (fx+ r 1) rend w pw))))
+
+  ;; Zero-alloc streaming Baseline Grayscale MCU-row loop (flt=16 mode=6; zero color conversion!).
+  (def- jdec-gray-r5-rows ((cfg JdecR5Cfg) (my i64) (pos i64) (bb i64) (bc i64) (dc0 i64)
+                           (cur-s !u8-vec) (dst !u8-vec)) -> (res/Result (pair u8-vec i64) str)
+    (let ((mrows (jdecr5cfg-mrows cfg)))
+      (if (fx>= my mrows)
+        (let* ((data (jdecr5cfg-data cfg)) (end (jdecr5cfg-end cfg))
+               (p-back (fx- pos (fxshr bc 3)))
+               (eoi-c (check-eoi-cost data end p-back pos)))
+          (if (fx>= eoi-c 2)
+            (res/Ok (cons (ops/freeze-u8-local dst) eoi-c))
+            (res/Err "")))
+        (let* ((st-off (jdecr5cfg-st-off cfg)) (pw (jdecr5cfg-pw cfg))
+               (w (jdecr5cfg-w cfg)) (h (jdecr5cfg-h cfg)) (mc (jdecr5cfg-mc cfg))
+               ((s0 !u8-vec) (put-s64-le! cur-s st-off pos))
+               ((s1 !u8-vec) (put-s64-le! s0 (fx+ st-off 8) bb))
+               ((s2 !u8-vec) (put-s64-le! s1 (fx+ st-off 16) bc))
+               ((s3 !u8-vec) (put-s64-le! s2 (fx+ st-off 24) dc0))
+               ((s4 !u8-vec) (put-s64-le! s3 (fx+ st-off 32) 0))
+               ((s5 !u8-vec) (put-s64-le! s4 (fx+ st-off 40) 0))
+               ((s6 !u8-vec) (u8-vec-png-unfilter-row 16 6 s5 pw (jdecr5cfg-data cfg)
+                                                      (jdecr5cfg-end cfg) (jdecr5cfg-tab cfg) st-off mc))
+               (done (get-s64-le s6 (fx+ st-off 48)))
+               (stat (get-s64-le s6 (fx+ st-off 56))))
+          (if (or (not (fx= done mc)) (not (fx= stat 0)))
+            (res/Err "")
+            (let* ((pos1 (get-s64-le s6 st-off))
+                   (bb1 (get-s64-le s6 (fx+ st-off 8)))
+                   (bc1 (get-s64-le s6 (fx+ st-off 16)))
+                   (dc01 (get-s64-le s6 (fx+ st-off 24)))
+                   ((d0 !u8-vec) (if (fx= my 0) (u8-vec-make (fx* w h) 0) dst))
+                   (y0 (fxshl my 3))
+                   (rend (imin 8 (fx- h y0)))
+                   ((d1 !u8-vec) (copy-gray-rows! d0 s6 y0 0 rend w pw)))
+              (jdec-gray-r5-rows cfg (fx+ my 1) pos1 bb1 bc1 dc01 s6 d1)))))))
+
+  ;; Direct single-pass streaming Baseline Grayscale decoder (flt=16 mode=6; zero intermediate i32 plane).
+  (def decode-gray-r5-direct-work ((data str) (pos i64) (end i64) (w i64) (h i64) (max-bytes i64)
+                                   (dc0 i64-vec) (ac0 i64-vec) (qy i64-vec)) -> (res/Result (pair u8-vec i64) str)
+    (if (or (fx< w 8) (fx> w 65535) (fx< h 8) (fx> h 65535)
+            (fx< pos 0) (fx< end pos) (fx> end (len data))
+            (fx< (i64-vec-len dc0) 2336) (fx< (i64-vec-len ac0) 2336)
+            (fx< (i64-vec-len qy) 64))
+      (res/Err "")
+      (let* ((mc (fxshr (fx+ w 7) 3))
+             (mrows (fxshr (fx+ h 7) 3))
+             (pw (fxshl mc 3))
+             (st-off (fx* pw 8))
+             (out-b (fx* w h))
+             (lim-b (imin max-bytes (ops/max-u8-vec-bytes))))
+        (if (or (fx> out-b lim-b) (not (qtab-s16-ok? qy 0)))
+          (res/Err "")
+          (let* ((tab (build-jdec-r5-tab dc0 ac0 dc0 ac0 qy qy))
+                 (cfg (make-jdecr5cfg data end w h pw pw h mc mrows st-off tab)))
+            (jdec-gray-r5-rows cfg 0 pos 0 0 0
+                               (u8-vec-make (fx+ st-off 64) 0)
+                               (u8-vec-make 0 0)))))))
 
   ;; Direct single-pass streaming scaled Baseline 4:2:0 YCbCr->RGB24 decoder (scale in {2, 4, 8}, zero full-frame planes).
   ;; Enforces max-bytes before allocating and returns (Ok (cons rgb eoi-cost)), or (Err "") to fall back to scalar path.

@@ -1502,16 +1502,7 @@
            (mcu-h (fxshl max-v 3))
            (max-srows (imax mcu-h (fx* (imax 1 (fx/ (fx/ 16777216 drow) mcu-h)) mcu-h))))
       (if (fx<= tot (ops/max-u8-vec-bytes))
-        (if (and (fx>= (fx* w h) 32768) (fx>= h (fxshl mcu-h 1)))
-          (let* ((raw-step (fx/ (fx+ h 7) 8))
-                 (step (imin max-srows (fx* (imax 1 (fx/ (fx+ (fx- raw-step 1) mcu-h) mcu-h)) mcu-h)))
-                 (ranges (make-strip-ranges 0 h step nil))
-                 (strips (pmap-vec (lambda ((rg (pair i64 i64))) -> u8-vec
-                                     (render-prog-strip w nf coefs qts comp-bw comp-bh comp-v max-v
-                                                        geom tabs zz mode (car rg) (cdr rg) drow))
-                                   ranges)))
-            (vec (jcol/concat-u8-strips (u8-vec-make tot 0) strips 0 (vec-len strips) 0) (vec) 0))
-          (vec (render-prog-strip w nf coefs qts comp-bw comp-bh comp-v max-v geom tabs zz mode 0 h drow) (vec) 0))
+        (vec (render-prog-strip w nf coefs qts comp-bw comp-bh comp-v max-v geom tabs zz mode 0 h drow) (vec) 0)
         (let ((crows (imax mcu-h (fx* (imax 1 (fx/ (fx/ 33554432 drow) mcu-h)) mcu-h))))
           (vec (u8-vec-make 0 0)
                (render-prog-chunked w h nf coefs qts comp-bw comp-bh comp-v max-v geom tabs zz mode drow crows 0 nil)
