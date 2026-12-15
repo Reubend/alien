@@ -811,7 +811,34 @@
                                (fx= (len ebytes) 0)
                                (fx= (cdec/celtdecstate-channels (cdec/celt-dec-reset (cdec/make-celtdecstate -3 ef ef ef ef ef ef 0 0 0.0 0.0 0 0 0 0 (ct/celt-tables-new)))) 1)
                                (fx= (cenc/celtencstate-channels (cenc/celt-enc-reset (cenc/make-celtencstate -3 ef ef ef 0 (ct/celt-tables-new)))) 1))))))))
-           (and crc-safe head-safe mux-safe rc-forged-ok silk-guard-ok celt-guard-ok)))))
+           (and crc-safe head-safe mux-safe rc-forged-ok silk-guard-ok celt-guard-ok (test-rc-fast-guards))))))
+
+;; Verify all EcEncFast and EcDecFast range-coder entrypoints reject short or forged state vectors.
+(def- test-rc-fast-guards () -> bool
+  (let* ((short0 (i64-vec-make 0 0))
+         (short4 (i64-vec-make 4 0))
+         (ic1 (i64-vec-make 1 0))
+         ((s-enc !i64-vec) (i64-vec-make 0 0))
+         ((s-bin !i64-vec) (i64-vec-make 0 0))
+         ((s-lp !i64-vec) (i64-vec-make 0 0))
+         ((s-ic !i64-vec) (i64-vec-make 0 0))
+         ((s-bt !i64-vec) (i64-vec-make 0 0))
+         ((s-ui !i64-vec) (i64-vec-make 0 0))
+         ((s-di !i64-vec) (i64-vec-make 0 0))
+         ((s-db !i64-vec) (i64-vec-make 0 0))
+         ((forged !i64-vec) (i64-vec-set (i64-vec-set (i64-vec-set (i64-vec-make 12 0) 0 100) 6 128) 9 1)))
+    (and (fx= (rc/ec-encf-tell short0) 0)
+         (fx= (rc/ec-encf-tell-frac short4) 0)
+         (rc/ec-encf-error short0)
+         (fx= (i64-vec-len (rc/ec-encf-encode s-enc 0 1 2)) 0)
+         (fx= (i64-vec-len (rc/ec-encf-encode-bin s-bin 0 1 1)) 0)
+         (fx= (i64-vec-len (rc/ec-encf-bit-logp s-lp 1 1)) 0)
+         (fx= (i64-vec-len (rc/ec-encf-icdf s-ic 0 ic1 0 8)) 0)
+         (fx= (i64-vec-len (rc/ec-encf-bits s-bt 1 4)) 0)
+         (fx= (i64-vec-len (rc/ec-encf-uint s-ui 0 2)) 0)
+         (fx= (i64-vec-len (rc/ec-decf-icdf "" s-di ic1 0 8)) 0)
+         (fx= (i64-vec-len (rc/ec-decf-icdf-bin2 "" s-db 128)) 0)
+         (rc/ec-encf-error (rc/ec-encf-encode forged 0 1 2)))))
 
 ;; Run all 6 pure Opus test groups; returns `0` on full pass or 1-based failing group index.
 (def main () -> i64

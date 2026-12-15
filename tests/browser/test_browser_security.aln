@@ -6714,8 +6714,20 @@ endstream endobj
                      ((res/Err _) nil)) "v16-reg-canvas-readback-metered" p)))
     p))
 
+;; Verifies Canvas2D page and per-turn pixel budgets reject negative or wrapping counters.
+(def- test-v16-canvas2d-budget-guards ((p0 i64)) -> i64 !io
+  (let* ((p p0)
+         (c0 (match (c2d/canvas2d-new 1 1 64 64 "https://app.example" 1 0)
+               ((res/Ok x) x) ((res/Err _) (c2d/make-canvasstatev16 0 0 0 1 1 (u8-vec-make 4 0) t "" 0 0 16 255 (w16fx/v16-mat-id) nil 0 0 nil 0 0 0 0 0 nil))))
+         (p (check (is-err? (c2d/canvas2d-new 2 1 64 64 "https://app.example" 2 -4000)) "v16-canvas-neg-page-px-deny" p))
+         (p (check (is-err? (c2d/canvas2d-new 2 1 64 64 "https://app.example" 2 1152921504606846970)) "v16-canvas-wrap-page-px-deny" p))
+         (p (check (is-err? (c2d/canvas2d-resize c0 64 64 2 1 -4000)) "v16-canvas-resize-neg-other-px-deny" p))
+         (forged-neg (c2d/make-canvasstatev16 9 1 1 64 64 (u8-vec-make 16384 0) nil "https://app.example" 255 255 16 255 (w16fx/v16-mat-id) nil -5 -4096 nil 0 0 0 0 0 nil))
+         (p (check (is-err? (c2d/canvas2d-fill-rect forged-neg 0 0 8 8 2)) "v16-canvas-forged-neg-counters-deny" p)))
+    p))
+
 (def- run-v16-security-tests ((p0 i64)) -> i64 !io
-  (test-v16-js-dom-canvas (test-v16-contracts-css-fx p0)))
+  (test-v16-canvas2d-budget-guards (test-v16-js-dom-canvas (test-v16-contracts-css-fx p0))))
 
 (def- test-v17-contracts-css-layout ((p0 i64)) -> i64 !io
   (let* (;; 1. Contract #74 sec-css-calc-v17-ok (10 assertions)

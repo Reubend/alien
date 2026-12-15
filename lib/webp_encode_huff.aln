@@ -68,18 +68,20 @@
       ((fx< x 256)
        (let* ((d (if (fx>= x 16) 4 0)) (x3 (fxshr x d))
               (e (if (fx>= x3 4) 2 0)) (x4 (fxshr x3 e))
-              (k (fx+ d (fx+ e (if (fx>= x4 2) 1 0)))))
-         (fx+ (fxshl k 8) (byte lut (fx- (fxshr (fxshl x 8) k) 256)))))
+              (k (fx+ d (fx+ e (if (fx>= x4 2) 1 0))))
+              (m (fx- (fxshr (fxshl x 8) k) 256)))
+         (fx+ (fxshl k 8) (if (fx< m (len lut)) (byte lut m) 0))))
       (t
        (let* ((k (high-bit-hi x))
               (m (fx- (if (fx<= k 51) (fxshr (fxshl x 8) k) (fxshr x (fx- k 8))) 256)))
-         (fx+ (fxshl k 8) (byte lut m))))))
+         (fx+ (fxshl k 8) (if (fx< m (len lut)) (byte lut m) 0))))))
 
   ;; Dense Q8 Shannon entropy cost sum_{c > 0} c * (log2_q8(total) - log2_q8(c)) over hist[off..off+n).
   (def hcost-q8 ((lut str) (hist i32-vec) (off i64) (n i64) (total i64)) -> i64
-    (if (fx<= total 0)
-      0
-      (hcost-q8-go lut hist off (fx+ off n) (log2-q8 lut total) 0)))
+    (let ((hl (i32-vec-len hist)))
+      (if (or (fx<= total 0) (fx< off 0) (fx<= n 0) (fx> off hl) (fx> n (fx- hl off)))
+        0
+        (hcost-q8-go lut hist off (fx+ off n) (log2-q8 lut total) 0))))
 
   ;; Tail-recursive dense hcost-q8 loop.
   (def- hcost-q8-go ((lut str) (hist i32-vec) (i i64) (end i64) (ltot i64) (acc i64)) -> i64
@@ -92,7 +94,7 @@
 
   ;; Sparse Q8 entropy cost iterating only over touched[0..nt) for O(tile_pixels) scoring.
   (def hcost-q8-sparse ((lut str) (hist i32-vec) (touched i32-vec) (nt i64) (total i64)) -> i64
-    (if (or (fx<= total 0) (fx<= nt 0))
+    (if (or (fx<= total 0) (fx<= nt 0) (fx> nt (i32-vec-len touched)))
       0
       (hcost-q8-sparse-go lut hist touched 0 nt (log2-q8 lut total) 0)))
 
@@ -100,31 +102,41 @@
   (def- hcost-q8-sparse-go ((lut str) (hist i32-vec) (touched i32-vec) (j i64) (nt i64) (ltot i64) (acc i64)) -> i64
     (if (fx>= j nt)
       acc
-      (let ((c (i32-vec-ref hist (i32-vec-ref touched j))))
-        (hcost-q8-sparse-go lut hist touched (fx+ j 1) nt ltot (fx+ acc (fx* c (fx- ltot (log2-q8 lut c))))))))
+      (let ((idx (i32-vec-ref touched j)))
+        (if (or (fx< idx 0) (fx>= idx (i32-vec-len hist)))
+          (hcost-q8-sparse-go lut hist touched (fx+ j 1) nt ltot acc)
+          (let ((c (i32-vec-ref hist idx)))
+            (hcost-q8-sparse-go lut hist touched (fx+ j 1) nt ltot (fx+ acc (fx* c (fx- ltot (log2-q8 lut c))))))))))
 
-  ;; Zeros only the touched bins in hist[touched[j..nt)) in O(nt) time.
+  ;; Zeros only the touched bins in hist[touched[j..nt)) in O(nt) time (bounds-checked against hist and touched).
   (def clear-touched! ((hist !i32-vec) (touched i32-vec) (nt i64) (j i64)) -> !i32-vec
-    (if (fx>= j nt)
+    (if (or (fx< j 0) (fx>= j nt) (fx>= j (i32-vec-len touched)))
       hist
-      (clear-touched! (i32-vec-set hist (i32-vec-ref touched j) 0) touched nt (fx+ j 1))))
+      (let ((idx (i32-vec-ref touched j)))
+        (clear-touched! (if (and (fx>= idx 0) (fx< idx (i32-vec-len hist))) (i32-vec-set hist idx 0) hist)
+                        touched nt (fx+ j 1)))))
 
   ;; Single-pass sparse hcost_q8 + clear: sums cost over touched[j..nt), zeros those bins, stores cost & nt at cost-slot.
   (def- hcost-clear-go! ((lut str) (hist !i32-vec) (touched i32-vec) (j i64) (nt i64)
                          (ltot i64) (acc i64) (cost-slot i64)) -> !i32-vec
     (if (fx>= j nt)
       (i32-vec-set (i32-vec-set hist cost-slot acc) (fx+ cost-slot 1) nt)
-      (let* ((idx (i32-vec-ref touched j))
-             (c (i32-vec-ref hist idx)))
-        (hcost-clear-go! lut (i32-vec-set hist idx 0) touched (fx+ j 1) nt ltot
-                         (fx+ acc (fx* c (fx- ltot (log2-q8 lut c)))) cost-slot))))
+      (let ((idx (i32-vec-ref touched j)))
+        (if (or (fx< idx 0) (fx>= idx (i32-vec-len hist)))
+          (hcost-clear-go! lut hist touched (fx+ j 1) nt ltot acc cost-slot)
+          (let ((c (i32-vec-ref hist idx)))
+            (hcost-clear-go! lut (i32-vec-set hist idx 0) touched (fx+ j 1) nt ltot
+                             (fx+ acc (fx* c (fx- ltot (log2-q8 lut c)))) cost-slot))))))
 
   ;; Computes sparse Q8 entropy cost, clears touched bins back to 0, and writes (cost, nt) into hist[cost-slot..+1].
   (def hcost-q8-sparse-clear! ((lut str) (hist !i32-vec) (touched i32-vec) (nt i64) (total i64)
                                (cost-slot i64)) -> !i32-vec
-    (if (or (fx<= total 0) (fx<= nt 0))
-      (i32-vec-set (i32-vec-set hist cost-slot 0) (fx+ cost-slot 1) 0)
-      (hcost-clear-go! lut hist touched 0 nt (log2-q8 lut total) 0 cost-slot)))
+    (let ((hl (i32-vec-len hist)))
+      (cond
+        ((or (fx< cost-slot 0) (fx>= (fx+ cost-slot 1) hl)) hist)
+        ((or (fx<= total 0) (fx<= nt 0) (fx> nt (i32-vec-len touched)))
+         (i32-vec-set (i32-vec-set hist cost-slot 0) (fx+ cost-slot 1) 0))
+        (t (hcost-clear-go! lut hist touched 0 nt (log2-q8 lut total) 0 cost-slot)))))
 
   ;; ---------------------------------------------------------------------------
   ;; BitWriter (headers & sub-images) and !strbuf transfer
@@ -140,12 +152,14 @@
 
   ;; Appends k (0..24) LSB-first bits to bw, flushing 32-bit words while enforcing cap.
   (def bitw-put ((bw BitW) (val i64) (k i64)) -> BitW
-    (let ((wr (bitw-written bw)))
+    (let ((wr (bitw-written bw))
+          (nb0 (bitw-nb bw)))
       (cond
         ((or (fx< wr 0) (fx<= k 0)) bw)
+        ((or (fx> k 24) (fx< nb0 0) (fx> nb0 31)) (make-bitw nil -1 (bitw-cap bw) 0 0))
         (t
-         (let* ((b (fxor (bitw-bb bw) (fxshl val (bitw-nb bw))))
-                (c (fx+ (bitw-nb bw) k))
+         (let* ((b (fxor (bitw-bb bw) (fxshl val nb0)))
+                (c (fx+ nb0 k))
                 (cap (bitw-cap bw)))
            (if (fx>= c 32)
              (if (fx> (fx+ wr 4) cap)
@@ -160,7 +174,8 @@
 
   ;; Materializes accumulated BitW header chunks into an append-only !strbuf for main token streaming.
   (def bitw-to-strbuf ((bw BitW) (init-sz i64)) -> !strbuf
-    (push-chunks! (reverse (bitw-acc bw)) (strbuf-new init-sz)))
+    (let ((sz (cond ((fx< init-sz 0) 0) ((fx> init-sz 67108864) 67108864) (t init-sz))))
+      (push-chunks! (reverse (bitw-acc bw)) (strbuf-new sz))))
 
   ;; Flushes remaining partial bits of bw into a string, returning "" if cap is exceeded.
   (def bitw-finish ((bw BitW)) -> str
@@ -332,32 +347,34 @@
     (if (or (fx>= i n) (fx> (i32-vec-ref freqs (fx+ off i)) 0)) i (find-sole-nz freqs off (fx+ i 1) n)))
 
   ;; Computes length-limited Kraft-complete code lengths (<= max-bits in 1..15) for freqs[off..off+n).
-  ;; Fails closed to all-zero lengths when max-bits is out of range or m > 2^max-bits (unsatisfiable Kraft bound).
+  ;; Fails closed to all-zero lengths on OOB slices, n > 65536, invalid max-bits, or m > 2^max-bits.
   (def build-code-lengths ((freqs i32-vec) (off i64) (n i64) (max-bits i64)) -> u8-vec
-    (if (or (fx<= n 0) (fx< max-bits 1) (fx> max-bits 15))
-      (u8-vec-make (if (fx> n 0) n 0) 0)
-      (let ((m (count-nz freqs off (fx+ off n) 0))
-            (target (fxshl 1 max-bits)))
-        (cond
-          ((or (fx= m 0) (fx> m target)) (u8-vec-make n 0))
-          ((fx= m 1) (u8-vec-set (u8-vec-make n 0) (find-sole-nz freqs off 0 n) 1))
-          (t
-           (let* (((raw !i64-vec) (collect-nz! freqs off 0 n 0 (i64-vec-make m 0)))
-                  ((heaped !i64-vec) (heapify! raw (fx- (fxshr m 1) 1) m))
-                  (leaves (heap-extract! heaped (fx- m 1)))
-                  (ch (build-huff-queues! leaves m 0 0 0 (i64-vec-make m 0) (i32-vec-make m 0)))
-                  ((dep0 !i32-vec) (prop-depths! ch m (fx- m 2) (i32-vec-make (fx- (fxshl m 1) 1) 0)))
-                  (clamped (clamp-depths! dep0 0 m max-bits 0))
-                  (ksum0 (cdr clamped))
-                  (dep-final
-                    (if (fx= ksum0 target)
-                      (car clamped)
-                      (let* (((dep-copy !i32-vec) (copy-i32-prefix (car clamped) 0 m (i32-vec-make m 0)))
-                             (fuel (fx* m (fx+ max-bits 2)))
-                             (ov (fix-over! dep-copy 0 m max-bits ksum0 target fuel))
-                             ((dep-copy2 !i32-vec) (copy-i32-prefix (car ov) 0 m (i32-vec-make m 0))))
-                        (fix-under! dep-copy2 (fx- m 1) m max-bits (cdr ov) target fuel)))))
-             (scatter-lens! leaves dep-final 0 m (u8-vec-make n 0))))))))
+    (let ((fl (i32-vec-len freqs)))
+      (if (or (fx<= n 0) (fx> n 65536) (fx< off 0) (fx> off fl) (fx> n (fx- fl off))
+              (fx< max-bits 1) (fx> max-bits 15))
+        (u8-vec-make (if (and (fx> n 0) (fx<= n 65536)) n 0) 0)
+        (let ((m (count-nz freqs off (fx+ off n) 0))
+              (target (fxshl 1 max-bits)))
+          (cond
+            ((or (fx= m 0) (fx> m target)) (u8-vec-make n 0))
+            ((fx= m 1) (u8-vec-set (u8-vec-make n 0) (find-sole-nz freqs off 0 n) 1))
+            (t
+             (let* (((raw !i64-vec) (collect-nz! freqs off 0 n 0 (i64-vec-make m 0)))
+                    ((heaped !i64-vec) (heapify! raw (fx- (fxshr m 1) 1) m))
+                    (leaves (heap-extract! heaped (fx- m 1)))
+                    (ch (build-huff-queues! leaves m 0 0 0 (i64-vec-make m 0) (i32-vec-make m 0)))
+                    ((dep0 !i32-vec) (prop-depths! ch m (fx- m 2) (i32-vec-make (fx- (fxshl m 1) 1) 0)))
+                    (clamped (clamp-depths! dep0 0 m max-bits 0))
+                    (ksum0 (cdr clamped))
+                    (dep-final
+                      (if (fx= ksum0 target)
+                        (car clamped)
+                        (let* (((dep-copy !i32-vec) (copy-i32-prefix (car clamped) 0 m (i32-vec-make m 0)))
+                               (fuel (fx* m (fx+ max-bits 2)))
+                               (ov (fix-over! dep-copy 0 m max-bits ksum0 target fuel))
+                               ((dep-copy2 !i32-vec) (copy-i32-prefix (car ov) 0 m (i32-vec-make m 0))))
+                          (fix-under! dep-copy2 (fx- m 1) m max-bits (cdr ov) target fuel)))))
+               (scatter-lens! leaves dep-final 0 m (u8-vec-make n 0)))))))))
 
   ;; Copies m entries from immutable src into fresh affine dst.
   (def- copy-i32-prefix ((src i32-vec) (i i64) (m i64) (dst !i32-vec)) -> !i32-vec

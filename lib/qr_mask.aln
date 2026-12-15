@@ -44,12 +44,14 @@
   ;; Toggles only routed modules using precomputed magic reciprocal inv = ceil(2^26/n) (o param 0 for PWF, zero idiv).
   (def- apply-mask ((o !u8-vec) (route i32-vec) (i i64) (end i64) (nmi i64)) -> !u8-vec
     (if (fx>= i end) o
-      (let* ((p (i32-vec-ref route i))
-             (n (fxand nmi 511)) (m (fxand (fxshr nmi 9) 7)) (inv (fxshr nmi 13))
-             (y (fxshr (fx* p inv) 26)) (x (fx- p (fx* y n))))
-        (if (fx= (mask-bit-fast m x y) 0)
+      (let ((p (i32-vec-ref route i)))
+        (if (or (fx< p 0) (fx>= p (u8-vec-len o)))
           (apply-mask o route (fx+ i 1) end nmi)
-          (apply-mask (u8-vec-set o p (fxxor (u8-vec-ref o p) 1)) route (fx+ i 1) end nmi)))))
+          (let* ((n (fxand nmi 511)) (m (fxand (fxshr nmi 9) 7)) (inv (fxshr nmi 13))
+                 (y (fxshr (fx* p inv) 26)) (x (fx- p (fx* y n))))
+            (if (fx= (mask-bit-fast m x y) 0)
+              (apply-mask o route (fx+ i 1) end nmi)
+              (apply-mask (u8-vec-set o p (fxxor (u8-vec-ref o p) 1)) route (fx+ i 1) end nmi)))))))
 
   ;; Fills candidate buffer o from base, applies mask, and stamps both format copies in place.
   (def- fill-masked! ((o !u8-vec) (base str) (n i64) (level i64) (mask i64) (route i32-vec)) -> !u8-vec
@@ -59,9 +61,12 @@
            ((o2 !u8-vec) (apply-mask o1 route 0 (len route) nmi)))
       (format o2 n (q/qr-format-word level mask) 0)))
 
-  ;; Produces a complete candidate matrix from an unmasked row-major byte string.
+  ;; Produces a complete candidate matrix from an unmasked row-major byte string (empty on invalid geometry).
   (def qr-masked ((base str) (n i64) (level i64) (mask i64) (route i32-vec)) -> u8-vec
-    (fill-masked! (u8-vec-make (len base) 0) base n level mask route))
+    (if (or (fx< n 21) (fx> n 177) (not (fx= (len base) (fx* n n)))
+            (fx< level 0) (fx> level 3) (fx< mask 0) (fx> mask 7))
+      (u8-vec-make 0 0)
+      (fill-masked! (u8-vec-make (len base) 0) base n level mask route)))
 
   ;; Keeps up to six preceding runs in nine-bit lanes (including the virtual light border).
   (def- push-run ((h i64) (run i64)) -> i64
@@ -161,7 +166,9 @@
           (choose base n e route (fx+ i 1) score i bm c1)
           (choose base n e route (fx+ i 1) best bi c1 bm)))))
 
-  ;; Chooses the minimum standard mask penalty over all eight complete symbols.
+  ;; Chooses the minimum standard mask penalty over all eight complete symbols (empty on invalid geometry).
   (def qr-best-mask ((base str) (n i64) (e i64) (route i32-vec)) -> QrMask
     (let ((sz (len base)))
-      (choose base n e route 0 2147483647 0 (u8-vec-make sz 0) (u8-vec-make sz 0)))))
+      (if (or (fx< n 21) (fx> n 177) (not (fx= sz (fx* n n))) (fx< e 0) (fx> e 3))
+        (make-qrmask 0 (u8-vec-make 0 0))
+        (choose base n e route 0 2147483647 0 (u8-vec-make sz 0) (u8-vec-make sz 0))))))

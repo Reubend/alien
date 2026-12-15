@@ -666,11 +666,19 @@
         ((res/Ok ncmds)
          (flatten-subs-loop ncmds 0.0 0.0 0.0 0.0 nil nil 0 tol cap nil)))))
 
-  ;; Counts total edges across a list of closed Subpaths.
-  (def- count-sub-edges ((subs (list Subpath)) (tot i64)) -> i64
-    (if (null subs) tot
-      (let ((n (subpath-n (car subs))))
-        (count-sub-edges (cdr subs) (fx+ tot (if (fx>= n 2) n 0))))))
+  ;; Counts total edges across closed Subpaths, returning -1 on malformed buffers or -2 on limit overflow.
+  (def- count-sub-edges ((subs (list Subpath)) (tot i64) (cap i64)) -> i64
+    (if (null subs)
+      tot
+      (let* ((sp (car subs))
+             (n (subpath-n sp))
+             (xl (f64-vec-len (subpath-xs sp)))
+             (yl (f64-vec-len (subpath-ys sp))))
+        (cond
+          ((or (fx< n 0) (fx> n xl) (fx> n yl)) -1)
+          ((fx< n 2) (count-sub-edges (cdr subs) tot cap))
+          ((fx> n (fx- cap tot)) -2)
+          (t (count-sub-edges (cdr subs) (fx+ tot n) cap))))))
 
   ;; Emits edges of one closed Subpath into packed affine ebuf, carrying edge index k in i64 (#505 BCE on xs/ys).
   (def- emit-one-sub! ((xs f64-vec) (ys f64-vec) (n i64) (i i64) (k i64) (ebuf !f64-vec)) -> !f64-vec
@@ -700,10 +708,12 @@
 
   ;; Converts closed Subpaths into packed Edges, enforcing RasterLimits.max-edges before allocation.
   (def subpaths-to-edges ((subs (list Subpath)) (lim RasterLimits)) -> (res/Result Edges str)
-    (let ((tot (count-sub-edges subs 0)))
+    (let* ((me (rasterlimits-max-edges lim))
+           (cap (cond ((fx< me 0) 0) ((fx> me 8388600) 8388600) (t me)))
+           (tot (count-sub-edges subs 0 cap)))
       (cond
+        ((fx= tot -1) (res/Err "raster: invalid subpath buffer length"))
+        ((fx= tot -2) (res/Err "raster: stroke edges exceed limit"))
         ((fx<= tot 0) (res/Ok (empty-edges)))
-        ((or (fx> tot (rasterlimits-max-edges lim)) (fx> tot 8388600))
-         (res/Err "raster: stroke edges exceed limit"))
         (t (let (((ebuf !f64-vec) (f64-vec-make (fx+ 5 (fxshl tot 2)) 0.0)))
              (res/Ok (emit-subs-loop! subs ebuf))))))))

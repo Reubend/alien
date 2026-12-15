@@ -4,6 +4,7 @@
 (import reed_solomon :as rs)
 (import qr :as qr)
 (import qr_layout :as q)
+(import qr_mask :as qm)
 (import qr_decode :as d)
 (import qr_segments :as seg)
 
@@ -189,6 +190,25 @@
            ((r/Ok out) (equal out ""))
            ((r/Err _) nil)))))
 
+;; Verifies qr_layout and qr_mask reject invalid versions, n=0 div-by-zero, short buffers, and OOB routes.
+(def- layout-and-mask-edges? () -> bool
+  (let ((b441 (repeat-byte 441 0))
+        (empty-r (i32-vec-make 0 0))
+        (oob-r (i32-vec-make 1 9998)))
+    (and (fx= (q/qrlayout-size (q/qr-layout 0 0)) 0)
+         (fx= (q/qrlayout-size (q/qr-layout 41 0)) 0)
+         (fx= (q/qrlayout-size (q/qr-layout 1 4)) 0)
+         (fx= (u8-vec-len (q/qr-template -7 21)) 0)
+         (fx= (u8-vec-len (q/qr-template 1 0)) 0)
+         (fx= (u8-vec-len (q/qr-template 1 100000)) 0)
+         (fx= (i32-vec-len (q/qr-route (q/qr-layout 1 0) (u8-vec-make 0 0))) 0)
+         (fx= (i32-vec-len (q/qr-route (q/qr-layout 1 0) (u8-vec-make 441 0))) 208)
+         (fx= (u8-vec-len (qm/qr-masked "" 0 0 0 empty-r)) 0)
+         (fx= (u8-vec-len (qm/qr-masked "" 21 0 0 empty-r)) 0)
+         (fx= (u8-vec-len (qm/qr-masked b441 21 0 0 oob-r)) 441)
+         (fx= (u8-vec-len (qm/qrmask-modules (qm/qr-best-mask "" 0 0 empty-r))) 0)
+         (fx= (u8-vec-len (qm/qrmask-modules (qm/qr-best-mask "" 21 0 empty-r))) 0))))
+
 ;; Keeps the initial valid symbol and known RS parameters outside the hostile loop.
 (def main () -> str
   (let ((none (i64-vec-make 0 0)))
@@ -196,6 +216,7 @@
       ((not (rs-edges? none)) "FAIL RS edges")
       ((not (capacity? (qr/qr-default-limits))) "FAIL QR capacity limits")
       ((not (segment-edges?)) "FAIL QR segment limits")
+      ((not (layout-and-mask-edges?)) "FAIL QR layout/mask hostile bounds")
       ((not (v40-many-segments?)) "FAIL v40 many-segments O(1) stack")
       ((not (m1-format)) "FAIL dual-copy QR format recovery")
       ((not (format-fallback?)) "FAIL QR format candidate fallback")

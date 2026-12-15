@@ -83,9 +83,12 @@
   (def clamp-i64 ((x i64) (lo i64) (hi i64)) -> i64
     (cond ((fx< x lo) lo) ((fx> x hi) hi) (t x)))
 
-  ;; Rounds non-negative lane count n up to the next multiple of 4 so AVX2/NEON axpy always runs fused 4-lane bodies.
+  ;; Rounds non-negative lane count n up to the next multiple of 4 without 61-bit fixnum wrap.
   (def align4 ((n i64)) -> i64
-    (if (fx<= n 0) 0 (fxshl (fxshr (fx+ n 3) 2) 2)))
+    (cond
+      ((fx<= n 0) 0)
+      ((fx>= n 1152921504606846972) 1152921504606846972)
+      (t (fxshl (fxshr (fx+ n 3) 2) 2))))
 
   ;; Overflow-safe non-negative product returning -1 if negative or greater than limit.
   (def checked-mul-max ((a i64) (b i64) (limit i64)) -> i64
@@ -197,7 +200,7 @@
       ((and (fx>= i 0) (fx< i n)) i)
       ((eq mode 'zero) -1)
       ((fx<= n 1) 0)
-      ((eq mode 'clamp) (if (fx< i 0) 0 (fx- n 1)))
+      ((or (eq mode 'clamp) (fx> n 576460752303423487)) (if (fx< i 0) 0 (fx- n 1)))
       (t (let* ((period (fxshl (fx- n 1) 1))
                 (m0 (fxmod i period))
                 (m (if (fx< m0 0) (fx+ m0 period) m0)))
@@ -230,15 +233,18 @@
   (def vision-gray-zeros ((w i64) (h i64)) -> (res/Result GrayImg str)
     (vision-gray-zeros-opts w h (vision-default-limits)))
 
-  ;; Safe grayscale pixel read returning 0..255, or -1 if out of bounds or invalid buffer.
+  ;; Safe grayscale pixel read returning 0..255, or -1 if out of bounds or invalid buffer (overflow-safe).
   (def vision-gray-at ((g GrayImg) (x i64) (y i64)) -> i64
-    (let ((w (grayimg-w g))
-          (h (grayimg-h g)))
-      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h))
+    (let* ((w (grayimg-w g))
+           (h (grayimg-h g))
+           (data (grayimg-data g))
+           (n (u8-vec-len data)))
+      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h)
+              (fx<= n 0) (fx> y (fx/ (fx- n 1) w)))
         -1
         (let ((idx (fx+ (fx* y w) x)))
-          (if (fx< idx (u8-vec-len (grayimg-data g)))
-            (u8-vec-ref (grayimg-data g) idx)
+          (if (and (fx>= idx 0) (fx< idx n))
+            (u8-vec-ref data idx)
             -1)))))
 
   ;; Byte-by-byte equality loop for u8-vec buffers.
@@ -280,15 +286,18 @@
   (def vision-rgba-zeros ((w i64) (h i64)) -> (res/Result RgbaImg str)
     (vision-rgba-zeros-opts w h (vision-default-limits)))
 
-  ;; Safe RGBA channel read returning 0..255, or -1 if out of bounds or invalid buffer.
+  ;; Safe RGBA channel read returning 0..255, or -1 if out of bounds or invalid buffer (overflow-safe).
   (def vision-rgba-at ((im RgbaImg) (x i64) (y i64) (c i64)) -> i64
-    (let ((w (rgbaimg-w im))
-          (h (rgbaimg-h im)))
-      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h) (fx< c 0) (fx>= c 4))
+    (let* ((w (rgbaimg-w im))
+           (h (rgbaimg-h im))
+           (data (rgbaimg-data im))
+           (npx (fxshr (u8-vec-len data) 2)))
+      (if (or (fx<= w 0) (fx<= h 0) (fx< x 0) (fx>= x w) (fx< y 0) (fx>= y h) (fx< c 0) (fx>= c 4)
+              (fx<= npx 0) (fx> y (fx/ (fx- npx 1) w)))
         -1
-        (let ((idx (fx+ (fxshl (fx+ (fx* y w) x) 2) c)))
-          (if (fx< idx (u8-vec-len (rgbaimg-data im)))
-            (u8-vec-ref (rgbaimg-data im) idx)
+        (let ((px-idx (fx+ (fx* y w) x)))
+          (if (and (fx>= px-idx 0) (fx< px-idx npx))
+            (u8-vec-ref data (fx+ (fxshl px-idx 2) c))
             -1)))))
 
   ;; Exact dimension and pixel equality for two RgbaImg values.
