@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 198 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -7037,6 +7037,67 @@ func xaAirOptR14DomUntagFn(fn any) any {
 	}
 }
 
+// Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`).
+// local
+func xaAirR6HasFmaIv(iv []any, i int64, n int64, hasM any, hasS any) struct{ Head bool; Tail bool } {
+	if ((i >= n) || (alTruthy(hasM) && alTruthy(hasS))) {
+		return struct{ Head bool; Tail bool }{Head: hasM, Tail: hasS}
+	} else {
+		ins := alVecRef(iv, i)
+		op := alStr(xaAirInstOp(ins))
+		return xaAirR6HasFmaIv(
+			iv,
+			alWrap((i + 1)),
+			n,
+			alOr(
+				hasM,
+				func() any {
+					return alAnd(
+						alEqual(op, "l.mul"),
+						func() any {
+							return func() any {
+								as := xaAirInstArgs(ins)
+								return ((xaListLen(as) == 2) &&
+									alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+									alEq(xaAirVOpTag(nth(1, as)), alSym("var")))
+							}()
+						},
+					)
+				},
+			),
+			alOr(
+				hasS,
+				func() any {
+					return alAnd(
+						alEqual(op, "l.shl"),
+						func() any {
+							return func() any {
+								as := xaAirInstArgs(ins)
+								return ((xaListLen(as) == 2) &&
+									alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+									alEqual(xaAirVOpArg1(nth(1, as)), 3))
+							}()
+						},
+					)
+				},
+			),
+		)
+	}
+}
+
+// local
+func xaAirR6HasFmaP(blks []any, b int64, nb int64, hasM any, hasS any) bool {
+	if (alTruthy(hasM) && alTruthy(hasS)) {
+		return true
+	} else if (b >= nb) {
+		return nil
+	} else {
+		iv := xaAirBlkInsts(alVecRef(blks, b))
+		r := xaAirR6HasFmaIv(iv, 0, alLen(iv), hasM, hasS)
+		return xaAirR6HasFmaP(blks, alWrap((b + 1)), nb, alHead(r), alTail(r))
+	}
+}
+
 func xaAirOptR6PostFn(fn any) any {
 	at := xaAirFnAttrs(fn)
 	wasmP := xaAirVHasAttrP(at, "tgt-wasm")
@@ -7051,7 +7112,19 @@ func xaAirOptR6PostFn(fn any) any {
 		}
 	}()
 	f0 := xaAirOptR11UntagCmpFn(xaAirOptR12UnboxNilMparamFn(xaAirOptR12UnboxFixSelFn(fdu)))
-	f2 := xaAirOptR9UntagMparamFn(xaAirOptR10UnboxFixMparamFn(f0))
+	f2a := xaAirOptR9UntagMparamFn(xaAirOptR10UnboxFixMparamFn(f0))
+	f2 := func() any {
+		if (alTruthy(wasmP) || alTruthy(a64P)) {
+			return f2a
+		} else {
+			b2 := xaAirFnBlocks(f2a)
+			if alTruthy(xaAirR6HasFmaP(b2, 0, alLen(b2), nil, nil)) {
+				return xaAirOptR1Sar3FnEx(f2a, true)
+			} else {
+				return f2a
+			}
+		}
+	}()
 	f3 := func() any { if alTruthy(wasmP) { return f2 }; return xaAirOptR9TailDupFn(f2) }()
 	f3b := func() any { if (alTruthy(wasmP) || alTruthy(a64P)) { return f3 }; return xaAirOptR11I32SextShlFn(f3) }()
 	if (alTruthy(wasmP) || alTruthy(a64P)) {

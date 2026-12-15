@@ -7411,19 +7411,26 @@ xa_be_x64_pp_try_fold_sext32_after(Ins, Nx, R2, LtM, NoMvRetP) ->
                 al_truthy(xa_be_x64_pp_r2_dead_sr_p(D2, al_cdr(R2), LtM, NoMvRetP, 40))) of
                 true -> al_cons([[10, D, al_nth(2, al_car(R2))], Ins], al_cdr(R2));
                 false -> case ((is_list(R2) andalso R2 =/= []) andalso
-                    (al_car(al_car(R2)) =:= 22) andalso
-                    ((al_nth(1, al_car(R2)) =:= D2) orelse (al_nth(2, al_car(R2)) =:= D2)) andalso
-                    al_truthy(xa_be_x64_pp_r2_dead_sr_p(D2, al_cdr(R2), LtM, NoMvRetP, 96))) of
-                    true -> C1 = case (al_nth(1, al_car(R2)) =:= D2) of
-                        true -> D;
-                        false -> al_nth(1, al_car(R2))
-                    end,
-                    C2 = case (al_nth(2, al_car(R2)) =:= D2) of
-                        true -> D;
-                        false -> al_nth(2, al_car(R2))
-                    end,
-                    al_cons([[22, C1, C2], Ins], al_cdr(R2));
-                    false -> al_cons([[1, D2, D], Ins], R2)
+                    (al_car(al_car(R2)) =:= 28) andalso
+                    (al_nth(1, al_car(R2)) =:= D2) andalso
+                    (al_nth(2, al_car(R2)) =:= D2) andalso
+                    al_truthy(xa_be_x64_pp_r2_dead_sr_p(D2, al_cdr(R2), LtM, NoMvRetP, 40))) of
+                    true -> al_cons([[28, D, D], Ins], al_cdr(R2));
+                    false -> case ((is_list(R2) andalso R2 =/= []) andalso
+                        (al_car(al_car(R2)) =:= 22) andalso
+                        ((al_nth(1, al_car(R2)) =:= D2) orelse (al_nth(2, al_car(R2)) =:= D2)) andalso
+                        al_truthy(xa_be_x64_pp_r2_dead_sr_p(D2, al_cdr(R2), LtM, NoMvRetP, 96))) of
+                        true -> C1 = case (al_nth(1, al_car(R2)) =:= D2) of
+                            true -> D;
+                            false -> al_nth(1, al_car(R2))
+                        end,
+                        C2 = case (al_nth(2, al_car(R2)) =:= D2) of
+                            true -> D;
+                            false -> al_nth(2, al_car(R2))
+                        end,
+                        al_cons([[22, C1, C2], Ins], al_cdr(R2));
+                        false -> al_cons([[1, D2, D], Ins], R2)
+                    end
                 end
             end
         end

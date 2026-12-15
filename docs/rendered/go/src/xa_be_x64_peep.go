@@ -6994,6 +6994,12 @@ func xaBeX64PpTryFoldSext32After(ins any, nx any, r2 any, ltM any, noMvRetP any)
 		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
 		return alCons([]any{[]any{10, d, nth(2, alHead(r2))}, ins}, alTail(r2))
 	} else if (pairp(r2) &&
+		(alHead(alHead(r2)) == 28) &&
+		(nth(1, alHead(r2)) == d2) &&
+		(nth(2, alHead(r2)) == d2) &&
+		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 40))) {
+		return alCons([]any{[]any{28, d, d}, ins}, alTail(r2))
+	} else if (pairp(r2) &&
 		(alHead(alHead(r2)) == 22) &&
 		((nth(1, alHead(r2)) == d2) || (nth(2, alHead(r2)) == d2)) &&
 		alTruthy(xaBeX64PpR2DeadSrP(d2, alTail(r2), ltM, noMvRetP, 96))) {

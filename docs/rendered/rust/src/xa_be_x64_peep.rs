@@ -5303,6 +5303,12 @@ fn xa_be_x64_pp_try_fold_sext32_after(ins: Val, nx: Val, r2: Val, lt_m: Val, no_
         al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40)))) {
         cons(vec![vec![10, d, nth(2, head(r2))], ins], tail(r2))
     } else if (pairp(r2) &&
+        (head(head(r2)) == 28) &&
+        (nth(1, head(r2)) == d2) &&
+        (nth(2, head(r2)) == d2) &&
+        al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40)))) {
+        cons(vec![vec![28, d, d], ins], tail(r2))
+    } else if (pairp(r2) &&
         (head(head(r2)) == 22) &&
         ((nth(1, head(r2)) == d2) || (nth(2, head(r2)) == d2)) &&
         al_truthy(&(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 96)))) {

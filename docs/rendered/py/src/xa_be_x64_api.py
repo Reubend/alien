@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 192 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 194 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -3352,10 +3352,21 @@ def xa_be_x64_pp_hoist_bt_mask_ex(ir, no_mv_ret_p, reloc_ok_p):
         )(xa_be_x64_collect_ref_lbls(ir0, {}))
     )
     ir_dm0 = xa_be_x64_pp_demote_movsxd_rx32_ex(head(hbm), no_mv_ret_p, tail(hbm))
+    sld_r = (
+        xa_be_x64_pp_sink_ld32_cmp_ex(ir_dm0, no_mv_ret_p, tail(hbm))
+        if al_eq(reloc_ok_p, sym("o2"))
+        else cons(ir_dm0, tail(hbm))
+    )
+    ir_sld = head(sld_r)
+    ir_lc = (
+        xa_be_x64_pp_lc_stlf(ir_sld, no_mv_ret_p, (tail(sld_r) if al_eq(ir_sld, ir_dm0) else None))
+        if al_eq(reloc_ok_p, sym("o2"))
+        else ir_sld
+    )
     ir_dm1 = (
-        xa_be_x64_pp_cmov_stlf_fwd(ir_dm0, no_mv_ret_p, tail(hbm))
+        xa_be_x64_pp_cmov_stlf_fwd(ir_lc, no_mv_ret_p, (tail(hbm) if (al_eq(ir_lc, ir_sld) and al_eq(ir_sld, ir_dm0)) else None))
         if al_truthy(reloc_ok_p)
-        else ir_dm0
+        else ir_lc
     )
     ir_dm = xa_be_x64_pp_thread_cmp_jmp(ir_dm1)
     ir_rb = (xa_be_x64_pp_reloc_bridge(ir_dm) if al_truthy(reloc_ok_p) else ir_dm)
@@ -3364,7 +3375,6 @@ def xa_be_x64_pp_hoist_bt_mask_ex(ir, no_mv_ret_p, reloc_ok_p):
 def xa_be_x64_pp_hoist_bt_mask(ir, no_mv_ret_p):
     return xa_be_x64_pp_hoist_bt_mask_ex(ir, no_mv_ret_p, None)
 
-# local
 def xa_be_x64_pp_dm120_lbl_map(xs, m):
     if (xs is None):
         return m
@@ -3493,6 +3503,114 @@ def xa_be_x64_pp_dm120_or0_p(d: int, xs, k: int, lt_m, no_mv_ret_p, or_done: boo
         else:
             return None
 
+# Helper for `dm120` Case (C): true when `xs` starts with `(28 d d | 10 d K)` (`0 <= K <= 2^31-1`) + `(5 "e"|"ne" L)`
+# with flags dead and `d` dead (or low-32-store-only) on both exits.
+# local
+def xa_be_x64_pp_dm120_c_p(d: int, xs, lt_m, no_mv_ret_p) -> bool:
+    if ((not pairp(xs)) or (not pairp(tail(xs)))):
+        return None
+    else:
+        i1 = head(xs)
+        i2 = head(tail(xs))
+        r2 = tail(tail(xs))
+        o1 = head(i1)
+        o2 = head(i2)
+        return (
+            (
+                (
+                    (
+                        lambda tl:
+                            (
+                                (
+                                    (
+                                        al_or(
+                                            xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96),
+                                            lambda: (
+                                                xa_be_x64_pp_dm120_low32_win_p(d, r2, 2, lt_m, no_mv_ret_p, None)
+                                                if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, tl, lt_m, no_mv_ret_p, 96))
+                                                else None
+                                            )
+                                        )
+                                        if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16))
+                                        else None
+                                    )
+                                    if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))
+                                    else None
+                                )
+                                if (not (tl is None))
+                                else None
+                            )
+                    )(lt_m.get(nth(2, i2)))
+                    if ((al_num_eq(o1, 28) and al_num_eq(nth(1, i1), d) and al_num_eq(nth(2, i1), d)) or
+                        (al_num_eq(o1, 10) and
+                            al_num_eq(nth(1, i1), d) and
+                            numberp(nth(2, i1)) and
+                            (not f64p(nth(2, i1))) and
+                            (nth(2, i1) >= 0) and
+                            (nth(2, i1) <= 2147483647)))
+                    else None
+                )
+                if (al_equal(nth(1, i2), "e") or al_equal(nth(1, i2), "ne"))
+                else None
+            )
+            if al_num_eq(o2, 5)
+            else None
+        )
+
+# Helper for `dm120` Case (C2): skip one independent `(22|10|28) + (5 cc L0)` (with `d` untouched and dead at `L0`)
+# before a Case (C) test/cmp on `d`, plus Case (F): optional `(0 L)` followed by `(145 32 d2 d)` (`sext32`, reads only low 32b).
+# local
+def xa_be_x64_pp_dm120_ext_p(d: int, r1, lt_m, no_mv_ret_p) -> bool:
+    i1 = head(r1)
+    i2 = head(tail(r1))
+    r2 = tail(tail(r1))
+    o1 = head(i1)
+    o2 = head(i2)
+    return al_or(
+        (
+            (
+                (
+                    lambda tl0:
+                        (
+                            (
+                                xa_be_x64_pp_dm120_c_p(d, r2, lt_m, no_mv_ret_p)
+                                if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, tl0, lt_m, no_mv_ret_p, 96))
+                                else None
+                            )
+                            if (not (tl0 is None))
+                            else None
+                        )
+                )(lt_m.get(nth(2, i2)))
+                if (((al_num_eq(o1, 22) or al_num_eq(o1, 28)) and
+                        (not al_num_eq(nth(1, i1), d)) and
+                        (not al_num_eq(nth(2, i1), d))) or
+                    (al_num_eq(o1, 10) and (not al_num_eq(nth(1, i1), d))))
+                else None
+            )
+            if al_num_eq(o2, 5)
+            else None
+        ),
+        lambda: (
+            lambda nx:
+                (
+                    lambda rn:
+                        (
+                            (
+                                (
+                                    (True if al_num_eq(nth(2, nx), d) else xa_be_x64_pp_r2_dead_sr_p(d, rn, lt_m, no_mv_ret_p, 96))
+                                    if al_num_eq(nth(3, nx), d)
+                                    else None
+                                )
+                                if al_num_eq(nth(1, nx), 32)
+                                else None
+                            )
+                            if al_num_eq(head(nx), 145)
+                            else None
+                        )
+                )((r2 if al_num_eq(o1, 0) else tail(r1)))
+        )((i2 if al_num_eq(o1, 0) else i1))
+    )
+
 # local
 def xa_be_x64_pp_dm120_ok_p(d: int, r1, lt_m, no_mv_ret_p) -> bool:
     if (al_num_eq(d, 4) or al_num_eq(d, 5) or (not pairp(r1)) or (not pairp(tail(r1)))):
@@ -3595,36 +3713,10 @@ def xa_be_x64_pp_dm120_ok_p(d: int, r1, lt_m, no_mv_ret_p) -> bool:
             al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, r2, lt_m, no_mv_ret_p, 96)) and
             al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))):
             return True
-        elif (al_num_eq(o2, 5) and
-            (al_equal(nth(1, i2), "e") or al_equal(nth(1, i2), "ne")) and
-            ((al_num_eq(o1, 28) and al_num_eq(nth(1, i1), d) and al_num_eq(nth(2, i1), d)) or
-                (al_num_eq(o1, 10) and
-                    al_num_eq(nth(1, i1), d) and
-                    numberp(nth(2, i1)) and
-                    (not f64p(nth(2, i1))) and
-                    (nth(2, i1) >= 0) and
-                    (nth(2, i1) <= 2147483647)))):
-            tl = lt_m.get(nth(2, i2))
-            return (
-                (
-                    (
-                        al_or(
-                            xa_be_x64_pp_r2_dead_sr_p(d, cons(i2, r2), lt_m, no_mv_ret_p, 96),
-                            lambda: (
-                                xa_be_x64_pp_dm120_low32_win_p(d, r2, 2, lt_m, no_mv_ret_p, None)
-                                if al_truthy(xa_be_x64_pp_r2_dead_sr_p(d, tl, lt_m, no_mv_ret_p, 96))
-                                else None
-                            )
-                        )
-                        if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16))
-                        else None
-                    )
-                    if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(r2, lt_m, 16))
-                    else None
-                )
-                if (not (tl is None))
-                else None
-            )
+        elif al_truthy(xa_be_x64_pp_dm120_c_p(d, r1, lt_m, no_mv_ret_p)):
+            return True
+        elif al_truthy(xa_be_x64_pp_dm120_ext_p(d, r1, lt_m, no_mv_ret_p)):
+            return True
         elif al_truthy(xa_be_x64_pp_dm120_low32_win_p(d, r1, 4, lt_m, no_mv_ret_p, None)):
             return True
         elif al_truthy(xa_be_x64_pp_dm120_or0_p(d, r1, 5, lt_m, no_mv_ret_p, None)):
@@ -4016,6 +4108,15 @@ def xa_be_x64_pp_cp_rw_win(b: int, a: int, xs, k: int, acc, chg):
             return xa_be_x64_pp_cp_rw_win(b, a, tail(xs), al_wrap((k - 1)), cons([1, nth(1, ins), a], acc), True)
         elif (al_num_eq(op, 10) and al_num_eq(nth(1, ins), b)):
             return xa_be_x64_pp_cp_rw_win(b, a, tail(xs), al_wrap((k - 1)), cons([10, a, nth(2, ins)], acc), True)
+        elif (al_num_eq(op, 22) and (al_num_eq(nth(1, ins), b) or al_num_eq(nth(2, ins), b))):
+            return xa_be_x64_pp_cp_rw_win(b, a, tail(xs), al_wrap((k - 1)), cons(
+                [
+                    22,
+                    (a if al_num_eq(nth(1, ins), b) else nth(1, ins)),
+                    (a if al_num_eq(nth(2, ins), b) else nth(2, ins))
+                ],
+                acc
+            ), True)
         elif (al_num_eq(op, 28) and al_num_eq(nth(1, ins), b) and al_num_eq(nth(2, ins), b)):
             return xa_be_x64_pp_cp_rw_win(b, a, tail(xs), al_wrap((k - 1)), cons([28, a, a], acc), True)
         elif ((al_num_eq(op, 34) or
@@ -4775,7 +4876,6 @@ def xa_be_x64_pp_csf_last_nft_p(xs, last_op: int) -> bool:
 # Reject split-frame / shrink-wrapped functions (where `push rbp` appears after any interior label, local branch,
 # or return), while allowing the normal entry stack-guard `(5 "be" "rt_sb_stack_err")` before the main prologue;
 # this guarantees every CSF site and its appended slow stub share one uniform frame state for ELF CFI & Win64 unwind.
-# local
 def xa_be_x64_pp_csf_frame_split_p(xs, seen: bool) -> bool:
     if (xs is None):
         return None
@@ -5273,7 +5373,6 @@ def xa_be_x64_pp_thread_cmp_jmp(ir):
 # Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
 # branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 # so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
-# local
 def xa_be_x64_pp_abl_scan(xs, idx: int, pos_m, back_m):
     if (xs is None):
         return back_m

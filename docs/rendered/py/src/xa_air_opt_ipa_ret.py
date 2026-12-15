@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 227 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 241 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -2449,9 +2449,9 @@ def xa_air_opt_ll_build_cands(fns, data_kinds, cnts, acc):
         )
         return xa_air_opt_ll_build_cands(tail(fns), data_kinds, cnts, (map_put(acc, nm, cons(fn, ni)) if (ni >= 0) else acc))
 
-# Returns proven facts of call-site argument `opnd` in `caller`: `valtbl` facts plus `h.const` / `imm-i` fixnum fact.
+# Returns 1-hop proven facts of call-site argument `opnd` in `caller`: `valtbl` facts plus def-instruction facts.
 # local
-def xa_air_opt_ll_arg_facts(opnd, valtbl, blocks):
+def xa_air_opt_ll_arg_facts_1(opnd, valtbl, blocks):
     tg = xa_air_v_op_tag(opnd)
     if al_eq(tg, sym("imm-i")):
         if al_truthy(xa_air_l_fixnum_fits(xa_air_v_op_arg1(opnd))):
@@ -2497,6 +2497,373 @@ def xa_air_opt_ll_arg_facts(opnd, valtbl, blocks):
             return fs
     else:
         return None
+
+# local
+def xa_air_opt_ll_pidx(ps, vn, k: int) -> int:
+    if (ps is None):
+        return -1
+    elif al_equal(xa_air_v_param_name(head(ps)), vn):
+        return k
+    else:
+        return xa_air_opt_ll_pidx(tail(ps), vn, al_wrap((k + 1)))
+
+# True when instruction vector `iv[i..n)` contains any body-level CFG dispatch (`h.case`, `h.catch.enter`, `l.catch.enter`).
+# local
+def xa_air_opt_ll_iv_has_cfg_p(iv: list[Any], i: int, n: int) -> bool:
+    if (i >= n):
+        return None
+    else:
+        op = str(xa_air_inst_op(al_vec_ref(iv, i)))
+        if (al_equal(op, "h.case") or al_equal(op, "h.catch.enter") or al_equal(op, "l.catch.enter")):
+            return True
+        else:
+            return xa_air_opt_ll_iv_has_cfg_p(iv, al_wrap((i + 1)), n)
+
+# Join `"fix"` and `(range lo hi)` across every incoming `blk-ref` edge arg at `pidx` targeting `bnm`.
+# Fails closed (`nil`) on any non-`blk-ref` compound terminator arm (`sw-arm`, `case-arm`, etc.) or missing arg.
+# local
+def xa_air_opt_ll_bp_ops(tas, bnm, vn, pidx: int, valtbl, blocks, st):
+    if ((tas is None) or (st is None)):
+        return st
+    else:
+        o = head(tas)
+        tg = xa_air_v_op_tag(o)
+        if (al_eq(tg, sym("blk-ref")) and al_equal(str(xa_air_v_op_arg1(o)), bnm)):
+            as_ = xa_air_v_op_arg2(o)
+            if (pidx >= xa_list_len(as_)):
+                return None
+            else:
+                a = nth(pidx, as_)
+                if (al_eq(xa_air_v_op_tag(a), sym("var")) and al_equal(xa_air_v_op_arg1(a), vn)):
+                    return xa_air_opt_ll_bp_ops(tail(tas), bnm, vn, pidx, valtbl, blocks, st)
+                else:
+                    afs = xa_air_opt_ll_arg_facts_1(a, valtbl, blocks)
+                    c = nth(0, st)
+                    fok = (xa_air_opt_licm_facts_sub_p(["fix"], afs) if al_truthy(nth(1, st)) else None)
+                    rg = (xa_air_opt_bw_range_fact(afs) if al_truthy(nth(2, st)) else None)
+                    rok = al_bool((not (rg is None)))
+                    lo = (
+                        (head(rg) if al_num_eq(c, 0) else (head(rg) if (head(rg) < nth(3, st)) else nth(3, st)))
+                        if al_truthy(rok)
+                        else 0
+                    )
+                    hi = (
+                        (tail(rg) if al_num_eq(c, 0) else (tail(rg) if (tail(rg) > nth(4, st)) else nth(4, st)))
+                        if al_truthy(rok)
+                        else 0
+                    )
+                    return xa_air_opt_ll_bp_ops(tail(tas), bnm, vn, pidx, valtbl, blocks, (None if (not al_truthy(fok)) else [al_wrap((c + 1)), fok, rok, lo, hi]))
+        elif (al_eq(tg, sym("blk-ref")) or
+            al_eq(tg, sym("var")) or
+            al_eq(tg, sym("imm-i")) or
+            al_eq(tg, sym("imm-f")) or
+            al_eq(tg, sym("imm-s")) or
+            al_eq(tg, sym("imm-sym")) or
+            al_eq(tg, sym("imm-bool")) or
+            al_eq(tg, sym("imm-nil"))):
+            return xa_air_opt_ll_bp_ops(tail(tas), bnm, vn, pidx, valtbl, blocks, st)
+        else:
+            return None
+
+# Scan all blocks for incoming edges targeting `bnm`, bailing if any block has body-level CFG instructions.
+# local
+def xa_air_opt_ll_bp_blks(blocks: list[Any], i: int, nb: int, bnm, vn, pidx: int, valtbl, st):
+    if ((i >= nb) or (st is None)):
+        return st
+    else:
+        blk = al_vec_ref(blocks, i)
+        iv = xa_air_blk_insts(blk)
+        tm = xa_air_blk_term(blk)
+        if al_truthy(xa_air_opt_ll_iv_has_cfg_p(iv, 0, al_len(iv))):
+            return None
+        else:
+            return xa_air_opt_ll_bp_blks(blocks, al_wrap((i + 1)), nb, bnm, vn, pidx, valtbl, (
+                st
+                if (tm is None)
+                else xa_air_opt_ll_bp_ops(xa_air_term_args(tm), bnm, vn, pidx, valtbl, blocks, st)
+            ))
+
+# Returns proven facts of call-site argument `opnd` in `caller` (joining non-entry non-handler block-param incoming edges).
+def xa_air_opt_ll_arg_facts(opnd, valtbl, blocks):
+    fs = xa_air_opt_ll_arg_facts_1(opnd, valtbl, blocks)
+    if (not al_eq(xa_air_v_op_tag(opnd), sym("var"))):
+        return fs
+    else:
+        vn = xa_air_v_op_arg1(opnd)
+        ve = xa_air_v_val_entry(vn, valtbl)
+        b = (-1 if (ve is None) else nth(3, ve))
+        idx = (-1 if (ve is None) else nth(4, ve))
+        if (not (numberp(b) and (b > 0) and numberp(idx) and (idx < 0))):
+            return fs
+        else:
+            blk = al_vec_ref(blocks, b)
+            pidx = xa_air_opt_ll_pidx(xa_air_blk_params(blk), vn, 0)
+            if ((pidx < 0) or al_truthy(xa_air_v_has_attr_p(xa_air_blk_attrs(blk), "handler"))):
+                return fs
+            else:
+                st = xa_air_opt_ll_bp_blks(blocks, 0, al_len(blocks), str(xa_air_blk_name(blk)), vn, pidx, valtbl, [0, True, True, 0, 0])
+                if ((st is None) or (nth(0, st) <= 0)):
+                    return fs
+                else:
+                    fs1 = (xa_air_opt_facts_add(fs, "fix") if al_truthy(nth(1, st)) else fs)
+                    if al_truthy(nth(2, st)):
+                        return xa_air_opt_facts_add(fs1, ["range", nth(3, st), nth(4, st)])
+                    else:
+                        return fs1
+
+# Verify every instruction in `iv[i..n)` is pure/trapping-only for `__pwf` inlining.
+# local
+def xa_air_r3ip_insts_ok(iv: list[Any], i: int, n: int, top: str):
+    if (i >= n):
+        return True
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        info = xa_air_op_info(op)
+        as_ = xa_air_inst_args(ins)
+        if ((al_equal(op, "call.rt") and
+                al_num_eq(i, al_wrap((n - 1))) and
+                al_equal(top, "unreachable") and
+                (xa_air_inst_dsts(ins) is None) and
+                al_num_eq(xa_list_len(as_), 1) and
+                al_eq(xa_air_v_op_tag(head(as_)), sym("imm-sym")) and
+                al_truthy((
+                    lambda sn:
+                        (
+                            al_equal(sn, "rt_err_i32_rng") or
+                            (al_equal(sn, "rt_err_u8_rng") or (al_equal(sn, "rt_prim_oob") or al_equal(sn, "rt_div_zero")))
+                        )
+                )(str(xa_air_v_op_arg1(head(as_)))))) or
+            ((not (info is None)) and
+                (not al_truthy(xa_air_v_any_call_op_p(op))) and
+                (not al_equal(op, "l.alloc")) and
+                (not al_equal(op, "h.alloc")) and
+                al_num_eq((nth(4, info) & 156), 0))):
+            return xa_air_r3ip_insts_ok(iv, al_wrap((i + 1)), n, top)
+        else:
+            return None
+
+# Count instructions across `blocks[b..nb)` if every block is eligible for `__pwf` inlining, else `-1`.
+def xa_air_r3ip_blks_ok(blocks: list[Any], b: int, nb: int, vt, blkidx, ni: int) -> int:
+    if (b >= nb):
+        return ni
+    else:
+        blk = al_vec_ref(blocks, b)
+        iv = xa_air_blk_insts(blk)
+        k = al_len(iv)
+        ni1 = al_wrap((ni + k))
+        at = xa_air_blk_attrs(blk)
+        tm = xa_air_blk_term(blk)
+        top = ("" if (tm is None) else str(xa_air_term_op(tm)))
+        tas = (None if (tm is None) else xa_air_term_args(tm))
+        tm_ok = (
+            (
+                (
+                    (
+                        True
+                        if al_equal(top, "jump")
+                        else (
+                            True
+                            if al_equal(top, "br")
+                            else (
+                                True
+                                if al_equal(top, "unreachable")
+                                else al_or(
+                                    xa_air_opt_nonuser_trap_p(top, tas),
+                                    lambda: (
+                                        (xa_air_opt_licm_var_p(head(tas)) if al_num_eq(xa_list_len(tas), 1) else None)
+                                        if al_equal(top, "ret")
+                                        else None
+                                    )
+                                )
+                            )
+                        )
+                    )
+                    if al_truthy(xa_air_opt_h_inline_term_refs_valid_p(tas, blkidx))
+                    else None
+                )
+                if (xa_air_term_attrs(tm) is None)
+                else None
+            )
+            if (not (tm is None))
+            else None
+        )
+        if ((ni1 <= 480) and
+            al_truthy(tm_ok) and
+            (not al_truthy(xa_air_v_has_attr_p(at, "handler"))) and
+            al_truthy(xa_air_opt_h_inline_params_ok_p(xa_air_blk_params(blk), vt)) and
+            al_truthy(xa_air_opt_ll_params_ok_p(xa_air_blk_params(blk))) and
+            al_truthy(xa_air_r3ip_insts_ok(iv, 0, k, top))):
+            return xa_air_r3ip_blks_ok(blocks, al_wrap((b + 1)), nb, vt, blkidx, ni1)
+        else:
+            return -1
+
+# Collect `__pwf` inlining candidates (`hot-p = nil` for `nb <= 24`; `hot-p = t` for native `24 < nb <= 36`, `ni <= 140`).
+# local
+def xa_air_r3ip_cands(fns, ptw_m, bad_m, hot_p: bool, acc):
+    if (fns is None):
+        return acc
+    else:
+        fn = head(fns)
+        nm = xa_air_fn_name(fn)
+        at = xa_air_fn_attrs(fn)
+        blocks = xa_air_fn_blocks(fn)
+        nb = al_len(blocks)
+        ok0 = (
+            (
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    al_bool(al_num_eq(xa_list_len(xa_air_blk_params(blocks[0])), xa_list_len(xa_air_fn_params(fn))))
+                                                    if al_truthy((
+                                                        (
+                                                            al_bool((not al_truthy(xa_air_v_has_attr_p(at, "tgt-wasm")))) and
+                                                            (al_bool((nb > 24)) and al_bool((nb <= 36)))
+                                                        )
+                                                        if al_truthy(hot_p)
+                                                        else al_bool((nb <= 24))
+                                                    ))
+                                                    else None
+                                                )
+                                                if (nb >= 1)
+                                                else None
+                                            )
+                                            if al_num_eq(xa_list_len(xa_air_fn_rets(fn)), 1)
+                                            else None
+                                        )
+                                        if (not al_truthy(xa_air_opt_h_inline_fn_forbidden_attr_p(fn)))
+                                        else None
+                                    )
+                                    if (not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))
+                                    else None
+                                )
+                                if (not al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))
+                                else None
+                            )
+                            if (not al_truthy(xa_air_v_has_attr_p(at, "wproof-body")))
+                            else None
+                        )
+                        if (not al_truthy(xa_air_v_has_attr_p(at, "opt-size")))
+                        else None
+                    )
+                    if al_truthy(xa_air_opt_licm_tag_p(at, "loop-opt"))
+                    else None
+                )
+                if (not (nm in bad_m))
+                else None
+            )
+            if (nm in ptw_m)
+            else None
+        )
+        ni = (
+            xa_air_r3ip_blks_ok(blocks, 0, nb, xa_air_fn_valtbl(fn), xa_air_fn_blkidx(fn), 0)
+            if al_truthy(ok0)
+            else -1
+        )
+        return xa_air_r3ip_cands(tail(fns), ptw_m, bad_m, hot_p, (
+            map_put(acc, nm, cons(fn, ni))
+            if ((ni >= 0) and ((not al_truthy(hot_p)) or (ni <= 140)))
+            else acc
+        ))
+
+# Inline eligible `__pwf` leaf helpers into `__pwf` callers (`hot-cands` restricted to hot non-cold loop sites).
+# local
+def xa_air_r3ip_map(fns, ptw_m, cands, hot_cands, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        fn = head(fns)
+        nm = xa_air_fn_name(fn)
+        at = xa_air_fn_attrs(fn)
+        blocks = xa_air_fn_blocks(fn)
+        ok = (
+            (
+                (
+                    al_bool((not al_truthy(xa_air_v_has_attr_p(at, "wproof-body")))) and
+                    (
+                        al_bool((not al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))) and
+                        al_bool((not al_truthy(xa_air_opt_has_handler_p(blocks, 0, al_len(blocks)))))
+                    )
+                )
+                if al_truthy(xa_air_opt_licm_tag_p(at, "loop-opt"))
+                else None
+            )
+            if (nm in ptw_m)
+            else None
+        )
+        nfn0 = (xa_air_opt_ll_fn_loop(fn, cands, 8, 600) if (al_truthy(ok) and (al_len(cands) > 0)) else fn)
+        nfn1 = (
+            xa_air_opt_ll_fn_loop_ex(nfn0, hot_cands, 4, 360, 320, True)
+            if (al_truthy(ok) and
+                (not al_truthy(xa_air_v_has_attr_p(at, "tgt-wasm"))) and
+                (al_len(hot_cands) > 0))
+            else nfn0
+        )
+        nfn = (nfn0 if al_eq(nfn1, nfn0) else xa_air_opt_licm_fn(xa_air_opt_l_fn_core_light(nfn1)))
+        return xa_air_r3ip_map(tail(fns), ptw_m, cands, hot_cands, cons(nfn, acc))
+
+# Run jump-threading and bounded unrolling on a single `__pwf` function.
+# local
+def xa_air_r3_unroll_one(f, ptw_m):
+    is_p = (al_bool((xa_air_fn_name(f) in ptw_m)) if al_truthy(xa_air_opt_loop_enabled_p(f)) else None)
+    fj = (xa_air_r2j_loop(f, 64) if al_truthy(is_p) else f)
+    f0 = (f if al_eq(fj, f) else xa_air_opt_l_fn_core(fj))
+    f1 = (xa_air_r2u_rounds(f0, 10) if al_truthy(is_p) else f0)
+    if al_eq(f1, f0):
+        return f0
+    else:
+        return xa_air_opt_l_fn_core(xa_air_r2j_loop(f1, 64))
+
+# Run `xa-air-r3-unroll-one` across all module functions.
+# local
+def xa_air_r3_unroll_mod(fns, ptw_m, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        return xa_air_r3_unroll_mod(tail(fns), ptw_m, cons(xa_air_r3_unroll_one(head(fns), ptw_m), acc))
+
+# Re-unroll only functions that actually changed during an inline round (skipping huge `nb > 150` callers).
+# local
+def xa_air_r3_unroll_chg(fns, prev, ptw_m, acc):
+    if (fns is None):
+        return reverse(acc)
+    else:
+        f = head(fns)
+        return xa_air_r3_unroll_chg(tail(fns), tail(prev), ptw_m, cons(
+            (
+                f
+                if (al_eq(f, head(prev)) or (al_len(xa_air_fn_blocks(f)) > 150))
+                else xa_air_r3_unroll_one(f, ptw_m)
+            ),
+            acc
+        ))
+
+# Two-round `__pwf` leaf inliner + post-inline unroller (relocated from `xa_air_opt_r3` to keep it < 3000 LOC).
+def xa_air_opt_r3_inl_pwf_fns(fns):
+    ptw_m = xa_air_r3_ptw_twins_map(fns)
+    f0 = (fns if al_num_eq(al_len(ptw_m), 0) else xa_air_r3_unroll_mod(fns, ptw_m, None))
+    bad0 = ({} if al_num_eq(al_len(ptw_m), 0) else tail(xa_air_r3lp_scan_c_fns(f0, {}, {})))
+    c1 = ({} if al_num_eq(al_len(ptw_m), 0) else xa_air_r3ip_cands(f0, ptw_m, bad0, None, {}))
+    f1 = (f0 if al_num_eq(al_len(c1), 0) else xa_air_r3ip_map(f0, ptw_m, c1, {}, None))
+    f1u = (f1 if al_eq(f1, f0) else xa_air_r3_unroll_chg(f1, f0, ptw_m, None))
+    bad1 = (bad0 if al_eq(f1u, f0) else tail(xa_air_r3lp_scan_c_fns(f1u, {}, {})))
+    c2 = ({} if al_num_eq(al_len(ptw_m), 0) else xa_air_r3ip_cands(f1u, ptw_m, bad1, None, {}))
+    hc2 = ({} if al_num_eq(al_len(ptw_m), 0) else xa_air_r3ip_cands(f1u, ptw_m, bad1, True, {}))
+    f2 = (
+        f1u
+        if (al_num_eq(al_len(c2), 0) and al_num_eq(al_len(hc2), 0))
+        else xa_air_r3ip_map(f1u, ptw_m, c2, hc2, None)
+    )
+    if al_eq(f2, f1u):
+        return f2
+    else:
+        return xa_air_r3_unroll_chg(f2, f1u, ptw_m, None)
 
 def xa_air_opt_ll_facts_cover_p(need, have):
     if (need is None):
@@ -2813,18 +3180,21 @@ def xa_air_opt_ll_apply_pub(fn, hit):
             xa_air_opt_ll_splice_blks(blocks, 0, nb, b, pre_blk, xa_append_fast(cblks, [post_blk]), None)
         ), cfn)
 
-def xa_air_opt_ll_fn_loop(fn, cands, rem: int, budget: int):
+def xa_air_opt_ll_fn_loop_ex(fn, cands, rem: int, budget: int, max_nb: int, hot_only_p):
     blocks = xa_air_fn_blocks(fn)
     nb = al_len(blocks)
     ceff = (lambda v: (v if numberp(v) else 0))(xa_air_fn_effects(fn))
-    if ((rem <= 0) or (budget <= 0) or (nb > 190)):
+    if ((rem <= 0) or (budget <= 0) or (nb > al_wrap((max_nb - 30)))):
         return fn
     else:
-        hit = xa_air_opt_ll_find_site_ex(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), ceff, blocks, xa_air_fn_valtbl(fn), cands, budget, 220, None)
+        hit = xa_air_opt_ll_find_site_ex(0, nb, xa_air_fn_name(fn), xa_air_fn_rets(fn), ceff, blocks, xa_air_fn_valtbl(fn), cands, budget, max_nb, hot_only_p)
         if (hit is None):
             return fn
         else:
-            return xa_air_opt_ll_fn_loop(xa_air_opt_ll_apply_pub(fn, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))))
+            return xa_air_opt_ll_fn_loop_ex(xa_air_opt_ll_apply_pub(fn, hit), cands, al_wrap((rem - 1)), al_wrap((budget - nth(4, hit))), max_nb, hot_only_p)
+
+def xa_air_opt_ll_fn_loop(fn, cands, rem: int, budget: int):
+    return xa_air_opt_ll_fn_loop_ex(fn, cands, rem, budget, 220, None)
 
 def xa_air_opt_ll_map_fns(fns, cands, acc):
     if (fns is None):

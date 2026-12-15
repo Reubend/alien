@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 235 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -256,6 +256,12 @@ template <typename A, typename B> inline auto al_shl(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) << (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL));
+  } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline auto al_shr(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a))) >> (static_cast<uint64_t>(static_cast<int64_t>(b)) & 63ULL);
   } else { (void)a; (void)b; return AlVal{}; }
 }
 template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
@@ -6694,7 +6700,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`.
+/// Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`.
 // local
 [[nodiscard]] AlVal xa_air_r2_base_off(auto v, auto def_m) {
   const auto ins = al_get(def_m, v);
@@ -6707,11 +6713,42 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       (xa_air_v_op_arg1(al_nth(int64_t{1}, as)) >= int64_t{0}) &&
       (xa_air_v_op_arg1(al_nth(int64_t{1}, as)) <= int64_t{64})) {
       return al_cons(xa_air_v_op_arg1(al_nth(int64_t{0}, as)), xa_air_v_op_arg1(al_nth(int64_t{1}, as)));
+    } else if ((xa_list_len(as) == int64_t{2}) &&
+      al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("var")) &&
+      al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("imm-i")) &&
+      al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(al_nth(int64_t{0}, as)))) &&
+      (xa_air_v_op_arg1(al_nth(int64_t{0}, as)) >= int64_t{0}) &&
+      (xa_air_v_op_arg1(al_nth(int64_t{0}, as)) <= int64_t{64})) {
+      return al_cons(xa_air_v_op_arg1(al_nth(int64_t{1}, as)), xa_air_v_op_arg1(al_nth(int64_t{0}, as)));
     } else {
       return al_cons(v, int64_t{0});
     }
   } else {
     return al_cons(v, int64_t{0});
+  }
+}
+
+/// True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap).
+// local
+[[nodiscard]] bool xa_air_r2_m8_base_p(auto base, auto rm, auto def_m) {
+  const auto bi = al_get(def_m, base);
+  if (al_is_null(bi) || (!(al_equal(al_str(xa_air_inst_op(bi)), "l.shl")))) {
+    return false;
+  } else {
+    const auto as = xa_air_inst_args(bi);
+    if (!((xa_list_len(as) == int64_t{2}) &&
+      al_eq(xa_air_v_op_tag(al_nth(int64_t{0}, as)), al_sym("var")) &&
+      al_eq(xa_air_v_op_tag(al_nth(int64_t{1}, as)), al_sym("imm-i")) &&
+      al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(al_nth(int64_t{1}, as)))) &&
+      (xa_air_v_op_arg1(al_nth(int64_t{1}, as)) >= int64_t{3}) &&
+      (xa_air_v_op_arg1(al_nth(int64_t{1}, as)) <= int64_t{10}))) {
+      return false;
+    } else {
+      const auto ix = al_get(rm, xa_air_v_op_arg1(al_nth(int64_t{0}, as)));
+      return (al_truthy(xa_air_r2_iv_bnd_p(ix)) &&
+        (al_head(ix) >= int64_t{-4294967296LL}) &&
+        (al_tail(ix) <= int64_t{4294967296LL}));
+    }
   }
 }
 
@@ -6910,9 +6947,11 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             const auto bo = xa_air_r2_base_off(vx, def_m);
             const auto w = al_get(wm, al_cat(al_head(bo), ":", lk));
             if ((!al_is_null(w)) &&
-              (al_head(w) == int64_t{0}) &&
               (al_tail(bo) >= int64_t{0}) &&
-              (al_tail(bo) <= al_tail(w))) {
+              (al_tail(bo) <= al_tail(w)) &&
+              ((al_head(w) == int64_t{0}) ||
+                ((al_shr(al_tail(bo), int64_t{3}) == al_shr(al_tail(w), int64_t{3})) &&
+                  xa_air_r2_m8_base_p(al_head(bo), rm, def_m)))) {
               return int64_t{1};
             } else {
               return int64_t{-1};

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 235 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4889,7 +4889,7 @@ function xaAirR2UltKey(lim, lenM) {
   }
 }
 
-/** Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`. */
+/** Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`. */
 // local
 function xaAirR2BaseOff(v, defM) {
   const ins = (defM.get(v) ?? null);
@@ -4902,11 +4902,45 @@ function xaAirR2BaseOff(v, defM) {
       (xaAirVOpArg1(nth(1n, as)) >= 0n) &&
       (xaAirVOpArg1(nth(1n, as)) <= 64n))) {
       return cons(xaAirVOpArg1(nth(0n, as)), xaAirVOpArg1(nth(1n, as)));
+    } else if (((xaListLen(as) === 2n) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("var")) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("imm-i")) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(0n, as)))) &&
+      (xaAirVOpArg1(nth(0n, as)) >= 0n) &&
+      (xaAirVOpArg1(nth(0n, as)) <= 64n))) {
+      return cons(xaAirVOpArg1(nth(1n, as)), xaAirVOpArg1(nth(0n, as)));
     } else {
       return cons(v, 0n);
     }
   } else {
     return cons(v, 0n);
+  }
+}
+
+/** True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap). */
+// local
+/** @returns {boolean} */
+function xaAirR2M8BaseP(base, rm, defM) {
+  const bi = (defM.get(base) ?? null);
+  if (((bi === null) || (!(al_equal(al_str(xaAirInstOp(bi)), "l.shl"))))) {
+    return null;
+  } else {
+    const as = xaAirInstArgs(bi);
+    if ((!((xaListLen(as) === 2n) &&
+      al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) &&
+      al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) &&
+      al_truthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1n, as)))) &&
+      (xaAirVOpArg1(nth(1n, as)) >= 3n) &&
+      (xaAirVOpArg1(nth(1n, as)) <= 10n)))) {
+      return null;
+    } else {
+      const ix = (rm.get(xaAirVOpArg1(nth(0n, as))) ?? null);
+      return (
+        al_truthy(xaAirR2IvBndP(ix))
+          ? (al_bool((head(ix) >= -4294967296n)) && al_bool((tail(ix) <= 4294967296n)))
+          : null
+      );
+    }
   }
 }
 
@@ -5079,7 +5113,11 @@ function xaAirR2EvalCmp(op, as, rm, um, wm, lenM, defM) {
           } else {
             const bo = xaAirR2BaseOff(vx, defM);
             const w = (wm.get((head(bo) + ":" + lk)) ?? null);
-            if (((!(w === null)) && (head(w) === 0n) && (tail(bo) >= 0n) && (tail(bo) <= tail(w)))) {
+            if (((!(w === null)) &&
+              (tail(bo) >= 0n) &&
+              (tail(bo) <= tail(w)) &&
+              ((head(w) === 0n) ||
+                (((tail(bo) >> 3n) === (tail(w) >> 3n)) && al_truthy(xaAirR2M8BaseP(head(bo), rm, defM)))))) {
               return 1n;
             } else {
               return -1n;

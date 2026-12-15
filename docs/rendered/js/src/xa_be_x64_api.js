@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 192 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 194 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4027,7 +4027,22 @@ function xaBeX64PpHoistBtMaskEx(ir, noMvRetP, relocOkP) {
       })()
   );
   const irDm0 = xaBeX64PpDemoteMovsxdRx32Ex(head(hbm), noMvRetP, tail(hbm));
-  const irDm1 = (al_truthy(relocOkP) ? xaBeX64PpCmovStlfFwd(irDm0, noMvRetP, tail(hbm)) : irDm0);
+  const sldR = (
+    al_eq(relocOkP, sym("o2"))
+      ? xaBeX64PpSinkLd32CmpEx(irDm0, noMvRetP, tail(hbm))
+      : cons(irDm0, tail(hbm))
+  );
+  const irSld = head(sldR);
+  const irLc = (
+    al_eq(relocOkP, sym("o2"))
+      ? xaBeX64PpLcStlf(irSld, noMvRetP, (al_eq(irSld, irDm0) ? tail(sldR) : null))
+      : irSld
+  );
+  const irDm1 = (
+    al_truthy(relocOkP)
+      ? xaBeX64PpCmovStlfFwd(irLc, noMvRetP, ((al_eq(irLc, irSld) && al_eq(irSld, irDm0)) ? tail(hbm) : null))
+      : irLc
+  );
   const irDm = xaBeX64PpThreadCmpJmp(irDm1);
   const irRb = (al_truthy(relocOkP) ? xaBeX64PpRelocBridge(irDm) : irDm);
   return xaBeX64PpAlignBackLoopsEx(irRb, al_eq(relocOkP, sym("o2")));
@@ -4037,7 +4052,6 @@ function xaBeX64PpHoistBtMask(ir, noMvRetP) {
   return xaBeX64PpHoistBtMaskEx(ir, noMvRetP, null);
 }
 
-// local
 function xaBeX64PpDm120LblMap(xs, m) {
   if ((xs === null)) {
     return m;
@@ -4172,6 +4186,119 @@ function xaBeX64PpDm120Or0P(d, xs, k, ltM, noMvRetP, orDone) {
   }
 }
 
+/**
+ * Helper for `dm120` Case (C): true when `xs` starts with `(28 d d | 10 d K)` (`0 <= K <= 2^31-1`) + `(5 "e"|"ne" L)`
+ * with flags dead and `d` dead (or low-32-store-only) on both exits.
+ */
+// local
+/** @param {bigint} d @returns {boolean} */
+function xaBeX64PpDm120CP(d, xs, ltM, noMvRetP) {
+  if (((!pairp(xs)) || (!pairp(tail(xs))))) {
+    return null;
+  } else {
+    const i1 = head(xs);
+    const i2 = head(tail(xs));
+    const r2 = tail(tail(xs));
+    const o1 = head(i1);
+    const o2 = head(i2);
+    return (
+      (o2 === 5n)
+        ? (
+          (al_equal(nth(1n, i2), "e") || al_equal(nth(1n, i2), "ne"))
+            ? (
+              (((o1 === 28n) && (nth(1n, i1) === d) && (nth(2n, i1) === d)) ||
+                ((o1 === 10n) &&
+                  (nth(1n, i1) === d) &&
+                  numberp(nth(2n, i1)) &&
+                  (!(f64p(nth(2n, i1)))) &&
+                  (nth(2n, i1) >= 0n) &&
+                  (nth(2n, i1) <= 2147483647n)))
+                ? (() => {
+                  const tl = (ltM.get(nth(2n, i2)) ?? null);
+                  return (
+                    (!(tl === null))
+                      ? (
+                        al_truthy(xaBeX64PpR2FlagsDeadLtP(r2, ltM, 16n))
+                          ? (
+                            al_truthy(xaBeX64PpR2FlagsDeadLtP(tl, ltM, 16n))
+                              ? al_or(
+                                xaBeX64PpR2DeadSrP(d, cons(i2, r2), ltM, noMvRetP, 96n),
+                                () => (
+                                  al_truthy(xaBeX64PpR2DeadSrP(d, tl, ltM, noMvRetP, 96n))
+                                    ? xaBeX64PpDm120Low32WinP(d, r2, 2n, ltM, noMvRetP, null)
+                                    : null
+                                )
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  );
+                })()
+                : null
+            )
+            : null
+        )
+        : null
+    );
+  }
+}
+
+/**
+ * Helper for `dm120` Case (C2): skip one independent `(22|10|28) + (5 cc L0)` (with `d` untouched and dead at `L0`)
+ * before a Case (C) test/cmp on `d`, plus Case (F): optional `(0 L)` followed by `(145 32 d2 d)` (`sext32`, reads only low 32b).
+ */
+// local
+/** @param {bigint} d @returns {boolean} */
+function xaBeX64PpDm120ExtP(d, r1, ltM, noMvRetP) {
+  const i1 = head(r1);
+  const i2 = head(tail(r1));
+  const r2 = tail(tail(r1));
+  const o1 = head(i1);
+  const o2 = head(i2);
+  return al_or(
+    (
+      (o2 === 5n)
+        ? (
+          ((((o1 === 22n) || (o1 === 28n)) && (!(nth(1n, i1) === d)) && (!(nth(2n, i1) === d))) ||
+            ((o1 === 10n) && (!(nth(1n, i1) === d))))
+            ? (() => {
+              const tl0 = (ltM.get(nth(2n, i2)) ?? null);
+              return (
+                (!(tl0 === null))
+                  ? (
+                    al_truthy(xaBeX64PpR2DeadSrP(d, tl0, ltM, noMvRetP, 96n))
+                      ? xaBeX64PpDm120CP(d, r2, ltM, noMvRetP)
+                      : null
+                  )
+                  : null
+              );
+            })()
+            : null
+        )
+        : null
+    ),
+    () => (() => {
+      const nx = ((o1 === 0n) ? i2 : i1);
+      const rn = ((o1 === 0n) ? r2 : tail(r1));
+      return (
+        (head(nx) === 145n)
+          ? (
+            (nth(1n, nx) === 32n)
+              ? (
+                (nth(3n, nx) === d)
+                  ? ((nth(2n, nx) === d) ? true : xaBeX64PpR2DeadSrP(d, rn, ltM, noMvRetP, 96n))
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+    })()
+  );
+}
+
 // local
 /** @param {bigint} d @returns {boolean} */
 function xaBeX64PpDm120OkP(d, r1, ltM, noMvRetP) {
@@ -4266,36 +4393,10 @@ function xaBeX64PpDm120OkP(d, r1, ltM, noMvRetP) {
       al_truthy(xaBeX64PpR2DeadSrP(d, r2, ltM, noMvRetP, 96n)) &&
       al_truthy(xaBeX64PpR2FlagsDeadLtP(r2, ltM, 16n)))) {
       return true;
-    } else if (((o2 === 5n) &&
-      (al_equal(nth(1n, i2), "e") || al_equal(nth(1n, i2), "ne")) &&
-      (((o1 === 28n) && (nth(1n, i1) === d) && (nth(2n, i1) === d)) ||
-        ((o1 === 10n) &&
-          (nth(1n, i1) === d) &&
-          numberp(nth(2n, i1)) &&
-          (!(f64p(nth(2n, i1)))) &&
-          (nth(2n, i1) >= 0n) &&
-          (nth(2n, i1) <= 2147483647n))))) {
-      const tl = (ltM.get(nth(2n, i2)) ?? null);
-      return (
-        (!(tl === null))
-          ? (
-            al_truthy(xaBeX64PpR2FlagsDeadLtP(r2, ltM, 16n))
-              ? (
-                al_truthy(xaBeX64PpR2FlagsDeadLtP(tl, ltM, 16n))
-                  ? al_or(
-                    xaBeX64PpR2DeadSrP(d, cons(i2, r2), ltM, noMvRetP, 96n),
-                    () => (
-                      al_truthy(xaBeX64PpR2DeadSrP(d, tl, ltM, noMvRetP, 96n))
-                        ? xaBeX64PpDm120Low32WinP(d, r2, 2n, ltM, noMvRetP, null)
-                        : null
-                    )
-                  )
-                  : null
-              )
-              : null
-          )
-          : null
-      );
+    } else if (al_truthy(xaBeX64PpDm120CP(d, r1, ltM, noMvRetP))) {
+      return true;
+    } else if (al_truthy(xaBeX64PpDm120ExtP(d, r1, ltM, noMvRetP))) {
+      return true;
     } else if (al_truthy(xaBeX64PpDm120Low32WinP(d, r1, 4n, ltM, noMvRetP, null))) {
       return true;
     } else if (al_truthy(xaBeX64PpDm120Or0P(d, r1, 5n, ltM, noMvRetP, null))) {
@@ -4698,6 +4799,11 @@ function xaBeX64PpCpRwWin(b, a, xs, k, acc, chg) {
       return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([1n, nth(1n, ins), a], acc), true);
     } else if (((op === 10n) && (nth(1n, ins) === b))) {
       return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([10n, a, nth(2n, ins)], acc), true);
+    } else if (((op === 22n) && ((nth(1n, ins) === b) || (nth(2n, ins) === b)))) {
+      return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons(
+        [22n, ((nth(1n, ins) === b) ? a : nth(1n, ins)), ((nth(2n, ins) === b) ? a : nth(2n, ins))],
+        acc
+      ), true);
     } else if (((op === 28n) && (nth(1n, ins) === b) && (nth(2n, ins) === b))) {
       return xaBeX64PpCpRwWin(b, a, tail(xs), al_wrap((k - 1n)), cons([28n, a, a], acc), true);
     } else if ((((op === 34n) ||
@@ -5507,7 +5613,6 @@ function xaBeX64PpCsfLastNftP(xs, lastOp) {
  * or return), while allowing the normal entry stack-guard `(5 "be" "rt_sb_stack_err")` before the main prologue;
  * this guarantees every CSF site and its appended slow stub share one uniform frame state for ELF CFI & Win64 unwind.
  */
-// local
 /** @param {boolean} seen @returns {boolean} */
 function xaBeX64PpCsfFrameSplitP(xs, seen) {
   if ((xs === null)) {
@@ -6048,7 +6153,6 @@ function xaBeX64PpThreadCmpJmp(ir) {
  * branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
  * so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
  */
-// local
 /** @param {bigint} idx */
 function xaBeX64PpAblScan(xs, idx, posM, backM) {
   if ((xs === null)) {

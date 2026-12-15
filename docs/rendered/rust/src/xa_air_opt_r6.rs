@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 198 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -6020,6 +6020,62 @@ pub fn xa_air_opt_r14_dom_untag_fn(fn_: Val) -> Val {
     }
 }
 
+/// Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`).
+// local
+fn xa_air_r6_has_fma_iv(iv: Vec<Val>, i: i64, n: i64, has_m: Val, has_s: Val) -> (bool, bool) {
+    if ((i >= n) || (al_truthy(&(has_m)) && al_truthy(&(has_s)))) {
+        cons(has_m, has_s)
+    } else {
+        let ins = al_vec_ref(iv, i);
+        let op = xa_air_inst_op(ins).to_string();
+        xa_air_r6_has_fma_iv(iv, al_wrap((i + 1)), n, if al_truthy(&(has_m)) {
+            has_m
+        } else {
+            if (op == "l.mul") {
+                {
+                    let as_ = xa_air_inst_args(ins);
+                    (
+                        (xa_list_len(as_) == 2) &&
+                        (
+                            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) &&
+                            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))
+                        )
+                    )
+                }
+            } else {
+                None
+            }
+        }, if al_truthy(&(has_s)) {
+            has_s
+        } else {
+            if (op == "l.shl") {
+                {
+                    let as_ = xa_air_inst_args(ins);
+                    (
+                        (xa_list_len(as_) == 2) &&
+                        (al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) && (xa_air_v_op_arg1(nth(1, as_)) == 3))
+                    )
+                }
+            } else {
+                None
+            }
+        })
+    }
+}
+
+// local
+fn xa_air_r6_has_fma_p(blks: Vec<Val>, b: i64, nb: i64, has_m: Val, has_s: Val) -> bool {
+    if (al_truthy(&(has_m)) && al_truthy(&(has_s))) {
+        true
+    } else if (b >= nb) {
+        None
+    } else {
+        let iv = xa_air_blk_insts(al_vec_ref(blks, b));
+        let r = xa_air_r6_has_fma_iv(iv, 0, iv.len(), has_m, has_s);
+        xa_air_r6_has_fma_p(blks, al_wrap((b + 1)), nb, head(r), tail(r))
+    }
+}
+
 pub fn xa_air_opt_r6_post_fn(fn_: Val) -> Val {
     let at = xa_air_fn_attrs(fn_);
     let wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm");
@@ -6034,7 +6090,19 @@ pub fn xa_air_opt_r6_post_fn(fn_: Val) -> Val {
         }
     };
     let f0 = xa_air_opt_r11_untag_cmp_fn(xa_air_opt_r12_unbox_nil_mparam_fn(xa_air_opt_r12_unbox_fix_sel_fn(fdu)));
-    let f2 = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(f0));
+    let f2a = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(f0));
+    let f2 = if (al_truthy(&(wasm_p)) || al_truthy(&(a64_p))) {
+        f2a
+    } else {
+        {
+            let b2 = xa_air_fn_blocks(f2a);
+            if al_truthy(&(xa_air_r6_has_fma_p(b2, 0, b2.len(), None, None))) {
+                xa_air_opt_r1_sar3_fn_ex(f2a, true)
+            } else {
+                f2a
+            }
+        }
+    };
     let f3 = (if al_truthy(&(wasm_p)) { f2 } else { xa_air_opt_r9_tail_dup_fn(f2) });
     let f3b = if (al_truthy(&(wasm_p)) || al_truthy(&(a64_p))) {
         f3

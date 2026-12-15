@@ -2758,3 +2758,4 @@
     ((null ir) nil)
     ((and (pairp (car ir)) (fx= (car (car ir)) op)) t)
     (t (xa-be-x64-ir-has-op-p (cdr ir) op))))
+

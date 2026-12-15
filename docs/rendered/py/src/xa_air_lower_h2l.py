@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 234 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 235 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -4079,7 +4079,7 @@ def xa_air_r2_ult_key(lim, len_m):
     else:
         return None
 
-# Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`.
+# Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`.
 # local
 def xa_air_r2_base_off(v, def_m):
     ins = def_m.get(v)
@@ -4092,10 +4092,40 @@ def xa_air_r2_base_off(v, def_m):
             (xa_air_v_op_arg1(nth(1, as_)) >= 0) and
             (xa_air_v_op_arg1(nth(1, as_)) <= 64)):
             return cons(xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(1, as_)))
+        elif (al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-i")) and
+            al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(0, as_)))) and
+            (xa_air_v_op_arg1(nth(0, as_)) >= 0) and
+            (xa_air_v_op_arg1(nth(0, as_)) <= 64)):
+            return cons(xa_air_v_op_arg1(nth(1, as_)), xa_air_v_op_arg1(nth(0, as_)))
         else:
             return cons(v, 0)
     else:
         return cons(v, 0)
+
+# True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap).
+# local
+def xa_air_r2_m8_base_p(base, rm, def_m) -> bool:
+    bi = def_m.get(base)
+    if ((bi is None) or (not al_equal(str(xa_air_inst_op(bi)), "l.shl"))):
+        return None
+    else:
+        as_ = xa_air_inst_args(bi)
+        if (not (al_num_eq(xa_list_len(as_), 2) and
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+            al_truthy(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, as_)))) and
+            (xa_air_v_op_arg1(nth(1, as_)) >= 3) and
+            (xa_air_v_op_arg1(nth(1, as_)) <= 10))):
+            return None
+        else:
+            ix = rm.get(xa_air_v_op_arg1(nth(0, as_)))
+            return (
+                (al_bool((head(ix) >= -4294967296)) and al_bool((tail(ix) <= 4294967296)))
+                if al_truthy(xa_air_r2_iv_bnd_p(ix))
+                else None
+            )
 
 # Record `(l.ult v L)` into `(rng-m ult-m win-m)`. Uses half-open `(0 . nil)` when `L` is var or `> 10^15`.
 # local
@@ -4244,7 +4274,12 @@ def xa_air_r2_eval_cmp(op, as_, rm, um, wm, len_m, def_m) -> int:
                     else:
                         bo = xa_air_r2_base_off(vx, def_m)
                         w = wm.get((head(bo) + ":" + lk))
-                        if ((not (w is None)) and al_num_eq(head(w), 0) and (tail(bo) >= 0) and (tail(bo) <= tail(w))):
+                        if ((not (w is None)) and
+                            (tail(bo) >= 0) and
+                            (tail(bo) <= tail(w)) and
+                            (al_num_eq(head(w), 0) or
+                                (al_num_eq((tail(bo) >> 3), (tail(w) >> 3)) and
+                                    al_truthy(xa_air_r2_m8_base_p(head(bo), rm, def_m))))):
                             return 1
                         else:
                             return -1

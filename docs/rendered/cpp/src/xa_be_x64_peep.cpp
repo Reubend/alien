@@ -8624,6 +8624,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, al_tail(r2), lt_m, no_mv_ret_p, int64_t{40}))) {
     return al_cons(al_list(al_list(int64_t{10}, d, al_nth(int64_t{2}, al_head(r2))), ins), al_tail(r2));
   } else if (al_is_pair(r2) &&
+    (al_head(al_head(r2)) == int64_t{28}) &&
+    (al_nth(int64_t{1}, al_head(r2)) == d2) &&
+    (al_nth(int64_t{2}, al_head(r2)) == d2) &&
+    al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, al_tail(r2), lt_m, no_mv_ret_p, int64_t{40}))) {
+    return al_cons(al_list(al_list(int64_t{28}, d, d), ins), al_tail(r2));
+  } else if (al_is_pair(r2) &&
     (al_head(al_head(r2)) == int64_t{22}) &&
     ((al_nth(int64_t{1}, al_head(r2)) == d2) || (al_nth(int64_t{2}, al_head(r2)) == d2)) &&
     al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, al_tail(r2), lt_m, no_mv_ret_p, int64_t{96}))) {

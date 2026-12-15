@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 196 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 198 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -5307,6 +5307,61 @@ def xa_air_opt_r14_dom_untag_fn(fn):
                         else:
                             return xa_air_opt_l_cfg_dce(xa_air_opt_l_fn_core(xa_air_opt_rebuild_fn(fn, xa_air_r2_apply_edits(blks, 0, nb, head(wr), None))))
 
+# Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`).
+# local
+def xa_air_r6_has_fma_iv(iv: list[Any], i: int, n: int, has_m, has_s) -> tuple[bool, bool]:
+    if ((i >= n) or (al_truthy(has_m) and al_truthy(has_s))):
+        return cons(has_m, has_s)
+    else:
+        ins = al_vec_ref(iv, i)
+        op = str(xa_air_inst_op(ins))
+        return xa_air_r6_has_fma_iv(iv, al_wrap((i + 1)), n, (
+            has_m
+            if al_truthy(has_m)
+            else (
+                (
+                    lambda as_:
+                        (
+                            al_bool(al_num_eq(xa_list_len(as_), 2)) and
+                            (
+                                al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) and
+                                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var"))
+                            )
+                        )
+                )(xa_air_inst_args(ins))
+                if al_equal(op, "l.mul")
+                else None
+            )
+        ), (
+            has_s
+            if al_truthy(has_s)
+            else (
+                (
+                    lambda as_:
+                        (
+                            al_bool(al_num_eq(xa_list_len(as_), 2)) and
+                            (
+                                al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) and
+                                al_equal(xa_air_v_op_arg1(nth(1, as_)), 3)
+                            )
+                        )
+                )(xa_air_inst_args(ins))
+                if al_equal(op, "l.shl")
+                else None
+            )
+        ))
+
+# local
+def xa_air_r6_has_fma_p(blks: list[Any], b: int, nb: int, has_m, has_s) -> bool:
+    if (al_truthy(has_m) and al_truthy(has_s)):
+        return True
+    elif (b >= nb):
+        return None
+    else:
+        iv = xa_air_blk_insts(al_vec_ref(blks, b))
+        r = xa_air_r6_has_fma_iv(iv, 0, al_len(iv), has_m, has_s)
+        return xa_air_r6_has_fma_p(blks, al_wrap((b + 1)), nb, head(r), tail(r))
+
 def xa_air_opt_r6_post_fn(fn):
     at = xa_air_fn_attrs(fn)
     wasm_p = xa_air_v_has_attr_p(at, "tgt-wasm")
@@ -5321,7 +5376,19 @@ def xa_air_opt_r6_post_fn(fn):
         )(xa_air_opt_r5_untag_affine_fn(fdu0))
     )
     f0 = xa_air_opt_r11_untag_cmp_fn(xa_air_opt_r12_unbox_nil_mparam_fn(xa_air_opt_r12_unbox_fix_sel_fn(fdu)))
-    f2 = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(f0))
+    f2a = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(f0))
+    f2 = (
+        f2a
+        if (al_truthy(wasm_p) or al_truthy(a64_p))
+        else (
+            lambda b2:
+                (
+                    xa_air_opt_r1_sar3_fn_ex(f2a, True)
+                    if al_truthy(xa_air_r6_has_fma_p(b2, 0, al_len(b2), None, None))
+                    else f2a
+                )
+        )(xa_air_fn_blocks(f2a))
+    )
     f3 = (f2 if al_truthy(wasm_p) else xa_air_opt_r9_tail_dup_fn(f2))
     f3b = (f3 if (al_truthy(wasm_p) or al_truthy(a64_p)) else xa_air_opt_r11_i32_sext_shl_fn(f3))
     if (al_truthy(wasm_p) or al_truthy(a64_p)):

@@ -2658,17 +2658,33 @@
      (cat "i:" (number-to-string (xa-air-v-op-arg1 lim))))
     (t nil)))
 
-;; Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`.
+;; Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`.
 (def- xa-air-r2-base-off (v def-m)
   (let ((ins (get def-m v)))
     (if (and (not (null ins)) (equal (str (xa-air-inst-op ins)) "l.add"))
       (let ((as (xa-air-inst-args ins)))
-        (if (and (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
-                 (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
-                 (fx>= (xa-air-v-op-arg1 (nth 1 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 64))
-          (cons (xa-air-v-op-arg1 (nth 0 as)) (xa-air-v-op-arg1 (nth 1 as)))
-          (cons v 0)))
+        (cond
+          ((and (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+                (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
+                (fx>= (xa-air-v-op-arg1 (nth 1 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 64))
+           (cons (xa-air-v-op-arg1 (nth 0 as)) (xa-air-v-op-arg1 (nth 1 as))))
+          ((and (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'var)
+                (eq (xa-air-v-op-tag (nth 0 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 0 as)))
+                (fx>= (xa-air-v-op-arg1 (nth 0 as)) 0) (fx<= (xa-air-v-op-arg1 (nth 0 as)) 64))
+           (cons (xa-air-v-op-arg1 (nth 1 as)) (xa-air-v-op-arg1 (nth 0 as))))
+          (t (cons v 0))))
       (cons v 0))))
+
+;; True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap).
+(def- xa-air-r2-m8-base-p (base rm def-m) -> bool
+  (let ((bi (get def-m base)))
+    (if (or (null bi) (not (equal (str (xa-air-inst-op bi)) "l.shl"))) nil
+      (let ((as (xa-air-inst-args bi)))
+        (if (not (and (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+                      (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i) (xa-air-s3-fixnum-p (xa-air-v-op-arg1 (nth 1 as)))
+                      (fx>= (xa-air-v-op-arg1 (nth 1 as)) 3) (fx<= (xa-air-v-op-arg1 (nth 1 as)) 10))) nil
+          (let ((ix (get rm (xa-air-v-op-arg1 (nth 0 as)))))
+            (and (xa-air-r2-iv-bnd-p ix) (>= (car ix) -4294967296) (<= (cdr ix) 4294967296))))))))
 
 ;; Record `(l.ult v L)` into `(rng-m ult-m win-m)`. Uses half-open `(0 . nil)` when `L` is var or `> 10^15`.
 (def- xa-air-r2-add-ult (v lim len-m def-m rng-m ult-m win-m)
@@ -2760,7 +2776,11 @@
                     (if ge-false 0
                       (let* ((bo (xa-air-r2-base-off vx def-m))
                              (w (get wm (cat (car bo) ":" lk))))
-                        (if (and (not (null w)) (fx= (car w) 0) (fx>= (cdr bo) 0) (fx<= (cdr bo) (cdr w))) 1 -1)))))))
+                        (if (and (not (null w)) (fx>= (cdr bo) 0) (fx<= (cdr bo) (cdr w))
+                                 (or (fx= (car w) 0)
+                                     (and (fx= (fxshr (cdr bo) 3) (fxshr (cdr w) 3))
+                                          (xa-air-r2-m8-base-p (car bo) rm def-m))))
+                          1 -1)))))))
              (t -1))))
         ((or (equal op "l.lt") (equal op "l.le") (equal op "l.gt") (equal op "l.ge"))
          (let ((ia (xa-air-r2-op-iv a rm)) (ib (xa-air-r2-op-iv b rm)))

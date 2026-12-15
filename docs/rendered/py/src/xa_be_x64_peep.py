@@ -5025,6 +5025,12 @@ def xa_be_x64_pp_try_fold_sext32_after(ins, nx, r2, lt_m, no_mv_ret_p):
         al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
         return cons([[10, d, nth(2, head(r2))], ins], tail(r2))
     elif (pairp(r2) and
+        al_num_eq(head(head(r2)), 28) and
+        al_num_eq(nth(1, head(r2)), d2) and
+        al_num_eq(nth(2, head(r2)), d2) and
+        al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 40))):
+        return cons([[28, d, d], ins], tail(r2))
+    elif (pairp(r2) and
         al_num_eq(head(head(r2)), 22) and
         (al_num_eq(nth(1, head(r2)), d2) or al_num_eq(nth(2, head(r2)), d2)) and
         al_truthy(xa_be_x64_pp_r2_dead_sr_p(d2, tail(r2), lt_m, no_mv_ret_p, 96))):

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 196 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 198 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5931,6 +5931,61 @@ function xaAirOptR14DomUntagFn(fn) {
   }
 }
 
+/** Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`). */
+// local
+/** @param {readonly unknown[]} iv @param {bigint} i @param {bigint} n @returns {[boolean, boolean]} */
+function xaAirR6HasFmaIv(iv, i, n, hasM, hasS) {
+  if (((i >= n) || (al_truthy(hasM) && al_truthy(hasS)))) {
+    return cons(hasM, hasS);
+  } else {
+    const ins = al_vec_ref(iv, i);
+    const op = al_str(xaAirInstOp(ins));
+    return xaAirR6HasFmaIv(iv, al_wrap((i + 1n)), n, (
+      al_truthy(hasM)
+        ? hasM
+        : (
+          al_equal(op, "l.mul")
+            ? (() => {
+              const as = xaAirInstArgs(ins);
+              return (
+                al_bool((xaListLen(as) === 2n)) &&
+                (al_eq(xaAirVOpTag(nth(0n, as)), sym("var")) && al_eq(xaAirVOpTag(nth(1n, as)), sym("var")))
+              );
+            })()
+            : null
+        )
+    ), (
+      al_truthy(hasS)
+        ? hasS
+        : (
+          al_equal(op, "l.shl")
+            ? (() => {
+              const as = xaAirInstArgs(ins);
+              return (
+                al_bool((xaListLen(as) === 2n)) &&
+                (al_eq(xaAirVOpTag(nth(1n, as)), sym("imm-i")) && al_equal(xaAirVOpArg1(nth(1n, as)), 3n))
+              );
+            })()
+            : null
+        )
+    ));
+  }
+}
+
+// local
+/** @param {readonly unknown[]} blks @param {bigint} b @param {bigint} nb @returns {boolean} */
+function xaAirR6HasFmaP(blks, b, nb, hasM, hasS) {
+  if ((al_truthy(hasM) && al_truthy(hasS))) {
+    return true;
+  } else if ((b >= nb)) {
+    return null;
+  } else {
+    const iv = xaAirBlkInsts(al_vec_ref(blks, b));
+    const r = xaAirR6HasFmaIv(iv, 0n, al_len(iv), hasM, hasS);
+    return xaAirR6HasFmaP(blks, al_wrap((b + 1n)), nb, head(r), tail(r));
+  }
+}
+
 function xaAirOptR6PostFn(fn) {
   const at = xaAirFnAttrs(fn);
   const wasmP = xaAirVHasAttrP(at, "tgt-wasm");
@@ -5945,7 +6000,19 @@ function xaAirOptR6PostFn(fn) {
       })()
   );
   const f0 = xaAirOptR11UntagCmpFn(xaAirOptR12UnboxNilMparamFn(xaAirOptR12UnboxFixSelFn(fdu)));
-  const f2 = xaAirOptR9UntagMparamFn(xaAirOptR10UnboxFixMparamFn(f0));
+  const f2a = xaAirOptR9UntagMparamFn(xaAirOptR10UnboxFixMparamFn(f0));
+  const f2 = (
+    (al_truthy(wasmP) || al_truthy(a64P))
+      ? f2a
+      : (() => {
+        const b2 = xaAirFnBlocks(f2a);
+        if (al_truthy(xaAirR6HasFmaP(b2, 0n, al_len(b2), null, null))) {
+          return xaAirOptR1Sar3FnEx(f2a, true);
+        } else {
+          return f2a;
+        }
+      })()
+  );
   const f3 = (al_truthy(wasmP) ? f2 : xaAirOptR9TailDupFn(f2));
   const f3b = ((al_truthy(wasmP) || al_truthy(a64P)) ? f3 : xaAirOptR11I32SextShlFn(f3));
   if ((al_truthy(wasmP) || al_truthy(a64P))) {

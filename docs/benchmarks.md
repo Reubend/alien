@@ -1572,23 +1572,23 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
   - **Footprint:** 7 zero-import `--verify-ir` Wasm32 binaries totaling **0.98 MiB** gz9 (`2.67 MiB` raw, `10.75 MiB` init RAM; eager cold shell **515.9 KiB** gz9)
   - **In-browser OLAP & ML (Node v24 / Bun 1.3.11):** 40K star join **9.59 / 9.60 ms**, 40K CTE+Window **7.11 / 10.79 ms**, 48-row DCNv2+MLP AdamW step **2.90 / 4.38 ms**, and Mini-GPT INT8 **606.1 / 511.5 tok/s**
   - **Verification:** **34** Lean 4.36.0 proofs and iOS 27.0 Mobile Safari / Apple WebKit zero-error checks
-- **Are We Fast Yet (AWFY 11-Benchmark Suite, 6 Runtimes; [`bench/awfy/results.json`](../bench/awfy/results.json), [`bench/awfy/README.md`](../bench/awfy/README.md)):**
-  - **Overall 11-benchmark geometric mean (#1 across all 6 runtimes, 9 CPU-41 rounds, bit-exact; schema stores medians only):** **1.52x** (`1.518x`) C++ (`clang++ 23.1 -O3`), **1.80x** (`1.800x`) Rust (`rustc 1.99 -O`), **2.21x** (`2.212x`) Go, **3.17x** (`3.169x`) Node V8, and **3.69x** (`3.694x`) Bun JSC.
-  - **11 of 11 (100%) outright `#1` clean sweep across all 6 runtimes:**
-    - `Storage`: **37.00 ms** (**5.23x** C++ `193.41 ms`, **9.85x** Rust `364.59 ms`, **11.75x** Go `434.58 ms`, **1.93x** Node `71.40 ms`)
-    - `Mandelbrot`: **14.09 ms** (**3.33x** C++ `46.91 ms`, **3.33x** Rust `46.93 ms`, **3.34x** Go `47.01 ms`)
-    - `NBody`: **11.97 ms** (**1.64x** C++ `19.64 ms`, **1.12x** Rust `13.36 ms`, **1.75x** Go `20.95 ms`)
-    - `Permute`: **12.68 ms** (**1.32x** C++ `16.73 ms`, **1.32x** Rust `16.79 ms`, **1.78x** Go `22.52 ms`)
-    - `Richards`: **3.16 ms** (**1.21x** C++ `3.83 ms`, **1.59x** Rust `5.03 ms`, **1.41x** Go `4.47 ms`, **2.54x** V8, **3.91x** Bun)
-    - `Towers`: **10.57 ms** (**1.19x** C++ `12.56 ms`, **2.35x** Rust `24.84 ms`, **1.49x** Go `15.71 ms`)
-    - `Queens`: **6.16 ms** (**1.22x** C++ `7.55 ms`, **1.07x** Rust `6.59 ms`, **2.10x** Go `12.96 ms`)
-    - `List`: **18.68 ms** (**1.15x** C++ `21.43 ms`, **1.81x** Rust `33.80 ms`, **1.22x** Go `22.81 ms`)
-    - `Bounce`: **12.33 ms** (**1.08x** C++ `13.26 ms`, **1.13x** Rust `13.98 ms`, **2.05x** Go `25.24 ms`)
-    - `Sieve`: **17.95 ms** (**1.16x** C++ `20.77 ms`, **1.16x** Rust `20.86 ms`, **2.09x** Go `37.51 ms`)
-    - `DeltaBlue`: **7.37 ms** (**1.04x** C++ `7.68 ms`, **1.39x** Rust `10.27 ms`, **2.20x** Go `16.22 ms`)
+- **Are We Fast Yet (AWFY 11-Benchmark Suite, 8 Runtimes; [`bench/awfy/results.json`](../bench/awfy/results.json), [`bench/awfy/README.md`](../bench/awfy/README.md)):**
+  - **Overall 11-benchmark geometric mean (#1 across all 8 runtimes, 9 rotated CPU-102 rounds on `cee3a66e6d`, `dirty: false`, bit-exact; schema stores medians only):** **1.45x** (`1.453x`) C (`clang 23.1 -O3`), **1.53x** (`1.527x`) C++ (`clang++ 23.1 -O3`), **1.80x** (`1.799x`) Rust (`rustc 1.99 -O`), **2.18x** (`2.181x`) Go, **2.50x** (`2.496x`) OCaml (`ocamlopt 5.5.2 +flambda -O3`), **3.13x** (`3.129x`) Node V8, and **3.48x** (`3.475x`) Bun JSC (see [`bench/awfy/README.md`](../bench/awfy/README.md) for `-march=native` and `gcc -O3` disclosures).
+  - **11 of 11 (100%) outright `#1` clean sweep over C++, Rust, OCaml, Go, Node V8, and Bun JSC, plus 10 of 11 wins over unchecked C (with `DeltaBlue` vs C tracked as Active WIP):**
+    - `Storage`: **36.84 ms** (**2.84x** C `104.57 ms`, **5.44x** C++ `200.39 ms`, **9.69x** Rust `356.87 ms`, **4.61x** OCaml `169.95 ms`, **10.67x** Go `393.14 ms`)
+    - `Mandelbrot`: **14.09 ms** (**3.33x** C `46.87 ms`, **3.33x** C++ `46.97 ms`, **3.33x** Rust `46.86 ms`, **3.32x** OCaml `46.72 ms`, **3.34x** Go `47.08 ms`)
+    - `NBody`: **11.96 ms** (**1.63x** C `19.49 ms`, **1.64x** C++ `19.57 ms`, **1.12x** Rust `13.36 ms`, **1.72x** OCaml `20.60 ms`, **1.74x** Go `20.75 ms`)
+    - `Sieve`: **18.03 ms** (**1.80x** C `32.43 ms`, **1.15x** C++ `20.70 ms`, **1.15x** Rust `20.80 ms`, **2.97x** OCaml `53.57 ms`, **2.09x** Go `37.60 ms`)
+    - `Permute`: **12.57 ms** (**1.31x** C `16.45 ms`, **1.32x** C++ `16.64 ms`, **1.33x** Rust `16.68 ms`, **2.13x** OCaml `26.81 ms`, **1.80x** Go `22.57 ms`)
+    - `Towers`: **10.59 ms** (**1.18x** C `12.47 ms`, **1.18x** C++ `12.48 ms`, **2.34x** Rust `24.73 ms`, **2.27x** OCaml `24.02 ms`, **1.48x** Go `15.68 ms`)
+    - `List`: **18.65 ms** (**1.15x** C `21.43 ms`, **1.15x** C++ `21.49 ms`, **1.83x** Rust `34.15 ms`, **1.93x** OCaml `35.91 ms`, **1.21x** Go `22.65 ms`)
+    - `Bounce`: **12.25 ms** (**1.13x** C `13.83 ms`, **1.13x** C++ `13.79 ms`, **1.15x** Rust `14.05 ms`, **1.90x** OCaml `23.21 ms`, **2.04x** Go `24.97 ms`)
+    - `Queens`: **6.15 ms** (**1.08x** C `6.66 ms`, **1.22x** C++ `7.51 ms`, **1.06x** Rust `6.53 ms`, **2.58x** OCaml `15.87 ms`, **2.09x** Go `12.83 ms`)
+    - `Richards`: **3.52 ms** (**1.04x** C `3.66 ms`, **1.06x** C++ `3.75 ms`, **1.42x** Rust `5.00 ms`, **2.15x** OCaml `7.56 ms`, **1.22x** Go `4.28 ms`)
+    - `DeltaBlue`: **6.44 ms** (**1.17x** C++ `7.56 ms`, **1.57x** Rust `10.09 ms`, **3.07x** OCaml `19.76 ms`, **2.46x** Go `15.86 ms`; **Active WIP (optimization in progress)** vs unchecked C `6.32 ms`, `0.981x`)
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/awfy-geomean-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/awfy-geomean-light.svg"><img src="assets/bench/awfy-geomean-light.svg" alt="Are We Fast Yet 11-Benchmark 6-Language Geomean" width="49%"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/awfy-geomean-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/awfy-geomean-light.svg"><img src="assets/bench/awfy-geomean-light.svg" alt="Are We Fast Yet 11-Benchmark 8-Language Geomean" width="49%"></picture>
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/awfy-kernels-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/awfy-kernels-light.svg"><img src="assets/bench/awfy-kernels-light.svg" alt="Are We Fast Yet Highlight Kernels" width="49%"></picture>
 </p>
 

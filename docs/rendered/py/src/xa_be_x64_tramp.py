@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 60 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 102 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -10,6 +10,11 @@ def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
+def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
+def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
+    if a is b: return True
+    if (a is None or a is False) and (b is None or b is False): return True
+    return True if (type(a) is int and type(b) is int and a == b) else None
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
     if type(a) is not type(b): return None
@@ -26,6 +31,7 @@ def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN,
     return True if (a is b or a == b) else None
 def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
     return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
+def al_vec_ref(v, i): return v[i]  # negative i counts from the end; out of range is an error
 def al_wrap(x): return ((x + (1 << 60)) & ((1 << 61) - 1)) - (1 << 60)  # fixnum ops wrap at 61 bits
 
 # Emit nil-fill (tagged 7) for all M counted GC slots [rbp-16 .. rbp-8*(M+1)] in one non-allocating block.
@@ -2878,4 +2884,1480 @@ def xa_be_x64_tramp_clear_err_onto(l_skip, acc):
     __th_7 = cons([4, 10, -1], __th_6)
     __th_8 = cons([72, 11, 0, 10], __th_7)
     return cons([0, l_skip], __th_8)
+
+# local
+def xa_be_x64_pp_sld_has_cand_p(xs) -> bool:
+    if ((xs is None) or (tail(xs) is None)):
+        return None
+    else:
+        i0 = head(xs)
+        op = head(i0)
+        r1 = tail(xs)
+        if (not (al_num_eq(op, 42) or al_num_eq(op, 120))):
+            return xa_be_x64_pp_sld_has_cand_p(r1)
+        else:
+            d = nth(1, i0)
+            rc = (tail(r1) if (al_num_eq(head(head(r1)), 0) and pairp(tail(r1))) else r1)
+            i1 = head(rc)
+            o1 = head(i1)
+            if (pairp(tail(rc)) and
+                al_truthy((
+                    lambda o2:
+                        (
+                            (al_bool(al_num_eq(o2, 5)) or al_bool(al_num_eq(o2, 6))) and
+                            (
+                                (
+                                    (al_bool(al_num_eq(o1, 22)) or al_bool(al_num_eq(o1, 28))) and
+                                    (al_bool((not al_num_eq(nth(1, i1), d))) and al_bool((not al_num_eq(nth(2, i1), d))))
+                                ) or
+                                (al_bool(al_num_eq(o1, 10)) and al_bool((not al_num_eq(nth(1, i1), d))))
+                            )
+                        )
+                )(head(head(tail(rc)))))):
+                return True
+            else:
+                return xa_be_x64_pp_sld_has_cand_p(r1)
+
+def xa_be_x64_pp_sld_lv_ctx(ir, no_mv_ret_p, lv_ctx):
+    if (not (lv_ctx is None)):
+        return lv_ctx
+    else:
+        ref_m = xa_be_x64_collect_ref_lbls(ir, {})
+        sp = xa_be_x64_lv_split(
+            ir,
+            ref_m,
+            None,
+            0,
+            None,
+            None,
+            None,
+            al_bool((not al_truthy(no_mv_ret_p))),
+            None,
+            {}
+        )
+        blks_raw = nth(0, sp)
+        lbl_to_bid = nth(1, sp)
+        ret_mask = (61759 if al_truthy(nth(2, sp)) else (61497 if al_eq(no_mv_ret_p, sym("sr1")) else 61501))
+        blks = (
+            None
+            if (blks_raw is None)
+            else xa_be_x64_lv_prep_blks(blks_raw, lbl_to_bid, None, ret_mask, None)
+        )
+        live_in_m = (None if (blks is None) else xa_be_x64_lv_solve(blks, al_len(blks)))
+        if (live_in_m is None):
+            return None
+        else:
+            return [lbl_to_bid, live_in_m, ret_mask, -1]
+
+# Explicit allowlist of strictly 0-argument non-returning runtime traps (excludes returning `rt_err_i64_msg`,
+# `rt_err_user`, and all argument-taking `rt_err_*` routines).
+# local
+def xa_be_x64_pp_sld_trap_call_p(tgt) -> bool:
+    return (
+        stringp(tgt) and
+        (
+            al_equal(tgt, "rt_prim_oob") or
+            (
+                al_equal(tgt, "rt_prim_oob_val") or
+                (
+                    al_equal(tgt, "rt_div_zero") or
+                    (
+                        al_equal(tgt, "rt_gc_oom") or
+                        (
+                            al_equal(tgt, "rt_sb_stack_err") or
+                            (
+                                al_equal(tgt, "rt_sandbox_fuel_err") or
+                                (
+                                    al_equal(tgt, "rt_err_pair") or
+                                    (
+                                        al_equal(tgt, "rt_err_pair_val") or
+                                        (
+                                            al_equal(tgt, "rt_err_not_num") or
+                                            (
+                                                al_equal(tgt, "rt_err_not_num_val") or
+                                                (
+                                                    al_equal(tgt, "rt_err_not_str") or
+                                                    (
+                                                        al_equal(tgt, "rt_err_not_str_val") or
+                                                        (
+                                                            al_equal(tgt, "rt_err_not_vec") or
+                                                            (
+                                                                al_equal(tgt, "rt_err_str_big") or
+                                                                (
+                                                                    al_equal(tgt, "rt_err_str_big_val") or
+                                                                    (
+                                                                        al_equal(tgt, "rt_err_arity") or
+                                                                        (
+                                                                            al_equal(tgt, "rt_err_notfn") or
+                                                                            (
+                                                                                al_equal(tgt, "rt_err_type") or
+                                                                                (
+                                                                                    al_equal(tgt, "rt_err_type_val") or
+                                                                                    (
+                                                                                        al_equal(tgt, "rt_err_i64raw_ovf") or
+                                                                                        (
+                                                                                            al_equal(tgt, "rt_err_catch_depth") or
+                                                                                            (
+                                                                                                al_equal(tgt, "rt_err_not_map") or
+                                                                                                (
+                                                                                                    al_equal(tgt, "rt_err_not_slice") or
+                                                                                                    (
+                                                                                                        al_equal(tgt, "rt_err_depth") or
+                                                                                                        (
+                                                                                                            al_equal(tgt, "rt_err_i32_rng") or
+                                                                                                            (
+                                                                                                                al_equal(tgt, "rt_err_u8_rng") or
+                                                                                                                (
+                                                                                                                    al_equal(tgt, "rt_err_f32add_len") or
+                                                                                                                    (
+                                                                                                                        al_equal(tgt, "rt_err_i32add_len") or
+                                                                                                                        (
+                                                                                                                            al_equal(tgt, "rt_err_nul") or
+                                                                                                                            (
+                                                                                                                                al_equal(tgt, "rt_err_io") or
+                                                                                                                                (al_equal(tgt, "rt_err_f64_int") or al_equal(tgt, "rt_err_arena_depth"))
+                                                                                                                            )
+                                                                                                                        )
+                                                                                                                    )
+                                                                                                                )
+                                                                                                            )
+                                                                                                        )
+                                                                                                    )
+                                                                                                )
+                                                                                            )
+                                                                                        )
+                                                                                    )
+                                                                                )
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
+# Stage-0 tail-recursive CFG deadness proof for non-pointer-proven `d` (treats strictly 0-arg noreturn runtime
+# traps as dead exits; treats `op 75` (`pause`) as fallthrough; fails closed on all other calls or budget exhaustion).
+# local
+def xa_be_x64_pp_sld_dead_cfg_p(d: int, xs, lt_m, wl, seen, fuel: int, em, ev, ret_m: int) -> bool:
+    if (fuel <= 0):
+        return None
+    elif (xs is None):
+        if (wl is None):
+            return True
+        else:
+            nx = head(wl)
+            if (nx in seen):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, tail(wl), seen, fuel, em, ev, ret_m)
+            else:
+                tl = lt_m.get(nx)
+                if (tl is None):
+                    return None
+                else:
+                    return xa_be_x64_pp_sld_dead_cfg_p(d, tl, lt_m, tail(wl), map_put(seen, nx, True), fuel, em, ev, ret_m)
+    else:
+        ins = head(xs)
+        r1 = tail(xs)
+        op = head(ins)
+        bit = al_wrap((1 << (d & 63)))
+        if al_num_eq(op, 0):
+            lbl = nth(1, ins)
+            if (lbl in seen):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, wl, seen, fuel, em, ev, ret_m)
+            else:
+                return xa_be_x64_pp_sld_dead_cfg_p(d, r1, lt_m, wl, map_put(seen, lbl, True), al_wrap((fuel - 1)), em, ev, ret_m)
+        elif (al_num_eq(op, 51) or al_num_eq(op, 75) or al_num_eq(op, 191) or al_num_eq(op, 267)):
+            return xa_be_x64_pp_sld_dead_cfg_p(d, r1, lt_m, wl, seen, al_wrap((fuel - 1)), em, ev, ret_m)
+        elif al_num_eq(op, 21):
+            if al_num_eq((ret_m & bit), 0):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, wl, seen, al_wrap((fuel - 1)), em, ev, ret_m)
+            else:
+                return None
+        elif al_num_eq(op, 9):
+            if al_truthy(xa_be_x64_pp_sld_trap_call_p(nth(1, ins))):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, wl, seen, al_wrap((fuel - 1)), em, ev, ret_m)
+            else:
+                return None
+        elif (al_num_eq(op, 7) or al_num_eq(op, 8)):
+            tgt = nth(1, ins)
+            if al_truthy(xa_be_x64_peep_local_lbl_p(tgt)):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, cons(tgt, wl), seen, al_wrap((fuel - 1)), em, ev, ret_m)
+            else:
+                return None
+        elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
+            tgt = nth(2, ins)
+            if al_truthy(xa_be_x64_peep_local_lbl_p(tgt)):
+                return xa_be_x64_pp_sld_dead_cfg_p(d, r1, lt_m, cons(tgt, wl), seen, al_wrap((fuel - 1)), em, ev, ret_m)
+            else:
+                return None
+        elif (al_num_eq(op, 59) or al_num_eq(op, 60)):
+            return None
+        else:
+            u0 = xa_be_x64_lv_step(ins, 0, em, ev, None, 0)
+            if (not al_num_eq((u0 & bit), 0)):
+                return None
+            else:
+                u1 = xa_be_x64_lv_step(ins, bit, em, ev, None, 0)
+                if al_num_eq((u1 & bit), 0):
+                    return xa_be_x64_pp_sld_dead_cfg_p(d, None, lt_m, wl, seen, al_wrap((fuel - 1)), em, ev, ret_m)
+                else:
+                    return xa_be_x64_pp_sld_dead_cfg_p(d, r1, lt_m, wl, seen, al_wrap((fuel - 1)), em, ev, ret_m)
+
+# Exact deadness check for register `d` starting at `xs` (peephole bounded scan + exact CFG `lv-ctx`).
+def xa_be_x64_pp_sld_dead_p(d: int, xs, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    return al_or(
+        xa_be_x64_pp_r2_dead_sr_p(d, xs, lt_m, no_mv_ret_p, 96),
+        lambda: (
+            (
+                xa_be_x64_pp_hbm_reg_dead_p(d, xs, nth(0, lv_ctx), nth(1, lv_ctx), nth(2, lv_ctx))
+                if (not al_num_eq(d, nth(3, lv_ctx)))
+                else None
+            )
+            if (not (lv_ctx is None))
+            else None
+        )
+    )
+
+# Deadness check for non-pointer-proven `d` (adds CFG traversal treating 0-arg noreturn traps as dead exits).
+# local
+def xa_be_x64_pp_sld_dead_nonptr_p(d: int, xs, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    return al_or(
+        xa_be_x64_pp_sld_dead_p(d, xs, lt_m, no_mv_ret_p, lv_ctx),
+        lambda: (
+            (
+                lambda rm:
+                    xa_be_x64_pp_sld_dead_cfg_p(d, xs, lt_m, None, {}, 800, {}, None, rm)
+            )((61501 if (lv_ctx is None) else nth(2, lv_ctx)))
+            if ((lv_ctx is None) or (not al_num_eq(d, nth(3, lv_ctx))))
+            else None
+        )
+    )
+
+# Exact deadness check for register `d` at local branch target `lbl`.
+def xa_be_x64_pp_sld_dead_lbl_p(d: int, lbl, lt_m, no_mv_ret_p, lv_ctx, nonptr_p: bool) -> bool:
+    return al_or(
+        (
+            (
+                (
+                    lambda bid:
+                        (
+                            al_bool((not (bid is None))) and
+                            al_bool(al_num_eq((al_vec_ref(nth(1, lv_ctx), bid) & al_wrap((1 << (d & 63)))), 0))
+                        )
+                )((nth(0, lv_ctx)).get(lbl))
+                if (not al_num_eq(d, nth(3, lv_ctx)))
+                else None
+            )
+            if (not (lv_ctx is None))
+            else None
+        ),
+        lambda: (
+            lambda tl:
+                (
+                    (
+                        xa_be_x64_pp_sld_dead_nonptr_p(d, tl, lt_m, no_mv_ret_p, lv_ctx)
+                        if al_truthy(nonptr_p)
+                        else xa_be_x64_pp_sld_dead_p(d, tl, lt_m, no_mv_ret_p, lv_ctx)
+                    )
+                    if (not (tl is None))
+                    else None
+                )
+        )(lt_m.get(lbl))
+    )
+
+# O(1) check: `(120 d ...)` consumed only by `(test d, d | cmp d, K); je/jne` (`0 <= K <= 2^31 - 1`) with `d` dead after.
+# local
+def xa_be_x64_pp_sld_eq_dead_p(d: int, xs0, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    xs = (tail(xs0) if (pairp(xs0) and al_num_eq(head(head(xs0)), 0)) else xs0)
+    if ((not pairp(xs)) or (not pairp(tail(xs)))):
+        return None
+    else:
+        c1 = head(xs)
+        j1 = head(tail(xs))
+        rest = tail(tail(xs))
+        oc = head(c1)
+        oj = head(j1)
+        return (
+            (
+                (
+                    (
+                        lambda lbl, tl:
+                            (
+                                (
+                                    (
+                                        (
+                                            xa_be_x64_pp_sld_dead_lbl_p(d, lbl, lt_m, no_mv_ret_p, lv_ctx, True)
+                                            if al_truthy(xa_be_x64_pp_sld_dead_nonptr_p(d, rest, lt_m, no_mv_ret_p, lv_ctx))
+                                            else None
+                                        )
+                                        if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16))
+                                        else None
+                                    )
+                                    if al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(rest, lt_m, 16))
+                                    else None
+                                )
+                                if (not (tl is None))
+                                else None
+                            )
+                    )(nth(2, j1), lt_m.get(nth(2, j1)))
+                    if ((al_num_eq(oc, 28) and al_num_eq(nth(1, c1), d) and al_num_eq(nth(2, c1), d)) or
+                        (al_num_eq(oc, 10) and
+                            al_num_eq(nth(1, c1), d) and
+                            numberp(nth(2, c1)) and
+                            (not f64p(nth(2, c1))) and
+                            (nth(2, c1) >= 0) and
+                            (nth(2, c1) <= 2147483647)))
+                    else None
+                )
+                if (al_equal(nth(1, j1), "e") or al_equal(nth(1, j1), "ne"))
+                else None
+            )
+            if (al_num_eq(oj, 5) or al_num_eq(oj, 6))
+            else None
+        )
+
+# O(1) check: `(120 d ...)` immediately followed by `[(0 L)] (145 32 d2 d)` with `d` dead after -> safe to demote to `op 42`.
+# local
+def xa_be_x64_pp_sld_sext_dead_p(d: int, xs0, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    xs = (tail(xs0) if (pairp(xs0) and al_num_eq(head(head(xs0)), 0)) else xs0)
+    return (
+        (
+            lambda nx:
+                (
+                    (
+                        (
+                            (
+                                True
+                                if al_num_eq(nth(2, nx), d)
+                                else xa_be_x64_pp_sld_dead_nonptr_p(d, tail(xs), lt_m, no_mv_ret_p, lv_ctx)
+                            )
+                            if al_num_eq(nth(3, nx), d)
+                            else None
+                        )
+                        if al_num_eq(nth(1, nx), 32)
+                        else None
+                    )
+                    if al_num_eq(head(nx), 145)
+                    else None
+                )
+        )(head(xs))
+        if pairp(xs)
+        else None
+    )
+
+# Extract length-prefixed bijective function tag `<len>_<name>` from entry label `(0 name)`.
+# Because the leading decimal length uniquely delimits `<name>`, distinct functions never share prefixes.
+# local
+def xa_be_x64_pp_fn_tag(ir) -> str:
+    s = (str(nth(1, head(ir))) if (pairp(ir) and al_num_eq(head(head(ir)), 0)) else "fn")
+    return (str(al_len(s)) + "_" + s)
+
+# Allocate a fresh local label `(cat pfx sid)` unused in `lt-m` and `ref-m`, returning `(cons lbl next-sid)`.
+# local
+def xa_be_x64_pp_sld_fresh_lbl(pfx: str, sid: int, lt_m, ref_m):
+    cand = (pfx + str(sid))
+    if ((cand in lt_m) or (cand in ref_m)):
+        return xa_be_x64_pp_sld_fresh_lbl(pfx, al_wrap((sid + 1)), lt_m, ref_m)
+    else:
+        return cons(cand, al_wrap((sid + 1)))
+
+# Rewrite pass for `xa-be-x64-pp-sink-ld32-cmp-ex`: sink pure indexed 32-bit loads past independent compares/branches
+# and apply exact-CFG `movsxd -> movl` demotion, prefixing any cold `(0 L_mid)` stubs with `fn-pfx`.
+# local
+def xa_be_x64_pp_sld_rw(xs, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p: bool, fn_pfx: str, sid: int, chg: bool, acc, stubs):
+    if (xs is None):
+        if (not al_truthy(chg)):
+            return None
+        else:
+            return xa_rev_prepend(acc, reverse(stubs))
+    else:
+        i0 = head(xs)
+        r1 = tail(xs)
+        op0 = head(i0)
+        if al_num_eq(op0, 6):
+            return xa_be_x64_pp_sld_rw(r1, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, chg, cons([5, nth(1, i0), nth(2, i0)], acc), stubs)
+        elif al_num_eq(op0, 8):
+            return xa_be_x64_pp_sld_rw(r1, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, chg, cons([7, nth(1, i0)], acc), stubs)
+        elif (not (al_num_eq(op0, 42) or al_num_eq(op0, 120))):
+            return xa_be_x64_pp_sld_rw(r1, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, chg, cons(i0, acc), stubs)
+        else:
+            d = nth(1, i0)
+            np_p = al_bool(al_num_eq((61448 & al_wrap((1 << (d & 63)))), 0))
+            mid_l = (
+                nth(1, head(r1))
+                if (pairp(r1) and
+                    al_num_eq(head(head(r1)), 0) and
+                    al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, head(r1)))))
+                else None
+            )
+            rc = (r1 if (mid_l is None) else tail(r1))
+            if (((mid_l is None) or al_truthy(stub_ok_p)) and
+                (not al_num_eq(d, 4)) and
+                (not al_num_eq(d, 5)) and
+                pairp(rc) and
+                pairp(tail(rc)) and
+                al_truthy((
+                    lambda i1:
+                        (
+                            lambda i2:
+                                (
+                                    lambda o1:
+                                        (
+                                            lambda o2:
+                                                (
+                                                    (
+                                                        xa_be_x64_pp_sld_dead_lbl_p(d, nth(2, i2), lt_m, no_mv_ret_p, lv_ctx, np_p)
+                                                        if (((al_num_eq(o1, 22) or al_num_eq(o1, 28)) and
+                                                                (not al_num_eq(nth(1, i1), d)) and
+                                                                (not al_num_eq(nth(2, i1), d))) or
+                                                            (al_num_eq(o1, 10) and (not al_num_eq(nth(1, i1), d))))
+                                                        else None
+                                                    )
+                                                    if (al_num_eq(o2, 5) or al_num_eq(o2, 6))
+                                                    else None
+                                                )
+                                        )(head(i2))
+                                )(head(i1))
+                        )(head(tail(rc)))
+                )(head(rc)))):
+                r2 = tail(tail(rc))
+                i1 = head(rc)
+                i2 = head(tail(rc))
+                j2 = ([5, nth(1, i2), nth(2, i2)] if al_num_eq(head(i2), 6) else i2)
+                dem = (
+                    al_or(
+                        xa_be_x64_pp_sld_eq_dead_p(d, r2, lt_m, no_mv_ret_p, lv_ctx),
+                        lambda: xa_be_x64_pp_sld_sext_dead_p(d, r2, lt_m, no_mv_ret_p, lv_ctx)
+                    )
+                    if al_num_eq(op0, 120)
+                    else None
+                )
+                ld1 = (cons(42, tail(i0)) if al_truthy(dem) else i0)
+                if (mid_l is None):
+                    return xa_be_x64_pp_sld_rw(r2, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, True, cons(ld1, cons(j2, cons(i1, acc))), stubs)
+                else:
+                    fr = xa_be_x64_pp_sld_fresh_lbl(fn_pfx, sid, lt_m, ref_m)
+                    pl = head(fr)
+                    sb = [[0, mid_l], i1, j2, [7, pl]]
+                    return xa_be_x64_pp_sld_rw(r2, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, tail(fr), True, cons([0, pl], cons(ld1, cons(j2, cons(i1, acc)))), xa_rev_prepend(sb, stubs))
+            elif (al_num_eq(op0, 120) and
+                (not al_num_eq(d, 4)) and
+                (not al_num_eq(d, 5)) and
+                pairp(r1) and
+                (al_truthy(xa_be_x64_pp_sld_eq_dead_p(d, r1, lt_m, no_mv_ret_p, lv_ctx)) or
+                    al_truthy(xa_be_x64_pp_sld_sext_dead_p(d, r1, lt_m, no_mv_ret_p, lv_ctx)))):
+                return xa_be_x64_pp_sld_rw(r1, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, True, cons(cons(42, tail(i0)), acc), stubs)
+            else:
+                return xa_be_x64_pp_sld_rw(r1, lt_m, ref_m, no_mv_ret_p, lv_ctx, stub_ok_p, fn_pfx, sid, chg, cons(i0, acc), stubs)
+
+# True when the last instruction of `xs` cannot fall through into appended cold stubs: `7`/`8`/`21`/`60`,
+# or a strictly 0-arg noreturn runtime trap `(9 tgt)` optionally followed by trailing `(75)` (`pause`).
+# local
+def xa_be_x64_pp_sld_last_nft_p(xs, ok: bool) -> bool:
+    if (xs is None):
+        return ok
+    else:
+        ins = head(xs)
+        op = head(ins)
+        ok1 = (True if (al_num_eq(op, 7) or al_num_eq(op, 8) or al_num_eq(op, 21) or al_num_eq(op, 60)) else (xa_be_x64_pp_sld_trap_call_p(nth(1, ins)) if al_num_eq(op, 9) else (ok if al_num_eq(op, 75) else None)))
+        return xa_be_x64_pp_sld_last_nft_p(tail(xs), ok1)
+
+# Public entry for R25-4: sink pure indexed 32-bit loads past independent branches + exact-CFG `movsxd -> movl` demotion.
+def xa_be_x64_pp_sink_ld32_cmp_ex(ir, no_mv_ret_p, lv_ctx):
+    if (not al_truthy(xa_be_x64_pp_sld_has_cand_p(ir))):
+        return cons(ir, lv_ctx)
+    else:
+        lt_m = xa_be_x64_pp_dm120_lbl_map(ir, {})
+        ref_m = xa_be_x64_collect_ref_lbls(ir, {})
+        ctx = xa_be_x64_pp_sld_lv_ctx(ir, no_mv_ret_p, lv_ctx)
+        stub_ok_p = (
+            al_bool((not al_truthy(xa_be_x64_pp_csf_frame_split_p(tail(ir), None))))
+            if al_truthy(xa_be_x64_pp_sld_last_nft_p(ir, None))
+            else None
+        )
+        fn_pfx = (".Lsld_" + xa_be_x64_pp_fn_tag(ir) + "_p_")
+        rw = xa_be_x64_pp_sld_rw(ir, lt_m, ref_m, no_mv_ret_p, ctx, stub_ok_p, fn_pfx, 0, None, None, None)
+        return cons((ir if (rw is None) else rw), ctx)
+
+# Store-free, label-free opcodes permitted in the straight-line loop prefix between `(0 H)` and the forwarded load.
+# local
+def xa_be_x64_lc_no_store_p(op: int) -> bool:
+    __xar_case_k = op
+    if al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 13) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 40) or al_equal(__xar_case_k, 42) or al_equal(__xar_case_k, 44) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 61) or al_equal(__xar_case_k, 62) or al_equal(__xar_case_k, 76) or al_equal(__xar_case_k, 120) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 140) or al_equal(__xar_case_k, 141) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 145) or al_equal(__xar_case_k, 148) or al_equal(__xar_case_k, 163) or al_equal(__xar_case_k, 187) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 246) or al_equal(__xar_case_k, 247) or al_equal(__xar_case_k, 261) or al_equal(__xar_case_k, 263) or al_equal(__xar_case_k, 267):
+        return True
+    else:
+        return None
+
+# Return `(cons read-write-mask def-mask)` for known x86-64 MIR instruction `ins`, or `nil` on unknown/complex ops.
+# local
+def xa_be_x64_lc_rw_def(ins):
+    op = head(ins)
+    __xar_case_k = op
+    if al_equal(__xar_case_k, 0) or al_equal(__xar_case_k, 5) or al_equal(__xar_case_k, 6) or al_equal(__xar_case_k, 7) or al_equal(__xar_case_k, 8) or al_equal(__xar_case_k, 51) or al_equal(__xar_case_k, 75) or al_equal(__xar_case_k, 191) or al_equal(__xar_case_k, 267):
+        return cons(0, 0)
+    elif al_equal(__xar_case_k, 1) or al_equal(__xar_case_k, 2) or al_equal(__xar_case_k, 14) or al_equal(__xar_case_k, 38) or al_equal(__xar_case_k, 56) or al_equal(__xar_case_k, 77) or al_equal(__xar_case_k, 135) or al_equal(__xar_case_k, 143) or al_equal(__xar_case_k, 245) or al_equal(__xar_case_k, 261):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons((d | al_wrap((1 << (nth(2, ins) & 63)))), d)
+    elif al_equal(__xar_case_k, 4) or al_equal(__xar_case_k, 15) or al_equal(__xar_case_k, 16):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons(d, d)
+    elif al_equal(__xar_case_k, 10) or al_equal(__xar_case_k, 13):
+        return cons(al_wrap((1 << (nth(1, ins) & 63))), 0)
+    elif al_equal(__xar_case_k, 11) or al_equal(__xar_case_k, 12) or al_equal(__xar_case_k, 31) or al_equal(__xar_case_k, 32) or al_equal(__xar_case_k, 33) or al_equal(__xar_case_k, 34) or al_equal(__xar_case_k, 35) or al_equal(__xar_case_k, 36) or al_equal(__xar_case_k, 61) or al_equal(__xar_case_k, 62) or al_equal(__xar_case_k, 141) or al_equal(__xar_case_k, 266):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons(d, d)
+    elif al_equal(__xar_case_k, 22) or al_equal(__xar_case_k, 28) or al_equal(__xar_case_k, 263):
+        return cons((al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(2, ins) & 63)))), 0)
+    elif al_equal(__xar_case_k, 23) or al_equal(__xar_case_k, 24) or al_equal(__xar_case_k, 25) or al_equal(__xar_case_k, 26) or al_equal(__xar_case_k, 27) or al_equal(__xar_case_k, 37) or al_equal(__xar_case_k, 163):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons((d | al_wrap((1 << (nth(2, ins) & 63)))), d)
+    elif al_equal(__xar_case_k, 40) or al_equal(__xar_case_k, 42) or al_equal(__xar_case_k, 44) or al_equal(__xar_case_k, 120) or al_equal(__xar_case_k, 148) or al_equal(__xar_case_k, 187) or al_equal(__xar_case_k, 246) or al_equal(__xar_case_k, 247):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons((d | (al_wrap((1 << (nth(2, ins) & 63))) | al_wrap((1 << (nth(3, ins) & 63))))), d)
+    elif al_equal(__xar_case_k, 41) or al_equal(__xar_case_k, 43) or al_equal(__xar_case_k, 45) or al_equal(__xar_case_k, 188) or al_equal(__xar_case_k, 248):
+        return cons(
+            (al_wrap((1 << (nth(1, ins) & 63))) | (al_wrap((1 << (nth(2, ins) & 63))) | al_wrap((1 << (nth(3, ins) & 63))))),
+            0
+        )
+    elif al_equal(__xar_case_k, 3) or al_equal(__xar_case_k, 39) or al_equal(__xar_case_k, 136) or al_equal(__xar_case_k, 144):
+        return cons((al_wrap((1 << (nth(1, ins) & 63))) | al_wrap((1 << (nth(3, ins) & 63)))), 0)
+    elif al_equal(__xar_case_k, 52):
+        return cons(5, 4)
+    elif al_equal(__xar_case_k, 63) or al_equal(__xar_case_k, 64) or al_equal(__xar_case_k, 65) or al_equal(__xar_case_k, 66) or al_equal(__xar_case_k, 238):
+        return cons((5 | al_wrap((1 << (nth(1, ins) & 63)))), 5)
+    elif al_equal(__xar_case_k, 19):
+        d = al_wrap((1 << (nth(1, ins) & 63)))
+        return cons((d | 16), (d | 16))
+    elif al_equal(__xar_case_k, 21):
+        return cons(0, 0)
+    elif al_equal(__xar_case_k, 76) or al_equal(__xar_case_k, 145):
+        d = al_wrap((1 << (nth(2, ins) & 63)))
+        return cons((d | al_wrap((1 << (nth(3, ins) & 63)))), d)
+    elif al_equal(__xar_case_k, 140):
+        d = al_wrap((1 << (nth(2, ins) & 63)))
+        return cons(d, d)
+    else:
+        return None
+
+# Peel optional single leading local label `(0 L)` from `xs` -> `(cons opt-lbl rest)`.
+# local
+def xa_be_x64_lc_peel_lbl(xs):
+    if (pairp(xs) and
+        al_num_eq(head(head(xs)), 0) and
+        al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, head(xs))))):
+        return cons(nth(1, head(xs)), tail(xs))
+    else:
+        return cons(None, xs)
+
+# Match `(22 ri lim) (5|6 "ae" Lt) [(0 L1)] [(34 ri K)] (42|120 rv A ri [disp])` -> `(list lop rv A ri lim shk disp Lt L1 rest)` or nil.
+# local
+def xa_be_x64_lc_match_ld(xs):
+    if ((xs is None) or (tail(xs) is None) or (tail(tail(xs)) is None)):
+        return None
+    else:
+        i0 = head(xs)
+        i1 = head(tail(xs))
+        p2 = xa_be_x64_lc_peel_lbl(tail(tail(xs)))
+        l1 = head(p2)
+        r2 = tail(p2)
+        ok_c = (
+            pairp(r2) and
+            (
+                al_bool(al_num_eq(head(i0), 22)) and
+                (
+                    (al_bool(al_num_eq(head(i1), 5)) or al_bool(al_num_eq(head(i1), 6))) and
+                    al_equal(nth(1, i1), "ae")
+                )
+            )
+        )
+        if (not al_truthy(ok_c)):
+            return None
+        else:
+            ri = nth(1, i0)
+            lim = nth(2, i0)
+            lt = nth(2, i1)
+            i2 = head(r2)
+            has_s = (
+                al_bool(al_num_eq(head(i2), 34)) and
+                (
+                    al_bool(al_num_eq(nth(1, i2), ri)) and
+                    (
+                        numberp(nth(2, i2)) and
+                        (al_bool((nth(2, i2) >= 1)) and (al_bool((nth(2, i2) <= 4)) and pairp(tail(r2))))
+                    )
+                )
+            )
+            shk = (nth(2, i2) if al_truthy(has_s) else 0)
+            ld = (head(tail(r2)) if al_truthy(has_s) else i2)
+            rest = (tail(tail(r2)) if al_truthy(has_s) else tail(r2))
+            lop = head(ld)
+            if ((al_num_eq(lop, 42) or al_num_eq(lop, 120)) and
+                al_num_eq(nth(3, ld), ri) and
+                al_truthy((
+                    lambda rv, a:
+                        (
+                            al_bool((not al_num_eq(rv, 4))) and
+                            (
+                                al_bool((not al_num_eq(rv, 5))) and
+                                (
+                                    al_bool((not al_num_eq(ri, 4))) and
+                                    (
+                                        al_bool((not al_num_eq(ri, 5))) and
+                                        (
+                                            al_bool((not al_num_eq(a, 4))) and
+                                            (
+                                                al_bool((not al_num_eq(a, 5))) and
+                                                (
+                                                    al_bool((not al_num_eq(lim, 4))) and
+                                                    (
+                                                        al_bool((not al_num_eq(lim, 5))) and
+                                                        (
+                                                            al_bool((not al_num_eq(rv, ri))) and
+                                                            (
+                                                                al_bool((not al_num_eq(rv, a))) and
+                                                                (
+                                                                    al_bool((not al_num_eq(rv, lim))) and
+                                                                    (al_bool((not al_num_eq(ri, a))) and al_bool((not al_num_eq(ri, lim))))
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                )(nth(1, ld), nth(2, ld)))):
+                return [lop, nth(1, ld), nth(2, ld), ri, lim, shk, xa_idx_disp(ld), lt, l1, rest]
+            else:
+                return None
+
+# Match `[(0 Lgot)] (22 rw lim) (5|6 "ae" Lt2) [(0 L2)] [(34 rw K)] (43 A rw rv [disp]) (11 iv 1) (22 iv end) (5|6 cc H)`.
+# When `(0 L2)` is present and referenced in `ref-m`, requires `after-be` to start with a local `(7|8 ex-l)` so the
+# cold `(0 L2)` stub can invalidate `k1`, store `rv` without poisoning the cache, and execute the loop back-edge safely.
+# local
+def xa_be_x64_lc_match_st(xs0, a, lim, rv, shk: int, disp: int, hdr, ref_m):
+    p0 = xa_be_x64_lc_peel_lbl(xs0)
+    lgot = head(p0)
+    xs = tail(p0)
+    if ((xs is None) or (tail(xs) is None) or (tail(tail(xs)) is None)):
+        return None
+    else:
+        i0 = head(xs)
+        i1 = head(tail(xs))
+        p2 = xa_be_x64_lc_peel_lbl(tail(tail(xs)))
+        l20 = head(p2)
+        r2 = tail(p2)
+        l2 = (l20 if ((not (l20 is None)) and (l20 in ref_m)) else None)
+        if (not (pairp(r2) and
+            al_num_eq(head(i0), 22) and
+            al_num_eq(nth(2, i0), lim) and
+            (al_num_eq(head(i1), 5) or al_num_eq(head(i1), 6)) and
+            al_equal(nth(1, i1), "ae"))):
+            return None
+        else:
+            rw = nth(1, i0)
+            lt2 = nth(2, i1)
+            has_s = al_bool((shk > 0))
+            sh_ok = (
+                al_bool((not al_truthy(has_s))) or
+                (pairp(r2) and (pairp(tail(r2)) and al_equal(head(r2), [34, rw, shk])))
+            )
+            st = (
+                (head(tail(r2)) if al_truthy(has_s) else head(r2))
+                if (al_truthy(sh_ok) and pairp(r2))
+                else None
+            )
+            r3 = (
+                (tail(tail(r2)) if al_truthy(has_s) else tail(r2))
+                if (al_truthy(sh_ok) and pairp(r2))
+                else None
+            )
+            if (not (al_truthy(sh_ok) and
+                pairp(st) and
+                al_num_eq(head(st), 43) and
+                al_num_eq(nth(1, st), a) and
+                al_num_eq(nth(2, st), rw) and
+                al_num_eq(nth(3, st), rv) and
+                al_equal(xa_idx_disp(st), disp) and
+                (not al_num_eq(rw, 4)) and
+                (not al_num_eq(rw, 5)) and
+                (not al_num_eq(rw, a)) and
+                (not al_num_eq(rw, lim)) and
+                (not al_num_eq(rw, rv)) and
+                pairp(r3) and
+                pairp(tail(r3)) and
+                pairp(tail(tail(r3))))):
+                return None
+            else:
+                b0 = head(r3)
+                b1 = head(tail(r3))
+                b2 = nth(2, r3)
+                r4 = tail(tail(tail(r3)))
+                ex_ok = (
+                    True
+                    if (l2 is None)
+                    else (
+                        (
+                            xa_be_x64_peep_local_lbl_p(nth(1, head(r4)))
+                            if (al_num_eq(head(head(r4)), 7) or al_num_eq(head(head(r4)), 8))
+                            else None
+                        )
+                        if pairp(r4)
+                        else None
+                    )
+                )
+                if (al_truthy(ex_ok) and
+                    al_num_eq(head(b0), 11) and
+                    al_num_eq(head(b1), 22) and
+                    (al_num_eq(head(b2), 5) or al_num_eq(head(b2), 6)) and
+                    al_equal(nth(2, b2), hdr) and
+                    (not al_num_eq(nth(1, b0), a)) and
+                    (not al_num_eq(nth(1, b0), lim))):
+                    return [rw, lt2, [b0, b1, b2], r4, lgot, l2]
+                else:
+                    return None
+
+# Walk straight-line store-free prefix from `(0 hdr)` looking for `match-ld` + `match-st`.
+# Interior labels `(0 L)` are admitted strictly when `L` is local and unreferenced in `ref-m` (fallthrough-only).
+# local
+def xa_be_x64_lc_scan_path(xs, hdr, fuel: int, ref_m, rev_pfx, prw: int, pfx_exits):
+    if ((xs is None) or (fuel <= 0)):
+        return None
+    else:
+        lm = xa_be_x64_lc_match_ld(xs)
+        sm = (
+            None
+            if (lm is None)
+            else xa_be_x64_lc_match_st(nth(9, lm), nth(2, lm), nth(4, lm), nth(1, lm), nth(5, lm), nth(6, lm), hdr, ref_m)
+        )
+        if (not (sm is None)):
+            rw1 = (prw | (al_wrap((1 << (nth(1, lm) & 63))) | (al_wrap((1 << (nth(2, lm) & 63))) | (al_wrap((1 << (nth(3, lm) & 63))) | (al_wrap((1 << (nth(4, lm) & 63))) | al_wrap((1 << (nth(0, sm) & 63))))))))
+            b0 = nth(0, nth(2, sm))
+            b1 = nth(1, nth(2, sm))
+            rw2 = (rw1 | (al_wrap((1 << (nth(1, b0) & 63))) | (al_wrap((1 << (nth(1, b1) & 63))) | al_wrap((1 << (nth(2, b1) & 63))))))
+            return [rev_pfx, lm, sm, rw2, cons(nth(7, lm), cons(nth(1, sm), pfx_exits)), pfx_exits]
+        else:
+            ins = head(xs)
+            op = head(ins)
+            rwd = xa_be_x64_lc_rw_def(ins)
+            if al_num_eq(op, 0):
+                if (al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))) and (not (nth(1, ins) in ref_m))):
+                    return xa_be_x64_lc_scan_path(tail(xs), hdr, al_wrap((fuel - 1)), ref_m, cons(ins, rev_pfx), prw, pfx_exits)
+                else:
+                    return None
+            elif ((not al_truthy(xa_be_x64_lc_no_store_p(op))) or (rwd is None)):
+                return None
+            else:
+                ex1 = (cons(nth(2, ins), pfx_exits) if (al_num_eq(op, 5) or al_num_eq(op, 6)) else pfx_exits)
+                return xa_be_x64_lc_scan_path(tail(xs), hdr, al_wrap((fuel - 1)), ref_m, cons(ins, rev_pfx), (prw | head(rwd)), ex1)
+
+# True when straight-line block starting at `xs` ends in `(21)` (`ret`) with no branches/calls (an exit epilogue).
+# local
+def xa_be_x64_lc_epilogue_p(xs, k: int) -> bool:
+    if ((xs is None) or (k <= 0)):
+        return None
+    else:
+        op = head(head(xs))
+        if al_num_eq(op, 21):
+            return True
+        elif (al_num_eq(op, 5) or
+            al_num_eq(op, 6) or
+            al_num_eq(op, 7) or
+            al_num_eq(op, 8) or
+            al_num_eq(op, 9) or
+            al_num_eq(op, 59) or
+            al_num_eq(op, 60)):
+            return None
+        else:
+            return xa_be_x64_lc_epilogue_p(tail(xs), al_wrap((k - 1)))
+
+# True when `xs` starts with a strictly 0-arg noreturn runtime trap call, which can never reach `hdr`.
+# local
+def xa_be_x64_lc_trap_blk_p(xs) -> bool:
+    return (
+        (xa_be_x64_pp_sld_trap_call_p(nth(1, head(xs))) if al_num_eq(head(head(xs)), 9) else None)
+        if pairp(xs)
+        else None
+    )
+
+# Scan one straight-line block starting at `xs` until terminator (`7`/`8`/`21`/fallthrough `(0 L)`), pushing every
+# reachable local target (including fallthrough `(0 L)`) onto `wl`. Returns `'bad` on any call/indirect-jmp or write to `a`/`lim`.
+# local
+def xa_be_x64_lc_scan_blk(xs, a: int, lim: int, wl):
+    if (xs is None):
+        return wl
+    elif al_truthy(xa_be_x64_lc_trap_blk_p(xs)):
+        return wl
+    elif al_truthy(xa_be_x64_lc_epilogue_p(xs, 24)):
+        return wl
+    else:
+        ins = head(xs)
+        op = head(ins)
+        rwd = xa_be_x64_lc_rw_def(ins)
+        if al_num_eq(op, 0):
+            if al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))):
+                return cons(nth(1, ins), wl)
+            else:
+                return sym("bad")
+        elif (al_num_eq(op, 9) or
+            al_num_eq(op, 59) or
+            al_num_eq(op, 60) or
+            al_num_eq(op, 15) or
+            al_num_eq(op, 16) or
+            al_num_eq(op, 17) or
+            al_num_eq(op, 47) or
+            al_num_eq(op, 180) or
+            (rwd is None)):
+            return sym("bad")
+        elif (not al_num_eq((tail(rwd) & (al_wrap((1 << (a & 63))) | al_wrap((1 << (lim & 63))))), 0)):
+            return sym("bad")
+        elif (al_num_eq(op, 7) or al_num_eq(op, 8)):
+            if al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))):
+                return cons(nth(1, ins), wl)
+            else:
+                return sym("bad")
+        elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
+            if al_truthy(xa_be_x64_peep_local_lbl_p(nth(2, ins))):
+                return xa_be_x64_lc_scan_blk(tail(xs), a, lim, cons(nth(2, ins), wl))
+            else:
+                return sym("bad")
+        else:
+            return xa_be_x64_lc_scan_blk(tail(xs), a, lim, wl)
+
+# BFS over all blocks reachable from `hdr` (excluding `ret` epilogues and 0-arg noreturn traps):
+# verifies zero calls/indirect jumps and neither `a` nor `lim` is ever written on any path reachable from `hdr`.
+# local
+def xa_be_x64_lc_reach_ok_p(wl, seen, a: int, lim: int, lt_m, fuel: int) -> bool:
+    if (wl is None):
+        return True
+    elif (fuel <= 0):
+        return None
+    elif (head(wl) in seen):
+        return xa_be_x64_lc_reach_ok_p(tail(wl), seen, a, lim, lt_m, fuel)
+    else:
+        lbl = head(wl)
+        tl = lt_m.get(lbl)
+        if (tl is None):
+            return None
+        else:
+            wl1 = xa_be_x64_lc_scan_blk(tl, a, lim, tail(wl))
+            if al_eq(wl1, sym("bad")):
+                return None
+            else:
+                return xa_be_x64_lc_reach_ok_p(wl1, map_put(seen, lbl, True), a, lim, lt_m, al_wrap((fuel - 1)))
+
+# True when register `r` is dead at every exit label in `exits`.
+# local
+def xa_be_x64_lc_dead_exits_p(r: int, exits, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    if (exits is None):
+        return True
+    else:
+        tl = lt_m.get(head(exits))
+        return (
+            (
+                xa_be_x64_lc_dead_exits_p(r, tail(exits), lt_m, no_mv_ret_p, lv_ctx)
+                if al_truthy(xa_be_x64_pp_sld_dead_p(r, tl, lt_m, no_mv_ret_p, lv_ctx))
+                else None
+            )
+            if (not (tl is None))
+            else None
+        )
+
+# Pick the first register in `cands` not in `forb`, dead at `hdr-tail`, `after-be`, and every exit in `exits`.
+# local
+def xa_be_x64_lc_pick_reg(cands, forb: int, hdr_tail, after_be, exits, lt_m, no_mv_ret_p, lv_ctx) -> int:
+    if (cands is None):
+        return -1
+    else:
+        r = head(cands)
+        if (al_num_eq((forb & al_wrap((1 << (r & 63)))), 0) and
+            (not al_num_eq(r, nth(3, lv_ctx))) and
+            al_truthy(xa_be_x64_pp_sld_dead_p(r, hdr_tail, lt_m, no_mv_ret_p, lv_ctx)) and
+            al_truthy(xa_be_x64_pp_sld_dead_p(r, after_be, lt_m, no_mv_ret_p, lv_ctx)) and
+            al_truthy(xa_be_x64_lc_dead_exits_p(r, exits, lt_m, no_mv_ret_p, lv_ctx))):
+            return r
+        else:
+            return xa_be_x64_lc_pick_reg(tail(cands), forb, hdr_tail, after_be, exits, lt_m, no_mv_ret_p, lv_ctx)
+
+# Collect callee-saved GPRs (`rbx`, `r12..r15`) saved in the function prologue before the first branch/call.
+# local
+def xa_be_x64_lc_pro_saved(xs, k: int, acc):
+    if ((xs is None) or (k <= 0)):
+        return acc
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if (al_num_eq(op, 3) and
+            al_num_eq(nth(1, ins), 5) and
+            al_truthy((
+                lambda r:
+                    (al_bool(al_num_eq(r, 3)) or (al_bool((r >= 12)) and al_bool((r <= 15))))
+            )(nth(3, ins)))):
+            return xa_be_x64_lc_pro_saved(tail(xs), al_wrap((k - 1)), cons(nth(3, ins), acc))
+        elif (al_num_eq(op, 5) and al_equal(nth(2, ins), "rt_sb_stack_err")):
+            return xa_be_x64_lc_pro_saved(tail(xs), al_wrap((k - 1)), acc)
+        elif (al_num_eq(op, 5) or
+            al_num_eq(op, 6) or
+            al_num_eq(op, 7) or
+            al_num_eq(op, 8) or
+            al_num_eq(op, 9) or
+            al_num_eq(op, 21)):
+            return acc
+        else:
+            return xa_be_x64_lc_pro_saved(tail(xs), al_wrap((k - 1)), acc)
+
+# True when `ri` is provably a 32-bit sign/zero-extended value (`op 42`/`120`/`135`/`261`/`145 32`) in `rev-pfx`,
+# guaranteeing `ri` can never equal the 64-bit sentinel `2^62 = 4611686018427387904`.
+# local
+def xa_be_x64_lc_ri32_p(ri: int, rev_pfx) -> bool:
+    if (rev_pfx is None):
+        return None
+    else:
+        ins = head(rev_pfx)
+        op = head(ins)
+        rwd = xa_be_x64_lc_rw_def(ins)
+        if (rwd is None):
+            return None
+        elif al_num_eq((tail(rwd) & al_wrap((1 << (ri & 63)))), 0):
+            return xa_be_x64_lc_ri32_p(ri, tail(rev_pfx))
+        elif (al_num_eq(op, 42) or al_num_eq(op, 120) or al_num_eq(op, 135) or al_num_eq(op, 261)):
+            return True
+        elif (al_num_eq(op, 145) and al_num_eq(nth(1, ins), 32)):
+            return True
+        else:
+            return None
+
+# Find the first back-edge loop header matching `lc-scan-path` with loop-invariant `a`/`lim`, proven 32-bit `ri`,
+# and two dead cache registers `(k1, k2)`.
+# local
+def xa_be_x64_lc_find(xs, bm, cands, lt_m, ref_m, no_mv_ret_p, lv_ctx):
+    if (xs is None):
+        return None
+    else:
+        ins = head(xs)
+        r1 = tail(xs)
+        if (not (al_num_eq(head(ins), 0) and (nth(1, ins) in bm))):
+            return xa_be_x64_lc_find(r1, bm, cands, lt_m, ref_m, no_mv_ret_p, lv_ctx)
+        else:
+            hdr = nth(1, ins)
+            hit = xa_be_x64_lc_scan_path(r1, hdr, 24, ref_m, None, 0, None)
+            if (hit is None):
+                return xa_be_x64_lc_find(r1, bm, cands, lt_m, ref_m, no_mv_ret_p, lv_ctx)
+            else:
+                rev_pfx = nth(0, hit)
+                lm = nth(1, hit)
+                sm = nth(2, hit)
+                rwm = nth(3, hit)
+                exits = nth(4, hit)
+                pfx_exits = nth(5, hit)
+                a = nth(2, lm)
+                ri = nth(3, lm)
+                lim = nth(4, lm)
+                after_ld = nth(9, lm)
+                after_be = nth(3, sm)
+                ok_ri = (
+                    xa_be_x64_pp_sld_dead_p(ri, after_ld, lt_m, no_mv_ret_p, lv_ctx)
+                    if al_truthy(xa_be_x64_lc_ri32_p(ri, rev_pfx))
+                    else None
+                )
+                ok_inv = (xa_be_x64_lc_reach_ok_p([hdr], {}, a, lim, lt_m, 512) if al_truthy(ok_ri) else None)
+                k1 = (
+                    xa_be_x64_lc_pick_reg(cands, rwm, r1, after_be, exits, lt_m, no_mv_ret_p, lv_ctx)
+                    if al_truthy(ok_inv)
+                    else -1
+                )
+                k2 = (
+                    xa_be_x64_lc_pick_reg(cands, (rwm | al_wrap((1 << (k1 & 63)))), r1, after_be, exits, lt_m, no_mv_ret_p, lv_ctx)
+                    if (k1 >= 0)
+                    else -1
+                )
+                if (k2 >= 0):
+                    return [hdr, k1, k2, lm, sm, reverse(rev_pfx), r1, pfx_exits]
+                else:
+                    return xa_be_x64_lc_find(r1, bm, cands, lt_m, ref_m, no_mv_ret_p, lv_ctx)
+
+# True when `pfx` tail neither reads nor writes any register in `mask` (`iv`/`lim2`), and every branch target has dead RFLAGS.
+# local
+def xa_be_x64_lc_u2_pfx_ok_p(xs, mask: int, lt_m) -> bool:
+    if (xs is None):
+        return True
+    else:
+        ins = head(xs)
+        op = head(ins)
+        rwd = xa_be_x64_lc_rw_def(ins)
+        return (
+            (
+                (
+                    xa_be_x64_lc_u2_pfx_ok_p(tail(xs), mask, lt_m)
+                    if al_truthy((
+                        True
+                        if (not (al_num_eq(op, 5) or al_num_eq(op, 6)))
+                        else (
+                            lambda tl:
+                                (xa_be_x64_pp_r2_flags_dead_lt_p(tl, lt_m, 16) if (not (tl is None)) else None)
+                        )(lt_m.get(nth(2, ins)))
+                    ))
+                    else None
+                )
+                if al_num_eq((head(rwd) & mask), 0)
+                else None
+            )
+            if (not (rwd is None))
+            else None
+        )
+
+# Rewrite `pfx` for unrolled lane `step` (`0..k-1`): strip unreferenced fallthrough labels `(0 L)` so zero duplicate
+# labels are emitted across lanes, bump first load's disp by `4 * step`, and redirect every `(5|6 cc L)` to a cold bridge.
+# local
+def xa_be_x64_lc_u2_rw_pfx(xs, first: bool, iv: int, lim2: int, step: int, r_adj: int, tag, bi: int, acc, stubs):
+    if (xs is None):
+        return [reverse(acc), stubs]
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if al_num_eq(op, 0):
+            return xa_be_x64_lc_u2_rw_pfx(tail(xs), first, iv, lim2, step, r_adj, tag, bi, acc, stubs)
+        elif (al_truthy(first) and (step > 0)):
+            d1 = al_wrap((xa_idx_disp(ins) + al_wrap((4 * step))))
+            i1 = [op, nth(1, ins), nth(2, ins), nth(3, ins), d1]
+            return xa_be_x64_lc_u2_rw_pfx(tail(xs), None, iv, lim2, step, r_adj, tag, bi, cons(i1, acc), stubs)
+        elif (al_num_eq(op, 5) or al_num_eq(op, 6)):
+            bl = (tag + str(bi))
+            br = (
+                [[0, bl], [11, lim2, r_adj], [11, iv, step], [7, nth(2, ins)]]
+                if (step > 0)
+                else [[0, bl], [11, lim2, r_adj], [7, nth(2, ins)]]
+            )
+            return xa_be_x64_lc_u2_rw_pfx(tail(xs), None, iv, lim2, step, r_adj, tag, al_wrap((bi + 1)), cons([5, nth(1, ins), bl], acc), xa_rev_prepend(br, stubs))
+        else:
+            return xa_be_x64_lc_u2_rw_pfx(tail(xs), None, iv, lim2, step, r_adj, tag, bi, cons(ins, acc), stubs)
+
+# Build lanes `step .. n-1` of the `n`-way unrolled zero-copy fast loop using module-unique prefix `lp`.
+# local
+def xa_be_x64_lc_u4_lanes(step: int, n: int, pfx, iv: int, lim2: int, k1: int, k2: int, lm, sm, ld_ins, st_ins, sh_ri, sh_rw, lp: str, bacc, stubs):
+    if (step >= n):
+        return [bacc, stubs]
+    else:
+        r_adj = al_wrap((n - 1))
+        ss = str(step)
+        rv = nth(1, lm)
+        ri = nth(3, lm)
+        lim = nth(4, lm)
+        lt1 = nth(7, lm)
+        rw = nth(0, sm)
+        lt2 = nth(1, sm)
+        ml = (lp + "um" + ss)
+        gl = (lp + "ug" + ss)
+        mtl = (lp + "umt" + ss)
+        tl = (lp + "ut" + ss)
+        rp = xa_be_x64_lc_u2_rw_pfx(pfx, True, iv, lim2, step, r_adj, (lp + "ub" + ss + "_"), 0, None, stubs)
+        r_iv = ([[11, iv, step]] if (step > 0) else None)
+        ms = xa_append_fast(
+            [[0, ml], [22, ri, lim], [5, "ae", mtl]],
+            xa_append_fast(
+                sh_ri,
+                xa_append_fast(
+                    [ld_ins, [7, gl], [0, mtl], [11, lim2, r_adj]],
+                    xa_append_fast(
+                        r_iv,
+                        xa_append_fast(
+                            [[7, lt1], [0, tl], [56, rv, k2], [11, lim2, r_adj]],
+                            xa_append_fast(r_iv, [[7, lt2]])
+                        )
+                    )
+                )
+            )
+        )
+        bdy = xa_append_fast(
+            nth(0, rp),
+            xa_append_fast(
+                [[22, ri, k1], [5, "ne", ml], [0, gl], [22, rw, lim], [5, "ae", tl], [1, k1, rw]],
+                xa_append_fast(sh_rw, [st_ins])
+            )
+        )
+        return xa_be_x64_lc_u4_lanes(al_wrap((step + 1)), n, pfx, iv, lim2, k1, k2, lm, sm, ld_ins, st_ins, sh_ri, sh_rw, lp, xa_rev_prepend(bdy, bacc), xa_rev_prepend(ms, nth(1, rp)))
+
+# Build 4x unrolled zero-copy fast loop `<lp>u2` (entered from scalar `hot-seq` after `(11 iv 1) (22 iv lim2) (5 "l" <lp>u2_ent)`
+# so `k1`/`k2` are already warm; checks `(11 lim2 -3) (5 "o" <lp>u2_fin)` for zero signed underflow on all 2^64 `lim2`).
+# local
+def xa_be_x64_lc_u2_build(pfx, hdr, k1: int, k2: int, lm, sm, lp: str, lt_m, no_mv_ret_p, lv_ctx, stubs):
+    lop = nth(0, lm)
+    rv = nth(1, lm)
+    a = nth(2, lm)
+    ri = nth(3, lm)
+    lim = nth(4, lm)
+    shk = nth(5, lm)
+    disp = nth(6, lm)
+    lt1 = nth(7, lm)
+    rw = nth(0, sm)
+    lt2 = nth(1, sm)
+    bt0 = nth(2, sm)
+    after_be = nth(3, sm)
+    lgot0 = nth(4, sm)
+    b0 = nth(0, bt0)
+    b1 = nth(1, bt0)
+    b2 = nth(2, bt0)
+    iv = nth(1, b0)
+    lim2 = nth(2, b1)
+    ex_l = (
+        nth(1, head(after_be))
+        if (pairp(after_be) and (al_num_eq(head(head(after_be)), 7) or al_num_eq(head(head(after_be)), 8)))
+        else None
+    )
+    p0 = (head(pfx) if pairp(pfx) else None)
+    p0_op = (-1 if (p0 is None) else head(p0))
+    p0_d = (xa_idx_disp(p0) if (al_num_eq(p0_op, 42) or al_num_eq(p0_op, 120)) else 2147483647)
+    forb = (al_wrap((1 << (a & 63))) | (al_wrap((1 << (lim & 63))) | (al_wrap((1 << (ri & 63))) | (al_wrap((1 << (rw & 63))) | (al_wrap((1 << (rv & 63))) | (al_wrap((1 << (k1 & 63))) | al_wrap((1 << (k2 & 63)))))))))
+    m_il = (al_wrap((1 << (iv & 63))) | al_wrap((1 << (lim2 & 63))))
+    if (not (al_num_eq(lop, 42) and
+        (lgot0 is None) and
+        (not (ex_l is None)) and
+        al_truthy(xa_be_x64_peep_local_lbl_p(ex_l)) and
+        al_num_eq(nth(2, b0), 1) and
+        al_num_eq(nth(1, b1), iv) and
+        (not al_num_eq(iv, lim2)) and
+        al_equal(nth(1, b2), "l") and
+        (not al_num_eq(iv, 4)) and
+        (not al_num_eq(iv, 5)) and
+        (not al_num_eq(lim2, 4)) and
+        (not al_num_eq(lim2, 5)) and
+        al_num_eq((forb & m_il), 0) and
+        al_truthy(xa_be_x64_pp_sld_dead_p(rv, after_be, lt_m, no_mv_ret_p, lv_ctx)) and
+        (al_num_eq(p0_op, 42) or al_num_eq(p0_op, 120)) and
+        al_num_eq(nth(3, p0), iv) and
+        (not al_num_eq(nth(1, p0), iv)) and
+        (not al_num_eq(nth(2, p0), iv)) and
+        (not al_num_eq(nth(1, p0), lim2)) and
+        (not al_num_eq(nth(2, p0), lim2)) and
+        numberp(p0_d) and
+        (p0_d <= 2147483635) and
+        al_truthy(xa_be_x64_lc_u2_pfx_ok_p(tail(pfx), m_il, lt_m)) and
+        al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(lt_m.get(lt1), lt_m, 16)) and
+        al_truthy(xa_be_x64_pp_r2_flags_dead_lt_p(lt_m.get(lt2), lt_m, 16)))):
+        return None
+    else:
+        ld_ins = ([42, k2, a, ri] if al_num_eq(disp, 0) else [42, k2, a, ri, disp])
+        st_ins = ([43, a, rw, k2] if al_num_eq(disp, 0) else [43, a, rw, k2, disp])
+        sh_ri = ([[34, ri, shk]] if (shk > 0) else None)
+        sh_rw = ([[34, rw, shk]] if (shk > 0) else None)
+        u2_ent = (lp + "u2_ent")
+        u2_lbl = (lp + "u2")
+        u2_fin = (lp + "u2_fin")
+        ls = xa_be_x64_lc_u4_lanes(0, 4, pfx, iv, lim2, k1, k2, lm, sm, ld_ins, st_ins, sh_ri, sh_rw, lp, None, stubs)
+        pre = [
+            [0, u2_ent],
+            [11, lim2, -3],
+            [5, "o", u2_fin],
+            [22, iv, lim2],
+            [5, "ge", u2_fin],
+            [267],
+            [0, u2_lbl]
+        ]
+        post = [
+            [11, iv, 4],
+            [22, iv, lim2],
+            [5, "l", u2_lbl],
+            [0, u2_fin],
+            [11, lim2, 3],
+            [22, iv, lim2],
+            [5, "ge", ex_l],
+            [7, hdr]
+        ]
+        seq = xa_append_fast(pre, xa_append_fast(reverse(nth(0, ls)), post))
+        return xa_rev_prepend(seq, nth(1, ls))
+
+# Collect `pfx` side-exit targets occurring BEFORE `pfx` unconditionally writes `rv` (any exit after `pfx`
+# overwrites `rv` observes `pfx`'s fresh value, never the previous iteration's loaded `A[ri]`).
+# local
+def xa_be_x64_lc_zc_pfx_exits(xs, rv: int, acc):
+    if (xs is None):
+        return acc
+    else:
+        ins = head(xs)
+        op = head(ins)
+        rwd = xa_be_x64_lc_rw_def(ins)
+        if (al_num_eq(op, 5) or al_num_eq(op, 6)):
+            return xa_be_x64_lc_zc_pfx_exits(tail(xs), rv, cons(nth(2, ins), acc))
+        elif ((not (rwd is None)) and (not al_num_eq((tail(rwd) & al_wrap((1 << (rv & 63)))), 0))):
+            return acc
+        else:
+            return xa_be_x64_lc_zc_pfx_exits(tail(xs), rv, acc)
+
+# True when zero-copy `k2` mode is sound: `rv` is dead at `hdr-tail`, `after-be`, `lt1`, and every `pfx` side-exit
+# reached before `pfx` overwrites `rv`, and `rv` is neither the loop counter `iv` nor the loop bound `lim2`.
+# local
+def xa_be_x64_lc_zc_ok_p(rv: int, pfx, hdr_tail, after_be, lt1, bt0, lt_m, no_mv_ret_p, lv_ctx) -> bool:
+    b0 = nth(0, bt0)
+    b1 = nth(1, bt0)
+    ex = cons(lt1, xa_be_x64_lc_zc_pfx_exits(pfx, rv, None))
+    return (
+        (
+            (
+                (
+                    (
+                        xa_be_x64_lc_dead_exits_p(rv, ex, lt_m, no_mv_ret_p, lv_ctx)
+                        if al_truthy(xa_be_x64_pp_sld_dead_p(rv, after_be, lt_m, no_mv_ret_p, lv_ctx))
+                        else None
+                    )
+                    if al_truthy(xa_be_x64_pp_sld_dead_p(rv, hdr_tail, lt_m, no_mv_ret_p, lv_ctx))
+                    else None
+                )
+                if (not al_num_eq(rv, nth(2, b1)))
+                else None
+            )
+            if (not al_num_eq(rv, nth(1, b1)))
+            else None
+        )
+        if (not al_num_eq(rv, nth(1, b0)))
+        else None
+    )
+
+# Emit rewritten scalar forwarding body (and optional 4x unrolled fast loop) for `xa-be-x64-pp-lc-stlf`.
+# Any referenced `(0 L2)` is routed to a cold stub that resets `k1 = sentinel` and stores `rv` directly (never poisoning `k1`/`k2`).
+# local
+def xa_be_x64_lc_rw_body(xs, hdr, k1: int, k2: int, lm, sm, pfx, hdr_tail, pfx_exits, lp: str, miss_l, got_l, st_l, t2_l, lt_m, no_mv_ret_p, lv_ctx, acc, stubs):
+    lop = nth(0, lm)
+    rv = nth(1, lm)
+    a = nth(2, lm)
+    ri = nth(3, lm)
+    lim = nth(4, lm)
+    shk = nth(5, lm)
+    disp = nth(6, lm)
+    lt1 = nth(7, lm)
+    l1 = nth(8, lm)
+    rw = nth(0, sm)
+    lt2 = nth(1, sm)
+    bt0 = nth(2, sm)
+    after_be = nth(3, sm)
+    lgot0 = nth(4, sm)
+    l2 = nth(5, sm)
+    gl = (got_l if (lgot0 is None) else lgot0)
+    b20 = nth(2, bt0)
+    zc_p = (
+        (
+            xa_be_x64_lc_zc_ok_p(rv, pfx, hdr_tail, after_be, lt1, bt0, lt_m, no_mv_ret_p, lv_ctx)
+            if (lgot0 is None)
+            else None
+        )
+        if al_num_eq(lop, 42)
+        else None
+    )
+    u2_st = (
+        xa_be_x64_lc_u2_build(pfx, hdr, k1, k2, lm, sm, lp, lt_m, no_mv_ret_p, lv_ctx, stubs)
+        if al_truthy(zc_p)
+        else None
+    )
+    be_tgt = (nth(2, b20) if (u2_st is None) else (lp + "u2_ent"))
+    bt = [nth(0, bt0), nth(1, bt0), [5, nth(1, b20), be_tgt]]
+    ld_dst = (k2 if al_truthy(zc_p) else rv)
+    st_src = (k2 if al_truthy(zc_p) else rv)
+    ld_ins = ([lop, ld_dst, a, ri] if al_num_eq(disp, 0) else [lop, ld_dst, a, ri, disp])
+    st_ins = ([43, a, rw, st_src] if al_num_eq(disp, 0) else [43, a, rw, st_src, disp])
+    st_rv = ([43, a, rw, rv] if al_num_eq(disp, 0) else [43, a, rw, rv, disp])
+    hit_mv = ([56, rv, k2] if al_num_eq(lop, 42) else [145, 32, rv, k2])
+    miss_blk = xa_append_fast(
+        [[0, miss_l], [22, ri, lim], [5, "ae", lt1]],
+        xa_append_fast(
+            (None if (l1 is None) else [[0, l1]]),
+            xa_append_fast(([[34, ri, shk]] if (shk > 0) else None), [ld_ins, [7, gl]])
+        )
+    )
+    l2_stub = (
+        None
+        if (l2 is None)
+        else (
+            lambda ex_l:
+                xa_append_fast(
+                    [[0, l2], [4, k1, 4611686018427387904]],
+                    xa_append_fast(
+                        ([[34, rw, shk]] if (shk > 0) else None),
+                        [st_rv, nth(0, bt0), nth(1, bt0), [5, nth(1, b20), hdr], [7, ex_l]]
+                    )
+                )
+        )(nth(1, head(after_be)))
+    )
+    zc_stubs = xa_append_fast((None if (not al_truthy(zc_p)) else [[0, t2_l], [56, rv, k2], [7, lt2]]), l2_stub)
+    stubs1 = (stubs if (u2_st is None) else u2_st)
+    hot_seq = (
+        xa_append_fast(
+            [[22, ri, k1], [5, "ne", miss_l], [0, gl], [22, rw, lim], [5, "ae", t2_l], [0, st_l], [1, k1, rw]],
+            xa_append_fast(([[34, rw, shk]] if (shk > 0) else None), cons(st_ins, bt))
+        )
+        if al_truthy(zc_p)
+        else xa_append_fast(
+            [
+                [22, ri, k1],
+                [5, "ne", miss_l],
+                hit_mv,
+                [0, gl],
+                [22, rw, lim],
+                [5, "ae", lt2],
+                [1, k1, rw],
+                [56, k2, rv]
+            ],
+            xa_append_fast(([[34, rw, shk]] if (shk > 0) else None), cons(st_ins, bt))
+        )
+    )
+    return [after_be, xa_rev_prepend(hot_seq, acc), xa_rev_prepend(zc_stubs, xa_rev_prepend(miss_blk, stubs1))]
+
+# Rewrite function IR with sentinel initialization on every entry/back-edge to `hdr` and forwarded loop body.
+# local
+def xa_be_x64_lc_rw_fn(xs, hdr, k1: int, k2: int, lm, sm, pfx, hdr_tail, pfx_exits, lp: str, in_hdr: bool, done: bool, prev_op: int, sid: int, lt_m, no_mv_ret_p, lv_ctx, acc, stubs):
+    if (xs is None):
+        return xa_rev_prepend(acc, reverse(stubs))
+    else:
+        ins = head(xs)
+        r1 = tail(xs)
+        op = head(ins)
+        sent = 4611686018427387904
+        if (al_truthy(in_hdr) and (not al_truthy(done)) and al_equal(xa_be_x64_lc_match_ld(xs), lm)):
+            ml = (lp + "m_" + str(sid))
+            gl = (lp + "g_" + str(sid))
+            sl = (lp + "s_" + str(sid))
+            tl = (lp + "t_" + str(sid))
+            rb = xa_be_x64_lc_rw_body(xs, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, ml, gl, sl, tl, lt_m, no_mv_ret_p, lv_ctx, acc, stubs)
+            return xa_be_x64_lc_rw_fn(nth(0, rb), hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, None, True, 5, al_wrap((sid + 1)), lt_m, no_mv_ret_p, lv_ctx, nth(1, rb), nth(2, rb))
+        elif (al_num_eq(op, 0) and al_equal(nth(1, ins), hdr)):
+            has_aln = (
+                (
+                    al_bool(al_num_eq(prev_op, 51)) or
+                    (al_bool(al_num_eq(prev_op, 191)) or al_bool(al_num_eq(prev_op, 267)))
+                ) and
+                pairp(acc)
+            )
+            fall_p = al_bool((not (al_num_eq(prev_op, 7) or
+                al_num_eq(prev_op, 8) or
+                al_num_eq(prev_op, 21) or
+                al_num_eq(prev_op, 60) or
+                (al_truthy(has_aln) and
+                    pairp(tail(acc)) and
+                    al_truthy((
+                        lambda pp:
+                            (
+                                al_bool(al_num_eq(pp, 7)) or
+                                (al_bool(al_num_eq(pp, 8)) or (al_bool(al_num_eq(pp, 21)) or al_bool(al_num_eq(pp, 60))))
+                            )
+                    )(head(head(tail(acc)))))))))
+            acc1 = (cons(ins, acc) if (not al_truthy(fall_p)) else (cons(ins, cons(head(acc), cons([4, k1, sent], tail(acc)))) if al_truthy(has_aln) else cons(ins, cons([4, k1, sent], acc))))
+            return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, al_bool((not al_truthy(done))), done, 0, sid, lt_m, no_mv_ret_p, lv_ctx, acc1, stubs)
+        elif ((al_num_eq(op, 7) or al_num_eq(op, 8)) and al_equal(nth(1, ins), hdr)):
+            return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, None, done, 7, sid, lt_m, no_mv_ret_p, lv_ctx, cons([7, hdr], cons([4, k1, sent], acc)), stubs)
+        elif ((al_num_eq(op, 5) or al_num_eq(op, 6)) and al_equal(nth(2, ins), hdr)):
+            if al_truthy(xa_be_x64_pp_sld_dead_p(k1, r1, lt_m, no_mv_ret_p, lv_ctx)):
+                p0 = (head(acc) if pairp(acc) else None)
+                po = (-1 if (p0 is None) else head(p0))
+                fuse_p = (
+                    (
+                        (al_bool(al_num_eq(po, 22)) or al_bool(al_num_eq(po, 28))) and
+                        (al_bool((not al_num_eq(nth(1, p0), k1))) and al_bool((not al_num_eq(nth(2, p0), k1))))
+                    ) or
+                    (al_bool(al_num_eq(po, 10)) and al_bool((not al_num_eq(nth(1, p0), k1))))
+                )
+                acc1 = (
+                    cons([5, nth(1, ins), hdr], cons(p0, cons([4, k1, sent], tail(acc))))
+                    if al_truthy(fuse_p)
+                    else cons([5, nth(1, ins), hdr], cons([4, k1, sent], acc))
+                )
+                return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, in_hdr, done, 5, sid, lt_m, no_mv_ret_p, lv_ctx, acc1, stubs)
+            else:
+                rl = (lp + "r_" + str(sid))
+                return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, in_hdr, done, 5, al_wrap((sid + 1)), lt_m, no_mv_ret_p, lv_ctx, cons([5, nth(1, ins), rl], acc), cons([7, hdr], cons([4, k1, sent], cons([0, rl], stubs))))
+        elif al_num_eq(op, 6):
+            return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, in_hdr, done, 5, sid, lt_m, no_mv_ret_p, lv_ctx, cons([5, nth(1, ins), nth(2, ins)], acc), stubs)
+        elif al_num_eq(op, 8):
+            return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, None, done, 7, sid, lt_m, no_mv_ret_p, lv_ctx, cons([7, nth(1, ins)], acc), stubs)
+        else:
+            return xa_be_x64_lc_rw_fn(r1, hdr, k1, k2, lm, sm, pfx, hdr_tail, pfx_exits, lp, in_hdr, done, op, sid, lt_m, no_mv_ret_p, lv_ctx, cons(ins, acc), stubs)
+
+# True when any key in `ks` starts with prefix `pfx`.
+# local
+def xa_be_x64_lc_pfx_used_p(ks, pfx: str) -> bool:
+    if (ks is None):
+        return None
+    elif (stringp(head(ks)) and
+        (al_len(head(ks)) >= al_len(pfx)) and
+        al_truthy(string_eq_at(head(ks), 0, pfx))):
+        return True
+    else:
+        return xa_be_x64_lc_pfx_used_p(tail(ks), pfx)
+
+# Pick a module-unique bijective label prefix `.Llc_<len>_<fn>_<k>_` colliding with no label in `lt-m` or `ref-m`.
+# local
+def xa_be_x64_lc_fresh_pfx(tag: str, lt_m, ref_m, k: int) -> str:
+    cand = (".Llc_" + tag + "_" + str(k) + "_")
+    if (al_truthy(xa_be_x64_lc_pfx_used_p(map_keys(lt_m), cand)) or
+        al_truthy(xa_be_x64_lc_pfx_used_p(map_keys(ref_m), cand))):
+        return xa_be_x64_lc_fresh_pfx(tag, lt_m, ref_m, al_wrap((k + 1)))
+    else:
+        return cand
+
+# Fast O(N) pre-check: true only when `ir` contains both an indexed 32-bit load (`42`/`120`) and store (`43`).
+# local
+def xa_be_x64_lc_has_ldst_p(xs, has_ld: bool, has_st: bool) -> bool:
+    if (al_truthy(has_ld) and al_truthy(has_st)):
+        return True
+    elif (xs is None):
+        return None
+    else:
+        op = head(head(xs))
+        return xa_be_x64_lc_has_ldst_p(tail(xs), (has_ld if al_truthy(has_ld) else (al_bool(al_num_eq(op, 42)) or al_bool(al_num_eq(op, 120)))), (has_st if al_truthy(has_st) else al_bool(al_num_eq(op, 43))))
+
+# Fast O(N) pattern pre-check: true only when some back-edge header matches `lc-scan-path` (skips `lv-solve` on 99% of fns).
+# local
+def xa_be_x64_lc_any_pat_p(xs, bm, ref_m) -> bool:
+    if (xs is None):
+        return None
+    else:
+        ins = head(xs)
+        r1 = tail(xs)
+        if (al_num_eq(head(ins), 0) and
+            (nth(1, ins) in bm) and
+            (not (xa_be_x64_lc_scan_path(r1, nth(1, ins), 24, ref_m, None, 0, None) is None))):
+            return True
+        else:
+            return xa_be_x64_lc_any_pat_p(r1, bm, ref_m)
+
+# Public entry for R25-5: loop-carried STLF register forwarding + zero-copy 4x fast-loop unroller.
+def xa_be_x64_pp_lc_stlf(ir, no_mv_ret_p, lv_ctx):
+    if ((not al_truthy(xa_be_x64_lc_has_ldst_p(ir, None, None))) or
+        al_truthy(xa_be_x64_pp_has_indirect_lbl_p(ir)) or
+        (not al_truthy(xa_be_x64_pp_sld_last_nft_p(ir, None))) or
+        al_truthy(xa_be_x64_pp_csf_frame_split_p(tail(ir), None))):
+        return ir
+    else:
+        bm = xa_be_x64_pp_abl_scan(ir, 0, {}, {})
+        if al_num_eq(al_len(bm), 0):
+            return ir
+        else:
+            ref_m = xa_be_x64_collect_ref_lbls(ir, {})
+            if (not al_truthy(xa_be_x64_lc_any_pat_p(ir, bm, ref_m))):
+                return ir
+            else:
+                lt_m = xa_be_x64_pp_dm120_lbl_map(ir, {})
+                ctx = xa_be_x64_pp_sld_lv_ctx(ir, no_mv_ret_p, lv_ctx)
+                if (ctx is None):
+                    return ir
+                else:
+                    cands = xa_append_fast([11, 10, 9, 8, 6, 2, 1, 0], xa_be_x64_lc_pro_saved(ir, 20, None))
+                    hit = xa_be_x64_lc_find(ir, bm, cands, lt_m, ref_m, no_mv_ret_p, ctx)
+                    if (hit is None):
+                        return ir
+                    else:
+                        lp = xa_be_x64_lc_fresh_pfx(xa_be_x64_pp_fn_tag(ir), lt_m, ref_m, 0)
+                        return xa_be_x64_lc_rw_fn(ir, nth(0, hit), nth(1, hit), nth(2, hit), nth(3, hit), nth(4, hit), nth(5, hit), nth(6, hit), nth(7, hit), lp, None, None, -1, 0, lt_m, no_mv_ret_p, ctx, None, None)
 

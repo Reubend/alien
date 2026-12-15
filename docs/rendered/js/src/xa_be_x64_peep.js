@@ -5879,6 +5879,12 @@ function xaBeX64PpTryFoldSext32After(ins, nx, r2, ltM, noMvRetP) {
     al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
     return cons([[10n, d, nth(2n, head(r2))], ins], tail(r2));
   } else if ((pairp(r2) &&
+    (head(head(r2)) === 28n) &&
+    (nth(1n, head(r2)) === d2) &&
+    (nth(2n, head(r2)) === d2) &&
+    al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 40n)))) {
+    return cons([[28n, d, d], ins], tail(r2));
+  } else if ((pairp(r2) &&
     (head(head(r2)) === 22n) &&
     ((nth(1n, head(r2)) === d2) || (nth(2n, head(r2)) === d2)) &&
     al_truthy(xaBeX64PpR2DeadSrP(d2, tail(r2), ltM, noMvRetP, 96n)))) {

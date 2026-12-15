@@ -2818,6 +2818,25 @@
 ;; Public R6 (AWFY R9/R10/R11/R12/R13/R14/R15) post-pass entrypoints called from `xa_air_opt_r5.aln` & `xa_air_opt_r4.aln`
 ;; ============================================================================
 
+;; Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`).
+(def- xa-air-r6-has-fma-iv ((iv vec) (i i64) (n i64) has-m has-s) -> (pair bool bool)
+  (if (or (fx>= i n) (and has-m has-s)) (cons has-m has-s)
+    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))))
+      (xa-air-r6-has-fma-iv iv (fx+ i 1) n
+        (or has-m (and (equal op "l.mul") (let ((as (xa-air-inst-args ins)))
+                    (and (fx= (xa-list-len as) 2)
+                         (eq (xa-air-v-op-tag (nth 0 as)) 'var)
+                         (eq (xa-air-v-op-tag (nth 1 as)) 'var)))))
+        (or has-s (and (equal op "l.shl") (let ((as (xa-air-inst-args ins)))
+                    (and (fx= (xa-list-len as) 2) (eq (xa-air-v-op-tag (nth 1 as)) 'imm-i)
+                         (equal (xa-air-v-op-arg1 (nth 1 as)) 3)))))))))
+(def- xa-air-r6-has-fma-p ((blks vec) (b i64) (nb i64) has-m has-s) -> bool
+  (cond ((and has-m has-s) t)
+        ((fx>= b nb) nil)
+        (t (let* ((iv (xa-air-blk-insts (vec-ref blks b)))
+                  (r (xa-air-r6-has-fma-iv iv 0 (vec-len iv) has-m has-s)))
+             (xa-air-r6-has-fma-p blks (fx+ b 1) nb (car r) (cdr r))))))
+
 (def xa-air-opt-r6-post-fn (fn)
   (let* ((at (xa-air-fn-attrs fn))
          (wasm-p (xa-air-v-has-attr-p at "tgt-wasm"))
@@ -2828,7 +2847,10 @@
                   (xa-air-opt-l-cfg-dce
                     (xa-air-opt-r3-win-guard-fn (xa-air-opt-r4-i32-sar3-fn (xa-air-r2j-loop u 16)))))))
          (f0 (xa-air-opt-r11-untag-cmp-fn (xa-air-opt-r12-unbox-nil-mparam-fn (xa-air-opt-r12-unbox-fix-sel-fn fdu))))
-         (f2 (xa-air-opt-r9-untag-mparam-fn (xa-air-opt-r10-unbox-fix-mparam-fn f0)))
+         (f2a (xa-air-opt-r9-untag-mparam-fn (xa-air-opt-r10-unbox-fix-mparam-fn f0)))
+         (f2 (if (or wasm-p a64-p) f2a
+               (let ((b2 (xa-air-fn-blocks f2a)))
+                 (if (xa-air-r6-has-fma-p b2 0 (vec-len b2) nil nil) (xa-air-opt-r1-sar3-fn-ex f2a t) f2a))))
          ;; `r9-tail-dup` is portable across native ISAs (x86-64/AArch64) and skipped on structured-CFG Wasm32;
          ;; `r11-i32-sext-shl` and `r9-loadx-fast` target x86-64 addressing modes only.
          (f3 (if wasm-p f2 (xa-air-opt-r9-tail-dup-fn f2)))

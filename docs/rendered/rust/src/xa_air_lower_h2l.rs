@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 235 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -4601,7 +4601,7 @@ pub fn xa_air_r2_ult_key(lim: Val, len_m: Val) -> Val {
     }
 }
 
-/// Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`.
+/// Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`.
 // local
 fn xa_air_r2_base_off(v: Val, def_m: Val) -> Val {
     let ins = def_m.get(v);
@@ -4614,11 +4614,44 @@ fn xa_air_r2_base_off(v: Val, def_m: Val) -> Val {
             (xa_air_v_op_arg1(nth(1, as_)) >= 0) &&
             (xa_air_v_op_arg1(nth(1, as_)) <= 64)) {
             cons(xa_air_v_op_arg1(nth(0, as_)), xa_air_v_op_arg1(nth(1, as_)))
+        } else if ((xa_list_len(as_) == 2) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("var")) &&
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("imm-i")) &&
+            al_truthy(&(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(0, as_))))) &&
+            (xa_air_v_op_arg1(nth(0, as_)) >= 0) &&
+            (xa_air_v_op_arg1(nth(0, as_)) <= 64)) {
+            cons(xa_air_v_op_arg1(nth(1, as_)), xa_air_v_op_arg1(nth(0, as_)))
         } else {
             cons(v, 0)
         }
     } else {
         cons(v, 0)
+    }
+}
+
+/// True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap).
+// local
+fn xa_air_r2_m8_base_p(base: Val, rm: Val, def_m: Val) -> bool {
+    let bi = def_m.get(base);
+    if (bi.is_none() || (!(xa_air_inst_op(bi).to_string() == "l.shl"))) {
+        None
+    } else {
+        let as_ = xa_air_inst_args(bi);
+        if (!((xa_list_len(as_) == 2) &&
+            al_eq(xa_air_v_op_tag(nth(0, as_)), sym("var")) &&
+            al_eq(xa_air_v_op_tag(nth(1, as_)), sym("imm-i")) &&
+            al_truthy(&(xa_air_s3_fixnum_p(xa_air_v_op_arg1(nth(1, as_))))) &&
+            (xa_air_v_op_arg1(nth(1, as_)) >= 3) &&
+            (xa_air_v_op_arg1(nth(1, as_)) <= 10))) {
+            None
+        } else {
+            let ix = rm.get(xa_air_v_op_arg1(nth(0, as_)));
+            if al_truthy(&(xa_air_r2_iv_bnd_p(ix))) {
+                ((head(ix) >= -4294967296) && (tail(ix) <= 4294967296))
+            } else {
+                None
+            }
+        }
     }
 }
 
@@ -4797,7 +4830,11 @@ fn xa_air_r2_eval_cmp(op: Val, as_: Val, rm: Val, um: Val, wm: Val, len_m: Val, 
                     } else {
                         let bo = xa_air_r2_base_off(vx, def_m);
                         let w = wm.get(concat(head(bo), ":", lk));
-                        if ((!w.is_none()) && (head(w) == 0) && (tail(bo) >= 0) && (tail(bo) <= tail(w))) {
+                        if ((!w.is_none()) &&
+                            (tail(bo) >= 0) &&
+                            (tail(bo) <= tail(w)) &&
+                            ((head(w) == 0) ||
+                                (((tail(bo) >> 3) == (tail(w) >> 3)) && al_truthy(&(xa_air_r2_m8_base_p(head(bo), rm, def_m)))))) {
                             1
                         } else {
                             -1

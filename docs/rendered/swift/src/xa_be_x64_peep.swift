@@ -5911,6 +5911,12 @@ private func xaBeX64PpTryFoldSext32After(_ ins: Any?, _ nx: Any?, _ r2: Any?, _ 
         (xaBeX64PpR2DeadSrP(d2, r2.1, ltM, noMvRetP, 40)) != nil) {
         return ([[10, d, nth(2, r2.0)], ins], r2.1)
     } else if (pairp(r2) &&
+        r2.0.0 == 28 &&
+        nth(1, r2.0) == d2 &&
+        nth(2, r2.0) == d2 &&
+        (xaBeX64PpR2DeadSrP(d2, r2.1, ltM, noMvRetP, 40)) != nil) {
+        return ([[28, d, d], ins], r2.1)
+    } else if (pairp(r2) &&
         r2.0.0 == 22 &&
         (nth(1, r2.0) == d2 || nth(2, r2.0) == d2) &&
         (xaBeX64PpR2DeadSrP(d2, r2.1, ltM, noMvRetP, 96)) != nil) {

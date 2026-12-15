@@ -1,19 +1,24 @@
 #!/usr/bin/env alien-run
-;;; bench/awfy/run.aln -- Reproducible 6-runtime Are We Fast Yet (11-benchmark) suite runner.
-;;; Compiles and benchmarks Alien (-O2), C++ (clang++ -O3 -ffp-contract=off), Rust (rustc -O),
-;;; Go (go build), Node.js (V8), and Bun (JSC) across all 11 canonical AWFY workloads, asserting
-;;; 100% checksum verification on every run, writing bench/awfy/results.json, and refreshing SVGs.
-;;; Usage: ./build/alien-run bench/awfy/run.aln [--rounds N]
+;;; bench/awfy/run.aln -- Reproducible 8-runtime Are We Fast Yet (11-benchmark) suite runner.
+;;; Compiles and benchmarks Alien (-O2), C (clang -O3 -ffp-contract=off), C++ (clang++ -O3 -ffp-contract=off),
+;;; Rust (rustc -O), OCaml (ocamlopt +flambda -O3), Go (go build), Node.js (V8), and Bun (JSC) across all 11
+;;; canonical AWFY workloads, asserting 100% checksum verification on every run, rotating runtime execution order
+;;; per benchmark, writing bench/awfy/results.json, and refreshing SVGs.
+;;; Usage: ./build/alien-run bench/awfy/run.aln [--rounds N] [--pin CPU] [--allow-no-flambda]
 
 (import sh :as sh)
 (import str :as s)
 
-(def- parse-rounds ((args (list str)) (r i64)) -> i64
+(def- parse-args ((args (list str)) (r i64) (pin str) (allow-nf bool)) -> (list any)
   (cond
-    ((null args) r)
+    ((null args) (list r pin allow-nf))
     ((and (equal (car args) "--rounds") (pairp (cdr args)))
-     (parse-rounds (cdr (cdr args)) (int (car (cdr args)))))
-    (t (parse-rounds (cdr args) r))))
+     (parse-args (cdr (cdr args)) (int (car (cdr args))) pin allow-nf))
+    ((and (equal (car args) "--pin") (pairp (cdr args)))
+     (parse-args (cdr (cdr args)) r (car (cdr args)) allow-nf))
+    ((equal (car args) "--allow-no-flambda")
+     (parse-args (cdr args) r pin t))
+    (t (parse-args (cdr args) r pin allow-nf))))
 
 (def- first-line ((x str)) -> str
   (let ((i (string-find x "\n" 0)))
@@ -24,6 +29,18 @@
     (if (fx= (at r 0) 0)
       (first-line (if (fx> (len (at r 1)) 0) (at r 1) (at r 2)))
       "unknown")))
+
+(def- ocaml-has-flambda-p ((oc str)) -> bool (!io !exec)
+  (let ((r (sh/exec-cmd (list oc "-config") "")))
+    (and (fx= (at r 0) 0) (fx>= (string-find (at r 1) "flambda: true" 0) 0))))
+
+(def- ocaml-ver ((oc str) (fl bool)) -> str (!io !exec)
+  (let ((v (cmd-ver (list oc "-version"))))
+    (cat "ocamlopt " v (if fl " (+flambda)" ""))))
+
+(def- git-dirty-p () -> bool (!io !exec)
+  (let ((r (sh/exec-cmd (list "git" "status" "--porcelain" "--" "src/" "bench/awfy/") "")))
+    (and (fx= (at r 0) 0) (fx> (len (s/trim (at r 1))) 0))))
 
 (def- parse-result-field ((out str) (key str)) -> str
   (let* ((k (cat key "="))
@@ -40,8 +57,9 @@
                    (t (len out)))))
         (s/trim (sub out st en))))))
 
-(def- run-arm ((cmd (list str))) -> f64 (!io !exec)
-  (let ((r (sh/exec-cmd cmd "")))
+(def- run-arm ((cmd (list str)) (pin str)) -> f64 (!io !exec)
+  (let* ((full (if (equal pin "") cmd (cons "taskset" (cons "-c" (cons pin cmd)))))
+         (r (sh/exec-cmd full "")))
     (if (not (fx= (at r 0) 0))
       (error (cat "bench failed rc=" (str (at r 0)) ": " (at r 1) (at r 2)))
       (let* ((out (at r 1))
@@ -83,37 +101,59 @@
 (def- geomean-prod ((p f64) (n i64)) -> f64
   (nth-root-bisect p n 0.001 1000.0 64))
 
-(def- run-kernels ((ks (list any)) (work str) (rounds i64) (acc (list str)) (g-cpp f64) (g-rs f64) (g-go f64) (g-v8 f64) (g-bun f64) (cnt i64)) -> (list any) (!io !exec)
+;; Run the 8 runtime arms for one kernel in rotated order starting at slot `rot`, returning map of key -> ms.
+(def- run-rotated-arms ((arms (vec any)) (rot i64) (i i64) (pin str) (m (map str f64))) -> (map str f64) (!io !exec)
+  (if (fx>= i 8) m
+    (let* ((slot (fxmod (fx+ rot i) 8))
+           (a (at arms slot))
+           (ms (run-arm (nth 1 a) pin)))
+      (run-rotated-arms arms rot (fx+ i 1) pin (put m (nth 0 a) ms)))))
+
+(def- run-kernels ((ks (list any)) (work str) (rounds i64) (pin str) (acc (list str))
+                   (g-c f64) (g-cpp f64) (g-rs f64) (g-ml f64) (g-go f64) (g-v8 f64) (g-bun f64) (cnt i64)) -> (list any) (!io !exec)
   (if (null ks)
-    (list (reverse acc) g-cpp g-rs g-go g-v8 g-bun cnt)
+    (list (reverse acc) g-c g-cpp g-rs g-ml g-go g-v8 g-bun cnt)
     (let* ((k (car ks))
            (nm (nth 0 k))
            (inner (nth 1 k))
            (rs (str rounds))
            (ins (str inner))
-           (ta (run-arm (list (cat work "/aln_" nm) rs ins)))
-           (tc (run-arm (list (cat work "/awfy_cpp") nm rs ins)))
-           (tr (run-arm (list (cat work "/awfy_rs") nm rs ins)))
-           (tg (run-arm (list (cat work "/awfy_go") nm rs ins)))
-           (tv (run-arm (list "node" "bench/awfy/js/awfy.mjs" nm rs ins)))
-           (tb (run-arm (list "bun" "bench/awfy/js/awfy.mjs" nm rs ins)))
-           (rc (f64/ tc ta)) (rr (f64/ tr ta)) (rg (f64/ tg ta)) (rv (f64/ tv ta)) (rb (f64/ tb ta))
+           (arms (vec
+                   (list "alien" (list (cat work "/aln_" nm) rs ins))
+                   (list "c"     (list (cat work "/awfy_c") nm rs ins))
+                   (list "cpp"   (list (cat work "/awfy_cpp") nm rs ins))
+                   (list "rust"  (list (cat work "/awfy_rs") nm rs ins))
+                   (list "ocaml" (list (cat work "/awfy_ml") nm rs ins))
+                   (list "go"    (list (cat work "/awfy_go") nm rs ins))
+                   (list "node"  (list "node" "bench/awfy/js/awfy.mjs" nm rs ins))
+                   (list "bun"   (list "bun" "bench/awfy/js/awfy.mjs" nm rs ins))))
+           (resm (run-rotated-arms arms cnt 0 pin (map)))
+           (ta (get resm "alien")) (tk (get resm "c")) (tc (get resm "cpp")) (tr (get resm "rust"))
+           (tm (get resm "ocaml")) (tg (get resm "go")) (tv (get resm "node")) (tb (get resm "bun"))
+           (rk (f64/ tk ta)) (rc (f64/ tc ta)) (rr (f64/ tr ta)) (rm (f64/ tm ta))
+           (rg (f64/ tg ta)) (rv (f64/ tv ta)) (rb (f64/ tb ta))
            (row (cat "    {\"id\":\"" nm "\",\"inner\":" ins
                      ",\"alien_ms\":" (fmt3 ta)
+                     ",\"c_ms\":" (fmt3 tk)
                      ",\"cpp_ms\":" (fmt3 tc)
                      ",\"rust_ms\":" (fmt3 tr)
+                     ",\"ocaml_ms\":" (fmt3 tm)
                      ",\"go_ms\":" (fmt3 tg)
                      ",\"node_ms\":" (fmt3 tv)
                      ",\"bun_ms\":" (fmt3 tb)
+                     ",\"vs_c\":" (fmt3 rk)
                      ",\"vs_cpp\":" (fmt3 rc)
                      ",\"vs_rust\":" (fmt3 rr)
+                     ",\"vs_ocaml\":" (fmt3 rm)
                      ",\"vs_go\":" (fmt3 rg)
                      ",\"vs_node\":" (fmt3 rv)
                      ",\"vs_bun\":" (fmt3 rb) "}"))
-           (_ (print (cat "  " nm ": Alien=" (fmt3 ta) "ms C++=" (fmt3 tc) "ms Rust=" (fmt3 tr)
-                          "ms Go=" (fmt3 tg) "ms Node=" (fmt3 tv) "ms Bun=" (fmt3 tb) "ms"))))
-      (run-kernels (cdr ks) work rounds (cons row acc)
-        (f64* g-cpp rc) (f64* g-rs rr) (f64* g-go rg) (f64* g-v8 rv) (f64* g-bun rb) (fx+ cnt 1)))))
+           (_ (print (cat "  " nm ": Alien=" (fmt3 ta) "ms C=" (fmt3 tk) "ms C++=" (fmt3 tc)
+                          "ms Rust=" (fmt3 tr) "ms OCaml=" (fmt3 tm) "ms Go=" (fmt3 tg)
+                          "ms Node=" (fmt3 tv) "ms Bun=" (fmt3 tb) "ms"))))
+      (run-kernels (cdr ks) work rounds pin (cons row acc)
+        (f64* g-c rk) (f64* g-cpp rc) (f64* g-rs rr) (f64* g-ml rm)
+        (f64* g-go rg) (f64* g-v8 rv) (f64* g-bun rb) (fx+ cnt 1)))))
 
 (def- join-lines ((xs (list str)) (sep str) (acc str)) -> str
   (cond
@@ -125,7 +165,15 @@
   (s/replace-all (s/replace-all x "\\" "\\\\") "\"" "\\\""))
 
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec)
-  (let* ((rounds (parse-rounds (cdr (sys-argv)) 7))
+  (let* ((pa (parse-args (cdr (sys-argv)) 9 "" nil))
+         (rounds (nth 0 pa))
+         (pin (nth 1 pa))
+         (allow-nf (nth 2 pa))
+         (oc0 (sh/which "ocamlopt"))
+         (ocamlopt (if (null oc0) (error "ocamlopt not found on PATH (install OCaml 5.5+ with Flambda)") oc0))
+         (has-fl (ocaml-has-flambda-p ocamlopt))
+         (_ (if (and (not has-fl) (not allow-nf))
+              (error "ocamlopt lacks Flambda (pass --allow-no-flambda to override)") 0))
          (work (sh/mktemp-dir "alien-awfy-"))
          (ks (list
                (list "Richards" 10)
@@ -140,44 +188,64 @@
                (list "List" 1500)
                (list "Storage" 1000)))
          (_ (build-alien-all ks work))
+         (rk1 (sh/exec-cmd (list "clang" "-O3" "-ffp-contract=off" "-std=c11" "bench/awfy/c/awfy.c" "-lm" "-o" (cat work "/awfy_c")) ""))
+         (_ (if (not (fx= (at rk1 0) 0)) (error (cat "clang build failed: " (at rk1 2))) 0))
          (rc1 (sh/exec-cmd (list "clang++" "-O3" "-ffp-contract=off" "-std=c++17" "bench/awfy/cpp/awfy.cpp" "-o" (cat work "/awfy_cpp")) ""))
          (_ (if (not (fx= (at rc1 0) 0)) (error (cat "clang++ build failed: " (at rc1 2))) 0))
          (rr1 (sh/exec-cmd (list "rustc" "-O" "bench/awfy/rs/awfy.rs" "-o" (cat work "/awfy_rs")) ""))
          (_ (if (not (fx= (at rr1 0) 0)) (error (cat "rustc build failed: " (at rr1 2))) 0))
+         ;; Copy awfy.ml into `work` so ocamlopt writes `.cmi`/`.cmx`/`.o` strictly inside `work` (zero repo pollution).
+         (ml-src (cat work "/awfy.ml"))
+         (_ (write-file ml-src (read-file "bench/awfy/ml/awfy.ml")))
+         (rm1 (sh/exec-cmd (list ocamlopt "-O3" "-I" "+unix" "unix.cmxa" ml-src "-o" (cat work "/awfy_ml")) ""))
+         (_ (if (not (fx= (at rm1 0) 0)) (error (cat "ocamlopt build failed: " (at rm1 1) (at rm1 2))) 0))
          (rg1 (sh/exec-cmd (list "go" "build" "-o" (cat work "/awfy_go") "bench/awfy/go/awfy.go") ""))
          (_ (if (not (fx= (at rg1 0) 0)) (error (cat "go build failed: " (at rg1 2))) 0))
-         (res (run-kernels ks work rounds nil 1.0 1.0 1.0 1.0 1.0 0))
+         (res (run-kernels ks work rounds pin nil 1.0 1.0 1.0 1.0 1.0 1.0 1.0 0))
          (rows (nth 0 res))
-         (nc (nth 6 res))
-         (gm-cpp (geomean-prod (nth 1 res) nc))
-         (gm-rs  (geomean-prod (nth 2 res) nc))
-         (gm-go  (geomean-prod (nth 3 res) nc))
-         (gm-v8  (geomean-prod (nth 4 res) nc))
-         (gm-bun (geomean-prod (nth 5 res) nc))
+         (nc (nth 8 res))
+         (gm-c   (geomean-prod (nth 1 res) nc))
+         (gm-cpp (geomean-prod (nth 2 res) nc))
+         (gm-rs  (geomean-prod (nth 3 res) nc))
+         (gm-ml  (geomean-prod (nth 4 res) nc))
+         (gm-go  (geomean-prod (nth 5 res) nc))
+         (gm-v8  (geomean-prod (nth 6 res) nc))
+         (gm-bun (geomean-prod (nth 7 res) nc))
          (sha (cmd-ver (list "git" "rev-parse" "--short" "HEAD")))
+         (dirty (git-dirty-p))
          (arch (cmd-ver (list "uname" "-m")))
+         (v-c   (cmd-ver (list "clang" "--version")))
          (v-cpp (cmd-ver (list "clang++" "--version")))
          (v-rs  (cmd-ver (list "rustc" "--version")))
+         (v-ml  (ocaml-ver ocamlopt has-fl))
          (v-go  (cmd-ver (list "go" "version")))
          (v-v8  (cmd-ver (list "node" "--version")))
          (v-bun (cmd-ver (list "bun" "--version")))
+         (pin-js (if (equal pin "") "null" (cat "\"" (json-esc pin) "\"")))
          (js (cat
                "{\n"
-               "  \"schema\": \"alien-awfy-bench/1\",\n"
+               "  \"schema\": \"alien-awfy-bench/2\",\n"
                "  \"commit\": \"" (json-esc sha) "\",\n"
+               "  \"dirty\": " (if dirty "true" "false") ",\n"
                "  \"arch\": \"" (json-esc arch) "\",\n"
+               "  \"pin_cpu\": " pin-js ",\n"
+               "  \"execution_order\": \"rotated\",\n"
                "  \"rounds\": " (str rounds) ",\n"
                "  \"warmup\": 3,\n"
                "  \"toolchains\": {\n"
+               "    \"c\": \"" (json-esc v-c) "\",\n"
                "    \"cpp\": \"" (json-esc v-cpp) "\",\n"
                "    \"rust\": \"" (json-esc v-rs) "\",\n"
+               "    \"ocaml\": \"" (json-esc v-ml) "\",\n"
                "    \"go\": \"" (json-esc v-go) "\",\n"
                "    \"node\": \"" (json-esc v-v8) "\",\n"
                "    \"bun\": \"" (json-esc v-bun) "\"\n"
                "  },\n"
                "  \"geomean_vs_alien\": {\n"
+               "    \"c\": " (fmt3 gm-c) ",\n"
                "    \"cpp\": " (fmt3 gm-cpp) ",\n"
                "    \"rust\": " (fmt3 gm-rs) ",\n"
+               "    \"ocaml\": " (fmt3 gm-ml) ",\n"
                "    \"go\": " (fmt3 gm-go) ",\n"
                "    \"node\": " (fmt3 gm-v8) ",\n"
                "    \"bun\": " (fmt3 gm-bun) "\n"
@@ -188,7 +256,9 @@
                "}\n"))
          (_ (write-file "bench/awfy/results.json" js))
          (_ (sh/rm-rf work))
-         (_ (print (cat "[OK] wrote bench/awfy/results.json (geomean vs Alien: C++=" (fmt3 gm-cpp) "x Rust=" (fmt3 gm-rs) "x Go=" (fmt3 gm-go) "x Node=" (fmt3 gm-v8) "x Bun=" (fmt3 gm-bun) "x)")))
+         (_ (print (cat "[OK] wrote bench/awfy/results.json (geomean vs Alien: C=" (fmt3 gm-c)
+                        "x C++=" (fmt3 gm-cpp) "x Rust=" (fmt3 gm-rs) "x OCaml=" (fmt3 gm-ml)
+                        "x Go=" (fmt3 gm-go) "x Node=" (fmt3 gm-v8) "x Bun=" (fmt3 gm-bun) "x)")))
          (gc (sh/exec-cmd (list "./build/alien-run" "bench/awfy/gen_charts.aln" "--root" ".") "")))
     (if (fx= (at gc 0) 0)
       (progn (print "[OK] regenerated docs/assets/bench/awfy-*.svg") 0)

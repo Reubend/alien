@@ -1991,7 +1991,10 @@
                                         (xa-be-x64-pp-hbm-rw rest kreg kv cval lbl-to-bid live-in-m ret-mask nil))
                                       (list lbl-to-bid live-in-m ret-mask kreg))))))))))))
          (ir-dm0 (xa-be-x64-pp-demote-movsxd-rx32-ex (car hbm) no-mv-ret-p (cdr hbm)))
-         (ir-dm1 (if reloc-ok-p (xa-be-x64-pp-cmov-stlf-fwd ir-dm0 no-mv-ret-p (cdr hbm)) ir-dm0))
+         (sld-r (if (eq reloc-ok-p 'o2) (xa-be-x64-pp-sink-ld32-cmp-ex ir-dm0 no-mv-ret-p (cdr hbm)) (cons ir-dm0 (cdr hbm))))
+         (ir-sld (car sld-r))
+         (ir-lc (if (eq reloc-ok-p 'o2) (xa-be-x64-pp-lc-stlf ir-sld no-mv-ret-p (if (eq ir-sld ir-dm0) (cdr sld-r) nil)) ir-sld))
+         (ir-dm1 (if reloc-ok-p (xa-be-x64-pp-cmov-stlf-fwd ir-lc no-mv-ret-p (if (and (eq ir-lc ir-sld) (eq ir-sld ir-dm0)) (cdr hbm) nil)) ir-lc))
          (ir-dm (xa-be-x64-pp-thread-cmp-jmp ir-dm1))
          (ir-rb (if reloc-ok-p (xa-be-x64-pp-reloc-bridge ir-dm) ir-dm)))
     (xa-be-x64-pp-align-back-loops-ex ir-rb (eq reloc-ok-p 'o2))))
@@ -2011,7 +2014,7 @@
 ;;     (C) `(test d, d | cmp d, K); je/jne L` (`0 <= K <= 2^31 - 1`) with `d` dead on both exits & flags dead after.
 ;; ============================================================================
 
-(def- xa-be-x64-pp-dm120-lbl-map (xs m)
+(def xa-be-x64-pp-dm120-lbl-map (xs m)
   (if (null xs) m
     (let ((ins (car xs)))
       (xa-be-x64-pp-dm120-lbl-map (cdr xs)
@@ -2074,6 +2077,39 @@
          (xa-be-x64-pp-dm120-or0-p d r1 (fx- k 1) lt-m no-mv-ret-p or-done))
         (t nil)))))
 
+;; Helper for `dm120` Case (C): true when `xs` starts with `(28 d d | 10 d K)` (`0 <= K <= 2^31-1`) + `(5 "e"|"ne" L)`
+;; with flags dead and `d` dead (or low-32-store-only) on both exits.
+(def- xa-be-x64-pp-dm120-c-p ((d i64) xs lt-m no-mv-ret-p) -> bool
+  (if (or (not (pairp xs)) (not (pairp (cdr xs)))) nil
+    (let* ((i1 (car xs)) (i2 (cadr xs)) (r2 (cddr xs)) (o1 (car i1)) (o2 (car i2)))
+      (and (fx= o2 5) (or (equal (nth 1 i2) "e") (equal (nth 1 i2) "ne"))
+           (or (and (fx= o1 28) (fx= (nth 1 i1) d) (fx= (nth 2 i1) d))
+               (and (fx= o1 10) (fx= (nth 1 i1) d) (numberp (nth 2 i1)) (not (f64p (nth 2 i1)))
+                    (fx>= (nth 2 i1) 0) (fx<= (nth 2 i1) 2147483647)))
+           (let ((tl (get lt-m (nth 2 i2))))
+             (and (not (null tl))
+                  (xa-be-x64-pp-r2-flags-dead-lt-p r2 lt-m 16)
+                  (xa-be-x64-pp-r2-flags-dead-lt-p tl lt-m 16)
+                  (or (xa-be-x64-pp-r2-dead-sr-p d (cons i2 r2) lt-m no-mv-ret-p 96)
+                      (and (xa-be-x64-pp-r2-dead-sr-p d tl lt-m no-mv-ret-p 96)
+                           (xa-be-x64-pp-dm120-low32-win-p d r2 2 lt-m no-mv-ret-p nil)))))))))
+
+;; Helper for `dm120` Case (C2): skip one independent `(22|10|28) + (5 cc L0)` (with `d` untouched and dead at `L0`)
+;; before a Case (C) test/cmp on `d`, plus Case (F): optional `(0 L)` followed by `(145 32 d2 d)` (`sext32`, reads only low 32b).
+(def- xa-be-x64-pp-dm120-ext-p ((d i64) r1 lt-m no-mv-ret-p) -> bool
+  (let* ((i1 (car r1)) (i2 (cadr r1)) (r2 (cddr r1)) (o1 (car i1)) (o2 (car i2)))
+    (or (and (fx= o2 5)
+             (or (and (or (fx= o1 22) (fx= o1 28)) (not (fx= (nth 1 i1) d)) (not (fx= (nth 2 i1) d)))
+                 (and (fx= o1 10) (not (fx= (nth 1 i1) d))))
+             (let ((tl0 (get lt-m (nth 2 i2))))
+               (and (not (null tl0))
+                    (xa-be-x64-pp-r2-dead-sr-p d tl0 lt-m no-mv-ret-p 96)
+                    (xa-be-x64-pp-dm120-c-p d r2 lt-m no-mv-ret-p))))
+        (let* ((nx (if (fx= o1 0) i2 i1))
+               (rn (if (fx= o1 0) r2 (cdr r1))))
+          (and (fx= (car nx) 145) (fx= (nth 1 nx) 32) (fx= (nth 3 nx) d)
+               (or (fx= (nth 2 nx) d) (xa-be-x64-pp-r2-dead-sr-p d rn lt-m no-mv-ret-p 96)))))))
+
 (def- xa-be-x64-pp-dm120-ok-p ((d i64) r1 lt-m no-mv-ret-p) -> bool
   (if (or (fx= d 4) (fx= d 5) (not (pairp r1)) (not (pairp (cdr r1)))) nil
     (let* ((i1 (car r1)) (i2 (cadr r1)) (r2 (cddr r1)) (o1 (car i1)) (o2 (car i2)))
@@ -2103,17 +2139,9 @@
               (xa-be-x64-pp-r2-flags-dead-lt-p r2 lt-m 16))
          t)
         ;; (C) `(28 d d | 10 d K)` (`0 <= K <= 2^31-1`) + `(5 "e"|"ne" L)` with `d` dead (or low-32 store) on exits.
-        ((and (fx= o2 5) (or (equal (nth 1 i2) "e") (equal (nth 1 i2) "ne"))
-              (or (and (fx= o1 28) (fx= (nth 1 i1) d) (fx= (nth 2 i1) d))
-                  (and (fx= o1 10) (fx= (nth 1 i1) d) (numberp (nth 2 i1)) (not (f64p (nth 2 i1)))
-                       (fx>= (nth 2 i1) 0) (fx<= (nth 2 i1) 2147483647))))
-         (let ((tl (get lt-m (nth 2 i2))))
-           (and (not (null tl))
-                (xa-be-x64-pp-r2-flags-dead-lt-p r2 lt-m 16)
-                (xa-be-x64-pp-r2-flags-dead-lt-p tl lt-m 16)
-                (or (xa-be-x64-pp-r2-dead-sr-p d (cons i2 r2) lt-m no-mv-ret-p 96)
-                    (and (xa-be-x64-pp-r2-dead-sr-p d tl lt-m no-mv-ret-p 96)
-                         (xa-be-x64-pp-dm120-low32-win-p d r2 2 lt-m no-mv-ret-p nil))))))
+        ((xa-be-x64-pp-dm120-c-p d r1 lt-m no-mv-ret-p) t)
+        ;; (C2/F) Independent cmp+jcc before Case (C), or `(145 32 d2 d)` (`sext32`) consuming only low 32 bits of `d`.
+        ((xa-be-x64-pp-dm120-ext-p d r1 lt-m no-mv-ret-p) t)
         ;; (D) Interleaved 32-bit load/store window (e.g. two-load / two-store swap).
         ((xa-be-x64-pp-dm120-low32-win-p d r1 4 lt-m no-mv-ret-p nil) t)
         ;; (E) Zero-testing `or`-chain `(120 d ...) ... (25 ...) (5 "e"|"ne" L)` with result & flags dead.
@@ -2231,6 +2259,9 @@
          (xa-be-x64-pp-cp-rw-win b a (cdr xs) (fx- k 1) (cons (list 1 (nth 1 ins) a) acc) t))
         ((and (fx= op 10) (fx= (nth 1 ins) b))
          (xa-be-x64-pp-cp-rw-win b a (cdr xs) (fx- k 1) (cons (list 10 a (nth 2 ins)) acc) t))
+        ((and (fx= op 22) (or (fx= (nth 1 ins) b) (fx= (nth 2 ins) b)))
+         (xa-be-x64-pp-cp-rw-win b a (cdr xs) (fx- k 1)
+           (cons (list 22 (if (fx= (nth 1 ins) b) a (nth 1 ins)) (if (fx= (nth 2 ins) b) a (nth 2 ins))) acc) t))
         ((and (fx= op 28) (fx= (nth 1 ins) b) (fx= (nth 2 ins) b))
          (xa-be-x64-pp-cp-rw-win b a (cdr xs) (fx- k 1) (cons (list 28 a a) acc) t))
         ((and (or (fx= op 34) (fx= op 35) (fx= op 36) (fx= op 11) (fx= op 12) (fx= op 31) (fx= op 32) (fx= op 33))
@@ -2541,7 +2572,7 @@
 ;; Reject split-frame / shrink-wrapped functions (where `push rbp` appears after any interior label, local branch,
 ;; or return), while allowing the normal entry stack-guard `(5 "be" "rt_sb_stack_err")` before the main prologue;
 ;; this guarantees every CSF site and its appended slow stub share one uniform frame state for ELF CFI & Win64 unwind.
-(def- xa-be-x64-pp-csf-frame-split-p (xs (seen bool)) -> bool
+(def xa-be-x64-pp-csf-frame-split-p (xs (seen bool)) -> bool
   (if (null xs) nil
     (let* ((ins (car xs)) (op (car ins)))
       (cond
@@ -2755,7 +2786,7 @@
 ;; Insert `.p2align 4` (`(51)`) immediately before any local label `L` targeted by a backward conditional
 ;; branch `(5 cc L)` when the preceding instruction is an unconditional non-fallthrough transfer (`7`/`8`/`21`/`60`),
 ;; so rotated bottom-tested hot loops align cleanly to 16-byte fetch boundaries with ZERO dynamically executed NOPs!
-(def- xa-be-x64-pp-abl-scan (xs (idx i64) pos-m back-m)
+(def xa-be-x64-pp-abl-scan (xs (idx i64) pos-m back-m)
   (if (null xs) back-m
     (let* ((ins (car xs)) (op (car ins)))
       (cond

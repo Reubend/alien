@@ -6270,6 +6270,13 @@ private fun xaBeX64PpTryFoldSext32After(ins: Any?, nx: Any?, r2: Any?, ltM: Any?
             return Pair(listOf(listOf(10L, d, nth(2L, r2.first)), ins), r2.second)
         }
         (pairp(r2) &&
+            r2.first.first == 28L &&
+            nth(1L, r2.first) == d2 &&
+            nth(2L, r2.first) == d2 &&
+            (xaBeX64PpR2DeadSrP(d2, r2.second, ltM, noMvRetP, 40L)) != null) -> {
+            return Pair(listOf(listOf(28L, d, d), ins), r2.second)
+        }
+        (pairp(r2) &&
             r2.first.first == 22L &&
             (nth(1L, r2.first) == d2 || nth(2L, r2.first) == d2) &&
             (xaBeX64PpR2DeadSrP(d2, r2.second, ltM, noMvRetP, 96L)) != null) -> {

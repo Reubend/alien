@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 234 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 235 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -61,6 +61,7 @@ func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { r
 func alMod(a, b int64) int64 { m := a % b; if m != 0 && (m < 0) != (b < 0) { return m + b }; return m } // floored
 func alWrap(x int64) int64 { return (x << 3) >> 3 } // 61-bit fixnum wrap
 func alShl(a, b int64) int64 { return int64(uint64(a) << (uint(b) & 63)) }
+func alShr(a, b int64) int64 { return a >> (uint(b) & 63) }
 func alAt(v any, i int64) any {
 	switch x := v.(type) {
 	case string:
@@ -5280,7 +5281,7 @@ func xaAirR2UltKey(lim any, lenM any) any {
 	}
 }
 
-// Extract `(base . k)` for `v = (l.add base (i k))` with `0 <= k <= 64`, else `(v . 0)`.
+// Extract `(base . k)` for `v = (l.add base (i k))` or `(l.add (i k) base)` with `0 <= k <= 64`, else `(v . 0)`.
 // local
 func xaAirR2BaseOff(v any, defM any) any {
 	ins := alGet(defM, v)
@@ -5293,11 +5294,40 @@ func xaAirR2BaseOff(v any, defM any) any {
 			(xaAirVOpArg1(nth(1, as)) >= 0) &&
 			(xaAirVOpArg1(nth(1, as)) <= 64)) {
 			return alCons(xaAirVOpArg1(nth(0, as)), xaAirVOpArg1(nth(1, as)))
+		} else if ((xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(0, as)))) &&
+			(xaAirVOpArg1(nth(0, as)) >= 0) &&
+			(xaAirVOpArg1(nth(0, as)) <= 64)) {
+			return alCons(xaAirVOpArg1(nth(1, as)), xaAirVOpArg1(nth(0, as)))
 		} else {
 			return alCons(v, 0)
 		}
 	} else {
 		return alCons(v, 0)
+	}
+}
+
+// True when `base = (l.shl x (i s))` (`3 <= s <= 10`) with bounded signed `x in [-2^32, 2^32]` (exact mod-8 multiple, no 64b wrap).
+// local
+func xaAirR2M8BaseP(base any, rm any, defM any) bool {
+	bi := alGet(defM, base)
+	if ((bi == nil) || (!(alEqual(alStr(xaAirInstOp(bi)), "l.shl")))) {
+		return nil
+	} else {
+		as := xaAirInstArgs(bi)
+		if (!((xaListLen(as) == 2) &&
+			alEq(xaAirVOpTag(nth(0, as)), alSym("var")) &&
+			alEq(xaAirVOpTag(nth(1, as)), alSym("imm-i")) &&
+			alTruthy(xaAirS3FixnumP(xaAirVOpArg1(nth(1, as)))) &&
+			(xaAirVOpArg1(nth(1, as)) >= 3) &&
+			(xaAirVOpArg1(nth(1, as)) <= 10))) {
+			return nil
+		} else {
+			ix := alGet(rm, xaAirVOpArg1(nth(0, as)))
+			return (alTruthy(xaAirR2IvBndP(ix)) && (alHead(ix) >= -4294967296) && (alTail(ix) <= 4294967296))
+		}
 	}
 }
 
@@ -5480,7 +5510,12 @@ func xaAirR2EvalCmp(op any, as any, rm any, um any, wm any, lenM any, defM any) 
 					} else {
 						bo := xaAirR2BaseOff(vx, defM)
 						w := alGet(wm, alCat(alHead(bo), ":", lk))
-						if ((!(w == nil)) && (alHead(w) == 0) && (alTail(bo) >= 0) && (alTail(bo) <= alTail(w))) {
+						if ((!(w == nil)) &&
+							(alTail(bo) >= 0) &&
+							(alTail(bo) <= alTail(w)) &&
+							((alHead(w) == 0) ||
+								((alShr(alTail(bo), 3) == alShr(alTail(w), 3)) &&
+									alTruthy(xaAirR2M8BaseP(alHead(bo), rm, defM))))) {
 							return 1
 						} else {
 							return -1

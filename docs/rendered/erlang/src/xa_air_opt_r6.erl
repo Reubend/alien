@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 196 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 198 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_r9bm_emit/4, xa_air_opt_r9_tail_dup_fn/1, xa_air_opt_r9_untag_mparam_fn/1, xa_air_opt_r9_loadx_fast_fn/1, xa_air_opt_r9_prop_arg_len_fns_data/4, xa_air_r7m_dead_ptw_map_data/3, xa_air_opt_r5_post_mod_data/2, xa_air_opt_r10_unbox_fix_mparam_fn/1, xa_air_opt_r10_thread_hot_ult_fn/1, xa_air_opt_r10_sink_edge_alu_fn/1, xa_air_opt_r11_untag_cmp_fn/1, xa_air_opt_r11_i32_sext_shl_fn/1, xa_air_opt_r12_unbox_fix_sel_fn/1, xa_air_opt_r12_unbox_nil_mparam_fn/1, xa_air_opt_r13_scale_guard_fn/1, xa_air_opt_r13_nonneg_ne_neg_fn/1, xa_air_opt_r14_dom_untag_fn/1, xa_air_opt_r6_post_fn/1, xa_air_opt_r10_post_mod_fns/2, xa_air_opt_r6_post_r4uf_fn/1]).
 
@@ -6895,6 +6895,63 @@ xa_air_opt_r14_dom_untag_fn(Fn) ->
             end
     end.
 
+%% Fast O(N) pre-check: true only when `fn` contains a 2-var `(l.mul v1 v2)` + `(l.shl _ 3)` pair (needed by `fma-shl3`).
+% local
+% -spec xa_air_r6_has_fma_iv(list(), integer(), integer(), any(), any()) -> {boolean(), boolean()}.
+xa_air_r6_has_fma_iv(Iv, I, N, HasM, HasS) ->
+    case ((I >= N) orelse (al_truthy(HasM) andalso al_truthy(HasS))) of
+        true -> al_cons(HasM, HasS);
+        false ->
+            Ins = al_at(Iv, I),
+            Op = al_str(xa_air_inst_op(Ins)),
+            xa_air_r6_has_fma_iv(
+                Iv,
+                al_wrap((I + 1)),
+                N,
+                case HasM of
+                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                    _ ->
+                        case (Op =:= "l.mul") of
+                            true ->
+                                begin
+                                    As = xa_air_inst_args(Ins),
+                                    ((xa_list_len(As) =:= 2) andalso
+                                        (xa_air_v_op_tag(al_nth(0, As)) =:= var) andalso
+                                        (xa_air_v_op_tag(al_nth(1, As)) =:= var))
+                                end;
+                            false -> nil
+                        end
+                end,
+                case HasS of
+                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                    _ ->
+                        case (Op =:= "l.shl") of
+                            true ->
+                                begin
+                                    As_1 = xa_air_inst_args(Ins),
+                                    ((xa_list_len(As_1) =:= 2) andalso
+                                        (xa_air_v_op_tag(al_nth(1, As_1)) =:= 'imm-i') andalso
+                                        (xa_air_v_op_arg1(al_nth(1, As_1)) =:= 3))
+                                end;
+                            false -> nil
+                        end
+                end
+            )
+    end.
+
+% local
+% -spec xa_air_r6_has_fma_p(list(), integer(), integer(), any(), any()) -> boolean().
+xa_air_r6_has_fma_p(Blks, B, Nb, HasM, HasS) ->
+    case (al_truthy(HasM) andalso al_truthy(HasS)) of
+        true -> true;
+        false -> case (B >= Nb) of
+            true -> nil;
+            false -> Iv = xa_air_blk_insts(al_at(Blks, B)),
+            R = xa_air_r6_has_fma_iv(Iv, 0, al_len(Iv), HasM, HasS),
+            xa_air_r6_has_fma_p(Blks, al_wrap((B + 1)), Nb, al_car(R), al_cdr(R))
+        end
+    end.
+
 xa_air_opt_r6_post_fn(Fn) ->
     At = xa_air_fn_attrs(Fn),
     WasmP = xa_air_v_has_attr_p(At, "tgt-wasm"),
@@ -6907,7 +6964,16 @@ xa_air_opt_r6_post_fn(Fn) ->
             xa_air_opt_l_cfg_dce(xa_air_opt_r3_win_guard_fn(xa_air_opt_r4_i32_sar3_fn(xa_air_r2j_loop(U, 16))))
     end,
     F0 = xa_air_opt_r11_untag_cmp_fn(xa_air_opt_r12_unbox_nil_mparam_fn(xa_air_opt_r12_unbox_fix_sel_fn(Fdu))),
-    F2 = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(F0)),
+    F2a = xa_air_opt_r9_untag_mparam_fn(xa_air_opt_r10_unbox_fix_mparam_fn(F0)),
+    F2 = case (al_truthy(WasmP) orelse al_truthy(A64P)) of
+        true -> F2a;
+        false ->
+            B2 = xa_air_fn_blocks(F2a),
+            case al_truthy(xa_air_r6_has_fma_p(B2, 0, al_len(B2), nil, nil)) of
+                true -> xa_air_opt_r1_sar3_fn_ex(F2a, true);
+                false -> F2a
+            end
+    end,
     F3 = case al_truthy(WasmP) of
         true -> F2;
         false -> xa_air_opt_r9_tail_dup_fn(F2)

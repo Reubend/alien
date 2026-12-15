@@ -1406,8 +1406,8 @@
       (xa-air-opt-ll-build-cands (cdr fns) data-kinds cnts
         (if (fx>= ni 0) (put acc nm (cons fn ni)) acc)))))
 
-;; Returns proven facts of call-site argument `opnd` in `caller`: `valtbl` facts plus `h.const` / `imm-i` fixnum fact.
-(def- xa-air-opt-ll-arg-facts (opnd valtbl blocks)
+;; Returns 1-hop proven facts of call-site argument `opnd` in `caller`: `valtbl` facts plus def-instruction facts.
+(def- xa-air-opt-ll-arg-facts-1 (opnd valtbl blocks)
   (let ((tg (xa-air-v-op-tag opnd)))
     (cond
       ((eq tg 'imm-i) (if (xa-air-l-fixnum-fits (xa-air-v-op-arg1 opnd)) (list "fix") nil))
@@ -1452,6 +1452,177 @@
              (if (and (pairp pf) (equal (car pf) "range")) (xa-air-opt-facts-add fs1 "fix") fs1))
            fs)))
       (t nil))))
+
+(def- xa-air-opt-ll-pidx (ps vn (k i64)) -> i64
+  (cond ((null ps) -1)
+        ((equal (xa-air-v-param-name (car ps)) vn) k)
+        (t (xa-air-opt-ll-pidx (cdr ps) vn (fx+ k 1)))))
+
+;; True when instruction vector `iv[i..n)` contains any body-level CFG dispatch (`h.case`, `h.catch.enter`, `l.catch.enter`).
+(def- xa-air-opt-ll-iv-has-cfg-p ((iv vec) (i i64) (n i64)) -> bool
+  (if (fx>= i n) nil
+    (let ((op (str (xa-air-inst-op (vec-ref iv i)))))
+      (if (or (equal op "h.case") (equal op "h.catch.enter") (equal op "l.catch.enter")) t
+        (xa-air-opt-ll-iv-has-cfg-p iv (fx+ i 1) n)))))
+
+;; Join `"fix"` and `(range lo hi)` across every incoming `blk-ref` edge arg at `pidx` targeting `bnm`.
+;; Fails closed (`nil`) on any non-`blk-ref` compound terminator arm (`sw-arm`, `case-arm`, etc.) or missing arg.
+(def- xa-air-opt-ll-bp-ops (tas bnm vn (pidx i64) valtbl blocks st)
+  (if (or (null tas) (null st))
+    st
+    (let* ((o (car tas))
+           (tg (xa-air-v-op-tag o)))
+      (cond
+        ((and (eq tg 'blk-ref) (equal (str (xa-air-v-op-arg1 o)) bnm))
+         (let ((as (xa-air-v-op-arg2 o)))
+           (if (fx>= pidx (xa-list-len as))
+             nil
+             (let ((a (nth pidx as)))
+               (if (and (eq (xa-air-v-op-tag a) 'var) (equal (xa-air-v-op-arg1 a) vn))
+                 (xa-air-opt-ll-bp-ops (cdr tas) bnm vn pidx valtbl blocks st)
+                 (let* ((afs (xa-air-opt-ll-arg-facts-1 a valtbl blocks))
+                        (c (nth 0 st))
+                        (fok (and (nth 1 st) (xa-air-opt-licm-facts-sub-p (list "fix") afs)))
+                        (rg (if (nth 2 st) (xa-air-opt-bw-range-fact afs) nil))
+                        (rok (not (null rg)))
+                        (lo
+                          (if rok
+                            (cond
+                              ((fx= c 0) (car rg))
+                              ((< (car rg) (nth 3 st)) (car rg))
+                              (t (nth 3 st)))
+                            0))
+                        (hi
+                          (if rok
+                            (cond
+                              ((fx= c 0) (cdr rg))
+                              ((> (cdr rg) (nth 4 st)) (cdr rg))
+                              (t (nth 4 st)))
+                            0)))
+                   (xa-air-opt-ll-bp-ops (cdr tas) bnm vn pidx valtbl blocks
+                     (if (not fok) nil (list (fx+ c 1) fok rok lo hi)))))))))
+        ((or (eq tg 'blk-ref) (eq tg 'var) (eq tg 'imm-i) (eq tg 'imm-f) (eq tg 'imm-s)
+             (eq tg 'imm-sym) (eq tg 'imm-bool) (eq tg 'imm-nil))
+         (xa-air-opt-ll-bp-ops (cdr tas) bnm vn pidx valtbl blocks st))
+        (t nil)))))
+
+;; Scan all blocks for incoming edges targeting `bnm`, bailing if any block has body-level CFG instructions.
+(def- xa-air-opt-ll-bp-blks ((blocks vec) (i i64) (nb i64) bnm vn (pidx i64) valtbl st)
+  (if (or (fx>= i nb) (null st)) st
+    (let* ((blk (vec-ref blocks i)) (iv (xa-air-blk-insts blk)) (tm (xa-air-blk-term blk)))
+      (if (xa-air-opt-ll-iv-has-cfg-p iv 0 (vec-len iv)) nil
+        (xa-air-opt-ll-bp-blks blocks (fx+ i 1) nb bnm vn pidx valtbl
+          (if (null tm) st (xa-air-opt-ll-bp-ops (xa-air-term-args tm) bnm vn pidx valtbl blocks st)))))))
+
+;; Returns proven facts of call-site argument `opnd` in `caller` (joining non-entry non-handler block-param incoming edges).
+(def xa-air-opt-ll-arg-facts (opnd valtbl blocks)
+  (let ((fs (xa-air-opt-ll-arg-facts-1 opnd valtbl blocks)))
+    (if (not (eq (xa-air-v-op-tag opnd) 'var)) fs
+      (let* ((vn (xa-air-v-op-arg1 opnd)) (ve (xa-air-v-val-entry vn valtbl))
+             (b (if (null ve) -1 (nth 3 ve))) (idx (if (null ve) -1 (nth 4 ve))))
+        (if (not (and (numberp b) (fx> b 0) (numberp idx) (fx< idx 0))) fs
+          (let* ((blk (vec-ref blocks b))
+                 (pidx (xa-air-opt-ll-pidx (xa-air-blk-params blk) vn 0)))
+            (if (or (fx< pidx 0) (xa-air-v-has-attr-p (xa-air-blk-attrs blk) "handler")) fs
+              (let ((st (xa-air-opt-ll-bp-blks blocks 0 (vec-len blocks) (str (xa-air-blk-name blk)) vn pidx valtbl (list 0 t t 0 0))))
+                (if (or (null st) (fx<= (nth 0 st) 0)) fs
+                  (let ((fs1 (if (nth 1 st) (xa-air-opt-facts-add fs "fix") fs)))
+                    (if (nth 2 st) (xa-air-opt-facts-add fs1 (list "range" (nth 3 st) (nth 4 st))) fs1)))))))))))
+
+;; Verify every instruction in `iv[i..n)` is pure/trapping-only for `__pwf` inlining.
+(def- xa-air-r3ip-insts-ok ((iv vec) (i i64) (n i64) (top str))
+  (if (fx>= i n) t
+    (let* ((ins (vec-ref iv i)) (op (str (xa-air-inst-op ins))) (info (xa-air-op-info op)) (as (xa-air-inst-args ins)))
+      (if (or (and (equal op "call.rt") (fx= i (fx- n 1)) (equal top "unreachable")
+                   (null (xa-air-inst-dsts ins)) (fx= (xa-list-len as) 1) (eq (xa-air-v-op-tag (car as)) 'imm-sym)
+                   (let ((sn (str (xa-air-v-op-arg1 (car as)))))
+                     (or (equal sn "rt_err_i32_rng") (equal sn "rt_err_u8_rng") (equal sn "rt_prim_oob") (equal sn "rt_div_zero"))))
+              (and (not (null info)) (not (xa-air-v-any-call-op-p op)) (not (equal op "l.alloc")) (not (equal op "h.alloc")) (fx= (fxand (nth 4 info) 156) 0)))
+        (xa-air-r3ip-insts-ok iv (fx+ i 1) n top) nil))))
+
+;; Count instructions across `blocks[b..nb)` if every block is eligible for `__pwf` inlining, else `-1`.
+(def xa-air-r3ip-blks-ok ((blocks vec) (b i64) (nb i64) vt blkidx (ni i64)) -> i64
+  (if (fx>= b nb) ni
+    (let* ((blk (vec-ref blocks b)) (iv (xa-air-blk-insts blk)) (k (vec-len iv)) (ni1 (fx+ ni k))
+           (at (xa-air-blk-attrs blk)) (tm (xa-air-blk-term blk))
+           (top (if (null tm) "" (str (xa-air-term-op tm))))
+           (tas (if (null tm) nil (xa-air-term-args tm)))
+           (tm-ok (and (not (null tm)) (null (xa-air-term-attrs tm))
+                       (xa-air-opt-h-inline-term-refs-valid-p tas blkidx)
+                       (or (equal top "jump") (equal top "br") (equal top "unreachable")
+                           (xa-air-opt-nonuser-trap-p top tas)
+                           (and (equal top "ret") (fx= (xa-list-len tas) 1) (xa-air-opt-licm-var-p (car tas)))))))
+      (if (and (fx<= ni1 480) tm-ok
+               (not (xa-air-v-has-attr-p at "handler"))
+               (xa-air-opt-h-inline-params-ok-p (xa-air-blk-params blk) vt)
+               (xa-air-opt-ll-params-ok-p (xa-air-blk-params blk))
+               (xa-air-r3ip-insts-ok iv 0 k top))
+        (xa-air-r3ip-blks-ok blocks (fx+ b 1) nb vt blkidx ni1) -1))))
+
+;; Collect `__pwf` inlining candidates (`hot-p = nil` for `nb <= 24`; `hot-p = t` for native `24 < nb <= 36`, `ni <= 140`).
+(def- xa-air-r3ip-cands (fns ptw-m bad-m (hot-p bool) acc)
+  (if (null fns) acc
+    (let* ((fn (car fns)) (nm (xa-air-fn-name fn)) (at (xa-air-fn-attrs fn))
+           (blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
+           (ok0 (and (has ptw-m nm) (not (has bad-m nm)) (xa-air-opt-licm-tag-p at "loop-opt")
+                     (not (xa-air-v-has-attr-p at "opt-size")) (not (xa-air-v-has-attr-p at "wproof-body"))
+                     (not (xa-air-v-has-attr-p at "acr-preempt")) (not (xa-air-v-has-attr-p at "ffi-export"))
+                     (not (xa-air-opt-h-inline-fn-forbidden-attr-p fn))
+                     (fx= (xa-list-len (xa-air-fn-rets fn)) 1) (fx>= nb 1)
+                     (if hot-p
+                       (and (not (xa-air-v-has-attr-p at "tgt-wasm")) (fx> nb 24) (fx<= nb 36))
+                       (fx<= nb 24))
+                     (fx= (xa-list-len (xa-air-blk-params (vec-ref blocks 0))) (xa-list-len (xa-air-fn-params fn)))))
+           (ni (if ok0 (xa-air-r3ip-blks-ok blocks 0 nb (xa-air-fn-valtbl fn) (xa-air-fn-blkidx fn) 0) -1)))
+      (xa-air-r3ip-cands (cdr fns) ptw-m bad-m hot-p
+        (if (and (fx>= ni 0) (or (not hot-p) (fx<= ni 140))) (put acc nm (cons fn ni)) acc)))))
+
+;; Inline eligible `__pwf` leaf helpers into `__pwf` callers (`hot-cands` restricted to hot non-cold loop sites).
+(def- xa-air-r3ip-map (fns ptw-m cands hot-cands acc)
+  (if (null fns) (reverse acc)
+    (let* ((fn (car fns)) (nm (xa-air-fn-name fn)) (at (xa-air-fn-attrs fn)) (blocks (xa-air-fn-blocks fn))
+           (ok (and (has ptw-m nm) (xa-air-opt-licm-tag-p at "loop-opt")
+                    (not (xa-air-v-has-attr-p at "wproof-body")) (not (xa-air-v-has-attr-p at "acr-preempt"))
+                    (not (xa-air-opt-has-handler-p blocks 0 (vec-len blocks)))))
+           (nfn0 (if (and ok (fx> (map-len cands) 0)) (xa-air-opt-ll-fn-loop fn cands 8 600) fn))
+           (nfn1 (if (and ok (not (xa-air-v-has-attr-p at "tgt-wasm")) (fx> (map-len hot-cands) 0))
+                   (xa-air-opt-ll-fn-loop-ex nfn0 hot-cands 4 360 320 t) nfn0))
+           (nfn (if (eq nfn1 nfn0) nfn0 (xa-air-opt-licm-fn (xa-air-opt-l-fn-core-light nfn1)))))
+      (xa-air-r3ip-map (cdr fns) ptw-m cands hot-cands (cons nfn acc)))))
+
+;; Run jump-threading and bounded unrolling on a single `__pwf` function.
+(def- xa-air-r3-unroll-one (f ptw-m)
+  (let* ((is-p (and (xa-air-opt-loop-enabled-p f) (has ptw-m (xa-air-fn-name f))))
+         (fj (if is-p (xa-air-r2j-loop f 64) f))
+         (f0 (if (eq fj f) f (xa-air-opt-l-fn-core fj)))
+         (f1 (if is-p (xa-air-r2u-rounds f0 10) f0)))
+    (if (eq f1 f0) f0 (xa-air-opt-l-fn-core (xa-air-r2j-loop f1 64)))))
+
+;; Run `xa-air-r3-unroll-one` across all module functions.
+(def- xa-air-r3-unroll-mod (fns ptw-m acc)
+  (if (null fns) (reverse acc)
+    (xa-air-r3-unroll-mod (cdr fns) ptw-m (cons (xa-air-r3-unroll-one (car fns) ptw-m) acc))))
+
+;; Re-unroll only functions that actually changed during an inline round (skipping huge `nb > 150` callers).
+(def- xa-air-r3-unroll-chg (fns prev ptw-m acc)
+  (if (null fns) (reverse acc)
+    (let ((f (car fns)))
+      (xa-air-r3-unroll-chg (cdr fns) (cdr prev) ptw-m
+        (cons (if (or (eq f (car prev)) (fx> (vec-len (xa-air-fn-blocks f)) 150)) f (xa-air-r3-unroll-one f ptw-m)) acc)))))
+
+;; Two-round `__pwf` leaf inliner + post-inline unroller (relocated from `xa_air_opt_r3` to keep it < 3000 LOC).
+(def xa-air-opt-r3-inl-pwf-fns (fns)
+  (let* ((ptw-m (xa-air-r3-ptw-twins-map fns))
+         (f0 (if (fx= (map-len ptw-m) 0) fns (xa-air-r3-unroll-mod fns ptw-m nil)))
+         (bad0 (if (fx= (map-len ptw-m) 0) (map) (cdr (xa-air-r3lp-scan-c-fns f0 (map) (map)))))
+         (c1 (if (fx= (map-len ptw-m) 0) (map) (xa-air-r3ip-cands f0 ptw-m bad0 nil (map))))
+         (f1 (if (fx= (map-len c1) 0) f0 (xa-air-r3ip-map f0 ptw-m c1 (map) nil)))
+         (f1u (if (eq f1 f0) f1 (xa-air-r3-unroll-chg f1 f0 ptw-m nil)))
+         (bad1 (if (eq f1u f0) bad0 (cdr (xa-air-r3lp-scan-c-fns f1u (map) (map)))))
+         (c2 (if (fx= (map-len ptw-m) 0) (map) (xa-air-r3ip-cands f1u ptw-m bad1 nil (map))))
+         (hc2 (if (fx= (map-len ptw-m) 0) (map) (xa-air-r3ip-cands f1u ptw-m bad1 t (map))))
+         (f2 (if (and (fx= (map-len c2) 0) (fx= (map-len hc2) 0)) f1u (xa-air-r3ip-map f1u ptw-m c2 hc2 nil))))
+    (if (eq f2 f1u) f2 (xa-air-r3-unroll-chg f2 f1u ptw-m nil))))
 
 (def xa-air-opt-ll-facts-cover-p (need have)
   (cond
@@ -1649,12 +1820,15 @@
             (xa-air-opt-ll-splice-blks blocks 0 nb b pre-blk (xa-append-fast cblks (list post-blk)) nil))
           cfn)))))
 
-(def xa-air-opt-ll-fn-loop (fn cands (rem i64) (budget i64))
+(def xa-air-opt-ll-fn-loop-ex (fn cands (rem i64) (budget i64) (max-nb i64) hot-only-p)
   (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks))
          (ceff (let ((v (xa-air-fn-effects fn))) (if (numberp v) v 0))))
-    (if (or (fx<= rem 0) (fx<= budget 0) (fx> nb 190)) fn
-      (let ((hit (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget 220 nil)))
-        (if (null hit) fn (xa-air-opt-ll-fn-loop (xa-air-opt-ll-apply-pub fn hit) cands (fx- rem 1) (fx- budget (nth 4 hit))))))))
+    (if (or (fx<= rem 0) (fx<= budget 0) (fx> nb (fx- max-nb 30))) fn
+      (let ((hit (xa-air-opt-ll-find-site-ex 0 nb (xa-air-fn-name fn) (xa-air-fn-rets fn) ceff blocks (xa-air-fn-valtbl fn) cands budget max-nb hot-only-p)))
+        (if (null hit) fn (xa-air-opt-ll-fn-loop-ex (xa-air-opt-ll-apply-pub fn hit) cands (fx- rem 1) (fx- budget (nth 4 hit)) max-nb hot-only-p))))))
+
+(def xa-air-opt-ll-fn-loop (fn cands (rem i64) (budget i64))
+  (xa-air-opt-ll-fn-loop-ex fn cands rem budget 220 nil))
 
 (def xa-air-opt-ll-map-fns (fns cands acc)
   (if (null fns) (reverse acc)
