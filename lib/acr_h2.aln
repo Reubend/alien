@@ -1300,16 +1300,18 @@
              (progn (transport-close tr 5000) 'write-err)
              (let* ((coord (self))
                     (writer (spawn (lambda ()
-                              (sup/link coord)
                               (h2-writer-loop (make-h2wstate tr (acr-h2-hpack-new 4096) 65535 65535 16384
                                                 (map) nil nil coord nil (outbuf-new) nil)))
                               nil))
+                    (_lw (sup/link writer))
                     ((reader (pid H2ReaderMsg))
                      (spawn (lambda ()
-                              (sup/link coord)
-                              (transport-watch tr)
-                              (h2-srv-reader-loop tr rest roff 16384 coord (acr-h2-reader-window)))
-                              nil)))
+                              (recv-match
+                                ((H2RdCredit n) (transport-watch tr) (h2-srv-reader-loop tr rest roff 16384 coord n))
+                                ((H2RdStop) 'stopped)))
+                              nil))
+                    (_lr (sup/link reader))
+                    (_sr (send reader (H2RdCredit (acr-h2-reader-window)))))
                (h2-srv-coord-loop
                  (make-h2srvstate writer reader (acr-h2-hpack-new 4096) (map) (map) 0 nil nil 65535 0 0
                    65535 16384 4096 nil max-body max-streams
