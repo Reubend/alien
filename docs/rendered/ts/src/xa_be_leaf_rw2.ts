@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 296 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -5605,14 +5605,7 @@ export function xaBeLeafRwAppendInsts(ref: unknown, bn: unknown, is: unknown): u
  */
 export function xaBeLeafRwR14Raw(ref: unknown, an: unknown, pbn: unknown, y: unknown): unknown {
   const fi = xaBeLeafRwDop(ref, y, "l.fix.word");
-  const w0 = (
-    (al_truthy(fi) &&
-      (xaListLen(xaAirInstArgs(fi)) === 1n) &&
-      al_truthy(xaBeLeafRwVname(xaBeLeafRwArg(fi, 0n))) &&
-      al_equal(xaBeLeafRwTy(ref, xaBeLeafRwVname(xaBeLeafRwArg(fi, 0n))), "i64"))
-      ? xaBeLeafRwVname(xaBeLeafRwArg(fi, 0n))
-      : null
-  );
+  const w0 = xaBeLeafRwR14Fixw(ref, y);
   const w = (
     (al_truthy(w0) &&
       ((!(al_truthy(xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0")))) ||
@@ -5638,6 +5631,24 @@ export function xaBeLeafRwR14Raw(ref: unknown, an: unknown, pbn: unknown, y: unk
       ]),
       [sym("var"), tn]
     );
+  }
+}
+
+/**
+ * The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+ * `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+ */
+export function xaBeLeafRwR14Fixw(ref: unknown, y: unknown): unknown {
+  const fi = (al_truthy(y) ? xaBeLeafRwDop(ref, y, "l.fix.word") : null);
+  const w = (
+    (al_truthy(fi) && (xaListLen(xaAirInstArgs(fi)) === 1n))
+      ? xaBeLeafRwVname(xaBeLeafRwArg(fi, 0n))
+      : null
+  );
+  if ((al_truthy(w) && al_equal(xaBeLeafRwTy(ref, w), "i64"))) {
+    return w;
+  } else {
+    return null;
   }
 }
 
@@ -5718,13 +5729,12 @@ export function xaBeLeafRwR14NeedRs(ref: unknown, mem: unknown, rs: unknown, j: 
     return null;
   } else {
     const y = xaBeLeafRwVname(nth(j, nth(2n, head(rs))));
-    const fi = ((al_truthy(y) && (!mem.has(y))) ? xaBeLeafRwDop(ref, y, "l.fix.word") : null);
-    const w = ((al_truthy(fi) && pairp(xaAirInstArgs(fi))) ? xaBeLeafRwVname(xaBeLeafRwArg(fi, 0n)) : null);
+    const w = ((al_truthy(y) && (!mem.has(y))) ? xaBeLeafRwR14Fixw(ref, y) : null);
     return al_or(
       (
         al_truthy(w)
           ? (
-            al_truthy(xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0"))
+            al_truthy(xaBeX64AttrFlagP(xaAirInstAttrs(xaBeLeafRwDop(ref, y, "l.fix.word")), "tag0"))
               ? al_bool((!(al_truthy(xaBeLeafRwR14ZsP(ref, w)))))
               : null
           )
@@ -5806,12 +5816,10 @@ export function xaBeLeafRwR14(ref: unknown, q: unknown): unknown {
     (!(al_truthy(xaBeLeafRwR14MaskedP(ref, nth(0n, st), nth(1n, st))))))) {
     return sym("fail");
   } else {
-    const an = (
-      al_truthy(xaBeLeafRwR14NeedAnP(ref, nth(0n, st), nth(1n, st)))
-        ? tail(xaBeLeafRwAn(ref))
-        : null
-    );
-    const r1 = xaBeLeafRwR14Edges(ref, an, nth(0n, st), nth(1n, st));
+    const ra = (al_truthy(xaBeLeafRwR14NeedAnP(ref, nth(0n, st), nth(1n, st))) ? xaBeLeafRwAn(ref) : null);
+    const ref1 = (al_truthy(ra) ? head(ra) : ref);
+    const an = (al_truthy(ra) ? tail(ra) : null);
+    const r1 = xaBeLeafRwR14Edges(ref1, an, nth(0n, st), nth(1n, st));
     const r2 = (al_eq(r1, sym("fail")) ? sym("fail") : xaBeLeafRwPtrWords(r1, nth(2n, st)));
     const r3 = (al_eq(r2, sym("fail")) ? sym("fail") : xaBeLeafRwRetypeAll(r2, nth(1n, st), "i64"));
     if ((al_eq(r3, sym("fail")) || (!(al_truthy(xaBeLeafRwClosureEmptyP(r3, nth(1n, st))))))) {

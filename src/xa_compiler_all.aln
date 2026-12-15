@@ -244772,9 +244772,7 @@ pH U2 ^ !pH0 xA8w
 ;; form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
 (def xa-be-leaf-rw-r14-raw (ref an pbn y)
   (let* ((fi (xa-be-leaf-rw-dop ref y "l.fix.word"))
-         (w0 (if (and fi (fx= (xa-list-len (xa-air-inst-args fi)) 1) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0))
-                      (equal (xa-be-leaf-rw-ty ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0))) "i64"))
-               (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil))
+         (w0 (xa-be-leaf-rw-r14-fixw ref y))
          (w (if (and w0 (or (not (xa-be-x64-attr-flag-p (xa-air-inst-attrs fi) "tag0")) (xa-be-leaf-rw-r14-z-p ref an y w0))) w0 nil))
          (fr (xa-be-leaf-rw-freshes ref (list (cat y "_r14w") (cat y "_r14r")) nil))
          (wn (nth 0 (car fr))) (tn (nth 1 (car fr))))
@@ -244787,6 +244785,11 @@ pH U2 ^ !pH0 xA8w
               (list (xa-be-leaf-rw-mk wn "i64" "l.val.bits" (list (list 'var y)))
                     (xa-be-leaf-rw-mk tn "i64" "l.sar" (list (list 'var wn) (list 'imm-i 3)))))
             (list 'var tn))))))
+;; The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+;; `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+(def xa-be-leaf-rw-r14-fixw (ref y)
+  (let* ((fi (if y (xa-be-leaf-rw-dop ref y "l.fix.word") nil)) (w (if (and fi (fx= (xa-list-len (xa-air-inst-args fi)) 1)) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil)))
+    (if (and w (equal (xa-be-leaf-rw-ty ref w) "i64")) w nil)))
 ;; True when `Z(w)` (low 3 bits zero) holds: structurally for `(l.and x (i m))` with m a multiple of 8 or `(l.shl x (i k))`
 ;; with `3 <= k <= 63`, else when the analysis an proves it at the block defining y (false when an is nil or 'fail).
 (def xa-be-leaf-rw-r14-z-p (ref an y w)
@@ -244811,9 +244814,8 @@ pH U2 ^ !pH0 xA8w
 (def xa-be-leaf-rw-r14-need-rs (ref mem rs j)
   (if (null rs)
     nil
-    (let* ((y (xa-be-leaf-rw-vname (nth j (nth 2 (car rs))))) (fi (if (and y (not (has mem y))) (xa-be-leaf-rw-dop ref y "l.fix.word") nil))
-           (w (if (and fi (pairp (xa-air-inst-args fi))) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil)))
-      (or (and w (xa-be-x64-attr-flag-p (xa-air-inst-attrs fi) "tag0") (not (xa-be-leaf-rw-r14-zs-p ref w)))
+    (let* ((y (xa-be-leaf-rw-vname (nth j (nth 2 (car rs))))) (w (if (and y (not (has mem y))) (xa-be-leaf-rw-r14-fixw ref y) nil)))
+      (or (and w (xa-be-x64-attr-flag-p (xa-air-inst-attrs (xa-be-leaf-rw-dop ref y "l.fix.word")) "tag0") (not (xa-be-leaf-rw-r14-zs-p ref w)))
           (xa-be-leaf-rw-r14-need-rs ref mem (cdr rs) j)))))
 ;; The fixnum n of y when y is `(h.const (i n))` with n in the signed 61-bit range (its word is `n << 3`), else nil.
 (def xa-be-leaf-rw-r14-const (ref y)
@@ -244854,8 +244856,9 @@ pH U2 ^ !pH0 xA8w
             (not (xa-be-leaf-rw-r14-loop-p ref (nth 0 st) (nth 1 st)))
             (not (xa-be-leaf-rw-r14-masked-p ref (nth 0 st) (nth 1 st))))
       'fail
-      (let* ((an (if (xa-be-leaf-rw-r14-need-an-p ref (nth 0 st) (nth 1 st)) (cdr (xa-be-leaf-rw-an ref)) nil))
-             (r1 (xa-be-leaf-rw-r14-edges ref an (nth 0 st) (nth 1 st)))
+      (let* ((ra (if (xa-be-leaf-rw-r14-need-an-p ref (nth 0 st) (nth 1 st)) (xa-be-leaf-rw-an ref) nil))
+             (ref1 (if ra (car ra) ref)) (an (if ra (cdr ra) nil))
+             (r1 (xa-be-leaf-rw-r14-edges ref1 an (nth 0 st) (nth 1 st)))
              (r2 (if (eq r1 'fail) 'fail (xa-be-leaf-rw-ptr-words r1 (nth 2 st))))
              (r3 (if (eq r2 'fail) 'fail (xa-be-leaf-rw-retype-all r2 (nth 1 st) "i64"))))
         (if (or (eq r3 'fail) (not (xa-be-leaf-rw-closure-empty-p r3 (nth 1 st))))
@@ -247488,8 +247491,32 @@ pH U2 ^ !pH0 xA8w
 ;; stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
 ;; a fifth element, the base-variant result the drivers compare it against at machine level.
 (def xa-be-leaf-ub-finish-loopraw (s2 f used-nc)
-  (let* ((rb (xa-be-leaf-ub-finish-pick s2 (xa-be-leaf-ub-untag s2 f nil) f used-nc))
-         (sa (xa-be-leaf-ub-untag s2 f t)))
+  (let ((s1p (xa-be-leaf-ub-untag-r11p s2 f)))
+    (if (xa-be-leaf-ub-untag-idle-p s2 s1p)
+      (xa-be-leaf-ub-finish-tail s2 f)
+      (xa-be-leaf-ub-finish-variants s2 s1p f used-nc))))
+;; True when no untagging pass can fire on s2 (R11p applied nothing in s1p, and there are no R12, R13 or R14
+;; candidates), so both variants would complete exactly as the tail on s2 (a search-side shortcut; the replay replays
+;; the recorded steps).
+(def xa-be-leaf-ub-untag-idle-p (s2 s1p)
+  (let ((ref (nth 0 s1p)))
+    (and (eq (nth 1 s1p) (nth 1 s2)) (null (xa-be-leaf-ub-r12-cands ref (get ref "order") nil nil))
+         (null (xa-be-leaf-ub-iv8-cands ref (cdr (get ref "order")) nil))
+         (or (not (xa-be-leaf-ub-back-edge-p ref)) (null (xa-be-leaf-ub-r14-cands ref (cdr (get ref "order")) nil))))))
+;; True when some block reference targets a block at or before its source in block order (every CFG cycle has one).
+(def xa-be-leaf-ub-back-edge-p (ref)
+  (xa-be-leaf-ub-back-edge-ns ref (get ref "order") (xa-be-leaf-ub-pos-map (get ref "order") 0 (map))))
+(def xa-be-leaf-ub-pos-map (ns k m) (if (null ns) m (xa-be-leaf-ub-pos-map (cdr ns) (fx+ k 1) (put m (car ns) k))))
+(def xa-be-leaf-ub-back-edge-ns (ref ns pos)
+  (cond ((null ns) nil)
+        ((xa-be-leaf-ub-back-rs (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car ns)))) (get pos (car ns)) pos) t)
+        (t (xa-be-leaf-ub-back-edge-ns ref (cdr ns) pos))))
+(def xa-be-leaf-ub-back-rs (rs k pos)
+  (cond ((null rs) nil) ((and (has pos (nth 1 (car rs))) (fx<= (get pos (nth 1 (car rs))) k)) t) (t (xa-be-leaf-ub-back-rs (cdr rs) k pos))))
+;; Both untagging variants after the shared R11p state s1p (see `xa-be-leaf-ub-finish-loopraw`).
+(def xa-be-leaf-ub-finish-variants (s2 s1p f used-nc)
+  (let* ((rb (xa-be-leaf-ub-finish-pick s2 (xa-be-leaf-ub-untag-rest s1p s2 f nil) f used-nc))
+         (sa (xa-be-leaf-ub-untag-rest s1p s2 f t)))
     (if (or (not (xa-be-leaf-ub-rule-in-p (nth 1 sa) 'R14)) (fx> (fx+ (xa-be-leaf-ub-live-cost (nth 0 sa)) 16) (xa-be-leaf-ub-cost (nth 0 rb))))
       rb
       (let ((ra (xa-be-leaf-ub-finish-tail sa f)))
@@ -247579,14 +247606,20 @@ pH U2 ^ !pH0 xA8w
 ;; descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 ;; `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 ;; never turn a qualifying clone into a decline.
-(def xa-be-leaf-ub-untag (s f g)
-  (let* ((s1p (xa-be-leaf-ub-try-each s f 'R11p (xa-be-leaf-ub-ptr-params (nth 0 s) (get (nth 0 s) "params") nil)))
-         (c14 (if g (xa-be-leaf-ub-r14-cands (nth 0 s1p) (cdr (get (nth 0 s1p) "order")) nil) nil))
-         (s1 (if (null c14) s1p (xa-be-leaf-ub-try-each s1p f 'R14 c14)))
-         (s2 (if (and g (not (xa-be-leaf-ub-rule-in-p (nth 1 s1) 'R14))) s1 (xa-be-leaf-ub-r12-fix s1 f (if g 8 4) g)))
-         (c13 (xa-be-leaf-ub-iv8-cands (nth 0 s2) (cdr (get (nth 0 s2) "order")) nil))
-         (s3 (if (null c13) s2 (xa-be-leaf-ub-try-each-w s2 f 'R13 c13))))
-    (list (nth 0 s3) (nth 1 s3) (nth 2 s3) (nth 3 s))))
+(def xa-be-leaf-ub-untag (s f g) (xa-be-leaf-ub-untag-rest (xa-be-leaf-ub-untag-r11p s f) s f g))
+;; The R11p transactions of the untagging passes (shared by both variants of `xa-be-leaf-ub-finish-loopraw`).
+(def xa-be-leaf-ub-untag-r11p (s f) (xa-be-leaf-ub-try-each s f 'R11p (xa-be-leaf-ub-ptr-params (nth 0 s) (get (nth 0 s) "params") nil)))
+;; The untagging passes after R11p (state s1p) on the pre-untag state s. The loop-raw variant (g) stops right after
+;; R14 when R14 applied nothing: its caller then discards it.
+(def xa-be-leaf-ub-untag-rest (s1p s f g)
+  (let* ((c14 (if (and g (xa-be-leaf-ub-back-edge-p (nth 0 s1p))) (xa-be-leaf-ub-r14-cands (nth 0 s1p) (cdr (get (nth 0 s1p) "order")) nil) nil))
+         (s1 (if (null c14) s1p (xa-be-leaf-ub-try-each s1p f 'R14 c14))))
+    (if (and g (not (xa-be-leaf-ub-rule-in-p (nth 1 s1) 'R14)))
+      (list (nth 0 s1) (nth 1 s1) (nth 2 s1) (nth 3 s))
+      (let* ((s2 (xa-be-leaf-ub-r12-fix s1 f (if g 8 4) g))
+             (c13 (xa-be-leaf-ub-iv8-cands (nth 0 s2) (cdr (get (nth 0 s2) "order")) nil))
+             (s3 (if (null c13) s2 (xa-be-leaf-ub-try-each-w s2 f 'R13 c13))))
+        (list (nth 0 s3) (nth 1 s3) (nth 2 s3) (nth 3 s))))))
 
 ;; `xa-be-leaf-ub-try-each` that warms the cached analysis before every attempt (a no-op unless the previous success
 ;; dirtied it), so a failed attempt never discards a freshly computed analysis and the next one recomputes it. The

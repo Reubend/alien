@@ -2673,9 +2673,7 @@
 ;; form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
 (def xa-be-leaf-rw-r14-raw (ref an pbn y)
   (let* ((fi (xa-be-leaf-rw-dop ref y "l.fix.word"))
-         (w0 (if (and fi (fx= (xa-list-len (xa-air-inst-args fi)) 1) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0))
-                      (equal (xa-be-leaf-rw-ty ref (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0))) "i64"))
-               (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil))
+         (w0 (xa-be-leaf-rw-r14-fixw ref y))
          (w (if (and w0 (or (not (xa-be-x64-attr-flag-p (xa-air-inst-attrs fi) "tag0")) (xa-be-leaf-rw-r14-z-p ref an y w0))) w0 nil))
          (fr (xa-be-leaf-rw-freshes ref (list (cat y "_r14w") (cat y "_r14r")) nil))
          (wn (nth 0 (car fr))) (tn (nth 1 (car fr))))
@@ -2688,6 +2686,11 @@
               (list (xa-be-leaf-rw-mk wn "i64" "l.val.bits" (list (list 'var y)))
                     (xa-be-leaf-rw-mk tn "i64" "l.sar" (list (list 'var wn) (list 'imm-i 3)))))
             (list 'var tn))))))
+;; The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+;; `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+(def xa-be-leaf-rw-r14-fixw (ref y)
+  (let* ((fi (if y (xa-be-leaf-rw-dop ref y "l.fix.word") nil)) (w (if (and fi (fx= (xa-list-len (xa-air-inst-args fi)) 1)) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil)))
+    (if (and w (equal (xa-be-leaf-rw-ty ref w) "i64")) w nil)))
 ;; True when `Z(w)` (low 3 bits zero) holds: structurally for `(l.and x (i m))` with m a multiple of 8 or `(l.shl x (i k))`
 ;; with `3 <= k <= 63`, else when the analysis an proves it at the block defining y (false when an is nil or 'fail).
 (def xa-be-leaf-rw-r14-z-p (ref an y w)
@@ -2712,9 +2715,8 @@
 (def xa-be-leaf-rw-r14-need-rs (ref mem rs j)
   (if (null rs)
     nil
-    (let* ((y (xa-be-leaf-rw-vname (nth j (nth 2 (car rs))))) (fi (if (and y (not (has mem y))) (xa-be-leaf-rw-dop ref y "l.fix.word") nil))
-           (w (if (and fi (pairp (xa-air-inst-args fi))) (xa-be-leaf-rw-vname (xa-be-leaf-rw-arg fi 0)) nil)))
-      (or (and w (xa-be-x64-attr-flag-p (xa-air-inst-attrs fi) "tag0") (not (xa-be-leaf-rw-r14-zs-p ref w)))
+    (let* ((y (xa-be-leaf-rw-vname (nth j (nth 2 (car rs))))) (w (if (and y (not (has mem y))) (xa-be-leaf-rw-r14-fixw ref y) nil)))
+      (or (and w (xa-be-x64-attr-flag-p (xa-air-inst-attrs (xa-be-leaf-rw-dop ref y "l.fix.word")) "tag0") (not (xa-be-leaf-rw-r14-zs-p ref w)))
           (xa-be-leaf-rw-r14-need-rs ref mem (cdr rs) j)))))
 ;; The fixnum n of y when y is `(h.const (i n))` with n in the signed 61-bit range (its word is `n << 3`), else nil.
 (def xa-be-leaf-rw-r14-const (ref y)
@@ -2755,8 +2757,9 @@
             (not (xa-be-leaf-rw-r14-loop-p ref (nth 0 st) (nth 1 st)))
             (not (xa-be-leaf-rw-r14-masked-p ref (nth 0 st) (nth 1 st))))
       'fail
-      (let* ((an (if (xa-be-leaf-rw-r14-need-an-p ref (nth 0 st) (nth 1 st)) (cdr (xa-be-leaf-rw-an ref)) nil))
-             (r1 (xa-be-leaf-rw-r14-edges ref an (nth 0 st) (nth 1 st)))
+      (let* ((ra (if (xa-be-leaf-rw-r14-need-an-p ref (nth 0 st) (nth 1 st)) (xa-be-leaf-rw-an ref) nil))
+             (ref1 (if ra (car ra) ref)) (an (if ra (cdr ra) nil))
+             (r1 (xa-be-leaf-rw-r14-edges ref1 an (nth 0 st) (nth 1 st)))
              (r2 (if (eq r1 'fail) 'fail (xa-be-leaf-rw-ptr-words r1 (nth 2 st))))
              (r3 (if (eq r2 'fail) 'fail (xa-be-leaf-rw-retype-all r2 (nth 1 st) "i64"))))
         (if (or (eq r3 'fail) (not (xa-be-leaf-rw-closure-empty-p r3 (nth 1 st))))

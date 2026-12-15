@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 205 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 213 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -938,8 +938,71 @@ pub fn xa_be_leaf_ub_finish(s: Val, f: Val, used_nc: Val) -> Val {
 /// stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
 /// a fifth element, the base-variant result the drivers compare it against at machine level.
 pub fn xa_be_leaf_ub_finish_loopraw(s2: Val, f: Val, used_nc: Val) -> Val {
-    let rb = xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag(s2, f, None), f, used_nc);
-    let sa = xa_be_leaf_ub_untag(s2, f, true);
+    let s1p = xa_be_leaf_ub_untag_r11p(s2, f);
+    if al_truthy(&(xa_be_leaf_ub_untag_idle_p(s2, s1p))) {
+        xa_be_leaf_ub_finish_tail(s2, f)
+    } else {
+        xa_be_leaf_ub_finish_variants(s2, s1p, f, used_nc)
+    }
+}
+
+/// True when no untagging pass can fire on s2 (R11p applied nothing in s1p, and there are no R12, R13 or R14
+/// candidates), so both variants would complete exactly as the tail on s2 (a search-side shortcut; the replay replays
+/// the recorded steps).
+pub fn xa_be_leaf_ub_untag_idle_p(s2: Val, s1p: Val) -> Val {
+    let ref_ = nth(0, s1p);
+    (
+        al_eq(nth(1, s1p), nth(1, s2)) &&
+        (
+            (xa_be_leaf_ub_r12_cands(ref_, ref_.get("order"), None, None)).is_none() &&
+            (
+                (xa_be_leaf_ub_iv8_cands(ref_, tail(ref_.get("order")), None)).is_none() &&
+                (
+                    (!al_truthy(&(xa_be_leaf_ub_back_edge_p(ref_)))) ||
+                    (xa_be_leaf_ub_r14_cands(ref_, tail(ref_.get("order")), None)).is_none()
+                )
+            )
+        )
+    )
+}
+
+/// True when some block reference targets a block at or before its source in block order (every CFG cycle has one).
+pub fn xa_be_leaf_ub_back_edge_p(ref_: Val) -> Val {
+    xa_be_leaf_ub_back_edge_ns(ref_, ref_.get("order"), xa_be_leaf_ub_pos_map(ref_.get("order"), 0, HashMap::new()))
+}
+
+pub fn xa_be_leaf_ub_pos_map(ns: Val, k: Val, m: Val) -> Val {
+    if ns.is_none() {
+        m
+    } else {
+        xa_be_leaf_ub_pos_map(tail(ns), al_wrap((k + 1)), map_put(m, head(ns), k))
+    }
+}
+
+pub fn xa_be_leaf_ub_back_edge_ns(ref_: Val, ns: Val, pos: Val) -> Val {
+    if ns.is_none() {
+        None
+    } else if al_truthy(&(xa_be_leaf_ub_back_rs(xa_be_leaf_iv_term_refs(xa_be_leaf_rb_term(xa_be_leaf_rw_blk(ref_, head(ns)))), pos.get(head(ns)), pos))) {
+        true
+    } else {
+        xa_be_leaf_ub_back_edge_ns(ref_, tail(ns), pos)
+    }
+}
+
+pub fn xa_be_leaf_ub_back_rs(rs: Val, k: Val, pos: Val) -> Val {
+    if rs.is_none() {
+        None
+    } else if (pos.contains_key(nth(1, head(rs))) && (pos.get(nth(1, head(rs))) <= k)) {
+        true
+    } else {
+        xa_be_leaf_ub_back_rs(tail(rs), k, pos)
+    }
+}
+
+/// Both untagging variants after the shared R11p state s1p (see `xa-be-leaf-ub-finish-loopraw`).
+pub fn xa_be_leaf_ub_finish_variants(s2: Val, s1p: Val, f: Val, used_nc: Val) -> Val {
+    let rb = xa_be_leaf_ub_finish_pick(s2, xa_be_leaf_ub_untag_rest(s1p, s2, f, None), f, used_nc);
+    let sa = xa_be_leaf_ub_untag_rest(s1p, s2, f, true);
     if ((!(al_truthy(&(xa_be_leaf_ub_rule_in_p(nth(1, sa), sym("r14")))))) ||
         (al_wrap((xa_be_leaf_ub_live_cost(nth(0, sa)) + 16)) > xa_be_leaf_ub_cost(nth(0, rb)))) {
         rb
@@ -1123,21 +1186,31 @@ pub fn xa_be_leaf_ub_finish_ok_p(s: Val, used_nc: Val) -> Val {
 /// `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 /// never turn a qualifying clone into a decline.
 pub fn xa_be_leaf_ub_untag(s: Val, f: Val, g: Val) -> Val {
-    let s1p = xa_be_leaf_ub_try_each(s, f, sym("r11p"), xa_be_leaf_ub_ptr_params(nth(0, s), (nth(0, s)).get("params"), None));
-    let c14 = if al_truthy(&(g)) {
+    xa_be_leaf_ub_untag_rest(xa_be_leaf_ub_untag_r11p(s, f), s, f, g)
+}
+
+/// The R11p transactions of the untagging passes (shared by both variants of `xa-be-leaf-ub-finish-loopraw`).
+pub fn xa_be_leaf_ub_untag_r11p(s: Val, f: Val) -> Val {
+    xa_be_leaf_ub_try_each(s, f, sym("r11p"), xa_be_leaf_ub_ptr_params(nth(0, s), (nth(0, s)).get("params"), None))
+}
+
+/// The untagging passes after R11p (state s1p) on the pre-untag state s. The loop-raw variant (g) stops right after
+/// R14 when R14 applied nothing: its caller then discards it.
+pub fn xa_be_leaf_ub_untag_rest(s1p: Val, s: Val, f: Val, g: Val) -> Val {
+    let c14 = if (al_truthy(&(g)) && al_truthy(&(xa_be_leaf_ub_back_edge_p(nth(0, s1p))))) {
         xa_be_leaf_ub_r14_cands(nth(0, s1p), tail((nth(0, s1p)).get("order")), None)
     } else {
         None
     };
     let s1 = (if c14.is_none() { s1p } else { xa_be_leaf_ub_try_each(s1p, f, sym("r14"), c14) });
-    let s2 = if (al_truthy(&(g)) && (!(al_truthy(&(xa_be_leaf_ub_rule_in_p(nth(1, s1), sym("r14"))))))) {
-        s1
+    if (al_truthy(&(g)) && (!(al_truthy(&(xa_be_leaf_ub_rule_in_p(nth(1, s1), sym("r14"))))))) {
+        vec![nth(0, s1), nth(1, s1), nth(2, s1), nth(3, s)]
     } else {
-        xa_be_leaf_ub_r12_fix(s1, f, (if al_truthy(&(g)) { 8 } else { 4 }), g)
-    };
-    let c13 = xa_be_leaf_ub_iv8_cands(nth(0, s2), tail((nth(0, s2)).get("order")), None);
-    let s3 = (if c13.is_none() { s2 } else { xa_be_leaf_ub_try_each_w(s2, f, sym("r13"), c13) });
-    vec![nth(0, s3), nth(1, s3), nth(2, s3), nth(3, s)]
+        let s2 = xa_be_leaf_ub_r12_fix(s1, f, (if al_truthy(&(g)) { 8 } else { 4 }), g);
+        let c13 = xa_be_leaf_ub_iv8_cands(nth(0, s2), tail((nth(0, s2)).get("order")), None);
+        let s3 = (if c13.is_none() { s2 } else { xa_be_leaf_ub_try_each_w(s2, f, sym("r13"), c13) });
+        vec![nth(0, s3), nth(1, s3), nth(2, s3), nth(3, s)]
+    }
 }
 
 /// `xa-be-leaf-ub-try-each` that warms the cached analysis before every attempt (a no-op unless the previous success

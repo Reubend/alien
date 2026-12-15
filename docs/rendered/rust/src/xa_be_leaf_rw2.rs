@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 296 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -5744,14 +5744,7 @@ pub fn xa_be_leaf_rw_append_insts(ref_: Val, bn: Val, is: Val) -> Val {
 /// form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
 pub fn xa_be_leaf_rw_r14_raw(ref_: Val, an: Val, pbn: Val, y: Val) -> Val {
     let fi = xa_be_leaf_rw_dop(ref_, y, "l.fix.word");
-    let w0 = if (al_truthy(&(fi)) &&
-            (xa_list_len(xa_air_inst_args(fi)) == 1) &&
-            al_truthy(&(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0)))) &&
-            (xa_be_leaf_rw_ty(ref_, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))) == "i64")) {
-        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
-    } else {
-        None
-    };
+    let w0 = xa_be_leaf_rw_r14_fixw(ref_, y);
     let w = if (al_truthy(&(w0)) &&
             ((!(al_truthy(&(xa_be_x64_attr_flag_p(xa_air_inst_attrs(fi), "tag0"))))) ||
                 al_truthy(&(xa_be_leaf_rw_r14_z_p(ref_, an, y, w0))))) {
@@ -5777,6 +5770,22 @@ pub fn xa_be_leaf_rw_r14_raw(ref_: Val, an: Val, pbn: Val, y: Val) -> Val {
             ]),
             vec![sym("var"), tn]
         )
+    }
+}
+
+/// The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+/// `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+pub fn xa_be_leaf_rw_r14_fixw(ref_: Val, y: Val) -> Val {
+    let fi = (if al_truthy(&(y)) { xa_be_leaf_rw_dop(ref_, y, "l.fix.word") } else { None });
+    let w = if (al_truthy(&(fi)) && (xa_list_len(xa_air_inst_args(fi)) == 1)) {
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
+    } else {
+        None
+    };
+    if (al_truthy(&(w)) && (xa_be_leaf_rw_ty(ref_, w) == "i64")) {
+        w
+    } else {
+        None
     }
 }
 
@@ -5854,19 +5863,14 @@ pub fn xa_be_leaf_rw_r14_need_rs(ref_: Val, mem: Val, rs: Val, j: Val) -> Val {
         None
     } else {
         let y = xa_be_leaf_rw_vname(nth(j, nth(2, head(rs))));
-        let fi = if (al_truthy(&(y)) && (!mem.contains_key(y))) {
-            xa_be_leaf_rw_dop(ref_, y, "l.fix.word")
-        } else {
-            None
-        };
-        let w = if (al_truthy(&(fi)) && pairp(xa_air_inst_args(fi))) {
-            xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
+        let w = if (al_truthy(&(y)) && (!mem.contains_key(y))) {
+            xa_be_leaf_rw_r14_fixw(ref_, y)
         } else {
             None
         };
         al_or(
             if al_truthy(&(w)) {
-                if al_truthy(&(xa_be_x64_attr_flag_p(xa_air_inst_attrs(fi), "tag0"))) {
+                if al_truthy(&(xa_be_x64_attr_flag_p(xa_air_inst_attrs(xa_be_leaf_rw_dop(ref_, y, "l.fix.word")), "tag0"))) {
                     (!(al_truthy(&(xa_be_leaf_rw_r14_zs_p(ref_, w)))))
                 } else {
                     None
@@ -5948,12 +5952,14 @@ pub fn xa_be_leaf_rw_r14(ref_: Val, q: Val) -> Val {
         (!(al_truthy(&(xa_be_leaf_rw_r14_masked_p(ref_, nth(0, st), nth(1, st))))))) {
         sym("fail")
     } else {
-        let an = if al_truthy(&(xa_be_leaf_rw_r14_need_an_p(ref_, nth(0, st), nth(1, st)))) {
-            tail(xa_be_leaf_rw_an(ref_))
+        let ra = if al_truthy(&(xa_be_leaf_rw_r14_need_an_p(ref_, nth(0, st), nth(1, st)))) {
+            xa_be_leaf_rw_an(ref_)
         } else {
             None
         };
-        let r1 = xa_be_leaf_rw_r14_edges(ref_, an, nth(0, st), nth(1, st));
+        let ref1 = (if al_truthy(&(ra)) { head(ra) } else { ref_ });
+        let an = (if al_truthy(&(ra)) { tail(ra) } else { None });
+        let r1 = xa_be_leaf_rw_r14_edges(ref1, an, nth(0, st), nth(1, st));
         let r2 = (if al_eq(r1, sym("fail")) { sym("fail") } else { xa_be_leaf_rw_ptr_words(r1, nth(2, st)) });
         let r3 = if al_eq(r2, sym("fail")) {
             sym("fail")

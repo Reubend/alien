@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 205 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 213 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -972,8 +972,73 @@ export function xaBeLeafUbFinish(s: unknown, f: unknown, usedNc: unknown): unkno
  * a fifth element, the base-variant result the drivers compare it against at machine level.
  */
 export function xaBeLeafUbFinishLoopraw(s2: unknown, f: unknown, usedNc: unknown): unknown {
-  const rb = xaBeLeafUbFinishPick(s2, xaBeLeafUbUntag(s2, f, null), f, usedNc);
-  const sa = xaBeLeafUbUntag(s2, f, true);
+  const s1p = xaBeLeafUbUntagR11p(s2, f);
+  if (al_truthy(xaBeLeafUbUntagIdleP(s2, s1p))) {
+    return xaBeLeafUbFinishTail(s2, f);
+  } else {
+    return xaBeLeafUbFinishVariants(s2, s1p, f, usedNc);
+  }
+}
+
+/**
+ * True when no untagging pass can fire on s2 (R11p applied nothing in s1p, and there are no R12, R13 or R14
+ * candidates), so both variants would complete exactly as the tail on s2 (a search-side shortcut; the replay replays
+ * the recorded steps).
+ */
+export function xaBeLeafUbUntagIdleP(s2: unknown, s1p: unknown): unknown {
+  const ref = nth(0n, s1p);
+  return (
+    al_eq(nth(1n, s1p), nth(1n, s2)) &&
+    (
+      al_bool((xaBeLeafUbR12Cands(ref, (ref.get("order") ?? null), null, null) === null)) &&
+      (
+        al_bool((xaBeLeafUbIv8Cands(ref, tail((ref.get("order") ?? null)), null) === null)) &&
+        (
+          al_bool((!al_truthy(xaBeLeafUbBackEdgeP(ref)))) ||
+          al_bool((xaBeLeafUbR14Cands(ref, tail((ref.get("order") ?? null)), null) === null))
+        )
+      )
+    )
+  );
+}
+
+/** True when some block reference targets a block at or before its source in block order (every CFG cycle has one). */
+export function xaBeLeafUbBackEdgeP(ref: unknown): unknown {
+  return xaBeLeafUbBackEdgeNs(ref, (ref.get("order") ?? null), xaBeLeafUbPosMap((ref.get("order") ?? null), 0n, new Map()));
+}
+
+export function xaBeLeafUbPosMap(ns: unknown, k: unknown, m: unknown): unknown {
+  if ((ns === null)) {
+    return m;
+  } else {
+    return xaBeLeafUbPosMap(tail(ns), al_wrap((k + 1n)), mapPut(m, head(ns), k));
+  }
+}
+
+export function xaBeLeafUbBackEdgeNs(ref: unknown, ns: unknown, pos: unknown): unknown {
+  if ((ns === null)) {
+    return null;
+  } else if (al_truthy(xaBeLeafUbBackRs(xaBeLeafIvTermRefs(xaBeLeafRbTerm(xaBeLeafRwBlk(ref, head(ns)))), (pos.get(head(ns)) ?? null), pos))) {
+    return true;
+  } else {
+    return xaBeLeafUbBackEdgeNs(ref, tail(ns), pos);
+  }
+}
+
+export function xaBeLeafUbBackRs(rs: unknown, k: unknown, pos: unknown): unknown {
+  if ((rs === null)) {
+    return null;
+  } else if ((pos.has(nth(1n, head(rs))) && ((pos.get(nth(1n, head(rs))) ?? null) <= k))) {
+    return true;
+  } else {
+    return xaBeLeafUbBackRs(tail(rs), k, pos);
+  }
+}
+
+/** Both untagging variants after the shared R11p state s1p (see `xa-be-leaf-ub-finish-loopraw`). */
+export function xaBeLeafUbFinishVariants(s2: unknown, s1p: unknown, f: unknown, usedNc: unknown): unknown {
+  const rb = xaBeLeafUbFinishPick(s2, xaBeLeafUbUntagRest(s1p, s2, f, null), f, usedNc);
+  const sa = xaBeLeafUbUntagRest(s1p, s2, f, true);
   if (((!(al_truthy(xaBeLeafUbRuleInP(nth(1n, sa), sym("r14"))))) ||
     (al_wrap((xaBeLeafUbLiveCost(nth(0n, sa)) + 16n)) > xaBeLeafUbCost(nth(0n, rb))))) {
     return rb;
@@ -1165,21 +1230,33 @@ export function xaBeLeafUbFinishOkP(s: unknown, usedNc: unknown): unknown {
  * never turn a qualifying clone into a decline.
  */
 export function xaBeLeafUbUntag(s: unknown, f: unknown, g: unknown): unknown {
-  const s1p = xaBeLeafUbTryEach(s, f, sym("r11p"), xaBeLeafUbPtrParams(nth(0n, s), ((nth(0n, s)).get("params") ?? null), null));
+  return xaBeLeafUbUntagRest(xaBeLeafUbUntagR11p(s, f), s, f, g);
+}
+
+/** The R11p transactions of the untagging passes (shared by both variants of `xa-be-leaf-ub-finish-loopraw`). */
+export function xaBeLeafUbUntagR11p(s: unknown, f: unknown): unknown {
+  return xaBeLeafUbTryEach(s, f, sym("r11p"), xaBeLeafUbPtrParams(nth(0n, s), ((nth(0n, s)).get("params") ?? null), null));
+}
+
+/**
+ * The untagging passes after R11p (state s1p) on the pre-untag state s. The loop-raw variant (g) stops right after
+ * R14 when R14 applied nothing: its caller then discards it.
+ */
+export function xaBeLeafUbUntagRest(s1p: unknown, s: unknown, f: unknown, g: unknown): unknown {
   const c14 = (
-    al_truthy(g)
+    (al_truthy(g) && al_truthy(xaBeLeafUbBackEdgeP(nth(0n, s1p))))
       ? xaBeLeafUbR14Cands(nth(0n, s1p), tail(((nth(0n, s1p)).get("order") ?? null)), null)
       : null
   );
   const s1 = ((c14 === null) ? s1p : xaBeLeafUbTryEach(s1p, f, sym("r14"), c14));
-  const s2 = (
-    (al_truthy(g) && (!(al_truthy(xaBeLeafUbRuleInP(nth(1n, s1), sym("r14"))))))
-      ? s1
-      : xaBeLeafUbR12Fix(s1, f, (al_truthy(g) ? 8n : 4n), g)
-  );
-  const c13 = xaBeLeafUbIv8Cands(nth(0n, s2), tail(((nth(0n, s2)).get("order") ?? null)), null);
-  const s3 = ((c13 === null) ? s2 : xaBeLeafUbTryEachW(s2, f, sym("r13"), c13));
-  return [nth(0n, s3), nth(1n, s3), nth(2n, s3), nth(3n, s)];
+  if ((al_truthy(g) && (!(al_truthy(xaBeLeafUbRuleInP(nth(1n, s1), sym("r14"))))))) {
+    return [nth(0n, s1), nth(1n, s1), nth(2n, s1), nth(3n, s)];
+  } else {
+    const s2 = xaBeLeafUbR12Fix(s1, f, (al_truthy(g) ? 8n : 4n), g);
+    const c13 = xaBeLeafUbIv8Cands(nth(0n, s2), tail(((nth(0n, s2)).get("order") ?? null)), null);
+    const s3 = ((c13 === null) ? s2 : xaBeLeafUbTryEachW(s2, f, sym("r13"), c13));
+    return [nth(0n, s3), nth(1n, s3), nth(2n, s3), nth(3n, s)];
+  }
 }
 
 /**

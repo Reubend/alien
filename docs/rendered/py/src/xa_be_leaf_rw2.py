@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 295 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 296 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -5070,14 +5070,7 @@ def xa_be_leaf_rw_append_insts(ref, bn, is_):
 # form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
 def xa_be_leaf_rw_r14_raw(ref, an, pbn, y):
     fi = xa_be_leaf_rw_dop(ref, y, "l.fix.word")
-    w0 = (
-        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
-        if (al_truthy(fi) and
-            al_num_eq(xa_list_len(xa_air_inst_args(fi)), 1) and
-            al_truthy(xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))) and
-            al_equal(xa_be_leaf_rw_ty(ref, xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))), "i64"))
-        else None
-    )
+    w0 = xa_be_leaf_rw_r14_fixw(ref, y)
     w = (
         w0
         if (al_truthy(w0) and
@@ -5103,6 +5096,20 @@ def xa_be_leaf_rw_r14_raw(ref, an, pbn, y):
             ]),
             [sym("var"), tn]
         )
+
+# The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+# `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+def xa_be_leaf_rw_r14_fixw(ref, y):
+    fi = (xa_be_leaf_rw_dop(ref, y, "l.fix.word") if al_truthy(y) else None)
+    w = (
+        xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
+        if (al_truthy(fi) and al_num_eq(xa_list_len(xa_air_inst_args(fi)), 1))
+        else None
+    )
+    if (al_truthy(w) and al_equal(xa_be_leaf_rw_ty(ref, w), "i64")):
+        return w
+    else:
+        return None
 
 # True when `Z(w)` (low 3 bits zero) holds: structurally for `(l.and x (i m))` with m a multiple of 8 or `(l.shl x (i k))`
 # with `3 <= k <= 63`, else when the analysis an proves it at the block defining y (false when an is nil or 'fail).
@@ -5173,17 +5180,12 @@ def xa_be_leaf_rw_r14_need_rs(ref, mem, rs, j):
         return None
     else:
         y = xa_be_leaf_rw_vname(nth(j, nth(2, head(rs))))
-        fi = (xa_be_leaf_rw_dop(ref, y, "l.fix.word") if (al_truthy(y) and (not (y in mem))) else None)
-        w = (
-            xa_be_leaf_rw_vname(xa_be_leaf_rw_arg(fi, 0))
-            if (al_truthy(fi) and pairp(xa_air_inst_args(fi)))
-            else None
-        )
+        w = (xa_be_leaf_rw_r14_fixw(ref, y) if (al_truthy(y) and (not (y in mem))) else None)
         return al_or(
             (
                 (
                     al_bool((not al_truthy(xa_be_leaf_rw_r14_zs_p(ref, w))))
-                    if al_truthy(xa_be_x64_attr_flag_p(xa_air_inst_attrs(fi), "tag0"))
+                    if al_truthy(xa_be_x64_attr_flag_p(xa_air_inst_attrs(xa_be_leaf_rw_dop(ref, y, "l.fix.word")), "tag0"))
                     else None
                 )
                 if al_truthy(w)
@@ -5252,12 +5254,14 @@ def xa_be_leaf_rw_r14(ref, q):
         (not al_truthy(xa_be_leaf_rw_r14_masked_p(ref, nth(0, st), nth(1, st))))):
         return sym("fail")
     else:
-        an = (
-            tail(xa_be_leaf_rw_an(ref))
+        ra = (
+            xa_be_leaf_rw_an(ref)
             if al_truthy(xa_be_leaf_rw_r14_need_an_p(ref, nth(0, st), nth(1, st)))
             else None
         )
-        r1 = xa_be_leaf_rw_r14_edges(ref, an, nth(0, st), nth(1, st))
+        ref1 = (head(ra) if al_truthy(ra) else ref)
+        an = (tail(ra) if al_truthy(ra) else None)
+        r1 = xa_be_leaf_rw_r14_edges(ref1, an, nth(0, st), nth(1, st))
         r2 = (sym("fail") if al_eq(r1, sym("fail")) else xa_be_leaf_rw_ptr_words(r1, nth(2, st)))
         r3 = (sym("fail") if al_eq(r2, sym("fail")) else xa_be_leaf_rw_retype_all(r2, nth(1, st), "i64"))
         if (al_eq(r3, sym("fail")) or (not al_truthy(xa_be_leaf_rw_closure_empty_p(r3, nth(1, st))))):

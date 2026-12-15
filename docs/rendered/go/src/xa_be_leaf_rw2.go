@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 295 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 296 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -6387,16 +6387,7 @@ func xaBeLeafRwAppendInsts(ref any, bn any, is any) any {
 // form keeps y live, and the final obligations re-check it (`xa-be-leaf-ub-vals-fx-p`). Returns `(ref . operand)`.
 func xaBeLeafRwR14Raw(ref any, an any, pbn any, y any) any {
 	fi := xaBeLeafRwDop(ref, y, "l.fix.word")
-	w0 := func() any {
-		if (alTruthy(fi) &&
-			(xaListLen(xaAirInstArgs(fi)) == 1) &&
-			alTruthy(xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))) &&
-			alEqual(xaBeLeafRwTy(ref, xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))), "i64")) {
-			return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0))
-		} else {
-			return nil
-		}
-	}()
+	w0 := xaBeLeafRwR14Fixw(ref, y)
 	w := func() any {
 		if (alTruthy(w0) &&
 			((!(alTruthy(xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0")))) ||
@@ -6426,6 +6417,18 @@ func xaBeLeafRwR14Raw(ref any, an any, pbn any, y any) any {
 				xaBeLeafRwMk(tn, "i64", "l.sar", []any{[]any{alSym("var"), wn}, []any{alSym("imm-i"), 3}}),
 			},
 		), []any{alSym("var"), tn})
+	}
+}
+
+// The `i64` variable w when y is defined by `(l.fix.word w)` with exactly one operand, else nil (the one matcher of
+// `xa-be-leaf-rw-r14-raw` and `xa-be-leaf-rw-r14-need-rs`).
+func xaBeLeafRwR14Fixw(ref any, y any) any {
+	fi := func() any { if alTruthy(y) { return xaBeLeafRwDop(ref, y, "l.fix.word") }; return nil }()
+	w := func() any { if (alTruthy(fi) && (xaListLen(xaAirInstArgs(fi)) == 1)) { return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0)) }; return nil }()
+	if (alTruthy(w) && alEqual(xaBeLeafRwTy(ref, w), "i64")) {
+		return w
+	} else {
+		return nil
 	}
 }
 
@@ -6521,14 +6524,13 @@ func xaBeLeafRwR14NeedRs(ref any, mem any, rs any, j any) any {
 		return nil
 	} else {
 		y := xaBeLeafRwVname(nth(j, nth(2, alHead(rs))))
-		fi := func() any { if (alTruthy(y) && (!(alHas(mem, y)))) { return xaBeLeafRwDop(ref, y, "l.fix.word") }; return nil }()
-		w := func() any { if (alTruthy(fi) && pairp(xaAirInstArgs(fi))) { return xaBeLeafRwVname(xaBeLeafRwArg(fi, 0)) }; return nil }()
+		w := func() any { if (alTruthy(y) && (!(alHas(mem, y)))) { return xaBeLeafRwR14Fixw(ref, y) }; return nil }()
 		return alOr(
 			alAnd(
 				w,
 				func() any {
 					return alAnd(
-						xaBeX64AttrFlagP(xaAirInstAttrs(fi), "tag0"),
+						xaBeX64AttrFlagP(xaAirInstAttrs(xaBeLeafRwDop(ref, y, "l.fix.word")), "tag0"),
 						func() any {
 							return (!(alTruthy(xaBeLeafRwR14ZsP(ref, w))))
 						},
@@ -6612,8 +6614,10 @@ func xaBeLeafRwR14(ref any, q any) any {
 		(!(alTruthy(xaBeLeafRwR14MaskedP(ref, nth(0, st), nth(1, st)))))) {
 		return alSym("fail")
 	} else {
-		an := func() any { if alTruthy(xaBeLeafRwR14NeedAnP(ref, nth(0, st), nth(1, st))) { return alTail(xaBeLeafRwAn(ref)) }; return nil }()
-		r1 := xaBeLeafRwR14Edges(ref, an, nth(0, st), nth(1, st))
+		ra := func() any { if alTruthy(xaBeLeafRwR14NeedAnP(ref, nth(0, st), nth(1, st))) { return xaBeLeafRwAn(ref) }; return nil }()
+		ref1 := func() any { if alTruthy(ra) { return alHead(ra) }; return ref }()
+		an := func() any { if alTruthy(ra) { return alTail(ra) }; return nil }()
+		r1 := xaBeLeafRwR14Edges(ref1, an, nth(0, st), nth(1, st))
 		r2 := func() any { if alEq(r1, alSym("fail")) { return alSym("fail") }; return xaBeLeafRwPtrWords(r1, nth(2, st)) }()
 		r3 := func() any { if alEq(r2, alSym("fail")) { return alSym("fail") }; return xaBeLeafRwRetypeAll(r2, nth(1, st), "i64") }()
 		if (alEq(r3, alSym("fail")) || (!(alTruthy(xaBeLeafRwClosureEmptyP(r3, nth(1, st)))))) {

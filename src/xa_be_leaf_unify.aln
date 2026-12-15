@@ -468,8 +468,32 @@
 ;; stands, so code the new rules cannot clearly improve is unchanged. A kept loop-raw state carries the base state rb as
 ;; a fifth element, the base-variant result the drivers compare it against at machine level.
 (def xa-be-leaf-ub-finish-loopraw (s2 f used-nc)
-  (let* ((rb (xa-be-leaf-ub-finish-pick s2 (xa-be-leaf-ub-untag s2 f nil) f used-nc))
-         (sa (xa-be-leaf-ub-untag s2 f t)))
+  (let ((s1p (xa-be-leaf-ub-untag-r11p s2 f)))
+    (if (xa-be-leaf-ub-untag-idle-p s2 s1p)
+      (xa-be-leaf-ub-finish-tail s2 f)
+      (xa-be-leaf-ub-finish-variants s2 s1p f used-nc))))
+;; True when no untagging pass can fire on s2 (R11p applied nothing in s1p, and there are no R12, R13 or R14
+;; candidates), so both variants would complete exactly as the tail on s2 (a search-side shortcut; the replay replays
+;; the recorded steps).
+(def xa-be-leaf-ub-untag-idle-p (s2 s1p)
+  (let ((ref (nth 0 s1p)))
+    (and (eq (nth 1 s1p) (nth 1 s2)) (null (xa-be-leaf-ub-r12-cands ref (get ref "order") nil nil))
+         (null (xa-be-leaf-ub-iv8-cands ref (cdr (get ref "order")) nil))
+         (or (not (xa-be-leaf-ub-back-edge-p ref)) (null (xa-be-leaf-ub-r14-cands ref (cdr (get ref "order")) nil))))))
+;; True when some block reference targets a block at or before its source in block order (every CFG cycle has one).
+(def xa-be-leaf-ub-back-edge-p (ref)
+  (xa-be-leaf-ub-back-edge-ns ref (get ref "order") (xa-be-leaf-ub-pos-map (get ref "order") 0 (map))))
+(def xa-be-leaf-ub-pos-map (ns k m) (if (null ns) m (xa-be-leaf-ub-pos-map (cdr ns) (fx+ k 1) (put m (car ns) k))))
+(def xa-be-leaf-ub-back-edge-ns (ref ns pos)
+  (cond ((null ns) nil)
+        ((xa-be-leaf-ub-back-rs (xa-be-leaf-iv-term-refs (xa-be-leaf-rb-term (xa-be-leaf-rw-blk ref (car ns)))) (get pos (car ns)) pos) t)
+        (t (xa-be-leaf-ub-back-edge-ns ref (cdr ns) pos))))
+(def xa-be-leaf-ub-back-rs (rs k pos)
+  (cond ((null rs) nil) ((and (has pos (nth 1 (car rs))) (fx<= (get pos (nth 1 (car rs))) k)) t) (t (xa-be-leaf-ub-back-rs (cdr rs) k pos))))
+;; Both untagging variants after the shared R11p state s1p (see `xa-be-leaf-ub-finish-loopraw`).
+(def xa-be-leaf-ub-finish-variants (s2 s1p f used-nc)
+  (let* ((rb (xa-be-leaf-ub-finish-pick s2 (xa-be-leaf-ub-untag-rest s1p s2 f nil) f used-nc))
+         (sa (xa-be-leaf-ub-untag-rest s1p s2 f t)))
     (if (or (not (xa-be-leaf-ub-rule-in-p (nth 1 sa) 'R14)) (fx> (fx+ (xa-be-leaf-ub-live-cost (nth 0 sa)) 16) (xa-be-leaf-ub-cost (nth 0 rb))))
       rb
       (let ((ra (xa-be-leaf-ub-finish-tail sa f)))
@@ -559,14 +583,20 @@
 ;; descale. They draw on their own attempt counter (the global budget is restored afterwards), and
 ;; `xa-be-leaf-ub-finish` falls back to the tail without them when the untagged completion fails any check, so they
 ;; never turn a qualifying clone into a decline.
-(def xa-be-leaf-ub-untag (s f g)
-  (let* ((s1p (xa-be-leaf-ub-try-each s f 'R11p (xa-be-leaf-ub-ptr-params (nth 0 s) (get (nth 0 s) "params") nil)))
-         (c14 (if g (xa-be-leaf-ub-r14-cands (nth 0 s1p) (cdr (get (nth 0 s1p) "order")) nil) nil))
-         (s1 (if (null c14) s1p (xa-be-leaf-ub-try-each s1p f 'R14 c14)))
-         (s2 (if (and g (not (xa-be-leaf-ub-rule-in-p (nth 1 s1) 'R14))) s1 (xa-be-leaf-ub-r12-fix s1 f (if g 8 4) g)))
-         (c13 (xa-be-leaf-ub-iv8-cands (nth 0 s2) (cdr (get (nth 0 s2) "order")) nil))
-         (s3 (if (null c13) s2 (xa-be-leaf-ub-try-each-w s2 f 'R13 c13))))
-    (list (nth 0 s3) (nth 1 s3) (nth 2 s3) (nth 3 s))))
+(def xa-be-leaf-ub-untag (s f g) (xa-be-leaf-ub-untag-rest (xa-be-leaf-ub-untag-r11p s f) s f g))
+;; The R11p transactions of the untagging passes (shared by both variants of `xa-be-leaf-ub-finish-loopraw`).
+(def xa-be-leaf-ub-untag-r11p (s f) (xa-be-leaf-ub-try-each s f 'R11p (xa-be-leaf-ub-ptr-params (nth 0 s) (get (nth 0 s) "params") nil)))
+;; The untagging passes after R11p (state s1p) on the pre-untag state s. The loop-raw variant (g) stops right after
+;; R14 when R14 applied nothing: its caller then discards it.
+(def xa-be-leaf-ub-untag-rest (s1p s f g)
+  (let* ((c14 (if (and g (xa-be-leaf-ub-back-edge-p (nth 0 s1p))) (xa-be-leaf-ub-r14-cands (nth 0 s1p) (cdr (get (nth 0 s1p) "order")) nil) nil))
+         (s1 (if (null c14) s1p (xa-be-leaf-ub-try-each s1p f 'R14 c14))))
+    (if (and g (not (xa-be-leaf-ub-rule-in-p (nth 1 s1) 'R14)))
+      (list (nth 0 s1) (nth 1 s1) (nth 2 s1) (nth 3 s))
+      (let* ((s2 (xa-be-leaf-ub-r12-fix s1 f (if g 8 4) g))
+             (c13 (xa-be-leaf-ub-iv8-cands (nth 0 s2) (cdr (get (nth 0 s2) "order")) nil))
+             (s3 (if (null c13) s2 (xa-be-leaf-ub-try-each-w s2 f 'R13 c13))))
+        (list (nth 0 s3) (nth 1 s3) (nth 2 s3) (nth 3 s))))))
 
 ;; `xa-be-leaf-ub-try-each` that warms the cached analysis before every attempt (a no-op unless the previous success
 ;; dirtied it), so a failed attempt never discards a freshly computed analysis and the next one recomputes it. The
