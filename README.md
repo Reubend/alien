@@ -137,8 +137,8 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
   - Compiles **1.04x faster than Go by median** (**68.3 ms** `-O1` cold vs Go `71.1 ms`; **1.02x** on best-of-3 minimums `67.0` vs `68.2 ms`, **2.97x** faster than C `-O0`, **17.56x** faster than C `-O2`, **38.33x** faster than Rust `-O`; **186.9 ms** `-O2`: **6.42x** faster than C `-O2` / **14.01x** faster than Rust `-O`)
   - Beats C `-O2` (**1.41x-1.80x**), Rust `-O` (**2.34x-3.88x**), Go (**1.18x-2.60x**: `parse-audit` `256.0` vs `302.1 ms`, `eval-symbolic` **2.60x**, `parallel-batch` **2.12x**), Node, Erlang, and Python across all [Mini-Alien](docs/benchmarks.md#3-runtime-comparison) steady-state workloads
   - Leads `live-codegen` dynamic JIT execution outright (**48.0 ms**: **1.07x** Node `51.4 ms`, **3.20x** Python, **7.15x** Erlang, **16.8x** C `-O2`, **70.5x** Rust `-O`, **151.8x** Go)
-  - **1.52x faster overall geomean** (`1.516x`) than hand-devirtualized C++ (`clang++ 23.1 -O3`) and **1.78x** (`1.780x`) faster than Rust (`rustc 1.99 -O`) across all 11 [Are We Fast Yet](bench/awfy/README.md) benchmarks (**2.15x** Go, **3.11x** V8, **3.76x** Bun; 9-round CPU-22 medians)
-  - Sweeps **11 of 11 (100%) outright `#1`** across all 6 AWFY runtimes (`Storage` **5.22x** C++, `Mandelbrot` **3.34x** C++, `NBody` **1.63x** C++, `Permute` **1.32x** C++, `Richards` **1.19x** C++ / **1.58x** Rust, `Towers` **1.16x** C++, `Queens` **1.16x** C++ / **1.01x** Rust, `List` **1.14x** C++, `Bounce` **1.14x** C++ / **1.13x** Rust, `Sieve` **1.14x** C++, and `DeltaBlue` **1.08x** C++)
+  - **1.52x faster overall geomean** (`1.518x`) than hand-devirtualized C++ (`clang++ 23.1 -O3`) and **1.80x** (`1.800x`) faster than Rust (`rustc 1.99 -O`) across all 11 [Are We Fast Yet](bench/awfy/README.md) benchmarks (**2.21x** Go, **3.17x** V8, **3.69x** Bun; 9-round CPU-41 medians)
+  - Sweeps **11 of 11 (100%) outright `#1`** across all 6 AWFY runtimes (`Storage` **5.23x** C++, `Mandelbrot` **3.33x** C++, `NBody` **1.64x** C++, `Permute` **1.32x** C++, `Queens` **1.22x** C++ / **1.07x** Rust, `Richards` **1.21x** C++ / **1.59x** Rust, `Towers` **1.19x** C++, `Sieve` **1.16x** C++, `List` **1.15x** C++, `Bounce` **1.08x** C++ / **1.13x** Rust, and `DeltaBlue` **1.04x** C++)
 - **Zero Syntax Overhead & Lowest Token Cost:**
   - **1.5x–1.8x fewer LLM tokens** (**12.2k** vs 18.3k–22.5k) than Go, Rust, and C
   - **2.0x–2.5x fewer LOC** than Go, Rust, and C
@@ -176,7 +176,7 @@ Green actors, gradual-to-strict types, machine-checked proofs, and 9-language re
     - Certified CDCL SAT leads all 6 languages at `1.3 MiB` RSS (**1.02x** C `-O3`, **1.16x** Rust `-O3`, **1.42x** Go across 41 DRAT/model-certified instances)
   - **Networking, Consensus & Data Structures ([`bench/netarch/`](bench/netarch/README.md) · [`bench/h2_ws/`](bench/h2_ws/README.md) · [`bench/raft/`](bench/raft/README.md)):**
     - Pure DNS, ASN.1, HTTP/1.1, HTTP/2 + HPACK, WebSocket, QUIC, TLS 1.3, Raft replicated logs, persistent UTF-8 ropes, and RGA CRDTs
-    - Beats C `-O3` and Rust on DNS (**1.15x** C), HTTP/1.1 (**1.22x** C), HTTP/2 frames (**1.61x** C / **1.58x** Rust), WebSocket (**1.37x** C), persistent ropes (**1.79x** C), and pure-immutable RGA CRDT (**1.09x** mutable C, **5.82x** Go); Raft `commit100k` runs **1.39x** faster than Rust (*Active WIP* vs C/Go)
+    - Beats C `-O3` on ASN.1 DER/PEM (**1.30x** C), HTTP/1.1 (**1.09x** C), ZIP store/deflate (**1.57x** / **2.81x** C; DNS and TAR *Active WIP*), HTTP/2 frames (**1.61x** C / **1.58x** Rust), WebSocket (**1.37x** C), persistent ropes (**1.79x** C), and pure-immutable RGA CRDT (**1.09x** mutable C, **5.82x** Go); Raft `commit100k` runs **1.39x** faster than Rust (*Active WIP* vs C/Go)
     - **1,722** public (**1,888** total) machine-checked Lean 4 ACR and protocol proofs (`make verify-acr`)
 
 <p align="center">

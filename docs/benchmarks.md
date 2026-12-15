@@ -1572,19 +1572,19 @@ Measured across 5 interleaved rounds on a 192-vCPU AMD EPYC Genoa host (200-card
   - **In-browser OLAP & ML (Node v24 / Bun 1.3.11):** 40K star join **9.59 / 9.60 ms**, 40K CTE+Window **7.11 / 10.79 ms**, 48-row DCNv2+MLP AdamW step **2.90 / 4.38 ms**, and Mini-GPT INT8 **606.1 / 511.5 tok/s**
   - **Verification:** **34** Lean 4.36.0 proofs and iOS 27.0 Mobile Safari / Apple WebKit zero-error checks
 - **Are We Fast Yet (AWFY 11-Benchmark Suite, 6 Runtimes; [`bench/awfy/results.json`](../bench/awfy/results.json), [`bench/awfy/README.md`](../bench/awfy/README.md)):**
-  - **Overall 11-benchmark geometric mean (#1 across all 6 runtimes, 9 CPU-22 rounds on `0ea307e1e6`, bit-exact; schema stores medians only):** **1.52x** (`1.516x`) C++ (`clang++ 23.1 -O3`), **1.78x** (`1.780x`) Rust (`rustc 1.99 -O`), **2.15x** (`2.155x`) Go, **3.11x** (`3.109x`) Node V8, and **3.76x** (`3.762x`) Bun JSC.
+  - **Overall 11-benchmark geometric mean (#1 across all 6 runtimes, 9 CPU-41 rounds, bit-exact; schema stores medians only):** **1.52x** (`1.518x`) C++ (`clang++ 23.1 -O3`), **1.80x** (`1.800x`) Rust (`rustc 1.99 -O`), **2.21x** (`2.212x`) Go, **3.17x** (`3.169x`) Node V8, and **3.69x** (`3.694x`) Bun JSC.
   - **11 of 11 (100%) outright `#1` clean sweep across all 6 runtimes:**
-    - `Storage`: **36.85 ms** (**5.22x** C++ `192.38 ms`, **9.71x** Rust `357.75 ms`, **10.65x** Go `392.57 ms`, **1.89x** Node `69.59 ms`)
-    - `Mandelbrot`: **14.03 ms** (**3.34x** C++ `46.92 ms`, **3.34x** Rust `46.92 ms`, **3.35x** Go `47.04 ms`)
-    - `NBody`: **11.94 ms** (**1.63x** C++ `19.48 ms`, **1.11x** Rust `13.26 ms`, **1.71x** Go `20.41 ms`)
-    - `Permute`: **12.52 ms** (**1.32x** C++ `16.58 ms`, **1.34x** Rust `16.71 ms`, **1.78x** Go `22.32 ms`)
-    - `Richards`: **3.15 ms** (**1.19x** C++ `3.76 ms`, **1.58x** Rust `4.99 ms`, **1.36x** Go `4.30 ms`, **2.41x** V8, **5.85x** Bun)
-    - `Towers`: **10.73 ms** (**1.16x** C++ `12.49 ms`, **2.30x** Rust `24.68 ms`, **1.45x** Go `15.58 ms`)
-    - `Queens`: **6.49 ms** (**1.16x** C++ `7.54 ms`, **1.01x** Rust `6.58 ms`, **1.98x** Go `12.85 ms`)
-    - `List`: **18.76 ms** (**1.14x** C++ `21.35 ms`, **1.79x** Rust `33.61 ms`, **1.22x** Go `22.92 ms`)
-    - `Bounce`: **12.32 ms** (**1.14x** C++ `14.00 ms`, **1.13x** Rust `13.98 ms`, **2.03x** Go `25.01 ms`)
-    - `Sieve`: **18.49 ms** (**1.14x** C++ `20.99 ms`, **1.13x** Rust `20.85 ms`, **2.02x** Go `37.26 ms`)
-    - `DeltaBlue`: **7.20 ms** (**1.08x** C++ `7.80 ms`, **1.39x** Rust `10.01 ms`, **2.18x** Go `15.70 ms`)
+    - `Storage`: **37.00 ms** (**5.23x** C++ `193.41 ms`, **9.85x** Rust `364.59 ms`, **11.75x** Go `434.58 ms`, **1.93x** Node `71.40 ms`)
+    - `Mandelbrot`: **14.09 ms** (**3.33x** C++ `46.91 ms`, **3.33x** Rust `46.93 ms`, **3.34x** Go `47.01 ms`)
+    - `NBody`: **11.97 ms** (**1.64x** C++ `19.64 ms`, **1.12x** Rust `13.36 ms`, **1.75x** Go `20.95 ms`)
+    - `Permute`: **12.68 ms** (**1.32x** C++ `16.73 ms`, **1.32x** Rust `16.79 ms`, **1.78x** Go `22.52 ms`)
+    - `Richards`: **3.16 ms** (**1.21x** C++ `3.83 ms`, **1.59x** Rust `5.03 ms`, **1.41x** Go `4.47 ms`, **2.54x** V8, **3.91x** Bun)
+    - `Towers`: **10.57 ms** (**1.19x** C++ `12.56 ms`, **2.35x** Rust `24.84 ms`, **1.49x** Go `15.71 ms`)
+    - `Queens`: **6.16 ms** (**1.22x** C++ `7.55 ms`, **1.07x** Rust `6.59 ms`, **2.10x** Go `12.96 ms`)
+    - `List`: **18.68 ms** (**1.15x** C++ `21.43 ms`, **1.81x** Rust `33.80 ms`, **1.22x** Go `22.81 ms`)
+    - `Bounce`: **12.33 ms** (**1.08x** C++ `13.26 ms`, **1.13x** Rust `13.98 ms`, **2.05x** Go `25.24 ms`)
+    - `Sieve`: **17.95 ms** (**1.16x** C++ `20.77 ms`, **1.16x** Rust `20.86 ms`, **2.09x** Go `37.51 ms`)
+    - `DeltaBlue`: **7.37 ms** (**1.04x** C++ `7.68 ms`, **1.39x** Rust `10.27 ms`, **2.20x** Go `16.22 ms`)
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="assets/bench/awfy-geomean-dark.svg"><source media="(prefers-color-scheme: light)" srcset="assets/bench/awfy-geomean-light.svg"><img src="assets/bench/awfy-geomean-light.svg" alt="Are We Fast Yet 11-Benchmark 6-Language Geomean" width="49%"></picture>

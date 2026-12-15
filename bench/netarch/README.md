@@ -37,11 +37,11 @@ To sanitize the C baseline, build with `-O1 -g -fsanitize=address,undefined -fno
 
 ## Current Results (`results.json`)
 
-Latest CPU-140 7-rep wall-time medians ([`results.json`](results.json), GCC 11.5.0, Go 1.27.3, Node v24.19.0, Python 3.9.25; C sanitizer run skipped because system libcrypto/libarchive lack sanitizer runtimes; all 6 medians rank `#1`, with caveats below: Alien `zip-deflate` has `med/min = 1.170` above the `1.15` quiet-window gate, `asn1` is a `0.7%` near-tie with overlapping Alien/C samples, and quiet-window GCC 15.2 re-verification is pending):
+Latest CPU-41 7-rep wall-time medians ([`results.json`](results.json) on `e5f3803037`, GCC 15.2.1, Go 1.27.3, Node v24.19.0, Python 3.12.15; C sanitizer run skipped because system libcrypto/libarchive lack sanitizer runtimes; all arms satisfy `med/min <= 1.097`):
 
-- **`dns` (`#1` by median):** Alien **15.33 ms** (**1.15x** faster than C `17.59 ms`, **3.05x** faster than Go `46.71 ms`, **19.37x** faster than Node `297.08 ms`, **44.97x** faster than Python `689.52 ms`)
-- **`asn1` (`#1` by median, `0.7%` near-tie):** Alien **73.10 ms** (**1.01x** vs C `73.64 ms`, **3.90x** faster than Go `284.94 ms`, **6.01x** faster than Node `439.00 ms`, **8.98x** faster than Python `656.60 ms`)
-- **`http1` (`#1` by median):** Alien **9.69 ms** (**1.25x** faster than C `12.12 ms`, **9.84x** faster than Go `95.36 ms`, **20.04x** faster than Node `194.12 ms`, **84.74x** faster than Python `820.94 ms`)
-- **`tar` (`#1` by median):** Alien **11.44 ms** (**1.91x** faster than C `21.81 ms`, **3.33x** faster than Go `38.09 ms`, **9.46x** faster than Python `108.20 ms`)
-- **`zip-store` (`#1` by median):** Alien **14.59 ms** (**3.14x** faster than C `45.86 ms`, **3.36x** faster than Go `49.03 ms`, **7.93x** faster than Python `115.70 ms`)
-- **`zip-deflate` (`#1` by median; `med/min = 1.170`):** Alien **89.98 ms** (**2.70x** faster than Go `243.14 ms`, **3.13x** faster than C `281.26 ms`, **3.94x** faster than Python `354.15 ms`)
+- **`asn1` (`#1` overall):** Alien **58.36 ms** (**1.30x** faster than C `75.65 ms`, **4.95x** faster than Go `288.71 ms`, **7.73x** faster than Node `451.39 ms`, **8.34x** faster than Python `486.65 ms`)
+- **`http1` (`#1` overall):** Alien **11.97 ms** (**1.09x** faster than C `13.00 ms`, **8.72x** faster than Go `104.35 ms`, **17.35x** faster than Node `207.67 ms`, **49.94x** faster than Python `597.67 ms`)
+- **`zip-store` (`#1` overall):** Alien **30.79 ms** (**1.57x** faster than C `48.38 ms`, **1.63x** faster than Go `50.15 ms`, **2.83x** faster than Python `87.25 ms`; narrowed from prior `3.14x` lead under the same slowdown affecting `dns`/`tar`, root cause under investigation)
+- **`zip-deflate` (`#1` overall):** Alien **101.79 ms** (**2.46x** faster than Go `249.98 ms`, **2.81x** faster than C `286.03 ms`, **3.51x** faster than Python `356.80 ms`)
+- **`dns` (Active WIP regression vs C):** Alien **22.19 ms** vs C `19.27 ms` (beats Go `48.78 ms` by **2.20x**, Node `307.57 ms` by **13.86x**, Python `491.88 ms` by **22.17x**; regression root cause under investigation)
+- **`tar` (Active WIP regression vs C):** Alien **28.87 ms** vs C `23.61 ms` (beats Go `41.52 ms` by **1.44x**, Python `97.12 ms` by **3.36x**; regression root cause under investigation)
