@@ -150,23 +150,26 @@
   (def bitw-ok? ((bw BitW)) -> bool
     (fx>= (bitw-written bw) 0))
 
-  ;; Appends k (0..24) LSB-first bits to bw, flushing 32-bit words while enforcing cap.
+  ;; Appends k (0..31) LSB-first bits to bw, flushing 32-bit words while enforcing cap.
   (def bitw-put ((bw BitW) (val i64) (k i64)) -> BitW
     (let ((wr (bitw-written bw))
           (nb0 (bitw-nb bw)))
       (cond
         ((or (fx< wr 0) (fx<= k 0)) bw)
-        ((or (fx> k 24) (fx< nb0 0) (fx> nb0 31)) (make-bitw nil -1 (bitw-cap bw) 0 0))
+        ((or (fx> k 31) (fx< nb0 0) (fx> nb0 31)) (make-bitw nil -1 (bitw-cap bw) 0 0))
         (t
-         (let* ((b (fxor (bitw-bb bw) (fxshl val nb0)))
-                (c (fx+ nb0 k))
-                (cap (bitw-cap bw)))
-           (if (fx>= c 32)
-             (if (fx> (fx+ wr 4) cap)
-               (make-bitw nil -1 cap 0 0)
-               (make-bitw (cons (bytes-u32 (fxand b 4294967295)) (bitw-acc bw))
-                          (fx+ wr 4) cap (fxshr b 32) (fx- c 32)))
-             (make-bitw (bitw-acc bw) wr cap b c)))))))
+         (let ((v (fxand val (fx- (fxshl 1 k) 1))))
+           (if (fx> (fx+ nb0 k) 59)
+             (bitw-put (bitw-put bw (fxand v 65535) 16) (fxshr v 16) (fx- k 16))
+             (let* ((b (fxor (bitw-bb bw) (fxshl v nb0)))
+                    (c (fx+ nb0 k))
+                    (cap (bitw-cap bw)))
+               (if (fx>= c 32)
+                 (if (fx> (fx+ wr 4) cap)
+                   (make-bitw nil -1 cap 0 0)
+                   (make-bitw (cons (bytes-u32 (fxand b 4294967295)) (bitw-acc bw))
+                              (fx+ wr 4) cap (fxshr b 32) (fx- c 32)))
+                 (make-bitw (bitw-acc bw) wr cap b c)))))))))
 
   ;; Copies reversed string chunks into an affine !strbuf.
   (def- push-chunks! ((xs (list str)) (sb !strbuf)) -> !strbuf
