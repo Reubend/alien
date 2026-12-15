@@ -4,6 +4,7 @@
 (import autodiff_rules :as rules)
 (import ml.math_pure :as math)
 (import nlsq :as lm)
+(import nlsq_linear :as lin)
 (import result :as res)
 
 ;; Encodes each subcase independently so the baseline run can report every failure.
@@ -938,6 +939,19 @@
          ((b3 !f64-vec) (rev/ad-tbuf-sweep b2 m1 4 cap 2)))
     (and (rev/ad-tbuf-ok? b3 cap) (= (f64->bits (rev/ad-tbuf-adj b3 cap 0)) 0) (f64= (rev/ad-tbuf-adj b3 cap 1) -1.0))))
 
+;; Swing 221 review: subnormal cost terms, 4x4 Cholesky signed zeros and n=4 norm-inf NaN order match the reference kernels.
+(def- nlsq-swing221-parity-check () -> bool
+  (let* ((v (f64* 1.6124515496597099 (math/exp2 -537.0))) (z (f64-vec-make 0 0.0))
+         (o (lm/make-nlsqoptions 1.0e-12 1.0e-12 1.0e-12 1 1.0e-3 z z (ad/ad-limits)))
+         (cost (match (lm/nlsq-solve-jac (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 1 v)) (lambda ((_x f64-vec)) -> f64-vec (f64-vec-make 1 1.0))
+                                         (f64-vec-make 1 0.0) 1 o)
+                 ((res/Ok r) (lm/nlsqresult-cost r)) ((res/Err _) -1.0)))
+         (a (f64-vec-from-list (list 1.0 0.0 0.0 0.0  0.0 1.0 0.0 0.0  0.0 0.0 1.0e300 -1.0e100  0.0 0.0 -1.0e100 1.0)))
+         (step (lin/cholesky-step a (f64-vec-from-list (list 0.0 0.0 1.0e-200 0.0)) (i32-vec-make 4 0) 0.0)))
+    (and (u64= (f64->bits cost) (f64->bits (f64* (f64* 0.5 v) v)))
+         (match step ((res/None) nil) ((res/Some d) (u64= (f64->bits (f64-vec-ref d 2)) (f64->bits -0.0))))
+         (f64= (lin/norm-inf (f64-vec-from-list (list (f64/ 0.0 0.0) 5.0 0.0 0.0)) 0 4 0.0) 5.0))))
+
 (def main () -> str
   (let ((r (report)))
     (if (and (equal r "pow=111111111 active-pow=111 leaf=111111111111 active-adj=11 box=1111111 h1=111 m4=1111 m5=1")
@@ -945,7 +959,8 @@
              (tbuf-carry-and-fastpath-check) (tbuf-foreign-buffer-check) (tbuf-wrapping-cap-check)
              (jet4-exp-check) (tbuf-same-prev-check) (tbuf-unrolled-and-jet4-exp-check)
              (tbuf-seed-error-lanes-check) (tbuf-adj-hygiene-check) (jet4-fusion-and-bce-check)
-             (jet4-name-capture-check) (tbuf-lookahead2-and-u64-fin-check) (tbuf-negzero-adj-check))
+             (jet4-name-capture-check) (tbuf-lookahead2-and-u64-fin-check) (tbuf-negzero-adj-check)
+             (nlsq-swing221-parity-check))
       "AUTODIFF_REVIEW_OK"
       (error (cat r " sc=" (bit (sincos-check)) " hlp=" (bit (helpers-check))
                   " tb=" (bit (tbuf-check)) " fad=" (bit (fast-ad-check))

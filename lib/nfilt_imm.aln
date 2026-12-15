@@ -9,8 +9,8 @@
     nfilt-imm-init nfilt-imm-state-data nfilt-imm-ekf nfilt-imm-srukf nfilt-imm-dispatch
     nfilt-imm-step nfilt-imm-run nfilt-imm-cv nfilt-imm-ct nfilt-imm-radar nfilt-imm-radar-diff)
 
-  ;; Mode probabilities remain normalized log masses, so modes can recover even below binary64 probability range.
-  (struct NfiltImmState (modes int) (order int) (tick int) (logs f64-vec) (states (vec g/NfiltState)))
+  ;; Mode probabilities remain normalized log masses (or lazy probabilities in probs during fast 3-mode 5D runs).
+  (struct NfiltImmState (modes int) (order int) (tick int) (logs f64-vec) (states (vec g/NfiltState)) (probs (? f64-vec)))
   (type NfiltImmMode (fn (int g/NfiltState f64-vec) (r/Result g/NfiltFrame str)))
   (type NfiltImmFrame (tuple NfiltImmState g/NfiltState f64-vec f64))
   (type NfiltImmRun (tuple NfiltImmState (list NfiltImmFrame) f64))
@@ -255,6 +255,11 @@
   ;; Allocates the moment bank only after dimensions and the aggregate budget have been checked.
   (def- (get-moments a z) ((states (vec a)) (m i64) (d i64) (limits z)) -> (r/Result (vec Moment) str)
     (let ((q (f64-vec-make 0 0.0))) (get-moments! states m d 0 limits (vec-make m (cons q q)))))
+  ;; Returns normalized log masses, lazily converting probs on demand when logs is empty.
+  (def- state-logs ((s NfiltImmState)) -> f64-vec
+    (let ((lg (nfiltimmstate-logs s)))
+      (if (fx> (f64-vec-len lg) 0) lg
+        (let ((pr (nfiltimmstate-probs s))) (if (not (null pr)) (convert pr t) lg)))))
   ;; Builds a mode distribution on a common coordinate system from a checked initial bank.
   (def (nfilt-imm-init a z) ((raw a) (p f64-vec) (limits z)) -> (r/Result NfiltImmState str)
     (match (g/nfilt-budget limits)
@@ -269,20 +274,28 @@
                 (if (bank-size? m d b0)
                   (match (get-moments v m d limits)
                     ((r/Err e) (r/Err e))
-                    ((r/Ok _) (r/Ok (make-NfiltImmState m d 0 (convert p t) (narrow v)))))
+                    ((r/Ok _) (r/Ok (make-NfiltImmState m d 0 (convert p t) (narrow v) nil))))
                   (r/Err "nfilt-imm: excessive bank dimensions"))))))
          (r/Err "nfilt-imm: invalid probability law or mode bank")))))
   ;; Checks a boxed bank record and independently validates its child states before exposing them.
   (def- (bank-view a z) ((raw a) (b0 g/NfiltBudget) (limits z)) -> (r/Result BankData str)
     (if (nfiltimmstate-p raw)
-      (let* (((v (vec a)) (narrow raw)) (mr (at v 1)) (dr (at v 2)) (tick (at v 3)) (p (at v 4)) (ss (at v 5)))
+      (let* (((v (vec a)) (narrow raw)) (mr (at v 1)) (dr (at v 2)) (tick (at v 3)) (p (at v 4)) (ss (at v 5)) (pr (at v 6)))
         (if (and (fixnump mr) (fixnump dr) (in-range? tick 0 (at b0 2)) (f64-vecp p) (vecp ss))
-          (let (((m i64) (narrow mr)) ((d i64) (narrow dr)))
-            (if (and (bank-size? m d b0) (fx= m (len p)) (fx= m (len ss)) (valid-logs? p 0 0.0))
-              (let (((states (vec a)) (narrow ss)))
-                (match (get-moments states m d limits)
-                  ((r/Err e) (r/Err e)) ((r/Ok z) (r/Ok (cons (narrow raw) z)))))
-              (r/Err "nfilt-imm: invalid mode probabilities or state dimensions")))
+          (let (((m i64) (narrow mr)) ((d i64) (narrow dr)) ((pv f64-vec) (narrow p)))
+            (cond
+              ((not (and (bank-size? m d b0) (fx= m (len ss))))
+               (r/Err "nfilt-imm: invalid mode probabilities or state dimensions"))
+              ((and (fx= m (len pv)) (null pr) (valid-logs? pv 0 0.0))
+               (let (((states (vec a)) (narrow ss)))
+                 (match (get-moments states m d limits)
+                   ((r/Err e) (r/Err e)) ((r/Ok z) (r/Ok (cons (narrow raw) z))))))
+              ((and (fx= (len pv) 0) (f64-vecp pr) (fx= m (len (narrow pr))) (mass-row? (narrow pr) 0 m 0.0))
+               (let (((states (vec a)) (narrow ss)) ((prv f64-vec) (narrow pr)))
+                 (match (get-moments states m d limits)
+                   ((r/Err e) (r/Err e))
+                   ((r/Ok z) (r/Ok (cons (make-NfiltImmState m d (narrow tick) (convert prv t) (narrow ss) nil) z))))))
+              (t (r/Err "nfilt-imm: invalid mode probabilities or state dimensions"))))
           (r/Err "nfilt-imm: malformed mode bank")))
       (r/Err "nfilt-imm: malformed mode bank")))
   ;; Returns checked mode states and their probabilities in mode-index order.
@@ -292,7 +305,9 @@
       ((r/Ok b0)
        (match (bank-view raw b0 limits)
          ((r/Err e) (r/Err e))
-         ((r/Ok s) (r/Ok (cons (nfiltimmstate-states (car s)) (convert (nfiltimmstate-logs (car s)) nil))))))))
+         ((r/Ok s)
+          (let* ((st (car s)) (raw-pr (if (nfiltimmstate-p raw) (nfiltimmstate-probs (narrow raw)) nil)))
+            (r/Ok (cons (nfiltimmstate-states st) (if (not (null raw-pr)) raw-pr (convert (nfiltimmstate-logs st) nil))))))))))
 
   ;; Binds an EKF model directly to IMM mode signature (single closure layer, pre-validated Q/R/limits).
   (def (nfilt-imm-ekf z) ((q f64-vec) (r0 f64-vec) (f g/NfiltMap) (h g/NfiltMap) (df (? g/NfiltMap)) (dh (? g/NfiltMap))
@@ -486,7 +501,7 @@
                  (match (mix-ew xs ew d limits)
                    ((r/Err e) (r/Err e))
                    ((r/Ok combined)
-                    (let* ((next (make-NfiltImmState m d tick (car z) states))
+                    (let* ((next (make-NfiltImmState m d tick (car z) states nil))
                            ((v NfiltImmFrame) (vec next combined ew ell)))
                       (r/Ok (cons v xs)))))))))))))
   ;; Validates transition orientation and shape once, before running interaction or any model.
@@ -497,7 +512,7 @@
   ;; Interacts 3 source states into one destination mode returning (values state-or-nil prior ll) in registers (zero Ok/vec alloc!).
   (def- step-mode-3 ((s NfiltImmState) (log-p f64-vec) (dest i64) (f NfiltImmMode) (y f64-vec)
                      (b0 g/NfiltBudget)) -> (values (? g/NfiltState) f64 f64)
-    (let* ((ss (nfiltimmstate-states s)) (lg (nfiltimmstate-logs s)) (d (fix-slot (nfiltimmstate-order s)))
+    (let* ((ss (nfiltimmstate-states s)) (lg (state-logs s)) (d (fix-slot (nfiltimmstate-order s)))
            (s0 (at ss 0)) (s1 (at ss 1)) (s2 (at ss 2))
            (a0 (f64+ (f64-vec-ref lg 0) (f64-vec-ref log-p dest)))
            (a1 (f64+ (f64-vec-ref lg 1) (f64-vec-ref log-p (fx+ 3 dest))))
@@ -550,7 +565,7 @@
                     (let* ((logs (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0)
                                    0 (f64- (f64- sc0 spk) z)) 1 (f64- (f64- sc1 spk) z)) 2 (f64- (f64- sc2 spk) z)))
                            (ew (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 w0) 1 w1) 2 w2))
-                           (next (make-NfiltImmState 3 d tick logs (vec ns0 ns1 ns2)))
+                           (next (make-NfiltImmState 3 d tick logs (vec ns0 ns1 ns2) nil))
                            ((v NfiltImmFrame) (vec next combined ew ell)))
                       (r/Ok v)))))))))))
   ;; Zero-aliasing 5-write loop-versioned outer product ws[off+5*r..off+5*r+4] = (a[r]-b[r])*d (0 ws read, 0 spills!).
@@ -635,7 +650,7 @@
                 (b0 g/NfiltBudget) (g i64)) -> (r/Result NfiltImmFrame str)
     (if (fx< g 0) (core-3 s log-p f y b0 0)
       (let* ((d (fix-slot (nfiltimmstate-order s))) (tick (fx+ 1 (fix-slot (nfiltimmstate-tick s))))
-             (ss (nfiltimmstate-states s)) (lg (nfiltimmstate-logs s))
+             (ss (nfiltimmstate-states s)) (lg (state-logs s))
              (s0 (at ss 0)) (s1 (at ss 1)) (s2 (at ss 2)))
         (mv-let (pr0 w00 w01 w02) (mix3-weights lg log-p 0)
           (mv-let (pr1 w10 w11 w12) (mix3-weights lg log-p 1)
@@ -705,15 +720,15 @@
                 (let* ((inv (f64/ 1.0 sm)) (w0 (f64* e0 inv)) (w1 (f64* e1 inv)) (w2 (f64* e2 inv))
                        (logs (mk-vec3-k (f64- d0 z) (f64- d1 z) (f64- d2 z) 0))
                        (ew (mk-vec3-k w0 w1 w2 0))
-                       (next (make-NfiltImmState 3 d tick logs (vec ns0 ns1 ns2)))
+                       (next (make-NfiltImmState 3 d tick logs (vec ns0 ns1 ns2) nil))
                        (combined (g/nfilt-mix3-raw ns0 ns1 ns2 w0 w1 w2 d b0)))
                   (if (null combined) (values nil 0.0 0.0 0.0 nil nil nil)
                     (let (((v NfiltImmFrame) (vec next combined ew ell)))
                       (values v 0.0 0.0 0.0 nil nil nil)))))))))))
-  ;; Builds one 3-mode 5D IMM frame for g/nfilt-imm3-run5 (zero intermediate allocations).
+  ;; Builds one 3-mode 5D IMM frame for g/nfilt-imm3-run5 (stores lazy probs ew when logs is empty -> 0 logs alloc!).
   (def- mk-imm3-frame5 ((tick i64) (logs f64-vec) (ns0 g/NfiltState) (ns1 g/NfiltState) (ns2 g/NfiltState)
                         (comb g/NfiltState) (ew f64-vec) (ell f64)) -> NfiltImmFrame
-    (vec (make-NfiltImmState 3 5 tick logs (vec ns0 ns1 ns2)) comb ew ell))
+    (vec (make-NfiltImmState 3 5 tick logs (vec ns0 ns1 ns2) (if (fx= (f64-vec-len logs) 0) ew nil)) comb ew ell))
   ;; Fallback 3-mode IMM trace loop for non-5D, L-backed, or extreme-scale steps (strictly self-recursive -> O(1) Wasm32 stack!).
   (def- run-core-3-slow ((s NfiltImmState) (log-p f64-vec) (f NfiltImmMode) (ys f64-vec) (order i64) (i i64)
                          (sum f64) (out (list NfiltImmFrame)) (b0 g/NfiltBudget)) -> (r/Result NfiltImmRun str)
@@ -741,7 +756,7 @@
   ;; Advances a 5D trace by at least one step: the g/nfilt-imm3-run5 fast path when it applies, else one slow step.
   (def- fast-cursor ((s NfiltImmState) (p f64-vec) (log-p f64-vec) (f NfiltImmMode) (ys f64-vec) (order i64) (i i64)
                      (sum f64) (out (list NfiltImmFrame)) (b0 g/NfiltBudget)) -> (r/Result Cursor3 str)
-    (let* ((d (fix-slot (nfiltimmstate-order s))) (ss (nfiltimmstate-states s)) (lg (nfiltimmstate-logs s)))
+    (let* ((d (fix-slot (nfiltimmstate-order s))) (ss (nfiltimmstate-states s)) (lg (state-logs s)))
       (mv-let (pr0 w00 w01 w02) (mix3-weights lg log-p 0)
         (mv-let (pr1 w10 w11 w12) (mix3-weights lg log-p 1)
           (mv-let (pr2 w20 w21 w22) (mix3-weights lg log-p 2)
