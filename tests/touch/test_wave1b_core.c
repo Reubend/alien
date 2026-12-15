@@ -4627,6 +4627,78 @@ static void test_bound_scroll_noop_fast_path(void) {
     REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
     REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
 
+    /* 2b. Multiple no-op bound AM_EV_SCROLL events in one batch hit fast path (2U)
+     *     with coalesced offset and 2 scroll acks; reverse mixed order [SCROLL, TAP] bails (1U). */
+    sseq += 1U;
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+    ev_scroll_lazy_h(&e, 2, 7, 70, am_app_committed_view_epoch(app_fast), 0, sseq);
+    ev_scroll_lazy_h(&e, 2, 7, 84, am_app_committed_view_epoch(app_fast), 0, sseq + 1U);
+    REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_fast->turn.fast_scroll_state, 2U);
+    CHECK_EQ(pf.committed_scroll_ack_count, 2U);
+    ev_begin(&e, 0, am_app_committed_view_epoch(app_ref), am_app_committed_frame_seq(app_ref));
+    ev_scroll_lazy_h(&e, 2, 7, 70, am_app_committed_view_epoch(app_ref), 0, sseq);
+    ev_scroll_lazy_h(&e, 2, 7, 84, am_app_committed_view_epoch(app_ref), 0, sseq + 1U);
+    ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_ref));
+    REQUIRE(step(app_ref, &e, &pr) == AM_STATUS_PATCH_PENDING);
+    CHECK_EQ(app_ref->turn.fast_scroll_state, 1U);
+    CHECK_EQ(pf.patch_len, pr.patch_len);
+    CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+    REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+    REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+    sseq += 1U;
+
+    /* 2c. Velocity bucket transitions (arg2): 0 -> 256 bails (0U); 256 -> 256 & 256 -> -256
+     *     hit fast path (2U); -256 -> 512 & AM_Q4_COORD_MIN bail (0U) byte-exact;
+     *     out-of-range INT32_MIN fails closed with AM_ERR_INVALID. */
+    {
+        const int32_t vels[5] = { 256, 256, -256, 512, AM_Q4_COORD_MIN };
+        const uint8_t want_fast[5] = { 0U, 2U, 2U, 0U, 0U };
+        for (int vi = 0; vi < 5; ++vi) {
+            sseq += 1U;
+            AmEvRec rv;
+            memset(&rv, 0, sizeof(rv));
+            rv.kind = AM_EV_SCROLL;
+            rv.target_node_id = 2;
+            rv.handler_id = 7;
+            rv.arg0 = 88 + vi;
+            rv.arg1 = 1600;
+            rv.arg2 = vels[vi];
+            rv.arg3 = am_u32_to_i32(am_app_committed_view_epoch(app_fast));
+            rv.arg4 = 0;
+            rv.aux_seq = sseq;
+            ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+            ev_add(&e, &rv);
+            REQUIRE(step(app_fast, &e, &pf) == AM_STATUS_PATCH_PENDING);
+            CHECK_EQ(app_fast->turn.fast_scroll_state, want_fast[vi]);
+
+            rv.arg3 = am_u32_to_i32(am_app_committed_view_epoch(app_ref));
+            ev_begin(&e, 0, am_app_committed_view_epoch(app_ref), am_app_committed_frame_seq(app_ref));
+            ev_add(&e, &rv);
+            ev_ui(&e, AM_EV_TAP, 1, 1, 1600, 0, am_app_committed_view_epoch(app_ref));
+            REQUIRE(step(app_ref, &e, &pr) == AM_STATUS_PATCH_PENDING);
+            CHECK_EQ(pf.patch_len, pr.patch_len);
+            CHECK(memcmp(pf.patch_bytes, pr.patch_bytes, pf.patch_len) == 0);
+            REQUIRE(am_app_commit(app_fast, pf.pending_token) == AM_OK);
+            REQUIRE(am_app_commit(app_ref,  pr.pending_token) == AM_OK);
+            CHECK_EQ(am_tree_nodes(app_fast->tree_buf[app_fast->tree_active])[1].velocity, vels[vi]);
+        }
+        AmEvRec badv;
+        memset(&badv, 0, sizeof(badv));
+        badv.kind = AM_EV_SCROLL;
+        badv.target_node_id = 2;
+        badv.handler_id = 7;
+        badv.arg0 = 96;
+        badv.arg1 = 1600;
+        badv.arg2 = INT32_MIN;
+        badv.arg3 = am_u32_to_i32(am_app_committed_view_epoch(app_fast));
+        badv.arg4 = 0;
+        badv.aux_seq = sseq + 1U;
+        ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));
+        ev_add(&e, &badv);
+        CHECK_EQ(step(app_fast, &e, &pf), AM_ERR_INVALID);
+    }
+
     /* 3. Bound AM_EV_SCROLL emitting AM_EFF_LOG (y=122) keeps state unchanged but MUST bail (1U). */
     sseq += 1U;
     ev_begin(&e, 0, am_app_committed_view_epoch(app_fast), am_app_committed_frame_seq(app_fast));

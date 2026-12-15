@@ -77,13 +77,14 @@ static NSCache<NSString *, UIImage *> *photoAssetCache(void) {
   return cache;
 }
 
-static dispatch_queue_t photoDecodeQueue(void) {
-  static dispatch_queue_t q = nil;
+static NSOperationQueue *photoDecodeQueue(void) {
+  static NSOperationQueue *q = nil;
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    dispatch_queue_attr_t attr = dispatch_queue_attr_make_with_qos_class(
-        DISPATCH_QUEUE_CONCURRENT, QOS_CLASS_USER_INITIATED, 0);
-    q = dispatch_queue_create("com.alien.touch.photo_decode", attr);
+    q = [NSOperationQueue new];
+    q.name = @"com.alien.touch.photo_decode";
+    q.qualityOfService = NSQualityOfServiceUserInitiated;
+    q.maxConcurrentOperationCount = 4;
   });
   return q;
 }
