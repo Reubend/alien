@@ -144,6 +144,10 @@
     (check "TK == 2^32-256 accepted at K=2" (mr/moe-cfg-ok-p (mr/make-moeroutecfg 'f32 'relu 2147483520 1 2 2 1 0)))
     (check "TK > 2^32-256 rejected at K=2" (not (mr/moe-cfg-ok-p (mr/make-moeroutecfg 'f32 'relu 2147483521 1 2 2 1 0))))
     (check "T*E > 2^32-256 with TK < 2^31 accepted" (mr/moe-cfg-ok-p (mr/make-moeroutecfg 'f32 'relu 2147483647 1 2 1 1 0)))
+    (check "ceil-div FX_MAX/2 overflow-safe" (fx= (mr/ceil-div 1152921504606846975 2) 576460752303423488))
+    (check "ceil-div b=0 returns 0" (fx= (mr/ceil-div 10 0) 0))
+    (check "ceil-div b<0 returns 0" (fx= (mr/ceil-div 10 -3) 0))
+    (check "ceil-div a=0 returns 0" (fx= (mr/ceil-div 0 4) 0))
     (check "missing kid fails" (fails-p (lambda () (mr/moe-route-plan-build good (map) refs))))
     (check "missing ref fails" (fails-p (lambda () (mr/moe-route-plan-build good kids (map)))))
     (let* ((r-badc (mr/moe-route-plan-compile!

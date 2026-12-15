@@ -471,9 +471,20 @@
                        (llamaweights-final-norm w)
                        (dequant-w fmt (llamaweights-lm-head w) (llamacfg-vocab c) (llamacfg-dim c))))
 
-  ;; Index of the largest lane (first on ties).
+  ;; Cold fallback for argmax-f32 when lane 0 is NaN: scans for the first non-NaN lane, returning 0 if all NaN.
+  (def- argmax-skip-nan ((v f32-vec) (i i64) (n i64)) -> i64
+    (if (fx>= i n)
+      0
+      (let ((x (f32-vec-ref v i)))
+        (if (f64= x x) (argmax-loop v (fx+ i 1) n i x) (argmax-skip-nan v (fx+ i 1) n)))))
+
+  ;; Index of the largest non-NaN lane (first on ties; 0 when empty or all NaN).
   (def argmax-f32 ((v f32-vec)) -> i64
-    (argmax-loop v 1 (f32-vec-len v) 0 (if (fx> (f32-vec-len v) 0) (f32-vec-ref v 0) 0.0)))
+    (let ((n (f32-vec-len v)))
+      (if (fx<= n 0)
+        0
+        (let ((x0 (f32-vec-ref v 0)))
+          (if (f64= x0 x0) (argmax-loop v 1 n 0 x0) (argmax-skip-nan v 1 n))))))
 
   ;; Scans lanes [i, n) keeping the best index and value.
   (def- argmax-loop ((v f32-vec) (i i64) (n i64) (best i64) (bv f64)) -> i64

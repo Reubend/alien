@@ -7,11 +7,16 @@
   (import ml.runtime :as rt)
   (export w4t-packed-numel w4t-pack! w4t-gemv!)
 
-  ;; Returns the U32 destination capacity for positive weight dimensions accepted by W4T_PACK (0 otherwise).
+  ;; Returns the U32 destination capacity for positive weight dimensions accepted by W4T_PACK (0 on invalid or 61-bit overflow).
   (def w4t-packed-numel ((n i64) (k i64)) -> i64
     (if (or (fx<= n 0) (fx<= k 0))
       0
-      (fx* 256 (fx* (fx/ (fx+ n 15) 16) (fx/ (fx+ k 127) 128)))))
+      (let* ((bn (fx+ (fx/ (fx- n 1) 16) 1))
+             (bk (fx+ (fx/ (fx- k 1) 128) 1))
+             (lim 4503599627370495))
+        (if (or (fx> bn lim) (fx> bk (fx/ lim bn)))
+          0
+          (fx* 256 (fx* bn bk))))))
 
   ;; Accepts only the acknowledgement for this request and propagates transport or daemon errors.
   (def- w4t-rpc! ((sess rt/RtSession) (cmd str)) -> (pair sym any) (!io !net !try)

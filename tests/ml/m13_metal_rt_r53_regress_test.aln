@@ -181,7 +181,11 @@
     (check! "q4 subnormal round trip is exact" (f64= (max-diff (mtl/dequant-q4-g32 (at q4 1) 2 32) w4 0 64 0.0) 0.0))
     (check! (cat "q8 NaN weight: " (format-sexp qn)) (and (eq (at qn 0) 'err) (s/contains (str (at qn 1)) "NaN or infinite")))
     (check! (cat "q4 Inf weight: " (format-sexp qi)) (and (eq (at qi 0) 'err) (s/contains (str (at qi 1)) "NaN or infinite")))
-    (print "[PASS] R53-3 quant-q8-rows / quant-q4-g32: subnormal weights round-trip, NaN / Inf rejected by name")
+    (check! "argmax-f32 skips leading NaN" (fx= (mtl/argmax-f32 (f32-vec-from-list (list (num/f64-nan) 10.0))) 1))
+    (check! "argmax-f32 skips interior NaN" (fx= (mtl/argmax-f32 (f32-vec-from-list (list -5.0 (num/f64-nan) 2.0))) 2))
+    (check! "argmax-f32 all NaN returns 0" (fx= (mtl/argmax-f32 (f32-vec-from-list (list (num/f64-nan) (num/f64-nan)))) 0))
+    (check! "argmax-f32 empty returns 0" (fx= (mtl/argmax-f32 (f32-vec-make 0 0.0)) 0))
+    (print "[PASS] R53-3 quant-q8-rows / quant-q4-g32 / argmax-f32: subnormal weights round-trip, NaN / Inf handled")
     t))
 
 ;; Copy of layer lw built through the exported constructor, with wd replaced when wd-v is given.

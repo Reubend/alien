@@ -50,8 +50,10 @@
          (code (string-join
                  (list "(import ml.soak_chaos :as sc)"
                        "(def xa-cli-main () -> i64"
-                       "  (if (and (sc/synthetic-parquet-envelope-ok-p)"
-                       "           (eq (car (sc/verify-pid-parsing-unit-tests)) 'ok)) 0 1))")
+                       "  (let ((st (sc/compute-latency-stats (list 1000000000000000000 1000000000000000000) 1000000)))"
+                       "    (if (and (sc/synthetic-parquet-envelope-ok-p)"
+                       "             (eq (car (sc/verify-pid-parsing-unit-tests)) 'ok)"
+                       "             (f64> (sc/latencystats-mean-us st) 9.9e17)) 0 1)))")
                  "\n"))
          (_wr (write-file probe-src code))
          (cr (sh/exec-timeout 60 nil

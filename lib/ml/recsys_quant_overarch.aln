@@ -165,7 +165,7 @@
   ;; Tail accumulator for bce-loss-f64.
   (def- bce-loop ((zs (list f64)) (ys (list f64)) (acc f64) (n i64)) -> f64
     (if (null zs)
-      (if (fx> n 0) (f64/ acc (f64 n)) 1.0e30)
+      (if (and (fx> n 0) (finite-f64-p acc)) (f64/ acc (f64 n)) 1.0e30)
       (let* ((z (car zs)) (y (car ys))
              (az (num/f64-abs z))
              (pos (if (f64> z 0.0) z 0.0))
@@ -174,15 +174,19 @@
           (bce-loop (cdr zs) (cdr ys) (f64+ acc l) (fx+ n 1))
           1.0e30))))
 
-  ;; Normalized Entropy: BCE(logits, targets) / H(mean(targets)).
+  ;; Normalized Entropy: BCE(logits, targets) / H(mean(targets)), returning 1.0e30 on invalid or non-finite inputs.
   (def normalized-entropy-f64 ((logits (list f64)) (targets (list f64))) -> f64
-    (let* ((bce (bce-loss-f64 logits targets))
-           (n (len targets))
-           (pbar (if (fx> n 0) (f64/ (sum-f64 targets 0.0) (f64 n)) 0.5))
-           (p1 (if (f64< pbar 1.0e-7) 1.0e-7 pbar))
-           (pc (if (f64> p1 (f64- 1.0 1.0e-7)) (f64- 1.0 1.0e-7) p1))
-           (h (f64- 0.0 (f64+ (f64* pc (mp/log pc)) (f64* (f64- 1.0 pc) (mp/log (f64- 1.0 pc)))))))
-      (if (and (finite-f64-p bce) (f64> h 1.0e-9)) (f64/ bce h) 1.0e30)))
+    (let ((n (len targets)))
+      (if (or (fx<= n 0) (not (fx= (len logits) n)))
+        1.0e30
+        (let* ((bce (bce-loss-f64 logits targets))
+               (pbar (f64/ (sum-f64 targets 0.0) (f64 n))))
+          (if (or (not (finite-f64-p bce)) (not (f64< bce 1.0e30)) (not (finite-f64-p pbar)))
+            1.0e30
+            (let* ((p1 (if (f64< pbar 1.0e-7) 1.0e-7 pbar))
+                   (pc (if (f64> p1 (f64- 1.0 1.0e-7)) (f64- 1.0 1.0e-7) p1))
+                   (h (f64- 0.0 (f64+ (f64* pc (mp/log pc)) (f64* (f64- 1.0 pc) (mp/log (f64- 1.0 pc)))))))
+              (if (f64> h 1.0e-9) (f64/ bce h) 1.0e30)))))))
 
   ;; Sums a list of f64 values.
   (def- sum-f64 ((xs (list f64)) (acc f64)) -> f64
