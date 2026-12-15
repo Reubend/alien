@@ -374,7 +374,8 @@
   ;; Shared step helper for planned shutdown (is-shn=t, tag 20) and class reset (is-shn=nil, tag 21).
   (def- cc-csts-step ((st ht/DrvState) (ev ht/DevEvent) (cc-val i64) (rd-tg i64) (is-shn bool)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (if (or (fx< (len w) 2) (not (in-range (at w 0) 0 5))) (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
+      (if (or (fx< (len w) 2) (not (in-range (at w 0) 0 5)) (not (in-range (at w 1) 1 (ht/WAIT-US-MAX))))
+        (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" 0))
         (let ((win (at w 0)) (tmo (at w 1)))
           (cond
             ((fx= ph 99) (ht/drv-finish st (hc/hal-err 1 "ERR_ARG" 0)))
@@ -1402,7 +1403,7 @@
         (t
          (let* ((tx (get er blk-idx)) (ph (nvmeerasetx-phase tx)) (tot (nvmeerasetx-total-segs tx))
                 (exp-ph (if is-ff (ERASE-PH-FF-ISSUED) (ERASE-PH-ZERO-ISSUED)))
-                (bit (if (in-range seg-idx 0 (fx- tot 1)) (fxshl 1 seg-idx) 0))
+                (bit (if (and (in-range tot 1 59) (in-range seg-idx 0 (fx- tot 1))) (fxshl 1 seg-idx) 0))
                 (cid (nvme-q-alloc-cid q)))
            (cond
              ((not (etok-matches-tx-p st tx etok)) (fs-io-err st q 1 "ERR_ARG" 0))
@@ -1415,30 +1416,26 @@
               (match (nvme-plan-erase-pass (nvmefsstate-qual st) blk-idx)
                 ((res/Err e) (fs-io-err st q 1 e 0))
                 ((res/Ok segs)
-                 (let* ((seg (nth-seg segs seg-idx)) (slba (at seg 0)) (scnt (at seg 1))
-                        (exp-b (fx* scnt (nvmequal-lba-size (nvmefsstate-qual st))))
-                        (exp-fill (if is-ff 255 0)) (prp1 (nvmeprpplan-prp1 plan)))
-                   (if (or (not (has dma-mem prp1))
-                           (let ((buf (get dma-mem prp1)))
-                             (or (not (fx= (len buf) exp-b)) (not (all-byte-val-p buf exp-fill 0)))))
-                     (fs-io-err st q 1 "ERR_ARG" exp-fill)
-                     (match (nvme-build-sqe-rw-plan (NVME-IO-WRITE) cid 1 (nvmefsstate-qual st) plan slba scnt fua)
-                       ((res/Err e) (fs-io-err st q 1 e 0))
-                       ((res/Ok sqe)
-                        (let ((wid (fx+ (nvmefsstate-write-seq st) 1)) (spos (nvmequeuestate-tail-pos q)))
-                          (match (nvme-q-submit q cid (NVME-IO-WRITE) wid blk-idx)
-                            ((res/Err e) (fs-io-err st q 1 e 0))
-                            ((res/Ok q2)
-                             (let* ((pw (make-nvmependingwrite wid (nvmequeuestate-q-inst-id q)
-                                          (nvmequeuestate-qid q) cid spos blk-idx blk-idx
-                                          (nvmefsstate-attach-gen st) (WR-INFLIGHT) t fua blk-idx seg-idx is-ff))
-                                    (tx2 (make-nvmeerasetx (nvmeerasetx-seq tx) blk-idx ph tot
-                                           (fxor (nvmeerasetx-sub-mask tx) bit) (nvmeerasetx-done-mask tx)
-                                           (nvmeerasetx-dur-mask tx) (nvmeerasetx-max-wid tx) t 0 0 0 0 0 0 0))
-                                    (st2 (fs-adv-qpos (fs-with-wr st wid (cons pw (nvmefsstate-pending st))
-                                                        (put er blk-idx tx2)) q spos)))
-                               (make-nvmefsiores st2 q2 (hc/hal-ok (ht/DvInt wid) 0) sqe
-                                 (vec wid slba scnt cid spos) nil))))))))))))))))))
+                 (let ((seg (nth-seg segs seg-idx)))
+                   (if (not (fx= (len seg) 2)) (fs-io-err st q 1 "ERR_STATE" seg-idx)
+                     (let* ((slba (at seg 0)) (scnt (at seg 1)) (exp-fill (if is-ff 255 0)) (prp1 (nvmeprpplan-prp1 plan))
+                            (exp-b (fx* scnt (nvmequal-lba-size (nvmefsstate-qual st)))))
+                       (if (or (not (has dma-mem prp1))
+                               (let ((buf (get dma-mem prp1))) (or (not (fx= (len buf) exp-b)) (not (all-byte-val-p buf exp-fill 0)))))
+                         (fs-io-err st q 1 "ERR_ARG" exp-fill)
+                         (match (nvme-build-sqe-rw-plan (NVME-IO-WRITE) cid 1 (nvmefsstate-qual st) plan slba scnt fua)
+                           ((res/Err e) (fs-io-err st q 1 e 0))
+                           ((res/Ok sqe)
+                            (let ((wid (fx+ (nvmefsstate-write-seq st) 1)) (spos (nvmequeuestate-tail-pos q)))
+                              (match (nvme-q-submit q cid (NVME-IO-WRITE) wid blk-idx)
+                                ((res/Err e) (fs-io-err st q 1 e 0))
+                                ((res/Ok q2)
+                                 (let* ((pw (make-nvmependingwrite wid (nvmequeuestate-q-inst-id q) (nvmequeuestate-qid q)
+                                              cid spos blk-idx blk-idx (nvmefsstate-attach-gen st) (WR-INFLIGHT) t fua blk-idx seg-idx is-ff))
+                                        (tx2 (make-nvmeerasetx (nvmeerasetx-seq tx) blk-idx ph tot (fxor (nvmeerasetx-sub-mask tx) bit)
+                                               (nvmeerasetx-done-mask tx) (nvmeerasetx-dur-mask tx) (nvmeerasetx-max-wid tx) t 0 0 0 0 0 0 0))
+                                        (st2 (fs-adv-qpos (fs-with-wr st wid (cons pw (nvmefsstate-pending st)) (put er blk-idx tx2)) q spos)))
+                                   (make-nvmefsiores st2 q2 (hc/hal-ok (ht/DvInt wid) 0) sqe (vec wid slba scnt cid spos) nil))))))))))))))))))))
   ;; Transition a TWO-PHASE erase on blk-idx from ERASE-PH-ZERO-DURABLE to ERASE-PH-FF-ISSUED.
   ;; Refuses ERR_STATE until every zero-pass segment write is durable (FUA/VWC=0 or completed FLUSH).
   (def nvme-fs-erase-ff-begin ((st NvmeFsState) (blk-idx i64) (etok (vec i64))) -> NvmeFsRes

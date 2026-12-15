@@ -1171,11 +1171,26 @@
       (ck "rot-tpm-begin-refuses-revoked-session" (match out-rev ((res/Err code) (equal code "ERR_REVOKED")) (_ nil)))
       (ck "rot-tpm-drive-refuses-revoked-session" (and (fx= (ht/dev-outcome-tag drv-rev) 3) (equal (ht/dev-outcome-token drv-rev) "ERR_REVOKED")))
       (ck "tpm-forged-short-drvstate-fails-closed-no-oob"
-          (let ((bad (ht/make-drvstate 1 (vec) "")))
+          (let ((bad (ht/make-drvstate 1 (vec) ""))
+                (bad-tis (ht/make-drvstate 2 (vec 0 64 0 10 0 0 0 0 -100 0) ""))
+                (bad-dr (ht/make-drvstate 3 (vec 0 99999 -1 0 0) ""))
+                (bad-crb (ht/make-drvstate 6 (vec 0 0 64 0 64 64 750 0 -10 0 0 0) ""))
+                ;; Stage-1 TIS retirement must bound GetCapability response count by eff = min(cnt, avail), not raw cnt=127
+                (pt-end-cmd (mk-getcap-props-cmd 532 127))
+                (over-avail-rsp (mk-getcap-props-rsp 5 0))
+                (over-avail-r (run-tis-retire (tis-hw-make 8 (mk-getcap-props-rsp 5 0)) (s1/tpm-retire-buffers
+                                (s1/make-tpmretirecfg (tpm/TPM-IF-TIS) 0 (res/None) (res/None) 0 0 (mk-getcap-props-cmd 532 127) 27 27 750 1))
+                                (ht/EvStart) 600)))
             (and (ht/drvstep-done (tpm/tpm-crb-probe-step bad (ht/EvStart)))
                  (ht/drvstep-done (tpm/tpm-tis-step bad (ht/EvStart)))
                  (ht/drvstep-done (tpm/tpm-tis-drain-step bad (ht/EvStart)))
-                 (ht/drvstep-done (tpm/tpm-crb-step bad (ht/EvStart)))))))))
+                 (ht/drvstep-done (tpm/tpm-crb-step bad (ht/EvStart)))
+                 (ht/drvstep-done (tpm/tpm-tis-step bad-tis (ht/EvRead 1 0 0)))
+                 (ht/drvstep-done (tpm/tpm-tis-drain-step bad-dr (ht/EvRead 21 0 0)))
+                 (ht/drvstep-done (tpm/tpm-crb-step bad-crb (ht/EvRead 36 0 0)))
+                 (not (tpm/tpm-tis-benign-rsp-ok-p pt-end-cmd over-avail-rsp))
+                 (fx= (ht/dev-outcome-tag (ht/drvstep-out (at over-avail-r 2))) 3)
+                 (res/none-p (s1/tpmretireop-receipt (at over-avail-r 1)))))))))
 
 ;; Deterministic fuzz loop across OTP counters/slots, TIS burstCount, and Stage-1 plans with full page map.
 (def- fuzz-loop ((seed i64) (i i64) (n i64) (pg (map i64 str))) -> bool

@@ -374,9 +374,9 @@
                                        new-ll new-pw (xhciprodring-entries r))))))))
 
   ;; Explicitly record that the controller's dequeue pointer has traversed the pending Link TRB
-  ;; (only valid once all pre-wrap TRBs have been retired).
+  ;; (only valid once all pre-wrap TRBs have been retired on a well-formed producer ring).
   (def xhci-prod-ring-link-traversed ((r XhciProdRing)) -> (res/Result XhciProdRing str)
-    (if (and (xhciprodring-link-live r) (fx= (xhciprodring-pre-wrap r) 0))
+    (if (and (prod-ring-ok-p r) (xhciprodring-link-live r) (fx= (xhciprodring-pre-wrap r) 0))
       (res/Ok (xhciprodring-with-link-live r nil))
       (res/Err "ERR_STATE")))
 
@@ -490,15 +490,15 @@
 
   ;; Compute bounds-checked ERDP value (active segment base + deq_idx * 16 | EHB bit 3), or -1 if out of bounds.
   (def xhci-evring-erdp ((er XhciEventRing)) -> i64
-    (let ((si (xhcieventring-seg-idx er)) (di (xhcieventring-deq-idx er))
-          (s0 (xhcieventring-seg0-size er)) (s1 (xhcieventring-seg1-size er))
-          (b0 (xhcieventring-seg0-base er)) (b1 (xhcieventring-seg1-base er)))
-      (cond ((and (fx= si 0) (fx>= b0 0) (fx>= s0 16) (fx<= s0 4096)
-                  (fx= s0 (len (xhcieventring-seg0-trbs er))) (fx>= di 0) (fx< di s0))
-             (fxor (fx+ b0 (fx* di 16)) (XHCI-ERDP-EHB)))
-            ((and (fx= si 1) (fx>= b1 0) (fx>= s1 16) (fx<= s1 4096)
-                  (fx= s1 (len (xhcieventring-seg1-trbs er))) (fx>= di 0) (fx< di s1))
-             (fxor (fx+ b1 (fx* di 16)) (XHCI-ERDP-EHB)))
+    (let* ((si (xhcieventring-seg-idx er)) (di (xhcieventring-deq-idx er)) (ccs (xhcieventring-ccs er))
+           (s0 (xhcieventring-seg0-size er)) (s1 (xhcieventring-seg1-size er))
+           (b0 (xhcieventring-seg0-base er)) (b1 (xhcieventring-seg1-base er))
+           (s0-ok (and (fx>= b0 0) (fx>= s0 16) (fx<= s0 4096) (fx= s0 (len (xhcieventring-seg0-trbs er)))))
+           (s1-ok (or (and (fx= s1 0) (fx= b1 0) (fx= (len (xhcieventring-seg1-trbs er)) 0))
+                      (and (fx>= b1 0) (fx>= s1 16) (fx<= s1 4096) (fx= s1 (len (xhcieventring-seg1-trbs er)))))))
+      (cond ((not (and (or (fx= ccs 0) (fx= ccs 1)) s0-ok s1-ok)) -1)
+            ((and (fx= si 0) (fx>= di 0) (fx< di s0)) (fxor (fx+ b0 (fx* di 16)) (XHCI-ERDP-EHB)))
+            ((and (fx= si 1) (fx> s1 0) (fx>= di 0) (fx< di s1)) (fxor (fx+ b1 (fx* di 16)) (XHCI-ERDP-EHB)))
             (t -1))))
 
   ;; Poll one TRB from a 1- or 2-segment event ring: accepts only when cycle == ccs; advances seg 0 -> seg 1
@@ -834,7 +834,7 @@
   ;; Pure xHCI bring-up transducer step (phases: 0 cap reads -> 2 xECP/leg-sup -> 3 halt -> 4 reset -> 5 pagesize -> 6 run).
   (def xhci-init-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ph (ht/drvstate-phase st)) (w (ht/drvstate-words st)))
-      (if (fx< (len w) 23)
+      (if (or (fx< (len w) 23) (fx< (at w 5) 0) (fx< (at w 6) 0) (fx< (at w 7) 0) (fx< (at w 15) 0))
         (ht/drv-finish st (hc/hal-err 1 "ERR_STATE" (len w)))
         (match ev
           ((ht/EvFault c) (ht/drv-finish st (hc/hal-err 3 "ERR_DEV_FAULT" c)))
@@ -1292,15 +1292,15 @@
                          (xhcirecstate-clear-halt-done rs) (xhcirecstate-quarantined rs) 0 0
                          (xhcirecstate-next-cmd-id rs) (xhcirecstate-rem-us rs))))
 
-  ;; Advance recovery deadline timer by elapsed-us; quarantines the group if the bounded budget expires.
+  ;; Advance recovery deadline timer by elapsed-us (overflow-safe); quarantines the group if budget expires.
   (def xhci-rec-tick ((rs XhciRecState) (elapsed-us i64)) -> XhciRecState
-    (let ((rem (fx- (xhcirecstate-rem-us rs) (if (fx> elapsed-us 0) elapsed-us 0))))
-      (if (fx<= rem 0)
+    (let ((cur (xhcirecstate-rem-us rs)) (el (if (fx> elapsed-us 0) elapsed-us 0)))
+      (if (or (fx<= cur 0) (fx>= el cur))
         (make-xhcirecstate (xhcirecstate-ep-state rs) nil (xhcirecstate-comp-code rs)
                            (xhcirecstate-is-control rs) (xhcirecstate-was-stalled rs)
                            (xhcirecstate-deq-past-retired rs) (xhcirecstate-clear-halt-done rs) t 0 0
                            (xhcirecstate-next-cmd-id rs) 0)
-        (xhcirecstate-with-rem-us rs rem))))
+        (xhcirecstate-with-rem-us rs (fx- cur el)))))
 
   ;; Record completion of USB CLEAR_FEATURE(ENDPOINT_HALT) for a stalled non-control endpoint.
   (def xhci-rec-on-clear-halt ((rs XhciRecState) (ok bool)) -> XhciRecState

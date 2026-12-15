@@ -452,13 +452,20 @@
         ((ht/EvFault c) (ht/drv-finish st (core/hal-err (if (fx= ph 22) 3 1) "ERR_DEV_FAULT" c)))
         (_ (ht/drv-finish st (core/hal-err (if (fx= ph 22) 3 1) "ERR_STATE" ph))))))
 
-  ;; O(1) entry guard validating UART DrvState words and TX index bounds against forged states.
+  ;; O(1) entry guard validating UART DrvState words, poll bounds, divisor/count ranges, and TX index bounds.
   (def- uart-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
     (let ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (rw (at ws 3))
-          (idx (at ws 4)) (blen (len (ht/drvstate-bytes st))))
+          (w4 (at ws 4)) (w5 (at ws 5)) (pu (at ws 6)) (mp (at ws 7)) (w8 (at ws 8))
+          (blen (len (ht/drvstate-bytes st))))
       (and (or (fx= k (UART-KIND-PL011)) (fx= k (UART-KIND-16550))) (fx>= w 0) (fx<= w 5)
            (if (fx= k (UART-KIND-PL011)) (fx= rw 4) (or (fx= rw 1) (fx= rw 4)))
-           (or (not (fx= op 2)) (and (fx>= idx 0) (or (not (fx= ph 10)) (fx< idx blen)))))))
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (UART-POLL-MAX))
+           (cond
+             ((fx= op 1) (and (fx>= w4 1) (fx<= w4 65535) (fx>= w5 0) (fx<= w5 63) (fx>= w8 0)))
+             ((fx= op 2) (and (fx>= w4 0) (fx>= w5 0) (or (fx= ph 99) (and (fx>= blen 1) (fx<= blen (UART-MAX-XFER))
+                                                                           (fx<= w4 blen) (or (not (fx= ph 10)) (fx< w4 blen))))))
+             ((fx= op 3) (and (fx>= w4 1) (fx<= w4 (UART-MAX-XFER)) (fx>= w5 0)))
+             (t nil)))))
 
   ;; Total UART control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def uart-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep

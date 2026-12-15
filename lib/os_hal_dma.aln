@@ -498,10 +498,7 @@
 
   ;; Build updated DrvState preserving config/desc words and updating done-bytes, chunk-bytes, polls, fstat.
   (def- next-st ((ph i64) (ws (vec i64)) (db i64) (cb i64) (polls i64) (fs i64)) -> ht/DrvState
-    (ht/make-drvstate ph
-                      (vec (at ws 0) (at ws 1) (at ws 2) (at ws 3) (at ws 4) (at ws 5) (at ws 6)
-                           (at ws 7) (at ws 8) (at ws 9) (at ws 10) (at ws 11) (at ws 12) db cb polls fs)
-                      ""))
+    (ht/make-drvstate ph (put (put (put (put ws 13 db) 14 cb) 15 polls) 16 fs) ""))
 
   ;; Encode PL080 transfer width field (0=8-bit, 1=16-bit, 2=32-bit).
   (def- width-code ((wd i64)) -> i64
@@ -761,34 +758,40 @@
            (enter-retire ws db 2)))
         (_ (ht/drv-finish st (core/hal-err 3 "ERR_STATE" (DMA-DIAG-QUARANTINED)))))))
 
-  ;; O(1) entry guard validating DMA state words against forged DrvState div-by-zero / shift-UB / bad window.
-  (def- dma-ws-ok-p ((op i64) (ws (vec i64))) -> bool
-    (let ((w (at ws 1)) (ch (at ws 2)) (cl (at ws 3)) (sz (at ws 6)) (dir (at ws 7))
-          (pu (at ws 8)) (mp (at ws 9)) (wd (at ws 11)) (req (at ws 12)) (db (at ws 13)) (cb (at ws 14)))
+  ;; O(1) entry guard validating DMA state words against forged DrvState div-by-zero / shift-UB / bad window / negative polls / OOB addresses.
+  (def- dma-ws-ok-p ((ph i64) (op i64) (ws (vec i64))) -> bool
+    (let ((w (at ws 1)) (ch (at ws 2)) (cl (at ws 3)) (csrc (at ws 4)) (cdst (at ws 5)) (sz (at ws 6))
+          (dir (at ws 7)) (pu (at ws 8)) (mp (at ws 9)) (doff (at ws 10)) (wd (at ws 11))
+          (req (at ws 12)) (db (at ws 13)) (cb (at ws 14)) (polls (at ws 15)))
       (and (fx>= w 0) (fx<= w 5) (fx>= ch 0) (fx< ch (PL080-MAX-CH)) (cache-line-ok-p cl)
-           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (DMA-POLL-MAX))
-           (or (not (fx= op 1))
-               (and (fx>= sz 1) (fx<= sz (DMA-MAX-XFER)) (fx>= dir 1) (fx<= dir 3)
-                    (or (fx= wd 1) (fx= wd 2) (fx= wd 4)) (fx>= req 0) (fx<= req 15)
-                    (fx>= db 0) (fx<= db sz) (fx>= cb 0) (fx<= cb (fx- sz db)))))))
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (DMA-POLL-MAX)) (fx>= polls 0)
+           (cond
+             ((fx= op 1)
+              (and (fx>= sz 1) (fx<= sz (DMA-MAX-XFER)) (fx>= dir 1) (fx<= dir 3)
+                   (or (fx= wd 1) (fx= wd 2) (fx= wd 4)) (fx>= req 0) (fx<= req 15)
+                   (fx>= doff (fx- 0 (MAX-PHYS))) (fx<= doff (MAX-PHYS))
+                   (fx>= csrc 0) (fx<= csrc (fx- (MAX-PHYS) sz)) (fx>= cdst 0) (fx<= cdst (fx- (MAX-PHYS) sz))
+                   (if (fx= dir (ht/DMA-FROM-DEVICE)) (fx<= csrc (MAX-DMA32)) (bus-span-ok-p csrc sz doff))
+                   (if (fx= dir (ht/DMA-TO-DEVICE)) (fx<= cdst (MAX-DMA32)) (bus-span-ok-p cdst sz doff))
+                   (fx>= db 0) (fx<= db sz) (fx>= cb 0) (fx<= cb (fx- sz db))
+                   (fx<= cb (fx* (PL080-MAX-CHUNK-XFERS) wd))
+                   (fx= (fxand sz (fx- wd 1)) 0) (fx= (fxand db (fx- wd 1)) 0) (fx= (fxand cb (fx- wd 1)) 0)
+                   (or (not (fx= ph 5)) (fx< db sz))))
+             ((fx= op 2) (fx= sz 0))
+             (t t)))))
 
   ;; Total ARM PL080 DMA control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def dma-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
-      (if (fx< (len ws) 17)
-        (ht/drv-finish st (core/hal-err 3 "ERR_STATE" 0))
+      (if (fx< (len ws) 17) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" 0))
         (let ((op (at ws 0)))
           (cond
             ((fx= op 0)
              (let ((cid (at ws 16)))
-               (ht/drv-finish st
-                              (core/hal-err 1
-                                            (cond ((fx= cid 2) "ERR_RIGHTS")
-                                                  ((fx= cid 3) "ERR_LIMIT")
-                                                  ((fx= cid 4) "ERR_KIND")
-                                                  (t "ERR_ARG"))
-                                            0))))
-            ((not (dma-ws-ok-p op ws)) (ht/drv-finish st (core/hal-err 3 "ERR_STATE" (DMA-DIAG-QUARANTINED))))
+               (ht/drv-finish st (core/hal-err 1 (cond ((fx= cid 2) "ERR_RIGHTS") ((fx= cid 3) "ERR_LIMIT")
+                                                       ((fx= cid 4) "ERR_KIND") (t "ERR_ARG")) 0))))
+            ((not (dma-ws-ok-p (ht/drvstate-phase st) op ws))
+             (ht/drv-finish st (core/hal-err 3 "ERR_STATE" (DMA-DIAG-QUARANTINED))))
             ((fx= op 3) (step-init st ws ev))
             ((or (fx= op 1) (fx= op 2)) (step-xfer-or-abort st ws ev))
             (t (ht/drv-finish st (core/hal-err 3 "ERR_STATE" op)))))))))

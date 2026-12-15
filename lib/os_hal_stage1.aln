@@ -181,8 +181,9 @@
            (if (or (not (tpm/tpm-tis-benign-cmd-p rcmd)) (fx< smax (tpm/TPM-HDR-BYTES)) (fx< rmin smax)
                    (fx> rmin (tpm/tpm-tis-benign-max-rsp rcmd)) (fx< dur 1) (fx> dur (tpm/TPM-DUR-LONG-MS)))
              (bad-retire-op k w -2)
-             (let ((cc (rd-u32-be rcmd 6)) (qcap (if (fx>= (len rcmd) 14) (rd-u32-be rcmd 10) 0))
-                   (qcnt (if (fx>= (len rcmd) 22) (rd-u32-be rcmd 18) 0)))
+             (let* ((cc (rd-u32-be rcmd 6)) (qcap (if (fx>= (len rcmd) 14) (rd-u32-be rcmd 10) 0))
+                    (maxr (tpm/tpm-tis-benign-max-rsp rcmd))
+                    (qcnt (if (and (fx= cc (tpm/TPM-CC-GET-CAPABILITY)) (fx>= maxr 19)) (fx/ (fx- maxr 19) 8) 0)))
                (make-tpmretireop k w sig
                  (ht/make-drvstate 30 (vec w smax rmin dur 1 (tpm/TPM-MAX-BUF-BYTES) 0 0 0 0 0 0 0 0 0 cc qcap qcnt) rcmd) nil (res/None))))))
         (t (bad-retire-op k w -1)))))

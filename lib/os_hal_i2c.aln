@@ -744,15 +744,29 @@
            (t (ht/drv-finish st (core/hal-err (err-tag op ph idx) "ERR_DEV_FAULT" c)))))
         (_ (ht/drv-finish st (core/hal-err (err-tag op ph idx) "ERR_STATE" ph))))))
 
-  ;; O(1) entry guard validating I2C DrvState words and TX buffer bounds against forged states.
+  ;; O(1) entry guard validating I2C DrvState words, timing/FIFO bounds, address, and TX buffer bounds against forged states.
   (def- i2c-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
-    (let ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (wlen (at ws 4))
-          (rlen (at ws 5)) (idx (at ws 8)) (ridx (at ws 10)) (blen (len (ht/drvstate-bytes st))))
+    (let ((ph (ht/drvstate-phase st)) (k (at ws 1)) (w (at ws 2)) (addr (at ws 3)) (wlen (at ws 4))
+          (rlen (at ws 5)) (pu (at ws 6)) (mp (at ws 7)) (idx (at ws 8)) (polls (at ws 9))
+          (ridx (at ws 10)) (dl (at ws 11)) (el (at ws 12)) (bu (at ws 13)) (fd (at ws 14))
+          (blen (len (ht/drvstate-bytes st))))
       (and (or (fx= k (I2C-KIND-DW)) (fx= k (I2C-KIND-BCM2835))) (fx>= w 0) (fx<= w 5)
-           (or (fx= op 1)
-               (and (fx>= wlen 0) (fx<= wlen (I2C-MAX-XFER)) (fx>= rlen 0) (fx<= rlen (I2C-MAX-XFER))
-                    (fx>= idx 0) (fx>= ridx 0)
-                    (or (fx= op 3) (fx>= ph 35) (and (fx<= wlen blen) (or (not (fx= ph 11)) (fx>= idx wlen) (fx< idx blen)))))))))
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (I2C-POLL-MAX))
+           (fx>= polls 0) (fx>= dl 1) (fx<= dl (I2C-STRETCH-US-MAX)) (fx>= el 0)
+           (fx>= fd 1) (fx<= fd (if (fx= k (I2C-KIND-DW)) 256 (BCM-BSC-FIFO-DEPTH)))
+           (cond
+             ((fx= op 1)
+              (and (or (fx= rlen (I2C-SPEED-STD)) (fx= rlen (I2C-SPEED-FAST))) (fx>= bu 0) (fx<= bu 7)
+                   (if (fx= k (I2C-KIND-DW))
+                     (and (fx>= addr 6) (fx<= addr 65535) (fx>= wlen 8) (fx<= wlen 65535))
+                     (and (fx>= addr 2) (fx<= addr 65534) (fx= (fxand addr 1) 0) (fx>= wlen 1) (fx<= wlen 65535)))))
+             ((or (fx= op 2) (fx= op 3) (fx= op 4))
+              (and (i2c-addr-ok-p addr) (fx>= bu 0) (fx>= idx 0) (fx>= ridx 0)
+                   (if (fx= op 3) (fx= wlen 0) (and (fx>= wlen 1) (fx<= wlen (I2C-MAX-XFER))))
+                   (if (fx= op 2) (fx= rlen 0) (and (fx>= rlen 1) (fx<= rlen (I2C-MAX-XFER))))
+                   (or (not (and (fx= op 4) (fx= k (I2C-KIND-BCM2835)))) (fx<= wlen fd))
+                   (or (fx>= ph 35) (and (fx<= wlen blen) (or (not (fx= ph 11)) (fx>= idx wlen) (fx< idx blen))))))
+             (t nil)))))
 
   ;; Total I2C control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def i2c-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
