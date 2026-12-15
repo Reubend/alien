@@ -17,15 +17,15 @@
           complexvec-re complexvec-im complex-vec-len
           ComplexMatrix complexmatrix-p complex-matrix-new
           complexmatrix-rows complexmatrix-cols complexmatrix-re complexmatrix-im
-          StftResult stftresult-p stftresult-frames stftresult-bins stftresult-re stftresult-im
+          StftResult make-stftresult stftresult-p stftresult-frames stftresult-bins stftresult-re stftresult-im
           stft-magnitude
           FftPlan fftplan-p fftplan-n fftplan-kind fft-plan-create
           fft ifft fft-with-plan ifft-with-plan fft-real
           rfft irfft rfft-with-plan irfft-with-plan
           fft2 ifft2 fft2-par ifft2-par
           convolve convolve-circular correlate
-          window-hann window-hamming window-blackman window-kaiser
-          stft)
+          window-hann window-hann-periodic window-hamming window-blackman window-kaiser
+          stft istft istft-opts)
 
   (import result :as res)
   (import ml.math_pure :as mp)
@@ -77,6 +77,11 @@
   (def complexmatrix-im ((m fp/ComplexMatrix)) -> f64-vec (fp/complexmatrix-im m))
 
   ;; Predicate returning t for an StftResult record.
+  ;; Constructs a StftResult from frame/bin counts and flat row-major real/imaginary buffers.
+  (def make-stftresult ((frames i64) (bins i64) (re f64-vec) (im f64-vec)) -> fp/StftResult
+    (fp/make-stftresult frames bins re im))
+
+  ;; Returns t if s is a StftResult.
   (def stftresult-p ((s fp/StftResult)) -> bool (fp/stftresult-p s))
 
   ;; Returns the frame count of an StftResult spectrogram.
@@ -757,6 +762,15 @@
   (def window-hann ((n i64)) -> (res/Result f64-vec str)
     (make-cos-window n 0.5 0.5 0.0))
 
+  ;; Returns periodic Hann window of length n matching torch.hann_window(n, periodic=True).
+  (def window-hann-periodic ((n i64)) -> (res/Result f64-vec str)
+    (cond
+      ((fx<= n 0) (res/Err "fft: window length must be positive"))
+      ((fx> n (fp/fft-max-len)) (res/Err "fft: window length exceeds maximum limit"))
+      ((fx= n 1) (res/Ok (f64-vec-from-list (list 1.0))))
+      (t (res/Ok (cos-window-loop (fp/alloc-zeros-f64 n) 0 n
+                   (f64/ (fp/fft-two-pi) (f64 n)) 0.5 0.5 0.0)))))
+
   ;; Returns symmetric Hamming window of length n matching numpy.hamming(n).
   (def window-hamming ((n i64)) -> (res/Result f64-vec str)
     (make-cos-window n 0.54 0.46 0.0))
@@ -879,6 +893,98 @@
                     0.0
                     (let ((q (f64/ lo hi))) (f64* hi (f64sqrt (f64+ 1.0 (f64* q q))))))))
         (mag-loop re im (f64-vec-set dst i val) (fx+ i 1) n))))
+
+  ;; Accumulates one synthesis frame into out[off..off+win).
+  (def- istft-add-frame ((frame f64-vec) (win f64-vec) (off i64) (i i64) (win-sz i64) (out !f64-vec)) -> !f64-vec
+    (if (fx>= i win-sz)
+      out
+      (let* ((idx (fx+ off i))
+             (nv (f64+ (f64-vec-ref out idx) (f64* (f64-vec-ref frame i) (f64-vec-ref win i)))))
+        (istft-add-frame frame win off (fx+ i 1) win-sz (f64-vec-set out idx nv)))))
+
+  ;; Accumulates squared window weights into wsum[off..off+win).
+  (def- istft-add-wsum ((win f64-vec) (off i64) (i i64) (win-sz i64) (wsum !f64-vec)) -> !f64-vec
+    (if (fx>= i win-sz)
+      wsum
+      (let* ((w (f64-vec-ref win i))
+             (idx (fx+ off i))
+             (nw (f64+ (f64-vec-ref wsum idx) (f64* w w))))
+        (istft-add-wsum win off (fx+ i 1) win-sz (f64-vec-set wsum idx nw)))))
+
+  ;; Runs irfft-with-plan across all STFT frames and overlap-adds them into out and wsum.
+  (def- istft-frames-loop ((re f64-vec) (im f64-vec) (win f64-vec) (plan fp/FftPlan)
+                           (f i64) (nframes i64) (win-sz i64) (hop i64) (bins i64)
+                           (out !f64-vec) (wsum !f64-vec)) -> (res/Result (pair f64-vec f64-vec) str)
+    (if (fx>= f nframes)
+      (res/Ok (cons out wsum))
+      (let* ((off (fx* f bins))
+             (fre (fp/copy-f64-into re off (f64-vec-make bins 0.0) 0 0 bins))
+             (fim (fp/copy-f64-into im off (f64-vec-make bins 0.0) 0 0 bins)))
+        (match (fp/complex-vec-new fre fim)
+          ((res/Err msg) (res/Err msg))
+          ((res/Ok cv)
+           (match (irfft-with-plan cv win-sz plan)
+             ((res/Err msg) (res/Err msg))
+             ((res/Ok frame)
+              (let* ((foff (fx* f hop))
+                     ((out1 !f64-vec) (istft-add-frame frame win foff 0 win-sz out))
+                     ((wsum1 !f64-vec) (istft-add-wsum win foff 0 win-sz wsum)))
+                (istft-frames-loop re im win plan (fx+ f 1) nframes win-sz hop bins out1 wsum1)))))))))
+
+  ;; Normalizes out[start..start+n) by wsum[start..start+n), returning 0.0 where wsum <= 1e-11.
+  (def- istft-norm-loop ((out f64-vec) (wsum f64-vec) (start i64) (i i64) (n i64)
+                         (dst !f64-vec)) -> f64-vec
+    (if (fx>= i n)
+      dst
+      (let* ((idx (fx+ start i))
+             (ws (f64-vec-ref wsum idx))
+             (v (if (f64> ws 1.0e-11) (f64/ (f64-vec-ref out idx) ws) 0.0)))
+        (istft-norm-loop out wsum start (fx+ i 1) n (f64-vec-set dst i v)))))
+
+  ;; Computes Inverse STFT with optional center trimming and target length (length == 0 keeps full span).
+  (def istft-opts ((s fp/StftResult) (win-size i64) (hop-size i64) (window f64-vec)
+                   (center bool) (length i64)) -> (res/Result f64-vec str)
+    (let* ((frames (fp/stftresult-frames s))
+           (bins (fp/stftresult-bins s))
+           (re (fp/stftresult-re s))
+           (im (fp/stftresult-im s))
+           (exp-bins (fx+ (fxshr win-size 1) 1)))
+      (cond
+        ((or (fx<= win-size 0) (fx<= hop-size 0)) (res/Err "fft: istft win-size and hop-size must be positive"))
+        ((fx< length 0) (res/Err "fft: istft target length must be non-negative"))
+        ((not (fx= (f64-vec-len window) win-size)) (res/Err "fft: istft window length must match win-size"))
+        ((not (fp/f64-vec-all-finite-p window)) (res/Err "fft: istft window contains non-finite values"))
+        ((or (fx<= frames 0) (not (fx= bins exp-bins))) (res/Err "fft: istft invalid StftResult dimensions"))
+        ((let ((tot (fp/checked-mul-max frames bins (fp/fft-max-len))))
+           (or (fx< tot 0) (not (fx= (f64-vec-len re) tot)) (not (fx= (f64-vec-len im) tot))))
+         (res/Err "fft: istft StftResult buffer length mismatch"))
+        ((not (and (fp/f64-vec-all-finite-p re) (fp/f64-vec-all-finite-p im)))
+         (res/Err "fft: istft StftResult contains non-finite values"))
+        (t
+         (let* ((span (fp/checked-mul-max (fx- frames 1) hop-size (fp/fft-max-len)))
+                (full-len (if (fx< span 0) -1 (fx+ win-size span)))
+                (pad (if center (fxshr win-size 1) 0))
+                (avail (if (fx< full-len 0) -1 (fx- full-len (fx* 2 pad))))
+                (out-len (if (fx> length 0) length avail)))
+           (cond
+             ((or (fx< full-len 0) (fx> full-len (fp/fft-max-len))) (res/Err "fft: istft output exceeds maximum length"))
+             ((or (fx<= out-len 0) (fx> (fx+ pad out-len) full-len))
+              (res/Err "fft: istft requested length exceeds available frames"))
+             (t
+              (let ((pn (if (and (fx>= win-size 4) (fx= (fxand win-size 1) 0)) (fxshr win-size 1) win-size)))
+                (match (fc/fft-plan-create-for pn (if (fx= pn win-size) 'complex 'inverse))
+                  ((res/Err msg) (res/Err msg))
+                  ((res/Ok plan)
+                   (match (istft-frames-loop re im window plan 0 frames win-size hop-size bins
+                                             (f64-vec-make full-len 0.0) (f64-vec-make full-len 0.0))
+                     ((res/Err msg) (res/Err msg))
+                     ((res/Ok ow)
+                      (check-fvec-finite
+                        (istft-norm-loop (car ow) (cdr ow) pad 0 out-len (f64-vec-make out-len 0.0)))))))))))))))
+
+  ;; Computes uncentered Inverse STFT matching stft with window-squared overlap-add normalization.
+  (def istft ((s fp/StftResult) (win-size i64) (hop-size i64) (window f64-vec)) -> (res/Result f64-vec str)
+    (istft-opts s win-size hop-size window nil 0))
 
   ;; Validates StftResult and returns overflow-safe flat row-major magnitude spectrogram sqrt(re^2 + im^2).
   (def stft-magnitude ((s fp/StftResult)) -> (res/Result f64-vec str)

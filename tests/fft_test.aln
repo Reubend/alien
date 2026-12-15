@@ -574,6 +574,50 @@
         "stockham-rows-fwd-worker fails closed on empty rows")
       t)))
 
+;; Reflect-pads a signal on both ends by pad samples for centered STFT testing.
+(def- test-reflect-pad ((sig f64-vec) (pad i64) (i i64) (tot i64) (dst !f64-vec)) -> f64-vec
+  (if (fx>= i tot)
+    dst
+    (let* ((n (f64-vec-len sig))
+           (si (cond
+                 ((fx< i pad) (fx- pad i))
+                 ((fx< i (fx+ pad n)) (fx- i pad))
+                 (t (fx- (fx- (fx* 2 n) 2) (fx- i pad))))))
+      (test-reflect-pad sig pad (fx+ i 1) tot (f64-vec-set dst i (f64-vec-ref sig si))))))
+
+;; Tests window-hann-periodic, make-stftresult, istft, and istft-opts roundtrip and guards.
+(def- test-periodic-hann-and-istft () -> bool
+  (let* ((w8 (ok-v (fft/window-hann-periodic 8) "hann-periodic 8"))
+         (w1 (ok-v (fft/window-hann-periodic 1) "hann-periodic 1"))
+         (w64 (ok-v (fft/window-hann-periodic 64) "hann-periodic 64"))
+         (sig (gen-sig 256 777))
+         ;; Uncentered STFT -> iSTFT roundtrip on interior (50% overlap periodic Hann satisfies COLA=1)
+         (st-u (ok-stft (fft/stft sig 64 32 w64) "stft uncentered"))
+         (rec-u (ok-v (fft/istft st-u 64 32 w64) "istft uncentered"))
+         ;; Centered STFT (reflect-padded by nfft/2=32) -> istft-opts roundtrip over the full signal length
+         (sig-pad (test-reflect-pad sig 32 0 320 (f64-vec-make 320 0.0)))
+         (st-c (ok-stft (fft/stft sig-pad 64 16 w64) "stft centered"))
+         (rec-c (ok-v (fft/istft-opts st-c 64 16 w64 t 256) "istft centered"))
+         ;; Explicit make-stftresult constructor roundtrip
+         (rebuilt (fft/make-stftresult (fft/stftresult-frames st-c) (fft/stftresult-bins st-c)
+                                       (fft/stftresult-re st-c) (fft/stftresult-im st-c)))
+         (rec-r (ok-v (fft/istft-opts rebuilt 64 16 w64 t 256) "istft rebuilt")))
+    (assert-true (f64< (fabs (f64-vec-ref w8 0)) 1.0e-15) "hann-periodic w[0] == 0")
+    (assert-true (f64< (fabs (f64- (f64-vec-ref w8 4) 1.0)) 1.0e-15) "hann-periodic w[N/2] == 1")
+    (assert-true (f64< (fabs (f64- (f64-vec-ref w8 1) (f64-vec-ref w8 7))) 1.0e-15) "hann-periodic symmetry")
+    (assert-true (f64< (fabs (f64- (f64-vec-ref w1 0) 1.0)) 1.0e-15) "hann-periodic len 1")
+    (assert-true (fx= (f64-vec-len rec-u) 256) "istft uncentered length")
+    (assert-true (f64< (max-diff-loop sig rec-u 32 224 0.0) 1.0e-11) "istft uncentered interior roundtrip")
+    (assert-true (fx= (f64-vec-len rec-c) 256) "istft centered length")
+    (assert-true (f64< (max-diff-loop sig rec-c 0 256 0.0) 1.0e-11) "istft centered full roundtrip")
+    (assert-true (f64< (max-diff-loop sig rec-r 0 256 0.0) 1.0e-11) "istft rebuilt full roundtrip")
+    ;; Error guards
+    (assert-err (fft/window-hann-periodic 0) "hann-periodic 0")
+    (assert-err (fft/istft st-u 64 0 w64) "istft hop=0")
+    (assert-err (fft/istft st-u 32 16 w64) "istft win mismatch")
+    (assert-err (fft/istft-opts st-c 64 16 w64 t -1) "istft neg length")
+    t))
+
 ;; Runs all fft tests and returns ALL_TESTS_PASSED on success.
 (def main () -> str
   (progn
@@ -585,6 +629,7 @@
     (test-fft2)
     (test-conv-corr)
     (test-windows-stft)
+    (test-periodic-hann-and-istft)
     (test-hostile)
     (test-review-regressions)
     (test-numerical-and-plan-guards)

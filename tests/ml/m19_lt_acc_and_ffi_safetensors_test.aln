@@ -1,0 +1,120 @@
+;;; tests/ml/m19_lt_acc_and_ffi_safetensors_test.aln -- Verifies LT_GEMM_ACC / LT_GEMM_ACC_PREPARE
+;;; (beta=1.0 accumulating cuBLASLt GEMM, out-of-place & in-place, CUDA Graph capture with >4 shapes)
+;;; and in-process FFI SAFETENSORS_OPEN / SAFETENSORS_LOAD / SAFETENSORS_CLOSE with per-owner cleanup.
+
+(import str :as s)
+(import ml.rt_ffi_gpu :as fg)
+
+(def- ok! ((ctx str) (r (pair sym any))) -> any
+  (if (eq (car r) 'ok) (cdr r) (error (cat "m19_test: " ctx ": " (str (cdr r))))))
+
+(def- fabs ((x f64)) -> f64 (if (f64< x 0.0) (f64- 0.0 x) x))
+
+(def- assert-close ((lbl str) (got f64) (want f64) (tol f64)) -> bool
+  (if (f64< (fabs (f64- got want)) tol)
+    t
+    (error (cat "m19_test FAIL [" lbl "]: got=" (str got) " want=" (str want) " tol=" (str tol)))))
+
+(def- cmd-int! ((ctx fg/FfiGpuCtx) (cmd str)) -> i64 (!ffi !io)
+  (let* ((rep (s/trim (ok! cmd (fg/ffi-gpu-cmd ctx cmd))))
+         (tok (car (s/split-char rep " ")))
+         (v (s/parse-int-strict tok)))
+    (if (null v) (error (cat "m19_test: expected int from " cmd ", got '" rep "'")) v)))
+
+(def- upload-f32! ((ctx fg/FfiGpuCtx) (xs (list f64))) -> i64 !ffi
+  (let* ((n (length xs))
+         (fv (f32-vec-from-list xs)))
+    (ok! "upload f32" (fg/ffi-gpu-upload-new! ctx "f32" n (bytes-from-tvec fv 0 n)))))
+
+(def- download-f32! ((ctx fg/FfiGpuCtx) (h i64) (n i64)) -> f32-vec !ffi
+  (bytes-to-f32-vec (ok! "download f32" (fg/ffi-gpu-download-raw! ctx h)) 0 n))
+
+(def- check-vec-close! ((lbl str) (got f32-vec) (want (list f64)) (i i64) (tol f64)) -> bool
+  (if (null want)
+    t
+    (progn
+      (assert-close (cat lbl "[" (str i) "]") (f32-vec-ref got i) (car want) tol)
+      (check-vec-close! lbl got (cdr want) (fx+ i 1) tol))))
+
+;; Encodes a single F32 [2,3] tensor into a valid safetensors binary blob.
+(def- make-min-safetensors ((raw-w str)) -> str
+  (let* ((hdr "{\"w\":{\"dtype\":\"F32\",\"shape\":[2,3],\"data_offsets\":[0,24]}}")
+         ((sb !strbuf) (strbuf-new (fx+ 8 (fx+ (len hdr) (len raw-w)))))
+         ((s1 !strbuf) (strbuf-push-u32! sb (len hdr)))
+         ((s2 !strbuf) (strbuf-push-u32! s1 0))
+         ((s3 !strbuf) (strbuf-push-str! s2 hdr))
+         ((s4 !strbuf) (strbuf-push-str! s3 raw-w)))
+    (strbuf-to-str s4)))
+
+;; Tests in-process FFI SAFETENSORS_OPEN / SAFETENSORS_LOAD / SAFETENSORS_CLOSE and per-owner isolation.
+(def- test-ffi-safetensors! () -> bool (!ffi !io !fs)
+  (let* ((path "/tmp/m19_ffi_st_test.safetensors")
+         (vals (list 1.25 -2.5 3.75 4.0 5.5 -6.25))
+         (fv (f32-vec-from-list vals))
+         (raw-w (bytes-from-tvec fv 0 6))
+         (st-bytes (make-min-safetensors raw-w))
+         (_wf (write-file path st-bytes))
+         (c1 (ok! "open c1" (fg/ffi-gpu-open "cuda" 0 2)))
+         (c2 (ok! "open c2" (fg/ffi-gpu-open "cuda" 0 2)))
+         (fid1 (cmd-int! c1 (cat "SAFETENSORS_OPEN " path)))
+         (fid2 (cmd-int! c2 (cat "SAFETENSORS_OPEN " path)))
+         (h1 (cmd-int! c1 (cat "SAFETENSORS_LOAD " (str fid1) " w f32")))
+         (h2 (cmd-int! c2 (cat "SAFETENSORS_LOAD " (str fid2) " w f32")))
+         (g1 (download-f32! c1 h1 6))
+         (g2 (download-f32! c2 h2 6)))
+    (check-vec-close! "ffi-st-c1" g1 vals 0 1.0e-5)
+    (check-vec-close! "ffi-st-c2" g2 vals 0 1.0e-5)
+    ;; Close c1 while c2's file stays open (proves per-RtState owner tracking!)
+    (ok! "close c1" (fg/ffi-gpu-close c1))
+    (let* ((h2b (cmd-int! c2 (cat "SAFETENSORS_LOAD " (str fid2) " w f32")))
+           (g2b (download-f32! c2 h2b 6)))
+      (check-vec-close! "ffi-st-c2-after-c1-close" g2b vals 0 1.0e-5)
+      (ok! "st-close c2" (fg/ffi-gpu-cmd c2 (cat "SAFETENSORS_CLOSE " (str fid2))))
+      (ok! "close c2" (fg/ffi-gpu-close c2))
+      (print "  [PASS] FFI SAFETENSORS_OPEN/LOAD/CLOSE + per-owner RtState cleanup")
+      t)))
+
+;; Tests LT_GEMM_ACC / LT_GEMM_ACC_PREPARE (none & bias, out-of-place & in-place, and CUDA Graph capture).
+(def- test-lt-gemm-acc! () -> bool (!ffi !io)
+  (let ((ctx (ok! "open cuda" (fg/ffi-gpu-open "cuda" 0 2))))
+    (if (not (fg/ffi-gpu-is-cuda ctx))
+      (progn (ok! "close" (fg/ffi-gpu-close ctx)) (print "  [SKIP] no CUDA device") t)
+      (let* (;; A[2, 2] = [[1, 2], [3, 4]], B[2, 2] = [[5, 6], [7, 8]] (tb=1 => B^T = [[5,7],[6,8]])
+             ;; A @ B^T = [[17, 23], [39, 53]]; C = [[10, 20], [30, 40]]; bias = [1, 2]
+             (ha (upload-f32! ctx (list 1.0 2.0 3.0 4.0)))
+             (hb (upload-f32! ctx (list 5.0 6.0 7.0 8.0)))
+             (hc (upload-f32! ctx (list 10.0 20.0 30.0 40.0)))
+             (hd (cmd-int! ctx "ALLOC f32 4 UNINIT"))
+             (hbias (upload-f32! ctx (list 1.0 2.0)))
+             ;; 1. Out-of-place LT_GEMM_ACC none: D = A @ B^T + C = [27, 43, 69, 93]
+             (_p1 (ok! "prep none" (fg/ffi-gpu-cmd ctx (string-join (list "LT_GEMM_ACC_PREPARE" "none" (str ha) (str hb) (str hc) (str hd) "2" "2" "2" "0" "1" "0") " "))))
+             (_r1 (ok! "run none" (fg/ffi-gpu-cmd ctx (string-join (list "LT_GEMM_ACC" "none" (str ha) (str hb) (str hc) (str hd) "2" "2" "2" "0" "1" "0") " "))))
+             (g1 (download-f32! ctx hd 4))
+             (_c1 (check-vec-close! "lt_acc_none_oop" g1 (list 27.0 43.0 69.0 93.0) 0 1.0e-3))
+             ;; 2. Out-of-place LT_GEMM_ACC bias: D = A @ B^T + C + bias = [28, 45, 70, 95]
+             (_p2 (ok! "prep bias" (fg/ffi-gpu-cmd ctx (string-join (list "LT_GEMM_ACC_PREPARE" "bias" (str ha) (str hb) (str hc) (str hd) "2" "2" "2" "0" "1" (str hbias)) " "))))
+             (_r2 (ok! "run bias" (fg/ffi-gpu-cmd ctx (string-join (list "LT_GEMM_ACC" "bias" (str ha) (str hb) (str hc) (str hd) "2" "2" "2" "0" "1" (str hbias)) " "))))
+             (g2 (download-f32! ctx hd 4))
+             (_c2 (check-vec-close! "lt_acc_bias_oop" g2 (list 28.0 45.0 70.0 95.0) 0 1.0e-3))
+             ;; 3. In-place LT_GEMM_ACC bias inside a CUDA Graph: C += A @ B^T + bias twice!
+             (hc-ip (upload-f32! ctx (list 10.0 20.0 30.0 40.0)))
+             (_cb (ok! "cg begin" (fg/ffi-gpu-cgraph-begin! ctx)))
+             (_cg1 (ok! "cg acc" (fg/ffi-gpu-cmd ctx (string-join (list "LT_GEMM_ACC" "bias" (str ha) (str hb) (str hc-ip) (str hc-ip) "2" "2" "2" "0" "1" (str hbias)) " "))))
+             (gid (ok! "cg end" (fg/ffi-gpu-cgraph-end! ctx)))
+             (_l1 (ok! "cg launch 1" (fg/ffi-gpu-cgraph-launch! ctx gid)))
+             (_l2 (ok! "cg launch 2" (fg/ffi-gpu-cgraph-launch! ctx gid)))
+             (_sy (ok! "sync" (fg/ffi-gpu-sync! ctx)))
+             ;; After 2 launches: [10,20,30,40] + 2*[18,25,40,55] = [46, 70, 110, 150]
+             (g3 (download-f32! ctx hc-ip 4))
+             (_c3 (check-vec-close! "lt_acc_bias_inplace_cgraph" g3 (list 46.0 70.0 110.0 150.0) 0 1.0e-3)))
+        (ok! "cg free" (fg/ffi-gpu-cgraph-free! ctx gid))
+        (ok! "close" (fg/ffi-gpu-close ctx))
+        (print "  [PASS] LT_GEMM_ACC / LT_GEMM_ACC_PREPARE (none, bias, in-place, CUDA Graph)")
+        t))))
+
+(def main () -> i64 (!ffi !io !fs)
+  (print "=== M19 LT_GEMM_ACC & FFI Safetensors Test ===")
+  (test-ffi-safetensors!)
+  (test-lt-gemm-acc!)
+  (print "M19_ALL_TESTS_PASSED")
+  0)

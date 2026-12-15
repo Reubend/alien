@@ -114,7 +114,7 @@ typedef struct {
 
 #define RT_LT_CACHE_SIZE 256
 #define RT_LT_PLAIN_CACHE_SIZE 512
-#define RT_LT_GRAPH_RESERVES 4
+#define RT_LT_GRAPH_RESERVES 16
 #define RT_LT_WORKSPACE_BYTES (32 * 1024 * 1024)
 #define RT_LT_TUNE_MIN_FMA (UINT64_C(128) * 1024 * 1024)
 /* Raise tuning ceilings to 4T FMA so Blackwell-scale GEMMs like [8192,28672,8192] (1.92T) are tuned. */
@@ -756,6 +756,17 @@ static uint64_t rt_lt_select_budget_ns(void) {
     return RT_LT_SELECT_BUDGET_NS;
 }
 
+static size_t rt_lt_tune_scratch_cap(void) {
+    const char *env = getenv("ALIEN_ML_LT_TUNE_SCRATCH_MB");
+    if (env && env[0]) {
+        char *end = NULL;
+        long mb = strtol(env, &end, 10);
+        if (end && *end == '\0' && mb >= 0 && mb <= 2048)
+            return (size_t)mb * (size_t)(1024u * 1024u);
+    }
+    return RT_LT_TUNE_SCRATCH_MAX_BYTES;
+}
+
 /* Returns true when a cold cuBLASLt epilogue shape should run empirical autotuning immediately
  * (explicit LT_GEMM_PREPARE, PLAN_RUN warmup before CUDA Graph capture, or ALIEN_ML_LT_TUNE_MIN_HITS=1). */
 static bool rt_lt_should_tune_now(RtState *st, bool prepare) {
@@ -843,7 +854,7 @@ static int rt_lt_select_algo(RtState *st, const RtLtStreamBufs *bufs, const RtLt
     if (out_bytes <= available && max_ws <= ((available - out_bytes) & ~(size_t)255u)) {
         available = (available - out_bytes) & ~(size_t)255u;
         out = (void *)(uintptr_t)(bufs->workspace + available);
-    } else if (out_bytes <= RT_LT_TUNE_SCRATCH_MAX_BYTES) {
+    } else if (out_bytes <= rt_lt_tune_scratch_cap()) {
         if (st->cu.cuMemAlloc_v2(&scratch_out, out_bytes) != CUDA_SUCCESS || !scratch_out) return first;
         st->cuda_allocs++;
         st->lt_tune_scratch_allocs++;
@@ -3236,6 +3247,30 @@ static int rt_cublaslt_try_dispatch(RtState *st, const char *verb, char **toks, 
                                      char *errcode, char *errbuf, size_t errsz) {
     if (strcmp(verb, "LT_SYM_STATS") == 0 || strcmp(verb, "LT_SYM_PREPARE") == 0)
         return rt_lt_sym_verb(st, verb, toks, ntoks, errcode, errbuf, errsz);
+    bool acc_prepare = strcmp(verb, "LT_GEMM_ACC_PREPARE") == 0;
+    if (acc_prepare || strcmp(verb, "LT_GEMM_ACC") == 0) {
+        RtLtKey key = {0};
+        uint64_t ah, bh, ch, dh, biash;
+        if (ntoks != 14 || !(key.ep = rt_lt_parse_epilogue_ex(toks[3], &key.tf32)) ||
+            !rt_parse_u64(toks[4], &ah) || !rt_parse_u64(toks[5], &bh) ||
+            !rt_parse_u64(toks[6], &ch) || !rt_parse_u64(toks[7], &dh) ||
+            !rt_parse_int(toks[8], &key.m) || !rt_parse_int(toks[9], &key.n) || !rt_parse_int(toks[10], &key.k) ||
+            !rt_parse_int(toks[11], &key.ta) || !rt_parse_int(toks[12], &key.tb) ||
+            !rt_parse_u64(toks[13], &biash)) {
+            strcpy(errcode, "ERR_PARSE");
+            snprintf(errbuf, errsz, "%s expects ep A B C D M N K ta tb bias", verb);
+            return -1;
+        }
+        RtSlot *cs = rt_lookup_handle(st, ch);
+        if (!cs) {
+            strcpy(errcode, "ERR_STALE_HANDLE");
+            snprintf(errbuf, errsz, "%s: invalid C accumulator handle", verb);
+            return -1;
+        }
+        return rt_cublaslt_gemm_acc(st, key, acc_prepare, rt_lookup_handle(st, ah), rt_lookup_handle(st, bh),
+                                    cs, rt_lookup_handle(st, dh), rt_lookup_handle(st, biash),
+                                    biash != 0, NULL, errcode, errbuf, errsz);
+    }
     bool prepare = strcmp(verb, "LT_GEMM_PREPARE") == 0;
     if (!prepare && strcmp(verb, "LT_GEMM") != 0) return 0;
 

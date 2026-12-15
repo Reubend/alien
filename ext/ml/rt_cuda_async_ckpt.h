@@ -95,6 +95,7 @@ typedef struct {
     double disk_ms;
     char err_msg[192];
     bool in_session;
+    const RtState *sess_owner;
     char sess_leaf[NAME_MAX + 1];
     bool sess_registered;
 } RtCkptJobRecord;
@@ -238,8 +239,10 @@ static RtCkptJobRecord *rt_ackpt_alloc_rec_locked(uint64_t job_id) {
 static void rt_ackpt_register_sess_locked(RtCkptJobRecord *rec) {
     if (!rec || !rec->in_session || rec->sess_registered || rec->state != RT_CKPT_ST_DONE) return;
     pthread_mutex_lock(&g_rt_pg_sess_mu);
-    if (rt_pg_session_find_locked(rec->sess_leaf) < 0 && g_rt_pg_nsess < RT_PG_MAX_SESSION_FILES) {
-        memcpy(g_rt_pg_sess_files[g_rt_pg_nsess++], rec->sess_leaf, strlen(rec->sess_leaf) + 1);
+    if (rt_pg_session_find_locked(rec->sess_owner, rec->sess_leaf) < 0 && g_rt_pg_nsess < RT_PG_MAX_SESSION_FILES) {
+        g_rt_pg_sess_files[g_rt_pg_nsess].owner = rec->sess_owner;
+        memcpy(g_rt_pg_sess_files[g_rt_pg_nsess].leaf, rec->sess_leaf, strlen(rec->sess_leaf) + 1);
+        g_rt_pg_nsess++;
     }
     pthread_mutex_unlock(&g_rt_pg_sess_mu);
     rec->sess_registered = true;
@@ -1233,7 +1236,7 @@ static int rt_cuda_async_ckpt_try_dispatch(RtState *st, const char *verb, char *
         }
         if (pref.in_session) {
             pthread_mutex_lock(&g_rt_pg_sess_mu);
-            bool sess_full = (rt_pg_session_find_locked(pref.leaf) < 0 && g_rt_pg_nsess >= RT_PG_MAX_SESSION_FILES);
+            bool sess_full = (rt_pg_session_find_locked(pref.owner, pref.leaf) < 0 && g_rt_pg_nsess >= RT_PG_MAX_SESSION_FILES);
             pthread_mutex_unlock(&g_rt_pg_sess_mu);
             if (sess_full) {
                 rt_pg_release(&pref);
@@ -1400,6 +1403,7 @@ static int rt_cuda_async_ckpt_try_dispatch(RtState *st, const char *verb, char *
                                                   do_fsync, ++g_ackpt.tmp_tag, &prog, werr, sizeof(werr));
             double disk_ms = rt_ackpt_now_ms() - t_disk0;
             bool in_sess = pref.in_session;
+            const RtState *sowner = pref.owner;
             char sleaf[NAME_MAX + 1];
             memcpy(sleaf, pref.leaf, sizeof(sleaf));
             rt_pg_release(&pref);
@@ -1413,6 +1417,7 @@ static int rt_cuda_async_ckpt_try_dispatch(RtState *st, const char *verb, char *
             rec->snap_ms = snap_ms;
             rec->disk_ms = disk_ms;
             rec->in_session = in_sess;
+            rec->sess_owner = sowner;
             memcpy(rec->sess_leaf, sleaf, sizeof(sleaf));
             rec->state = ok ? RT_CKPT_ST_DONE : RT_CKPT_ST_ERROR;
             if (!ok) snprintf(rec->err_msg, sizeof(rec->err_msg), "%s", werr);
@@ -1447,6 +1452,7 @@ static int rt_cuda_async_ckpt_try_dispatch(RtState *st, const char *verb, char *
         rec->snap_ms = snap_ms;
         rec->disk_ms = 0.0;
         rec->in_session = pref.in_session;
+        rec->sess_owner = pref.owner;
         memcpy(rec->sess_leaf, pref.leaf, sizeof(rec->sess_leaf));
         g_ackpt.w_job_id = jid;
         g_ackpt.w_pref = pref;

@@ -565,6 +565,70 @@
 (def- repeat-tensor-list ((n i64) (t0 ten/Tensor) (acc (list ten/Tensor))) -> (list ten/Tensor)
   (if (fx<= n 0) acc (repeat-tensor-list (fx- n 1) t0 (cons t0 acc))))
 
+;; Tests interleaved RoPE, general SDPA (bias + causal), 1D/2D padding, Conv1d (incl. depthwise),
+;; Conv2d, and ConvTranspose2d on both pure evaluator and runtime backend.
+(def- test-conv-pad-rope-sdpa! ((sess rt/RtSession)) -> bool (!io !fs !net !try)
+  (let* (;; 1. t-rope-interleaved: (x0, x1) -> (x0*c - x1*s, x0*s + x1*c)
+         (rx (ten/tensor-from-f32-list (list 1 1 2 4) (list 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0)))
+         (rcos (ten/tensor-from-f32-list (list 2 2) (list 1.0 0.0 0.0 -1.0)))
+         (rsin (ten/tensor-from-f32-list (list 2 2) (list 0.0 1.0 1.0 0.0)))
+         ;; pos 0: (1,2)@0deg=(1,2), (3,4)@90deg=(-4,3); pos 1: (5,6)@90deg=(-6,5), (7,8)@180deg=(-7,-8)
+         (_r1 (check-both! sess "t_rope_interleaved" (ops/t-rope-interleaved rx rcos rsin)
+                           (list 1.0 2.0 -4.0 3.0 -6.0 5.0 -7.0 -8.0) 1.0e-5))
+         ;; 2. t-sdpa with additive attention bias (strong bias forces key 1 for q0 and key 0 for q1)
+         (sq (ten/tensor-zeros (list 1 1 2 2) 'f32))
+         (sk (ten/tensor-zeros (list 1 1 2 2) 'f32))
+         (sv (ten/tensor-from-f32-list (list 1 1 2 2) (list 10.0 20.0 30.0 40.0)))
+         (sb (ten/tensor-from-f32-list (list 1 1 2 2) (list -20.0 20.0 20.0 -20.0)))
+         (_s1 (check-both! sess "t_sdpa_biased" (ops/t-sdpa sq sk sv sb nil)
+                           (list 30.0 40.0 10.0 20.0) 1.0e-4))
+         (_s2 (check-both! sess "t_sdpa_causal" (ops/t-sdpa sq sk sv nil t)
+                           (list 10.0 20.0 20.0 30.0) 1.0e-4))
+         ;; 3. t-pad-1d & t-pad-2d ('constant and 'reflect)
+         (p1 (ten/tensor-from-f32-list (list 1 1 4) (list 1.0 2.0 3.0 4.0)))
+         (_p1c (check-both! sess "t_pad_1d_const" (ops/t-pad-1d p1 1 2 'constant)
+                            (list 0.0 1.0 2.0 3.0 4.0 0.0 0.0) 1.0e-5))
+         (_p1r (check-both! sess "t_pad_1d_reflect" (ops/t-pad-1d p1 2 1 'reflect)
+                            (list 3.0 2.0 1.0 2.0 3.0 4.0 3.0) 1.0e-5))
+         (p2 (ten/tensor-from-f32-list (list 1 1 2 2) (list 1.0 2.0 3.0 4.0)))
+         (_p2c (check-both! sess "t_pad_2d_const" (ops/t-pad-2d p2 1 1 'constant)
+                            (list 0.0 0.0 0.0 0.0
+                                  0.0 1.0 2.0 0.0
+                                  0.0 3.0 4.0 0.0
+                                  0.0 0.0 0.0 0.0) 1.0e-5))
+         (_p2r (check-both! sess "t_pad_2d_reflect" (ops/t-pad-2d p2 1 1 'reflect)
+                            (list 4.0 3.0 4.0 3.0
+                                  2.0 1.0 2.0 1.0
+                                  4.0 3.0 4.0 3.0
+                                  2.0 1.0 2.0 1.0) 1.0e-5))
+         ;; 4. t-conv1d (standard + depthwise groups=2)
+         (c1x (ten/tensor-from-f32-list (list 1 2 3) (list 1.0 2.0 3.0 4.0 5.0 6.0)))
+         (c1w (ten/tensor-from-f32-list (list 1 2 2) (list 1.0 -1.0 0.5 0.5)))
+         (c1b (ten/tensor-from-f32-list (list 1) (list 10.0)))
+         ;; t=0: (1-2) + 0.5*(4+5) + 10 = 13.5; t=1: (2-3) + 0.5*(5+6) + 10 = 14.5
+         (_c1a (check-both! sess "t_conv1d_std" (ops/t-conv1d c1x c1w c1b 1 0 1)
+                            (list 13.5 14.5) 1.0e-5))
+         (dw (ten/tensor-from-f32-list (list 2 1 3) (list 1.0 2.0 1.0 -1.0 0.0 1.0)))
+         ;; ch0 pad=1: [0,1,2]->4, [1,2,3]->8, [2,3,0]->8; ch1 pad=1: [0,4,5]->5, [4,5,6]->2, [5,6,0]->-5
+         (_c1b (check-both! sess "t_conv1d_dw" (ops/t-conv1d c1x dw nil 1 1 2)
+                            (list 4.0 8.0 8.0 5.0 2.0 -5.0) 1.0e-5))
+         ;; 5. t-conv2d (3x3 input, 2x2 kernel, stride=1, pad=0 + bias)
+         (c2x (ten/tensor-from-f32-list (list 1 1 3 3) (list 1.0 2.0 3.0 4.0 5.0 6.0 7.0 8.0 9.0)))
+         (c2w (ten/tensor-from-f32-list (list 1 1 2 2) (list 1.0 0.0 0.0 1.0)))
+         (c2b (ten/tensor-from-f32-list (list 1) (list 0.5)))
+         ;; diag sums + 0.5: 1+5+0.5=6.5, 2+6+0.5=8.5, 4+8+0.5=12.5, 5+9+0.5=14.5
+         (_c2 (check-both! sess "t_conv2d" (ops/t-conv2d c2x c2w c2b 1 1 0 0)
+                           (list 6.5 8.5 12.5 14.5) 1.0e-5))
+         ;; 6. t-conv-transpose2d (2x2 input, 2x2 kernel, pad=0 -> 3x3 output)
+         (ctx (ten/tensor-from-f32-list (list 1 1 2 2) (list 1.0 2.0 3.0 4.0)))
+         (ctw (ten/tensor-from-f32-list (list 1 1 2 2) (list 1.0 2.0 3.0 4.0)))
+         (ctb (ten/tensor-from-f32-list (list 1) (list 1.0)))
+         ;; [1, 2+2, 4; 3+3, 4+6+6+4, 8+8; 9, 12+12, 16] + 1 = [2, 5, 5, 7, 21, 17, 10, 25, 17]
+         (_ct (check-both! sess "t_conv_transpose2d" (ops/t-conv-transpose2d ctx ctw ctb 0 0)
+                           (list 2.0 5.0 5.0 7.0 21.0 17.0 10.0 25.0 17.0) 1.0e-5)))
+    (print "  [PASS] t-rope-interleaved, t-sdpa, t-pad-1d/2d, t-conv1d, t-conv2d, t-conv-transpose2d")
+    t))
+
 ;; Runs all M2b tensor op tests on cpu-pure and cpu-rt, checks zero leaked handles, and verifies shape.aln.
 (def main () (!io !fs !fs-ro !net !exec !try)
   (print "=== M2b Tensor Ops Test Suite ===")
@@ -580,6 +644,7 @@
     (test-norms-softmax! sess g)
     (test-emb-ce! sess g)
     (test-rope-sdpa! sess g)
+    (test-conv-pad-rope-sdpa! sess)
     (test-structural! sess)
     (test-audit-regressions! sess)
     (test-empty-and-ieee! sess)

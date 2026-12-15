@@ -10,6 +10,8 @@
   (export lt-gemm-prepare!
           lt-gemm! lt-gemm-bias! lt-gemm-bias-relu! lt-gemm-bias-gelu!
           lt-gemm-bias-relu-aux! lt-gemm-bias-gelu-aux!
+          lt-gemm-acc-prepare! lt-gemm-acc! lt-gemm-acc-bias!
+          lt-gemm-acc-bias-relu! lt-gemm-acc-bias-gelu!
           lt-gemm-bgradb! lt-gemm-drelu-bgrad! lt-gemm-dgelu-bgrad!)
 
   ;; Sends a GEMM command and checks that the empty success reply matches its request.
@@ -87,6 +89,55 @@
                            (m i64) (n i64) (k i64) (ta bool) (tb bool) (dbias i64) (aux i64))
     -> (pair sym any) (!io !net !try)
     (lt-rpc! sess "LT_GEMM" "drelu_bgrad" a b d m n k ta tb dbias aux))
+
+  ;; Sends a beta=1.0 accumulating GEMM command and checks that the reply matches its request.
+  (def- lt-acc-rpc! ((sess rt/RtSession) (verb str) (ep str) (a i64) (b i64) (c i64) (d i64)
+                    (m i64) (n i64) (k i64) (ta bool) (tb bool) (bias i64))
+    -> (pair sym any) (!io !net !try)
+    (let* ((rid (str (fx+ 1 (fxmod (fxand (sys-time-ns) 1073741823) 999999999))))
+           (line (string-join (list "V1" rid verb ep (str a) (str b) (str c) (str d) (str m)
+                                    (str n) (str k) (if ta "1" "0") (if tb "1" "0")
+                                    (str bias)) " "))
+           (rr (rt/rt-raw-rpc sess line)))
+      (if (eq (car rr) 'err)
+        rr
+        (let ((resp (cdr rr)))
+          (cond
+            ((equal resp (cat "OK " rid)) (cons 'ok ""))
+            ((s/starts-with resp "ERR ") (cons 'err resp))
+            (t (cons 'err (cat "cuBLASLt RPC: unexpected response for " rid " got " resp))))))))
+
+  ;; Prepares a beta=1.0 accumulating GEMM cache entry without writing outputs.
+  (def lt-gemm-acc-prepare! ((sess rt/RtSession) (ep str) (a i64) (b i64) (c i64) (d i64)
+                             (m i64) (n i64) (k i64) (ta bool) (tb bool) (bias i64))
+    -> (pair sym any) (!io !net !try)
+    (if (or (equal ep "none") (equal ep "bias") (equal ep "relu") (equal ep "gelu") (equal ep "silu")
+            (equal ep "relu_bias") (equal ep "gelu_bias") (equal ep "silu_bias"))
+      (lt-acc-rpc! sess "LT_GEMM_ACC_PREPARE" ep a b c d m n k ta tb bias)
+      (cons 'err "lt-gemm-acc-prepare!: invalid forward epilogue")))
+
+  ;; Computes D = op(A) @ op(B) + C in one cuBLASLt beta=1.0 call (C may alias D).
+  (def lt-gemm-acc! ((sess rt/RtSession) (a i64) (b i64) (c i64) (d i64)
+                     (m i64) (n i64) (k i64) (ta bool) (tb bool)) -> (pair sym any) (!io !net !try)
+    (lt-acc-rpc! sess "LT_GEMM_ACC" "none" a b c d m n k ta tb 0))
+
+  ;; Computes D = op(A) @ op(B) + C + bias in one cuBLASLt beta=1.0 call.
+  (def lt-gemm-acc-bias! ((sess rt/RtSession) (a i64) (b i64) (c i64) (d i64)
+                          (m i64) (n i64) (k i64) (ta bool) (tb bool) (bias i64))
+    -> (pair sym any) (!io !net !try)
+    (lt-acc-rpc! sess "LT_GEMM_ACC" "bias" a b c d m n k ta tb bias))
+
+  ;; Computes D = relu(op(A) @ op(B) + C + bias) in one cuBLASLt beta=1.0 call.
+  (def lt-gemm-acc-bias-relu! ((sess rt/RtSession) (a i64) (b i64) (c i64) (d i64)
+                               (m i64) (n i64) (k i64) (ta bool) (tb bool) (bias i64))
+    -> (pair sym any) (!io !net !try)
+    (lt-acc-rpc! sess "LT_GEMM_ACC" "relu_bias" a b c d m n k ta tb bias))
+
+  ;; Computes D = gelu(op(A) @ op(B) + C + bias) in one cuBLASLt beta=1.0 call.
+  (def lt-gemm-acc-bias-gelu! ((sess rt/RtSession) (a i64) (b i64) (c i64) (d i64)
+                               (m i64) (n i64) (k i64) (ta bool) (tb bool) (bias i64))
+    -> (pair sym any) (!io !net !try)
+    (lt-acc-rpc! sess "LT_GEMM_ACC" "gelu_bias" a b c d m n k ta tb bias))
 
   ;; Differentiates GELU using the saved preactivation and reduces over output rows into dbias.
   (def lt-gemm-dgelu-bgrad! ((sess rt/RtSession) (a i64) (b i64) (d i64)
