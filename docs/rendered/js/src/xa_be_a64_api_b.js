@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 141 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 144 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -4459,6 +4459,47 @@ function xaBeA64CompileFnWithTgtIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, 
   return xaBeA64CompileFnWithTgtSvNhrIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, checkP, target, svM, null, ipra);
 }
 
+/** Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`. */
+// local
+function xaBeA64PeepHasFtBP(xs) {
+  if ((xs === null)) {
+    return null;
+  } else {
+    const ins = head(xs);
+    if (((al_eq(head(ins), sym("b")) || al_eq(head(ins), sym("b-far"))) &&
+      al_truthy(xaBeA64PeepLeadingLblP(tail(xs), nth(1n, ins))))) {
+      return true;
+    } else {
+      return xaBeA64PeepHasFtBP(tail(xs));
+    }
+  }
+}
+
+/** Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels). */
+// local
+function xaBeA64PeepStripFtBLoop(xs, acc) {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const ins = head(xs);
+    if (((al_eq(head(ins), sym("b")) || al_eq(head(ins), sym("b-far"))) &&
+      al_truthy(xaBeA64PeepLeadingLblP(tail(xs), nth(1n, ins))))) {
+      return xaBeA64PeepStripFtBLoop(tail(xs), acc);
+    } else {
+      return xaBeA64PeepStripFtBLoop(tail(xs), cons(ins, acc));
+    }
+  }
+}
+
+// local
+function xaBeA64PeepStripFtB(xs) {
+  if (al_truthy(xaBeA64PeepHasFtBP(xs))) {
+    return xaBeA64PeepStripFtBLoop(xs, null);
+  } else {
+    return xs;
+  }
+}
+
 /** Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state. */
 // local
 function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, checkP, target, svM, nhr, ipra, evP) {
@@ -4577,11 +4618,12 @@ function xaBeA64CompileAirFnSvIpra(airLFn0, fnLblMap, dataMap, cmod, fastRaP, ch
     const newCmod = tail(swRes);
     const nGcSlots = xaBeA64FrNTot(fr);
     const totBytes = xaBeA64FrTotBelow(fr);
-    const irList = (
+    const irList0 = (
       (al_truthy(isrP) || al_truthy(leafCabiP))
         ? irPp
         : xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM)
     );
+    const irList = (al_truthy(isrP) ? irList0 : xaBeA64PeepStripFtB(irList0));
     const minGuard = (al_truthy(xaBeA64FrFramelessP(fr)) ? 0n : al_wrap((totBytes + 16n)));
     const chk = (
       al_truthy(checkP)

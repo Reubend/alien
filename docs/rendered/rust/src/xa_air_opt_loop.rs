@@ -4727,7 +4727,16 @@ pub fn xa_air_opt_loop_phases(fn_: Val) -> Val {
     };
     let f4 = (if (nth(2, pw) > nth(2, pm)) { xa_air_opt_l_fn_core(nth(0, pw)) } else { nth(0, pw) });
     let p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (if al_eq(f4, nth(0, pw)) { nth(3, pw) } else { None }));
-    let p3 = xa_air_opt_loop_phase_c(sym("unroll"), nth(0, p2), nth(1, p2), nth(2, p2), 6, nth(3, p2));
+    let f5 = nth(0, p2);
+    let no_unroll = al_or(
+        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "opt-size"),
+        || xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact")
+    );
+    let p3 = if al_truthy(&(no_unroll)) {
+        p2
+    } else {
+        xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
+    };
     vec![nth(0, p3), nth(2, p3)]
 }
 

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 141 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 144 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_be_a64_sw_rewrite_pfx/11, xa_be_a64_sw_dead_lbls/6, xa_be_a64_sw_drop_dead_exits/4, xa_be_a64_sw_scan_pure_loop/6, xa_be_a64_sw_find_lbl_tail/2, xa_be_a64_sw_classify_loop_tgts/9, xa_be_a64_sw_alloc_lbl_map/4, xa_be_a64_sw_clone_loop_insns/3, xa_be_a64_sw_emit_loop_exits/6, xa_be_a64_sw_emit_loop_frs/4, xa_be_a64_sw_try_pure_loop/7, xa_be_a64_tco_fn_ok_p/3, xa_be_a64_tco_match_epi/5, xa_be_a64_tco_collect_epis/2, xa_be_a64_tco_rewrite/4, xa_be_a64_peep_sibling_tco/4, xa_be_a64_ccsw_cold_callee_p/1, xa_be_a64_ccsw_reads_flags_p/1, xa_be_a64_ccsw_setup_ok_p/4, xa_be_a64_ccsw_parse_cold_blk/8, xa_be_a64_ccsw_match_hot_epi/2, xa_be_a64_ccsw_partition/5, xa_be_a64_ccsw_rt_arg_mask/1, xa_be_a64_ccsw_items_mask/3, xa_be_a64_ccsw_insns_mask/3, xa_be_a64_ccsw_entry_copies/2, xa_be_a64_ccsw_cs_list/3, xa_be_a64_ccsw_assign/5, xa_be_a64_ccsw_solve_cold_lives/6, xa_be_a64_ccsw_find_bl_live/3, xa_be_a64_ccsw_extract_bl_lives/7, xa_be_a64_ccsw_cold_lbl_set/2, xa_be_a64_ccsw_slot_pairs/5, xa_be_a64_ccsw_emit_saves/2, xa_be_a64_ccsw_emit_loads/2, xa_be_a64_ccsw_emit_nils/3, xa_be_a64_ccsw_subst_list/3, xa_be_a64_ccsw_emit_bridge_a/7, xa_be_a64_ccsw_bl/2, xa_be_a64_ccsw_emit_items/9, xa_be_a64_cold_call_sw_ex/7, xa_be_a64_shrink_wrap/5, xa_be_a64_jtbl_reg_bref/5, xa_be_a64_jtbl_reg_arms/5, xa_be_a64_collect_jtbl_blks/7, xa_be_a64_find_shared_epi/7, xa_be_a64_emit_fn_body_ex/17, xa_be_a64_sv_scan_blks/5, xa_be_a64_sv_init_loop/4, xa_be_a64_compute_sv_lbls/2, xa_be_a64_peep_sink_cold_mov/1, xa_be_a64_peep_final_reloads/3, xa_be_a64_pp_dead_after_p/9, xa_be_a64_compact_exit_trap_p/1, xa_be_a64_ra_remat_nhr_ipra/8, xa_be_a64_compile_fn_with_tgt_sv_nhr_ipra/10, xa_be_a64_compile_fn_ev/7, xa_be_a64_compile_fn_with_tgt_sv_nhr/9, xa_be_a64_compile_fn_with_tgt_ipra/9, xa_be_a64_compile_fn_with_tgt_sv/8, xa_be_a64_compile_fn_with_tgt/7, xa_be_a64_compile_fn_opts/6, xa_be_a64_compile_mod_loop_with_tgt/8, xa_be_a64_compile_mod_loop_opts/7, xa_be_a64_cmod_chunk_init/2, xa_be_a64_cmod_merge_final/10, xa_be_a64_par_take_drop/3, xa_be_a64_par_merge_intern/2, xa_be_a64_par_split_tasks_sv/14, xa_be_a64_par_split_tasks/13, xa_be_a64_par_compile_chunk/1, xa_be_a64_par_merge_res/14, xa_be_a64_ev_has_body_lbl_p/5, xa_be_a64_ev_sw_join_scan/4, xa_be_a64_ev_sw_join_p/3, xa_be_a64_ev_last_dup_loop/4, xa_be_a64_ev_hot_blks/4]).
 
@@ -4397,6 +4397,41 @@ xa_be_a64_compile_fn_with_tgt_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Ch
         Ipra
     ).
 
+%% Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+% local
+xa_be_a64_peep_has_ft_b_p(Xs) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> nil;
+        false ->
+            Ins = al_car(Xs),
+            case (((al_car(Ins) =:= b) orelse (al_car(Ins) =:= 'b-far')) andalso
+                al_truthy(xa_be_a64_peep_leading_lbl_p(al_cdr(Xs), al_nth(1, Ins)))) of
+                true -> true;
+                false -> xa_be_a64_peep_has_ft_b_p(al_cdr(Xs))
+            end
+    end.
+
+%% Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+% local
+xa_be_a64_peep_strip_ft_b_loop(Xs, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Ins = al_car(Xs),
+            case (((al_car(Ins) =:= b) orelse (al_car(Ins) =:= 'b-far')) andalso
+                al_truthy(xa_be_a64_peep_leading_lbl_p(al_cdr(Xs), al_nth(1, Ins)))) of
+                true -> xa_be_a64_peep_strip_ft_b_loop(al_cdr(Xs), Acc);
+                false -> xa_be_a64_peep_strip_ft_b_loop(al_cdr(Xs), al_cons(Ins, Acc))
+            end
+    end.
+
+% local
+xa_be_a64_peep_strip_ft_b(Xs) ->
+    case al_truthy(xa_be_a64_peep_has_ft_b_p(Xs)) of
+        true -> xa_be_a64_peep_strip_ft_b_loop(Xs, nil);
+        false -> Xs
+    end.
+
 %% Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 % local
 xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, CheckP, Target, SvM, Nhr, Ipra, EvP) ->
@@ -4617,9 +4652,13 @@ xa_be_a64_compile_air_fn_sv_ipra(AirLFn0, FnLblMap, DataMap, Cmod, FastRaP, Chec
             NewCmod = al_cdr(SwRes),
             NGcSlots = xa_be_a64_fr_n_tot(Fr),
             TotBytes = xa_be_a64_fr_tot_below(Fr),
-            IrList = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
+            IrList0 = case (al_truthy(IsrP) orelse al_truthy(LeafCabiP)) of
                 true -> IrPp;
                 false -> xa_be_a64_compact_raw_frame(IrPp, NoTcP, NoguardP, xa_be_a64_fr_counted_p(Fr), HasFp, IpraLblM)
+            end,
+            IrList = case al_truthy(IsrP) of
+                true -> IrList0;
+                false -> xa_be_a64_peep_strip_ft_b(IrList0)
             end,
             MinGuard = case al_truthy(xa_be_a64_fr_frameless_p(Fr)) of
                 true -> 0;

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 135 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1197,9 +1197,55 @@ func xaBeA64PeepBwdFuse2G3(ins any, ins1 any, dDead1 any, op any, op1 any, d any
 	}
 }
 
-// Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg dst a b eq/ne` when `r` and NZCV flags are dead.
+// Like `xa-be-a64-peep-flags-dead-blk-p`, but uses `ft-fdead` on block fallthrough and steps past flag-transparent
+// `cbz`/`cbnz`/`tbz`/`tbnz` when the branch target also kills NZCV.
+// local
+func xaBeA64PeepFlagsDeadBlkFtP(rest any, flagM any, ftFdead any, fuel any) any {
+	if (fuel <= 0) {
+		return nil
+	} else if (rest == nil) {
+		return ftFdead
+	} else {
+		ins := alHead(rest)
+		op := alHead(ins)
+		if alTruthy(xaBeA64PeepFlagSinkP(op)) {
+			return true
+		} else if alTruthy(xaBeA64PeepFlagReaderP(op)) {
+			return nil
+		} else if alEq(op, alSym("b")) {
+			return ((!(alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))))) ||
+				((!(flagM == nil)) && alHas(flagM, nth(1, ins))))
+		} else if (alEq(op, alSym("cbz")) ||
+			alEq(op, alSym("cbnz")) ||
+			alEq(op, alSym("cbz-far")) ||
+			alEq(op, alSym("cbnz-far"))) {
+			tgt := nth(2, ins)
+			if ((!alTruthy(xaBeX64PeepLocalLblP(tgt))) || ((!(flagM == nil)) && alHas(flagM, tgt))) {
+				return xaBeA64PeepFlagsDeadBlkFtP(alTail(rest), flagM, ftFdead, alWrap((fuel - 1)))
+			} else {
+				return nil
+			}
+		} else if (alEq(op, alSym("tbz")) ||
+			alEq(op, alSym("tbnz")) ||
+			alEq(op, alSym("tbz-far")) ||
+			alEq(op, alSym("tbnz-far"))) {
+			tgt := nth(3, ins)
+			if ((!alTruthy(xaBeX64PeepLocalLblP(tgt))) || ((!(flagM == nil)) && alHas(flagM, tgt))) {
+				return xaBeA64PeepFlagsDeadBlkFtP(alTail(rest), flagM, ftFdead, alWrap((fuel - 1)))
+			} else {
+				return nil
+			}
+		} else if (alEq(op, alSym("lbl")) || alEq(op, alSym("b-far")) || alEq(op, alSym("br"))) {
+			return nil
+		} else {
+			return xaBeA64PeepFlagsDeadBlkFtP(alTail(rest), flagM, ftFdead, alWrap((fuel - 1)))
+		}
+	}
+}
+
+// Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg/bcond ... eq/ne` when `r` and NZCV flags are dead.
 // Returns `(fused-ins tail-out tail-lout)` or nil.
-func xaBeA64PeepBwdFuseCsetCmp(ins any, out any, lout any, flagM any) any {
+func xaBeA64PeepBwdFuseCsetCmp(ins any, out any, lout any, flagM any, ftFdead any) any {
 	r := nth(1, ins)
 	cc := nth(2, ins)
 	if ((r < 0) || (r > 25) || (xaBeA64CcCode(cc) >= 14) || (!(pairp(out) && pairp(alTail(out))))) {
@@ -1222,9 +1268,26 @@ func xaBeA64PeepBwdFuseCsetCmp(ins any, out any, lout any, flagM any) any {
 			tailOut := alTail(alTail(out))
 			tailLout := alTail(alTail(lout))
 			if ((alEqual(nth(1, o1), r) || ((liveAft & rbit) == 0)) &&
-				alTruthy(xaBeA64PeepFlagsDeadBlkP(tailOut, flagM, 16))) {
+				alTruthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16))) {
 				effCc := func() any { if alEqual(nth(4, o1), "ne") { return cc }; return xaBeA64InvertCc(cc) }()
 				return []any{[]any{alHead(o1), nth(1, o1), nth(2, o1), nth(3, o1), effCc}, tailOut, tailLout}
+			} else {
+				return nil
+			}
+		} else if (alEq(alHead(o0), alSym("cmp-i")) &&
+			alEqual(nth(1, o0), r) &&
+			alEqual(nth(2, o0), 0) &&
+			alEq(alHead(o1), alSym("bcond")) &&
+			(alEqual(nth(1, o1), "ne") || alEqual(nth(1, o1), "eq"))) {
+			liveAft := alHead(alTail(lout))
+			tailOut := alTail(alTail(out))
+			tailLout := alTail(alTail(lout))
+			tgt := nth(2, o1)
+			if (((liveAft & rbit) == 0) &&
+				alTruthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16)) &&
+				((!alTruthy(xaBeX64PeepLocalLblP(tgt))) || alHas(flagM, tgt))) {
+				effCc := func() any { if alEqual(nth(1, o1), "ne") { return cc }; return xaBeA64InvertCc(cc) }()
+				return []any{[]any{alSym("bcond"), effCc, tgt}, tailOut, tailLout}
 			} else {
 				return nil
 			}
@@ -1568,6 +1631,49 @@ func xaBeA64PeepBwdFuse3(ins any, out any, lout any, flagM any, ftFdead any) any
 			} else {
 				return nil
 			}
+		} else if alEq(op, alSym("cset")) {
+			r := nth(1, ins)
+			cc := nth(2, ins)
+			if ((r < 0) ||
+				(r > 25) ||
+				(xaBeA64CcCode(cc) >= 14) ||
+				(!(alEq(alHead(o0), alSym("cmp-i")) && alEqual(nth(1, o0), r) && alEqual(nth(2, o0), 0)))) {
+				return nil
+			} else {
+				op1 := alHead(o1)
+				laft := alHead(alTail(lout))
+				if ((alEq(op1, alSym("csel")) ||
+						alEq(op1, alSym("csinc")) ||
+						alEq(op1, alSym("csinv")) ||
+						alEq(op1, alSym("csneg"))) &&
+					(alEqual(nth(4, o1), "ne") || alEqual(nth(4, o1), "eq")) &&
+					alTruthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16))) {
+					effCc := func() any { if alEqual(nth(4, o1), "ne") { return cc }; return xaBeA64InvertCc(cc) }()
+					return []any{
+						alSym("cset2"),
+						ins,
+						[]any{op1, nth(1, o1), nth(2, o1), nth(3, o1), effCc},
+						tailOut,
+						tailLout,
+						laft,
+					}
+				} else if (alEq(op1, alSym("bcond")) &&
+					(alEqual(nth(1, o1), "ne") || alEqual(nth(1, o1), "eq")) &&
+					alTruthy(func() any {
+						tgt := nth(2, o1)
+						return alAnd(
+							xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16),
+							func() any {
+								return ((!alTruthy(xaBeX64PeepLocalLblP(tgt))) || alHas(flagM, tgt))
+							},
+						)
+					}())) {
+					effCc := func() any { if alEqual(nth(1, o1), "ne") { return cc }; return xaBeA64InvertCc(cc) }()
+					return []any{alSym("cset2"), ins, []any{alSym("bcond"), effCc, nth(2, o1)}, tailOut, tailLout, laft}
+				} else {
+					return nil
+				}
+			}
 		} else if (alEq(op, alSym("neg-r")) ||
 			alEq(op, alSym("mvn-r")) ||
 			alEq(op, alSym("add-i")) ||
@@ -1577,6 +1683,54 @@ func xaBeA64PeepBwdFuse3(ins any, out any, lout any, flagM any, ftFdead any) any
 		} else {
 			return nil
 		}
+	}
+}
+
+// Drop a redundant exact-equal pure compare `ins` appearing after 1..3 non-flag-writing conditional ops
+// (`cset`/`csel`/`csinc`/`csinv`/`csneg`) that leave `ins`'s operand GPR(s) untouched. Returns `(out . lout)` or nil.
+// local
+func xaBeA64PeepDropDupCmpLoop(ins any, r1 any, r2 any, out any, lout any, steps any, accO any, accL any) any {
+	if ((out == nil) || (steps <= 0)) {
+		return nil
+	} else {
+		cur := alHead(out)
+		cop := alHead(cur)
+		if alEqual(cur, ins) {
+			return alCons(xaRevPrepend(accO, alTail(out)), xaRevPrepend(accL, alTail(lout)))
+		} else if ((alEq(cop, alSym("cset")) ||
+				alEq(cop, alSym("csel")) ||
+				alEq(cop, alSym("csinc")) ||
+				alEq(cop, alSym("csinv")) ||
+				alEq(cop, alSym("csneg"))) &&
+			(!(alEqual(nth(1, cur), r1))) &&
+			(!(alEqual(nth(1, cur), r2)))) {
+			return xaBeA64PeepDropDupCmpLoop(
+				ins,
+				r1,
+				r2,
+				alTail(out),
+				alTail(lout),
+				alWrap((steps - 1)),
+				alCons(cur, accO),
+				alCons(alHead(lout), accL),
+			)
+		} else {
+			return nil
+		}
+	}
+}
+
+// local
+func xaBeA64PeepDropDupCmp(ins any, out any, lout any) any {
+	op := alHead(ins)
+	__xar_case_k := op
+	switch __xar_case_k {
+	case alSym("cmp-r"), alSym("tst-r"):
+		return xaBeA64PeepDropDupCmpLoop(ins, nth(1, ins), nth(2, ins), out, lout, 4, nil, nil)
+	case alSym("cmp-i"), alSym("cmn-i"), alSym("tst-bm"), alSym("tst-bm0"):
+		return xaBeA64PeepDropDupCmpLoop(ins, nth(1, ins), -1, out, lout, 4, nil, nil)
+	default:
+		return nil
 	}
 }
 
@@ -1643,6 +1797,16 @@ func xaBeA64PeepBwdBlkFast(revInsns any, live any, out any, lout any, dmov any, 
 				alTruthy(xaBeA64PeepPureCmpP(op)) &&
 				alTruthy(xaBeA64PeepFlagSinkP(alHead(alHead(out))))) {
 				return xaBeA64PeepBwdBlkFast(rem, live, out, lout, dmov, bcfg)
+			} else if (pairp(out) &&
+				alTruthy(xaBeA64PeepPureCmpP(op)) &&
+				(!(xaBeA64PeepDropDupCmp(ins, out, lout) == nil))) {
+				dc := xaBeA64PeepDropDupCmp(ins, out, lout)
+				out1 := alHead(dc)
+				lout1 := alTail(dc)
+				ud := xaBeA64PeepLiveUd(ins, blUse, trapLive, callUseM)
+				nlive := ((live & (536870911 ^ alShr(ud, 29))) | (ud & 536870911))
+				nout := alCons(ins, out1)
+				return xaBeA64PeepBwdBlkFast(rem, nlive, nout, alCons(live, lout1), xaBeA64PeepMovDist(nout, 0), bcfg)
 			} else if (out == nil) {
 				ud := xaBeA64PeepLiveUd(ins, blUse, trapLive, callUseM)
 				nlive := ((live & (536870911 ^ alShr(ud, 29))) | (ud & 536870911))
@@ -1657,7 +1821,7 @@ func xaBeA64PeepBwdBlkFast(revInsns any, live any, out any, lout any, dmov any, 
 			} else {
 				flagM := alAt(bcfg, 3)
 				ftFdead := alAt(bcfg, 4)
-				fr := func() any { if alEq(op, alSym("cset")) { return xaBeA64PeepBwdFuseCsetCmp(ins, out, lout, flagM) }; return nil }()
+				fr := func() any { if alEq(op, alSym("cset")) { return xaBeA64PeepBwdFuseCsetCmp(ins, out, lout, flagM, ftFdead) }; return nil }()
 				if (!(fr == nil)) {
 					fins := nth(0, fr)
 					tout := nth(1, fr)
@@ -1672,7 +1836,7 @@ func xaBeA64PeepBwdBlkFast(revInsns any, live any, out any, lout any, dmov any, 
 						if alTruthy(func() any {
 							__xar_case_k_2 := op
 							switch __xar_case_k_2 {
-							case alSym("add-r"), alSym("add-r-lsl"), alSym("mul"), alSym("ubfm"), alSym("sbfm"), alSym("ldr-b"), alSym("ldur-b"), alSym("ldr-rb"), alSym("ldr-h"), alSym("ldur-h"), alSym("ldr-rh"), alSym("ldr-w"), alSym("ldur-w"), alSym("ldr-rw"), alSym("neg-r"), alSym("mvn-r"), alSym("add-i"), alSym("movz"), alSym("movn"):
+							case alSym("add-r"), alSym("add-r-lsl"), alSym("mul"), alSym("ubfm"), alSym("sbfm"), alSym("ldr-b"), alSym("ldur-b"), alSym("ldr-rb"), alSym("ldr-h"), alSym("ldur-h"), alSym("ldr-rh"), alSym("ldr-w"), alSym("ldur-w"), alSym("ldr-rw"), alSym("cset"), alSym("neg-r"), alSym("mvn-r"), alSym("add-i"), alSym("movz"), alSym("movn"):
 								return true
 							default:
 								return nil
@@ -3408,17 +3572,16 @@ func xaBeA64BpGuardStrip(xs any, tok any, acc any) any {
 	}
 }
 
-// Run `xa-be-a64-peep-pair-ldst-ex` while preventing `merge-epilogues` from threading across any `bp-lbls` edge.
+// Run `xa-be-a64-peep-pair-ldst-ex-bp` while preventing `merge-epilogues` from threading or deduping across any `bp-lbls` edge.
 func xaBeA64PeepPairLdstBp(xs any, fpOnly any, bpLbls any) any {
-	if (alTruthy(fpOnly) ||
-		(bpLbls == nil) ||
-		(alLen(bpLbls) == 0) ||
-		(!(alTruthy(xaBeA64BpGuardNeededP(xs, bpLbls))))) {
-		return xaBeA64PeepPairLdstEx(xs, nil, fpOnly)
+	if (alTruthy(fpOnly) || (bpLbls == nil) || (alLen(bpLbls) == 0)) {
+		return xaBeA64PeepPairLdstExBp(xs, nil, fpOnly, bpLbls)
+	} else if (!(alTruthy(xaBeA64BpGuardNeededP(xs, bpLbls)))) {
+		return xaBeA64PeepPairLdstExBp(xs, nil, fpOnly, bpLbls)
 	} else {
 		tok := []any{alSym("nop")}
 		return xaBeA64BpGuardStrip(
-			xaBeA64PeepPairLdstEx(xaBeA64BpGuardInsert(xs, bpLbls, tok, nil), nil, fpOnly),
+			xaBeA64PeepPairLdstExBp(xaBeA64BpGuardInsert(xs, bpLbls, tok, nil), nil, fpOnly, bpLbls),
 			tok,
 			nil,
 		)

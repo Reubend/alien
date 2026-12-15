@@ -4101,7 +4101,16 @@ def xa_air_opt_loop_phases(fn):
     )
     f4 = (xa_air_opt_l_fn_core(nth(0, pw)) if (nth(2, pw) > nth(2, pm)) else nth(0, pw))
     p2 = xa_air_opt_loop_phase_c(sym("lsr"), f4, nth(1, pw), nth(2, pw), 6, (nth(3, pw) if al_eq(f4, nth(0, pw)) else None))
-    p3 = xa_air_opt_loop_phase_c(sym("unroll"), nth(0, p2), nth(1, p2), nth(2, p2), 6, nth(3, p2))
+    f5 = nth(0, p2)
+    no_unroll = al_or(
+        xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "opt-size"),
+        lambda: xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact")
+    )
+    p3 = (
+        p2
+        if al_truthy(no_unroll)
+        else xa_air_opt_loop_phase_c(sym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2))
+    )
     return [nth(0, p3), nth(2, p3)]
 
 # Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`

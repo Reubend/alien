@@ -5710,7 +5710,14 @@ func xaAirOptLoopPhases(fn any) any {
 		6,
 		func() any { if alEq(f4, nth(0, pw)) { return nth(3, pw) }; return nil }(),
 	)
-	p3 := xaAirOptLoopPhaseC(alSym("unroll"), nth(0, p2), nth(1, p2), nth(2, p2), 6, nth(3, p2))
+	f5 := nth(0, p2)
+	noUnroll := alOr(
+		xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size"),
+		func() any {
+			return xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
+		},
+	)
+	p3 := func() any { if alTruthy(noUnroll) { return p2 }; return xaAirOptLoopPhaseC(alSym("unroll"), f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)) }()
 	return []any{nth(0, p3), nth(2, p3)}
 }
 

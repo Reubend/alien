@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 151 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 157 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_peep_al_has_copy_p/2, xa_be_a64_peep_al_del_copy_loop/4, xa_be_a64_peep_al_del_copy/3, xa_be_a64_peep_al_has_and_p/2, xa_be_a64_peep_al_del_and_loop/3, xa_be_a64_peep_al_del_and/3, xa_be_a64_peep_al_has_slot_reg_p/2, xa_be_a64_peep_al_del_slot_reg_loop/3, xa_be_a64_peep_al_del_slot_reg/3, xa_be_a64_peep_al_has_slot_off_p/2, xa_be_a64_peep_al_del_slot_off_loop/3, xa_be_a64_peep_al_del_slot_off/3, xa_be_a64_peep_al_del_slot_overlap/4, xa_be_a64_peep_count_refs/2, xa_be_a64_peep_first_nonlbl_tail/1, xa_be_a64_peep_build_jmp_map_ex/4, xa_be_a64_peep_resolve_jmp/3, xa_be_a64_peep_rewrite_jmps_ex/4, xa_be_a64_peep_thread_jmps/1, xa_be_a64_peep_strip_unref_lbls_loop/3, xa_be_a64_peep_has_unref_lbl_p/2, xa_be_a64_peep_strip_unref_lbls/2, xa_be_a64_peep_skip_unref_lbls/2, xa_be_a64_peep_flag_sink_p/1, xa_be_a64_peep_flag_reader_p/1, xa_be_a64_peep_flags_dead_next_p/3, xa_be_a64_peep_flags_dead_blk_p/3, xa_be_a64_peep_flags_dead_both_p/3, xa_be_a64_peep_ret1_body_p/3, xa_be_a64_peep_bump_ref/2, xa_be_a64_peep_label_info_ex/6, xa_be_a64_peep_load_rx_info/1, xa_be_a64_peep_store_rx_info/1, xa_be_a64_peep_fp_rx_op_p/1, xa_be_a64_peep_load_wk/1, xa_be_a64_peep_fold_add_load/2, xa_be_a64_peep_invert_br/2, xa_be_a64_peep_br_tgt/1, xa_be_a64_peep_leading_lbl_p/2, xa_be_a64_peep_kills_gpr_p/2, xa_be_a64_peep_fold_mov_op/3, xa_be_a64_peep_not_reads_gpr_p/2, xa_be_a64_peep_gpr_dead_in_p/3, xa_be_a64_peep_fold_mov_mem/4, xa_be_a64_peep_try_retarget/2, xa_be_a64_peep_kills_fpr_p/2, xa_be_a64_peep_try_fp_retarget/2, xa_be_a64_peep_fold_add_add/2, xa_be_a64_peep_fold_mul_add_ex/3, xa_be_a64_peep_sh_op/2, xa_be_a64_peep_sh_cmp_op/2, xa_be_a64_peep_fold_shift_alu_core/3, xa_be_a64_peep_fold_shift_alu_ex/3, xa_be_a64_peep_al_del_ext_loop/3, xa_be_a64_peep_al_del_ext/3, xa_be_a64_peep_movz_ext/2, xa_be_a64_peep_movn_ext/2, xa_be_a64_peep_cp_reg/2, xa_be_a64_peep_copy_prop_fpd/3, xa_be_a64_peep_join_ext/2, xa_be_a64_peep_reg_ext/2, xa_be_a64_peep_op_ext/1, xa_be_a64_peep_ext_redundant_p/3, xa_be_a64_peep_mem_info/1, xa_be_a64_peep_try_pair_ldst/2, xa_be_a64_peep_pure_reg_mid_p/1, xa_be_a64_peep_mid_reads_p/2, xa_be_a64_peep_pair_ldst_ex/3, xa_be_a64_peep_single_gpr_def_p/1, xa_be_a64_peep_trim_acc_lbl/2, xa_be_a64_peep_fold_addr_rx/3, xa_be_a64_peep_fold_mov_cmp_br/4, xa_be_a64_peep_rt_sv_p/1, xa_be_a64_peep_csig_kill/2, xa_be_a64_peep_fpd_set/3, xa_be_a64_peep_fpd_src_p/2, xa_be_a64_peep_fpd_alu1_p/4, xa_be_a64_peep_fpd_lbl_in/2, xa_be_a64_peep_fpd_step/4, xa_be_a64_peep_fpd_store_hit_p/2, xa_be_a64_peep_fpd_esc_data_p/3, xa_be_a64_peep_fpd_escape_p/2, xa_be_a64_peep_fpd_addr_lbls/2, xa_be_a64_peep_fpd_join/3, xa_be_a64_peep_fpd_scan/5, xa_be_a64_peep_fpd_fix/4, xa_be_a64_peep_fpd_env/2, xa_be_a64_peep_fold_cset_bitop/4, xa_be_a64_peep_fold_cmp_1bit/6, xa_be_a64_peep_fold_tail_diamond/5, xa_be_a64_post_share_idx11_blk/4, xa_be_a64_post_b1_solve/4, xa_be_a64_post_rw_blk_tail_ex/6]).
+-export([xa_be_a64_peep_al_has_copy_p/2, xa_be_a64_peep_al_del_copy_loop/4, xa_be_a64_peep_al_del_copy/3, xa_be_a64_peep_al_has_and_p/2, xa_be_a64_peep_al_del_and_loop/3, xa_be_a64_peep_al_del_and/3, xa_be_a64_peep_al_has_slot_reg_p/2, xa_be_a64_peep_al_del_slot_reg_loop/3, xa_be_a64_peep_al_del_slot_reg/3, xa_be_a64_peep_al_has_slot_off_p/2, xa_be_a64_peep_al_del_slot_off_loop/3, xa_be_a64_peep_al_del_slot_off/3, xa_be_a64_peep_al_del_slot_overlap/4, xa_be_a64_peep_count_refs/2, xa_be_a64_peep_first_nonlbl_tail/1, xa_be_a64_peep_build_jmp_map_ex/4, xa_be_a64_peep_resolve_jmp/3, xa_be_a64_peep_rewrite_jmps_ex/4, xa_be_a64_peep_thread_jmps/1, xa_be_a64_peep_strip_unref_lbls_loop/3, xa_be_a64_peep_has_unref_lbl_p/2, xa_be_a64_peep_strip_unref_lbls/2, xa_be_a64_peep_skip_unref_lbls/2, xa_be_a64_peep_flag_sink_p/1, xa_be_a64_peep_flag_reader_p/1, xa_be_a64_peep_flags_dead_next_p/3, xa_be_a64_peep_flags_dead_blk_p/3, xa_be_a64_peep_flags_dead_both_p/3, xa_be_a64_peep_ret1_body_p/3, xa_be_a64_peep_bump_ref/2, xa_be_a64_peep_label_info_ex/6, xa_be_a64_peep_load_rx_info/1, xa_be_a64_peep_store_rx_info/1, xa_be_a64_peep_fp_rx_op_p/1, xa_be_a64_peep_load_wk/1, xa_be_a64_peep_fold_add_load/2, xa_be_a64_peep_invert_br/2, xa_be_a64_peep_br_tgt/1, xa_be_a64_peep_leading_lbl_p/2, xa_be_a64_peep_kills_gpr_p/2, xa_be_a64_peep_fold_mov_op/3, xa_be_a64_peep_not_reads_gpr_p/2, xa_be_a64_peep_gpr_dead_in_p/3, xa_be_a64_peep_fold_mov_mem/4, xa_be_a64_peep_try_retarget/2, xa_be_a64_peep_kills_fpr_p/2, xa_be_a64_peep_try_fp_retarget/2, xa_be_a64_peep_fold_add_add/2, xa_be_a64_peep_fold_mul_add_ex/3, xa_be_a64_peep_sh_op/2, xa_be_a64_peep_sh_cmp_op/2, xa_be_a64_peep_fold_shift_alu_core/3, xa_be_a64_peep_fold_shift_alu_ex/3, xa_be_a64_peep_al_del_ext_loop/3, xa_be_a64_peep_al_del_ext/3, xa_be_a64_peep_movz_ext/2, xa_be_a64_peep_movn_ext/2, xa_be_a64_peep_cp_reg/2, xa_be_a64_peep_copy_prop_fpd/3, xa_be_a64_peep_join_ext/2, xa_be_a64_peep_reg_ext/2, xa_be_a64_peep_op_ext/1, xa_be_a64_peep_ext_redundant_p/3, xa_be_a64_peep_mem_info/1, xa_be_a64_peep_try_pair_ldst/2, xa_be_a64_peep_pure_reg_mid_p/1, xa_be_a64_peep_mid_reads_p/2, xa_be_a64_peep_pair_ldst_ex_bp/4, xa_be_a64_peep_pair_ldst_ex/3, xa_be_a64_peep_single_gpr_def_p/1, xa_be_a64_peep_trim_acc_lbl/2, xa_be_a64_peep_fold_addr_rx/3, xa_be_a64_peep_fold_mov_cmp_br/4, xa_be_a64_peep_rt_sv_p/1, xa_be_a64_peep_csig_kill/2, xa_be_a64_peep_fpd_set/3, xa_be_a64_peep_fpd_src_p/2, xa_be_a64_peep_fpd_alu1_p/4, xa_be_a64_peep_fpd_lbl_in/2, xa_be_a64_peep_fpd_step/4, xa_be_a64_peep_fpd_store_hit_p/2, xa_be_a64_peep_fpd_esc_data_p/3, xa_be_a64_peep_fpd_escape_p/2, xa_be_a64_peep_fpd_addr_lbls/2, xa_be_a64_peep_fpd_join/3, xa_be_a64_peep_fpd_scan/5, xa_be_a64_peep_fpd_fix/4, xa_be_a64_peep_fpd_env/2, xa_be_a64_peep_fold_cset_bitop/4, xa_be_a64_peep_fold_cmp_1bit/6, xa_be_a64_peep_fold_tail_diamond/5, xa_be_a64_post_share_idx11_blk/4, xa_be_a64_post_b1_solve/4, xa_be_a64_post_rw_blk_tail_ex/6]).
 
 %% Read-only presence check for `r` in copy alist to avoid allocating when absent.
 % -spec xa_be_a64_peep_al_has_copy_p(integer(), xa_be_a64_reg_pair_list()) -> boolean().
@@ -481,10 +481,10 @@ xa_be_a64_peep_flag_sink_p(Op) ->
         _ -> nil
     end.
 
-%% Identify instructions that read NZCV condition flags.
+%% Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
 xa_be_a64_peep_flag_reader_p(Op) ->
     case Op of
-        AlCase_1 when AlCase_1 =:= bcond; AlCase_1 =:= 'bcond-far'; AlCase_1 =:= cset; AlCase_1 =:= csel; AlCase_1 =:= csinc; AlCase_1 =:= csinv; AlCase_1 =:= csneg; AlCase_1 =:= 'ccmp-i'; AlCase_1 =:= 'fcsel-d' -> true;
+        AlCase_1 when AlCase_1 =:= bcond; AlCase_1 =:= 'bcond-far'; AlCase_1 =:= cset; AlCase_1 =:= csel; AlCase_1 =:= csinc; AlCase_1 =:= csinv; AlCase_1 =:= csneg; AlCase_1 =:= 'ccmp-i'; AlCase_1 =:= 'fcsel-d'; AlCase_1 =:= 'mrs-sysreg'; AlCase_1 =:= hvc; AlCase_1 =:= smc -> true;
         _ -> nil
     end.
 
@@ -2784,11 +2784,62 @@ xa_be_a64_peep_has_mv_store_p(Xs) ->
         end
     end.
 
+%% Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+%% Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+% local
+xa_be_a64_peep_epi_mv_pref(Rem) ->
+    S0 = al_car(Rem),
+    R = al_nth(1, S0),
+    R1 = al_cdr(Rem),
+    HasLdr = ((R =:= 16) andalso
+        (is_list(R1) andalso R1 =/= []) andalso
+        ((al_car(R1) =:= ['ldr-x', 16, 29, 0]) orelse (al_car(R1) =:= ['ldur-x', 16, 29, 0]))),
+    R2 = case al_truthy(HasLdr) of
+        true -> al_cdr(R1);
+        false -> R1
+    end,
+    HasCnt = ((is_list(R2) andalso R2 =/= []) andalso
+        ((al_car(R2) =:= ['str-x', 16, 28, 216]) orelse (al_car(R2) =:= ['stur-x', 16, 28, 216]))),
+    R3 = case al_truthy(HasCnt) of
+        true -> al_cdr(R2);
+        false -> R2
+    end,
+    HasMov = case al_truthy(HasCnt) of
+        true ->
+            ((is_list(R3) andalso R3 =/= []) andalso
+                (al_car(al_car(R3)) =:= movz) andalso
+                (al_nth(1, al_car(R3)) =:= 16) andalso
+                (al_nth(3, al_car(R3)) =:= 0));
+        false -> nil
+    end,
+    P0 = [S0],
+    P1 = case al_truthy(HasLdr) of
+        true -> al_cons(al_car(R1), P0);
+        false -> P0
+    end,
+    P2 = case al_truthy(HasCnt) of
+        true -> al_cons(al_car(R2), P1);
+        false -> P1
+    end,
+    P3 = case al_truthy(HasMov) of
+        true -> al_cons(al_car(R3), P2);
+        false -> P2
+    end,
+    N = al_wrap((1 + al_wrap((case al_truthy(HasLdr) of
+    true -> 1;
+    false -> 0
+end + al_wrap((case al_truthy(HasCnt) of
+    true -> 1;
+    false -> 0
+end + case al_truthy(HasMov) of
+    true -> 1;
+    false -> 0
+end)))))),
+    al_cons(N, P3).
+
 %% Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
-%% returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-%% `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
-%% epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
-%% multi-value `(ret)` epilogues).
+%% returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+%% their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
 % local
 xa_be_a64_peep_epi_match(Term, RevPref, HasMv) ->
     case ((is_list(RevPref) andalso RevPref =/= []) andalso
@@ -2810,7 +2861,8 @@ xa_be_a64_peep_epi_match(Term, RevPref, HasMv) ->
         case (N < 2) of
             true -> nil;
             false -> case al_truthy(IsMvPub) of
-                true -> nil;
+                true -> Mv = xa_be_a64_peep_epi_mv_pref(Rem),
+                [al_wrap((N + al_car(Mv))), nil, al_cons(Term, xa_append_fast(al_cdr(Mv), Core))];
                 false -> [N, HasClr, al_cons(Term, Core)]
             end
         end;
@@ -2921,8 +2973,7 @@ xa_be_a64_peep_epi_plan(Order, CntM, Pfx, LblsM, Idx, PlanM) ->
             end
     end.
 
-%% Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
-%% and `rt_val_t` return tails using pre-assigned `plan-m`.
+%% Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`.
 % local
 xa_be_a64_peep_epi_rw(Xs, PlanM, EmittedM, Acc, Chg, HasMv) ->
     case (Xs =:= nil orelse Xs =:= []) of
@@ -2989,10 +3040,140 @@ xa_be_a64_peep_epi_rw(Xs, PlanM, EmittedM, Acc, Chg, HasMv) ->
             end
     end.
 
-%% Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
-%% return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+%% Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil.
 % local
-xa_be_a64_peep_merge_epilogues(Xs) ->
+xa_be_a64_peep_retblk_take(Xs, Acc, N) ->
+    case ((Xs =:= nil orelse Xs =:= []) orelse (N >= 12)) of
+        true -> nil;
+        false ->
+            Ins = al_car(Xs),
+            Op = al_car(Ins),
+            case (Op =:= ret) of
+                true -> case (N >= 1) of
+                    true -> al_cons(lists:reverse(al_cons(Ins, Acc)), al_cdr(Xs));
+                    false -> nil
+                end;
+                false -> case al_truthy(case Op of
+                    AlCase_1 when AlCase_1 =:= lbl; AlCase_1 =:= b; AlCase_1 =:= 'b-far'; AlCase_1 =:= bcond; AlCase_1 =:= 'bcond-far'; AlCase_1 =:= cbz; AlCase_1 =:= cbnz; AlCase_1 =:= 'cbz-far'; AlCase_1 =:= 'cbnz-far'; AlCase_1 =:= tbz; AlCase_1 =:= tbnz; AlCase_1 =:= 'tbz-far'; AlCase_1 =:= 'tbnz-far'; AlCase_1 =:= bl; AlCase_1 =:= blr; AlCase_1 =:= br; AlCase_1 =:= brk; AlCase_1 =:= svc; AlCase_1 =:= nop; AlCase_1 =:= 'dmb-ish'; AlCase_1 =:= 'dmb-ishld'; AlCase_1 =:= 'dmb-osh'; AlCase_1 =:= 'dmb-oshld'; AlCase_1 =:= 'dsb-ish'; AlCase_1 =:= 'dsb-ishst'; AlCase_1 =:= 'dsb-sy'; AlCase_1 =:= isb; AlCase_1 =:= wfi; AlCase_1 =:= yield; AlCase_1 =:= clrex; AlCase_1 =:= align8; AlCase_1 =:= align16; AlCase_1 =:= align32; AlCase_1 =:= bytes; AlCase_1 =:= zeros; AlCase_1 =:= u32; AlCase_1 =:= u64; AlCase_1 =:= 'u64-lbl'; AlCase_1 =:= addr; AlCase_1 =:= 'air-mark' -> true;
+                    _ -> nil
+                end) of
+                    true -> nil;
+                    false -> xa_be_a64_peep_retblk_take(al_cdr(Xs), al_cons(Ins, Acc), al_wrap((N + 1)))
+                end
+            end
+    end.
+
+%% Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`).
+% local
+xa_be_a64_peep_retblk_scan(Xs, DeadFt, NonbrM, SeenM, DupM) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> DupM;
+        false ->
+            Ins = al_car(Xs),
+            Op = al_car(Ins),
+            R1 = al_cdr(Xs),
+            case (al_truthy(DeadFt) andalso
+                (Op =:= lbl) andalso
+                al_truthy(xa_be_x64_peep_local_lbl_p(al_nth(1, Ins))) andalso
+                (not maps:is_key(al_nth(1, Ins), NonbrM))) of
+                true ->
+                    Tk = xa_be_a64_peep_retblk_take(R1, nil, 0),
+                    case (Tk =:= nil orelse Tk =:= []) of
+                        true -> xa_be_a64_peep_retblk_scan(R1, nil, NonbrM, SeenM, DupM);
+                        false ->
+                            L = al_nth(1, Ins),
+                            Body = al_car(Tk),
+                            First = maps:get(Body, SeenM, nil),
+                            case (First =:= nil orelse First =:= []) of
+                                true -> xa_be_a64_peep_retblk_scan(al_cdr(Tk), true, NonbrM, al_put(SeenM, Body, L), DupM);
+                                false -> xa_be_a64_peep_retblk_scan(al_cdr(Tk), true, NonbrM, SeenM, al_put(DupM, L, First))
+                            end
+                    end;
+                false ->
+                    Dft1 = ((Op =:= b) orelse (Op =:= 'b-far') orelse (Op =:= ret) orelse (Op =:= brk) orelse (Op =:= br)),
+                    xa_be_a64_peep_retblk_scan(R1, Dft1, NonbrM, SeenM, DupM)
+            end
+    end.
+
+%% Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks.
+% local
+xa_be_a64_peep_retblk_rw(Xs, DupM, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Ins = al_car(Xs),
+            Op = al_car(Ins),
+            R1 = al_cdr(Xs),
+            case ((Op =:= lbl) andalso maps:is_key(al_nth(1, Ins), DupM)) of
+                true -> Tk = xa_be_a64_peep_retblk_take(R1, nil, 0),
+                case (Tk =:= nil orelse Tk =:= []) of
+                    true -> xa_be_a64_peep_retblk_rw(R1, DupM, al_cons(Ins, Acc));
+                    false -> xa_be_a64_peep_retblk_rw(al_cdr(Tk), DupM, Acc)
+                end;
+                false -> case ((Op =:= b) orelse (Op =:= 'b-far')) of
+                    true -> Hit = maps:get(al_nth(1, Ins), DupM, nil),
+                    xa_be_a64_peep_retblk_rw(
+                        R1,
+                        DupM,
+                        al_cons(case (Hit =:= nil orelse Hit =:= []) of
+                            true -> Ins;
+                            false -> [Op, Hit]
+                        end, Acc)
+                    );
+                    false -> case ((Op =:= bcond) orelse
+                        (Op =:= 'bcond-far') orelse
+                        (Op =:= cbz) orelse
+                        (Op =:= 'cbz-far') orelse
+                        (Op =:= cbnz) orelse
+                        (Op =:= 'cbnz-far')) of
+                        true -> Hit_1 = maps:get(al_nth(2, Ins), DupM, nil),
+                        xa_be_a64_peep_retblk_rw(
+                            R1,
+                            DupM,
+                            al_cons(case (Hit_1 =:= nil orelse Hit_1 =:= []) of
+                                true -> Ins;
+                                false -> [Op, al_nth(1, Ins), Hit_1]
+                            end, Acc)
+                        );
+                        false -> case ((Op =:= tbz) orelse (Op =:= 'tbz-far') orelse (Op =:= tbnz) orelse (Op =:= 'tbnz-far')) of
+                            true -> Hit_2 = maps:get(al_nth(3, Ins), DupM, nil),
+                            xa_be_a64_peep_retblk_rw(
+                                R1,
+                                DupM,
+                                al_cons(case (Hit_2 =:= nil orelse Hit_2 =:= []) of
+                                    true -> Ins;
+                                    false -> [Op, al_nth(1, Ins), al_nth(2, Ins), Hit_2]
+                                end, Acc)
+                            );
+                            false -> xa_be_a64_peep_retblk_rw(R1, DupM, al_cons(Ins, Acc))
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns).
+% local
+xa_be_a64_peep_dedup_ret_blks(Xs, BpLbls) ->
+    case ((xa_be_a64_ir_count_op_loop(Xs, ret, 0) < 2) orelse al_truthy(xa_be_a64_peep_has_op_p(Xs, br))) of
+        true -> Xs;
+        false ->
+            Nonbr0 = case (BpLbls =:= nil orelse BpLbls =:= []) of
+                true -> #{};
+                false -> BpLbls
+            end,
+            NonbrM = xa_be_a64_peep_trap_nonbr_refs(Xs, Nonbr0),
+            DupM = xa_be_a64_peep_retblk_scan(Xs, nil, NonbrM, #{}, #{}),
+            case (al_len(DupM) =:= 0) of
+                true -> Xs;
+                false -> xa_be_a64_peep_retblk_rw(Xs, DupM, nil)
+            end
+    end.
+
+%% Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+%% and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
+% local
+xa_be_a64_peep_merge_epilogues_bp(Xs, BpLbls) ->
     case ((not ((is_list(Xs) andalso Xs =/= []) andalso
             (al_car(al_car(Xs)) =:= lbl) andalso
             is_list(al_car(al_cdr(al_car(Xs)))))) orelse
@@ -3004,7 +3185,7 @@ xa_be_a64_peep_merge_epilogues(Xs) ->
             LblsM = al_nth(0, Sc),
             CntM = al_nth(1, Sc),
             Order = al_nth(2, Sc),
-            case (al_len(CntM) =:= 0) of
+            Xs1 = case (al_len(CntM) =:= 0) of
                 true -> Xs;
                 false ->
                     Pfx = (".Ltm_" ++ (al_car(al_cdr(al_car(Xs))) ++ "_")),
@@ -3014,16 +3195,17 @@ xa_be_a64_peep_merge_epilogues(Xs) ->
                         false ->
                             Rw = xa_be_a64_peep_epi_rw(Xs, PlanM, #{}, nil, nil, HasMv),
                             case al_truthy(al_car(Rw)) of
-                                true -> xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps(al_cdr(Rw)));
+                                true -> xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps_bp(al_cdr(Rw), BpLbls));
                                 false -> Xs
                             end
                     end
-            end
+            end,
+            xa_be_a64_peep_dedup_ret_blks(Xs1, BpLbls)
     end.
 
 %% Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
-%% Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
-xa_be_a64_peep_pair_ldst_ex(Xs, Acc, FpOnly) ->
+%% Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
+xa_be_a64_peep_pair_ldst_ex_bp(Xs, Acc, FpOnly, BpLbls) ->
     Ue = case al_truthy(FpOnly) of
         true -> 3;
         false -> xa_be_a64_peep_regs1617_ue_loop(Xs, nil, nil, 0)
@@ -3048,9 +3230,12 @@ xa_be_a64_peep_pair_ldst_ex(Xs, Acc, FpOnly) ->
         false -> Xs3
     end,
     case ((not al_truthy(FpOnly)) andalso (Acc =:= nil orelse Acc =:= [])) of
-        true -> xa_be_a64_peep_merge_epilogues(Xs4);
+        true -> xa_be_a64_peep_merge_epilogues_bp(Xs4, BpLbls);
         false -> Xs4
     end.
+
+xa_be_a64_peep_pair_ldst_ex(Xs, Acc, FpOnly) ->
+    xa_be_a64_peep_pair_ldst_ex_bp(Xs, Acc, FpOnly, nil).
 
 %% Emit each replacement in order and advance past its consumed instructions.
 % local

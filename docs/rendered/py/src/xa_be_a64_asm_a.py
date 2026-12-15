@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 151 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 157 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -422,10 +422,10 @@ def xa_be_a64_peep_flag_sink_p(op):
     else:
         return None
 
-# Identify instructions that read NZCV condition flags.
+# Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
 def xa_be_a64_peep_flag_reader_p(op):
     __xar_case_k = op
-    if al_equal(__xar_case_k, sym("bcond")) or al_equal(__xar_case_k, sym("bcond-far")) or al_equal(__xar_case_k, sym("cset")) or al_equal(__xar_case_k, sym("csel")) or al_equal(__xar_case_k, sym("csinc")) or al_equal(__xar_case_k, sym("csinv")) or al_equal(__xar_case_k, sym("csneg")) or al_equal(__xar_case_k, sym("ccmp-i")) or al_equal(__xar_case_k, sym("fcsel-d")):
+    if al_equal(__xar_case_k, sym("bcond")) or al_equal(__xar_case_k, sym("bcond-far")) or al_equal(__xar_case_k, sym("cset")) or al_equal(__xar_case_k, sym("csel")) or al_equal(__xar_case_k, sym("csinc")) or al_equal(__xar_case_k, sym("csinv")) or al_equal(__xar_case_k, sym("csneg")) or al_equal(__xar_case_k, sym("ccmp-i")) or al_equal(__xar_case_k, sym("fcsel-d")) or al_equal(__xar_case_k, sym("mrs-sysreg")) or al_equal(__xar_case_k, sym("hvc")) or al_equal(__xar_case_k, sym("smc")):
         return True
     else:
         return None
@@ -2561,11 +2561,53 @@ def xa_be_a64_peep_has_mv_store_p(xs):
     else:
         return xa_be_a64_peep_has_mv_store_p(tail(xs))
 
+# Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+# Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+# local
+def xa_be_a64_peep_epi_mv_pref(rem):
+    s0 = head(rem)
+    r = nth(1, s0)
+    r1 = tail(rem)
+    has_ldr = (
+        al_equal(r, 16) and
+        (
+            pairp(r1) and
+            (
+                al_equal(head(r1), [sym("ldr-x"), 16, 29, 0]) or
+                al_equal(head(r1), [sym("ldur-x"), 16, 29, 0])
+            )
+        )
+    )
+    r2 = (tail(r1) if al_truthy(has_ldr) else r1)
+    has_cnt = (
+        pairp(r2) and
+        (
+            al_equal(head(r2), [sym("str-x"), 16, 28, 216]) or
+            al_equal(head(r2), [sym("stur-x"), 16, 28, 216])
+        )
+    )
+    r3 = (tail(r2) if al_truthy(has_cnt) else r2)
+    has_mov = (
+        (
+            pairp(r3) and
+            (
+                al_eq(head(head(r3)), sym("movz")) and
+                (al_equal(nth(1, head(r3)), 16) and al_equal(nth(3, head(r3)), 0))
+            )
+        )
+        if al_truthy(has_cnt)
+        else None
+    )
+    p0 = [s0]
+    p1 = (cons(head(r1), p0) if al_truthy(has_ldr) else p0)
+    p2 = (cons(head(r2), p1) if al_truthy(has_cnt) else p1)
+    p3 = (cons(head(r3), p2) if al_truthy(has_mov) else p2)
+    n = al_wrap((1 + al_wrap(((1 if al_truthy(has_ldr) else 0) + al_wrap(((1 if al_truthy(has_cnt) else 0) + (1 if al_truthy(has_mov) else 0)))))))
+    return cons(n, p3)
+
 # Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
-# returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-# `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
-# epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
-# multi-value `(ret)` epilogues).
+# returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+# their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
 # local
 def xa_be_a64_peep_epi_match(term, rev_pref, has_mv):
     if (pairp(rev_pref) and al_equal(head(rev_pref), [sym("ldp-post"), 29, 30, 31, 2])):
@@ -2591,7 +2633,8 @@ def xa_be_a64_peep_epi_match(term, rev_pref, has_mv):
         if (n < 2):
             return None
         elif al_truthy(is_mv_pub):
-            return None
+            mv = xa_be_a64_peep_epi_mv_pref(rem)
+            return [al_wrap((n + head(mv))), None, cons(term, xa_append_fast(tail(mv), core))]
         else:
             return [n, has_clr, cons(term, core)]
     elif (al_eq(head(term), sym("ret")) and
@@ -2673,8 +2716,7 @@ def xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, idx, plan_m):
                 l1 = head(f1)
                 return xa_be_a64_peep_epi_plan(tail(order), cnt_m, pfx, map_put(lm1, l1, True), tail(f1), map_put(plan_m, key, [sym("dual"), l0, l1]))
 
-# Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
-# and `rt_val_t` return tails using pre-assigned `plan-m`.
+# Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`.
 # local
 def xa_be_a64_peep_epi_rw(xs, plan_m, emitted_m, acc, chg, has_mv):
     if (xs is None):
@@ -2732,10 +2774,112 @@ def xa_be_a64_peep_epi_rw(xs, plan_m, emitted_m, acc, chg, has_mv):
         else:
             return xa_be_a64_peep_epi_rw(tail(xs), plan_m, emitted_m, cons(ins, acc), chg, has_mv)
 
-# Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
-# return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+# Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil.
 # local
-def xa_be_a64_peep_merge_epilogues(xs):
+def xa_be_a64_peep_retblk_take(xs, acc, n):
+    if ((xs is None) or (n >= 12)):
+        return None
+    else:
+        ins = head(xs)
+        op = head(ins)
+        if al_eq(op, sym("ret")):
+            if (n >= 1):
+                return cons(reverse(cons(ins, acc)), tail(xs))
+            else:
+                return None
+        elif al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("lbl")) or al_equal(__xar_k, sym("b")) or al_equal(__xar_k, sym("b-far")) or al_equal(__xar_k, sym("bcond")) or al_equal(__xar_k, sym("bcond-far")) or al_equal(__xar_k, sym("cbz")) or al_equal(__xar_k, sym("cbnz")) or al_equal(__xar_k, sym("cbz-far")) or al_equal(__xar_k, sym("cbnz-far")) or al_equal(__xar_k, sym("tbz")) or al_equal(__xar_k, sym("tbnz")) or al_equal(__xar_k, sym("tbz-far")) or al_equal(__xar_k, sym("tbnz-far")) or al_equal(__xar_k, sym("bl")) or al_equal(__xar_k, sym("blr")) or al_equal(__xar_k, sym("br")) or al_equal(__xar_k, sym("brk")) or al_equal(__xar_k, sym("svc")) or al_equal(__xar_k, sym("nop")) or al_equal(__xar_k, sym("dmb-ish")) or al_equal(__xar_k, sym("dmb-ishld")) or al_equal(__xar_k, sym("dmb-osh")) or al_equal(__xar_k, sym("dmb-oshld")) or al_equal(__xar_k, sym("dsb-ish")) or al_equal(__xar_k, sym("dsb-ishst")) or al_equal(__xar_k, sym("dsb-sy")) or al_equal(__xar_k, sym("isb")) or al_equal(__xar_k, sym("wfi")) or al_equal(__xar_k, sym("yield")) or al_equal(__xar_k, sym("clrex")) or al_equal(__xar_k, sym("align8")) or al_equal(__xar_k, sym("align16")) or al_equal(__xar_k, sym("align32")) or al_equal(__xar_k, sym("bytes")) or al_equal(__xar_k, sym("zeros")) or al_equal(__xar_k, sym("u32")) or al_equal(__xar_k, sym("u64")) or al_equal(__xar_k, sym("u64-lbl")) or al_equal(__xar_k, sym("addr")) or al_equal(__xar_k, sym("air-mark")) else None))(op)):
+            return None
+        else:
+            return xa_be_a64_peep_retblk_take(tail(xs), cons(ins, acc), al_wrap((n + 1)))
+
+# Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`).
+# local
+def xa_be_a64_peep_retblk_scan(xs, dead_ft, nonbr_m, seen_m, dup_m):
+    if (xs is None):
+        return dup_m
+    else:
+        ins = head(xs)
+        op = head(ins)
+        r1 = tail(xs)
+        if (al_truthy(dead_ft) and
+            al_eq(op, sym("lbl")) and
+            al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))) and
+            (not (nth(1, ins) in nonbr_m))):
+            tk = xa_be_a64_peep_retblk_take(r1, None, 0)
+            if (tk is None):
+                return xa_be_a64_peep_retblk_scan(r1, None, nonbr_m, seen_m, dup_m)
+            else:
+                l = nth(1, ins)
+                body = head(tk)
+                first = seen_m.get(body)
+                if (first is None):
+                    return xa_be_a64_peep_retblk_scan(tail(tk), True, nonbr_m, map_put(seen_m, body, l), dup_m)
+                else:
+                    return xa_be_a64_peep_retblk_scan(tail(tk), True, nonbr_m, seen_m, map_put(dup_m, l, first))
+        else:
+            dft1 = (
+                al_eq(op, sym("b")) or
+                (
+                    al_eq(op, sym("b-far")) or
+                    (al_eq(op, sym("ret")) or (al_eq(op, sym("brk")) or al_eq(op, sym("br"))))
+                )
+            )
+            return xa_be_a64_peep_retblk_scan(r1, dft1, nonbr_m, seen_m, dup_m)
+
+# Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks.
+# local
+def xa_be_a64_peep_retblk_rw(xs, dup_m, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        op = head(ins)
+        r1 = tail(xs)
+        if (al_eq(op, sym("lbl")) and (nth(1, ins) in dup_m)):
+            tk = xa_be_a64_peep_retblk_take(r1, None, 0)
+            if (tk is None):
+                return xa_be_a64_peep_retblk_rw(r1, dup_m, cons(ins, acc))
+            else:
+                return xa_be_a64_peep_retblk_rw(tail(tk), dup_m, acc)
+        elif (al_eq(op, sym("b")) or al_eq(op, sym("b-far"))):
+            hit = dup_m.get(nth(1, ins))
+            return xa_be_a64_peep_retblk_rw(r1, dup_m, cons((ins if (hit is None) else [op, hit]), acc))
+        elif (al_eq(op, sym("bcond")) or
+            al_eq(op, sym("bcond-far")) or
+            al_eq(op, sym("cbz")) or
+            al_eq(op, sym("cbz-far")) or
+            al_eq(op, sym("cbnz")) or
+            al_eq(op, sym("cbnz-far"))):
+            hit = dup_m.get(nth(2, ins))
+            return xa_be_a64_peep_retblk_rw(r1, dup_m, cons((ins if (hit is None) else [op, nth(1, ins), hit]), acc))
+        elif (al_eq(op, sym("tbz")) or
+            al_eq(op, sym("tbz-far")) or
+            al_eq(op, sym("tbnz")) or
+            al_eq(op, sym("tbnz-far"))):
+            hit = dup_m.get(nth(3, ins))
+            return xa_be_a64_peep_retblk_rw(r1, dup_m, cons((ins if (hit is None) else [op, nth(1, ins), nth(2, ins), hit]), acc))
+        else:
+            return xa_be_a64_peep_retblk_rw(r1, dup_m, cons(ins, acc))
+
+# Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns).
+# local
+def xa_be_a64_peep_dedup_ret_blks(xs, bp_lbls):
+    if ((xa_be_a64_ir_count_op_loop(xs, sym("ret"), 0) < 2) or
+        al_truthy(xa_be_a64_peep_has_op_p(xs, sym("br")))):
+        return xs
+    else:
+        nonbr0 = ({} if (bp_lbls is None) else bp_lbls)
+        nonbr_m = xa_be_a64_peep_trap_nonbr_refs(xs, nonbr0)
+        dup_m = xa_be_a64_peep_retblk_scan(xs, None, nonbr_m, {}, {})
+        if al_num_eq(al_len(dup_m), 0):
+            return xs
+        else:
+            return xa_be_a64_peep_retblk_rw(xs, dup_m, None)
+
+# Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+# and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
+# local
+def xa_be_a64_peep_merge_epilogues_bp(xs, bp_lbls):
     if ((not (pairp(xs) and al_eq(head(head(xs)), sym("lbl")) and stringp(head(tail(head(xs)))))) or
         al_truthy(xa_be_a64_str_pfx_p(head(tail(head(xs))), "__xat_"))):
         return xs
@@ -2745,23 +2889,33 @@ def xa_be_a64_peep_merge_epilogues(xs):
         lbls_m = nth(0, sc)
         cnt_m = nth(1, sc)
         order = nth(2, sc)
-        if al_num_eq(al_len(cnt_m), 0):
-            return xs
-        else:
-            pfx = (".Ltm_" + (head(tail(head(xs))) + "_"))
-            plan_m = xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, 0, {})
-            if al_num_eq(al_len(plan_m), 0):
-                return xs
-            else:
-                rw = xa_be_a64_peep_epi_rw(xs, plan_m, {}, None, None, has_mv)
-                if al_truthy(head(rw)):
-                    return xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps(tail(rw)))
-                else:
-                    return xs
+        xs1 = (
+            xs
+            if al_num_eq(al_len(cnt_m), 0)
+            else (
+                lambda pfx:
+                    (
+                        lambda plan_m:
+                            (
+                                xs
+                                if al_num_eq(al_len(plan_m), 0)
+                                else (
+                                    lambda rw:
+                                        (
+                                            xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps_bp(tail(rw), bp_lbls))
+                                            if al_truthy(head(rw))
+                                            else xs
+                                        )
+                                )(xa_be_a64_peep_epi_rw(xs, plan_m, {}, None, None, has_mv))
+                            )
+                    )(xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, 0, {}))
+            )((".Ltm_" + (head(tail(head(xs))) + "_")))
+        )
+        return xa_be_a64_peep_dedup_ret_blks(xs1, bp_lbls)
 
 # Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
-# Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
-def xa_be_a64_peep_pair_ldst_ex(xs, acc, fp_only):
+# Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
+def xa_be_a64_peep_pair_ldst_ex_bp(xs, acc, fp_only, bp_lbls):
     ue = (3 if al_truthy(fp_only) else xa_be_a64_peep_regs1617_ue_loop(xs, None, None, 0))
     x16_ok = al_bool(al_num_eq((ue & 1), 0))
     x17_ok = al_bool(al_num_eq((ue & 2), 0))
@@ -2786,9 +2940,12 @@ def xa_be_a64_peep_pair_ldst_ex(xs, acc, fp_only):
         else xs3
     )
     if ((not al_truthy(fp_only)) and (acc is None)):
-        return xa_be_a64_peep_merge_epilogues(xs4)
+        return xa_be_a64_peep_merge_epilogues_bp(xs4, bp_lbls)
     else:
         return xs4
+
+def xa_be_a64_peep_pair_ldst_ex(xs, acc, fp_only):
+    return xa_be_a64_peep_pair_ldst_ex_bp(xs, acc, fp_only, None)
 
 # Emit each replacement in order and advance past its consumed instructions.
 # local

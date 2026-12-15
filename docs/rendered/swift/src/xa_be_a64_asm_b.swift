@@ -1307,7 +1307,7 @@ func xaBeA64PeepFoldCcmp(_ ins: Any?, _ r1: Any?, _ flagM: Any?, _ copyM: Any?) 
 }
 
 /// Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated.
-private func xaBeA64PeepTrapNonbrRefs(_ xs: Any?, _ m: Any?) -> Any? {
+func xaBeA64PeepTrapNonbrRefs(_ xs: Any?, _ m: Any?) -> Any? {
     if xs == nil {
         return m
     } else {

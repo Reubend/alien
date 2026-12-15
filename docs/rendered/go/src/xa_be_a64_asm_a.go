@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 157 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -644,11 +644,11 @@ func xaBeA64PeepFlagSinkP(op any) any {
 	}
 }
 
-// Identify instructions that read NZCV condition flags.
+// Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
 func xaBeA64PeepFlagReaderP(op any) any {
 	__xar_case_k := op
 	switch __xar_case_k {
-	case alSym("bcond"), alSym("bcond-far"), alSym("cset"), alSym("csel"), alSym("csinc"), alSym("csinv"), alSym("csneg"), alSym("ccmp-i"), alSym("fcsel-d"):
+	case alSym("bcond"), alSym("bcond-far"), alSym("cset"), alSym("csel"), alSym("csinc"), alSym("csinv"), alSym("csneg"), alSym("ccmp-i"), alSym("fcsel-d"), alSym("mrs-sysreg"), alSym("hvc"), alSym("smc"):
 		return true
 	default:
 		return nil
@@ -3116,11 +3116,42 @@ func xaBeA64PeepHasMvStoreP(xs any) any {
 	}
 }
 
+// Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+// Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+// local
+func xaBeA64PeepEpiMvPref(rem any) any {
+	s0 := alHead(rem)
+	r := nth(1, s0)
+	r1 := alTail(rem)
+	hasLdr := (alEqual(r, 16) &&
+		pairp(r1) &&
+		(alEqual(alHead(r1), []any{alSym("ldr-x"), 16, 29, 0}) ||
+			alEqual(alHead(r1), []any{alSym("ldur-x"), 16, 29, 0})))
+	r2 := func() any { if alTruthy(hasLdr) { return alTail(r1) }; return r1 }()
+	hasCnt := (pairp(r2) &&
+		(alEqual(alHead(r2), []any{alSym("str-x"), 16, 28, 216}) ||
+			alEqual(alHead(r2), []any{alSym("stur-x"), 16, 28, 216})))
+	r3 := func() any { if alTruthy(hasCnt) { return alTail(r2) }; return r2 }()
+	hasMov := alAnd(
+		hasCnt,
+		func() any {
+			return (pairp(r3) &&
+				alEq(alHead(alHead(r3)), alSym("movz")) &&
+				alEqual(nth(1, alHead(r3)), 16) &&
+				alEqual(nth(3, alHead(r3)), 0))
+		},
+	)
+	p0 := []any{s0}
+	p1 := func() any { if alTruthy(hasLdr) { return alCons(alHead(r1), p0) }; return p0 }()
+	p2 := func() any { if alTruthy(hasCnt) { return alCons(alHead(r2), p1) }; return p1 }()
+	p3 := func() any { if alTruthy(hasMov) { return alCons(alHead(r3), p2) }; return p2 }()
+	n := alWrap((1 + alWrap((func() any { if alTruthy(hasLdr) { return 1 }; return 0 }() + alWrap((func() any { if alTruthy(hasCnt) { return 1 }; return 0 }() + func() any { if alTruthy(hasMov) { return 1 }; return 0 }()))))))
+	return alCons(n, p3)
+}
+
 // Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
-// returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-// `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
-// epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
-// multi-value `(ret)` epilogues).
+// returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+// their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
 // local
 func xaBeA64PeepEpiMatch(term any, revPref any, hasMv any) any {
 	if (pairp(revPref) && alEqual(alHead(revPref), []any{alSym("ldp-post"), 29, 30, 31, 2})) {
@@ -3142,7 +3173,8 @@ func xaBeA64PeepEpiMatch(term any, revPref any, hasMv any) any {
 		if (n < 2) {
 			return nil
 		} else if alTruthy(isMvPub) {
-			return nil
+			mv := xaBeA64PeepEpiMvPref(rem)
+			return []any{alWrap((n + alHead(mv))), nil, alCons(term, xaAppendFast(alTail(mv), core))}
 		} else {
 			return []any{n, hasClr, alCons(term, core)}
 		}
@@ -3265,8 +3297,7 @@ func xaBeA64PeepEpiPlan(order any, cntM any, pfx any, lblsM any, idx any, planM 
 	}
 }
 
-// Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
-// and `rt_val_t` return tails using pre-assigned `plan-m`.
+// Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`.
 // local
 func xaBeA64PeepEpiRw(xs any, planM any, emittedM any, acc any, chg any, hasMv any) any {
 	if (xs == nil) {
@@ -3368,10 +3399,146 @@ func xaBeA64PeepEpiRw(xs any, planM any, emittedM any, acc any, chg any, hasMv a
 	}
 }
 
-// Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
-// return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+// Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil.
 // local
-func xaBeA64PeepMergeEpilogues(xs any) any {
+func xaBeA64PeepRetblkTake(xs any, acc any, n any) any {
+	if ((xs == nil) || (n >= 12)) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		if alEq(op, alSym("ret")) {
+			if (n >= 1) {
+				return alCons(reverse(alCons(ins, acc)), alTail(xs))
+			} else {
+				return nil
+			}
+		} else if alTruthy(func() any {
+			__xar_case_k := op
+			switch __xar_case_k {
+			case alSym("lbl"), alSym("b"), alSym("b-far"), alSym("bcond"), alSym("bcond-far"), alSym("cbz"), alSym("cbnz"), alSym("cbz-far"), alSym("cbnz-far"), alSym("tbz"), alSym("tbnz"), alSym("tbz-far"), alSym("tbnz-far"), alSym("bl"), alSym("blr"), alSym("br"), alSym("brk"), alSym("svc"), alSym("nop"), alSym("dmb-ish"), alSym("dmb-ishld"), alSym("dmb-osh"), alSym("dmb-oshld"), alSym("dsb-ish"), alSym("dsb-ishst"), alSym("dsb-sy"), alSym("isb"), alSym("wfi"), alSym("yield"), alSym("clrex"), alSym("align8"), alSym("align16"), alSym("align32"), alSym("bytes"), alSym("zeros"), alSym("u32"), alSym("u64"), alSym("u64-lbl"), alSym("addr"), alSym("air-mark"):
+				return true
+			default:
+				return nil
+			}
+		}()) {
+			return nil
+		} else {
+			return xaBeA64PeepRetblkTake(alTail(xs), alCons(ins, acc), alWrap((n + 1)))
+		}
+	}
+}
+
+// Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`).
+// local
+func xaBeA64PeepRetblkScan(xs any, deadFt any, nonbrM any, seenM any, dupM any) any {
+	if (xs == nil) {
+		return dupM
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		r1 := alTail(xs)
+		if (alTruthy(deadFt) &&
+			alEq(op, alSym("lbl")) &&
+			alTruthy(xaBeX64PeepLocalLblP(nth(1, ins))) &&
+			(!(alHas(nonbrM, nth(1, ins))))) {
+			tk := xaBeA64PeepRetblkTake(r1, nil, 0)
+			if (tk == nil) {
+				return xaBeA64PeepRetblkScan(r1, nil, nonbrM, seenM, dupM)
+			} else {
+				l := nth(1, ins)
+				body := alHead(tk)
+				first := alGet(seenM, body)
+				if (first == nil) {
+					return xaBeA64PeepRetblkScan(alTail(tk), true, nonbrM, alPut(seenM, body, l), dupM)
+				} else {
+					return xaBeA64PeepRetblkScan(alTail(tk), true, nonbrM, seenM, alPut(dupM, l, first))
+				}
+			}
+		} else {
+			dft1 := (alEq(op, alSym("b")) ||
+				alEq(op, alSym("b-far")) ||
+				alEq(op, alSym("ret")) ||
+				alEq(op, alSym("brk")) ||
+				alEq(op, alSym("br")))
+			return xaBeA64PeepRetblkScan(r1, dft1, nonbrM, seenM, dupM)
+		}
+	}
+}
+
+// Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks.
+// local
+func xaBeA64PeepRetblkRw(xs any, dupM any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		op := alHead(ins)
+		r1 := alTail(xs)
+		if (alEq(op, alSym("lbl")) && alHas(dupM, nth(1, ins))) {
+			tk := xaBeA64PeepRetblkTake(r1, nil, 0)
+			if (tk == nil) {
+				return xaBeA64PeepRetblkRw(r1, dupM, alCons(ins, acc))
+			} else {
+				return xaBeA64PeepRetblkRw(alTail(tk), dupM, acc)
+			}
+		} else if (alEq(op, alSym("b")) || alEq(op, alSym("b-far"))) {
+			hit := alGet(dupM, nth(1, ins))
+			return xaBeA64PeepRetblkRw(
+				r1,
+				dupM,
+				alCons(func() any { if (hit == nil) { return ins }; return []any{op, hit} }(), acc),
+			)
+		} else if (alEq(op, alSym("bcond")) ||
+			alEq(op, alSym("bcond-far")) ||
+			alEq(op, alSym("cbz")) ||
+			alEq(op, alSym("cbz-far")) ||
+			alEq(op, alSym("cbnz")) ||
+			alEq(op, alSym("cbnz-far"))) {
+			hit := alGet(dupM, nth(2, ins))
+			return xaBeA64PeepRetblkRw(
+				r1,
+				dupM,
+				alCons(func() any { if (hit == nil) { return ins }; return []any{op, nth(1, ins), hit} }(), acc),
+			)
+		} else if (alEq(op, alSym("tbz")) ||
+			alEq(op, alSym("tbz-far")) ||
+			alEq(op, alSym("tbnz")) ||
+			alEq(op, alSym("tbnz-far"))) {
+			hit := alGet(dupM, nth(3, ins))
+			return xaBeA64PeepRetblkRw(
+				r1,
+				dupM,
+				alCons(func() any { if (hit == nil) { return ins }; return []any{op, nth(1, ins), nth(2, ins), hit} }(), acc),
+			)
+		} else {
+			return xaBeA64PeepRetblkRw(r1, dupM, alCons(ins, acc))
+		}
+	}
+}
+
+// Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns).
+// local
+func xaBeA64PeepDedupRetBlks(xs any, bpLbls any) any {
+	if ((xaBeA64IrCountOpLoop(xs, alSym("ret"), 0) < 2) ||
+		alTruthy(xaBeA64PeepHasOpP(xs, alSym("br")))) {
+		return xs
+	} else {
+		nonbr0 := func() any { if (bpLbls == nil) { return map[any]any{} }; return bpLbls }()
+		nonbrM := xaBeA64PeepTrapNonbrRefs(xs, nonbr0)
+		dupM := xaBeA64PeepRetblkScan(xs, nil, nonbrM, map[any]any{}, map[any]any{})
+		if (alLen(dupM) == 0) {
+			return xs
+		} else {
+			return xaBeA64PeepRetblkRw(xs, dupM, nil)
+		}
+	}
+}
+
+// Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+// and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
+// local
+func xaBeA64PeepMergeEpiloguesBp(xs any, bpLbls any) any {
 	if ((!(pairp(xs) && alEq(alHead(alHead(xs)), alSym("lbl")) && stringp(alHead(alTail(alHead(xs)))))) ||
 		alTruthy(xaBeA64StrPfxP(alHead(alTail(alHead(xs))), "__xat_"))) {
 		return xs
@@ -3381,28 +3548,31 @@ func xaBeA64PeepMergeEpilogues(xs any) any {
 		lblsM := nth(0, sc)
 		cntM := nth(1, sc)
 		order := nth(2, sc)
-		if (alLen(cntM) == 0) {
-			return xs
-		} else {
-			pfx := alCat(".Ltm_", alCat(alHead(alTail(alHead(xs))), "_"))
-			planM := xaBeA64PeepEpiPlan(order, cntM, pfx, lblsM, 0, map[any]any{})
-			if (alLen(planM) == 0) {
+		xs1 := func() any {
+			if (alLen(cntM) == 0) {
 				return xs
 			} else {
-				rw := xaBeA64PeepEpiRw(xs, planM, map[any]any{}, nil, nil, hasMv)
-				if alTruthy(alHead(rw)) {
-					return xaBeA64PeepStripDeadBlks(xaBeA64PeepThreadJmps(alTail(rw)))
-				} else {
+				pfx := alCat(".Ltm_", alCat(alHead(alTail(alHead(xs))), "_"))
+				planM := xaBeA64PeepEpiPlan(order, cntM, pfx, lblsM, 0, map[any]any{})
+				if (alLen(planM) == 0) {
 					return xs
+				} else {
+					rw := xaBeA64PeepEpiRw(xs, planM, map[any]any{}, nil, nil, hasMv)
+					if alTruthy(alHead(rw)) {
+						return xaBeA64PeepStripDeadBlks(xaBeA64PeepThreadJmpsBp(alTail(rw), bpLbls))
+					} else {
+						return xs
+					}
 				}
 			}
-		}
+		}()
+		return xaBeA64PeepDedupRetBlks(xs1, bpLbls)
 	}
 }
 
 // Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
-// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
-func xaBeA64PeepPairLdstEx(xs any, acc any, fpOnly any) any {
+// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
+func xaBeA64PeepPairLdstExBp(xs any, acc any, fpOnly any, bpLbls any) any {
 	ue := func() any { if alTruthy(fpOnly) { return 3 }; return xaBeA64PeepRegs1617UeLoop(xs, nil, nil, 0) }()
 	x16Ok := ((ue & 1) == 0)
 	x17Ok := ((ue & 2) == 0)
@@ -3411,10 +3581,14 @@ func xaBeA64PeepPairLdstEx(xs any, acc any, fpOnly any) any {
 	xs3 := func() any { if ((!alTruthy(fpOnly)) && alTruthy(xaBeA64PeepHasRqP(xs2))) { return xaBeA64PeepPairRqLoop(xs2, map[any]any{}, (!(alTruthy(xaBeA64PeepX16UeP(xs2, nil)))), nil) }; return xs2 }()
 	xs4 := func() any { if ((!alTruthy(fpOnly)) && (acc == nil)) { return xaBeA64PeepFoldDeadFpInit(xs3, nil) }; return xs3 }()
 	if ((!alTruthy(fpOnly)) && (acc == nil)) {
-		return xaBeA64PeepMergeEpilogues(xs4)
+		return xaBeA64PeepMergeEpiloguesBp(xs4, bpLbls)
 	} else {
 		return xs4
 	}
+}
+
+func xaBeA64PeepPairLdstEx(xs any, acc any, fpOnly any) any {
+	return xaBeA64PeepPairLdstExBp(xs, acc, fpOnly, nil)
 }
 
 // Emit each replacement in order and advance past its consumed instructions.

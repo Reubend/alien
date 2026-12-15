@@ -1374,8 +1374,7 @@ pub fn xa_be_a64_peep_fold_ccmp(ins: Val, r1: Val, flag_m: Val, copy_m: Val) -> 
 }
 
 /// Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated.
-// local
-fn xa_be_a64_peep_trap_nonbr_refs(xs: Val, m: Val) -> Val {
+pub fn xa_be_a64_peep_trap_nonbr_refs(xs: Val, m: Val) -> Val {
     if xs.is_none() {
         m
     } else {

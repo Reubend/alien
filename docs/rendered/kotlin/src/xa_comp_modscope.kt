@@ -1761,6 +1761,9 @@ private fun xaObjFsX64Lifecycle(libPfx: Any?): Any? {
         listOf(0L, pfx + "alien_lib_thread_detach"),
         listOf(27L, 0L, 0L),
         listOf(21L),
+        listOf(0L, pfx + "alien_lib_thread_trim"),
+        listOf(27L, 0L, 0L),
+        listOf(21L),
         listOf(0L, pfx + "alien_last_error"),
         listOf(16L, 11L, "rt_lib_fs_guard"),
         listOf(10L, 11L, 2L),
@@ -2812,6 +2815,9 @@ private fun xaObjFsA64Lifecycle(libPfx: Any?): Any? {
         listOf("lbl", pfx + "alien_lib_thread_detach"),
         listOf("movz", 0L, 0L, 0L),
         listOf("ret"),
+        listOf("lbl", pfx + "alien_lib_thread_trim"),
+        listOf("movz", 0L, 0L, 0L),
+        listOf("ret"),
         listOf("lbl", pfx + "alien_last_error"),
         listOf("adr-lbl", 9L, "rt_lib_fs_guard"),
         listOf("ldar-x", 10L, 9L),
@@ -2862,6 +2868,47 @@ private fun xaObjFsA64Lifecycle(libPfx: Any?): Any? {
         listOf("cbnz", 12L, ".Lfs_a64_init_lp"),
         listOf("lbl", ".Lfs_a64_init_ok"),
         listOf("movz", 0L, 0L, 0L),
+        listOf("ret"),
+        listOf("lbl", ".Lfs_a64_guard_slow"),
+        listOf("adr-lbl", 9L, "rt_lib_fs_guard"),
+        listOf("lbl", ".Lfs_a64_gs_lp"),
+        listOf("ldaxr-x", 10L, 9L),
+        listOf("cbnz", 14L, ".Lfs_a64_gs_ovf"),
+        listOf("cbz", 10L, ".Lfs_a64_gs_ok"),
+        listOf("cmp-i", 10L, 2L),
+        listOf("bcond", "ne", ".Lfs_a64_gs_un"),
+        listOf("movz", 11L, 0L, 0L),
+        listOf("stlxr-x", 12L, 11L, 9L),
+        listOf("cbnz", 12L, ".Lfs_a64_gs_lp"),
+        listOf("lbl", ".Lfs_a64_gs_ok"),
+        listOf("movz", 9L, 0L, 0L),
+        listOf("ret"),
+        listOf("lbl", ".Lfs_a64_gs_ovf"),
+        listOf("cmp-i", 10L, 2L),
+        listOf("bcond", "eq", ".Lfs_a64_gs_fail"),
+        listOf("cbnz", 10L, ".Lfs_a64_gs_un"),
+        listOf("movz", 11L, 2L, 0L),
+        listOf("stlxr-x", 12L, 11L, 9L),
+        listOf("cbnz", 12L, ".Lfs_a64_gs_lp"),
+        listOf("b", ".Lfs_a64_gs_fail"),
+        listOf("lbl", ".Lfs_a64_gs_un"),
+        listOf("cmp-i", 10L, 1L),
+        listOf("bcond", "ne", ".Lfs_a64_gs_sh"),
+        listOf("movz", 11L, 4L, 0L),
+        listOf("stlxr-x", 12L, 11L, 9L),
+        listOf("cbnz", 12L, ".Lfs_a64_gs_lp"),
+        listOf("b", ".Lfs_a64_gs_fail"),
+        listOf("lbl", ".Lfs_a64_gs_sh"),
+        listOf("cmp-i", 10L, 3L),
+        listOf("bcond", "eq", ".Lfs_a64_gs_shw"),
+        listOf("cmp-i", 10L, 5L),
+        listOf("bcond", "ne", ".Lfs_a64_gs_fail"),
+        listOf("lbl", ".Lfs_a64_gs_shw"),
+        listOf("movz", 11L, 6L, 0L),
+        listOf("stlxr-x", 12L, 11L, 9L),
+        listOf("cbnz", 12L, ".Lfs_a64_gs_lp"),
+        listOf("lbl", ".Lfs_a64_gs_fail"),
+        listOf("movz", 9L, 1L, 0L),
         listOf("ret")
     )
 }
@@ -3369,13 +3416,8 @@ private fun xaObjFsA64Tramp(d: Any?, flbl: Any?, idx: Any?, fnLblMap: Any?, need
         val body = clRes.first
         val need1 = clRes.second
         val lSlow = ".Lfs_a64_slow_" + cSym
-        val lCas = ".Lfs_a64_cas_" + cSym
         val lTag = ".Lfs_a64_tag_" + cSym
         val lOvf = ".Lfs_a64_ovf_" + cSym
-        val lOcas = ".Lfs_a64_ocas_" + cSym
-        val lUninit = ".Lfs_a64_un_" + cSym
-        val lSh = ".Lfs_a64_sh_" + cSym
-        val lShw = ".Lfs_a64_shw_" + cSym
         val lRetu = ".Lfs_a64_ru_" + cSym
         val g0 = run {
             val __th_1 = listOf(listOf("lbl", cSym))
@@ -3385,50 +3427,32 @@ private fun xaObjFsA64Tramp(d: Any?, flbl: Any?, idx: Any?, fnLblMap: Any?, need
         }
         val g1 = xaBeA64LeafCheckArgs(params, 0L, lSlow, g0)
         val g2 = if (untagP != null) Pair(listOf("lbl", lTag), g1) else xaBeA64LeafTagArgs(params, 0L, Pair(listOf("lbl", lTag), g1))
-        val s0 = xaBeA64LeafCheckArgs(params, 0L, lOvf, listOf(listOf("lbl", lSlow)))
+        val sHdr = listOf(listOf("lbl", lSlow))
+        val s0 = xaBeA64LeafCheckArgs(params, 0L, lOvf, sHdr)
+        val hasOvf = !(s0 == sHdr)
         val s1 = run {
             val __th_1 = s0
-            val __th_2 = Pair(listOf("adr-lbl", 9L, "rt_lib_fs_guard"), __th_1)
-            val __th_3 = Pair(listOf("lbl", lCas), __th_2)
-            val __th_4 = Pair(listOf("ldaxr-x", 10L, 9L), __th_3)
-            val __th_5 = Pair(listOf("cbz", 10L, lTag), __th_4)
-            val __th_6 = Pair(listOf("cmp-i", 10L, 2L), __th_5)
-            val __th_7 = Pair(listOf("bcond", "ne", lUninit), __th_6)
-            val __th_8 = Pair(listOf("movz", 11L, 0L, 0L), __th_7)
-            val __th_9 = Pair(listOf("stlxr-x", 12L, 11L, 9L), __th_8)
-            val __th_10 = Pair(listOf("cbnz", 12L, lCas), __th_9)
-            val __th_11 = Pair(listOf("b", lTag), __th_10)
-            val __th_12 = Pair(listOf("lbl", lOvf), __th_11)
-            val __th_13 = Pair(listOf("adr-lbl", 9L, "rt_lib_fs_guard"), __th_12)
-            val __th_14 = Pair(listOf("lbl", lOcas), __th_13)
-            val __th_15 = Pair(listOf("ldaxr-x", 10L, 9L), __th_14)
-            val __th_16 = Pair(listOf("cmp-i", 10L, 2L), __th_15)
-            val __th_17 = Pair(listOf("bcond", "eq", lRetu), __th_16)
-            val __th_18 = Pair(listOf("cbnz", 10L, lUninit), __th_17)
-            val __th_19 = Pair(listOf("movz", 11L, 2L, 0L), __th_18)
-            val __th_20 = Pair(listOf("stlxr-x", 12L, 11L, 9L), __th_19)
-            val __th_21 = Pair(listOf("cbnz", 12L, lOcas), __th_20)
-            val __th_22 = Pair(listOf("b", lRetu), __th_21)
-            val __th_23 = Pair(listOf("lbl", lUninit), __th_22)
-            val __th_24 = Pair(listOf("cmp-i", 10L, 1L), __th_23)
-            val __th_25 = Pair(listOf("bcond", "ne", lSh), __th_24)
-            val __th_26 = Pair(listOf("movz", 11L, 4L, 0L), __th_25)
-            val __th_27 = Pair(listOf("stlxr-x", 12L, 11L, 9L), __th_26)
-            val __th_28 = Pair(listOf("cbnz", 12L, lSlow), __th_27)
-            val __th_29 = Pair(listOf("b", lRetu), __th_28)
-            val __th_30 = Pair(listOf("lbl", lSh), __th_29)
-            val __th_31 = Pair(listOf("cmp-i", 10L, 3L), __th_30)
-            val __th_32 = Pair(listOf("bcond", "eq", lShw), __th_31)
-            val __th_33 = Pair(listOf("cmp-i", 10L, 5L), __th_32)
-            val __th_34 = Pair(listOf("bcond", "ne", lRetu), __th_33)
-            val __th_35 = Pair(listOf("lbl", lShw), __th_34)
-            val __th_36 = Pair(listOf("movz", 11L, 6L, 0L), __th_35)
-            val __th_37 = Pair(listOf("stlxr-x", 12L, 11L, 9L), __th_36)
-            val __th_38 = Pair(listOf("cbnz", 12L, lSlow), __th_37)
-            val __th_39 = Pair(listOf("lbl", lRetu), __th_38)
-            xaObjFsA64RetErr(retTy, onErr, __th_39)
+            val __th_2 = Pair(listOf("movz", 14L, 0L, 0L), __th_1)
+            val __th_3 = Pair(listOf("stp-pre", 29L, 30L, 31L, -2L), __th_2)
+            val __th_4 = Pair(listOf("bl", ".Lfs_a64_guard_slow"), __th_3)
+            val __th_5 = Pair(listOf("ldp-post", 29L, 30L, 31L, 2L), __th_4)
+            Pair(listOf("cbz", 9L, lTag), __th_5)
         }
-        return Pair(xaRevPrepend(g2, xaAppendFast(body, reverse(s1))), need1)
+        val s2 = run {
+            if (hasOvf != null) {
+                val __th_1 = s1
+                val __th_2 = Pair(listOf("b", lRetu), __th_1)
+                val __th_3 = Pair(listOf("lbl", lOvf), __th_2)
+                val __th_4 = Pair(listOf("movz", 14L, 1L, 0L), __th_3)
+                val __th_5 = Pair(listOf("stp-pre", 29L, 30L, 31L, -2L), __th_4)
+                val __th_6 = Pair(listOf("bl", ".Lfs_a64_guard_slow"), __th_5)
+                Pair(listOf("ldp-post", 29L, 30L, 31L, 2L), __th_6)
+            } else {
+                s1
+            }
+        }
+        val s3 = xaObjFsA64RetErr(retTy, onErr, Pair(listOf("lbl", lRetu), s2))
+        return Pair(xaRevPrepend(g2, xaAppendFast(body, reverse(s3))), need1)
     }
 }
 

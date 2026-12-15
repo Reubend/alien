@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 141 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 144 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -3473,6 +3473,39 @@ def xa_be_a64_compile_fn_with_tgt_sv_nhr(air_l_fn0, fn_lbl_map, data_map, cmod, 
 def xa_be_a64_compile_fn_with_tgt_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, ipra):
     return xa_be_a64_compile_fn_with_tgt_sv_nhr_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, None, ipra)
 
+# Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+# local
+def xa_be_a64_peep_has_ft_b_p(xs):
+    if (xs is None):
+        return None
+    else:
+        ins = head(xs)
+        if ((al_eq(head(ins), sym("b")) or al_eq(head(ins), sym("b-far"))) and
+            al_truthy(xa_be_a64_peep_leading_lbl_p(tail(xs), nth(1, ins)))):
+            return True
+        else:
+            return xa_be_a64_peep_has_ft_b_p(tail(xs))
+
+# Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+# local
+def xa_be_a64_peep_strip_ft_b_loop(xs, acc):
+    if (xs is None):
+        return reverse(acc)
+    else:
+        ins = head(xs)
+        if ((al_eq(head(ins), sym("b")) or al_eq(head(ins), sym("b-far"))) and
+            al_truthy(xa_be_a64_peep_leading_lbl_p(tail(xs), nth(1, ins)))):
+            return xa_be_a64_peep_strip_ft_b_loop(tail(xs), acc)
+        else:
+            return xa_be_a64_peep_strip_ft_b_loop(tail(xs), cons(ins, acc))
+
+# local
+def xa_be_a64_peep_strip_ft_b(xs):
+    if al_truthy(xa_be_a64_peep_has_ft_b_p(xs)):
+        return xa_be_a64_peep_strip_ft_b_loop(xs, None)
+    else:
+        return xs
+
 # Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 # local
 def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, nhr, ipra, ev_p):
@@ -3596,11 +3629,12 @@ def xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast
         new_cmod = tail(sw_res)
         n_gc_slots = xa_be_a64_fr_n_tot(fr)
         tot_bytes = xa_be_a64_fr_tot_below(fr)
-        ir_list = (
+        ir_list0 = (
             ir_pp
             if (al_truthy(isr_p) or al_truthy(leaf_cabi_p))
             else xa_be_a64_compact_raw_frame(ir_pp, no_tc_p, noguard_p, xa_be_a64_fr_counted_p(fr), has_fp, ipra_lbl_m)
         )
+        ir_list = (ir_list0 if al_truthy(isr_p) else xa_be_a64_peep_strip_ft_b(ir_list0))
         min_guard = (0 if al_truthy(xa_be_a64_fr_frameless_p(fr)) else al_wrap((tot_bytes + 16)))
         chk = (
             xa_be_a64_check_ir_full(ir_list, xa_be_a64_fr_counted_p(fr), n_gc_slots, noguard_p, min_guard)

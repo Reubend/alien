@@ -1246,7 +1246,6 @@ def xa_be_a64_peep_fold_ccmp(ins, r1, flag_m, copy_m):
             return None
 
 # Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated.
-# local
 def xa_be_a64_peep_trap_nonbr_refs(xs, m):
     if (xs is None):
         return m

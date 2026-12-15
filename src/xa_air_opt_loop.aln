@@ -2838,7 +2838,10 @@
                (list f3 (nth 1 pm) (nth 2 pm) (if (eq f3 (nth 0 pm)) (nth 3 pm) nil))))
          (f4 (if (fx> (nth 2 pw) (nth 2 pm)) (xa-air-opt-l-fn-core (nth 0 pw)) (nth 0 pw)))
          (p2 (xa-air-opt-loop-phase-c 'lsr f4 (nth 1 pw) (nth 2 pw) 6 (if (eq f4 (nth 0 pw)) (nth 3 pw) nil)))
-         (p3 (xa-air-opt-loop-phase-c 'unroll (nth 0 p2) (nth 1 p2) (nth 2 p2) 6 (nth 3 p2))))
+         (f5 (nth 0 p2))
+         (no-unroll (or (xa-air-opt-licm-tag-p (xa-air-fn-attrs f5) "opt-size")
+                        (xa-air-opt-licm-tag-p (xa-air-fn-attrs f5) "wasm-compact")))
+         (p3 (if no-unroll p2 (xa-air-opt-loop-phase-c 'unroll f5 (nth 1 p2) (nth 2 p2) 6 (nth 3 p2)))))
     (list (nth 0 p3) (nth 2 p3))))
 
 ;; Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`

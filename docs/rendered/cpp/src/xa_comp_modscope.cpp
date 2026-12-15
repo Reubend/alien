@@ -2384,6 +2384,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_list(int64_t{0}, al_cat(pfx, "alien_lib_thread_detach")),
     al_list(int64_t{27}, int64_t{0}, int64_t{0}),
     al_list(int64_t{21}),
+    al_list(int64_t{0}, al_cat(pfx, "alien_lib_thread_trim")),
+    al_list(int64_t{27}, int64_t{0}, int64_t{0}),
+    al_list(int64_t{21}),
     al_list(int64_t{0}, al_cat(pfx, "alien_last_error")),
     al_list(int64_t{16}, int64_t{11}, "rt_lib_fs_guard"),
     al_list(int64_t{10}, int64_t{11}, int64_t{2}),
@@ -3590,6 +3593,9 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     al_list(al_sym("lbl"), al_cat(pfx, "alien_lib_thread_detach")),
     sexp(al_sym("movz"), int64_t{0}, int64_t{0}, int64_t{0}),
     sexp(al_sym("ret")),
+    al_list(al_sym("lbl"), al_cat(pfx, "alien_lib_thread_trim")),
+    sexp(al_sym("movz"), int64_t{0}, int64_t{0}, int64_t{0}),
+    sexp(al_sym("ret")),
     al_list(al_sym("lbl"), al_cat(pfx, "alien_last_error")),
     sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_fs_guard"),
     sexp(al_sym("ldar-x"), int64_t{10}, int64_t{9}),
@@ -3640,6 +3646,47 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     sexp(al_sym("cbnz"), int64_t{12}, ".Lfs_a64_init_lp"),
     sexp(al_sym("lbl"), ".Lfs_a64_init_ok"),
     sexp(al_sym("movz"), int64_t{0}, int64_t{0}, int64_t{0}),
+    sexp(al_sym("ret")),
+    sexp(al_sym("lbl"), ".Lfs_a64_guard_slow"),
+    sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_fs_guard"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_lp"),
+    sexp(al_sym("ldaxr-x"), int64_t{10}, int64_t{9}),
+    sexp(al_sym("cbnz"), int64_t{14}, ".Lfs_a64_gs_ovf"),
+    sexp(al_sym("cbz"), int64_t{10}, ".Lfs_a64_gs_ok"),
+    sexp(al_sym("cmp-i"), int64_t{10}, int64_t{2}),
+    sexp(al_sym("bcond"), "ne", ".Lfs_a64_gs_un"),
+    sexp(al_sym("movz"), int64_t{11}, int64_t{0}, int64_t{0}),
+    sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}),
+    sexp(al_sym("cbnz"), int64_t{12}, ".Lfs_a64_gs_lp"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_ok"),
+    sexp(al_sym("movz"), int64_t{9}, int64_t{0}, int64_t{0}),
+    sexp(al_sym("ret")),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_ovf"),
+    sexp(al_sym("cmp-i"), int64_t{10}, int64_t{2}),
+    sexp(al_sym("bcond"), "eq", ".Lfs_a64_gs_fail"),
+    sexp(al_sym("cbnz"), int64_t{10}, ".Lfs_a64_gs_un"),
+    sexp(al_sym("movz"), int64_t{11}, int64_t{2}, int64_t{0}),
+    sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}),
+    sexp(al_sym("cbnz"), int64_t{12}, ".Lfs_a64_gs_lp"),
+    sexp(al_sym("b"), ".Lfs_a64_gs_fail"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_un"),
+    sexp(al_sym("cmp-i"), int64_t{10}, int64_t{1}),
+    sexp(al_sym("bcond"), "ne", ".Lfs_a64_gs_sh"),
+    sexp(al_sym("movz"), int64_t{11}, int64_t{4}, int64_t{0}),
+    sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}),
+    sexp(al_sym("cbnz"), int64_t{12}, ".Lfs_a64_gs_lp"),
+    sexp(al_sym("b"), ".Lfs_a64_gs_fail"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_sh"),
+    sexp(al_sym("cmp-i"), int64_t{10}, int64_t{3}),
+    sexp(al_sym("bcond"), "eq", ".Lfs_a64_gs_shw"),
+    sexp(al_sym("cmp-i"), int64_t{10}, int64_t{5}),
+    sexp(al_sym("bcond"), "ne", ".Lfs_a64_gs_fail"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_shw"),
+    sexp(al_sym("movz"), int64_t{11}, int64_t{6}, int64_t{0}),
+    sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}),
+    sexp(al_sym("cbnz"), int64_t{12}, ".Lfs_a64_gs_lp"),
+    sexp(al_sym("lbl"), ".Lfs_a64_gs_fail"),
+    sexp(al_sym("movz"), int64_t{9}, int64_t{1}, int64_t{0}),
     sexp(al_sym("ret"))
   );
 }
@@ -4280,13 +4327,8 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     const auto body = al_head(cl_res);
     const auto need1 = al_tail(cl_res);
     const auto l_slow = al_cat(".Lfs_a64_slow_", c_sym);
-    const auto l_cas = al_cat(".Lfs_a64_cas_", c_sym);
     const auto l_tag = al_cat(".Lfs_a64_tag_", c_sym);
     const auto l_ovf = al_cat(".Lfs_a64_ovf_", c_sym);
-    const auto l_ocas = al_cat(".Lfs_a64_ocas_", c_sym);
-    const auto l_uninit = al_cat(".Lfs_a64_un_", c_sym);
-    const auto l_sh = al_cat(".Lfs_a64_sh_", c_sym);
-    const auto l_shw = al_cat(".Lfs_a64_shw_", c_sym);
     const auto l_retu = al_cat(".Lfs_a64_ru_", c_sym);
     const auto g0 = [&]() -> AlVal {
       [[maybe_unused]] const auto _x_th_1 = al_list(al_list(al_sym("lbl"), c_sym));
@@ -4296,55 +4338,32 @@ template <typename F> inline std::vector<AlVal> al_try(F&& fn) { return {AlVal(f
     }();
     const auto g1 = xa_be_a64_leaf_check_args(params, int64_t{0}, l_slow, g0);
     const auto g2 = al_if(al_truthy(untag_p), [&]() { return al_cons(al_list(al_sym("lbl"), l_tag), g1); }, [&]() { return xa_be_a64_leaf_tag_args(params, int64_t{0}, al_cons(al_list(al_sym("lbl"), l_tag), g1)); });
-    const auto s0 = xa_be_a64_leaf_check_args(
-      params,
-      int64_t{0},
-      l_ovf,
-      al_list(al_list(al_sym("lbl"), l_slow))
-    );
+    const auto s_hdr = al_list(al_list(al_sym("lbl"), l_slow));
+    const auto s0 = xa_be_a64_leaf_check_args(params, int64_t{0}, l_ovf, s_hdr);
+    const auto has_ovf = (!(al_eq(s0, s_hdr)));
     const auto s1 = [&]() -> AlVal {
       [[maybe_unused]] const auto _x_th_1 = s0;
-      [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_fs_guard"), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("lbl"), l_cas), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("ldaxr-x"), int64_t{10}, int64_t{9}), _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = al_cons(al_list(al_sym("cbz"), int64_t{10}, l_tag), _x_th_4);
-      [[maybe_unused]] const auto _x_th_6 = al_cons(sexp(al_sym("cmp-i"), int64_t{10}, int64_t{2}), _x_th_5);
-      [[maybe_unused]] const auto _x_th_7 = al_cons(al_list(al_sym("bcond"), "ne", l_uninit), _x_th_6);
-      [[maybe_unused]] const auto _x_th_8 = al_cons(sexp(al_sym("movz"), int64_t{11}, int64_t{0}, int64_t{0}), _x_th_7);
-      [[maybe_unused]] const auto _x_th_9 = al_cons(sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}), _x_th_8);
-      [[maybe_unused]] const auto _x_th_10 = al_cons(al_list(al_sym("cbnz"), int64_t{12}, l_cas), _x_th_9);
-      [[maybe_unused]] const auto _x_th_11 = al_cons(al_list(al_sym("b"), l_tag), _x_th_10);
-      [[maybe_unused]] const auto _x_th_12 = al_cons(al_list(al_sym("lbl"), l_ovf), _x_th_11);
-      [[maybe_unused]] const auto _x_th_13 = al_cons(sexp(al_sym("adr-lbl"), int64_t{9}, "rt_lib_fs_guard"), _x_th_12);
-      [[maybe_unused]] const auto _x_th_14 = al_cons(al_list(al_sym("lbl"), l_ocas), _x_th_13);
-      [[maybe_unused]] const auto _x_th_15 = al_cons(sexp(al_sym("ldaxr-x"), int64_t{10}, int64_t{9}), _x_th_14);
-      [[maybe_unused]] const auto _x_th_16 = al_cons(sexp(al_sym("cmp-i"), int64_t{10}, int64_t{2}), _x_th_15);
-      [[maybe_unused]] const auto _x_th_17 = al_cons(al_list(al_sym("bcond"), "eq", l_retu), _x_th_16);
-      [[maybe_unused]] const auto _x_th_18 = al_cons(al_list(al_sym("cbnz"), int64_t{10}, l_uninit), _x_th_17);
-      [[maybe_unused]] const auto _x_th_19 = al_cons(sexp(al_sym("movz"), int64_t{11}, int64_t{2}, int64_t{0}), _x_th_18);
-      [[maybe_unused]] const auto _x_th_20 = al_cons(sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}), _x_th_19);
-      [[maybe_unused]] const auto _x_th_21 = al_cons(al_list(al_sym("cbnz"), int64_t{12}, l_ocas), _x_th_20);
-      [[maybe_unused]] const auto _x_th_22 = al_cons(al_list(al_sym("b"), l_retu), _x_th_21);
-      [[maybe_unused]] const auto _x_th_23 = al_cons(al_list(al_sym("lbl"), l_uninit), _x_th_22);
-      [[maybe_unused]] const auto _x_th_24 = al_cons(sexp(al_sym("cmp-i"), int64_t{10}, int64_t{1}), _x_th_23);
-      [[maybe_unused]] const auto _x_th_25 = al_cons(al_list(al_sym("bcond"), "ne", l_sh), _x_th_24);
-      [[maybe_unused]] const auto _x_th_26 = al_cons(sexp(al_sym("movz"), int64_t{11}, int64_t{4}, int64_t{0}), _x_th_25);
-      [[maybe_unused]] const auto _x_th_27 = al_cons(sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}), _x_th_26);
-      [[maybe_unused]] const auto _x_th_28 = al_cons(al_list(al_sym("cbnz"), int64_t{12}, l_slow), _x_th_27);
-      [[maybe_unused]] const auto _x_th_29 = al_cons(al_list(al_sym("b"), l_retu), _x_th_28);
-      [[maybe_unused]] const auto _x_th_30 = al_cons(al_list(al_sym("lbl"), l_sh), _x_th_29);
-      [[maybe_unused]] const auto _x_th_31 = al_cons(sexp(al_sym("cmp-i"), int64_t{10}, int64_t{3}), _x_th_30);
-      [[maybe_unused]] const auto _x_th_32 = al_cons(al_list(al_sym("bcond"), "eq", l_shw), _x_th_31);
-      [[maybe_unused]] const auto _x_th_33 = al_cons(sexp(al_sym("cmp-i"), int64_t{10}, int64_t{5}), _x_th_32);
-      [[maybe_unused]] const auto _x_th_34 = al_cons(al_list(al_sym("bcond"), "ne", l_retu), _x_th_33);
-      [[maybe_unused]] const auto _x_th_35 = al_cons(al_list(al_sym("lbl"), l_shw), _x_th_34);
-      [[maybe_unused]] const auto _x_th_36 = al_cons(sexp(al_sym("movz"), int64_t{11}, int64_t{6}, int64_t{0}), _x_th_35);
-      [[maybe_unused]] const auto _x_th_37 = al_cons(sexp(al_sym("stlxr-x"), int64_t{12}, int64_t{11}, int64_t{9}), _x_th_36);
-      [[maybe_unused]] const auto _x_th_38 = al_cons(al_list(al_sym("cbnz"), int64_t{12}, l_slow), _x_th_37);
-      [[maybe_unused]] const auto _x_th_39 = al_cons(al_list(al_sym("lbl"), l_retu), _x_th_38);
-      return xa_obj_fs_a64_ret_err(ret_ty, on_err, _x_th_39);
+      [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("movz"), int64_t{14}, int64_t{0}, int64_t{0}), _x_th_1);
+      [[maybe_unused]] const auto _x_th_3 = al_cons(sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}), _x_th_2);
+      [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("bl"), ".Lfs_a64_guard_slow"), _x_th_3);
+      [[maybe_unused]] const auto _x_th_5 = al_cons(sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}), _x_th_4);
+      return al_cons(al_list(al_sym("cbz"), int64_t{9}, l_tag), _x_th_5);
     }();
-    return al_cons(xa_rev_prepend(g2, xa_append_fast(body, al_reverse(s1))), need1);
+    const auto s2 = [&]() -> AlVal {
+      if (al_truthy(has_ovf)) {
+        [[maybe_unused]] const auto _x_th_1 = s1;
+        [[maybe_unused]] const auto _x_th_2 = al_cons(al_list(al_sym("b"), l_retu), _x_th_1);
+        [[maybe_unused]] const auto _x_th_3 = al_cons(al_list(al_sym("lbl"), l_ovf), _x_th_2);
+        [[maybe_unused]] const auto _x_th_4 = al_cons(sexp(al_sym("movz"), int64_t{14}, int64_t{1}, int64_t{0}), _x_th_3);
+        [[maybe_unused]] const auto _x_th_5 = al_cons(sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}), _x_th_4);
+        [[maybe_unused]] const auto _x_th_6 = al_cons(sexp(al_sym("bl"), ".Lfs_a64_guard_slow"), _x_th_5);
+        return al_cons(sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}), _x_th_6);
+      } else {
+        return s1;
+      }
+    }();
+    const auto s3 = xa_obj_fs_a64_ret_err(ret_ty, on_err, al_cons(al_list(al_sym("lbl"), l_retu), s2));
+    return al_cons(xa_rev_prepend(g2, xa_append_fast(body, al_reverse(s3))), need1);
   }
 }
 

@@ -1561,6 +1561,9 @@ private func xaObjFsX64Lifecycle(_ libPfx: Any?) -> Any? {
         [0, pfx + "alien_lib_thread_detach"],
         [27, 0, 0],
         [21],
+        [0, pfx + "alien_lib_thread_trim"],
+        [27, 0, 0],
+        [21],
         [0, pfx + "alien_last_error"],
         [16, 11, "rt_lib_fs_guard"],
         [10, 11, 2],
@@ -2468,6 +2471,9 @@ private func xaObjFsA64Lifecycle(_ libPfx: Any?) -> Any? {
         ["lbl", pfx + "alien_lib_thread_detach"],
         ["movz", 0, 0, 0],
         ["ret"],
+        ["lbl", pfx + "alien_lib_thread_trim"],
+        ["movz", 0, 0, 0],
+        ["ret"],
         ["lbl", pfx + "alien_last_error"],
         ["adr-lbl", 9, "rt_lib_fs_guard"],
         ["ldar-x", 10, 9],
@@ -2518,6 +2524,47 @@ private func xaObjFsA64Lifecycle(_ libPfx: Any?) -> Any? {
         ["cbnz", 12, ".Lfs_a64_init_lp"],
         ["lbl", ".Lfs_a64_init_ok"],
         ["movz", 0, 0, 0],
+        ["ret"],
+        ["lbl", ".Lfs_a64_guard_slow"],
+        ["adr-lbl", 9, "rt_lib_fs_guard"],
+        ["lbl", ".Lfs_a64_gs_lp"],
+        ["ldaxr-x", 10, 9],
+        ["cbnz", 14, ".Lfs_a64_gs_ovf"],
+        ["cbz", 10, ".Lfs_a64_gs_ok"],
+        ["cmp-i", 10, 2],
+        ["bcond", "ne", ".Lfs_a64_gs_un"],
+        ["movz", 11, 0, 0],
+        ["stlxr-x", 12, 11, 9],
+        ["cbnz", 12, ".Lfs_a64_gs_lp"],
+        ["lbl", ".Lfs_a64_gs_ok"],
+        ["movz", 9, 0, 0],
+        ["ret"],
+        ["lbl", ".Lfs_a64_gs_ovf"],
+        ["cmp-i", 10, 2],
+        ["bcond", "eq", ".Lfs_a64_gs_fail"],
+        ["cbnz", 10, ".Lfs_a64_gs_un"],
+        ["movz", 11, 2, 0],
+        ["stlxr-x", 12, 11, 9],
+        ["cbnz", 12, ".Lfs_a64_gs_lp"],
+        ["b", ".Lfs_a64_gs_fail"],
+        ["lbl", ".Lfs_a64_gs_un"],
+        ["cmp-i", 10, 1],
+        ["bcond", "ne", ".Lfs_a64_gs_sh"],
+        ["movz", 11, 4, 0],
+        ["stlxr-x", 12, 11, 9],
+        ["cbnz", 12, ".Lfs_a64_gs_lp"],
+        ["b", ".Lfs_a64_gs_fail"],
+        ["lbl", ".Lfs_a64_gs_sh"],
+        ["cmp-i", 10, 3],
+        ["bcond", "eq", ".Lfs_a64_gs_shw"],
+        ["cmp-i", 10, 5],
+        ["bcond", "ne", ".Lfs_a64_gs_fail"],
+        ["lbl", ".Lfs_a64_gs_shw"],
+        ["movz", 11, 6, 0],
+        ["stlxr-x", 12, 11, 9],
+        ["cbnz", 12, ".Lfs_a64_gs_lp"],
+        ["lbl", ".Lfs_a64_gs_fail"],
+        ["movz", 9, 1, 0],
         ["ret"]
     ]
 }
@@ -2943,13 +2990,8 @@ private func xaObjFsA64Tramp(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ fnLblMap: A
         let body = clRes.0
         let need1 = clRes.1
         let lSlow = ".Lfs_a64_slow_" + cSym
-        let lCas = ".Lfs_a64_cas_" + cSym
         let lTag = ".Lfs_a64_tag_" + cSym
         let lOvf = ".Lfs_a64_ovf_" + cSym
-        let lOcas = ".Lfs_a64_ocas_" + cSym
-        let lUninit = ".Lfs_a64_un_" + cSym
-        let lSh = ".Lfs_a64_sh_" + cSym
-        let lShw = ".Lfs_a64_shw_" + cSym
         let lRetu = ".Lfs_a64_ru_" + cSym
         let g0 = ({
             let __th_1 = [["lbl", cSym]]
@@ -2959,50 +3001,32 @@ private func xaObjFsA64Tramp(_ d: Any?, _ flbl: Any?, _ idx: Any?, _ fnLblMap: A
         }())
         let g1 = xaBeA64LeafCheckArgs(params, 0, lSlow, g0)
         let g2 = (untagP != nil ? (["lbl", lTag], g1) : xaBeA64LeafTagArgs(params, 0, (["lbl", lTag], g1)))
-        let s0 = xaBeA64LeafCheckArgs(params, 0, lOvf, [["lbl", lSlow]])
+        let sHdr = [["lbl", lSlow]]
+        let s0 = xaBeA64LeafCheckArgs(params, 0, lOvf, sHdr)
+        let hasOvf = !(s0 == sHdr)
         let s1 = ({
             let __th_1 = s0
-            let __th_2 = (["adr-lbl", 9, "rt_lib_fs_guard"], __th_1)
-            let __th_3 = (["lbl", lCas], __th_2)
-            let __th_4 = (["ldaxr-x", 10, 9], __th_3)
-            let __th_5 = (["cbz", 10, lTag], __th_4)
-            let __th_6 = (["cmp-i", 10, 2], __th_5)
-            let __th_7 = (["bcond", "ne", lUninit], __th_6)
-            let __th_8 = (["movz", 11, 0, 0], __th_7)
-            let __th_9 = (["stlxr-x", 12, 11, 9], __th_8)
-            let __th_10 = (["cbnz", 12, lCas], __th_9)
-            let __th_11 = (["b", lTag], __th_10)
-            let __th_12 = (["lbl", lOvf], __th_11)
-            let __th_13 = (["adr-lbl", 9, "rt_lib_fs_guard"], __th_12)
-            let __th_14 = (["lbl", lOcas], __th_13)
-            let __th_15 = (["ldaxr-x", 10, 9], __th_14)
-            let __th_16 = (["cmp-i", 10, 2], __th_15)
-            let __th_17 = (["bcond", "eq", lRetu], __th_16)
-            let __th_18 = (["cbnz", 10, lUninit], __th_17)
-            let __th_19 = (["movz", 11, 2, 0], __th_18)
-            let __th_20 = (["stlxr-x", 12, 11, 9], __th_19)
-            let __th_21 = (["cbnz", 12, lOcas], __th_20)
-            let __th_22 = (["b", lRetu], __th_21)
-            let __th_23 = (["lbl", lUninit], __th_22)
-            let __th_24 = (["cmp-i", 10, 1], __th_23)
-            let __th_25 = (["bcond", "ne", lSh], __th_24)
-            let __th_26 = (["movz", 11, 4, 0], __th_25)
-            let __th_27 = (["stlxr-x", 12, 11, 9], __th_26)
-            let __th_28 = (["cbnz", 12, lSlow], __th_27)
-            let __th_29 = (["b", lRetu], __th_28)
-            let __th_30 = (["lbl", lSh], __th_29)
-            let __th_31 = (["cmp-i", 10, 3], __th_30)
-            let __th_32 = (["bcond", "eq", lShw], __th_31)
-            let __th_33 = (["cmp-i", 10, 5], __th_32)
-            let __th_34 = (["bcond", "ne", lRetu], __th_33)
-            let __th_35 = (["lbl", lShw], __th_34)
-            let __th_36 = (["movz", 11, 6, 0], __th_35)
-            let __th_37 = (["stlxr-x", 12, 11, 9], __th_36)
-            let __th_38 = (["cbnz", 12, lSlow], __th_37)
-            let __th_39 = (["lbl", lRetu], __th_38)
-            return xaObjFsA64RetErr(retTy, onErr, __th_39)
+            let __th_2 = (["movz", 14, 0, 0], __th_1)
+            let __th_3 = (["stp-pre", 29, 30, 31, -2], __th_2)
+            let __th_4 = (["bl", ".Lfs_a64_guard_slow"], __th_3)
+            let __th_5 = (["ldp-post", 29, 30, 31, 2], __th_4)
+            return (["cbz", 9, lTag], __th_5)
         }())
-        return (xaRevPrepend(g2, xaAppendFast(body, reverse(s1))), need1)
+        let s2 = ({
+            if hasOvf != nil {
+                let __th_1 = s1
+                let __th_2 = (["b", lRetu], __th_1)
+                let __th_3 = (["lbl", lOvf], __th_2)
+                let __th_4 = (["movz", 14, 1, 0], __th_3)
+                let __th_5 = (["stp-pre", 29, 30, 31, -2], __th_4)
+                let __th_6 = (["bl", ".Lfs_a64_guard_slow"], __th_5)
+                return (["ldp-post", 29, 30, 31, 2], __th_6)
+            } else {
+                return s1
+            }
+        }())
+        let s3 = xaObjFsA64RetErr(retTy, onErr, (["lbl", lRetu], s2))
+        return (xaRevPrepend(g2, xaAppendFast(body, reverse(s3))), need1)
     }
 }
 

@@ -1352,6 +1352,9 @@ def xa_obj_fs_x64_lifecycle(lib_pfx):
         [0, (pfx + "alien_lib_thread_detach")],
         [27, 0, 0],
         [21],
+        [0, (pfx + "alien_lib_thread_trim")],
+        [27, 0, 0],
+        [21],
         [0, (pfx + "alien_last_error")],
         [16, 11, "rt_lib_fs_guard"],
         [10, 11, 2],
@@ -2352,6 +2355,9 @@ def xa_obj_fs_a64_lifecycle(lib_pfx):
         [sym("lbl"), (pfx + "alien_lib_thread_detach")],
         [sym("movz"), 0, 0, 0],
         [sym("ret")],
+        [sym("lbl"), (pfx + "alien_lib_thread_trim")],
+        [sym("movz"), 0, 0, 0],
+        [sym("ret")],
         [sym("lbl"), (pfx + "alien_last_error")],
         [sym("adr-lbl"), 9, "rt_lib_fs_guard"],
         [sym("ldar-x"), 10, 9],
@@ -2402,6 +2408,47 @@ def xa_obj_fs_a64_lifecycle(lib_pfx):
         [sym("cbnz"), 12, ".Lfs_a64_init_lp"],
         [sym("lbl"), ".Lfs_a64_init_ok"],
         [sym("movz"), 0, 0, 0],
+        [sym("ret")],
+        [sym("lbl"), ".Lfs_a64_guard_slow"],
+        [sym("adr-lbl"), 9, "rt_lib_fs_guard"],
+        [sym("lbl"), ".Lfs_a64_gs_lp"],
+        [sym("ldaxr-x"), 10, 9],
+        [sym("cbnz"), 14, ".Lfs_a64_gs_ovf"],
+        [sym("cbz"), 10, ".Lfs_a64_gs_ok"],
+        [sym("cmp-i"), 10, 2],
+        [sym("bcond"), "ne", ".Lfs_a64_gs_un"],
+        [sym("movz"), 11, 0, 0],
+        [sym("stlxr-x"), 12, 11, 9],
+        [sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        [sym("lbl"), ".Lfs_a64_gs_ok"],
+        [sym("movz"), 9, 0, 0],
+        [sym("ret")],
+        [sym("lbl"), ".Lfs_a64_gs_ovf"],
+        [sym("cmp-i"), 10, 2],
+        [sym("bcond"), "eq", ".Lfs_a64_gs_fail"],
+        [sym("cbnz"), 10, ".Lfs_a64_gs_un"],
+        [sym("movz"), 11, 2, 0],
+        [sym("stlxr-x"), 12, 11, 9],
+        [sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        [sym("b"), ".Lfs_a64_gs_fail"],
+        [sym("lbl"), ".Lfs_a64_gs_un"],
+        [sym("cmp-i"), 10, 1],
+        [sym("bcond"), "ne", ".Lfs_a64_gs_sh"],
+        [sym("movz"), 11, 4, 0],
+        [sym("stlxr-x"), 12, 11, 9],
+        [sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        [sym("b"), ".Lfs_a64_gs_fail"],
+        [sym("lbl"), ".Lfs_a64_gs_sh"],
+        [sym("cmp-i"), 10, 3],
+        [sym("bcond"), "eq", ".Lfs_a64_gs_shw"],
+        [sym("cmp-i"), 10, 5],
+        [sym("bcond"), "ne", ".Lfs_a64_gs_fail"],
+        [sym("lbl"), ".Lfs_a64_gs_shw"],
+        [sym("movz"), 11, 6, 0],
+        [sym("stlxr-x"), 12, 11, 9],
+        [sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        [sym("lbl"), ".Lfs_a64_gs_fail"],
+        [sym("movz"), 9, 1, 0],
         [sym("ret")]
     ]
 
@@ -2925,13 +2972,8 @@ def xa_obj_fs_a64_tramp(d, flbl, idx, fn_lbl_map, need):
         body = head(cl_res)
         need1 = tail(cl_res)
         l_slow = (".Lfs_a64_slow_" + c_sym)
-        l_cas = (".Lfs_a64_cas_" + c_sym)
         l_tag = (".Lfs_a64_tag_" + c_sym)
         l_ovf = (".Lfs_a64_ovf_" + c_sym)
-        l_ocas = (".Lfs_a64_ocas_" + c_sym)
-        l_uninit = (".Lfs_a64_un_" + c_sym)
-        l_sh = (".Lfs_a64_sh_" + c_sym)
-        l_shw = (".Lfs_a64_shw_" + c_sym)
         l_retu = (".Lfs_a64_ru_" + c_sym)
         g0 = (
             lambda __th_1:
@@ -2946,7 +2988,9 @@ def xa_obj_fs_a64_tramp(d, flbl, idx, fn_lbl_map, need):
             if al_truthy(untag_p)
             else xa_be_a64_leaf_tag_args(params, 0, cons([sym("lbl"), l_tag], g1))
         )
-        s0 = xa_be_a64_leaf_check_args(params, 0, l_ovf, [[sym("lbl"), l_slow]])
+        s_hdr = [[sym("lbl"), l_slow]]
+        s0 = xa_be_a64_leaf_check_args(params, 0, l_ovf, s_hdr)
+        has_ovf = al_bool((not al_eq(s0, s_hdr)))
         s1 = (
             lambda __th_1:
                 (
@@ -2957,115 +3001,37 @@ def xa_obj_fs_a64_tramp(d, flbl, idx, fn_lbl_map, need):
                                     lambda __th_4:
                                         (
                                             lambda __th_5:
-                                                (
-                                                    lambda __th_6:
-                                                        (
-                                                            lambda __th_7:
-                                                                (
-                                                                    lambda __th_8:
-                                                                        (
-                                                                            lambda __th_9:
-                                                                                (
-                                                                                    lambda __th_10:
-                                                                                        (
-                                                                                            lambda __th_11:
-                                                                                                (
-                                                                                                    lambda __th_12:
-                                                                                                        (
-                                                                                                            lambda __th_13:
-                                                                                                                (
-                                                                                                                    lambda __th_14:
-                                                                                                                        (
-                                                                                                                            lambda __th_15:
-                                                                                                                                (
-                                                                                                                                    lambda __th_16:
-                                                                                                                                        (
-                                                                                                                                            lambda __th_17:
-                                                                                                                                                (
-                                                                                                                                                    lambda __th_18:
-                                                                                                                                                        (
-                                                                                                                                                            lambda __th_19:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda __th_20:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda __th_21:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda __th_22:
-                                                                                                                                                                                        (
-                                                                                                                                                                                            lambda __th_23:
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    lambda __th_24:
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            lambda __th_25:
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    lambda __th_26:
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            lambda __th_27:
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    lambda __th_28:
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            lambda __th_29:
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    lambda __th_30:
-                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                            lambda __th_31:
-                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                    lambda __th_32:
-                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                            lambda __th_33:
-                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                    lambda __th_34:
-                                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                                            lambda __th_35:
-                                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                                    lambda __th_36:
-                                                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                                                            lambda __th_37:
-                                                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                                                    lambda __th_38:
-                                                                                                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                                                                                                            lambda __th_39:
-                                                                                                                                                                                                                                                                                                                                xa_obj_fs_a64_ret_err(ret_ty, on_err, __th_39)
-                                                                                                                                                                                                                                                                                                                        )(cons([sym("lbl"), l_retu], __th_38))
-                                                                                                                                                                                                                                                                                                                )(cons([sym("cbnz"), 12, l_slow], __th_37))
-                                                                                                                                                                                                                                                                                                        )(cons([sym("stlxr-x"), 12, 11, 9], __th_36))
-                                                                                                                                                                                                                                                                                                )(cons([sym("movz"), 11, 6, 0], __th_35))
-                                                                                                                                                                                                                                                                                        )(cons([sym("lbl"), l_shw], __th_34))
-                                                                                                                                                                                                                                                                                )(cons([sym("bcond"), "ne", l_retu], __th_33))
-                                                                                                                                                                                                                                                                        )(cons([sym("cmp-i"), 10, 5], __th_32))
-                                                                                                                                                                                                                                                                )(cons([sym("bcond"), "eq", l_shw], __th_31))
-                                                                                                                                                                                                                                                        )(cons([sym("cmp-i"), 10, 3], __th_30))
-                                                                                                                                                                                                                                                )(cons([sym("lbl"), l_sh], __th_29))
-                                                                                                                                                                                                                                        )(cons([sym("b"), l_retu], __th_28))
-                                                                                                                                                                                                                                )(cons([sym("cbnz"), 12, l_slow], __th_27))
-                                                                                                                                                                                                                        )(cons([sym("stlxr-x"), 12, 11, 9], __th_26))
-                                                                                                                                                                                                                )(cons([sym("movz"), 11, 4, 0], __th_25))
-                                                                                                                                                                                                        )(cons([sym("bcond"), "ne", l_sh], __th_24))
-                                                                                                                                                                                                )(cons([sym("cmp-i"), 10, 1], __th_23))
-                                                                                                                                                                                        )(cons([sym("lbl"), l_uninit], __th_22))
-                                                                                                                                                                                )(cons([sym("b"), l_retu], __th_21))
-                                                                                                                                                                        )(cons([sym("cbnz"), 12, l_ocas], __th_20))
-                                                                                                                                                                )(cons([sym("stlxr-x"), 12, 11, 9], __th_19))
-                                                                                                                                                        )(cons([sym("movz"), 11, 2, 0], __th_18))
-                                                                                                                                                )(cons([sym("cbnz"), 10, l_uninit], __th_17))
-                                                                                                                                        )(cons([sym("bcond"), "eq", l_retu], __th_16))
-                                                                                                                                )(cons([sym("cmp-i"), 10, 2], __th_15))
-                                                                                                                        )(cons([sym("ldaxr-x"), 10, 9], __th_14))
-                                                                                                                )(cons([sym("lbl"), l_ocas], __th_13))
-                                                                                                        )(cons([sym("adr-lbl"), 9, "rt_lib_fs_guard"], __th_12))
-                                                                                                )(cons([sym("lbl"), l_ovf], __th_11))
-                                                                                        )(cons([sym("b"), l_tag], __th_10))
-                                                                                )(cons([sym("cbnz"), 12, l_cas], __th_9))
-                                                                        )(cons([sym("stlxr-x"), 12, 11, 9], __th_8))
-                                                                )(cons([sym("movz"), 11, 0, 0], __th_7))
-                                                        )(cons([sym("bcond"), "ne", l_uninit], __th_6))
-                                                )(cons([sym("cmp-i"), 10, 2], __th_5))
-                                        )(cons([sym("cbz"), 10, l_tag], __th_4))
-                                )(cons([sym("ldaxr-x"), 10, 9], __th_3))
-                        )(cons([sym("lbl"), l_cas], __th_2))
-                )(cons([sym("adr-lbl"), 9, "rt_lib_fs_guard"], __th_1))
+                                                cons([sym("cbz"), 9, l_tag], __th_5)
+                                        )(cons([sym("ldp-post"), 29, 30, 31, 2], __th_4))
+                                )(cons([sym("bl"), ".Lfs_a64_guard_slow"], __th_3))
+                        )(cons([sym("stp-pre"), 29, 30, 31, -2], __th_2))
+                )(cons([sym("movz"), 14, 0, 0], __th_1))
         )(s0)
-        return cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s1))), need1)
+        s2 = (
+            (
+                lambda __th_1:
+                    (
+                        lambda __th_2:
+                            (
+                                lambda __th_3:
+                                    (
+                                        lambda __th_4:
+                                            (
+                                                lambda __th_5:
+                                                    (
+                                                        lambda __th_6:
+                                                            cons([sym("ldp-post"), 29, 30, 31, 2], __th_6)
+                                                    )(cons([sym("bl"), ".Lfs_a64_guard_slow"], __th_5))
+                                            )(cons([sym("stp-pre"), 29, 30, 31, -2], __th_4))
+                                    )(cons([sym("movz"), 14, 1, 0], __th_3))
+                            )(cons([sym("lbl"), l_ovf], __th_2))
+                    )(cons([sym("b"), l_retu], __th_1))
+            )(s1)
+            if al_truthy(has_ovf)
+            else s1
+        )
+        s3 = xa_obj_fs_a64_ret_err(ret_ty, on_err, cons([sym("lbl"), l_retu], s2))
+        return cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s3))), need1)
 
 # local
 def xa_obj_fs_a64_emit_helpers(u_irs, need, acc):

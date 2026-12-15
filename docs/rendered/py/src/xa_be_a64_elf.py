@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 132 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 135 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -855,9 +855,54 @@ def xa_be_a64_peep_bwd_fuse2_g3(ins, ins1, d_dead1, op, op1, d):
     else:
         return None
 
-# Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg dst a b eq/ne` when `r` and NZCV flags are dead.
+# Like `xa-be-a64-peep-flags-dead-blk-p`, but uses `ft-fdead` on block fallthrough and steps past flag-transparent
+# `cbz`/`cbnz`/`tbz`/`tbnz` when the branch target also kills NZCV.
+# local
+def xa_be_a64_peep_flags_dead_blk_ft_p(rest, flag_m, ft_fdead, fuel):
+    if (fuel <= 0):
+        return None
+    elif (rest is None):
+        return ft_fdead
+    else:
+        ins = head(rest)
+        op = head(ins)
+        if al_truthy(xa_be_a64_peep_flag_sink_p(op)):
+            return True
+        elif al_truthy(xa_be_a64_peep_flag_reader_p(op)):
+            return None
+        elif al_eq(op, sym("b")):
+            return (
+                al_bool((not al_truthy(xa_be_x64_peep_local_lbl_p(nth(1, ins))))) or
+                (al_bool((not (flag_m is None))) and al_bool((nth(1, ins) in flag_m)))
+            )
+        elif (al_eq(op, sym("cbz")) or
+            al_eq(op, sym("cbnz")) or
+            al_eq(op, sym("cbz-far")) or
+            al_eq(op, sym("cbnz-far"))):
+            tgt = nth(2, ins)
+            if ((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) or
+                ((not (flag_m is None)) and (tgt in flag_m))):
+                return xa_be_a64_peep_flags_dead_blk_ft_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
+            else:
+                return None
+        elif (al_eq(op, sym("tbz")) or
+            al_eq(op, sym("tbnz")) or
+            al_eq(op, sym("tbz-far")) or
+            al_eq(op, sym("tbnz-far"))):
+            tgt = nth(3, ins)
+            if ((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) or
+                ((not (flag_m is None)) and (tgt in flag_m))):
+                return xa_be_a64_peep_flags_dead_blk_ft_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
+            else:
+                return None
+        elif (al_eq(op, sym("lbl")) or al_eq(op, sym("b-far")) or al_eq(op, sym("br"))):
+            return None
+        else:
+            return xa_be_a64_peep_flags_dead_blk_ft_p(tail(rest), flag_m, ft_fdead, al_wrap((fuel - 1)))
+
+# Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg/bcond ... eq/ne` when `r` and NZCV flags are dead.
 # Returns `(fused-ins tail-out tail-lout)` or nil.
-def xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m):
+def xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m, ft_fdead):
     r = nth(1, ins)
     cc = nth(2, ins)
     if ((r < 0) or
@@ -883,9 +928,25 @@ def xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m):
             tail_out = tail(tail(out))
             tail_lout = tail(tail(lout))
             if ((al_equal(nth(1, o1), r) or al_num_eq((live_aft & rbit), 0)) and
-                al_truthy(xa_be_a64_peep_flags_dead_blk_p(tail_out, flag_m, 16))):
+                al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, 16))):
                 eff_cc = (cc if al_equal(nth(4, o1), "ne") else xa_be_a64_invert_cc(cc))
                 return [[head(o1), nth(1, o1), nth(2, o1), nth(3, o1), eff_cc], tail_out, tail_lout]
+            else:
+                return None
+        elif (al_eq(head(o0), sym("cmp-i")) and
+            al_equal(nth(1, o0), r) and
+            al_equal(nth(2, o0), 0) and
+            al_eq(head(o1), sym("bcond")) and
+            (al_equal(nth(1, o1), "ne") or al_equal(nth(1, o1), "eq"))):
+            live_aft = head(tail(lout))
+            tail_out = tail(tail(out))
+            tail_lout = tail(tail(lout))
+            tgt = nth(2, o1)
+            if (al_num_eq((live_aft & rbit), 0) and
+                al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, 16)) and
+                ((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) or (tgt in flag_m))):
+                eff_cc = (cc if al_equal(nth(1, o1), "ne") else xa_be_a64_invert_cc(cc))
+                return [[sym("bcond"), eff_cc, tgt], tail_out, tail_lout]
             else:
                 return None
         elif (al_eq(head(o0), sym("neg-r")) and
@@ -1204,6 +1265,39 @@ def xa_be_a64_peep_bwd_fuse3(ins, out, lout, flag_m, ft_fdead):
                 ]
             else:
                 return None
+        elif al_eq(op, sym("cset")):
+            r = nth(1, ins)
+            cc = nth(2, ins)
+            if ((r < 0) or
+                (r > 25) or
+                (xa_be_a64_cc_code(cc) >= 14) or
+                (not (al_eq(head(o0), sym("cmp-i")) and al_equal(nth(1, o0), r) and al_equal(nth(2, o0), 0)))):
+                return None
+            else:
+                op1 = head(o1)
+                laft = head(tail(lout))
+                if ((al_eq(op1, sym("csel")) or
+                        al_eq(op1, sym("csinc")) or
+                        al_eq(op1, sym("csinv")) or
+                        al_eq(op1, sym("csneg"))) and
+                    (al_equal(nth(4, o1), "ne") or al_equal(nth(4, o1), "eq")) and
+                    al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, 16))):
+                    eff_cc = (cc if al_equal(nth(4, o1), "ne") else xa_be_a64_invert_cc(cc))
+                    return [sym("cset2"), ins, [op1, nth(1, o1), nth(2, o1), nth(3, o1), eff_cc], tail_out, tail_lout, laft]
+                elif (al_eq(op1, sym("bcond")) and
+                    (al_equal(nth(1, o1), "ne") or al_equal(nth(1, o1), "eq")) and
+                    al_truthy((
+                        lambda tgt:
+                            (
+                                (al_bool((not al_truthy(xa_be_x64_peep_local_lbl_p(tgt)))) or al_bool((tgt in flag_m)))
+                                if al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, 16))
+                                else None
+                            )
+                    )(nth(2, o1)))):
+                    eff_cc = (cc if al_equal(nth(1, o1), "ne") else xa_be_a64_invert_cc(cc))
+                    return [sym("cset2"), ins, [sym("bcond"), eff_cc, nth(2, o1)], tail_out, tail_lout, laft]
+                else:
+                    return None
         elif (al_eq(op, sym("neg-r")) or
             al_eq(op, sym("mvn-r")) or
             al_eq(op, sym("add-i")) or
@@ -1212,6 +1306,39 @@ def xa_be_a64_peep_bwd_fuse3(ins, out, lout, flag_m, ft_fdead):
             return xa_be_a64_peep_fold_csel_fuse3(ins, out, lout)
         else:
             return None
+
+# Drop a redundant exact-equal pure compare `ins` appearing after 1..3 non-flag-writing conditional ops
+# (`cset`/`csel`/`csinc`/`csinv`/`csneg`) that leave `ins`'s operand GPR(s) untouched. Returns `(out . lout)` or nil.
+# local
+def xa_be_a64_peep_drop_dup_cmp_loop(ins, r1, r2, out, lout, steps, acc_o, acc_l):
+    if ((out is None) or (steps <= 0)):
+        return None
+    else:
+        cur = head(out)
+        cop = head(cur)
+        if al_equal(cur, ins):
+            return cons(xa_rev_prepend(acc_o, tail(out)), xa_rev_prepend(acc_l, tail(lout)))
+        elif ((al_eq(cop, sym("cset")) or
+                al_eq(cop, sym("csel")) or
+                al_eq(cop, sym("csinc")) or
+                al_eq(cop, sym("csinv")) or
+                al_eq(cop, sym("csneg"))) and
+            (not al_equal(nth(1, cur), r1)) and
+            (not al_equal(nth(1, cur), r2))):
+            return xa_be_a64_peep_drop_dup_cmp_loop(ins, r1, r2, tail(out), tail(lout), al_wrap((steps - 1)), cons(cur, acc_o), cons(head(lout), acc_l))
+        else:
+            return None
+
+# local
+def xa_be_a64_peep_drop_dup_cmp(ins, out, lout):
+    op = head(ins)
+    __xar_case_k = op
+    if al_equal(__xar_case_k, sym("cmp-r")) or al_equal(__xar_case_k, sym("tst-r")):
+        return xa_be_a64_peep_drop_dup_cmp_loop(ins, nth(1, ins), nth(2, ins), out, lout, 4, None, None)
+    elif al_equal(__xar_case_k, sym("cmp-i")) or al_equal(__xar_case_k, sym("cmn-i")) or al_equal(__xar_case_k, sym("tst-bm")) or al_equal(__xar_case_k, sym("tst-bm0")):
+        return xa_be_a64_peep_drop_dup_cmp_loop(ins, nth(1, ins), -1, out, lout, 4, None, None)
+    else:
+        return None
 
 # Compute the distance (`0..4`) to the first `(mov-rr ...)` in `out` before any barrier, or `5` when none exists.
 # local
@@ -1264,6 +1391,16 @@ def xa_be_a64_peep_bwd_blk_fast(rev_insns, live, out, lout, dmov, bcfg):
                 al_truthy(xa_be_a64_peep_pure_cmp_p(op)) and
                 al_truthy(xa_be_a64_peep_flag_sink_p(head(head(out))))):
                 return xa_be_a64_peep_bwd_blk_fast(rem, live, out, lout, dmov, bcfg)
+            elif (pairp(out) and
+                al_truthy(xa_be_a64_peep_pure_cmp_p(op)) and
+                (not (xa_be_a64_peep_drop_dup_cmp(ins, out, lout) is None))):
+                dc = xa_be_a64_peep_drop_dup_cmp(ins, out, lout)
+                out1 = head(dc)
+                lout1 = tail(dc)
+                ud = xa_be_a64_peep_live_ud(ins, bl_use, trap_live, call_use_m)
+                nlive = ((live & (536870911 ^ (ud >> 29))) | (ud & 536870911))
+                nout = cons(ins, out1)
+                return xa_be_a64_peep_bwd_blk_fast(rem, nlive, nout, cons(live, lout1), xa_be_a64_peep_mov_dist(nout, 0), bcfg)
             elif (out is None):
                 ud = xa_be_a64_peep_live_ud(ins, bl_use, trap_live, call_use_m)
                 nlive = ((live & (536870911 ^ (ud >> 29))) | (ud & 536870911))
@@ -1271,7 +1408,11 @@ def xa_be_a64_peep_bwd_blk_fast(rev_insns, live, out, lout, dmov, bcfg):
             else:
                 flag_m = al_at(bcfg, 3)
                 ft_fdead = al_at(bcfg, 4)
-                fr = (xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m) if al_eq(op, sym("cset")) else None)
+                fr = (
+                    xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m, ft_fdead)
+                    if al_eq(op, sym("cset"))
+                    else None
+                )
                 if (not (fr is None)):
                     fins = nth(0, fr)
                     tout = nth(1, fr)
@@ -1284,7 +1425,7 @@ def xa_be_a64_peep_bwd_blk_fast(rev_insns, live, out, lout, dmov, bcfg):
                 else:
                     f3 = (
                         xa_be_a64_peep_bwd_fuse3(ins, out, lout, flag_m, ft_fdead)
-                        if al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("add-r")) or al_equal(__xar_k, sym("add-r-lsl")) or al_equal(__xar_k, sym("mul")) or al_equal(__xar_k, sym("ubfm")) or al_equal(__xar_k, sym("sbfm")) or al_equal(__xar_k, sym("ldr-b")) or al_equal(__xar_k, sym("ldur-b")) or al_equal(__xar_k, sym("ldr-rb")) or al_equal(__xar_k, sym("ldr-h")) or al_equal(__xar_k, sym("ldur-h")) or al_equal(__xar_k, sym("ldr-rh")) or al_equal(__xar_k, sym("ldr-w")) or al_equal(__xar_k, sym("ldur-w")) or al_equal(__xar_k, sym("ldr-rw")) or al_equal(__xar_k, sym("neg-r")) or al_equal(__xar_k, sym("mvn-r")) or al_equal(__xar_k, sym("add-i")) or al_equal(__xar_k, sym("movz")) or al_equal(__xar_k, sym("movn")) else None))(op))
+                        if al_truthy((lambda __xar_k: (True if al_equal(__xar_k, sym("add-r")) or al_equal(__xar_k, sym("add-r-lsl")) or al_equal(__xar_k, sym("mul")) or al_equal(__xar_k, sym("ubfm")) or al_equal(__xar_k, sym("sbfm")) or al_equal(__xar_k, sym("ldr-b")) or al_equal(__xar_k, sym("ldur-b")) or al_equal(__xar_k, sym("ldr-rb")) or al_equal(__xar_k, sym("ldr-h")) or al_equal(__xar_k, sym("ldur-h")) or al_equal(__xar_k, sym("ldr-rh")) or al_equal(__xar_k, sym("ldr-w")) or al_equal(__xar_k, sym("ldur-w")) or al_equal(__xar_k, sym("ldr-rw")) or al_equal(__xar_k, sym("cset")) or al_equal(__xar_k, sym("neg-r")) or al_equal(__xar_k, sym("mvn-r")) or al_equal(__xar_k, sym("add-i")) or al_equal(__xar_k, sym("movz")) or al_equal(__xar_k, sym("movn")) else None))(op))
                         else None
                     )
                     if (not (f3 is None)):
@@ -2430,16 +2571,20 @@ def xa_be_a64_bp_guard_strip(xs, tok, acc):
         ins = head(xs)
         return xa_be_a64_bp_guard_strip(tail(xs), tok, (acc if al_eq(ins, tok) else cons(ins, acc)))
 
-# Run `xa-be-a64-peep-pair-ldst-ex` while preventing `merge-epilogues` from threading across any `bp-lbls` edge.
+# Run `xa-be-a64-peep-pair-ldst-ex-bp` while preventing `merge-epilogues` from threading or deduping across any `bp-lbls` edge.
 def xa_be_a64_peep_pair_ldst_bp(xs, fp_only, bp_lbls):
-    if (al_truthy(fp_only) or
-        (bp_lbls is None) or
-        al_num_eq(al_len(bp_lbls), 0) or
-        (not al_truthy(xa_be_a64_bp_guard_needed_p(xs, bp_lbls)))):
-        return xa_be_a64_peep_pair_ldst_ex(xs, None, fp_only)
+    if (al_truthy(fp_only) or (bp_lbls is None) or al_num_eq(al_len(bp_lbls), 0)):
+        return xa_be_a64_peep_pair_ldst_ex_bp(xs, None, fp_only, bp_lbls)
+    elif (not al_truthy(xa_be_a64_bp_guard_needed_p(xs, bp_lbls))):
+        return xa_be_a64_peep_pair_ldst_ex_bp(xs, None, fp_only, bp_lbls)
     else:
         tok = [sym("nop")]
-        return xa_be_a64_bp_guard_strip(xa_be_a64_peep_pair_ldst_ex(xa_be_a64_bp_guard_insert(xs, bp_lbls, tok, None), None, fp_only), tok, None)
+        return xa_be_a64_bp_guard_strip(xa_be_a64_peep_pair_ldst_ex_bp(
+            xa_be_a64_bp_guard_insert(xs, bp_lbls, tok, None),
+            None,
+            fp_only,
+            bp_lbls
+        ), tok, None)
 
 # Keep only entries of `m` whose key and target label(s) are not in `drop-m` (tail-recursive helper over `ks`).
 # local

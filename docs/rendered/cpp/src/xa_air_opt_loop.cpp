@@ -7265,14 +7265,27 @@ template <typename C> inline auto al_reverse(const C& xs) {
     int64_t{6},
     al_if(al_eq(f4, al_nth(int64_t{0}, pw)), [&]() { return al_nth(int64_t{3}, pw); }, [&]() { return nullptr; })
   );
-  const auto p3 = xa_air_opt_loop_phase_c(
-    al_sym("unroll"),
-    al_nth(int64_t{0}, p2),
-    al_nth(int64_t{1}, p2),
-    al_nth(int64_t{2}, p2),
-    int64_t{6},
-    al_nth(int64_t{3}, p2)
+  const auto f5 = al_nth(int64_t{0}, p2);
+  const auto no_unroll = al_or(
+    xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "opt-size"),
+    [&]() -> AlVal {
+      return xa_air_opt_licm_tag_p(xa_air_fn_attrs(f5), "wasm-compact");
+    }
   );
+  const auto p3 = [&]() -> AlVal {
+    if (al_truthy(no_unroll)) {
+      return p2;
+    } else {
+      return xa_air_opt_loop_phase_c(
+        al_sym("unroll"),
+        f5,
+        al_nth(int64_t{1}, p2),
+        al_nth(int64_t{2}, p2),
+        int64_t{6},
+        al_nth(int64_t{3}, p2)
+      );
+    }
+  }();
   return al_list(al_nth(int64_t{0}, p3), al_nth(int64_t{2}, p3));
 }
 

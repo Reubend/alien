@@ -1641,6 +1641,9 @@ function xaObjFsX64Lifecycle(libPfx) {
     [0n, (pfx + "alien_lib_thread_detach")],
     [27n, 0n, 0n],
     [21n],
+    [0n, (pfx + "alien_lib_thread_trim")],
+    [27n, 0n, 0n],
+    [21n],
     [0n, (pfx + "alien_last_error")],
     [16n, 11n, "rt_lib_fs_guard"],
     [10n, 11n, 2n],
@@ -2714,6 +2717,9 @@ function xaObjFsA64Lifecycle(libPfx) {
     [sym("lbl"), (pfx + "alien_lib_thread_detach")],
     [sym("movz"), 0n, 0n, 0n],
     [sym("ret")],
+    [sym("lbl"), (pfx + "alien_lib_thread_trim")],
+    [sym("movz"), 0n, 0n, 0n],
+    [sym("ret")],
     [sym("lbl"), (pfx + "alien_last_error")],
     [sym("adr-lbl"), 9n, "rt_lib_fs_guard"],
     [sym("ldar-x"), 10n, 9n],
@@ -2764,6 +2770,47 @@ function xaObjFsA64Lifecycle(libPfx) {
     [sym("cbnz"), 12n, ".Lfs_a64_init_lp"],
     [sym("lbl"), ".Lfs_a64_init_ok"],
     [sym("movz"), 0n, 0n, 0n],
+    [sym("ret")],
+    [sym("lbl"), ".Lfs_a64_guard_slow"],
+    [sym("adr-lbl"), 9n, "rt_lib_fs_guard"],
+    [sym("lbl"), ".Lfs_a64_gs_lp"],
+    [sym("ldaxr-x"), 10n, 9n],
+    [sym("cbnz"), 14n, ".Lfs_a64_gs_ovf"],
+    [sym("cbz"), 10n, ".Lfs_a64_gs_ok"],
+    [sym("cmp-i"), 10n, 2n],
+    [sym("bcond"), "ne", ".Lfs_a64_gs_un"],
+    [sym("movz"), 11n, 0n, 0n],
+    [sym("stlxr-x"), 12n, 11n, 9n],
+    [sym("cbnz"), 12n, ".Lfs_a64_gs_lp"],
+    [sym("lbl"), ".Lfs_a64_gs_ok"],
+    [sym("movz"), 9n, 0n, 0n],
+    [sym("ret")],
+    [sym("lbl"), ".Lfs_a64_gs_ovf"],
+    [sym("cmp-i"), 10n, 2n],
+    [sym("bcond"), "eq", ".Lfs_a64_gs_fail"],
+    [sym("cbnz"), 10n, ".Lfs_a64_gs_un"],
+    [sym("movz"), 11n, 2n, 0n],
+    [sym("stlxr-x"), 12n, 11n, 9n],
+    [sym("cbnz"), 12n, ".Lfs_a64_gs_lp"],
+    [sym("b"), ".Lfs_a64_gs_fail"],
+    [sym("lbl"), ".Lfs_a64_gs_un"],
+    [sym("cmp-i"), 10n, 1n],
+    [sym("bcond"), "ne", ".Lfs_a64_gs_sh"],
+    [sym("movz"), 11n, 4n, 0n],
+    [sym("stlxr-x"), 12n, 11n, 9n],
+    [sym("cbnz"), 12n, ".Lfs_a64_gs_lp"],
+    [sym("b"), ".Lfs_a64_gs_fail"],
+    [sym("lbl"), ".Lfs_a64_gs_sh"],
+    [sym("cmp-i"), 10n, 3n],
+    [sym("bcond"), "eq", ".Lfs_a64_gs_shw"],
+    [sym("cmp-i"), 10n, 5n],
+    [sym("bcond"), "ne", ".Lfs_a64_gs_fail"],
+    [sym("lbl"), ".Lfs_a64_gs_shw"],
+    [sym("movz"), 11n, 6n, 0n],
+    [sym("stlxr-x"), 12n, 11n, 9n],
+    [sym("cbnz"), 12n, ".Lfs_a64_gs_lp"],
+    [sym("lbl"), ".Lfs_a64_gs_fail"],
+    [sym("movz"), 9n, 1n, 0n],
     [sym("ret")]
   ];
 }
@@ -3551,13 +3598,8 @@ function xaObjFsA64Tramp(d, flbl, idx, fnLblMap, need) {
     const body = head(clRes);
     const need1 = tail(clRes);
     const lSlow = (".Lfs_a64_slow_" + cSym);
-    const lCas = (".Lfs_a64_cas_" + cSym);
     const lTag = (".Lfs_a64_tag_" + cSym);
     const lOvf = (".Lfs_a64_ovf_" + cSym);
-    const lOcas = (".Lfs_a64_ocas_" + cSym);
-    const lUninit = (".Lfs_a64_un_" + cSym);
-    const lSh = (".Lfs_a64_sh_" + cSym);
-    const lShw = (".Lfs_a64_shw_" + cSym);
     const lRetu = (".Lfs_a64_ru_" + cSym);
     const g0 = (() => {
       const __th_1 = [[sym("lbl"), cSym]];
@@ -3571,50 +3613,32 @@ function xaObjFsA64Tramp(d, flbl, idx, fnLblMap, need) {
         ? cons([sym("lbl"), lTag], g1)
         : xaBeA64LeafTagArgs(params, 0n, cons([sym("lbl"), lTag], g1))
     );
-    const s0 = xaBeA64LeafCheckArgs(params, 0n, lOvf, [[sym("lbl"), lSlow]]);
+    const sHdr = [[sym("lbl"), lSlow]];
+    const s0 = xaBeA64LeafCheckArgs(params, 0n, lOvf, sHdr);
+    const hasOvf = al_bool((!(al_eq(s0, sHdr))));
     const s1 = (() => {
       const __th_1 = s0;
-      const __th_2 = cons([sym("adr-lbl"), 9n, "rt_lib_fs_guard"], __th_1);
-      const __th_3 = cons([sym("lbl"), lCas], __th_2);
-      const __th_4 = cons([sym("ldaxr-x"), 10n, 9n], __th_3);
-      const __th_5 = cons([sym("cbz"), 10n, lTag], __th_4);
-      const __th_6 = cons([sym("cmp-i"), 10n, 2n], __th_5);
-      const __th_7 = cons([sym("bcond"), "ne", lUninit], __th_6);
-      const __th_8 = cons([sym("movz"), 11n, 0n, 0n], __th_7);
-      const __th_9 = cons([sym("stlxr-x"), 12n, 11n, 9n], __th_8);
-      const __th_10 = cons([sym("cbnz"), 12n, lCas], __th_9);
-      const __th_11 = cons([sym("b"), lTag], __th_10);
-      const __th_12 = cons([sym("lbl"), lOvf], __th_11);
-      const __th_13 = cons([sym("adr-lbl"), 9n, "rt_lib_fs_guard"], __th_12);
-      const __th_14 = cons([sym("lbl"), lOcas], __th_13);
-      const __th_15 = cons([sym("ldaxr-x"), 10n, 9n], __th_14);
-      const __th_16 = cons([sym("cmp-i"), 10n, 2n], __th_15);
-      const __th_17 = cons([sym("bcond"), "eq", lRetu], __th_16);
-      const __th_18 = cons([sym("cbnz"), 10n, lUninit], __th_17);
-      const __th_19 = cons([sym("movz"), 11n, 2n, 0n], __th_18);
-      const __th_20 = cons([sym("stlxr-x"), 12n, 11n, 9n], __th_19);
-      const __th_21 = cons([sym("cbnz"), 12n, lOcas], __th_20);
-      const __th_22 = cons([sym("b"), lRetu], __th_21);
-      const __th_23 = cons([sym("lbl"), lUninit], __th_22);
-      const __th_24 = cons([sym("cmp-i"), 10n, 1n], __th_23);
-      const __th_25 = cons([sym("bcond"), "ne", lSh], __th_24);
-      const __th_26 = cons([sym("movz"), 11n, 4n, 0n], __th_25);
-      const __th_27 = cons([sym("stlxr-x"), 12n, 11n, 9n], __th_26);
-      const __th_28 = cons([sym("cbnz"), 12n, lSlow], __th_27);
-      const __th_29 = cons([sym("b"), lRetu], __th_28);
-      const __th_30 = cons([sym("lbl"), lSh], __th_29);
-      const __th_31 = cons([sym("cmp-i"), 10n, 3n], __th_30);
-      const __th_32 = cons([sym("bcond"), "eq", lShw], __th_31);
-      const __th_33 = cons([sym("cmp-i"), 10n, 5n], __th_32);
-      const __th_34 = cons([sym("bcond"), "ne", lRetu], __th_33);
-      const __th_35 = cons([sym("lbl"), lShw], __th_34);
-      const __th_36 = cons([sym("movz"), 11n, 6n, 0n], __th_35);
-      const __th_37 = cons([sym("stlxr-x"), 12n, 11n, 9n], __th_36);
-      const __th_38 = cons([sym("cbnz"), 12n, lSlow], __th_37);
-      const __th_39 = cons([sym("lbl"), lRetu], __th_38);
-      return xaObjFsA64RetErr(retTy, onErr, __th_39);
+      const __th_2 = cons([sym("movz"), 14n, 0n, 0n], __th_1);
+      const __th_3 = cons([sym("stp-pre"), 29n, 30n, 31n, -2n], __th_2);
+      const __th_4 = cons([sym("bl"), ".Lfs_a64_guard_slow"], __th_3);
+      const __th_5 = cons([sym("ldp-post"), 29n, 30n, 31n, 2n], __th_4);
+      return cons([sym("cbz"), 9n, lTag], __th_5);
     })();
-    return cons(xaRevPrepend(g2, xaAppendFast(body, reverse(s1))), need1);
+    const s2 = (
+      al_truthy(hasOvf)
+        ? (() => {
+          const __th_1 = s1;
+          const __th_2 = cons([sym("b"), lRetu], __th_1);
+          const __th_3 = cons([sym("lbl"), lOvf], __th_2);
+          const __th_4 = cons([sym("movz"), 14n, 1n, 0n], __th_3);
+          const __th_5 = cons([sym("stp-pre"), 29n, 30n, 31n, -2n], __th_4);
+          const __th_6 = cons([sym("bl"), ".Lfs_a64_guard_slow"], __th_5);
+          return cons([sym("ldp-post"), 29n, 30n, 31n, 2n], __th_6);
+        })()
+        : s1
+    );
+    const s3 = xaObjFsA64RetErr(retTy, onErr, cons([sym("lbl"), lRetu], s2));
+    return cons(xaRevPrepend(g2, xaAppendFast(body, reverse(s3))), need1);
   }
 }
 

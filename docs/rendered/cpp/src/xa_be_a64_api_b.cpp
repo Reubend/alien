@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 141 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 144 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -5832,6 +5832,47 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   );
 }
 
+/// Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_has_ft_b_p(auto xs) {
+  if (al_is_null(xs)) {
+    return nullptr;
+  } else {
+    const auto ins = al_head(xs);
+    if ((al_eq(al_head(ins), al_sym("b")) || al_eq(al_head(ins), al_sym("b-far"))) &&
+      al_truthy(xa_be_a64_peep_leading_lbl_p(al_tail(xs), al_nth(int64_t{1}, ins)))) {
+      return true;
+    } else {
+      return xa_be_a64_peep_has_ft_b_p(al_tail(xs));
+    }
+  }
+}
+
+/// Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_strip_ft_b_loop(auto xs, auto acc) {
+  if (al_is_null(xs)) {
+    return al_reverse(acc);
+  } else {
+    const auto ins = al_head(xs);
+    if ((al_eq(al_head(ins), al_sym("b")) || al_eq(al_head(ins), al_sym("b-far"))) &&
+      al_truthy(xa_be_a64_peep_leading_lbl_p(al_tail(xs), al_nth(int64_t{1}, ins)))) {
+      return xa_be_a64_peep_strip_ft_b_loop(al_tail(xs), acc);
+    } else {
+      return xa_be_a64_peep_strip_ft_b_loop(al_tail(xs), al_cons(ins, acc));
+    }
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_strip_ft_b(auto xs) {
+  if (al_truthy(xa_be_a64_peep_has_ft_b_p(xs))) {
+    return xa_be_a64_peep_strip_ft_b_loop(xs, nullptr);
+  } else {
+    return xs;
+  }
+}
+
 /// Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 // local
 [[nodiscard]] AlVal xa_be_a64_compile_air_fn_sv_ipra(auto air_l_fn0, auto fn_lbl_map, auto data_map, auto cmod, auto fast_ra_p, auto check_p, auto target, auto sv_m, auto nhr, auto ipra, auto ev_p) {
@@ -6077,7 +6118,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto new_cmod = al_tail(sw_res);
     const auto n_gc_slots = xa_be_a64_fr_n_tot(fr);
     const auto tot_bytes = xa_be_a64_fr_tot_below(fr);
-    const auto ir_list = [&]() -> AlVal {
+    const auto ir_list0 = [&]() -> AlVal {
       if (al_truthy(isr_p) || al_truthy(leaf_cabi_p)) {
         return ir_pp;
       } else {
@@ -6091,6 +6132,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         );
       }
     }();
+    const auto ir_list = al_if(al_truthy(isr_p), [&]() { return ir_list0; }, [&]() { return xa_be_a64_peep_strip_ft_b(ir_list0); });
     const auto min_guard = al_if(al_truthy(xa_be_a64_fr_frameless_p(fr)), [&]() { return int64_t{0}; }, [&]() { return al_fx_add(tot_bytes, int64_t{16}); });
     const auto chk = [&]() -> AlVal {
       if (al_truthy(check_p)) {

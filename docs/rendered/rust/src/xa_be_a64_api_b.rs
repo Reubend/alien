@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 141 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 144 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -3956,6 +3956,47 @@ pub fn xa_be_a64_compile_fn_with_tgt_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_
     xa_be_a64_compile_fn_with_tgt_sv_nhr_ipra(air_l_fn0, fn_lbl_map, data_map, cmod, fast_ra_p, check_p, target, sv_m, None, ipra)
 }
 
+/// Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+// local
+fn xa_be_a64_peep_has_ft_b_p(xs: Val) -> Val {
+    if xs.is_none() {
+        None
+    } else {
+        let ins = head(xs);
+        if ((al_eq(head(ins), sym("b")) || al_eq(head(ins), sym("b-far"))) &&
+            al_truthy(&(xa_be_a64_peep_leading_lbl_p(tail(xs), nth(1, ins))))) {
+            true
+        } else {
+            xa_be_a64_peep_has_ft_b_p(tail(xs))
+        }
+    }
+}
+
+/// Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+// local
+fn xa_be_a64_peep_strip_ft_b_loop(xs: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        if ((al_eq(head(ins), sym("b")) || al_eq(head(ins), sym("b-far"))) &&
+            al_truthy(&(xa_be_a64_peep_leading_lbl_p(tail(xs), nth(1, ins))))) {
+            xa_be_a64_peep_strip_ft_b_loop(tail(xs), acc)
+        } else {
+            xa_be_a64_peep_strip_ft_b_loop(tail(xs), cons(ins, acc))
+        }
+    }
+}
+
+// local
+fn xa_be_a64_peep_strip_ft_b(xs: Val) -> Val {
+    if al_truthy(&(xa_be_a64_peep_has_ft_b_p(xs))) {
+        xa_be_a64_peep_strip_ft_b_loop(xs, None)
+    } else {
+        xs
+    }
+}
+
 /// Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 // local
 fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: Val, cmod: Val, fast_ra_p: Val, check_p: Val, target: Val, sv_m: Val, nhr: Val, ipra: Val, ev_p: Val) -> Val {
@@ -4095,11 +4136,12 @@ fn xa_be_a64_compile_air_fn_sv_ipra(air_l_fn0: Val, fn_lbl_map: Val, data_map: V
         let new_cmod = tail(sw_res);
         let n_gc_slots = xa_be_a64_fr_n_tot(fr);
         let tot_bytes = xa_be_a64_fr_tot_below(fr);
-        let ir_list = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
+        let ir_list0 = if (al_truthy(&(isr_p)) || al_truthy(&(leaf_cabi_p))) {
             ir_pp
         } else {
             xa_be_a64_compact_raw_frame(ir_pp, no_tc_p, noguard_p, xa_be_a64_fr_counted_p(fr), has_fp, ipra_lbl_m)
         };
+        let ir_list = (if al_truthy(&(isr_p)) { ir_list0 } else { xa_be_a64_peep_strip_ft_b(ir_list0) });
         let min_guard = (if al_truthy(&(xa_be_a64_fr_frameless_p(fr))) { 0 } else { al_wrap((tot_bytes + 16)) });
         let chk = if al_truthy(&(check_p)) {
             xa_be_a64_check_ir_full(ir_list, xa_be_a64_fr_counted_p(fr), n_gc_slots, noguard_p, min_guard)

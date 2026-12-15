@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 141 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 144 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -4646,6 +4646,47 @@ func xaBeA64CompileFnWithTgtIpra(airLFn0 any, fnLblMap any, dataMap any, cmod an
 	)
 }
 
+// Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+// local
+func xaBeA64PeepHasFtBP(xs any) any {
+	if (xs == nil) {
+		return nil
+	} else {
+		ins := alHead(xs)
+		if ((alEq(alHead(ins), alSym("b")) || alEq(alHead(ins), alSym("b-far"))) &&
+			alTruthy(xaBeA64PeepLeadingLblP(alTail(xs), nth(1, ins)))) {
+			return true
+		} else {
+			return xaBeA64PeepHasFtBP(alTail(xs))
+		}
+	}
+}
+
+// Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+// local
+func xaBeA64PeepStripFtBLoop(xs any, acc any) any {
+	if (xs == nil) {
+		return reverse(acc)
+	} else {
+		ins := alHead(xs)
+		if ((alEq(alHead(ins), alSym("b")) || alEq(alHead(ins), alSym("b-far"))) &&
+			alTruthy(xaBeA64PeepLeadingLblP(alTail(xs), nth(1, ins)))) {
+			return xaBeA64PeepStripFtBLoop(alTail(xs), acc)
+		} else {
+			return xaBeA64PeepStripFtBLoop(alTail(xs), alCons(ins, acc))
+		}
+	}
+}
+
+// local
+func xaBeA64PeepStripFtB(xs any) any {
+	if alTruthy(xaBeA64PeepHasFtBP(xs)) {
+		return xaBeA64PeepStripFtBLoop(xs, nil)
+	} else {
+		return xs
+	}
+}
+
 // Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 // local
 func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any, fastRaP any, checkP any, target any, svM any, nhr any, ipra any, evP any) any {
@@ -4813,7 +4854,8 @@ func xaBeA64CompileAirFnSvIpra(airLFn0 any, fnLblMap any, dataMap any, cmod any,
 		newCmod := alTail(swRes)
 		nGcSlots := xaBeA64FrNTot(fr)
 		totBytes := xaBeA64FrTotBelow(fr)
-		irList := func() any { if (alTruthy(isrP) || alTruthy(leafCabiP)) { return irPp }; return xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM) }()
+		irList0 := func() any { if (alTruthy(isrP) || alTruthy(leafCabiP)) { return irPp }; return xaBeA64CompactRawFrame(irPp, noTcP, noguardP, xaBeA64FrCountedP(fr), hasFp, ipraLblM) }()
+		irList := func() any { if alTruthy(isrP) { return irList0 }; return xaBeA64PeepStripFtB(irList0) }()
 		minGuard := func() any { if alTruthy(xaBeA64FrFramelessP(fr)) { return 0 }; return alWrap((totBytes + 16)) }()
 		chk := func() any { if alTruthy(checkP) { return xaBeA64CheckIrFull(irList, xaBeA64FrCountedP(fr), nGcSlots, noguardP, minGuard) }; return alCons(true, nil) }()
 		dfin := xaDwsA64FinishFn(

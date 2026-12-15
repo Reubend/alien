@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 157 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -474,10 +474,10 @@ pub fn xa_be_a64_peep_flag_sink_p(op: Val) -> Val {
     }
 }
 
-/// Identify instructions that read NZCV condition flags.
+/// Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
 pub fn xa_be_a64_peep_flag_reader_p(op: Val) -> Val {
     let __xar_case_k = op;
-    if __xar_case_k == sym("bcond") || __xar_case_k == sym("bcond-far") || __xar_case_k == sym("cset") || __xar_case_k == sym("csel") || __xar_case_k == sym("csinc") || __xar_case_k == sym("csinv") || __xar_case_k == sym("csneg") || __xar_case_k == sym("ccmp-i") || __xar_case_k == sym("fcsel-d") {
+    if __xar_case_k == sym("bcond") || __xar_case_k == sym("bcond-far") || __xar_case_k == sym("cset") || __xar_case_k == sym("csel") || __xar_case_k == sym("csinc") || __xar_case_k == sym("csinv") || __xar_case_k == sym("csneg") || __xar_case_k == sym("ccmp-i") || __xar_case_k == sym("fcsel-d") || __xar_case_k == sym("mrs-sysreg") || __xar_case_k == sym("hvc") || __xar_case_k == sym("smc") {
         true
     } else {
         None
@@ -2852,11 +2852,48 @@ fn xa_be_a64_peep_has_mv_store_p(xs: Val) -> Val {
     }
 }
 
+/// Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+/// Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+// local
+fn xa_be_a64_peep_epi_mv_pref(rem: Val) -> Val {
+    let s0 = head(rem);
+    let r = nth(1, s0);
+    let r1 = tail(rem);
+    let has_ldr = (
+        (r == 16) &&
+        (
+            pairp(r1) &&
+            ((head(r1) == vec![sym("ldr-x"), 16, 29, 0]) || (head(r1) == vec![sym("ldur-x"), 16, 29, 0]))
+        )
+    );
+    let r2 = (if al_truthy(&(has_ldr)) { tail(r1) } else { r1 });
+    let has_cnt = (
+        pairp(r2) &&
+        (
+            (head(r2) == vec![sym("str-x"), 16, 28, 216]) ||
+            (head(r2) == vec![sym("stur-x"), 16, 28, 216])
+        )
+    );
+    let r3 = (if al_truthy(&(has_cnt)) { tail(r2) } else { r2 });
+    let has_mov = if al_truthy(&(has_cnt)) {
+        (
+            pairp(r3) &&
+            (al_eq(head(head(r3)), sym("movz")) && ((nth(1, head(r3)) == 16) && (nth(3, head(r3)) == 0)))
+        )
+    } else {
+        None
+    };
+    let p0 = vec![s0];
+    let p1 = (if al_truthy(&(has_ldr)) { cons(head(r1), p0) } else { p0 });
+    let p2 = (if al_truthy(&(has_cnt)) { cons(head(r2), p1) } else { p1 });
+    let p3 = (if al_truthy(&(has_mov)) { cons(head(r3), p2) } else { p2 });
+    let n = al_wrap((1 + al_wrap(((if al_truthy(&(has_ldr)) { 1 } else { 0 }) + al_wrap(((if al_truthy(&(has_cnt)) { 1 } else { 0 }) + (if al_truthy(&(has_mov)) { 1 } else { 0 })))))));
+    cons(n, p3)
+}
+
 /// Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
-/// returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-/// `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
-/// epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
-/// multi-value `(ret)` epilogues).
+/// returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+/// their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
 // local
 fn xa_be_a64_peep_epi_match(term: Val, rev_pref: Val, has_mv: Val) -> Val {
     if (pairp(rev_pref) && (head(rev_pref) == vec![sym("ldp-post"), 29, 30, 31, 2])) {
@@ -2879,7 +2916,8 @@ fn xa_be_a64_peep_epi_match(term: Val, rev_pref: Val, has_mv: Val) -> Val {
         if (n < 2) {
             None
         } else if al_truthy(&(is_mv_pub)) {
-            None
+            let mv = xa_be_a64_peep_epi_mv_pref(rem);
+            vec![al_wrap((n + head(mv))), None, cons(term, xa_append_fast(tail(mv), core))]
         } else {
             vec![n, has_clr, cons(term, core)]
         }
@@ -2974,8 +3012,7 @@ fn xa_be_a64_peep_epi_plan(order: Val, cnt_m: Val, pfx: Val, lbls_m: Val, idx: V
     }
 }
 
-/// Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
-/// and `rt_val_t` return tails using pre-assigned `plan-m`.
+/// Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`.
 // local
 fn xa_be_a64_peep_epi_rw(xs: Val, plan_m: Val, emitted_m: Val, acc: Val, chg: Val, has_mv: Val) -> Val {
     if xs.is_none() {
@@ -3048,10 +3085,135 @@ fn xa_be_a64_peep_epi_rw(xs: Val, plan_m: Val, emitted_m: Val, acc: Val, chg: Va
     }
 }
 
-/// Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
-/// return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+/// Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil.
 // local
-fn xa_be_a64_peep_merge_epilogues(xs: Val) -> Val {
+fn xa_be_a64_peep_retblk_take(xs: Val, acc: Val, n: Val) -> Val {
+    if (xs.is_none() || (n >= 12)) {
+        None
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        if al_eq(op, sym("ret")) {
+            if (n >= 1) {
+                cons(reverse(cons(ins, acc)), tail(xs))
+            } else {
+                None
+            }
+        } else if al_truthy(&({
+            let __xar_case_k = op;
+            if __xar_case_k == sym("lbl") || __xar_case_k == sym("b") || __xar_case_k == sym("b-far") || __xar_case_k == sym("bcond") || __xar_case_k == sym("bcond-far") || __xar_case_k == sym("cbz") || __xar_case_k == sym("cbnz") || __xar_case_k == sym("cbz-far") || __xar_case_k == sym("cbnz-far") || __xar_case_k == sym("tbz") || __xar_case_k == sym("tbnz") || __xar_case_k == sym("tbz-far") || __xar_case_k == sym("tbnz-far") || __xar_case_k == sym("bl") || __xar_case_k == sym("blr") || __xar_case_k == sym("br") || __xar_case_k == sym("brk") || __xar_case_k == sym("svc") || __xar_case_k == sym("nop") || __xar_case_k == sym("dmb-ish") || __xar_case_k == sym("dmb-ishld") || __xar_case_k == sym("dmb-osh") || __xar_case_k == sym("dmb-oshld") || __xar_case_k == sym("dsb-ish") || __xar_case_k == sym("dsb-ishst") || __xar_case_k == sym("dsb-sy") || __xar_case_k == sym("isb") || __xar_case_k == sym("wfi") || __xar_case_k == sym("yield") || __xar_case_k == sym("clrex") || __xar_case_k == sym("align8") || __xar_case_k == sym("align16") || __xar_case_k == sym("align32") || __xar_case_k == sym("bytes") || __xar_case_k == sym("zeros") || __xar_case_k == sym("u32") || __xar_case_k == sym("u64") || __xar_case_k == sym("u64-lbl") || __xar_case_k == sym("addr") || __xar_case_k == sym("air-mark") {
+                true
+            } else {
+                None
+            }
+        })) {
+            None
+        } else {
+            xa_be_a64_peep_retblk_take(tail(xs), cons(ins, acc), al_wrap((n + 1)))
+        }
+    }
+}
+
+/// Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`).
+// local
+fn xa_be_a64_peep_retblk_scan(xs: Val, dead_ft: Val, nonbr_m: Val, seen_m: Val, dup_m: Val) -> Val {
+    if xs.is_none() {
+        dup_m
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        let r1 = tail(xs);
+        if (al_truthy(&(dead_ft)) &&
+            al_eq(op, sym("lbl")) &&
+            al_truthy(&(xa_be_x64_peep_local_lbl_p(nth(1, ins)))) &&
+            (!(nonbr_m.contains_key(nth(1, ins))))) {
+            let tk = xa_be_a64_peep_retblk_take(r1, None, 0);
+            if tk.is_none() {
+                xa_be_a64_peep_retblk_scan(r1, None, nonbr_m, seen_m, dup_m)
+            } else {
+                let l = nth(1, ins);
+                let body = head(tk);
+                let first = seen_m.get(body);
+                if first.is_none() {
+                    xa_be_a64_peep_retblk_scan(tail(tk), true, nonbr_m, map_put(seen_m, body, l), dup_m)
+                } else {
+                    xa_be_a64_peep_retblk_scan(tail(tk), true, nonbr_m, seen_m, map_put(dup_m, l, first))
+                }
+            }
+        } else {
+            let dft1 = (
+                al_eq(op, sym("b")) ||
+                (
+                    al_eq(op, sym("b-far")) ||
+                    (al_eq(op, sym("ret")) || (al_eq(op, sym("brk")) || al_eq(op, sym("br"))))
+                )
+            );
+            xa_be_a64_peep_retblk_scan(r1, dft1, nonbr_m, seen_m, dup_m)
+        }
+    }
+}
+
+/// Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks.
+// local
+fn xa_be_a64_peep_retblk_rw(xs: Val, dup_m: Val, acc: Val) -> Val {
+    if xs.is_none() {
+        reverse(acc)
+    } else {
+        let ins = head(xs);
+        let op = head(ins);
+        let r1 = tail(xs);
+        if (al_eq(op, sym("lbl")) && dup_m.contains_key(nth(1, ins))) {
+            let tk = xa_be_a64_peep_retblk_take(r1, None, 0);
+            if tk.is_none() {
+                xa_be_a64_peep_retblk_rw(r1, dup_m, cons(ins, acc))
+            } else {
+                xa_be_a64_peep_retblk_rw(tail(tk), dup_m, acc)
+            }
+        } else if (al_eq(op, sym("b")) || al_eq(op, sym("b-far"))) {
+            let hit = dup_m.get(nth(1, ins));
+            xa_be_a64_peep_retblk_rw(r1, dup_m, cons((if hit.is_none() { ins } else { vec![op, hit] }), acc))
+        } else if (al_eq(op, sym("bcond")) ||
+            al_eq(op, sym("bcond-far")) ||
+            al_eq(op, sym("cbz")) ||
+            al_eq(op, sym("cbz-far")) ||
+            al_eq(op, sym("cbnz")) ||
+            al_eq(op, sym("cbnz-far"))) {
+            let hit = dup_m.get(nth(2, ins));
+            xa_be_a64_peep_retblk_rw(r1, dup_m, cons((if hit.is_none() { ins } else { vec![op, nth(1, ins), hit] }), acc))
+        } else if (al_eq(op, sym("tbz")) ||
+            al_eq(op, sym("tbz-far")) ||
+            al_eq(op, sym("tbnz")) ||
+            al_eq(op, sym("tbnz-far"))) {
+            let hit = dup_m.get(nth(3, ins));
+            xa_be_a64_peep_retblk_rw(r1, dup_m, cons((if hit.is_none() { ins } else { vec![op, nth(1, ins), nth(2, ins), hit] }), acc))
+        } else {
+            xa_be_a64_peep_retblk_rw(r1, dup_m, cons(ins, acc))
+        }
+    }
+}
+
+/// Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns).
+// local
+fn xa_be_a64_peep_dedup_ret_blks(xs: Val, bp_lbls: Val) -> Val {
+    if ((xa_be_a64_ir_count_op_loop(xs, sym("ret"), 0) < 2) ||
+        al_truthy(&(xa_be_a64_peep_has_op_p(xs, sym("br"))))) {
+        xs
+    } else {
+        let nonbr0 = (if bp_lbls.is_none() { HashMap::new() } else { bp_lbls });
+        let nonbr_m = xa_be_a64_peep_trap_nonbr_refs(xs, nonbr0);
+        let dup_m = xa_be_a64_peep_retblk_scan(xs, None, nonbr_m, HashMap::new(), HashMap::new());
+        if (dup_m.len() == 0) {
+            xs
+        } else {
+            xa_be_a64_peep_retblk_rw(xs, dup_m, None)
+        }
+    }
+}
+
+/// Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+/// and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
+// local
+fn xa_be_a64_peep_merge_epilogues_bp(xs: Val, bp_lbls: Val) -> Val {
     if ((!(pairp(xs) && al_eq(head(head(xs)), sym("lbl")) && stringp(head(tail(head(xs)))))) ||
         al_truthy(&(xa_be_a64_str_pfx_p(head(tail(head(xs))), "__xat_")))) {
         xs
@@ -3061,28 +3223,31 @@ fn xa_be_a64_peep_merge_epilogues(xs: Val) -> Val {
         let lbls_m = nth(0, sc);
         let cnt_m = nth(1, sc);
         let order = nth(2, sc);
-        if (cnt_m.len() == 0) {
+        let xs1 = if (cnt_m.len() == 0) {
             xs
         } else {
-            let pfx = concat(".Ltm_", concat(head(tail(head(xs))), "_"));
-            let plan_m = xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, 0, HashMap::new());
-            if (plan_m.len() == 0) {
-                xs
-            } else {
-                let rw = xa_be_a64_peep_epi_rw(xs, plan_m, HashMap::new(), None, None, has_mv);
-                if al_truthy(&(head(rw))) {
-                    xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps(tail(rw)))
-                } else {
+            {
+                let pfx = concat(".Ltm_", concat(head(tail(head(xs))), "_"));
+                let plan_m = xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, 0, HashMap::new());
+                if (plan_m.len() == 0) {
                     xs
+                } else {
+                    let rw = xa_be_a64_peep_epi_rw(xs, plan_m, HashMap::new(), None, None, has_mv);
+                    if al_truthy(&(head(rw))) {
+                        xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps_bp(tail(rw), bp_lbls))
+                    } else {
+                        xs
+                    }
                 }
             }
-        }
+        };
+        xa_be_a64_peep_dedup_ret_blks(xs1, bp_lbls)
     }
 }
 
 /// Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
-/// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
-pub fn xa_be_a64_peep_pair_ldst_ex(xs: Val, acc: Val, fp_only: Val) -> Val {
+/// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
+pub fn xa_be_a64_peep_pair_ldst_ex_bp(xs: Val, acc: Val, fp_only: Val, bp_lbls: Val) -> Val {
     let ue = (if al_truthy(&(fp_only)) { 3 } else { xa_be_a64_peep_regs1617_ue_loop(xs, None, None, 0) });
     let x16_ok = ((ue & 1) == 0);
     let x17_ok = ((ue & 2) == 0);
@@ -3107,10 +3272,14 @@ pub fn xa_be_a64_peep_pair_ldst_ex(xs: Val, acc: Val, fp_only: Val) -> Val {
         xs3
     };
     if ((!al_truthy(&(fp_only))) && acc.is_none()) {
-        xa_be_a64_peep_merge_epilogues(xs4)
+        xa_be_a64_peep_merge_epilogues_bp(xs4, bp_lbls)
     } else {
         xs4
     }
+}
+
+pub fn xa_be_a64_peep_pair_ldst_ex(xs: Val, acc: Val, fp_only: Val) -> Val {
+    xa_be_a64_peep_pair_ldst_ex_bp(xs, acc, fp_only, None)
 }
 
 /// Emit each replacement in order and advance past its consumed instructions.

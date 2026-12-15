@@ -2223,6 +2223,29 @@
 (def xa-be-a64-compile-fn-with-tgt-ipra (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m ipra)
   (xa-be-a64-compile-fn-with-tgt-sv-nhr-ipra air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nil ipra))
 
+;; Zero-alloc prescan checking whether `xs` has a fallthrough `(b L)` / `(b-far L)` immediately before `(lbl L)`.
+(def- xa-be-a64-peep-has-ft-b-p (xs)
+  (if (null xs)
+    nil
+    (let ((ins (car xs)))
+      (if (and (or (eq (car ins) 'b) (eq (car ins) 'b-far))
+               (xa-be-a64-peep-leading-lbl-p (cdr xs) (nth 1 ins)))
+        t
+        (xa-be-a64-peep-has-ft-b-p (cdr xs))))))
+
+;; Strip fallthrough `(b L)` / `(b-far L)` immediately preceding `(lbl L)` (possibly through adjacent labels).
+(def- xa-be-a64-peep-strip-ft-b-loop (xs acc)
+  (if (null xs)
+    (reverse acc)
+    (let ((ins (car xs)))
+      (if (and (or (eq (car ins) 'b) (eq (car ins) 'b-far))
+               (xa-be-a64-peep-leading-lbl-p (cdr xs) (nth 1 ins)))
+        (xa-be-a64-peep-strip-ft-b-loop (cdr xs) acc)
+        (xa-be-a64-peep-strip-ft-b-loop (cdr xs) (cons ins acc))))))
+
+(def- xa-be-a64-peep-strip-ft-b (xs)
+  (if (xa-be-a64-peep-has-ft-b-p xs) (xa-be-a64-peep-strip-ft-b-loop xs nil) xs))
+
 ;; Compile one AIR-L function body to peephole-optimized AArch64 IR with resolved NHR call facts `nhr` and optional IPRA state.
 (def- xa-be-a64-compile-air-fn-sv-ipra (air-l-fn0 fn-lbl-map data-map cmod fast-ra-p check-p target sv-m nhr ipra ev-p)
   (let* ((air-l-fn0b (if fast-ra-p air-l-fn0 (xa-be-a64-hoist-loop-consts air-l-fn0)))
@@ -2312,8 +2335,9 @@
              (new-cmod (cdr sw-res))
              (n-gc-slots (xa-be-a64-fr-n-tot fr))
              (tot-bytes (xa-be-a64-fr-tot-below fr))
-             (ir-list (if (or isr-p leaf-cabi-p) ir-pp
-                        (xa-be-a64-compact-raw-frame ir-pp no-tc-p noguard-p (xa-be-a64-fr-counted-p fr) has-fp ipra-lbl-m)))
+             (ir-list0 (if (or isr-p leaf-cabi-p) ir-pp
+                         (xa-be-a64-compact-raw-frame ir-pp no-tc-p noguard-p (xa-be-a64-fr-counted-p fr) has-fp ipra-lbl-m)))
+             (ir-list (if isr-p ir-list0 (xa-be-a64-peep-strip-ft-b ir-list0)))
              (min-guard (if (xa-be-a64-fr-frameless-p fr) 0 (fx+ tot-bytes 16)))
              (chk (if check-p
                     (xa-be-a64-check-ir-full ir-list (xa-be-a64-fr-counted-p fr) n-gc-slots noguard-p min-guard)

@@ -4732,7 +4732,10 @@ func xaAirOptLoopPhases(_ fn: Any?) -> Any? {
     }())
     let f4 = (nth(2, pw) > nth(2, pm) ? xaAirOptLFnCore(nth(0, pw)) : nth(0, pw))
     let p2 = xaAirOptLoopPhaseC("lsr", f4, nth(1, pw), nth(2, pw), 6, (f4 == nth(0, pw) ? nth(3, pw) : nil))
-    let p3 = xaAirOptLoopPhaseC("unroll", nth(0, p2), nth(1, p2), nth(2, p2), 6, nth(3, p2))
+    let f5 = nth(0, p2)
+    let noUnroll = ((xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size")) != nil ||
+        (xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")) != nil)
+    let p3 = (noUnroll != nil ? p2 : xaAirOptLoopPhaseC("unroll", f5, nth(1, p2), nth(2, p2), 6, nth(3, p2)))
     return [nth(0, p3), nth(2, p3)]
 }
 

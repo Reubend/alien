@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 135 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1209,10 +1209,60 @@ function xaBeA64PeepBwdFuse2G3(ins: unknown, ins1: unknown, dDead1: unknown, op:
 }
 
 /**
- * Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg dst a b eq/ne` when `r` and NZCV flags are dead.
+ * Like `xa-be-a64-peep-flags-dead-blk-p`, but uses `ft-fdead` on block fallthrough and steps past flag-transparent
+ * `cbz`/`cbnz`/`tbz`/`tbnz` when the branch target also kills NZCV.
+ */
+// local
+function xaBeA64PeepFlagsDeadBlkFtP(rest: unknown, flagM: unknown, ftFdead: unknown, fuel: unknown): unknown {
+  if ((fuel <= 0n)) {
+    return null;
+  } else if ((rest === null)) {
+    return ftFdead;
+  } else {
+    const ins = head(rest);
+    const op = head(ins);
+    if (al_truthy(xaBeA64PeepFlagSinkP(op))) {
+      return true;
+    } else if (al_truthy(xaBeA64PeepFlagReaderP(op))) {
+      return null;
+    } else if (al_eq(op, sym("b"))) {
+      return (
+        al_bool((!(al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins)))))) ||
+        (al_bool((!(flagM === null))) && al_bool(flagM.has(nth(1n, ins))))
+      );
+    } else if ((al_eq(op, sym("cbz")) ||
+      al_eq(op, sym("cbnz")) ||
+      al_eq(op, sym("cbz-far")) ||
+      al_eq(op, sym("cbnz-far")))) {
+      const tgt = nth(2n, ins);
+      if (((!al_truthy(xaBeX64PeepLocalLblP(tgt))) || ((!(flagM === null)) && flagM.has(tgt)))) {
+        return xaBeA64PeepFlagsDeadBlkFtP(tail(rest), flagM, ftFdead, al_wrap((fuel - 1n)));
+      } else {
+        return null;
+      }
+    } else if ((al_eq(op, sym("tbz")) ||
+      al_eq(op, sym("tbnz")) ||
+      al_eq(op, sym("tbz-far")) ||
+      al_eq(op, sym("tbnz-far")))) {
+      const tgt = nth(3n, ins);
+      if (((!al_truthy(xaBeX64PeepLocalLblP(tgt))) || ((!(flagM === null)) && flagM.has(tgt)))) {
+        return xaBeA64PeepFlagsDeadBlkFtP(tail(rest), flagM, ftFdead, al_wrap((fuel - 1n)));
+      } else {
+        return null;
+      }
+    } else if ((al_eq(op, sym("lbl")) || al_eq(op, sym("b-far")) || al_eq(op, sym("br")))) {
+      return null;
+    } else {
+      return xaBeA64PeepFlagsDeadBlkFtP(tail(rest), flagM, ftFdead, al_wrap((fuel - 1n)));
+    }
+  }
+}
+
+/**
+ * Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg/bcond ... eq/ne` when `r` and NZCV flags are dead.
  * Returns `(fused-ins tail-out tail-lout)` or nil.
  */
-export function xaBeA64PeepBwdFuseCsetCmp(ins: unknown, out: unknown, lout: unknown, flagM: unknown): unknown {
+export function xaBeA64PeepBwdFuseCsetCmp(ins: unknown, out: unknown, lout: unknown, flagM: unknown, ftFdead: unknown): unknown {
   const r = nth(1n, ins);
   const cc = nth(2n, ins);
   if (((r < 0n) || (r > 25n) || (xaBeA64CcCode(cc) >= 14n) || (!(pairp(out) && pairp(tail(out)))))) {
@@ -1235,9 +1285,26 @@ export function xaBeA64PeepBwdFuseCsetCmp(ins: unknown, out: unknown, lout: unkn
       const tailOut = tail(tail(out));
       const tailLout = tail(tail(lout));
       if (((al_equal(nth(1n, o1), r) || ((liveAft & rbit) === 0n)) &&
-        al_truthy(xaBeA64PeepFlagsDeadBlkP(tailOut, flagM, 16n)))) {
+        al_truthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16n)))) {
         const effCc = (al_equal(nth(4n, o1), "ne") ? cc : xaBeA64InvertCc(cc));
         return [[head(o1), nth(1n, o1), nth(2n, o1), nth(3n, o1), effCc], tailOut, tailLout];
+      } else {
+        return null;
+      }
+    } else if ((al_eq(head(o0), sym("cmp-i")) &&
+      al_equal(nth(1n, o0), r) &&
+      al_equal(nth(2n, o0), 0n) &&
+      al_eq(head(o1), sym("bcond")) &&
+      (al_equal(nth(1n, o1), "ne") || al_equal(nth(1n, o1), "eq")))) {
+      const liveAft = head(tail(lout));
+      const tailOut = tail(tail(out));
+      const tailLout = tail(tail(lout));
+      const tgt = nth(2n, o1);
+      if ((((liveAft & rbit) === 0n) &&
+        al_truthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16n)) &&
+        ((!al_truthy(xaBeX64PeepLocalLblP(tgt))) || flagM.has(tgt)))) {
+        const effCc = (al_equal(nth(1n, o1), "ne") ? cc : xaBeA64InvertCc(cc));
+        return [[sym("bcond"), effCc, tgt], tailOut, tailLout];
       } else {
         return null;
       }
@@ -1623,6 +1690,41 @@ export function xaBeA64PeepBwdFuse3(ins: unknown, out: unknown, lout: unknown, f
       } else {
         return null;
       }
+    } else if (al_eq(op, sym("cset"))) {
+      const r = nth(1n, ins);
+      const cc = nth(2n, ins);
+      if (((r < 0n) ||
+        (r > 25n) ||
+        (xaBeA64CcCode(cc) >= 14n) ||
+        (!(al_eq(head(o0), sym("cmp-i")) && al_equal(nth(1n, o0), r) && al_equal(nth(2n, o0), 0n))))) {
+        return null;
+      } else {
+        const op1 = head(o1);
+        const laft = head(tail(lout));
+        if (((al_eq(op1, sym("csel")) ||
+            al_eq(op1, sym("csinc")) ||
+            al_eq(op1, sym("csinv")) ||
+            al_eq(op1, sym("csneg"))) &&
+          (al_equal(nth(4n, o1), "ne") || al_equal(nth(4n, o1), "eq")) &&
+          al_truthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16n)))) {
+          const effCc = (al_equal(nth(4n, o1), "ne") ? cc : xaBeA64InvertCc(cc));
+          return [sym("cset2"), ins, [op1, nth(1n, o1), nth(2n, o1), nth(3n, o1), effCc], tailOut, tailLout, laft];
+        } else if ((al_eq(op1, sym("bcond")) &&
+          (al_equal(nth(1n, o1), "ne") || al_equal(nth(1n, o1), "eq")) &&
+          al_truthy((() => {
+            const tgt = nth(2n, o1);
+            return (
+              al_truthy(xaBeA64PeepFlagsDeadBlkFtP(tailOut, flagM, ftFdead, 16n))
+                ? (al_bool((!al_truthy(xaBeX64PeepLocalLblP(tgt)))) || al_bool(flagM.has(tgt)))
+                : null
+            );
+          })()))) {
+          const effCc = (al_equal(nth(1n, o1), "ne") ? cc : xaBeA64InvertCc(cc));
+          return [sym("cset2"), ins, [sym("bcond"), effCc, nth(2n, o1)], tailOut, tailLout, laft];
+        } else {
+          return null;
+        }
+      }
     } else if ((al_eq(op, sym("neg-r")) ||
       al_eq(op, sym("mvn-r")) ||
       al_eq(op, sym("add-i")) ||
@@ -1630,6 +1732,56 @@ export function xaBeA64PeepBwdFuse3(ins: unknown, out: unknown, lout: unknown, f
       al_eq(op, sym("movn")))) {
       return xaBeA64PeepFoldCselFuse3(ins, out, lout);
     } else {
+      return null;
+    }
+  }
+}
+
+/**
+ * Drop a redundant exact-equal pure compare `ins` appearing after 1..3 non-flag-writing conditional ops
+ * (`cset`/`csel`/`csinc`/`csinv`/`csneg`) that leave `ins`'s operand GPR(s) untouched. Returns `(out . lout)` or nil.
+ */
+// local
+function xaBeA64PeepDropDupCmpLoop(ins: unknown, r1: unknown, r2: unknown, out: unknown, lout: unknown, steps: unknown, accO: unknown, accL: unknown): unknown {
+  if (((out === null) || (steps <= 0n))) {
+    return null;
+  } else {
+    const cur = head(out);
+    const cop = head(cur);
+    if (al_equal(cur, ins)) {
+      return cons(xaRevPrepend(accO, tail(out)), xaRevPrepend(accL, tail(lout)));
+    } else if (((al_eq(cop, sym("cset")) ||
+        al_eq(cop, sym("csel")) ||
+        al_eq(cop, sym("csinc")) ||
+        al_eq(cop, sym("csinv")) ||
+        al_eq(cop, sym("csneg"))) &&
+      (!(al_equal(nth(1n, cur), r1))) &&
+      (!(al_equal(nth(1n, cur), r2))))) {
+      return xaBeA64PeepDropDupCmpLoop(ins, r1, r2, tail(out), tail(lout), al_wrap((steps - 1n)), cons(cur, accO), cons(head(lout), accL));
+    } else {
+      return null;
+    }
+  }
+}
+
+// local
+function xaBeA64PeepDropDupCmp(ins: unknown, out: unknown, lout: unknown): unknown {
+  const op = head(ins);
+  switch (op) {
+    case sym("cmp-r"):
+    case sym("tst-r"):
+    {
+      return xaBeA64PeepDropDupCmpLoop(ins, nth(1n, ins), nth(2n, ins), out, lout, 4n, null, null);
+    }
+    case sym("cmp-i"):
+    case sym("cmn-i"):
+    case sym("tst-bm"):
+    case sym("tst-bm0"):
+    {
+      return xaBeA64PeepDropDupCmpLoop(ins, nth(1n, ins), -1n, out, lout, 4n, null, null);
+    }
+    default:
+    {
       return null;
     }
   }
@@ -1734,6 +1886,16 @@ function xaBeA64PeepBwdBlkFast(revInsns: unknown, live: unknown, out: unknown, l
           al_truthy(xaBeA64PeepPureCmpP(op)) &&
           al_truthy(xaBeA64PeepFlagSinkP(head(head(out)))))) {
           return xaBeA64PeepBwdBlkFast(rem, live, out, lout, dmov, bcfg);
+        } else if ((pairp(out) &&
+          al_truthy(xaBeA64PeepPureCmpP(op)) &&
+          (!(xaBeA64PeepDropDupCmp(ins, out, lout) === null)))) {
+          const dc = xaBeA64PeepDropDupCmp(ins, out, lout);
+          const out1 = head(dc);
+          const lout1 = tail(dc);
+          const ud = xaBeA64PeepLiveUd(ins, blUse, trapLive, callUseM);
+          const nlive = ((live & (536870911n ^ (ud >> 29n))) | (ud & 536870911n));
+          const nout = cons(ins, out1);
+          return xaBeA64PeepBwdBlkFast(rem, nlive, nout, cons(live, lout1), xaBeA64PeepMovDist(nout, 0n), bcfg);
         } else if ((out === null)) {
           const ud = xaBeA64PeepLiveUd(ins, blUse, trapLive, callUseM);
           const nlive = ((live & (536870911n ^ (ud >> 29n))) | (ud & 536870911n));
@@ -1741,7 +1903,7 @@ function xaBeA64PeepBwdBlkFast(revInsns: unknown, live: unknown, out: unknown, l
         } else {
           const flagM = al_at(bcfg, 3n);
           const ftFdead = al_at(bcfg, 4n);
-          const fr = (al_eq(op, sym("cset")) ? xaBeA64PeepBwdFuseCsetCmp(ins, out, lout, flagM) : null);
+          const fr = (al_eq(op, sym("cset")) ? xaBeA64PeepBwdFuseCsetCmp(ins, out, lout, flagM, ftFdead) : null);
           if ((!(fr === null))) {
             const fins = nth(0n, fr);
             const tout = nth(1n, fr);
@@ -1769,6 +1931,7 @@ function xaBeA64PeepBwdBlkFast(revInsns: unknown, live: unknown, out: unknown, l
                   case sym("ldr-w"):
                   case sym("ldur-w"):
                   case sym("ldr-rw"):
+                  case sym("cset"):
                   case sym("neg-r"):
                   case sym("mvn-r"):
                   case sym("add-i"):
@@ -3314,16 +3477,15 @@ function xaBeA64BpGuardStrip(xs: unknown, tok: unknown, acc: unknown): unknown {
   }
 }
 
-/** Run `xa-be-a64-peep-pair-ldst-ex` while preventing `merge-epilogues` from threading across any `bp-lbls` edge. */
+/** Run `xa-be-a64-peep-pair-ldst-ex-bp` while preventing `merge-epilogues` from threading or deduping across any `bp-lbls` edge. */
 export function xaBeA64PeepPairLdstBp(xs: unknown, fpOnly: unknown, bpLbls: unknown): unknown {
-  if ((al_truthy(fpOnly) ||
-    (bpLbls === null) ||
-    (al_len(bpLbls) === 0n) ||
-    (!(al_truthy(xaBeA64BpGuardNeededP(xs, bpLbls)))))) {
-    return xaBeA64PeepPairLdstEx(xs, null, fpOnly);
+  if ((al_truthy(fpOnly) || (bpLbls === null) || (al_len(bpLbls) === 0n))) {
+    return xaBeA64PeepPairLdstExBp(xs, null, fpOnly, bpLbls);
+  } else if ((!(al_truthy(xaBeA64BpGuardNeededP(xs, bpLbls))))) {
+    return xaBeA64PeepPairLdstExBp(xs, null, fpOnly, bpLbls);
   } else {
     const tok = [sym("nop")];
-    return xaBeA64BpGuardStrip(xaBeA64PeepPairLdstEx(xaBeA64BpGuardInsert(xs, bpLbls, tok, null), null, fpOnly), tok, null);
+    return xaBeA64BpGuardStrip(xaBeA64PeepPairLdstExBp(xaBeA64BpGuardInsert(xs, bpLbls, tok, null), null, fpOnly, bpLbls), tok, null);
   }
 }
 

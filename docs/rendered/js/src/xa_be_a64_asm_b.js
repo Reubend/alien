@@ -1517,7 +1517,6 @@ function xaBeA64PeepFoldCcmp(ins, r1, flagM, copyM) {
 }
 
 /** Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated. */
-// local
 function xaBeA64PeepTrapNonbrRefs(xs, m) {
   if ((xs === null)) {
     return m;

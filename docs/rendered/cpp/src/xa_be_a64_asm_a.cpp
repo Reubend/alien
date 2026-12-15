@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 157 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -989,10 +989,10 @@ template <typename V = AlVal>
   }
 }
 
-/// Identify instructions that read NZCV condition flags.
+/// Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
 [[nodiscard]] AlVal xa_be_a64_peep_flag_reader_p(auto op) {
   const auto xar_case_k = op;
-  if (al_equal(xar_case_k, al_sym("bcond")) || al_equal(xar_case_k, al_sym("bcond-far")) || al_equal(xar_case_k, al_sym("cset")) || al_equal(xar_case_k, al_sym("csel")) || al_equal(xar_case_k, al_sym("csinc")) || al_equal(xar_case_k, al_sym("csinv")) || al_equal(xar_case_k, al_sym("csneg")) || al_equal(xar_case_k, al_sym("ccmp-i")) || al_equal(xar_case_k, al_sym("fcsel-d"))) {
+  if (al_equal(xar_case_k, al_sym("bcond")) || al_equal(xar_case_k, al_sym("bcond-far")) || al_equal(xar_case_k, al_sym("cset")) || al_equal(xar_case_k, al_sym("csel")) || al_equal(xar_case_k, al_sym("csinc")) || al_equal(xar_case_k, al_sym("csinv")) || al_equal(xar_case_k, al_sym("csneg")) || al_equal(xar_case_k, al_sym("ccmp-i")) || al_equal(xar_case_k, al_sym("fcsel-d")) || al_equal(xar_case_k, al_sym("mrs-sysreg")) || al_equal(xar_case_k, al_sym("hvc")) || al_equal(xar_case_k, al_sym("smc"))) {
     return true;
   } else {
     return nullptr;
@@ -3733,11 +3733,42 @@ template <typename V = AlVal>
   }
 }
 
+/// Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+/// Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_epi_mv_pref(auto rem) {
+  const auto s0 = al_head(rem);
+  const auto r = al_nth(int64_t{1}, s0);
+  const auto r1 = al_tail(rem);
+  const auto has_ldr = (al_equal(r, int64_t{16}) &&
+    al_is_pair(r1) &&
+    (al_equal(al_head(r1), sexp(al_sym("ldr-x"), int64_t{16}, int64_t{29}, int64_t{0})) ||
+      al_equal(al_head(r1), sexp(al_sym("ldur-x"), int64_t{16}, int64_t{29}, int64_t{0}))));
+  const auto r2 = al_if(al_truthy(has_ldr), [&]() { return al_tail(r1); }, [&]() { return r1; });
+  const auto has_cnt = (al_is_pair(r2) &&
+    (al_equal(al_head(r2), sexp(al_sym("str-x"), int64_t{16}, int64_t{28}, int64_t{216})) ||
+      al_equal(al_head(r2), sexp(al_sym("stur-x"), int64_t{16}, int64_t{28}, int64_t{216}))));
+  const auto r3 = al_if(al_truthy(has_cnt), [&]() { return al_tail(r2); }, [&]() { return r2; });
+  const auto has_mov = al_and(
+    has_cnt,
+    [&]() -> AlVal {
+      return (al_is_pair(r3) &&
+        al_eq(al_head(al_head(r3)), al_sym("movz")) &&
+        al_equal(al_nth(int64_t{1}, al_head(r3)), int64_t{16}) &&
+        al_equal(al_nth(int64_t{3}, al_head(r3)), int64_t{0}));
+    }
+  );
+  const auto p0 = al_list(s0);
+  const auto p1 = al_if(al_truthy(has_ldr), [&]() { return al_cons(al_head(r1), p0); }, [&]() { return p0; });
+  const auto p2 = al_if(al_truthy(has_cnt), [&]() { return al_cons(al_head(r2), p1); }, [&]() { return p1; });
+  const auto p3 = al_if(al_truthy(has_mov), [&]() { return al_cons(al_head(r3), p2); }, [&]() { return p2; });
+  const auto n = al_fx_add(int64_t{1}, al_fx_add((al_truthy(has_ldr) ? int64_t{1} : int64_t{0}), al_fx_add((al_truthy(has_cnt) ? int64_t{1} : int64_t{0}), (al_truthy(has_mov) ? int64_t{1} : int64_t{0}))));
+  return al_cons(n, p3);
+}
+
 /// Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
-/// returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
-/// `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
-/// epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
-/// multi-value `(ret)` epilogues).
+/// returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+/// their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
 // local
 [[nodiscard]] AlVal xa_be_a64_peep_epi_match(auto term, auto rev_pref, auto has_mv) {
   if (al_is_pair(rev_pref) &&
@@ -3761,7 +3792,12 @@ template <typename V = AlVal>
     if (n < int64_t{2}) {
       return nullptr;
     } else if (al_truthy(is_mv_pub)) {
-      return nullptr;
+      const auto mv = xa_be_a64_peep_epi_mv_pref(rem);
+      return al_list(
+        al_fx_add(n, al_head(mv)),
+        nullptr,
+        al_cons(term, xa_append_fast(al_tail(mv), core))
+      );
     } else {
       return al_list(n, has_clr, al_cons(term, core));
     }
@@ -3913,8 +3949,7 @@ template <typename V = AlVal>
   }
 }
 
-/// Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
-/// and `rt_val_t` return tails using pre-assigned `plan-m`.
+/// Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`.
 // local
 [[nodiscard]] AlVal xa_be_a64_peep_epi_rw(auto xs, auto plan_m, auto emitted_m, auto acc, auto chg, auto has_mv) {
   if (al_is_null(xs)) {
@@ -4037,10 +4072,145 @@ template <typename V = AlVal>
   }
 }
 
-/// Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
-/// return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+/// Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil.
 // local
-[[nodiscard]] AlVal xa_be_a64_peep_merge_epilogues(auto xs) {
+[[nodiscard]] AlVal xa_be_a64_peep_retblk_take(auto xs, auto acc, auto n) {
+  if (al_is_null(xs) || (n >= int64_t{12})) {
+    return nullptr;
+  } else {
+    const auto ins = al_head(xs);
+    const auto op = al_head(ins);
+    if (al_eq(op, al_sym("ret"))) {
+      if (n >= int64_t{1}) {
+        return al_cons(al_reverse(al_cons(ins, acc)), al_tail(xs));
+      } else {
+        return nullptr;
+      }
+    } else if (al_truthy([&]() -> AlVal {
+      const auto xar_case_k = op;
+      if (al_equal(xar_case_k, al_sym("lbl")) || al_equal(xar_case_k, al_sym("b")) || al_equal(xar_case_k, al_sym("b-far")) || al_equal(xar_case_k, al_sym("bcond")) || al_equal(xar_case_k, al_sym("bcond-far")) || al_equal(xar_case_k, al_sym("cbz")) || al_equal(xar_case_k, al_sym("cbnz")) || al_equal(xar_case_k, al_sym("cbz-far")) || al_equal(xar_case_k, al_sym("cbnz-far")) || al_equal(xar_case_k, al_sym("tbz")) || al_equal(xar_case_k, al_sym("tbnz")) || al_equal(xar_case_k, al_sym("tbz-far")) || al_equal(xar_case_k, al_sym("tbnz-far")) || al_equal(xar_case_k, al_sym("bl")) || al_equal(xar_case_k, al_sym("blr")) || al_equal(xar_case_k, al_sym("br")) || al_equal(xar_case_k, al_sym("brk")) || al_equal(xar_case_k, al_sym("svc")) || al_equal(xar_case_k, al_sym("nop")) || al_equal(xar_case_k, al_sym("dmb-ish")) || al_equal(xar_case_k, al_sym("dmb-ishld")) || al_equal(xar_case_k, al_sym("dmb-osh")) || al_equal(xar_case_k, al_sym("dmb-oshld")) || al_equal(xar_case_k, al_sym("dsb-ish")) || al_equal(xar_case_k, al_sym("dsb-ishst")) || al_equal(xar_case_k, al_sym("dsb-sy")) || al_equal(xar_case_k, al_sym("isb")) || al_equal(xar_case_k, al_sym("wfi")) || al_equal(xar_case_k, al_sym("yield")) || al_equal(xar_case_k, al_sym("clrex")) || al_equal(xar_case_k, al_sym("align8")) || al_equal(xar_case_k, al_sym("align16")) || al_equal(xar_case_k, al_sym("align32")) || al_equal(xar_case_k, al_sym("bytes")) || al_equal(xar_case_k, al_sym("zeros")) || al_equal(xar_case_k, al_sym("u32")) || al_equal(xar_case_k, al_sym("u64")) || al_equal(xar_case_k, al_sym("u64-lbl")) || al_equal(xar_case_k, al_sym("addr")) || al_equal(xar_case_k, al_sym("air-mark"))) {
+        return true;
+      } else {
+        return nullptr;
+      }
+    }())) {
+      return nullptr;
+    } else {
+      return xa_be_a64_peep_retblk_take(al_tail(xs), al_cons(ins, acc), al_fx_add(n, int64_t{1}));
+    }
+  }
+}
+
+/// Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`).
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_retblk_scan(auto xs, auto dead_ft, auto nonbr_m, auto seen_m, auto dup_m) {
+  if (al_is_null(xs)) {
+    return dup_m;
+  } else {
+    const auto ins = al_head(xs);
+    const auto op = al_head(ins);
+    const auto r1 = al_tail(xs);
+    if (al_truthy(dead_ft) &&
+      al_eq(op, al_sym("lbl")) &&
+      al_truthy(xa_be_x64_peep_local_lbl_p(al_nth(int64_t{1}, ins))) &&
+      (!(al_has(nonbr_m, al_nth(int64_t{1}, ins))))) {
+      const auto tk = xa_be_a64_peep_retblk_take(r1, nullptr, int64_t{0});
+      if (al_is_null(tk)) {
+        return xa_be_a64_peep_retblk_scan(r1, nullptr, nonbr_m, seen_m, dup_m);
+      } else {
+        const auto l = al_nth(int64_t{1}, ins);
+        const auto body = al_head(tk);
+        const auto first = al_get(seen_m, body);
+        if (al_is_null(first)) {
+          return xa_be_a64_peep_retblk_scan(al_tail(tk), true, nonbr_m, al_put(seen_m, body, l), dup_m);
+        } else {
+          return xa_be_a64_peep_retblk_scan(al_tail(tk), true, nonbr_m, seen_m, al_put(dup_m, l, first));
+        }
+      }
+    } else {
+      const auto dft1 = (al_eq(op, al_sym("b")) ||
+        al_eq(op, al_sym("b-far")) ||
+        al_eq(op, al_sym("ret")) ||
+        al_eq(op, al_sym("brk")) ||
+        al_eq(op, al_sym("br")));
+      return xa_be_a64_peep_retblk_scan(r1, dft1, nonbr_m, seen_m, dup_m);
+    }
+  }
+}
+
+/// Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks.
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_retblk_rw(auto xs, auto dup_m, auto acc) {
+  if (al_is_null(xs)) {
+    return al_reverse(acc);
+  } else {
+    const auto ins = al_head(xs);
+    const auto op = al_head(ins);
+    const auto r1 = al_tail(xs);
+    if (al_eq(op, al_sym("lbl")) && al_has(dup_m, al_nth(int64_t{1}, ins))) {
+      const auto tk = xa_be_a64_peep_retblk_take(r1, nullptr, int64_t{0});
+      if (al_is_null(tk)) {
+        return xa_be_a64_peep_retblk_rw(r1, dup_m, al_cons(ins, acc));
+      } else {
+        return xa_be_a64_peep_retblk_rw(al_tail(tk), dup_m, acc);
+      }
+    } else if (al_eq(op, al_sym("b")) || al_eq(op, al_sym("b-far"))) {
+      const auto hit = al_get(dup_m, al_nth(int64_t{1}, ins));
+      return xa_be_a64_peep_retblk_rw(
+        r1,
+        dup_m,
+        al_cons(al_if(al_is_null(hit), [&]() { return ins; }, [&]() { return al_list(op, hit); }), acc)
+      );
+    } else if (al_eq(op, al_sym("bcond")) ||
+      al_eq(op, al_sym("bcond-far")) ||
+      al_eq(op, al_sym("cbz")) ||
+      al_eq(op, al_sym("cbz-far")) ||
+      al_eq(op, al_sym("cbnz")) ||
+      al_eq(op, al_sym("cbnz-far"))) {
+      const auto hit = al_get(dup_m, al_nth(int64_t{2}, ins));
+      return xa_be_a64_peep_retblk_rw(
+        r1,
+        dup_m,
+        al_cons(al_if(al_is_null(hit), [&]() { return ins; }, [&]() { return al_list(op, al_nth(int64_t{1}, ins), hit); }), acc)
+      );
+    } else if (al_eq(op, al_sym("tbz")) ||
+      al_eq(op, al_sym("tbz-far")) ||
+      al_eq(op, al_sym("tbnz")) ||
+      al_eq(op, al_sym("tbnz-far"))) {
+      const auto hit = al_get(dup_m, al_nth(int64_t{3}, ins));
+      return xa_be_a64_peep_retblk_rw(
+        r1,
+        dup_m,
+        al_cons(al_if(al_is_null(hit), [&]() { return ins; }, [&]() { return al_list(op, al_nth(int64_t{1}, ins), al_nth(int64_t{2}, ins), hit); }), acc)
+      );
+    } else {
+      return xa_be_a64_peep_retblk_rw(r1, dup_m, al_cons(ins, acc));
+    }
+  }
+}
+
+/// Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns).
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_dedup_ret_blks(auto xs, auto bp_lbls) {
+  if ((xa_be_a64_ir_count_op_loop(xs, al_sym("ret"), int64_t{0}) < int64_t{2}) ||
+    al_truthy(xa_be_a64_peep_has_op_p(xs, al_sym("br")))) {
+    return xs;
+  } else {
+    const auto nonbr0 = al_if(al_is_null(bp_lbls), [&]() { return AlMap{}; }, [&]() { return bp_lbls; });
+    const auto nonbr_m = xa_be_a64_peep_trap_nonbr_refs(xs, nonbr0);
+    const auto dup_m = xa_be_a64_peep_retblk_scan(xs, nullptr, nonbr_m, AlMap{}, AlMap{});
+    if (al_len(dup_m) == int64_t{0}) {
+      return xs;
+    } else {
+      return xa_be_a64_peep_retblk_rw(xs, dup_m, nullptr);
+    }
+  }
+}
+
+/// Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+/// and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_merge_epilogues_bp(auto xs, auto bp_lbls) {
   if ((!(al_is_pair(xs) &&
       al_eq(al_head(al_head(xs)), al_sym("lbl")) &&
       al_is_str(al_head(al_tail(al_head(xs)))))) ||
@@ -4052,28 +4222,31 @@ template <typename V = AlVal>
     const auto lbls_m = al_nth(int64_t{0}, sc);
     const auto cnt_m = al_nth(int64_t{1}, sc);
     const auto order = al_nth(int64_t{2}, sc);
-    if (al_len(cnt_m) == int64_t{0}) {
-      return xs;
-    } else {
-      const auto pfx = al_cat(".Ltm_", al_cat(al_head(al_tail(al_head(xs))), "_"));
-      const auto plan_m = xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, int64_t{0}, AlMap{});
-      if (al_len(plan_m) == int64_t{0}) {
+    const auto xs1 = [&]() -> AlVal {
+      if (al_len(cnt_m) == int64_t{0}) {
         return xs;
       } else {
-        const auto rw = xa_be_a64_peep_epi_rw(xs, plan_m, AlMap{}, nullptr, nullptr, has_mv);
-        if (al_truthy(al_head(rw))) {
-          return xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps(al_tail(rw)));
-        } else {
+        const auto pfx = al_cat(".Ltm_", al_cat(al_head(al_tail(al_head(xs))), "_"));
+        const auto plan_m = xa_be_a64_peep_epi_plan(order, cnt_m, pfx, lbls_m, int64_t{0}, AlMap{});
+        if (al_len(plan_m) == int64_t{0}) {
           return xs;
+        } else {
+          const auto rw = xa_be_a64_peep_epi_rw(xs, plan_m, AlMap{}, nullptr, nullptr, has_mv);
+          if (al_truthy(al_head(rw))) {
+            return xa_be_a64_peep_strip_dead_blks(xa_be_a64_peep_thread_jmps_bp(al_tail(rw), bp_lbls));
+          } else {
+            return xs;
+          }
         }
       }
-    }
+    }();
+    return xa_be_a64_peep_dedup_ret_blks(xs1, bp_lbls);
   }
 }
 
 /// Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
-/// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
-[[nodiscard]] AlVal xa_be_a64_peep_pair_ldst_ex(auto xs, auto acc, auto fp_only) {
+/// Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
+[[nodiscard]] AlVal xa_be_a64_peep_pair_ldst_ex_bp(auto xs, auto acc, auto fp_only, auto bp_lbls) {
   const auto ue = al_if(al_truthy(fp_only), [&]() { return int64_t{3}; }, [&]() { return xa_be_a64_peep_regs1617_ue_loop(xs, nullptr, nullptr, int64_t{0}); });
   const auto x16_ok = ((ue & int64_t{1}) == int64_t{0});
   const auto x17_ok = ((ue & int64_t{2}) == int64_t{0});
@@ -4093,10 +4266,14 @@ template <typename V = AlVal>
   }();
   const auto xs4 = al_if(((!al_truthy(fp_only)) && al_is_null(acc)), [&]() { return xa_be_a64_peep_fold_dead_fp_init(xs3, nullptr); }, [&]() { return xs3; });
   if ((!al_truthy(fp_only)) && al_is_null(acc)) {
-    return xa_be_a64_peep_merge_epilogues(xs4);
+    return xa_be_a64_peep_merge_epilogues_bp(xs4, bp_lbls);
   } else {
     return xs4;
   }
+}
+
+[[nodiscard]] AlVal xa_be_a64_peep_pair_ldst_ex(auto xs, auto acc, auto fp_only) {
+  return xa_be_a64_peep_pair_ldst_ex_bp(xs, acc, fp_only, nullptr);
 }
 
 /// Emit each replacement in order and advance past its consumed instructions.

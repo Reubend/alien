@@ -4784,7 +4784,16 @@ export function xaAirOptLoopPhases(fn: unknown): unknown {
   );
   const f4 = ((nth(2n, pw) > nth(2n, pm)) ? xaAirOptLFnCore(nth(0n, pw)) : nth(0n, pw));
   const p2 = xaAirOptLoopPhaseC(sym("lsr"), f4, nth(1n, pw), nth(2n, pw), 6n, (al_eq(f4, nth(0n, pw)) ? nth(3n, pw) : null));
-  const p3 = xaAirOptLoopPhaseC(sym("unroll"), nth(0n, p2), nth(1n, p2), nth(2n, p2), 6n, nth(3n, p2));
+  const f5 = nth(0n, p2);
+  const noUnroll = al_or(
+    xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size"),
+    () => xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")
+  );
+  const p3 = (
+    al_truthy(noUnroll)
+      ? p2
+      : xaAirOptLoopPhaseC(sym("unroll"), f5, nth(1n, p2), nth(2n, p2), 6n, nth(3n, p2))
+  );
   return [nth(0n, p3), nth(2n, p3)];
 }
 

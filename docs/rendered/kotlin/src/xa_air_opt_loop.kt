@@ -5312,7 +5312,10 @@ fun xaAirOptLoopPhases(fn: Any?): Any? {
         6L,
         if (f4 == nth(0L, pw)) nth(3L, pw) else null
     )
-    val p3 = xaAirOptLoopPhaseC("unroll", nth(0L, p2), nth(1L, p2), nth(2L, p2), 6L, nth(3L, p2))
+    val f5 = nth(0L, p2)
+    val noUnroll = ((xaAirOptLicmTagP(xaAirFnAttrs(f5), "opt-size")) != null ||
+        (xaAirOptLicmTagP(xaAirFnAttrs(f5), "wasm-compact")) != null)
+    val p3 = if (noUnroll != null) p2 else xaAirOptLoopPhaseC("unroll", f5, nth(1L, p2), nth(2L, p2), 6L, nth(3L, p2))
     return listOf(nth(0L, p3), nth(2L, p3))
 }
 

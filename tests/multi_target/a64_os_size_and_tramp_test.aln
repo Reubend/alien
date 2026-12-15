@@ -642,6 +642,112 @@
                    (str (car iwc)) " B loop=" (str (cdr iwc)) " vs O2=" (str (car io2)) " B loop=" (str (cdr io2)) ")")
         (and (fx> (car iwc) 0) (cdr iwc) (not (cdr io2)) (fx< (car iwc) (car io2)))))))
 
+;; Count occurrences of substring `sub` in string `s`.
+(def- os-count-substr ((s str) (needle str) (pos i64) (acc i64)) -> i64
+  (let ((hit (string-find s needle pos)))
+    (if (fx< hit 0) acc (os-count-substr s needle (fx+ hit (len needle)) (fx+ acc 1)))))
+
+;; Extract disassembly slice of function `<fn>:` from `objdump -d` output.
+(def- os-fn-disasm ((d str) (fn str)) -> str
+  (let* ((hdr (cat "<" fn ">:"))
+         (p0 (string-find d hdr 0)))
+    (if (fx< p0 0) ""
+      (let ((p1 (string-find d "\n\n" p0)))
+        (if (fx< p1 0) (sub d p0 (len d)) (sub d p0 p1))))))
+
+;; Wave B1 AArch64 size & codegen regression guard:
+;; 1) Multi-value Result framed epilogue tail-merging (7-arm Ok/Err collapses to <=4 MV pubs + live qemu parity).
+;; 2) Live-r cset+cmp0+csel fusion, redundant duplicate cmp elision, MRS NZCV preservation, and ret-block dedup.
+;; 3) Shared cold freestanding AArch64 guard slow-path (.Lfs_a64_guard_slow) size ratchet & full DWARF CFI unwinding.
+(def- os-check-wave-b1-a64-size ((dir str) (alien str) (comp str)) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((objd (os-tool '("llvm-objdump" "aarch64-linux-gnu-objdump")
+                        '("/opt/llvm/bin/llvm-objdump" "/usr/local/bin/objdump" "/usr/bin/llvm-objdump")))
+         (dwd (os-tool '("llvm-dwarfdump") '("/opt/llvm/bin/llvm-dwarfdump" "/usr/bin/llvm-dwarfdump")))
+         (qemu (os-tool '("qemu-aarch64" "qemu-aarch64-static") '("/usr/bin/qemu-aarch64" "/usr/local/bin/qemu-aarch64")))
+         (mv-src (cat dir "/mv_epi.aln"))
+         (mv-elf (cat dir "/mv_epi.a64"))
+         (lv-obj (cat dir "/leaves_b1.o"))
+         (dsp-obj (cat dir "/dsp_fs_b1.o"))
+         (dsp-g-obj (cat dir "/dsp_fs_b1_g.o"))
+         (crc-obj (cat dir "/crc_fs_b1.o")))
+    (let ((mrs-f (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse-cset-cmp" "--args"
+                    "((cset 0 \"eq\") ((cmp-i 0 0) (csel 2 4 5 \"ne\") (mrs-sysreg 3 23056) (ret)) (0 0 0 0) nil nil)"))))
+          (ok-f (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse-cset-cmp" "--args"
+                    "((cset 0 \"eq\") ((cmp-i 0 0) (csel 2 4 5 \"ne\") (ret)) (0 0 0) nil nil)"))))
+          (mrs-d (s/trim (os-run (list comp "--call" "xa-be-a64-peep-flags-dead-next-p" "--args"
+                    "(((mrs-sysreg 3 23056) (ret)) nil 8)")))))
+      (os-chk (cat "AArch64 cset fusion preserves cmp-i before mrs-sysreg (mrs=" mrs-f ", dead=" mrs-d ")")
+        (and (equal mrs-f "nil") (equal mrs-d "nil") (s/contains ok-f "(csel 2 4 5 \"eq\")"))))
+    (write-file mv-src
+      (cat "(import result :as res)\n"
+           "(def parse-k ((k i64)) -> (res/Result str str)\n"
+           "  (let ((b (str (fx+ (fx* k 3) 1))))\n"
+           "    (cond\n"
+           "      ((fx= k 0) (res/Ok b))\n"
+           "      ((fx= k 1) (res/Err \"e1\"))\n"
+           "      ((fx= k 2) (res/Err \"e2\"))\n"
+           "      ((fx= k 3) (res/Err \"e3\"))\n"
+           "      ((fx= k 4) (res/Err \"e4\"))\n"
+           "      ((fx= k 5) (res/Err \"e5\"))\n"
+           "      (t (res/Err \"e6\")))))\n"
+           "(def- run-k ((k i64)) -> str\n"
+           "  (match (parse-k k) ((res/Ok v) v) ((res/Err m) m)))\n"
+           "(def xa-cli-main () -> i64 !io\n"
+           "  (progn (print (cat (run-k 0) \",\" (run-k 1) \",\" (run-k 3) \",\" (run-k 6))) 0))\n"))
+    (os-run (list alien "-Os" "--target" "aarch64-linux" "--lib-dir" "lib" "--verify-ir" "--file" mv-src "--out-elf" mv-elf))
+    (if (not (null qemu))
+      (let ((out (s/trim (os-run (list qemu mv-elf)))))
+        (os-chk (cat "AArch64 MV Result epilogue merge live parity (" out ")") (equal out "1,e1,e3,e6")))
+      t)
+    (if (not (null objd))
+      (let* ((dm (os-run (list objd "-d" mv-elf)))
+             (mv-pubs (fx+ (os-count-substr dm "str\tx16, [x28, #0xd8]" 0 0)
+                           (os-count-substr dm "str\tx16, [x28, #216]" 0 0))))
+        (os-chk (cat "AArch64 7-arm MV Result parse-k merges MV epilogues (str x16,[x28,#216] count=" (str mv-pubs) " <= 4)")
+          (and (fx>= mv-pubs 1) (fx<= mv-pubs 4))))
+      t)
+    (os-run (list alien "--target" "aarch64-none" "-O2" "--leaf-align" "4" "--file" "bench/alien_s/leaves.aln" "--out-obj" lv-obj))
+    (if (not (null objd))
+      (let* ((dl (os-run (list objd "-d" lv-obj)))
+             (cb (os-fn-disasm dl "cmp_bytes"))
+             (se (os-fn-disasm dl "scan_dec_exp"))
+             (eq (os-fn-disasm dl "eq_bytes"))
+             (s-rets (os-count-substr se "\tret" 0 0))
+             (e-rets (os-count-substr eq "\tret" 0 0)))
+        (os-chk (cat "AArch64 cmp_bytes fuses live-r cset+cmp0+csel & drops dup cmp")
+          (and (fx> (len cb) 0)
+               (s/contains cb "csel\tx5, x1, x3, lt")
+               (not (s/contains cb "cmp\tx4, #0x0"))))
+        (os-chk (cat "AArch64 frameless ret-block dedup (scan_dec_exp rets=" (str s-rets) " eq_bytes rets=" (str e-rets) ")")
+          (and (fx> (len se) 0) (fx> (len eq) 0)
+               (fx>= s-rets 1) (fx<= s-rets 2)
+               (fx>= e-rets 1) (fx<= e-rets 6))))
+      t)
+    (os-run (list alien "--lib-dir" "lib" "--target" "aarch64-linux" "-O2" "--lib" "--freestanding"
+                  "--strict-types" "--caps" "none" "--lib-prefix" "dsp_signal_"
+                  "--file" "examples/wasm_embedded/dsp_signal.aln" "--out-obj" dsp-obj))
+    (os-run (list alien "--lib-dir" "lib" "--target" "aarch64-linux" "-Os" "-g" "--lib" "--freestanding"
+                  "--strict-types" "--caps" "none" "--lib-prefix" "dsp_signal_"
+                  "--file" "examples/wasm_embedded/dsp_signal.aln" "--out-obj" dsp-g-obj))
+    (if (not (null dwd))
+      (let ((eh (os-run (list dwd "--eh-frame" dsp-g-obj)))
+            (df (os-run (list dwd "--debug-frame" dsp-g-obj))))
+        (os-chk "AArch64 freestanding -Os -g guard slow-path keeps x30 recoverable in .eh_frame & .debug_frame"
+          (and (fx>= (os-count-substr eh "CFA=WSP+16: W29=[CFA-16], W30=[CFA-8]" 0 0) 6)
+               (s/contains eh "CFA=WSP: W30=same")
+               (not (s/contains eh "W30=undefined")) (not (s/contains eh "LR=undefined"))
+               (fx>= (os-count-substr df "CFA=WSP+16: W29=[CFA-16], W30=[CFA-8]" 0 0) 6)
+               (s/contains df "CFA=WSP: W30=same")
+               (not (s/contains df "W30=undefined")) (not (s/contains df "LR=undefined")))))
+      t)
+    (os-run (list alien "--lib-dir" "lib" "--target" "aarch64-linux" "-O2" "--lib" "--freestanding"
+                  "--strict-types" "--caps" "none" "--lib-prefix" "crc8_frame_"
+                  "--file" "examples/wasm_embedded/crc8_frame.aln" "--out-obj" crc-obj))
+    (let ((sz-d (len (read-file dsp-obj)))
+          (sz-c (len (read-file crc-obj))))
+      (os-chk (cat "AArch64 freestanding shared guard slow-path size ratchet (dsp=" (str sz-d) " B, crc8=" (str sz-c) " B)")
+        (and (fx<= sz-d 3700) (fx<= sz-c 5100))))))
+
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((env-b (sh/getenv "BUILD"))
          (build (if (and (stringp env-b) (fx> (len env-b) 0)) env-b "build"))
@@ -655,6 +761,7 @@
     (os-check-leaf-and-standalone dir alien nm)
     (os-check-ptw-and-shrink dir alien nm)
     (os-check-alpha-splice-dyn dir alien nm)
+    (os-check-wave-b1-a64-size dir alien comp)
     (sh/rm-rf dir)
     (print "=== a64_os_size_and_tramp_test: ALL PASSED ===")
     0))

@@ -846,7 +846,7 @@
         (t nil)))))
 
 ;; Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated.
-(def- xa-be-a64-peep-trap-nonbr-refs (xs m)
+(def xa-be-a64-peep-trap-nonbr-refs (xs m)
   (if (null xs)
     m
     (let* ((ins (car xs))

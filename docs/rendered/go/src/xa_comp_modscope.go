@@ -1865,6 +1865,9 @@ func xaObjFsX64Lifecycle(libPfx any) any {
 		[]any{0, alCat(pfx, "alien_lib_thread_detach")},
 		[]any{27, 0, 0},
 		[]any{21},
+		[]any{0, alCat(pfx, "alien_lib_thread_trim")},
+		[]any{27, 0, 0},
+		[]any{21},
 		[]any{0, alCat(pfx, "alien_last_error")},
 		[]any{16, 11, "rt_lib_fs_guard"},
 		[]any{10, 11, 2},
@@ -2930,6 +2933,9 @@ func xaObjFsA64Lifecycle(libPfx any) any {
 		[]any{alSym("lbl"), alCat(pfx, "alien_lib_thread_detach")},
 		[]any{alSym("movz"), 0, 0, 0},
 		[]any{alSym("ret")},
+		[]any{alSym("lbl"), alCat(pfx, "alien_lib_thread_trim")},
+		[]any{alSym("movz"), 0, 0, 0},
+		[]any{alSym("ret")},
 		[]any{alSym("lbl"), alCat(pfx, "alien_last_error")},
 		[]any{alSym("adr-lbl"), 9, "rt_lib_fs_guard"},
 		[]any{alSym("ldar-x"), 10, 9},
@@ -2980,6 +2986,47 @@ func xaObjFsA64Lifecycle(libPfx any) any {
 		[]any{alSym("cbnz"), 12, ".Lfs_a64_init_lp"},
 		[]any{alSym("lbl"), ".Lfs_a64_init_ok"},
 		[]any{alSym("movz"), 0, 0, 0},
+		[]any{alSym("ret")},
+		[]any{alSym("lbl"), ".Lfs_a64_guard_slow"},
+		[]any{alSym("adr-lbl"), 9, "rt_lib_fs_guard"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_lp"},
+		[]any{alSym("ldaxr-x"), 10, 9},
+		[]any{alSym("cbnz"), 14, ".Lfs_a64_gs_ovf"},
+		[]any{alSym("cbz"), 10, ".Lfs_a64_gs_ok"},
+		[]any{alSym("cmp-i"), 10, 2},
+		[]any{alSym("bcond"), "ne", ".Lfs_a64_gs_un"},
+		[]any{alSym("movz"), 11, 0, 0},
+		[]any{alSym("stlxr-x"), 12, 11, 9},
+		[]any{alSym("cbnz"), 12, ".Lfs_a64_gs_lp"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_ok"},
+		[]any{alSym("movz"), 9, 0, 0},
+		[]any{alSym("ret")},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_ovf"},
+		[]any{alSym("cmp-i"), 10, 2},
+		[]any{alSym("bcond"), "eq", ".Lfs_a64_gs_fail"},
+		[]any{alSym("cbnz"), 10, ".Lfs_a64_gs_un"},
+		[]any{alSym("movz"), 11, 2, 0},
+		[]any{alSym("stlxr-x"), 12, 11, 9},
+		[]any{alSym("cbnz"), 12, ".Lfs_a64_gs_lp"},
+		[]any{alSym("b"), ".Lfs_a64_gs_fail"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_un"},
+		[]any{alSym("cmp-i"), 10, 1},
+		[]any{alSym("bcond"), "ne", ".Lfs_a64_gs_sh"},
+		[]any{alSym("movz"), 11, 4, 0},
+		[]any{alSym("stlxr-x"), 12, 11, 9},
+		[]any{alSym("cbnz"), 12, ".Lfs_a64_gs_lp"},
+		[]any{alSym("b"), ".Lfs_a64_gs_fail"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_sh"},
+		[]any{alSym("cmp-i"), 10, 3},
+		[]any{alSym("bcond"), "eq", ".Lfs_a64_gs_shw"},
+		[]any{alSym("cmp-i"), 10, 5},
+		[]any{alSym("bcond"), "ne", ".Lfs_a64_gs_fail"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_shw"},
+		[]any{alSym("movz"), 11, 6, 0},
+		[]any{alSym("stlxr-x"), 12, 11, 9},
+		[]any{alSym("cbnz"), 12, ".Lfs_a64_gs_lp"},
+		[]any{alSym("lbl"), ".Lfs_a64_gs_fail"},
+		[]any{alSym("movz"), 9, 1, 0},
 		[]any{alSym("ret")},
 	}
 }
@@ -3570,13 +3617,8 @@ func xaObjFsA64Tramp(d any, flbl any, idx any, fnLblMap any, need any) any {
 		body := alHead(clRes)
 		need1 := alTail(clRes)
 		lSlow := alCat(".Lfs_a64_slow_", cSym)
-		lCas := alCat(".Lfs_a64_cas_", cSym)
 		lTag := alCat(".Lfs_a64_tag_", cSym)
 		lOvf := alCat(".Lfs_a64_ovf_", cSym)
-		lOcas := alCat(".Lfs_a64_ocas_", cSym)
-		lUninit := alCat(".Lfs_a64_un_", cSym)
-		lSh := alCat(".Lfs_a64_sh_", cSym)
-		lShw := alCat(".Lfs_a64_shw_", cSym)
 		lRetu := alCat(".Lfs_a64_ru_", cSym)
 		g0 := func() any {
 			__th_1 := []any{[]any{alSym("lbl"), cSym}}
@@ -3586,50 +3628,32 @@ func xaObjFsA64Tramp(d any, flbl any, idx any, fnLblMap any, need any) any {
 		}()
 		g1 := xaBeA64LeafCheckArgs(params, 0, lSlow, g0)
 		g2 := func() any { if alTruthy(untagP) { return alCons([]any{alSym("lbl"), lTag}, g1) }; return xaBeA64LeafTagArgs(params, 0, alCons([]any{alSym("lbl"), lTag}, g1)) }()
-		s0 := xaBeA64LeafCheckArgs(params, 0, lOvf, []any{[]any{alSym("lbl"), lSlow}})
+		sHdr := []any{[]any{alSym("lbl"), lSlow}}
+		s0 := xaBeA64LeafCheckArgs(params, 0, lOvf, sHdr)
+		hasOvf := (!(alEq(s0, sHdr)))
 		s1 := func() any {
 			__th_1 := s0
-			__th_2 := alCons([]any{alSym("adr-lbl"), 9, "rt_lib_fs_guard"}, __th_1)
-			__th_3 := alCons([]any{alSym("lbl"), lCas}, __th_2)
-			__th_4 := alCons([]any{alSym("ldaxr-x"), 10, 9}, __th_3)
-			__th_5 := alCons([]any{alSym("cbz"), 10, lTag}, __th_4)
-			__th_6 := alCons([]any{alSym("cmp-i"), 10, 2}, __th_5)
-			__th_7 := alCons([]any{alSym("bcond"), "ne", lUninit}, __th_6)
-			__th_8 := alCons([]any{alSym("movz"), 11, 0, 0}, __th_7)
-			__th_9 := alCons([]any{alSym("stlxr-x"), 12, 11, 9}, __th_8)
-			__th_10 := alCons([]any{alSym("cbnz"), 12, lCas}, __th_9)
-			__th_11 := alCons([]any{alSym("b"), lTag}, __th_10)
-			__th_12 := alCons([]any{alSym("lbl"), lOvf}, __th_11)
-			__th_13 := alCons([]any{alSym("adr-lbl"), 9, "rt_lib_fs_guard"}, __th_12)
-			__th_14 := alCons([]any{alSym("lbl"), lOcas}, __th_13)
-			__th_15 := alCons([]any{alSym("ldaxr-x"), 10, 9}, __th_14)
-			__th_16 := alCons([]any{alSym("cmp-i"), 10, 2}, __th_15)
-			__th_17 := alCons([]any{alSym("bcond"), "eq", lRetu}, __th_16)
-			__th_18 := alCons([]any{alSym("cbnz"), 10, lUninit}, __th_17)
-			__th_19 := alCons([]any{alSym("movz"), 11, 2, 0}, __th_18)
-			__th_20 := alCons([]any{alSym("stlxr-x"), 12, 11, 9}, __th_19)
-			__th_21 := alCons([]any{alSym("cbnz"), 12, lOcas}, __th_20)
-			__th_22 := alCons([]any{alSym("b"), lRetu}, __th_21)
-			__th_23 := alCons([]any{alSym("lbl"), lUninit}, __th_22)
-			__th_24 := alCons([]any{alSym("cmp-i"), 10, 1}, __th_23)
-			__th_25 := alCons([]any{alSym("bcond"), "ne", lSh}, __th_24)
-			__th_26 := alCons([]any{alSym("movz"), 11, 4, 0}, __th_25)
-			__th_27 := alCons([]any{alSym("stlxr-x"), 12, 11, 9}, __th_26)
-			__th_28 := alCons([]any{alSym("cbnz"), 12, lSlow}, __th_27)
-			__th_29 := alCons([]any{alSym("b"), lRetu}, __th_28)
-			__th_30 := alCons([]any{alSym("lbl"), lSh}, __th_29)
-			__th_31 := alCons([]any{alSym("cmp-i"), 10, 3}, __th_30)
-			__th_32 := alCons([]any{alSym("bcond"), "eq", lShw}, __th_31)
-			__th_33 := alCons([]any{alSym("cmp-i"), 10, 5}, __th_32)
-			__th_34 := alCons([]any{alSym("bcond"), "ne", lRetu}, __th_33)
-			__th_35 := alCons([]any{alSym("lbl"), lShw}, __th_34)
-			__th_36 := alCons([]any{alSym("movz"), 11, 6, 0}, __th_35)
-			__th_37 := alCons([]any{alSym("stlxr-x"), 12, 11, 9}, __th_36)
-			__th_38 := alCons([]any{alSym("cbnz"), 12, lSlow}, __th_37)
-			__th_39 := alCons([]any{alSym("lbl"), lRetu}, __th_38)
-			return xaObjFsA64RetErr(retTy, onErr, __th_39)
+			__th_2 := alCons([]any{alSym("movz"), 14, 0, 0}, __th_1)
+			__th_3 := alCons([]any{alSym("stp-pre"), 29, 30, 31, -2}, __th_2)
+			__th_4 := alCons([]any{alSym("bl"), ".Lfs_a64_guard_slow"}, __th_3)
+			__th_5 := alCons([]any{alSym("ldp-post"), 29, 30, 31, 2}, __th_4)
+			return alCons([]any{alSym("cbz"), 9, lTag}, __th_5)
 		}()
-		return alCons(xaRevPrepend(g2, xaAppendFast(body, reverse(s1))), need1)
+		s2 := func() any {
+			if alTruthy(hasOvf) {
+				__th_1 := s1
+				__th_2 := alCons([]any{alSym("b"), lRetu}, __th_1)
+				__th_3 := alCons([]any{alSym("lbl"), lOvf}, __th_2)
+				__th_4 := alCons([]any{alSym("movz"), 14, 1, 0}, __th_3)
+				__th_5 := alCons([]any{alSym("stp-pre"), 29, 30, 31, -2}, __th_4)
+				__th_6 := alCons([]any{alSym("bl"), ".Lfs_a64_guard_slow"}, __th_5)
+				return alCons([]any{alSym("ldp-post"), 29, 30, 31, 2}, __th_6)
+			} else {
+				return s1
+			}
+		}()
+		s3 := xaObjFsA64RetErr(retTy, onErr, alCons([]any{alSym("lbl"), lRetu}, s2))
+		return alCons(xaRevPrepend(g2, xaAppendFast(body, reverse(s3))), need1)
 	}
 }
 

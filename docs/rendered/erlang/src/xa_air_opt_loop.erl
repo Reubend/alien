@@ -5794,7 +5794,16 @@ xa_air_opt_loop_phases(Fn) ->
             false -> nil
         end
     ),
-    P3 = xa_air_opt_loop_phase_c(unroll, al_nth(0, P2), al_nth(1, P2), al_nth(2, P2), 6, al_nth(3, P2)),
+    F5 = al_nth(0, P2),
+    NoUnroll = case xa_air_opt_licm_tag_p(xa_air_fn_attrs(F5), "opt-size") of
+        AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+        _ ->
+            xa_air_opt_licm_tag_p(xa_air_fn_attrs(F5), "wasm-compact")
+    end,
+    P3 = case al_truthy(NoUnroll) of
+        true -> P2;
+        false -> xa_air_opt_loop_phase_c(unroll, F5, al_nth(1, P2), al_nth(2, P2), 6, al_nth(3, P2))
+    end,
     [al_nth(0, P3), al_nth(2, P3)].
 
 %% Public AIR-L loop pass: loop BCE versioning, IV strength reduction and selective unrolling on `loop-opt`

@@ -2030,7 +2030,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
 }
 
 /// Collect labels referenced by non-branch forms (`adr-lbl`/`u64-lbl`/`addr`/etc.) that must not be deduplicated.
-// local
 [[nodiscard]] AlVal xa_be_a64_peep_trap_nonbr_refs(auto xs, auto m) {
   if (al_is_null(xs)) {
     return m;

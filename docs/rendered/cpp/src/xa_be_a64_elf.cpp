@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 132 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 135 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1636,9 +1636,72 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg dst a b eq/ne` when `r` and NZCV flags are dead.
+/// Like `xa-be-a64-peep-flags-dead-blk-p`, but uses `ft-fdead` on block fallthrough and steps past flag-transparent
+/// `cbz`/`cbnz`/`tbz`/`tbnz` when the branch target also kills NZCV.
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_flags_dead_blk_ft_p(auto rest, auto flag_m, auto ft_fdead, auto fuel) {
+  if (fuel <= int64_t{0}) {
+    return nullptr;
+  } else if (al_is_null(rest)) {
+    return ft_fdead;
+  } else {
+    const auto ins = al_head(rest);
+    const auto op = al_head(ins);
+    if (al_truthy(xa_be_a64_peep_flag_sink_p(op))) {
+      return true;
+    } else if (al_truthy(xa_be_a64_peep_flag_reader_p(op))) {
+      return nullptr;
+    } else if (al_eq(op, al_sym("b"))) {
+      return ((!(al_truthy(xa_be_x64_peep_local_lbl_p(al_nth(int64_t{1}, ins))))) ||
+        ((!al_is_null(flag_m)) && al_has(flag_m, al_nth(int64_t{1}, ins))));
+    } else if (al_eq(op, al_sym("cbz")) ||
+      al_eq(op, al_sym("cbnz")) ||
+      al_eq(op, al_sym("cbz-far")) ||
+      al_eq(op, al_sym("cbnz-far"))) {
+      const auto tgt = al_nth(int64_t{2}, ins);
+      if ((!al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) ||
+        ((!al_is_null(flag_m)) && al_has(flag_m, tgt))) {
+        return xa_be_a64_peep_flags_dead_blk_ft_p(
+          al_tail(rest),
+          flag_m,
+          ft_fdead,
+          al_fx_sub(fuel, int64_t{1})
+        );
+      } else {
+        return nullptr;
+      }
+    } else if (al_eq(op, al_sym("tbz")) ||
+      al_eq(op, al_sym("tbnz")) ||
+      al_eq(op, al_sym("tbz-far")) ||
+      al_eq(op, al_sym("tbnz-far"))) {
+      const auto tgt = al_nth(int64_t{3}, ins);
+      if ((!al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) ||
+        ((!al_is_null(flag_m)) && al_has(flag_m, tgt))) {
+        return xa_be_a64_peep_flags_dead_blk_ft_p(
+          al_tail(rest),
+          flag_m,
+          ft_fdead,
+          al_fx_sub(fuel, int64_t{1})
+        );
+      } else {
+        return nullptr;
+      }
+    } else if (al_eq(op, al_sym("lbl")) || al_eq(op, al_sym("b-far")) || al_eq(op, al_sym("br"))) {
+      return nullptr;
+    } else {
+      return xa_be_a64_peep_flags_dead_blk_ft_p(
+        al_tail(rest),
+        flag_m,
+        ft_fdead,
+        al_fx_sub(fuel, int64_t{1})
+      );
+    }
+  }
+}
+
+/// Fold `cset r cc; [neg-r t s;] cmp-i r 0; csel/csinc/csinv/csneg/bcond ... eq/ne` when `r` and NZCV flags are dead.
 /// Returns `(fused-ins tail-out tail-lout)` or nil.
-[[nodiscard]] AlVal xa_be_a64_peep_bwd_fuse_cset_cmp(auto ins, auto out, auto lout, auto flag_m) {
+[[nodiscard]] AlVal xa_be_a64_peep_bwd_fuse_cset_cmp(auto ins, auto out, auto lout, auto flag_m, auto ft_fdead) {
   const auto r = al_nth(int64_t{1}, ins);
   const auto cc = al_nth(int64_t{2}, ins);
   if ((r < int64_t{0}) ||
@@ -1664,7 +1727,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       const auto tail_out = al_tail(al_tail(out));
       const auto tail_lout = al_tail(al_tail(lout));
       if ((al_equal(al_nth(int64_t{1}, o1), r) || ((live_aft & rbit) == int64_t{0})) &&
-        al_truthy(xa_be_a64_peep_flags_dead_blk_p(tail_out, flag_m, int64_t{16}))) {
+        al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, int64_t{16}))) {
         const auto eff_cc = al_if(al_equal(al_nth(int64_t{4}, o1), "ne"), [&]() { return cc; }, [&]() { return xa_be_a64_invert_cc(cc); });
         return al_list(
           al_list(
@@ -1677,6 +1740,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
           tail_out,
           tail_lout
         );
+      } else {
+        return nullptr;
+      }
+    } else if (al_eq(al_head(o0), al_sym("cmp-i")) &&
+      al_equal(al_nth(int64_t{1}, o0), r) &&
+      al_equal(al_nth(int64_t{2}, o0), int64_t{0}) &&
+      al_eq(al_head(o1), al_sym("bcond")) &&
+      (al_equal(al_nth(int64_t{1}, o1), "ne") || al_equal(al_nth(int64_t{1}, o1), "eq"))) {
+      const auto live_aft = al_head(al_tail(lout));
+      const auto tail_out = al_tail(al_tail(out));
+      const auto tail_lout = al_tail(al_tail(lout));
+      const auto tgt = al_nth(int64_t{2}, o1);
+      if (((live_aft & rbit) == int64_t{0}) &&
+        al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, int64_t{16})) &&
+        ((!al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) || al_has(flag_m, tgt))) {
+        const auto eff_cc = al_if(al_equal(al_nth(int64_t{1}, o1), "ne"), [&]() { return cc; }, [&]() { return xa_be_a64_invert_cc(cc); });
+        return al_list(al_list(al_sym("bcond"), eff_cc, tgt), tail_out, tail_lout);
       } else {
         return nullptr;
       }
@@ -2038,6 +2118,64 @@ template <typename C> inline auto al_reverse(const C& xs) {
       } else {
         return nullptr;
       }
+    } else if (al_eq(op, al_sym("cset"))) {
+      const auto r = al_nth(int64_t{1}, ins);
+      const auto cc = al_nth(int64_t{2}, ins);
+      if ((r < int64_t{0}) ||
+        (r > int64_t{25}) ||
+        (xa_be_a64_cc_code(cc) >= int64_t{14}) ||
+        (!(al_eq(al_head(o0), al_sym("cmp-i")) &&
+          al_equal(al_nth(int64_t{1}, o0), r) &&
+          al_equal(al_nth(int64_t{2}, o0), int64_t{0})))) {
+        return nullptr;
+      } else {
+        const auto op1 = al_head(o1);
+        const auto laft = al_head(al_tail(lout));
+        if ((al_eq(op1, al_sym("csel")) ||
+            al_eq(op1, al_sym("csinc")) ||
+            al_eq(op1, al_sym("csinv")) ||
+            al_eq(op1, al_sym("csneg"))) &&
+          (al_equal(al_nth(int64_t{4}, o1), "ne") || al_equal(al_nth(int64_t{4}, o1), "eq")) &&
+          al_truthy(xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, int64_t{16}))) {
+          const auto eff_cc = al_if(al_equal(al_nth(int64_t{4}, o1), "ne"), [&]() { return cc; }, [&]() { return xa_be_a64_invert_cc(cc); });
+          return al_list(
+            al_sym("cset2"),
+            ins,
+            al_list(
+              op1,
+              al_nth(int64_t{1}, o1),
+              al_nth(int64_t{2}, o1),
+              al_nth(int64_t{3}, o1),
+              eff_cc
+            ),
+            tail_out,
+            tail_lout,
+            laft
+          );
+        } else if (al_eq(op1, al_sym("bcond")) &&
+          (al_equal(al_nth(int64_t{1}, o1), "ne") || al_equal(al_nth(int64_t{1}, o1), "eq")) &&
+          al_truthy([&]() -> AlVal {
+            const auto tgt = al_nth(int64_t{2}, o1);
+            return al_and(
+              xa_be_a64_peep_flags_dead_blk_ft_p(tail_out, flag_m, ft_fdead, int64_t{16}),
+              [&]() -> AlVal {
+                return ((!al_truthy(xa_be_x64_peep_local_lbl_p(tgt))) || al_has(flag_m, tgt));
+              }
+            );
+          }())) {
+          const auto eff_cc = al_if(al_equal(al_nth(int64_t{1}, o1), "ne"), [&]() { return cc; }, [&]() { return xa_be_a64_invert_cc(cc); });
+          return al_list(
+            al_sym("cset2"),
+            ins,
+            al_list(al_sym("bcond"), eff_cc, al_nth(int64_t{2}, o1)),
+            tail_out,
+            tail_lout,
+            laft
+          );
+        } else {
+          return nullptr;
+        }
+      }
     } else if (al_eq(op, al_sym("neg-r")) ||
       al_eq(op, al_sym("mvn-r")) ||
       al_eq(op, al_sym("add-i")) ||
@@ -2047,6 +2185,71 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else {
       return nullptr;
     }
+  }
+}
+
+/// Drop a redundant exact-equal pure compare `ins` appearing after 1..3 non-flag-writing conditional ops
+/// (`cset`/`csel`/`csinc`/`csinv`/`csneg`) that leave `ins`'s operand GPR(s) untouched. Returns `(out . lout)` or nil.
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_drop_dup_cmp_loop(auto ins, auto r1, auto r2, auto out, auto lout, auto steps, auto acc_o, auto acc_l) {
+  if (al_is_null(out) || (steps <= int64_t{0})) {
+    return nullptr;
+  } else {
+    const auto cur = al_head(out);
+    const auto cop = al_head(cur);
+    if (al_equal(cur, ins)) {
+      return al_cons(xa_rev_prepend(acc_o, al_tail(out)), xa_rev_prepend(acc_l, al_tail(lout)));
+    } else if ((al_eq(cop, al_sym("cset")) ||
+        al_eq(cop, al_sym("csel")) ||
+        al_eq(cop, al_sym("csinc")) ||
+        al_eq(cop, al_sym("csinv")) ||
+        al_eq(cop, al_sym("csneg"))) &&
+      (!(al_equal(al_nth(int64_t{1}, cur), r1))) &&
+      (!(al_equal(al_nth(int64_t{1}, cur), r2)))) {
+      return xa_be_a64_peep_drop_dup_cmp_loop(
+        ins,
+        r1,
+        r2,
+        al_tail(out),
+        al_tail(lout),
+        al_fx_sub(steps, int64_t{1}),
+        al_cons(cur, acc_o),
+        al_cons(al_head(lout), acc_l)
+      );
+    } else {
+      return nullptr;
+    }
+  }
+}
+
+// local
+[[nodiscard]] AlVal xa_be_a64_peep_drop_dup_cmp(auto ins, auto out, auto lout) {
+  const auto op = al_head(ins);
+  const auto xar_case_k = op;
+  if (al_equal(xar_case_k, al_sym("cmp-r")) || al_equal(xar_case_k, al_sym("tst-r"))) {
+    return xa_be_a64_peep_drop_dup_cmp_loop(
+      ins,
+      al_nth(int64_t{1}, ins),
+      al_nth(int64_t{2}, ins),
+      out,
+      lout,
+      int64_t{4},
+      nullptr,
+      nullptr
+    );
+  } else if (al_equal(xar_case_k, al_sym("cmp-i")) || al_equal(xar_case_k, al_sym("cmn-i")) || al_equal(xar_case_k, al_sym("tst-bm")) || al_equal(xar_case_k, al_sym("tst-bm0"))) {
+    return xa_be_a64_peep_drop_dup_cmp_loop(
+      ins,
+      al_nth(int64_t{1}, ins),
+      int64_t{-1},
+      out,
+      lout,
+      int64_t{4},
+      nullptr,
+      nullptr
+    );
+  } else {
+    return nullptr;
   }
 }
 
@@ -2113,6 +2316,23 @@ template <typename C> inline auto al_reverse(const C& xs) {
         al_truthy(xa_be_a64_peep_pure_cmp_p(op)) &&
         al_truthy(xa_be_a64_peep_flag_sink_p(al_head(al_head(out))))) {
         return xa_be_a64_peep_bwd_blk_fast(rem, live, out, lout, dmov, bcfg);
+      } else if (al_is_pair(out) &&
+        al_truthy(xa_be_a64_peep_pure_cmp_p(op)) &&
+        (!(al_is_null(xa_be_a64_peep_drop_dup_cmp(ins, out, lout))))) {
+        const auto dc = xa_be_a64_peep_drop_dup_cmp(ins, out, lout);
+        const auto out1 = al_head(dc);
+        const auto lout1 = al_tail(dc);
+        const auto ud = xa_be_a64_peep_live_ud(ins, bl_use, trap_live, call_use_m);
+        const auto nlive = ((live & (int64_t{536870911} ^ al_shr(ud, int64_t{29}))) | (ud & int64_t{536870911}));
+        const auto nout = al_cons(ins, out1);
+        return xa_be_a64_peep_bwd_blk_fast(
+          rem,
+          nlive,
+          nout,
+          al_cons(live, lout1),
+          xa_be_a64_peep_mov_dist(nout, int64_t{0}),
+          bcfg
+        );
       } else if (al_is_null(out)) {
         const auto ud = xa_be_a64_peep_live_ud(ins, bl_use, trap_live, call_use_m);
         const auto nlive = ((live & (int64_t{536870911} ^ al_shr(ud, int64_t{29}))) | (ud & int64_t{536870911}));
@@ -2127,7 +2347,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
       } else {
         const auto flag_m = al_at_c<3>(bcfg);
         const auto ft_fdead = al_at_c<4>(bcfg);
-        const auto fr = al_if(al_eq(op, al_sym("cset")), [&]() { return xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m); }, [&]() { return nullptr; });
+        const auto fr = al_if(al_eq(op, al_sym("cset")), [&]() { return xa_be_a64_peep_bwd_fuse_cset_cmp(ins, out, lout, flag_m, ft_fdead); }, [&]() { return nullptr; });
         if (!al_is_null(fr)) {
           const auto fins = al_nth(int64_t{0}, fr);
           const auto tout = al_nth(int64_t{1}, fr);
@@ -2148,7 +2368,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
           const auto f3 = [&]() -> AlVal {
             if (al_truthy([&]() -> AlVal {
               const auto xar_case_k_2 = op;
-              if (al_equal(xar_case_k_2, al_sym("add-r")) || al_equal(xar_case_k_2, al_sym("add-r-lsl")) || al_equal(xar_case_k_2, al_sym("mul")) || al_equal(xar_case_k_2, al_sym("ubfm")) || al_equal(xar_case_k_2, al_sym("sbfm")) || al_equal(xar_case_k_2, al_sym("ldr-b")) || al_equal(xar_case_k_2, al_sym("ldur-b")) || al_equal(xar_case_k_2, al_sym("ldr-rb")) || al_equal(xar_case_k_2, al_sym("ldr-h")) || al_equal(xar_case_k_2, al_sym("ldur-h")) || al_equal(xar_case_k_2, al_sym("ldr-rh")) || al_equal(xar_case_k_2, al_sym("ldr-w")) || al_equal(xar_case_k_2, al_sym("ldur-w")) || al_equal(xar_case_k_2, al_sym("ldr-rw")) || al_equal(xar_case_k_2, al_sym("neg-r")) || al_equal(xar_case_k_2, al_sym("mvn-r")) || al_equal(xar_case_k_2, al_sym("add-i")) || al_equal(xar_case_k_2, al_sym("movz")) || al_equal(xar_case_k_2, al_sym("movn"))) {
+              if (al_equal(xar_case_k_2, al_sym("add-r")) || al_equal(xar_case_k_2, al_sym("add-r-lsl")) || al_equal(xar_case_k_2, al_sym("mul")) || al_equal(xar_case_k_2, al_sym("ubfm")) || al_equal(xar_case_k_2, al_sym("sbfm")) || al_equal(xar_case_k_2, al_sym("ldr-b")) || al_equal(xar_case_k_2, al_sym("ldur-b")) || al_equal(xar_case_k_2, al_sym("ldr-rb")) || al_equal(xar_case_k_2, al_sym("ldr-h")) || al_equal(xar_case_k_2, al_sym("ldur-h")) || al_equal(xar_case_k_2, al_sym("ldr-rh")) || al_equal(xar_case_k_2, al_sym("ldr-w")) || al_equal(xar_case_k_2, al_sym("ldur-w")) || al_equal(xar_case_k_2, al_sym("ldr-rw")) || al_equal(xar_case_k_2, al_sym("cset")) || al_equal(xar_case_k_2, al_sym("neg-r")) || al_equal(xar_case_k_2, al_sym("mvn-r")) || al_equal(xar_case_k_2, al_sym("add-i")) || al_equal(xar_case_k_2, al_sym("movz")) || al_equal(xar_case_k_2, al_sym("movn"))) {
                 return true;
               } else {
                 return nullptr;
@@ -4112,20 +4332,20 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Run `xa-be-a64-peep-pair-ldst-ex` while preventing `merge-epilogues` from threading across any `bp-lbls` edge.
+/// Run `xa-be-a64-peep-pair-ldst-ex-bp` while preventing `merge-epilogues` from threading or deduping across any `bp-lbls` edge.
 [[nodiscard]] AlVal xa_be_a64_peep_pair_ldst_bp(auto xs, auto fp_only, auto bp_lbls) {
-  if (al_truthy(fp_only) ||
-    al_is_null(bp_lbls) ||
-    (al_len(bp_lbls) == int64_t{0}) ||
-    (!(al_truthy(xa_be_a64_bp_guard_needed_p(xs, bp_lbls))))) {
-    return xa_be_a64_peep_pair_ldst_ex(xs, nullptr, fp_only);
+  if (al_truthy(fp_only) || al_is_null(bp_lbls) || (al_len(bp_lbls) == int64_t{0})) {
+    return xa_be_a64_peep_pair_ldst_ex_bp(xs, nullptr, fp_only, bp_lbls);
+  } else if (!(al_truthy(xa_be_a64_bp_guard_needed_p(xs, bp_lbls)))) {
+    return xa_be_a64_peep_pair_ldst_ex_bp(xs, nullptr, fp_only, bp_lbls);
   } else {
     const auto tok = al_list(al_sym("nop"));
     return xa_be_a64_bp_guard_strip(
-      xa_be_a64_peep_pair_ldst_ex(
+      xa_be_a64_peep_pair_ldst_ex_bp(
         xa_be_a64_bp_guard_insert(xs, bp_lbls, tok, nullptr),
         nullptr,
-        fp_only
+        fp_only,
+        bp_lbls
       ),
       tok,
       nullptr

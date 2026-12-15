@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 151 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 157 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -567,7 +567,7 @@ export function xaBeA64PeepFlagSinkP(op: unknown): unknown {
   }
 }
 
-/** Identify instructions that read NZCV condition flags. */
+/** Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`). */
 export function xaBeA64PeepFlagReaderP(op: unknown): unknown {
   switch (op) {
     case sym("bcond"):
@@ -579,6 +579,9 @@ export function xaBeA64PeepFlagReaderP(op: unknown): unknown {
     case sym("csneg"):
     case sym("ccmp-i"):
     case sym("fcsel-d"):
+    case sym("mrs-sysreg"):
+    case sym("hvc"):
+    case sym("smc"):
     {
       return true;
     }
@@ -4343,11 +4346,56 @@ function xaBeA64PeepHasMvStoreP(xs: unknown): unknown {
 }
 
 /**
+ * Collect a multi-value return publish prefix from reversed `rem` starting at `(str-x r 28 224)` (`r != 31`).
+ * Returns `(cons count fwd-seq)` covering optional preceding `(movz 16 k 0) (str-x 16 28 216) (ldr-x 16 29 0)`.
+ */
+// local
+function xaBeA64PeepEpiMvPref(rem: unknown): unknown {
+  const s0 = head(rem);
+  const r = nth(1n, s0);
+  const r1 = tail(rem);
+  const hasLdr = (
+    al_equal(r, 16n) &&
+    (
+      pairp(r1) &&
+      (
+        al_equal(head(r1), [sym("ldr-x"), 16n, 29n, 0n]) ||
+        al_equal(head(r1), [sym("ldur-x"), 16n, 29n, 0n])
+      )
+    )
+  );
+  const r2 = (al_truthy(hasLdr) ? tail(r1) : r1);
+  const hasCnt = (
+    pairp(r2) &&
+    (
+      al_equal(head(r2), [sym("str-x"), 16n, 28n, 216n]) ||
+      al_equal(head(r2), [sym("stur-x"), 16n, 28n, 216n])
+    )
+  );
+  const r3 = (al_truthy(hasCnt) ? tail(r2) : r2);
+  const hasMov = (
+    al_truthy(hasCnt)
+      ? (
+        pairp(r3) &&
+        (
+          al_eq(head(head(r3)), sym("movz")) &&
+          (al_equal(nth(1n, head(r3)), 16n) && al_equal(nth(3n, head(r3)), 0n))
+        )
+      )
+      : null
+  );
+  const p0 = [s0];
+  const p1 = (al_truthy(hasLdr) ? cons(head(r1), p0) : p0);
+  const p2 = (al_truthy(hasCnt) ? cons(head(r2), p1) : p1);
+  const p3 = (al_truthy(hasMov) ? cons(head(r3), p2) : p2);
+  const n = al_wrap((1n + al_wrap(((al_truthy(hasLdr) ? 1n : 0n) + al_wrap(((al_truthy(hasCnt) ? 1n : 0n) + (al_truthy(hasMov) ? 1n : 0n)))))));
+  return cons(n, p3);
+}
+
+/**
  * Match a mergeable epilogue prefix immediately before `term` from reversed prefix `rev-pref`:
- * returns `(list n has-clr key)` where `key` is `(cons term core-seq)` (`n >= 2` framed core insns ending in
- * `ldp-post 29 30 31 2`, with optional preceding `(str-x 31 28 224)` tracked in `has-clr`, or split from MV-publish
- * epilogues preceded by `(str-x r 28 224)` (`r != 31`) when `has-mv` is true so single-value returns never merge into
- * multi-value `(ret)` epilogues).
+ * returns `(list n has-clr key)` where `key` is `(cons term core-seq)`. Multi-value publish epilogues include
+ * their publish prefix in `core-seq` (whose first op is never in `epi-op-p`), keeping MV keys disjoint from SV keys.
  */
 // local
 function xaBeA64PeepEpiMatch(term: unknown, revPref: unknown, hasMv: unknown): unknown {
@@ -4374,7 +4422,8 @@ function xaBeA64PeepEpiMatch(term: unknown, revPref: unknown, hasMv: unknown): u
     if ((n < 2n)) {
       return null;
     } else if (al_truthy(isMvPub)) {
-      return null;
+      const mv = xaBeA64PeepEpiMvPref(rem);
+      return [al_wrap((n + head(mv))), null, cons(term, xaAppendFast(tail(mv), core))];
     } else {
       return [n, hasClr, cons(term, core)];
     }
@@ -4469,10 +4518,7 @@ function xaBeA64PeepEpiPlan(order: unknown, cntM: unknown, pfx: unknown, lblsM: 
   }
 }
 
-/**
- * Rewrite duplicate framed return/tail-call epilogues (including mixed `str xzr, [x28, #224]` + elided sites)
- * and `rt_val_t` return tails using pre-assigned `plan-m`.
- */
+/** Rewrite duplicate framed/MV return & tail-call epilogues and `rt_val_t` return tails using pre-assigned `plan-m`. */
 // local
 function xaBeA64PeepEpiRw(xs: unknown, planM: unknown, emittedM: unknown, acc: unknown, chg: unknown, hasMv: unknown): unknown {
   if ((xs === null)) {
@@ -4539,12 +4585,179 @@ function xaBeA64PeepEpiRw(xs: unknown, planM: unknown, emittedM: unknown, acc: u
   }
 }
 
+/** Take a straight-line 2..12-insn block ending in `(ret)` (no labels, calls, branches, or directives), or nil. */
+// local
+function xaBeA64PeepRetblkTake(xs: unknown, acc: unknown, n: unknown): unknown {
+  if (((xs === null) || (n >= 12n))) {
+    return null;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    if (al_eq(op, sym("ret"))) {
+      if ((n >= 1n)) {
+        return cons(reverse(cons(ins, acc)), tail(xs));
+      } else {
+        return null;
+      }
+    } else if (al_truthy((() => {
+      switch (op) {
+        case sym("lbl"):
+        case sym("b"):
+        case sym("b-far"):
+        case sym("bcond"):
+        case sym("bcond-far"):
+        case sym("cbz"):
+        case sym("cbnz"):
+        case sym("cbz-far"):
+        case sym("cbnz-far"):
+        case sym("tbz"):
+        case sym("tbnz"):
+        case sym("tbz-far"):
+        case sym("tbnz-far"):
+        case sym("bl"):
+        case sym("blr"):
+        case sym("br"):
+        case sym("brk"):
+        case sym("svc"):
+        case sym("nop"):
+        case sym("dmb-ish"):
+        case sym("dmb-ishld"):
+        case sym("dmb-osh"):
+        case sym("dmb-oshld"):
+        case sym("dsb-ish"):
+        case sym("dsb-ishst"):
+        case sym("dsb-sy"):
+        case sym("isb"):
+        case sym("wfi"):
+        case sym("yield"):
+        case sym("clrex"):
+        case sym("align8"):
+        case sym("align16"):
+        case sym("align32"):
+        case sym("bytes"):
+        case sym("zeros"):
+        case sym("u32"):
+        case sym("u64"):
+        case sym("u64-lbl"):
+        case sym("addr"):
+        case sym("air-mark"):
+        {
+          return true;
+        }
+        default:
+        {
+          return null;
+        }
+      }
+    })())) {
+      return null;
+    } else {
+      return xaBeA64PeepRetblkTake(tail(xs), cons(ins, acc), al_wrap((n + 1n)));
+    }
+  }
+}
+
+/** Scan `xs` for identical unreachable-by-fallthrough local-labeled `ret` blocks, building `dup-m` (`L_dup -> L_first`). */
+// local
+function xaBeA64PeepRetblkScan(xs: unknown, deadFt: unknown, nonbrM: unknown, seenM: unknown, dupM: unknown): unknown {
+  if ((xs === null)) {
+    return dupM;
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const r1 = tail(xs);
+    if ((al_truthy(deadFt) &&
+      al_eq(op, sym("lbl")) &&
+      al_truthy(xaBeX64PeepLocalLblP(nth(1n, ins))) &&
+      (!(nonbrM.has(nth(1n, ins)))))) {
+      const tk = xaBeA64PeepRetblkTake(r1, null, 0n);
+      if ((tk === null)) {
+        return xaBeA64PeepRetblkScan(r1, null, nonbrM, seenM, dupM);
+      } else {
+        const l = nth(1n, ins);
+        const body = head(tk);
+        const first = (seenM.get(body) ?? null);
+        if ((first === null)) {
+          return xaBeA64PeepRetblkScan(tail(tk), true, nonbrM, mapPut(seenM, body, l), dupM);
+        } else {
+          return xaBeA64PeepRetblkScan(tail(tk), true, nonbrM, seenM, mapPut(dupM, l, first));
+        }
+      }
+    } else {
+      const dft1 = (
+        al_eq(op, sym("b")) ||
+        (
+          al_eq(op, sym("b-far")) ||
+          (al_eq(op, sym("ret")) || (al_eq(op, sym("brk")) || al_eq(op, sym("br"))))
+        )
+      );
+      return xaBeA64PeepRetblkScan(r1, dft1, nonbrM, seenM, dupM);
+    }
+  }
+}
+
+/** Rewrite branch targets through `dup-m` and drop deduplicated unreachable `(lbl L_dup) ... (ret)` blocks. */
+// local
+function xaBeA64PeepRetblkRw(xs: unknown, dupM: unknown, acc: unknown): unknown {
+  if ((xs === null)) {
+    return reverse(acc);
+  } else {
+    const ins = head(xs);
+    const op = head(ins);
+    const r1 = tail(xs);
+    if ((al_eq(op, sym("lbl")) && dupM.has(nth(1n, ins)))) {
+      const tk = xaBeA64PeepRetblkTake(r1, null, 0n);
+      if ((tk === null)) {
+        return xaBeA64PeepRetblkRw(r1, dupM, cons(ins, acc));
+      } else {
+        return xaBeA64PeepRetblkRw(tail(tk), dupM, acc);
+      }
+    } else if ((al_eq(op, sym("b")) || al_eq(op, sym("b-far")))) {
+      const hit = (dupM.get(nth(1n, ins)) ?? null);
+      return xaBeA64PeepRetblkRw(r1, dupM, cons(((hit === null) ? ins : [op, hit]), acc));
+    } else if ((al_eq(op, sym("bcond")) ||
+      al_eq(op, sym("bcond-far")) ||
+      al_eq(op, sym("cbz")) ||
+      al_eq(op, sym("cbz-far")) ||
+      al_eq(op, sym("cbnz")) ||
+      al_eq(op, sym("cbnz-far")))) {
+      const hit = (dupM.get(nth(2n, ins)) ?? null);
+      return xaBeA64PeepRetblkRw(r1, dupM, cons(((hit === null) ? ins : [op, nth(1n, ins), hit]), acc));
+    } else if ((al_eq(op, sym("tbz")) ||
+      al_eq(op, sym("tbz-far")) ||
+      al_eq(op, sym("tbnz")) ||
+      al_eq(op, sym("tbnz-far")))) {
+      const hit = (dupM.get(nth(3n, ins)) ?? null);
+      return xaBeA64PeepRetblkRw(r1, dupM, cons(((hit === null) ? ins : [op, nth(1n, ins), nth(2n, ins), hit]), acc));
+    } else {
+      return xaBeA64PeepRetblkRw(r1, dupM, cons(ins, acc));
+    }
+  }
+}
+
+/** Deduplicate identical unreachable-by-fallthrough local-labeled `ret` blocks (preserving `bp-lbls`; zero extra dynamic insns). */
+// local
+function xaBeA64PeepDedupRetBlks(xs: unknown, bpLbls: unknown): unknown {
+  if (((xaBeA64IrCountOpLoop(xs, sym("ret"), 0n) < 2n) || al_truthy(xaBeA64PeepHasOpP(xs, sym("br"))))) {
+    return xs;
+  } else {
+    const nonbr0 = ((bpLbls === null) ? new Map() : bpLbls);
+    const nonbrM = xaBeA64PeepTrapNonbrRefs(xs, nonbr0);
+    const dupM = xaBeA64PeepRetblkScan(xs, null, nonbrM, new Map(), new Map());
+    if ((al_len(dupM) === 0n)) {
+      return xs;
+    } else {
+      return xaBeA64PeepRetblkRw(xs, dupM, null);
+    }
+  }
+}
+
 /**
- * Tail-merge identical framed return/tail-call epilogues (suffix-aware across `str xzr, [x28, #224]`) and `rt_val_t`
- * return tails inside functions, then thread jump stubs and strip orphaned unreachable `(lbl L) (b .Ltm_...)` stubs.
+ * Tail-merge identical framed/MV return & tail-call epilogues, `rt_val_t` return tails,
+ * and identical unreachable-by-fallthrough `ret` blocks inside functions (preserving `bp-lbls`).
  */
 // local
-function xaBeA64PeepMergeEpilogues(xs: unknown): unknown {
+function xaBeA64PeepMergeEpiloguesBp(xs: unknown, bpLbls: unknown): unknown {
   if (((!(pairp(xs) && al_eq(head(head(xs)), sym("lbl")) && stringp(head(tail(head(xs)))))) ||
     al_truthy(xaBeA64StrPfxP(head(tail(head(xs))), "__xat_")))) {
     return xs;
@@ -4554,30 +4767,33 @@ function xaBeA64PeepMergeEpilogues(xs: unknown): unknown {
     const lblsM = nth(0n, sc);
     const cntM = nth(1n, sc);
     const order = nth(2n, sc);
-    if ((al_len(cntM) === 0n)) {
-      return xs;
-    } else {
-      const pfx = (".Ltm_" + (head(tail(head(xs))) + "_"));
-      const planM = xaBeA64PeepEpiPlan(order, cntM, pfx, lblsM, 0n, new Map());
-      if ((al_len(planM) === 0n)) {
-        return xs;
-      } else {
-        const rw = xaBeA64PeepEpiRw(xs, planM, new Map(), null, null, hasMv);
-        if (al_truthy(head(rw))) {
-          return xaBeA64PeepStripDeadBlks(xaBeA64PeepThreadJmps(tail(rw)));
-        } else {
-          return xs;
-        }
-      }
-    }
+    const xs1 = (
+      (al_len(cntM) === 0n)
+        ? xs
+        : (() => {
+          const pfx = (".Ltm_" + (head(tail(head(xs))) + "_"));
+          const planM = xaBeA64PeepEpiPlan(order, cntM, pfx, lblsM, 0n, new Map());
+          if ((al_len(planM) === 0n)) {
+            return xs;
+          } else {
+            const rw = xaBeA64PeepEpiRw(xs, planM, new Map(), null, null, hasMv);
+            if (al_truthy(head(rw))) {
+              return xaBeA64PeepStripDeadBlks(xaBeA64PeepThreadJmpsBp(tail(rw), bpLbls));
+            } else {
+              return xs;
+            }
+          }
+        })()
+    );
+    return xaBeA64PeepDedupRetBlks(xs1, bpLbls);
   }
 }
 
 /**
  * Linear post-peephole X/D/Q pairing across up to three pure-reg or disjoint `[x29]` ops (restricted to `x29` when `fp-only` is true).
- * Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate framed epilogues.
+ * Runs a second pass when pass 1 makes progress, folds dead prologue nil-init stores, and merges duplicate epilogues preserving `bp-lbls`.
  */
-export function xaBeA64PeepPairLdstEx(xs: unknown, acc: unknown, fpOnly: unknown): unknown {
+export function xaBeA64PeepPairLdstExBp(xs: unknown, acc: unknown, fpOnly: unknown, bpLbls: unknown): unknown {
   const ue = (al_truthy(fpOnly) ? 3n : xaBeA64PeepRegs1617UeLoop(xs, null, null, 0n));
   const x16Ok = al_bool(((ue & 1n) === 0n));
   const x17Ok = al_bool(((ue & 2n) === 0n));
@@ -4598,10 +4814,14 @@ export function xaBeA64PeepPairLdstEx(xs: unknown, acc: unknown, fpOnly: unknown
   );
   const xs4 = (((!al_truthy(fpOnly)) && (acc === null)) ? xaBeA64PeepFoldDeadFpInit(xs3, null) : xs3);
   if (((!al_truthy(fpOnly)) && (acc === null))) {
-    return xaBeA64PeepMergeEpilogues(xs4);
+    return xaBeA64PeepMergeEpiloguesBp(xs4, bpLbls);
   } else {
     return xs4;
   }
+}
+
+export function xaBeA64PeepPairLdstEx(xs: unknown, acc: unknown, fpOnly: unknown): unknown {
+  return xaBeA64PeepPairLdstExBp(xs, acc, fpOnly, null);
 }
 
 /** Emit each replacement in order and advance past its consumed instructions. */

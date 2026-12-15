@@ -1626,6 +1626,9 @@ fn xa_obj_fs_x64_lifecycle(lib_pfx: Val) -> Val {
         vec![0, concat(pfx, "alien_lib_thread_detach")],
         vec![27, 0, 0],
         vec![21],
+        vec![0, concat(pfx, "alien_lib_thread_trim")],
+        vec![27, 0, 0],
+        vec![21],
         vec![0, concat(pfx, "alien_last_error")],
         vec![16, 11, "rt_lib_fs_guard"],
         vec![10, 11, 2],
@@ -2608,6 +2611,9 @@ fn xa_obj_fs_a64_lifecycle(lib_pfx: Val) -> Val {
         vec![sym("lbl"), concat(pfx, "alien_lib_thread_detach")],
         vec![sym("movz"), 0, 0, 0],
         vec![sym("ret")],
+        vec![sym("lbl"), concat(pfx, "alien_lib_thread_trim")],
+        vec![sym("movz"), 0, 0, 0],
+        vec![sym("ret")],
         vec![sym("lbl"), concat(pfx, "alien_last_error")],
         vec![sym("adr-lbl"), 9, "rt_lib_fs_guard"],
         vec![sym("ldar-x"), 10, 9],
@@ -2658,6 +2664,47 @@ fn xa_obj_fs_a64_lifecycle(lib_pfx: Val) -> Val {
         vec![sym("cbnz"), 12, ".Lfs_a64_init_lp"],
         vec![sym("lbl"), ".Lfs_a64_init_ok"],
         vec![sym("movz"), 0, 0, 0],
+        vec![sym("ret")],
+        vec![sym("lbl"), ".Lfs_a64_guard_slow"],
+        vec![sym("adr-lbl"), 9, "rt_lib_fs_guard"],
+        vec![sym("lbl"), ".Lfs_a64_gs_lp"],
+        vec![sym("ldaxr-x"), 10, 9],
+        vec![sym("cbnz"), 14, ".Lfs_a64_gs_ovf"],
+        vec![sym("cbz"), 10, ".Lfs_a64_gs_ok"],
+        vec![sym("cmp-i"), 10, 2],
+        vec![sym("bcond"), "ne", ".Lfs_a64_gs_un"],
+        vec![sym("movz"), 11, 0, 0],
+        vec![sym("stlxr-x"), 12, 11, 9],
+        vec![sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        vec![sym("lbl"), ".Lfs_a64_gs_ok"],
+        vec![sym("movz"), 9, 0, 0],
+        vec![sym("ret")],
+        vec![sym("lbl"), ".Lfs_a64_gs_ovf"],
+        vec![sym("cmp-i"), 10, 2],
+        vec![sym("bcond"), "eq", ".Lfs_a64_gs_fail"],
+        vec![sym("cbnz"), 10, ".Lfs_a64_gs_un"],
+        vec![sym("movz"), 11, 2, 0],
+        vec![sym("stlxr-x"), 12, 11, 9],
+        vec![sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        vec![sym("b"), ".Lfs_a64_gs_fail"],
+        vec![sym("lbl"), ".Lfs_a64_gs_un"],
+        vec![sym("cmp-i"), 10, 1],
+        vec![sym("bcond"), "ne", ".Lfs_a64_gs_sh"],
+        vec![sym("movz"), 11, 4, 0],
+        vec![sym("stlxr-x"), 12, 11, 9],
+        vec![sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        vec![sym("b"), ".Lfs_a64_gs_fail"],
+        vec![sym("lbl"), ".Lfs_a64_gs_sh"],
+        vec![sym("cmp-i"), 10, 3],
+        vec![sym("bcond"), "eq", ".Lfs_a64_gs_shw"],
+        vec![sym("cmp-i"), 10, 5],
+        vec![sym("bcond"), "ne", ".Lfs_a64_gs_fail"],
+        vec![sym("lbl"), ".Lfs_a64_gs_shw"],
+        vec![sym("movz"), 11, 6, 0],
+        vec![sym("stlxr-x"), 12, 11, 9],
+        vec![sym("cbnz"), 12, ".Lfs_a64_gs_lp"],
+        vec![sym("lbl"), ".Lfs_a64_gs_fail"],
+        vec![sym("movz"), 9, 1, 0],
         vec![sym("ret")]
     ]
 }
@@ -3212,13 +3259,8 @@ fn xa_obj_fs_a64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, need: Val) 
         let body = head(cl_res);
         let need1 = tail(cl_res);
         let l_slow = concat(".Lfs_a64_slow_", c_sym);
-        let l_cas = concat(".Lfs_a64_cas_", c_sym);
         let l_tag = concat(".Lfs_a64_tag_", c_sym);
         let l_ovf = concat(".Lfs_a64_ovf_", c_sym);
-        let l_ocas = concat(".Lfs_a64_ocas_", c_sym);
-        let l_uninit = concat(".Lfs_a64_un_", c_sym);
-        let l_sh = concat(".Lfs_a64_sh_", c_sym);
-        let l_shw = concat(".Lfs_a64_shw_", c_sym);
         let l_retu = concat(".Lfs_a64_ru_", c_sym);
         let g0 = {
             let __th_1 = vec![vec![sym("lbl"), c_sym]];
@@ -3232,50 +3274,32 @@ fn xa_obj_fs_a64_tramp(d: Val, flbl: Val, idx: Val, fn_lbl_map: Val, need: Val) 
         } else {
             xa_be_a64_leaf_tag_args(params, 0, cons(vec![sym("lbl"), l_tag], g1))
         };
-        let s0 = xa_be_a64_leaf_check_args(params, 0, l_ovf, vec![vec![sym("lbl"), l_slow]]);
+        let s_hdr = vec![vec![sym("lbl"), l_slow]];
+        let s0 = xa_be_a64_leaf_check_args(params, 0, l_ovf, s_hdr);
+        let has_ovf = (!(al_eq(s0, s_hdr)));
         let s1 = {
             let __th_1 = s0;
-            let __th_2 = cons(vec![sym("adr-lbl"), 9, "rt_lib_fs_guard"], __th_1);
-            let __th_3 = cons(vec![sym("lbl"), l_cas], __th_2);
-            let __th_4 = cons(vec![sym("ldaxr-x"), 10, 9], __th_3);
-            let __th_5 = cons(vec![sym("cbz"), 10, l_tag], __th_4);
-            let __th_6 = cons(vec![sym("cmp-i"), 10, 2], __th_5);
-            let __th_7 = cons(vec![sym("bcond"), "ne", l_uninit], __th_6);
-            let __th_8 = cons(vec![sym("movz"), 11, 0, 0], __th_7);
-            let __th_9 = cons(vec![sym("stlxr-x"), 12, 11, 9], __th_8);
-            let __th_10 = cons(vec![sym("cbnz"), 12, l_cas], __th_9);
-            let __th_11 = cons(vec![sym("b"), l_tag], __th_10);
-            let __th_12 = cons(vec![sym("lbl"), l_ovf], __th_11);
-            let __th_13 = cons(vec![sym("adr-lbl"), 9, "rt_lib_fs_guard"], __th_12);
-            let __th_14 = cons(vec![sym("lbl"), l_ocas], __th_13);
-            let __th_15 = cons(vec![sym("ldaxr-x"), 10, 9], __th_14);
-            let __th_16 = cons(vec![sym("cmp-i"), 10, 2], __th_15);
-            let __th_17 = cons(vec![sym("bcond"), "eq", l_retu], __th_16);
-            let __th_18 = cons(vec![sym("cbnz"), 10, l_uninit], __th_17);
-            let __th_19 = cons(vec![sym("movz"), 11, 2, 0], __th_18);
-            let __th_20 = cons(vec![sym("stlxr-x"), 12, 11, 9], __th_19);
-            let __th_21 = cons(vec![sym("cbnz"), 12, l_ocas], __th_20);
-            let __th_22 = cons(vec![sym("b"), l_retu], __th_21);
-            let __th_23 = cons(vec![sym("lbl"), l_uninit], __th_22);
-            let __th_24 = cons(vec![sym("cmp-i"), 10, 1], __th_23);
-            let __th_25 = cons(vec![sym("bcond"), "ne", l_sh], __th_24);
-            let __th_26 = cons(vec![sym("movz"), 11, 4, 0], __th_25);
-            let __th_27 = cons(vec![sym("stlxr-x"), 12, 11, 9], __th_26);
-            let __th_28 = cons(vec![sym("cbnz"), 12, l_slow], __th_27);
-            let __th_29 = cons(vec![sym("b"), l_retu], __th_28);
-            let __th_30 = cons(vec![sym("lbl"), l_sh], __th_29);
-            let __th_31 = cons(vec![sym("cmp-i"), 10, 3], __th_30);
-            let __th_32 = cons(vec![sym("bcond"), "eq", l_shw], __th_31);
-            let __th_33 = cons(vec![sym("cmp-i"), 10, 5], __th_32);
-            let __th_34 = cons(vec![sym("bcond"), "ne", l_retu], __th_33);
-            let __th_35 = cons(vec![sym("lbl"), l_shw], __th_34);
-            let __th_36 = cons(vec![sym("movz"), 11, 6, 0], __th_35);
-            let __th_37 = cons(vec![sym("stlxr-x"), 12, 11, 9], __th_36);
-            let __th_38 = cons(vec![sym("cbnz"), 12, l_slow], __th_37);
-            let __th_39 = cons(vec![sym("lbl"), l_retu], __th_38);
-            xa_obj_fs_a64_ret_err(ret_ty, on_err, __th_39)
+            let __th_2 = cons(vec![sym("movz"), 14, 0, 0], __th_1);
+            let __th_3 = cons(vec![sym("stp-pre"), 29, 30, 31, -2], __th_2);
+            let __th_4 = cons(vec![sym("bl"), ".Lfs_a64_guard_slow"], __th_3);
+            let __th_5 = cons(vec![sym("ldp-post"), 29, 30, 31, 2], __th_4);
+            cons(vec![sym("cbz"), 9, l_tag], __th_5)
         };
-        cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s1))), need1)
+        let s2 = if al_truthy(&(has_ovf)) {
+            {
+                let __th_1 = s1;
+                let __th_2 = cons(vec![sym("b"), l_retu], __th_1);
+                let __th_3 = cons(vec![sym("lbl"), l_ovf], __th_2);
+                let __th_4 = cons(vec![sym("movz"), 14, 1, 0], __th_3);
+                let __th_5 = cons(vec![sym("stp-pre"), 29, 30, 31, -2], __th_4);
+                let __th_6 = cons(vec![sym("bl"), ".Lfs_a64_guard_slow"], __th_5);
+                cons(vec![sym("ldp-post"), 29, 30, 31, 2], __th_6)
+            }
+        } else {
+            s1
+        };
+        let s3 = xa_obj_fs_a64_ret_err(ret_ty, on_err, cons(vec![sym("lbl"), l_retu], s2));
+        cons(xa_rev_prepend(g2, xa_append_fast(body, reverse(s3))), need1)
     }
 }
 
