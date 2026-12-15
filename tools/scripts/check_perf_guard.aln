@@ -1,22 +1,25 @@
 #!/usr/bin/env alien-run
-;;; tools/scripts/check_perf_guard.aln -- Compile-time, binary-size and runtime performance guard with ratcheting budgets.
+;;; tools/scripts/check_perf_guard.aln -- Compile-time, size, memory, runtime and invariant guard with ratcheting budgets.
 ;;;
-;;; Usage: ./build/alien-run tools/scripts/check_perf_guard.aln [--quick | --full] [--ratchet] [--budgets <path>]
+;;; Usage: ./build/alien-run tools/scripts/check_perf_guard.aln [--quick | --full [--heavy]] [--ratchet] [--budgets <path>]
 ;;;          [--json-out <path>] [--cpus <list>] [--jobs <n>] [--only <substr>] [--no-perf] [--keep-work]
 ;;;          [--require-profile]
 ;;;        ./build/alien-run tools/scripts/check_perf_guard.aln --self-test
 ;;;
-;;; Measures three dimensions against bench/perf_guard/budgets.json and exits non-zero on a regression:
-;;;   1. Compile time: cold compiles (every compiler cache bypassed) of fixed programs at fixed flags and targets, each
-;;;      measured as user-space instructions (`perf stat -e instructions:u`, immune to host load) and wall time.
-;;;   2. Size: the compiler binary, hand-written src/ lines (generated files excluded) and fixed compiler outputs.
-;;;   3. Runtime: instructions and in-process median time of AWFY kernels, stdlib hot paths and a leaf C-ABI call.
-;;; Rules: instructions fail above +5% (compile) or +3% (runtime), sizes above +2%. Wall time fails above +10% only when
-;;; `perf` instruction counts are unavailable, and then only on the median of 3 runs; otherwise it is reported as WARN.
-;;; Instruction and wall budgets are per host profile (CPU model and ISA features); sizes are host independent. Jobs run
-;;; in waves, one per quiet physical core (CPU 0 and busy SMT siblings excluded), pinned with `taskset`.
-;;; --ratchet only tightens: it lowers a budget when the measurement beat it by more than the ratchet floor and adds
-;;; missing budgets; it never raises one. Loosening a budget is a reviewed hand edit of budgets.json with a reason.
+;;; Measures against bench/perf_guard/budgets.json (schema v2) and exits non-zero on a regression:
+;;;   - compile time: cold compiles of fixed programs at fixed flags and targets (x86-64, AArch64, Wasm32), as
+;;;     user-space instructions (`perf stat -e instructions:u`, immune to host load) and wall time;
+;;;   - size: the compiler binary and its PT_LOAD segments, hand-written src/ lines and the output matrix (ELF bytes and
+;;;     segments, objects, Wasm32 raw and gzip -9, the AlienPic AArch64 AOT object);
+;;;   - memory: compiler peak RSS and runtime GC allocation, collections and peak live heap;
+;;;   - runtime: instructions and in-process medians of startup, AWFY, stdlib, domain (FFT, HTML5, PNG, JPEG), actor and
+;;;     leaf C-ABI workloads;
+;;;   - invariants (budget 0): ELF hygiene, (bad) disassembly, src/ file cap, browser Wasm32 ceiling, Stage-2 fixed point.
+;;; Rules: compile insns +5%, runtime insns +3%, sizes +2%, memory +5%, any invariant violation. Wall time fails above
+;;; +10% only without perf on quiet cores and on a median of 3 or more samples; otherwise it warns. Tiers: --quick
+;;; (developers), --full (CI and the commit watchdog), --heavy (with --full: the Stage-2 self-compile).
+;;; Host-dependent budgets live in per-host profiles (CPU model and ISA features); sizes and invariants are host
+;;; independent. --ratchet only tightens. Loosening a budget is a reviewed hand edit of budgets.json with a reason.
 ;;; Exit status: 0 pass (warnings allowed), 1 regression, 2 harness or configuration error.
 
 (import sh :as sh)
@@ -858,7 +861,7 @@
 ;; argv[0] of the program for binary key k: a fixed relative name inside the work directory, where runtime tasks run.
 ;; The runtime processes argv[0] at startup (about 4 instructions per byte), so an absolute path under $TMPDIR or the
 ;; checkout would make startup counts follow the caller's directory layout. Tools are reached through a symlink that
-;; make-cfg places in the work directory.
+;; link-tools places in the work directory.
 (def- run-bin ((cfg any) (k str)) -> str
   (if (s/starts-with k "tool:")
     (cat "./tool_" (sub k 5 (len k)))
@@ -944,7 +947,7 @@
   (append env (list (cons "LC_ALL" "C") (cons "LANG" "C") (cons "LC_NUMERIC" "C"))))
 
 ;; Builds one wave's run-parallel specs, pinning the i-th task to the i-th CPU. Runtime tasks run inside the work
-;; directory with a short relative program name (see run-argv0), compiles and builds in the repository root.
+;; directory with a short relative program name (see run-bin), compiles and builds in the repository root.
 (def- wave-specs ((cfg any) (tasks (list any)) (cpus (list any)) (acc (list any))) -> (list any)
   (if (null tasks)
     (reverse acc)
@@ -1244,15 +1247,21 @@
         (let ((segs (phdr-loop b phoff phent phnum 0 nil)))
           (if (segs-valid-p segs (len b)) segs nil))))))
 
-;; True when every program header field fit, every segment's file bytes lie inside the file, and no PT_LOAD has more
-;; file bytes than memory bytes.
+;; True when every program header field fit, every segment's file bytes lie inside the file, and every PT_LOAD has no
+;; more file than memory bytes and a valid alignment (see load-aligned-p).
 (def- segs-valid-p ((segs (list any)) (n i64)) -> bool
   (cond
     ((null segs) t)
     ((let ((sg (car segs))) (or (fx< (at sg 2) 0) (fx< (at sg 3) 0) (fx< (at sg 4) 0) (fx< (at sg 5) 0)
-                                (fx> (fx+ (at sg 4) (at sg 2)) n) (and (fx= (at sg 0) 1) (fx> (at sg 2) (at sg 3)))))
+                                (fx> (fx+ (at sg 4) (at sg 2)) n) (and (fx= (at sg 0) 1) (fx> (at sg 2) (at sg 3)))
+                                (and (fx= (at sg 0) 1) (not (load-aligned-p (at sg 4) (at sg 5) (at sg 6))))))
      nil)
     (t (segs-valid-p (cdr segs) n))))
+
+;; True for a PT_LOAD alignment that is 0, 1 or a power of two with offset and virtual address congruent modulo it
+;; (the loader maps offset and address page by page).
+(def- load-aligned-p ((off i64) (va i64) (al i64)) -> bool
+  (or (fx<= al 1) (and (fx= (fxand al (fx- al 1)) 0) (fx= (fxmod off al) (fxmod va al)))))
 
 ;; Entry point (e_entry) of an ELF64 image, or -1.
 (def- elf-entry ((b str)) -> i64
@@ -1265,7 +1274,7 @@
     (let ((o (fx+ off (fx* i ent))))
       (phdr-loop b off ent n (fx+ i 1)
                  (cons (vec (le b o 4) (le b (fx+ o 4) 4) (le64 b (fx+ o 32)) (le64 b (fx+ o 40)) (le64 b (fx+ o 8))
-                            (le64 b (fx+ o 16)))
+                            (le64 b (fx+ o 16)) (le64 b (fx+ o 48)))
                        acc)))))
 
 ;; Sums PT_LOAD segments: kind 1 = file bytes of executable loads, 2 = writable non-executable loads (part 1 = file
@@ -1300,7 +1309,8 @@
 
 ;; Adds the invariant samples (each a violation count whose budget is 0) and the info metrics.
 (def- absorb-invariants ((cfg any) (st any)) -> any (!io !fs-ro !exec !try)
-  (let* ((files (cons (get cfg "compiler") (append (map-out1 cfg (elf-ids (get cfg "compiles") nil)) (rt-elfs cfg (get cfg "builds") nil))))
+  (let* ((files (cons (get cfg "compiler") (append (map-out1 cfg (elf-ids (get cfg "compiles") nil))
+                                                   (append (rt-elfs cfg (get cfg "builds") nil) (tool-elfs cfg (get cfg "runs") nil)))))
          (segl (map-segs files))
          (sm (get st "samples"))
          (sm1 (add-sample sm "invariant.elf_wx_segments" (sum-viol segl 1 0)))
@@ -1333,6 +1343,14 @@
     ((null bs) (reverse acc))
     ((equal (at (car bs) 3) "elf") (rt-elfs cfg (cdr bs) (cons (out-path (get cfg "work") (cat "rt_" (at (car bs) 0)) "elf" "x86-64-linux") acc)))
     (t (rt-elfs cfg (cdr bs) acc))))
+
+;; Paths of the build/ tools used by the selected runtime entries (also checked by the hygiene invariants).
+(def- tool-elfs ((cfg any) (rs (list any)) (acc (list str))) -> (list str)
+  (cond
+    ((null rs) (reverse acc))
+    ((s/starts-with (at (car rs) 2) "tool:")
+     (tool-elfs cfg (cdr rs) (cons (cat (get cfg "root") "/build/" (sub (at (car rs) 2) 5 (len (at (car rs) 2)))) acc)))
+    (t (tool-elfs cfg (cdr rs) acc))))
 
 ;; Repetition-1 output paths of ids.
 (def- map-out1 ((cfg any) (ids (list str))) -> (list str)
@@ -1405,8 +1423,8 @@
 (def- absorb-browser-ceiling ((cfg any) (st any)) -> any (!fs-ro !try)
   (if (not (member-str "browser_web_wasm32" (compile-ids (get cfg "compiles"))))
     st
-    (let ((n (sh/file-size (out1 cfg "browser_web_wasm32"))))
-      (if (not (fixnump n))
+    (let ((n (if (nonempty-file-p (out1 cfg "browser_web_wasm32")) (sh/file-size (out1 cfg "browser_web_wasm32")) -1)))
+      (if (fx< n 0)
         st
         (put st "samples" (add-sample (get st "samples") "invariant.browser_web_over_1mib"
                                       (if (fx>= n (browser-web-ceiling)) 1 0)))))))
@@ -1706,7 +1724,8 @@
     (cond
       ((equal c "info") (vec id c v -1 -1 "INFO" 0 (len samples)))
       ((fixnump bud)
-       (vec id c v bud (row-limit id bud (tol-of b c)) (verdict-at c v bud (row-limit id bud (tol-of b c)) (floor-of b c) perf-ok (len samples))
+       (vec id c v bud (row-limit id bud (tol-of b c))
+            (verdict-at c v bud (row-limit id bud (tol-of b c)) (floor-of b c) (or perf-ok (warn-only-wall-p id)) (len samples))
            (delta-bp v bud) (len samples)))
       (t (vec id c v -1 -1 "NEW" 0 (len samples))))))
 
@@ -1750,7 +1769,7 @@
     ((s/ends-with id ".ps_per_call") " ps/call")
     ((or (s/ends-with id ".loc") (s/ends-with id "_loc")) " lines")
     ((s/ends-with id "_kb") " KiB")
-    ((or (s/ends-with id ".gc_count") (s/starts-with id "invariant.")) "")
+    ((or (s/ends-with id ".gc_count") (s/starts-with id "invariant.") (equal id "info.elf_missing_gnu_stack")) "")
     (t " B")))
 
 ;; True for wall ids of compiles that run once per --full run (the Stage-2 self-compile and the full1 tier).
@@ -2036,7 +2055,8 @@
                      (host-metric-p "size.hello_o1_wasm32.gz9") (not (host-metric-p "size.hello_o1_wasm32.bytes")))
         "v2 metric categories")
       (st-check (and (null (elf-segments (st-elf (list (vec 1 5 5000 5000))))) (null (elf-segments (st-elf (list (vec 1 5 72057594037927936 1)))))
-                     (null (elf-segments (st-elf (list (vec 1 5 100 10))))))
+                     (null (elf-segments (st-elf (list (vec 1 5 100 10)))))
+                     (load-aligned-p 4096 4198400 4096) (not (load-aligned-p 1 4194304 65536)) (not (load-aligned-p 0 0 24)))
         "segments past the end of the file or with an oversized field are rejected")
       (st-check (and (equal (exec-range (list (vec 1 5 1000 1000 0 4194304)) 4194496) (vec 192 1000))
                      (null (exec-range (list (vec 1 6 1000 1000 0 4194304)) 4194496)))
@@ -2170,6 +2190,11 @@
 ;; pinned cores were not quiet (a loaded core cannot give an honest wall verdict, even on a 3-run median).
 (def- wall-warn-only ((cfg any)) -> bool
   (or (get cfg "perf") (not (get cfg "quiet"))))
+
+;; True for wall ids that only ever warn: startup programs finish in about a millisecond, so the no-perf timing shim's
+;; own fork and exec cost (about 25% there) would decide the verdict instead of the program.
+(def- warn-only-wall-p ((id str)) -> bool
+  (and (s/starts-with id "startup.") (s/ends-with id ".wall_us")))
 
 ;; Confirms wall regressions when perf is unavailable: re-runs the regressed metrics' tasks twice more and recomputes.
 (def- confirm-walls ((cfg any) (st any) (rows (list any))) -> any (!io !fs-ro !exec !actors !try)

@@ -58,11 +58,14 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
     - The helper runs inside `perf stat`, so those four compile instruction counts include its roughly 250k instructions.
     - A helper that fails to build is a harness error; a host without a C compiler skips these metrics with a note.
     - Pinned runs vary by about 3%, so the memory ratchet floor is 3%.
-  - `mem.<id>.alloc_bytes`, `.gc_count` and `.peak_live_bytes` (the runtime's peak live heap after collections) for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
+  - `mem.<id>.alloc_bytes`, `.gc_count` and `.peak_live_bytes` for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
+    - `.peak_live_bytes` is the largest survivor set the runtime saw at a collection. It is sampled only at collections, so a change that retains more data and collects less often can lower it.
+    - Read it together with `.alloc_bytes` and `.gc_count`; it is a regression signal, not a working-set measure.
     - All three come from `ALIEN_GC_STATS=1`, which must print exactly one well-formed statistics line.
     - A collection count may always grow by one collection and a peak live heap by 4 KiB, so small values do not fail on a sub-percent allocation change.
   - Runtime programs report GC statistics rather than RSS, because `ru_maxrss` measured 0 KiB for a static Alien program that clearly allocates.
 - **Startup** (`startup.<id>.insns` and `.wall_us`): the `hello -O1` binary end to end, and `alien-eval --eval "(+ 1 2)"` cold. The make targets rebuild `build/alien-eval` first; a direct script run times whatever is there.
+  - Startup wall times only warn: the programs finish in about a millisecond, so without perf the timing shim's own cost would decide the verdict.
   - Every runtime and startup program runs under `env -i` with a fixed environment, outside `perf`. It runs inside the work directory under a short relative name (tools through a symlink), because the runtime also processes `argv[0]` (about 4 instructions per byte).
   - This is needed because the Alien runtime scans every environment variable at startup (about 180 instructions each), so small programs would otherwise count the caller's environment.
 - **Runtime** (`runtime.<id>.insns` and `runtime.<id>.median_us`, programs built `-O2` for x86-64):
@@ -83,10 +86,10 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
     - On x86-64 and AArch64 the C callees are fixed machine code, so the result does not depend on the C compiler or its flags.
     - `runtime.leaf_cabi.ps_per_call`: the mean time per Alien call.
 - **Invariants** (`invariant.*`, violation counts with budget 0; any violation fails):
-  - `elf_wx_segments`: writable and executable PT_LOAD segments, counted in the compiler and every selected x86-64/AArch64 output ELF.
+  - `elf_wx_segments`: writable and executable PT_LOAD segments, counted in the compiler, every selected x86-64/AArch64 output ELF, the runtime builds and the `build/` tools the startup set runs.
   - `elf_exec_stack`: executable PT_GNU_STACK segments.
   - `elf_dynamic`: PT_INTERP or PT_DYNAMIC segments, since outputs must be fully static with no `DT_NEEDED` dependency.
-  - `elf_unreadable`: files that are not readable ELF64. This covers 64-bit fields that do not fit and program headers or segments that run past the end of the file.
+  - `elf_unreadable`: files that are not readable ELF64. This covers 64-bit fields that do not fit, program headers or segments that run past the end of the file, and PT_LOADs with more file than memory bytes or a misaligned offset.
   - `disasm_bad`: `(bad)` lines when objdump disassembles the executable segment of the x86-64 `hello` and `mini` outputs, from the entry point, as raw x86-64.
     - `objdump -d` sees nothing in section-less Alien ELFs, which is why the raw form is used.
     - Fewer than 100 decoded instructions is a harness error.
