@@ -535,8 +535,17 @@
                 (fx+ (match (anim/webp-encode-anim seq-ac (anim/animencopts-with-max-work o16 exact-w))
                        ((res/Err _) 1) ((res/Ok _) 0))
                      (match (anim/webp-encode-anim seq-ac (anim/animencopts-with-max-work o16 (fx- exact-w 1)))
-                       ((res/Err _) 0) ((res/Ok _) 1))))))))
-    (fx+ (fx+ f-disp-alpha f-disp-opaque) f-ac-work)))
+                       ((res/Err _) 0) ((res/Ok _) 1)))))))
+         ;; Auto-crop 256 MiB canvas (8192x8192 RGBA = 268435456 B): canvas + 20-byte CropBox exceeds 256 MiB u8-vec ceiling.
+         (o-max (anim/animencopts-with-auto-crop
+                  (anim/animencopts-with-max-working-bytes
+                    (anim/animencopts-with-max-canvas-px (anim/webp-anim-enc-default-opts 8192 8192) 67108864)
+                    268435456)
+                  t))
+         (f-ac-256m (match (anim/webp-encode-anim (list (anim/anim-frame-spec op8 0 0 40 nil nil nil 75)) o-max)
+                      ((res/Err e) (chk (equal e "webp-anim: working memory budget exceeded")))
+                      ((res/Ok _) 1))))
+    (fx+ (fx+ f-disp-alpha f-disp-opaque) (fx+ f-ac-work f-ac-256m))))
 
 ;; Entry point: returns "MEDIA_WEBP_ANIM_ENC_OK" on 0 failures, else errors with failure counts.
 (def main () -> str

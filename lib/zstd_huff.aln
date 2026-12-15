@@ -71,7 +71,7 @@
 
   ;; Decodes either Huffman tree header representation without reading past its enclosing section.
   (def read-huff ((s str) (p i64) (end i64)) -> (values Huff i64)
-    (if (fx>= p end) (values (no-huff) -1)
+    (if (or (fx< p 0) (fx>= p end) (fx> end (len s))) (values (no-huff) -1)
       (let* ((h (byte s p)) (q (fx+ p 1)) (n (fx- h 127))
              (r (fx+ q (if (fx< h 128) h (fxshr (fx+ n 1) 1)))))
         (cond ((fx> r end) (values (no-huff) -1))
@@ -400,7 +400,7 @@
 
   ;; Return literals or a nonempty error; a negative position specifically signals a size limit.
   (def literals-budget ((s str) (p i64) (end i64) (prev Huff) (max i64) (msg str)) -> (values str i64 Huff str i64 i64)
-    (if (fx>= p end)
+    (if (or (fx< p 0) (fx>= p end) (fx> end (len s)))
       (values "zstd: missing literals header" p prev "" 0 0)
       (let* ((x (byte s p))
              (kind (fxand x 3))
@@ -423,7 +423,7 @@
                  (n (if raw (fxshr h (if (fx= hs 1) 3 4)) (fxand (fxshr h 4) (fx- (fxshl 1 bits) 1))))
                  (k (if raw (if (fx= kind 0) n 1) (fxshr h (fx+ 4 bits))))
                  (r (fx+ q k)))
-            (cond ((fx> n max) (values msg -1 prev "" 0 0))
+            (cond ((or (fx> n max) (fx> n 67108864)) (values msg -1 prev "" 0 0))
                   ((fx> r end) (values "zstd: truncated literals" p prev "" 0 0))
                   ((fx= kind 0) (values "" r prev s q n))
                   ((fx= kind 1) (values "" r prev (b/repeat-byte (byte s q) n) 0 n))

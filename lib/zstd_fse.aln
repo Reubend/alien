@@ -22,9 +22,9 @@
                          (t (b/le s p (fxshr (fx+ count 7) 3))))))
         (fxand (fxshr word sh) (fx- (fxshl 1 n) 1)))))
 
-  ;; Identifies the high end marker of a reverse stream; -1 means no valid marker.
+  ;; Identifies the high end marker of a reverse stream; -1 means invalid span or no valid marker.
   (def reverse-end ((s str) (p i64) (end i64)) -> i64
-    (if (fx>= p end) -1
+    (if (or (fx< p 0) (fx>= p end) (fx> end (len s))) -1
       (let* ((last (fx- end 1)) (marker (byte s last)))
         (if (fx= marker 0) -1 (fx+ (fxshl last 3) (fx- 63 (i64-clz marker)))))))
 
@@ -158,9 +158,21 @@
            ((slots !i64-vec) (spread counts 0 (i32-vec-ref counts 0) 0 stride mask top tab)))
       (make-fse lg (transitions slots 0 size lg (start-cursors counts 0 (i32-vec-make (i32-vec-len counts) 0)) kind))))
 
-  ;; Builds a custom table with optional sequence codes in one pass over the spread slots.
+  ;; True iff kind and alphabet size symbols are legal for read-coded-fse without OOB sequence table indexing.
+  (def- valid-fse-kind? ((kind i64) (symbols i64)) -> bool
+    (cond
+      ((fx= kind -1) (and (fx>= symbols 1) (fx<= symbols 256)))
+      ((fx= kind 0) (and (fx>= symbols 1) (fx<= symbols 36)))
+      ((fx= kind 1) (and (fx>= symbols 1) (fx<= symbols 32)))
+      ((fx= kind 2) (and (fx>= symbols 1) (fx<= symbols 53)))
+      (t nil)))
+
+  ;; Builds a custom table with optional sequence codes in one pass over the spread slots, validating bounds at entry.
   (def read-coded-fse ((s str) (p i64) (end i64) (symbols i64) (max-log i64) (kind i64)) -> (values Fse i64)
-    (if (fx>= p end) (values (no-fse) -1)
+    (if (or (fx< p 0) (fx>= p end) (fx> end (len s))
+            (fx< max-log 5) (fx> max-log 15)
+            (not (valid-fse-kind? kind symbols)))
+      (values (no-fse) -1)
       (let ((lg (fx+ 5 (fxand (byte s p) 15))))
         (if (fx> lg max-log) (values (no-fse) -1)
           (bind ((next i64) (counts i32-vec))

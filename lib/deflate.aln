@@ -975,14 +975,25 @@
   (def- gz-wrap ((data str) (lv i64) (opts GzipOpts)) -> str
     (enc/deflate-compress-framed data lv (gz-head lv opts) (cat (le32-str (crc32 data)) (le32-str (len data)))))
 
+  ;; Computes exact byte length of the gzip header for opts without allocating.
+  (def- gz-head-len ((o GzipOpts)) -> i64
+    (let ((ex (len (gzipopts-extra o)))
+          (nm (len (gzipopts-name o)))
+          (cm (len (gzipopts-comment o))))
+      (fx+ 10 (fx+ (if (fx> ex 0) (fx+ 2 ex) 0)
+                   (fx+ (if (fx> nm 0) (fx+ nm 1) 0)
+                        (fx+ (if (fx> cm 0) (fx+ cm 1) 0)
+                             (if (gzipopts-hcrc o) 2 0)))))))
+
   ;; Compresses data to a single-member gzip stream with header fields from opts: (Err msg) when the name or
-  ;; comment contains a NUL byte, the extra field exceeds 65535 bytes, or mtime is outside [0, 2^32).
+  ;; comment contains a NUL byte, the extra field exceeds 65535 bytes, mtime is outside [0, 2^32), or header exceeds limit.
   (def gzip-compress-opts ((data str) (level i64) (opts GzipOpts)) -> (res/Result str str)
     (cond
       ((fx>= (bytes-find-byte (gzipopts-name opts) 0 0) 0) (res/Err "gzip: name contains a NUL byte"))
       ((fx>= (bytes-find-byte (gzipopts-comment opts) 0 0) 0) (res/Err "gzip: comment contains a NUL byte"))
       ((fx> (len (gzipopts-extra opts)) 65535) (res/Err "gzip: extra field longer than 65535 bytes"))
       ((or (fx< (gzipopts-mtime opts) 0) (fx> (gzipopts-mtime opts) 4294967295)) (res/Err "gzip: mtime out of range"))
+      ((fx> (gz-head-len opts) 67108854) (res/Err "gzip: header exceeds 64 MiB string limit"))
       (t (res/Ok (gz-wrap data (enc/norm-level level) opts)))))
 
   ;; Compresses data to a single-member gzip stream (no optional fields, MTIME 0, OS 255) at level 0..9.

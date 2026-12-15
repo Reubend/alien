@@ -1,6 +1,7 @@
 ;;; Zstandard framing, entropy and resource-bound regressions. Runs with --caps none.
 (import zstd :as z)
 (import zstd_fse :as zf)
+(import zstd_huff :as zh)
 (import zstd_seq :as zs)
 (import compress_bytes :as b)
 (import compress_output :as co)
@@ -304,9 +305,24 @@
        (match (zs/expand-stream-budget "" 1024 seq-fail-open 0 (zs/empty-entropy) -99 1024 1024 16)
          ((zs/SInvalid _) t) (_ nil))))
 
+;; Verifies direct zstd_fse and zstd_huff entrypoints fail closed on OOB spans, bad kinds, and bad symbol counts.
+(def- fse-huff-direct-guards () -> bool
+  (and (fx= (zf/reverse-end "abc" -1 3) -1)
+       (fx= (zf/reverse-end "abc" 0 99) -1)
+       (bind (t1 n1) (zf/read-coded-fse "abc" -1 3 36 9 0) (and (fx< (zf/fse-log t1) 0) (fx= n1 -1)))
+       (bind (t2 n2) (zf/read-coded-fse "abc" 0 99 36 9 0) (and (fx< (zf/fse-log t2) 0) (fx= n2 -1)))
+       (bind (t3 n3) (zf/read-coded-fse (bytes-u32 0) 0 4 40 9 0) (and (fx< (zf/fse-log t3) 0) (fx= n3 -1)))
+       (bind (t4 n4) (zf/read-coded-fse (bytes-u32 0) 0 4 -1 9 0) (and (fx< (zf/fse-log t4) 0) (fx= n4 -1)))
+       (bind (t5 n5) (zf/read-coded-fse (bytes-u32 0) 0 4 10 20 -1) (and (fx< (zf/fse-log t5) 0) (fx= n5 -1)))
+       (bind (t6 n6) (zf/read-coded-fse (bytes-u32 0) 0 4 10 9 99) (and (fx< (zf/fse-log t6) 0) (fx= n6 -1)))
+       (bind (_h1 p1) (zh/read-huff "abc" -1 3) (fx= p1 -1))
+       (bind (_h2 p2) (zh/read-huff "abc" 0 99) (fx= p2 -1))
+       (bind (e1 q1 _t1 _b1 _s1 _k1) (zh/literals-budget "abc" -1 3 (zh/no-huff) 100 "lim") (and (fx> (len e1) 0) (fx= q1 -1)))
+       (bind (e2 q2 _t2 _b2 _s2 _k2) (zh/literals-budget "abc" 0 99 (zh/no-huff) 100 "lim") (and (fx> (len e2) 0) (fx= q2 0)))))
+
 ;; Tests unsigned XXH64 values as well as parsing and history semantics.
 (def main () -> str
-  (if (and (frames) (entropy) (limits) (sequence-budget) (stream-budget) (paired-literals) (grouped-literals) (empty-fourth-stream) (hostile-offsets-and-d11-streams) (o1-stack-regressions) (seq-hint-bounds)
+  (if (and (frames) (entropy) (limits) (sequence-budget) (stream-budget) (paired-literals) (grouped-literals) (empty-fourth-stream) (hostile-offsets-and-d11-streams) (o1-stack-regressions) (seq-hint-bounds) (fse-huff-direct-guards)
            (= (z/xxh64 "") 17241709254077376921) (= (z/xxh64 "hello") 2794345569481354659)
            (= (z/xxh64 "123456789") 10139926970967174787)
            (= (z/xxh64 "0123456789abcdef0123456789abcdef:xxxxx") 12564517234210189167)

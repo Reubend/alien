@@ -43,14 +43,21 @@
   (def reset ((p m/Props)) -> !i32-vec
     (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (i32-vec-set (m/new-model p) 4 0) 5 0) 6 0) 7 0) 8 0))
 
+  ;; Marks a range-decoder state vector failed when it has at least 4 lanes, else returns it unchanged.
+  (def- fail-range ((v !i32-vec)) -> !i32-vec
+    (if (fx< (i32-vec-len v) 4) v (i32-vec-set (i32-vec-set v 0 -1) 3 0)))
+
   ;; Opens a new range-coded payload without touching the existing adaptive state.
   (def begin ((s str) (p i64) (end i64) (v !i32-vec)) -> !i32-vec
-    (if (or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 5) (not (fx= (byte s p) 0)))
-      (i32-vec-set v 0 -1)
-      (let* ((code (initial-code s (fx+ p 1)))
-             ((v !i32-vec) (i32-vec-set v 0 (if (fx= code 4294967295) -1 (fx+ p 5))))
-             ((v !i32-vec) (i32-vec-set v 1 -1)))
-        (i32-vec-set v 2 (m/as-s32 code)))))
+    (cond
+      ((fx< (i32-vec-len v) 4) v)
+      ((or (fx< p 0) (fx< end 0) (fx> end (len s)) (fx> p end) (fx< (fx- end p) 5) (not (fx= (byte s p) 0)))
+       (i32-vec-set v 0 -1))
+      (t
+       (let* ((code (initial-code s (fx+ p 1)))
+              ((v !i32-vec) (i32-vec-set v 0 (if (fx= code 4294967295) -1 (fx+ p 5))))
+              ((v !i32-vec) (i32-vec-set v 1 -1)))
+         (i32-vec-set v 2 (m/as-s32 code))))))
 
   ;; Restores a nonempty range high byte, keeping an unchanged cursor in place.
   (defmacro normalize (s end p range code b v)
@@ -66,8 +73,8 @@
             ((norm-v !i32-vec) (i32-vec-set norm-v 2 (fx- (fxxor norm-c 2147483648) 2147483648))))
        (i32-vec-set norm-v 3 ,b)))
 
-  ;; Splits an interval at its adaptive 11-bit probability and updates the model by 1/32.
-  (def bit ((s str) (end i64) (v !i32-vec) (idx i64)) -> !i32-vec
+  ;; Internal unchecked bit step over caller-validated (s, end, v, idx) for hot tree loops.
+  (def- bit-raw ((s str) (end i64) (v !i32-vec) (idx i64)) -> !i32-vec
     (let ((p (at v 0)))
       (if (fx< p 0) (i32-vec-set v 3 0)
         (let* ((r (m/as-u32 (at v 1))) (code (m/as-u32 (at v 2))) (pr (at v idx))
@@ -76,33 +83,51 @@
             (normalize s end p split code 0 (i32-vec-set v idx (fx+ pr (fxshr (fx- 2048 pr) 5))))
             (normalize s end p (fx- r split) (fx- code split) 1 (i32-vec-set v idx (fx- pr (fxshr pr 5)))))))))
 
+  ;; Splits an interval at its adaptive 11-bit probability and updates the model by 1/32, with O(1) entry guard.
+  (def bit ((s str) (end i64) (v !i32-vec) (idx i64)) -> !i32-vec
+    (let ((vl (i32-vec-len v)))
+      (if (or (fx< vl 4) (fx< idx 4) (fx>= idx vl) (fx< end 0) (fx> end (len s)))
+        (fail-range v)
+        (bit-raw s end v idx))))
+
   ;; A forward binary tree emits its leaf minus the tree width.
   (def- tree-loop ((s str) (end i64) (v !i32-vec) (base i64) (q i64) (width i64)) -> !i32-vec
     (if (fx>= q width) (i32-vec-set v 3 (fx- q width))
-      (let* (((v !i32-vec) (bit s end v (fx+ base q))) (next (fxor (fxshl q 1) (at v 3))))
+      (let* (((v !i32-vec) (bit-raw s end v (fx+ base q))) (next (fxor (fxshl q 1) (at v 3))))
         (tree-loop s end v base next width))))
 
-  ;; Decodes fixed-depth forward trees used by all length and distance slot models.
+  ;; Decodes fixed-depth forward trees used by all length and distance slot models, with O(1) entry bounds guard.
   (def tree ((s str) (end i64) (v !i32-vec) (base i64) (n i64)) -> !i32-vec
-    (tree-loop s end v base 1 (fxshl 1 n)))
+    (let ((vl (i32-vec-len v)))
+      (if (or (fx< vl 4) (fx< n 0) (fx> n 16) (fx< end 0) (fx> end (len s))
+              (fx< base 3) (fx> (fxshl 1 n) (fx- vl base)))
+        (fail-range v)
+        (tree-loop s end v base 1 (fxshl 1 n)))))
 
   ;; These trees visit paths in wire order but assemble the value least significant bit first.
   (def- reverse-loop ((s str) (end i64) (v !i32-vec) (base i64) (q i64) (k i64) (n i64) (out i64)) -> !i32-vec
     (if (fx= k n) (i32-vec-set v 3 out)
-      (let* (((v !i32-vec) (bit s end v (fx+ base q))) (b (at v 3)))
+      (let* (((v !i32-vec) (bit-raw s end v (fx+ base q))) (b (at v 3)))
         (reverse-loop s end v base (fxor (fxshl q 1) b) (fx+ k 1) n (fxor out (fxshl b k))))))
 
-  ;; Distance suffix and alignment trees reverse the decoded bit order.
+  ;; Distance suffix and alignment trees reverse the decoded bit order, guarding negative or oversized depth n.
   (def reverse-tree ((s str) (end i64) (v !i32-vec) (base i64) (n i64)) -> !i32-vec
-    (reverse-loop s end v base 1 0 n 0))
+    (let ((vl (i32-vec-len v)))
+      (if (or (fx< vl 4) (fx< n 0) (fx> n 16) (fx< end 0) (fx> end (len s))
+              (fx< base 3) (fx> (fxshl 1 n) (fx- vl base)))
+        (fail-range v)
+        (reverse-loop s end v base 1 0 n 0))))
 
   ;; Long distances encode their middle bits equiprobably, with no adaptive model.
   (def- direct-loop ((s str) (end i64) (v !i32-vec) (n i64) (out i64)) -> !i32-vec
     (let ((p (at v 0)))
-      (if (or (fx= n 0) (fx< p 0)) (i32-vec-set v 3 out)
+      (if (or (fx<= n 0) (fx< p 0)) (i32-vec-set v 3 out)
         (let* ((r (fxshr (m/as-u32 (at v 1)) 1)) (code (m/as-u32 (at v 2))) (b (if (fx< code r) 0 1))
                ((v !i32-vec) (normalize s end p r (if (fx= b 0) code (fx- code r)) b v)))
           (direct-loop s end v (fx- n 1) (fxor (fxshl out 1) b))))))
 
-  ;; Decodes a bounded sequence of direct bits into the result lane.
-  (def direct ((s str) (end i64) (v !i32-vec) (n i64)) -> !i32-vec (direct-loop s end v n 0)))
+  ;; Decodes a bounded sequence of direct bits (0..32) into the result lane, guarding short state or bad n.
+  (def direct ((s str) (end i64) (v !i32-vec) (n i64)) -> !i32-vec
+    (if (or (fx< (i32-vec-len v) 4) (fx< n 0) (fx> n 32) (fx< end 0) (fx> end (len s)))
+      (fail-range v)
+      (direct-loop s end v n 0))))

@@ -255,6 +255,8 @@
     (chk (is-huff-err (je/jpeg-enc-validate-dht b-2 (v->i64 #(1 1) (i64-vec-make 2 0) 0 2) t)) "dup AC sym")
     (chk (is-huff-err (je/jpeg-enc-validate-dht b-2 (v->i64 #(0) (i64-vec-make 1 0) 0 1) t)) "mismatched huffval len")
     (chk (is-huff-err (je/jpeg-enc-validate-dht b-full (v->i64 #(0 1) (i64-vec-make 2 0) 0 2) nil)) "full kraft all-1s")
+    (chk (and (fx= (i64-vec-len (je/jpeg-enc-build-dqt (vec) 75)) 64)
+              (fx= (i64-vec-ref (je/jpeg-enc-build-dqt (vec) 75) 0) 1)) "short base dqt fails closed")
     0))
 
 ;; ---------------------------------------------------------------------------

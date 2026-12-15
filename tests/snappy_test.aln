@@ -134,12 +134,25 @@
          (fx= (len (s/decompress-to-u8 (cat (bs (list 10 0)) "a" (bs (list 1 0))) 0 5 10)) 0)
          (fx= (len (s/decompress-to-u8 "abc" 2 1 0)) 0))))
 
-;; Verifies >4x >1 MiB malformed Snappy payloads fail closed in zero-alloc check before 64 MiB pre-allocation.
+;; Verifies >4x >1 MiB valid Snappy blocks round-trip cleanly while malformed high-ratio bombs still fail closed.
 (def- high-ratio-prealloc-bomb-ok? () -> bool
   (let* ((chunk (rep-buf (bs (list 1)) 1024 (strbuf-new 1024)))
          (body (rep-buf chunk 2048 (strbuf-new 2097152)))
-         (bomb (cat (w/uvar 67108864) body)))
-    (and (r/err-p (s/decompress bomb))
+         (bomb (cat (w/uvar 67108864) body))
+         (big-a (rep-buf (rep-buf "A" 1024 (strbuf-new 1024)) 2048 (strbuf-new 2097152)))
+         (comp-ok (match (s/compress big-a)
+                    ((r/Ok c)
+                     (let ((u (s/decompress-to-u8 c 0 (len c) 2097152)))
+                       (and (fx< (fx* 4 (len c)) 2097152)
+                            (match (s/decompress c)
+                              ((r/Ok d) (and (fx= (len d) 2097152) (fx= (byte d 0) 65) (fx= (byte d 2097151) 65)))
+                              ((r/Err _) nil))
+                            (fx= (len u) 2097168)
+                            (fx= (u8-vec-ref u 0) 65)
+                            (fx= (u8-vec-ref u 2097151) 65))))
+                    ((r/Err _) nil))))
+    (and comp-ok
+         (r/err-p (s/decompress bomb))
          (fx= (len (s/decompress-to-u8 bomb 0 (len bomb) 67108864)) 0))))
 
 ;; Runs every check; fixture files are read with the fs-ro capability only.
