@@ -1450,9 +1450,12 @@ pub fn xa_mod_pat_eval(pat: Val, headp: Val, env: Val, pvars: Val, kstk: Val) ->
         xa_mod_pat_cont(pat, pvars, env, kstk)
     } else if symbolp(pat) {
         let sn = string_downcase(pat.to_string());
-        if ((sn == "_") || (sn == "nil") || (sn == "t") || ((sn == "else") && kstk.is_none())) {
+        if ((sn == "_") ||
+            (sn == "nil") ||
+            (sn == "t") ||
+            ((sn == "else") && kstk.is_none() && headp.is_none())) {
             xa_mod_pat_cont(pat, pvars, env, kstk)
-        } else if al_truthy(&(headp)) {
+        } else if al_eq(headp, true) {
             xa_mod_pat_cont(xa_mod_rw_sym(pat, None, None, env), pvars, env, kstk)
         } else if ((xa_mod_last_slash(sn, 0, -1) >= 0) ||
             al_truthy(&(xa_mod_is_adt_ctor_p(sn, nth(4, env), env)))) {
@@ -1503,13 +1506,15 @@ pub fn xa_mod_pat_rich_slots(slots: Val, env: Val, lex: Val, pvars: Val, acc: Va
         let s = head(slots);
         let k = head(s);
         let v = nth(1, s);
-        if (k == "P") {
-            let r = xa_mod_pat_eval(v, None, env, pvars, None);
+        if (k == "H") {
+            xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_sym(v, None, None, env), acc))
+        } else if (k == "P") {
+            let r = xa_mod_pat_eval(v, sym("nested"), env, pvars, None);
             xa_mod_pat_rich_slots(tail(slots), env, lex, tail(r), cons(head(r), acc))
         } else if (k == "B") {
             xa_mod_pat_rich_slots(tail(slots), env, lex, xa_avl_put(string_downcase(v.to_string()), true, pvars), cons(v, acc))
         } else if (k == "T") {
-            xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_type(v, xa_nth_safe(11, env), env), acc))
+            xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_type_lex(v, xa_nth_safe(11, env), env, lex), acc))
         } else {
             xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_expr(v, lex, env), acc))
         }

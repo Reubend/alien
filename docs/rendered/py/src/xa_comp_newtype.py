@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 179 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -1264,53 +1264,92 @@ def xa_nt_eq_err(op, d1, d2):
     raise RuntimeError(("Type error: " + (op + (" compares " + (d1 + (" with " + (d2 + "; newtypes are erased to their base representation, so unwrap both sides or compare values of one type")))))))
 
 # Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-# the caller threads through) when admissible.
+# the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 def xa_nt_chk_case_mono(scrut, cls, env, state, v):
     st = nth(2, state)
     if ((st is None) or (xa_sb_has_p(" ?nt", st) is None)):
         return v
     else:
-        n = xa_nt_ident(xa_typ_infer_val(scrut, env, state))
-        lit = (None if (n is None) else xa_nt_case_lit(cls))
+        ts = xa_typ_infer_val(scrut, env, state)
+        n = xa_nt_ident(ts)
+        opt_p = (al_bool((not (n is None))) and al_bool((not al_equal(n, ts))))
+        lit = (None if (n is None) else xa_nt_case_lit(cls, opt_p))
         if (lit is None):
             return v
         else:
             return xa_nt_eq_err("case", xa_nt_code_name(n), lit)
 
-# Type name of the first number or string literal key among `case` clauses, else nil.
-def xa_nt_case_lit(cls):
+# Type name of the first disallowed literal key among `case` clauses, else nil.
+def xa_nt_case_lit(cls, opt_p):
     if (pairp(cls) is None):
         return None
     elif (pairp(head(cls)) is None):
-        return xa_nt_case_lit(tail(cls))
+        return xa_nt_case_lit(tail(cls), opt_p)
     else:
-        k = xa_nt_lit_kind(head(head(cls)))
+        k = xa_nt_lit_kind(head(head(cls)), opt_p)
         if (k is None):
-            return xa_nt_case_lit(tail(cls))
+            return xa_nt_case_lit(tail(cls), opt_p)
         else:
             return k
 
-# Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-def xa_nt_lit_kind(k):
-    if stringp(k):
+# Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+def xa_nt_lit_kind_elem(k, opt_p):
+    if (k is None):
+        if al_truthy(opt_p):
+            return None
+        else:
+            return "nil"
+    elif al_eq(k, True):
+        return "bool"
+    elif stringp(k):
         return "str"
     elif (numberp(k) and f64p(k)):
         return "f64"
     elif numberp(k):
         return "i64"
-    elif (pairp(k) and (xa_str_in(xa_nt_head_name(k), "quote") is None)):
-        return xa_nt_lit_kind_list(k)
+    elif symbolp(k):
+        return ("'" + string_downcase(str(k)))
     else:
         return None
 
-# List form of `xa-nt-lit-kind`.
-def xa_nt_lit_kind_list(ks):
+# Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+def xa_nt_lit_kind(k, opt_p):
+    if (k is None):
+        if al_truthy(opt_p):
+            return None
+        else:
+            return "nil"
+    elif al_eq(k, True):
+        return None
+    elif stringp(k):
+        return "str"
+    elif (numberp(k) and f64p(k)):
+        return "f64"
+    elif numberp(k):
+        return "i64"
+    elif symbolp(k):
+        low = string_downcase(str(k))
+        if al_truthy(xa_str_in(low, "else", "otherwise", "default", "t")):
+            return None
+        else:
+            return ("'" + low)
+    elif (pairp(k) and al_equal(xa_nt_head_name(k), "quote") and pairp(tail(k))):
+        return xa_nt_lit_kind_elem(nth(1, k), opt_p)
+    elif pairp(k):
+        return xa_nt_lit_kind_list(k, opt_p)
+    else:
+        return None
+
+# List form of `xa-nt-lit-kind-elem`.
+def xa_nt_lit_kind_list(ks, opt_p):
     if (pairp(ks) is None):
         return None
-    elif (stringp(head(ks)) or numberp(head(ks))):
-        return xa_nt_lit_kind(head(ks))
     else:
-        return xa_nt_lit_kind_list(tail(ks))
+        d = xa_nt_lit_kind_elem(head(ks), opt_p)
+        if (d is None):
+            return xa_nt_lit_kind_list(tail(ks), opt_p)
+        else:
+            return d
 
 # Collection builtins that never apply to a newtype implicitly (message 19).
 def xa_nt_coll_op_p(hn):

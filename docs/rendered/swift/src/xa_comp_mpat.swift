@@ -90,7 +90,7 @@ func xaMpatParseField(_ it: Any?) -> Any? {
             fatalError("Match error: record pattern key must be a keyword symbol, got " + formatSexp(k))
         } else if n == 1 {
             let nm = stringDowncase(sub(kstr, 1, Int64(kstr.count)))
-            if (xaStrIn(nm, "t", "nil")) != nil {
+            if ((xaStrIn(nm, "t", "nil")) != nil || (xaChkBadLocalBindP(nm, nil)) != nil) {
                 return xaMpatTnilErr(it, kstr, nm)
             } else {
                 return [kstr, "req", stringToSymbol(nm), nil, true]
@@ -2371,14 +2371,17 @@ func xaMpatBformNameP(_ s: Any?) -> Any? {
     return xaStrIn(s, "if-some", "when-some", "if-match", "when-match")
 }
 
-/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 func xaMpatVarOkP(_ x: Any?) -> Any? {
     return (symbolp(x) &&
         x != nil &&
         !(x == true) &&
         ({
             let s = String(x)
-            return (Int64(s.count) > 0 && !(s[0] == 58) && (xaStrIn(stringDowncase(s), "nil", "t", "_")) == nil)
+            return (Int64(s.count) > 0 &&
+                !(s[0] == 58) &&
+                (xaStrIn(stringDowncase(s), "nil", "t", "_")) == nil &&
+                (xaChkBadLocalBindP(s, nil)) == nil)
         }()))
 }
 
@@ -2561,7 +2564,8 @@ func xaMpatPslotsLoop(_ stk: Any?, _ acc: Any?, _ full: Any?) -> Any? {
             } else if hn == "record" {
                 return xaMpatPslotsLoop(xaMpatPushItems(reverse(p.1), rem), acc, full)
             } else {
-                return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(p.1), "p", rem), acc, full)
+                let acc1 = ((full != nil && !((xaStrIn(hn, "cons", "vec", "list", "or")) != nil)) ? (["H", p.0], acc) : acc)
+                return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(p.1), "p", rem), acc1, full)
             }
         }
     }
@@ -2631,7 +2635,13 @@ func xaMpatPfillEval(_ p: Any?, _ vals: Any?, _ kstk: Any?, _ full: Any?) -> Any
     } else if p.1 == nil {
         return xaMpatPfillCont(p, vals, kstk, full)
     } else {
-        return xaMpatPfillEval(nth(1, p), vals, (["l", [p.0], p.1.1], kstk), full)
+        let needH = (full != nil && !((xaStrIn(hn, "cons", "vec", "list", "or")) != nil))
+        return xaMpatPfillEval(
+            nth(1, p),
+            (needH != nil ? vals.1 : vals),
+            (["l", [(needH != nil ? vals.0 : p.0)], p.1.1], kstk),
+            full
+        )
     }
 }
 

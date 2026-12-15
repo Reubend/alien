@@ -1,0 +1,12 @@
+;; regress: modes=o1,o2,gc64k
+;; Refined type alias `(: n Pos)` must be rejected as inadmissible against concrete base `(or i64 str)`, not erased to `i64`.
+(type Pos (i64 v (> v 0)))
+
+;; Matching `(: n Pos)` against `(or i64 str)` cannot check `(> v 0)` at runtime.
+(def f ((x (or i64 str))) -> i64
+  (match x
+    ((: n Pos) n)
+    ((: s str) 0)))
+
+;; Entry point.
+(def main () -> i64 (f -42))

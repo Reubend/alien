@@ -1,0 +1,14 @@
+;; regress: modes=o1,o2,gc64k
+;; Fast-path uniqueness mention tracking must include `(quote fn)` so `(funcall 'fn ...)` still runs `xa-uq-chk-quote-fn`.
+(def mutate-in-place ((v !i64-vec)) -> !i64-vec
+  (i64-vec-set v 0 999))
+
+;; Calls `!unique`-parameter function via quoted symbol, which must fail uniqueness check even under `--no-typecheck`.
+(def corrupt-via-quote (v)
+  (funcall 'mutate-in-place v))
+
+;; Entry point.
+(def main () -> i64
+  (let* ((orig (i64-vec-make 1 42))
+         (_ (corrupt-via-quote orig)))
+    (i64-vec-ref orig 0)))

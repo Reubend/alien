@@ -1630,9 +1630,11 @@ xa_mod_pat_eval(Pat, Headp, Env, Pvars, Kstk) ->
                 case ((Sn =:= "_") orelse
                     (Sn =:= "nil") orelse
                     (Sn =:= "t") orelse
-                    ((Sn =:= "else") andalso (Kstk =:= nil orelse Kstk =:= []))) of
+                    ((Sn =:= "else") andalso
+                        (Kstk =:= nil orelse Kstk =:= []) andalso
+                        (Headp =:= nil orelse Headp =:= []))) of
                     true -> xa_mod_pat_cont(Pat, Pvars, Env, Kstk);
-                    false -> case al_truthy(Headp) of
+                    false -> case (Headp =:= true) of
                         true -> xa_mod_pat_cont(xa_mod_rw_sym(Pat, nil, nil, Env), Pvars, Env, Kstk);
                         false -> case ((xa_mod_last_slash(Sn, 0, -1) >= 0) orelse
                             al_truthy(xa_mod_is_adt_ctor_p(Sn, al_nth(4, Env), Env))) of
@@ -1687,26 +1689,29 @@ xa_mod_pat_rich_slots(Slots, Env, Lex, Pvars, Acc) ->
             S = al_car(Slots),
             K = al_car(S),
             V = al_nth(1, S),
-            case (K =:= "P") of
-                true -> R = xa_mod_pat_eval(V, nil, Env, Pvars, nil),
-                xa_mod_pat_rich_slots(al_cdr(Slots), Env, Lex, al_cdr(R), al_cons(al_car(R), Acc));
-                false -> case (K =:= "B") of
-                    true -> xa_mod_pat_rich_slots(
-                        al_cdr(Slots),
-                        Env,
-                        Lex,
-                        xa_avl_put(string:lowercase(al_str(V)), true, Pvars),
-                        al_cons(V, Acc)
-                    );
-                    false -> case (K =:= "T") of
+            case (K =:= "H") of
+                true -> xa_mod_pat_rich_slots(al_cdr(Slots), Env, Lex, Pvars, al_cons(xa_mod_rw_sym(V, nil, nil, Env), Acc));
+                false -> case (K =:= "P") of
+                    true -> R = xa_mod_pat_eval(V, nested, Env, Pvars, nil),
+                    xa_mod_pat_rich_slots(al_cdr(Slots), Env, Lex, al_cdr(R), al_cons(al_car(R), Acc));
+                    false -> case (K =:= "B") of
                         true -> xa_mod_pat_rich_slots(
                             al_cdr(Slots),
                             Env,
                             Lex,
-                            Pvars,
-                            al_cons(xa_mod_rw_type(V, xa_nth_safe(11, Env), Env), Acc)
+                            xa_avl_put(string:lowercase(al_str(V)), true, Pvars),
+                            al_cons(V, Acc)
                         );
-                        false -> xa_mod_pat_rich_slots(al_cdr(Slots), Env, Lex, Pvars, al_cons(xa_mod_rw_expr(V, Lex, Env), Acc))
+                        false -> case (K =:= "T") of
+                            true -> xa_mod_pat_rich_slots(
+                                al_cdr(Slots),
+                                Env,
+                                Lex,
+                                Pvars,
+                                al_cons(xa_mod_rw_type_lex(V, xa_nth_safe(11, Env), Env, Lex), Acc)
+                            );
+                            false -> xa_mod_pat_rich_slots(al_cdr(Slots), Env, Lex, Pvars, al_cons(xa_mod_rw_expr(V, Lex, Env), Acc))
+                        end
                     end
                 end
             end

@@ -2289,9 +2289,9 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     if (al_equal(sn, "_") ||
       al_equal(sn, "nil") ||
       al_equal(sn, "t") ||
-      (al_equal(sn, "else") && al_is_null(kstk))) {
+      (al_equal(sn, "else") && al_is_null(kstk) && al_is_null(headp))) {
       return xa_mod_pat_cont(pat, pvars, env, kstk);
-    } else if (al_truthy(headp)) {
+    } else if (al_eq(headp, true)) {
       return xa_mod_pat_cont(xa_mod_rw_sym(pat, nullptr, nullptr, env), pvars, env, kstk);
     } else if ((xa_mod_last_slash(sn, int64_t{0}, int64_t{-1}) >= int64_t{0}) ||
       al_truthy(xa_mod_is_adt_ctor_p(sn, al_nth(int64_t{4}, env), env))) {
@@ -2343,8 +2343,16 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     const auto s = al_head(slots);
     const auto k = al_head(s);
     const auto v = al_nth(int64_t{1}, s);
-    if (al_equal(k, "P")) {
-      const auto r = xa_mod_pat_eval(v, nullptr, env, pvars, nullptr);
+    if (al_equal(k, "H")) {
+      return xa_mod_pat_rich_slots(
+        al_tail(slots),
+        env,
+        lex,
+        pvars,
+        al_cons(xa_mod_rw_sym(v, nullptr, nullptr, env), acc)
+      );
+    } else if (al_equal(k, "P")) {
+      const auto r = xa_mod_pat_eval(v, al_sym("nested"), env, pvars, nullptr);
       return xa_mod_pat_rich_slots(al_tail(slots), env, lex, al_tail(r), al_cons(al_head(r), acc));
     } else if (al_equal(k, "B")) {
       return xa_mod_pat_rich_slots(
@@ -2360,7 +2368,7 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
         env,
         lex,
         pvars,
-        al_cons(xa_mod_rw_type(v, xa_nth_safe(int64_t{11}, env), env), acc)
+        al_cons(xa_mod_rw_type_lex(v, xa_nth_safe(int64_t{11}, env), env, lex), acc)
       );
     } else {
       return xa_mod_pat_rich_slots(

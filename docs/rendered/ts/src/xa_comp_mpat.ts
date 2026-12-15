@@ -141,7 +141,7 @@ export function xaMpatParseField(it: unknown): unknown {
       throw new Error(("Match error: record pattern key must be a keyword symbol, got " + formatSexp(k)));
     } else if (al_equal(n, 1n)) {
       const nm = stringDowncase(al_sub(kstr, 1n, al_len(kstr)));
-      if (al_truthy(xaStrIn(nm, "t", "nil"))) {
+      if ((al_truthy(xaStrIn(nm, "t", "nil")) || al_truthy(xaChkBadLocalBindP(nm, null)))) {
         return xaMpatTnilErr(it, kstr, nm);
       } else {
         return [kstr, "req", stringToSymbol(nm), null, true];
@@ -2375,7 +2375,7 @@ export function xaMpatBformNameP(s: unknown): unknown {
   return xaStrIn(s, "if-some", "when-some", "if-match", "when-match");
 }
 
-/** True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty. */
+/** True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty. */
 export function xaMpatVarOkP(x: unknown): unknown {
   return (
     symbolp(x)
@@ -2389,7 +2389,10 @@ export function xaMpatVarOkP(x: unknown): unknown {
                   al_bool((al_len(s) > 0n)) &&
                   (
                     al_bool((!(al_equal(al_at(s, 0n), 58n)))) &&
-                    al_bool((xaStrIn(stringDowncase(s), "nil", "t", "_") === null))
+                    (
+                      al_bool((xaStrIn(stringDowncase(s), "nil", "t", "_") === null)) &&
+                      al_bool((xaChkBadLocalBindP(s, null) === null))
+                    )
                   )
                 );
               })()
@@ -2622,7 +2625,12 @@ export function xaMpatPslotsLoop(stk: unknown, acc: unknown, full: unknown): unk
       } else if (al_equal(hn, "record")) {
         return xaMpatPslotsLoop(xaMpatPushItems(reverse(tail(p)), rem), acc, full);
       } else {
-        return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(tail(p)), "p", rem), acc, full);
+        const acc1 = (
+          (al_truthy(full) && (!(al_truthy(xaStrIn(hn, "cons", "vec", "list", "or")))))
+            ? cons(["H", head(p)], acc)
+            : acc
+        );
+        return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(tail(p)), "p", rem), acc1, full);
       }
     }
   }
@@ -2697,7 +2705,8 @@ export function xaMpatPfillEval(p: unknown, vals: unknown, kstk: unknown, full: 
   } else if ((tail(p) === null)) {
     return xaMpatPfillCont(p, vals, kstk, full);
   } else {
-    return xaMpatPfillEval(nth(1n, p), vals, cons(["l", [head(p)], tail(tail(p))], kstk), full);
+    const needH = (al_truthy(full) ? al_bool((!(al_truthy(xaStrIn(hn, "cons", "vec", "list", "or"))))) : null);
+    return xaMpatPfillEval(nth(1n, p), (al_truthy(needH) ? tail(vals) : vals), cons(["l", [(al_truthy(needH) ? head(vals) : head(p))], tail(tail(p))], kstk), full);
   }
 }
 

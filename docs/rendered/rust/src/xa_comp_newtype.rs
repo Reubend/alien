@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 179 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1476,14 +1476,16 @@ pub fn xa_nt_eq_err(op: Val, d1: Val, d2: Val) -> Val {
 }
 
 /// Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-/// the caller threads through) when admissible.
+/// the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 pub fn xa_nt_chk_case_mono(scrut: Val, cls: Val, env: Val, state: Val, v: Val) -> Val {
     let st = nth(2, state);
     if (st.is_none() || (xa_sb_has_p(" ?nt", st)).is_none()) {
         v
     } else {
-        let n = xa_nt_ident(xa_typ_infer_val(scrut, env, state));
-        let lit = (if n.is_none() { None } else { xa_nt_case_lit(cls) });
+        let ts = xa_typ_infer_val(scrut, env, state);
+        let n = xa_nt_ident(ts);
+        let opt_p = ((!n.is_none()) && (!(n == ts)));
+        let lit = (if n.is_none() { None } else { xa_nt_case_lit(cls, opt_p) });
         if lit.is_none() {
             v
         } else {
@@ -1492,45 +1494,88 @@ pub fn xa_nt_chk_case_mono(scrut: Val, cls: Val, env: Val, state: Val, v: Val) -
     }
 }
 
-/// Type name of the first number or string literal key among `case` clauses, else nil.
-pub fn xa_nt_case_lit(cls: Val) -> Val {
+/// Type name of the first disallowed literal key among `case` clauses, else nil.
+pub fn xa_nt_case_lit(cls: Val, opt_p: Val) -> Val {
     if pairp(cls).is_none() {
         None
     } else if pairp(head(cls)).is_none() {
-        xa_nt_case_lit(tail(cls))
+        xa_nt_case_lit(tail(cls), opt_p)
     } else {
-        let k = xa_nt_lit_kind(head(head(cls)));
+        let k = xa_nt_lit_kind(head(head(cls)), opt_p);
         if k.is_none() {
-            xa_nt_case_lit(tail(cls))
+            xa_nt_case_lit(tail(cls), opt_p)
         } else {
             k
         }
     }
 }
 
-/// Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-pub fn xa_nt_lit_kind(k: Val) -> Val {
-    if stringp(k) {
+/// Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+pub fn xa_nt_lit_kind_elem(k: Val, opt_p: Val) -> Val {
+    if k.is_none() {
+        if al_truthy(&(opt_p)) {
+            None
+        } else {
+            "nil"
+        }
+    } else if al_eq(k, true) {
+        "bool"
+    } else if stringp(k) {
         "str"
     } else if (numberp(k) && f64p(k)) {
         "f64"
     } else if numberp(k) {
         "i64"
-    } else if (pairp(k) && (xa_str_in(xa_nt_head_name(k), "quote")).is_none()) {
-        xa_nt_lit_kind_list(k)
+    } else if symbolp(k) {
+        concat("'", string_downcase(k.to_string()))
     } else {
         None
     }
 }
 
-/// List form of `xa-nt-lit-kind`.
-pub fn xa_nt_lit_kind_list(ks: Val) -> Val {
+/// Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+pub fn xa_nt_lit_kind(k: Val, opt_p: Val) -> Val {
+    if k.is_none() {
+        if al_truthy(&(opt_p)) {
+            None
+        } else {
+            "nil"
+        }
+    } else if al_eq(k, true) {
+        None
+    } else if stringp(k) {
+        "str"
+    } else if (numberp(k) && f64p(k)) {
+        "f64"
+    } else if numberp(k) {
+        "i64"
+    } else if symbolp(k) {
+        let low = string_downcase(k.to_string());
+        if al_truthy(&(xa_str_in(low, "else", "otherwise", "default", "t"))) {
+            None
+        } else {
+            concat("'", low)
+        }
+    } else if (pairp(k) && (xa_nt_head_name(k) == "quote") && pairp(tail(k))) {
+        xa_nt_lit_kind_elem(nth(1, k), opt_p)
+    } else if pairp(k) {
+        xa_nt_lit_kind_list(k, opt_p)
+    } else {
+        None
+    }
+}
+
+/// List form of `xa-nt-lit-kind-elem`.
+pub fn xa_nt_lit_kind_list(ks: Val, opt_p: Val) -> Val {
     if pairp(ks).is_none() {
         None
-    } else if (stringp(head(ks)) || numberp(head(ks))) {
-        xa_nt_lit_kind(head(ks))
     } else {
-        xa_nt_lit_kind_list(tail(ks))
+        let d = xa_nt_lit_kind_elem(head(ks), opt_p);
+        if d.is_none() {
+            xa_nt_lit_kind_list(tail(ks), opt_p)
+        } else {
+            d
+        }
     }
 }
 

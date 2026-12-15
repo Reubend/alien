@@ -101,7 +101,7 @@ fun xaMpatParseField(it: Any?): Any? {
             }
             n == 1L -> {
                 val nm = stringDowncase(sub(kstr, 1L, kstr.size))
-                if ((xaStrIn(nm, "t", "nil")) != null) {
+                if ((xaStrIn(nm, "t", "nil")) != null || (xaChkBadLocalBindP(nm, null)) != null) {
                     return xaMpatTnilErr(it, kstr, nm)
                 } else {
                     return listOf(kstr, "req", stringToSymbol(nm), null, true)
@@ -2834,14 +2834,17 @@ fun xaMpatBformNameP(s: Any?): Any? {
     return xaStrIn(s, "if-some", "when-some", "if-match", "when-match")
 }
 
-// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 fun xaMpatVarOkP(x: Any?): Any? {
     return (symbolp(x) &&
         x != null &&
         !(x == true) &&
         run {
             val s = x.toString()
-            (s.length > 0L && !(s[0] == 58L) && (xaStrIn(stringDowncase(s), "nil", "t", "_")) == null)
+            (s.length > 0L &&
+                !(s[0] == 58L) &&
+                (xaStrIn(stringDowncase(s), "nil", "t", "_")) == null &&
+                (xaChkBadLocalBindP(s, null)) == null)
         })
 }
 
@@ -3076,7 +3079,8 @@ fun xaMpatPslotsLoop(stk: Any?, acc: Any?, full: Any?): Any? {
                     return xaMpatPslotsLoop(xaMpatPushItems(reverse(p.second), rem), acc, full)
                 }
                 else -> {
-                    return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(p.second), "p", rem), acc, full)
+                    val acc1 = if (full != null && !((xaStrIn(hn, "cons", "vec", "list", "or")) != null)) Pair(listOf("H", p.first), acc) else acc
+                    return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(p.second), "p", rem), acc1, full)
                 }
             }
         }
@@ -3160,10 +3164,11 @@ fun xaMpatPfillEval(p: Any?, vals: Any?, kstk: Any?, full: Any?): Any? {
             return xaMpatPfillCont(p, vals, kstk, full)
         }
         else -> {
+            val needH = (full != null && !((xaStrIn(hn, "cons", "vec", "list", "or")) != null))
             return xaMpatPfillEval(
                 nth(1L, p),
-                vals,
-                Pair(listOf("l", listOf(p.first), p.second.second), kstk),
+                if (needH != null) vals.second else vals,
+                Pair(listOf("l", listOf(if (needH != null) vals.first else p.first), p.second.second), kstk),
                 full
             )
         }

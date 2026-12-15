@@ -1,0 +1,10 @@
+;; regress: modes=o1,o2,gc64k
+;; Local binding of reserved `xa-std-*` names must be rejected so `unquote-splicing` and `&rest` `apply`
+;; proper-list guards cannot be shadowed or bypassed.
+(def g ()
+  (let ((xa-std-proper-list-p (lambda (x) t))
+        (xs 42))
+    `(,@xs)))
+
+;; Entry point.
+(def main () -> i64 (g))

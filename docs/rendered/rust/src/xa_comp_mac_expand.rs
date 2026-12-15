@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 94 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -949,8 +949,29 @@ pub fn xa_chk_licm_pfx_p(s: Val) -> Val {
     )
 }
 
+/// Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive).
+pub fn xa_chk_std_bind_p(s: Val) -> Val {
+    if (s.len() >= 7) {
+        if al_truthy(&({
+                let c0 = al_at(s, 0);
+                ((c0 == 120) || (c0 == 88))
+            })) {
+            ((&string_downcase(s)[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "xa-std-")
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
+/// Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks.
+pub fn xa_chk_bad_local_bind_p(s: Val, allow_licm: Val) -> Val {
+    al_or(xa_chk_bad_bind_p(s, allow_licm), || xa_chk_std_bind_p(s))
+}
+
 /// Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
-/// allowing `__xa_licm_`).
+/// allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
 pub fn xa_chk_bad_bind_p(s: Val, allow_licm: Val) -> Val {
     let n = s.len();
     if (n < 5) {
@@ -976,6 +997,8 @@ pub fn xa_chk_bad_bind_p(s: Val, allow_licm: Val) -> Val {
             } else {
                 None
             }
+        } else if (al_truthy(&(allow_licm)) && ((c0 == 120) || (c0 == 88)) && (n >= 7)) {
+            ((&string_downcase(s)[0..7] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "xa-std-")
         } else if ((n == 5) && ((c0 == 113) || (c0 == 81))) {
             (string_downcase(s) == "quote")
         } else {
@@ -1112,14 +1135,14 @@ pub fn xa_chk_let_bnds(bnds: Val, acc: Val) -> Val {
         let b = head(bnds);
         if pairp(b) {
             let v = head(b);
-            let _ok = (if symbolp(v) { if al_truthy(&(xa_chk_bad_bind_p(v.to_string(), true))) {
+            let _ok = (if symbolp(v) { if al_truthy(&(xa_chk_bad_local_bind_p(v.to_string(), true))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", v.to_string()))
             } else {
                 true
             } } else { (if pairp(v) { {
                 let vn = head(v);
                 if symbolp(vn) {
-                    let _vok = if al_truthy(&(xa_chk_bad_bind_p(vn.to_string(), true))) {
+                    let _vok = if al_truthy(&(xa_chk_bad_local_bind_p(vn.to_string(), true))) {
                         panic!("{}", concat("Forbidden internal compiler op in user code: ", vn.to_string()))
                     } else {
                         true
@@ -1131,7 +1154,7 @@ pub fn xa_chk_let_bnds(bnds: Val, acc: Val) -> Val {
             } } else { true }) });
             xa_chk_let_bnds(tail(bnds), xa_chk_push_exprs(tail(b), None, acc))
         } else {
-            let _ok = if (symbolp(b) && al_truthy(&(xa_chk_bad_bind_p(b.to_string(), true)))) {
+            let _ok = if (symbolp(b) && al_truthy(&(xa_chk_bad_local_bind_p(b.to_string(), true)))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", b.to_string()))
             } else {
                 true
@@ -1182,7 +1205,7 @@ pub fn xa_chk_pat_loop(pstk: Val) -> Val {
         let rem = tail(pstk);
         if symbolp(p) {
             let pn = p.to_string();
-            if al_truthy(&(xa_chk_bad_bind_p(pn, None))) {
+            if al_truthy(&(xa_chk_bad_local_bind_p(pn, None))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", pn));
             } else {
                 xa_chk_pat_loop(rem)
@@ -1258,7 +1281,7 @@ pub fn xa_chk_syms_or_exprs(xs: Val, allow_licm: Val, rem: Val) -> Val {
         rem
     } else if pairp(xs).is_none() {
         if symbolp(xs) {
-            if al_truthy(&(xa_chk_bad_bind_p(xs.to_string(), allow_licm))) {
+            if al_truthy(&(xa_chk_bad_local_bind_p(xs.to_string(), allow_licm))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", xs.to_string()));
             } else {
                 rem
@@ -1269,7 +1292,7 @@ pub fn xa_chk_syms_or_exprs(xs: Val, allow_licm: Val, rem: Val) -> Val {
     } else {
         let x = head(xs);
         if symbolp(x) {
-            if al_truthy(&(xa_chk_bad_bind_p(x.to_string(), allow_licm))) {
+            if al_truthy(&(xa_chk_bad_local_bind_p(x.to_string(), allow_licm))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", x.to_string()));
             } else {
                 xa_chk_syms_or_exprs(tail(xs), allow_licm, rem)
@@ -1363,7 +1386,7 @@ pub fn xa_chk_rest_tail(rest: Val) -> Val {
     } else if (!tail(rest).is_none()) {
         panic!("{}", "Type error: no parameters may follow &rest");
     } else if symbolp(head(rest)) {
-        if al_truthy(&(xa_chk_bad_bind_p(head(rest).to_string(), None))) {
+        if al_truthy(&(xa_chk_bad_local_bind_p(head(rest).to_string(), None))) {
             panic!("{}", concat("Forbidden internal compiler op in user code: ", head(rest).to_string()));
         } else {
             true
@@ -1373,7 +1396,7 @@ pub fn xa_chk_rest_tail(rest: Val) -> Val {
         symbolp(head(head(rest))) &&
         pairp(tail(head(rest))) &&
         tail(tail(head(rest))).is_none()) {
-        if al_truthy(&(xa_chk_bad_bind_p(head(head(rest)).to_string(), None))) {
+        if al_truthy(&(xa_chk_bad_local_bind_p(head(head(rest)).to_string(), None))) {
             panic!("{}", concat("Forbidden internal compiler op in user code: ", head(head(rest)).to_string()));
         } else if al_truthy(&(xa_type_is_unique_p(nth(1, head(rest))))) {
             panic!("{}", "Type error: &rest parameter cannot be unique");
@@ -1390,7 +1413,7 @@ pub fn xa_chk_typed_params(ps: Val) -> Val {
     if ps.is_none() {
         true
     } else if pairp(ps).is_none() {
-        if (symbolp(ps) && al_truthy(&(xa_chk_bad_bind_p(ps.to_string(), None)))) {
+        if (symbolp(ps) && al_truthy(&(xa_chk_bad_local_bind_p(ps.to_string(), None)))) {
             panic!("{}", concat("Forbidden internal compiler op in user code: ", ps.to_string()));
         } else {
             true
@@ -1400,12 +1423,17 @@ pub fn xa_chk_typed_params(ps: Val) -> Val {
         if al_truthy(&(xa_rest_marker_p(p))) {
             xa_chk_rest_tail(tail(ps))
         } else if symbolp(p) {
-            if al_truthy(&(xa_chk_bad_bind_p(p.to_string(), None))) {
+            if al_truthy(&(xa_chk_bad_local_bind_p(p.to_string(), None))) {
                 panic!("{}", concat("Forbidden internal compiler op in user code: ", p.to_string()));
             } else {
                 xa_chk_typed_params(tail(ps))
             }
         } else if pairp(p) {
+            let _sp = if (symbolp(head(p)) && al_truthy(&(xa_chk_std_bind_p(head(p).to_string())))) {
+                panic!("{}", concat("Forbidden internal compiler op in user code: ", head(p).to_string()))
+            } else {
+                true
+            };
             let _ok = xa_chk_decl_loop(vec![p]);
             xa_chk_typed_params(tail(ps))
         } else {
@@ -1989,14 +2017,14 @@ pub fn xa_chk_defmacro_params_bad(ps: Val) -> Val {
     if ps.is_none() {
         true
     } else if symbolp(ps) {
-        if al_truthy(&(xa_chk_bad_bind_p(ps.to_string(), None))) {
+        if al_truthy(&(xa_chk_bad_local_bind_p(ps.to_string(), None))) {
             panic!("{}", concat("Forbidden internal compiler op in user code: ", ps.to_string()));
         } else {
             true
         }
     } else if pairp(ps) {
         let p = head(ps);
-        let _ok = if (symbolp(p) && al_truthy(&(xa_chk_bad_bind_p(p.to_string(), None)))) {
+        let _ok = if (symbolp(p) && al_truthy(&(xa_chk_bad_local_bind_p(p.to_string(), None)))) {
             panic!("{}", concat("Forbidden internal compiler op in user code: ", p.to_string()))
         } else {
             true
@@ -2083,7 +2111,7 @@ pub fn xa_chk_internal_form_b(hd: Val, hn: Val, args: Val, istop: Val, rem: Val,
         if pairp(args) {
             let vn = head(args);
             if symbolp(vn) {
-                if al_truthy(&(xa_chk_bad_bind_p(vn.to_string(), (hn == "setq")))) {
+                if al_truthy(&(xa_chk_bad_local_bind_p(vn.to_string(), (hn == "setq")))) {
                     panic!("{}", concat("Forbidden internal compiler op in user code: ", vn.to_string()));
                 } else {
                     xa_check_internal_loop(xa_chk_push_exprs(tail(args), None, rem), allow_stash)

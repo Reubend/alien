@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 179 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1664,14 +1664,16 @@ func xaNtEqErr(op any, d1 any, d2 any) any {
 }
 
 // Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-// the caller threads through) when admissible.
+// the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 func xaNtChkCaseMono(scrut any, cls any, env any, state any, v any) any {
 	st := nth(2, state)
 	if ((st == nil) || (xaSbHasP(" ?nt", st) == nil)) {
 		return v
 	} else {
-		n := xaNtIdent(xaTypInferVal(scrut, env, state))
-		lit := func() any { if (n == nil) { return nil }; return xaNtCaseLit(cls) }()
+		ts := xaTypInferVal(scrut, env, state)
+		n := xaNtIdent(ts)
+		optP := ((!(n == nil)) && (!(alEqual(n, ts))))
+		lit := func() any { if (n == nil) { return nil }; return xaNtCaseLit(cls, optP) }()
 		if (lit == nil) {
 			return v
 		} else {
@@ -1680,45 +1682,88 @@ func xaNtChkCaseMono(scrut any, cls any, env any, state any, v any) any {
 	}
 }
 
-// Type name of the first number or string literal key among `case` clauses, else nil.
-func xaNtCaseLit(cls any) any {
+// Type name of the first disallowed literal key among `case` clauses, else nil.
+func xaNtCaseLit(cls any, optP any) any {
 	if (pairp(cls) == nil) {
 		return nil
 	} else if (pairp(alHead(cls)) == nil) {
-		return xaNtCaseLit(alTail(cls))
+		return xaNtCaseLit(alTail(cls), optP)
 	} else {
-		k := xaNtLitKind(alHead(alHead(cls)))
+		k := xaNtLitKind(alHead(alHead(cls)), optP)
 		if (k == nil) {
-			return xaNtCaseLit(alTail(cls))
+			return xaNtCaseLit(alTail(cls), optP)
 		} else {
 			return k
 		}
 	}
 }
 
-// Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-func xaNtLitKind(k any) any {
-	if stringp(k) {
+// Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+func xaNtLitKindElem(k any, optP any) any {
+	if (k == nil) {
+		if alTruthy(optP) {
+			return nil
+		} else {
+			return "nil"
+		}
+	} else if alEq(k, true) {
+		return "bool"
+	} else if stringp(k) {
 		return "str"
 	} else if (numberp(k) && f64p(k)) {
 		return "f64"
 	} else if numberp(k) {
 		return "i64"
-	} else if (pairp(k) && (xaStrIn(xaNtHeadName(k), "quote") == nil)) {
-		return xaNtLitKindList(k)
+	} else if symbolp(k) {
+		return alCat("'", stringDowncase(alStr(k)))
 	} else {
 		return nil
 	}
 }
 
-// List form of `xa-nt-lit-kind`.
-func xaNtLitKindList(ks any) any {
+// Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+func xaNtLitKind(k any, optP any) any {
+	if (k == nil) {
+		if alTruthy(optP) {
+			return nil
+		} else {
+			return "nil"
+		}
+	} else if alEq(k, true) {
+		return nil
+	} else if stringp(k) {
+		return "str"
+	} else if (numberp(k) && f64p(k)) {
+		return "f64"
+	} else if numberp(k) {
+		return "i64"
+	} else if symbolp(k) {
+		low := stringDowncase(alStr(k))
+		if alTruthy(xaStrIn(low, "else", "otherwise", "default", "t")) {
+			return nil
+		} else {
+			return alCat("'", low)
+		}
+	} else if (pairp(k) && alEqual(xaNtHeadName(k), "quote") && pairp(alTail(k))) {
+		return xaNtLitKindElem(nth(1, k), optP)
+	} else if pairp(k) {
+		return xaNtLitKindList(k, optP)
+	} else {
+		return nil
+	}
+}
+
+// List form of `xa-nt-lit-kind-elem`.
+func xaNtLitKindList(ks any, optP any) any {
 	if (pairp(ks) == nil) {
 		return nil
-	} else if (stringp(alHead(ks)) || numberp(alHead(ks))) {
-		return xaNtLitKind(alHead(ks))
 	} else {
-		return xaNtLitKindList(alTail(ks))
+		d := xaNtLitKindElem(alHead(ks), optP)
+		if (d == nil) {
+			return xaNtLitKindList(alTail(ks), optP)
+		} else {
+			return d
+		}
 	}
 }
 

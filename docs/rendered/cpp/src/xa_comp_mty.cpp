@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 158 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -403,6 +403,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_mty_nt_rt_member(auto m, auto st0);
 [[nodiscard]] AlVal xa_mty_rt_nom_loop(auto cs, auto nm);
 [[nodiscard]] AlVal xa_mty_nt_member_p(auto m, auto st0);
+[[nodiscard]] AlVal xa_mty_strip_iref_cont(auto val, auto kstk);
 [[nodiscard]] AlVal xa_mty_holes_p(auto stk, auto subst, auto n);
 [[nodiscard]] AlVal xa_mty_field_types(auto fs, auto rem);
 [[nodiscard]] AlVal xa_mty_hdr_mems_p(auto ms, auto hk, auto st0);
@@ -846,13 +847,77 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   return (al_is_str(s) && (al_len(s) >= al_len(pfx)) && al_string_eq_at(s, int64_t{0}, pfx));
 }
 
+/// True when any raw type on worklist `stk` (outside quotes) contains an inline refinement spec `(Base binder pred ...)`.
+[[nodiscard]] AlVal xa_mty_has_inline_ref_p(auto stk) {
+  if (al_is_null(stk)) {
+    return nullptr;
+  } else if (al_is_null(al_is_pair(al_head(stk)))) {
+    return xa_mty_has_inline_ref_p(al_tail(stk));
+  } else if (al_equal(xa_mpat_hn(al_head(stk)), "quote")) {
+    return xa_mty_has_inline_ref_p(al_tail(stk));
+  } else if (al_truthy(xa_mpat_refine_form_p(al_head(stk)))) {
+    return true;
+  } else if (al_truthy(xa_asm_proper_list_p(al_head(stk)))) {
+    return xa_mty_has_inline_ref_p(xa_append_fast(al_tail(al_head(stk)), al_tail(stk)));
+  } else {
+    return xa_mty_has_inline_ref_p(al_tail(stk));
+  }
+}
+
+/// Explicit-stack stripper replacing inline refinement specs `(Base binder pred ...)` with `Base` (outside quotes).
+[[nodiscard]] AlVal xa_mty_strip_iref_eval(auto rt, auto kstk) {
+  if (al_is_null(al_is_pair(rt))) {
+    return xa_mty_strip_iref_cont(rt, kstk);
+  } else if (al_equal(xa_mpat_hn(rt), "quote")) {
+    return xa_mty_strip_iref_cont(rt, kstk);
+  } else if (al_truthy(xa_mpat_refine_form_p(rt))) {
+    return xa_mty_strip_iref_cont(al_head(rt), kstk);
+  } else if (al_truthy(xa_asm_proper_list_p(rt)) && al_is_pair(al_tail(rt))) {
+    return xa_mty_strip_iref_eval(
+      al_nth(int64_t{1}, rt),
+      al_cons(al_list(al_list(al_head(rt)), al_tail(al_tail(rt))), kstk)
+    );
+  } else {
+    return xa_mty_strip_iref_cont(rt, kstk);
+  }
+}
+
+/// Continuation step of `xa-mty-strip-iref-eval` rebuilding stripped compound raw types.
+[[nodiscard]] AlVal xa_mty_strip_iref_cont(auto val, auto kstk) {
+  if (al_is_null(kstk)) {
+    return val;
+  } else {
+    const auto fr = al_head(kstk);
+    const auto ndone = al_cons(val, al_nth(int64_t{0}, fr));
+    const auto todo = al_nth(int64_t{1}, fr);
+    if (al_is_pair(todo)) {
+      return xa_mty_strip_iref_eval(
+        al_head(todo),
+        al_cons(al_list(ndone, al_tail(todo)), al_tail(kstk))
+      );
+    } else {
+      return xa_mty_strip_iref_cont(al_reverse(ndone), al_tail(kstk));
+    }
+  }
+}
+
 /// Evaluates a raw pattern type into `(term . refined-p)`; the expander wraps types naming a refined alias in
-/// `(__xa_refined T)` because refinement aliases are erased to their base before this point.
+/// `(__xa_refined T)`, and inline refinement specs `(Base binder pred ...)` strip to `Base` while marking `refined-p`.
 [[nodiscard]] AlVal xa_mty_ty_term(auto rawt, auto cx) {
   if (al_equal(xa_mpat_hn(rawt), "__xa_refined")) {
     return al_cons(xa_gtyp_deref(
       xa_gtyp_raw_eval(
         al_nth(int64_t{1}, rawt),
+        al_nth(int64_t{2}, cx),
+        al_nth(int64_t{1}, cx),
+        nullptr
+      ),
+      nullptr
+    ), true);
+  } else if (al_truthy(xa_mty_has_inline_ref_p(al_list(rawt)))) {
+    return al_cons(xa_gtyp_deref(
+      xa_gtyp_raw_eval(
+        xa_mty_strip_iref_eval(rawt, nullptr),
         al_nth(int64_t{2}, cx),
         al_nth(int64_t{1}, cx),
         nullptr
@@ -1263,11 +1328,13 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: the whole
-/// pattern type is exact). Exactness never covers a newtype member: its values pass the test of its erased base
-/// without being values of that base, so only a subtype of `tm` is covered.
+/// True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: `t` exact,
+/// `nil` non-refined inexact, `'ref` refined alias or inline refinement). Exactness never covers a newtype member,
+/// and a refined pattern whose predicate was erased never covers any atom.
 [[nodiscard]] AlVal xa_mty_tm_covers_p(auto tm, auto m, auto cls, auto ex, auto cx) {
-  if (al_is_null(tm)) {
+  if (al_eq(ex, al_sym("ref"))) {
+    return nullptr;
+  } else if (al_is_null(tm)) {
     return true;
   } else if (al_equal(cls, "ANY")) {
     return nullptr;
@@ -1286,12 +1353,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     return nullptr;
   } else {
     return al_or(
-      al_and(
-        ex,
-        [&]() -> AlVal {
-          return al_is_null(xa_mty_nt_member_p(m, al_nth(int64_t{1}, cx)));
-        }
-      ),
+      (al_eq(ex, true) && al_is_null(xa_mty_nt_member_p(m, al_nth(int64_t{1}, cx)))),
       [&]() -> AlVal {
         return xa_mty_sub_p(m, tm, cx);
       }
@@ -1321,10 +1383,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// `(members . exact-p)` of a raw pattern type.
+/// `(members . exactness)` of a raw pattern type (`'ref` when refined, else `t`/`nil`).
 [[nodiscard]] AlVal xa_mty_ty_info(auto rawt, auto cx) {
   const auto tr = xa_mty_ty_term(rawt, cx);
-  return al_cons(xa_mty_members(al_head(tr), al_nth(int64_t{0}, cx)), xa_mty_exact_p(al_head(tr), al_tail(tr), cx));
+  return al_cons(xa_mty_members(al_head(tr), al_nth(int64_t{0}, cx)), al_if(al_truthy(al_tail(tr)), [&]() { return al_sym("ref"); }, [&]() { return xa_mty_exact_p(al_head(tr), nullptr, cx); }));
 }
 
 /// True when a record pattern summary (fields `fs`, closed flag) can never match record member `m`.
@@ -1726,7 +1788,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_mty_chk_admissible(auto s, auto res, auto ms, auto st, auto cx) {
   const auto tr = xa_mty_ty_term(al_nth(int64_t{1}, s), cx);
   const auto tms = xa_mty_members(al_head(tr), al_nth(int64_t{0}, cx));
-  const auto ex = xa_mty_exact_p(al_head(tr), al_tail(tr), cx);
+  const auto ex = al_if(al_truthy(al_tail(tr)), [&]() { return al_sym("ref"); }, [&]() { return xa_mty_exact_p(al_head(tr), nullptr, cx); });
   return xa_mty_adm_loop(res, tms, al_head(tr), ex, al_nth(int64_t{1}, s), ms, st, cx);
 }
 
@@ -1760,17 +1822,17 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex`) without being a
-/// value of it: the test does not decide it (an inexact type, a newtype member, a forgery) and it is no subtype.
+/// True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex` is `t`,
+/// refined when `ex` is `'ref`) without being a value of it: an erased refined pattern never decides any passing atom.
 [[nodiscard]] AlVal xa_mty_adm_bad_p(auto m, auto cls, auto tms, auto term, auto ex, auto cx) {
   return al_and(
     xa_mty_tms_may_p(tms, m, cls, cx),
     [&]() -> AlVal {
       return al_and(
-        (al_equal(cls, "ANY") || al_is_null(xa_mty_sub_p(m, term, cx))),
+        (al_eq(ex, al_sym("ref")) || al_equal(cls, "ANY") || al_is_null(xa_mty_sub_p(m, term, cx))),
         [&]() -> AlVal {
           return al_or(
-            al_is_null(ex),
+            (!(al_eq(ex, true))),
             [&]() -> AlVal {
               return al_or(
                 xa_mty_nt_member_p(m, al_nth(int64_t{1}, cx)),
@@ -2472,6 +2534,28 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
+/// Applies rule 5 (`xa-mty-chk-rec-arm`) to a top-level record summary and every record leaf inside a top-level `or`.
+[[nodiscard]] AlVal xa_mty_chk_rec_arms(auto stk, auto pat, auto i, auto atoms, auto ms, auto st, auto cx) {
+  if (al_is_null(stk)) {
+    return true;
+  } else if (al_equal(al_head(al_head(stk)), "or") && al_is_pair(al_nth(int64_t{1}, al_head(stk)))) {
+    return xa_mty_chk_rec_arms(
+      xa_append_fast(al_nth(int64_t{1}, al_head(stk)), al_tail(stk)),
+      pat,
+      i,
+      atoms,
+      ms,
+      st,
+      cx
+    );
+  } else if (al_equal(al_head(al_head(stk)), "rec")) {
+    [[maybe_unused]] const auto _ok = xa_mty_chk_rec_arm(al_head(stk), pat, i, atoms, ms, st, cx);
+    return xa_mty_chk_rec_arms(al_tail(stk), pat, i, atoms, ms, st, cx);
+  } else {
+    return xa_mty_chk_rec_arms(al_tail(stk), pat, i, atoms, ms, st, cx);
+  }
+}
+
 /// Walks the arms of a typed match: admissibility, record rules, reachability, then exhaustiveness.
 [[nodiscard]] AlVal xa_mty_arm_loop(auto arms, auto i, auto res, auto atoms, auto ms, auto st, auto info, auto cx) {
   if (al_is_null(arms)) {
@@ -2482,7 +2566,7 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
     const auto s = al_nth(int64_t{1}, a);
     [[maybe_unused]] const auto _adm = al_if(al_equal(al_head(s), "ty"), [&]() { return xa_mty_chk_admissible(s, res, ms, st, cx); }, [&]() { return true; });
     [[maybe_unused]] const auto _nom = al_if(al_truthy(xa_str_in(al_head(s), "struct", "var", "or", "rec")), [&]() { return xa_mty_chk_nom_adm(s, pat, res, ms, st, cx); }, [&]() { return true; });
-    [[maybe_unused]] const auto _rec = al_if(al_equal(al_head(s), "rec"), [&]() { return xa_mty_chk_rec_arm(s, pat, i, atoms, ms, st, cx); }, [&]() { return true; });
+    [[maybe_unused]] const auto _rec = al_if(al_truthy(xa_str_in(al_head(s), "rec", "or")), [&]() { return xa_mty_chk_rec_arms(al_list(s), pat, i, atoms, ms, st, cx); }, [&]() { return true; });
     [[maybe_unused]] const auto _reach = al_if(al_truthy(al_nth(int64_t{3}, a)), [&]() { return true; }, [&]() { return xa_mty_chk_reach(s, pat, i, res, atoms, ms, st, cx); });
     const auto nres = al_if(al_truthy(al_nth(int64_t{2}, a)), [&]() { return res; }, [&]() { return xa_mty_uncovered(res, al_list(s), ms, cx, nullptr); });
     return xa_mty_arm_loop(al_tail(arms), (i + int64_t{1}), nres, atoms, ms, st, info, cx);

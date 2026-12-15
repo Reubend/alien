@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 92 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 94 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_qq_const_p/1, xa_qq_const_val/1, xa_qq_mk_cons/2, xa_qq_one_arg_p/1, xa_qq_vec_to_list/3, xa_qq_vec_eval/3, xa_qq_eval/3, xa_qq_cont/2, xa_qq_splice_chk/1, xa_qq_expand_args/1, xa_mac_rw_qq/4, xa_mac_sym_is_map_p/1, xa_mac_params_bind_map_p/1, xa_mac_bnds_bind_map_p/1, xa_mac_pat_binds_map_p/1, xa_mac_forms_def_map_p/1, xa_mac_with_map_shad/3, xa_mac_rw_eval/4, xa_mac_rw_cont/4, xa_mac_rw_param_preds/4, xa_mac_rw_gen_preds/5, xa_mac_rw_gen_defun/3, xa_mac_rw_ret_pred/4, xa_mac_param_names_avl/2, xa_mac_bnd_names_avl/2, xa_mac_pat_syms_avl/2, xa_mac_cls_pat_syms_avl/2, xa_mac_body_binders/2, xa_mac_typed_params/3, xa_mac_def_scope_stbl/3, xa_mac_top_count_new/4, xa_mac_mod_top_stbl/2, xa_mac_top_next/7, xa_mac_expand_top_counted/6, xa_mac_expand_top_loop/4, xa_internal_op_name_p/1, xa_chk_licm_pfx_p/1, xa_chk_bad_bind_p/2, xa_chk_bad_val_sym_p/1, xa_mtp_shielded_bi_p/1, xa_chk_bad_op_head_opts/2, xa_chk_push_exprs/3, xa_chk_push_proper_list/2, xa_chk_push_proper_exprs/3, xa_chk_decl_loop/1, xa_chk_let_bnds/2, xa_chk_cond_cls/2, xa_chk_case_cls/2, xa_chk_pat_loop/1, xa_chk_match_cls/2, xa_chk_recv_cls/2, xa_chk_syms_or_exprs/3, xa_chk_param_list_p/1, xa_rest_marker_p/1, xa_rest_marker_idx/2, xa_rest_list_type_p/1, xa_chk_rest_type/1, xa_chk_rest_tail_type/1, xa_chk_rest_tail/1, xa_chk_typed_params/1, xa_chk_binder_name/1, xa_chk_dup_binders/4, xa_chk_dup_let_bnds/3, xa_chk_case_key_tag/1, xa_chk_case_keys/2, xa_chk_case_dups/2, xa_chk_dup_form/2, xa_chk_plen/2, xa_chk_shape_special_p/1, xa_chk_shape_let_bnds/2, xa_chk_shape_params/1, xa_chk_shape_lam_bind_params/1, xa_chk_shape_case_cls/2, xa_chk_shape_cond_cls/1, xa_chk_shape_match_cls/1, xa_chk_shape_form_b/3, xa_lam_ret_has_uniq_list_p/1, xa_lam_ret_has_uniq_p/1, xa_chk_shape_form_a/3, xa_chk_shape_form/2, xa_chk_internal_form/6, xa_chk_push_qq_unq/2, xa_chk_push_qq_unq_raw/2, xa_chk_defmacro_params_bad/1, xa_chk_internal_form_b/6, xa_check_internal_loop/2, xa_check_no_internal_ops_opts/2, xa_check_no_internal_ops/1, xa_chk_int_syms_loop/2, xa_check_no_internal_syms_only_opts/2, xa_check_no_internal_syms_only/1]).
+-export([xa_qq_const_p/1, xa_qq_const_val/1, xa_qq_mk_cons/2, xa_qq_one_arg_p/1, xa_qq_vec_to_list/3, xa_qq_vec_eval/3, xa_qq_eval/3, xa_qq_cont/2, xa_qq_splice_chk/1, xa_qq_expand_args/1, xa_mac_rw_qq/4, xa_mac_sym_is_map_p/1, xa_mac_params_bind_map_p/1, xa_mac_bnds_bind_map_p/1, xa_mac_pat_binds_map_p/1, xa_mac_forms_def_map_p/1, xa_mac_with_map_shad/3, xa_mac_rw_eval/4, xa_mac_rw_cont/4, xa_mac_rw_param_preds/4, xa_mac_rw_gen_preds/5, xa_mac_rw_gen_defun/3, xa_mac_rw_ret_pred/4, xa_mac_param_names_avl/2, xa_mac_bnd_names_avl/2, xa_mac_pat_syms_avl/2, xa_mac_cls_pat_syms_avl/2, xa_mac_body_binders/2, xa_mac_typed_params/3, xa_mac_def_scope_stbl/3, xa_mac_top_count_new/4, xa_mac_mod_top_stbl/2, xa_mac_top_next/7, xa_mac_expand_top_counted/6, xa_mac_expand_top_loop/4, xa_internal_op_name_p/1, xa_chk_licm_pfx_p/1, xa_chk_std_bind_p/1, xa_chk_bad_local_bind_p/2, xa_chk_bad_bind_p/2, xa_chk_bad_val_sym_p/1, xa_mtp_shielded_bi_p/1, xa_chk_bad_op_head_opts/2, xa_chk_push_exprs/3, xa_chk_push_proper_list/2, xa_chk_push_proper_exprs/3, xa_chk_decl_loop/1, xa_chk_let_bnds/2, xa_chk_cond_cls/2, xa_chk_case_cls/2, xa_chk_pat_loop/1, xa_chk_match_cls/2, xa_chk_recv_cls/2, xa_chk_syms_or_exprs/3, xa_chk_param_list_p/1, xa_rest_marker_p/1, xa_rest_marker_idx/2, xa_rest_list_type_p/1, xa_chk_rest_type/1, xa_chk_rest_tail_type/1, xa_chk_rest_tail/1, xa_chk_typed_params/1, xa_chk_binder_name/1, xa_chk_dup_binders/4, xa_chk_dup_let_bnds/3, xa_chk_case_key_tag/1, xa_chk_case_keys/2, xa_chk_case_dups/2, xa_chk_dup_form/2, xa_chk_plen/2, xa_chk_shape_special_p/1, xa_chk_shape_let_bnds/2, xa_chk_shape_params/1, xa_chk_shape_lam_bind_params/1, xa_chk_shape_case_cls/2, xa_chk_shape_cond_cls/1, xa_chk_shape_match_cls/1, xa_chk_shape_form_b/3, xa_lam_ret_has_uniq_list_p/1, xa_lam_ret_has_uniq_p/1, xa_chk_shape_form_a/3, xa_chk_shape_form/2, xa_chk_internal_form/6, xa_chk_push_qq_unq/2, xa_chk_push_qq_unq_raw/2, xa_chk_defmacro_params_bad/1, xa_chk_internal_form_b/6, xa_check_internal_loop/2, xa_check_no_internal_ops_opts/2, xa_check_no_internal_ops/1, xa_chk_int_syms_loop/2, xa_check_no_internal_syms_only_opts/2, xa_check_no_internal_syms_only/1]).
 
 %% Tests whether a quasiquote-lowered expression is a compile-time constant eligible for `quote` folding.
 xa_qq_const_p(E) ->
@@ -1038,8 +1038,31 @@ xa_chk_licm_pfx_p(S) ->
         (al_at(S, 1) =:= 95) andalso
         (al_sub(string:lowercase(S), 0, 10) =:= "__xa_licm_")).
 
+%% Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive).
+xa_chk_std_bind_p(S) ->
+    case (al_len(S) >= 7) of
+        true ->
+            case al_truthy(begin
+                C0 = al_at(S, 0),
+                ((C0 =:= 120) orelse (C0 =:= 88))
+            end) of
+                true ->
+                    (al_sub(string:lowercase(S), 0, 7) =:= "xa-std-");
+                false -> nil
+            end;
+        false -> nil
+    end.
+
+%% Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks.
+xa_chk_bad_local_bind_p(S, AllowLicm) ->
+    case xa_chk_bad_bind_p(S, AllowLicm) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            xa_chk_std_bind_p(S)
+    end.
+
 %% Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
-%% allowing `__xa_licm_`).
+%% allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
 xa_chk_bad_bind_p(S, AllowLicm) ->
     N = al_len(S),
     case (N < 5) of
@@ -1065,9 +1088,12 @@ xa_chk_bad_bind_p(S, AllowLicm) ->
                         end;
                     false -> nil
                 end;
-                false -> case ((N =:= 5) andalso ((C0 =:= 113) orelse (C0 =:= 81))) of
-                    true -> (string:lowercase(S) =:= "quote");
-                    false -> nil
+                false -> case (al_truthy(AllowLicm) andalso ((C0 =:= 120) orelse (C0 =:= 88)) andalso (N >= 7)) of
+                    true -> (al_sub(string:lowercase(S), 0, 7) =:= "xa-std-");
+                    false -> case ((N =:= 5) andalso ((C0 =:= 113) orelse (C0 =:= 81))) of
+                        true -> (string:lowercase(S) =:= "quote");
+                        false -> nil
+                    end
                 end
             end
     end.
@@ -1191,7 +1217,7 @@ xa_chk_let_bnds(Bnds, Acc) ->
                 true ->
                     V = al_car(B),
                     _Ok = case is_atom(V) of
-                        true -> case al_truthy(xa_chk_bad_bind_p(al_str(V), true)) of
+                        true -> case al_truthy(xa_chk_bad_local_bind_p(al_str(V), true)) of
                             true -> error(("Forbidden internal compiler op in user code: " ++ al_str(V)));
                             false -> true
                         end;
@@ -1199,7 +1225,7 @@ xa_chk_let_bnds(Bnds, Acc) ->
                             true -> Vn = al_car(V),
                             case is_atom(Vn) of
                                 true ->
-                                    _Vok = case al_truthy(xa_chk_bad_bind_p(al_str(Vn), true)) of
+                                    _Vok = case al_truthy(xa_chk_bad_local_bind_p(al_str(Vn), true)) of
                                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Vn)));
                                         false -> true
                                     end,
@@ -1211,7 +1237,7 @@ xa_chk_let_bnds(Bnds, Acc) ->
                     end,
                     xa_chk_let_bnds(al_cdr(Bnds), xa_chk_push_exprs(al_cdr(B), nil, Acc));
                 false ->
-                    _Ok_1 = case (is_atom(B) andalso al_truthy(xa_chk_bad_bind_p(al_str(B), true))) of
+                    _Ok_1 = case (is_atom(B) andalso al_truthy(xa_chk_bad_local_bind_p(al_str(B), true))) of
                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(B)));
                         false -> true
                     end,
@@ -1257,7 +1283,7 @@ xa_chk_pat_loop(Pstk) ->
             Rem = al_cdr(Pstk),
             case is_atom(P) of
                 true -> Pn = al_str(P),
-                case al_truthy(xa_chk_bad_bind_p(Pn, nil)) of
+                case al_truthy(xa_chk_bad_local_bind_p(Pn, nil)) of
                     true -> error(("Forbidden internal compiler op in user code: " ++ Pn));
                     false -> xa_chk_pat_loop(Rem)
                 end;
@@ -1337,7 +1363,7 @@ xa_chk_syms_or_exprs(Xs, AllowLicm, Rem) ->
         false -> case al_null((is_list(Xs) andalso Xs =/= [])) of
             true -> case is_atom(Xs) of
                 true ->
-                    case al_truthy(xa_chk_bad_bind_p(al_str(Xs), AllowLicm)) of
+                    case al_truthy(xa_chk_bad_local_bind_p(al_str(Xs), AllowLicm)) of
                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Xs)));
                         false -> Rem
                     end;
@@ -1346,7 +1372,7 @@ xa_chk_syms_or_exprs(Xs, AllowLicm, Rem) ->
             false -> X = al_car(Xs),
             case is_atom(X) of
                 true ->
-                    case al_truthy(xa_chk_bad_bind_p(al_str(X), AllowLicm)) of
+                    case al_truthy(xa_chk_bad_local_bind_p(al_str(X), AllowLicm)) of
                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(X)));
                         false -> xa_chk_syms_or_exprs(al_cdr(Xs), AllowLicm, Rem)
                     end;
@@ -1438,7 +1464,7 @@ xa_chk_rest_tail(Rest) ->
         false -> case (not al_null(al_cdr(Rest))) of
             true -> error("Type error: no parameters may follow &rest");
             false -> case is_atom(al_car(Rest)) of
-                true -> case al_truthy(xa_chk_bad_bind_p(al_str(al_car(Rest)), nil)) of
+                true -> case al_truthy(xa_chk_bad_local_bind_p(al_str(al_car(Rest)), nil)) of
                     true -> error(("Forbidden internal compiler op in user code: " ++ al_str(al_car(Rest))));
                     false -> true
                 end;
@@ -1447,7 +1473,7 @@ xa_chk_rest_tail(Rest) ->
                     is_atom(al_car(al_car(Rest))) andalso
                     al_pairp(al_cdr(al_car(Rest))) andalso
                     al_null(al_cdr(al_cdr(al_car(Rest))))) of
-                    true -> case al_truthy(xa_chk_bad_bind_p(al_str(al_car(al_car(Rest))), nil)) of
+                    true -> case al_truthy(xa_chk_bad_local_bind_p(al_str(al_car(al_car(Rest))), nil)) of
                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(al_car(al_car(Rest)))));
                         false -> case al_truthy(xa_type_is_unique_p(al_nth(1, al_car(Rest)))) of
                             true -> error("Type error: &rest parameter cannot be unique");
@@ -1465,7 +1491,7 @@ xa_chk_typed_params(Ps) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
         false -> case al_null((is_list(Ps) andalso Ps =/= [])) of
-            true -> case (is_atom(Ps) andalso al_truthy(xa_chk_bad_bind_p(al_str(Ps), nil))) of
+            true -> case (is_atom(Ps) andalso al_truthy(xa_chk_bad_local_bind_p(al_str(Ps), nil))) of
                 true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Ps)));
                 false -> true
             end;
@@ -1473,12 +1499,16 @@ xa_chk_typed_params(Ps) ->
             case al_truthy(xa_rest_marker_p(P)) of
                 true -> xa_chk_rest_tail(al_cdr(Ps));
                 false -> case is_atom(P) of
-                    true -> case al_truthy(xa_chk_bad_bind_p(al_str(P), nil)) of
+                    true -> case al_truthy(xa_chk_bad_local_bind_p(al_str(P), nil)) of
                         true -> error(("Forbidden internal compiler op in user code: " ++ al_str(P)));
                         false -> xa_chk_typed_params(al_cdr(Ps))
                     end;
                     false -> case (is_list(P) andalso P =/= []) of
-                        true -> _Ok = xa_chk_decl_loop([P]),
+                        true -> _Sp = case (is_atom(al_car(P)) andalso al_truthy(xa_chk_std_bind_p(al_str(al_car(P))))) of
+                            true -> error(("Forbidden internal compiler op in user code: " ++ al_str(al_car(P))));
+                            false -> true
+                        end,
+                        _Ok = xa_chk_decl_loop([P]),
                         xa_chk_typed_params(al_cdr(Ps));
                         false -> xa_chk_typed_params(al_cdr(Ps))
                     end
@@ -2066,13 +2096,13 @@ xa_chk_defmacro_params_bad(Ps) ->
     case (Ps =:= nil orelse Ps =:= []) of
         true -> true;
         false -> case is_atom(Ps) of
-            true -> case al_truthy(xa_chk_bad_bind_p(al_str(Ps), nil)) of
+            true -> case al_truthy(xa_chk_bad_local_bind_p(al_str(Ps), nil)) of
                 true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Ps)));
                 false -> true
             end;
             false -> case (is_list(Ps) andalso Ps =/= []) of
                 true -> P = al_car(Ps),
-                _Ok = case (is_atom(P) andalso al_truthy(xa_chk_bad_bind_p(al_str(P), nil))) of
+                _Ok = case (is_atom(P) andalso al_truthy(xa_chk_bad_local_bind_p(al_str(P), nil))) of
                     true -> error(("Forbidden internal compiler op in user code: " ++ al_str(P)));
                     false -> true
                 end,
@@ -2164,7 +2194,7 @@ xa_chk_internal_form_b(Hd, Hn, Args, Istop, Rem, AllowStash) ->
                                                                     Vn = al_car(Args),
                                                                     case is_atom(Vn) of
                                                                         true ->
-                                                                            case al_truthy(xa_chk_bad_bind_p(al_str(Vn), (Hn =:= "setq"))) of
+                                                                            case al_truthy(xa_chk_bad_local_bind_p(al_str(Vn), (Hn =:= "setq"))) of
                                                                                 true -> error(("Forbidden internal compiler op in user code: " ++ al_str(Vn)));
                                                                                 false -> xa_check_internal_loop(xa_chk_push_exprs(al_cdr(Args), nil, Rem), AllowStash)
                                                                             end;

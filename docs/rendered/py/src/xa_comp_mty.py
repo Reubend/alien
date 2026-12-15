@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 154 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 158 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -337,11 +337,60 @@ def xa_mty_has_any_p(atoms):
 def xa_mty_pfx_p(s, pfx):
     return ((string_eq_at(s, 0, pfx) if (al_len(s) >= al_len(pfx)) else None) if stringp(s) else None)
 
+# True when any raw type on worklist `stk` (outside quotes) contains an inline refinement spec `(Base binder pred ...)`.
+def xa_mty_has_inline_ref_p(stk):
+    if (stk is None):
+        return None
+    elif (pairp(head(stk)) is None):
+        return xa_mty_has_inline_ref_p(tail(stk))
+    elif al_equal(xa_mpat_hn(head(stk)), "quote"):
+        return xa_mty_has_inline_ref_p(tail(stk))
+    elif al_truthy(xa_mpat_refine_form_p(head(stk))):
+        return True
+    elif al_truthy(xa_asm_proper_list_p(head(stk))):
+        return xa_mty_has_inline_ref_p(xa_append_fast(tail(head(stk)), tail(stk)))
+    else:
+        return xa_mty_has_inline_ref_p(tail(stk))
+
+# Explicit-stack stripper replacing inline refinement specs `(Base binder pred ...)` with `Base` (outside quotes).
+def xa_mty_strip_iref_eval(rt, kstk):
+    if (pairp(rt) is None):
+        return xa_mty_strip_iref_cont(rt, kstk)
+    elif al_equal(xa_mpat_hn(rt), "quote"):
+        return xa_mty_strip_iref_cont(rt, kstk)
+    elif al_truthy(xa_mpat_refine_form_p(rt)):
+        return xa_mty_strip_iref_cont(head(rt), kstk)
+    elif (al_truthy(xa_asm_proper_list_p(rt)) and pairp(tail(rt))):
+        return xa_mty_strip_iref_eval(nth(1, rt), cons([[head(rt)], tail(tail(rt))], kstk))
+    else:
+        return xa_mty_strip_iref_cont(rt, kstk)
+
+# Continuation step of `xa-mty-strip-iref-eval` rebuilding stripped compound raw types.
+def xa_mty_strip_iref_cont(val, kstk):
+    if (kstk is None):
+        return val
+    else:
+        fr = head(kstk)
+        ndone = cons(val, nth(0, fr))
+        todo = nth(1, fr)
+        if pairp(todo):
+            return xa_mty_strip_iref_eval(head(todo), cons([ndone, tail(todo)], tail(kstk)))
+        else:
+            return xa_mty_strip_iref_cont(reverse(ndone), tail(kstk))
+
 # Evaluates a raw pattern type into `(term . refined-p)`; the expander wraps types naming a refined alias in
-# `(__xa_refined T)` because refinement aliases are erased to their base before this point.
+# `(__xa_refined T)`, and inline refinement specs `(Base binder pred ...)` strip to `Base` while marking `refined-p`.
 def xa_mty_ty_term(rawt, cx):
     if al_equal(xa_mpat_hn(rawt), "__xa_refined"):
         return cons(xa_gtyp_deref(xa_gtyp_raw_eval(nth(1, rawt), nth(2, cx), nth(1, cx), None), None), True)
+    elif al_truthy(xa_mty_has_inline_ref_p([rawt])):
+        return cons(
+            xa_gtyp_deref(
+                xa_gtyp_raw_eval(xa_mty_strip_iref_eval(rawt, None), nth(2, cx), nth(1, cx), None),
+                None
+            ),
+            True
+        )
     else:
         return cons(xa_gtyp_deref(xa_gtyp_raw_eval(rawt, nth(2, cx), nth(1, cx), None), None), None)
 
@@ -647,11 +696,13 @@ def xa_mty_tm_may_p(tm, m, cls, cx):
     else:
         return True
 
-# True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: the whole
-# pattern type is exact). Exactness never covers a newtype member: its values pass the test of its erased base
-# without being values of that base, so only a subtype of `tm` is covered.
+# True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: `t` exact,
+# `nil` non-refined inexact, `'ref` refined alias or inline refinement). Exactness never covers a newtype member,
+# and a refined pattern whose predicate was erased never covers any atom.
 def xa_mty_tm_covers_p(tm, m, cls, ex, cx):
-    if (tm is None):
+    if al_eq(ex, sym("ref")):
+        return None
+    elif (tm is None):
         return True
     elif al_equal(cls, "ANY"):
         return None
@@ -669,9 +720,10 @@ def xa_mty_tm_covers_p(tm, m, cls, ex, cx):
         al_truthy(xa_gtrec_name_p(nth(1, tm)))):
         return None
     else:
-        return al_or(
-            (al_bool((xa_mty_nt_member_p(m, nth(1, cx)) is None)) if al_truthy(ex) else None),
-            lambda: xa_mty_sub_p(m, tm, cx)
+        return (
+            True
+            if (al_eq(ex, True) and (xa_mty_nt_member_p(m, nth(1, cx)) is None))
+            else xa_mty_sub_p(m, tm, cx)
         )
 
 # True when some member of `tms` satisfies `xa-mty-tm-may-p`.
@@ -692,10 +744,13 @@ def xa_mty_tms_covers_p(tms, m, cls, ex, cx):
     else:
         return xa_mty_tms_covers_p(tail(tms), m, cls, ex, cx)
 
-# `(members . exact-p)` of a raw pattern type.
+# `(members . exactness)` of a raw pattern type (`'ref` when refined, else `t`/`nil`).
 def xa_mty_ty_info(rawt, cx):
     tr = xa_mty_ty_term(rawt, cx)
-    return cons(xa_mty_members(head(tr), nth(0, cx)), xa_mty_exact_p(head(tr), tail(tr), cx))
+    return cons(
+        xa_mty_members(head(tr), nth(0, cx)),
+        (sym("ref") if al_truthy(tail(tr)) else xa_mty_exact_p(head(tr), None, cx))
+    )
 
 # True when a record pattern summary (fields `fs`, closed flag) can never match record member `m`.
 def xa_mty_pat_rec_disjoint_p(closed, fs, m, cx):
@@ -995,7 +1050,7 @@ def xa_mty_atom_disp(a, ms, cx):
 def xa_mty_chk_admissible(s, res, ms, st, cx):
     tr = xa_mty_ty_term(nth(1, s), cx)
     tms = xa_mty_members(head(tr), nth(0, cx))
-    ex = xa_mty_exact_p(head(tr), tail(tr), cx)
+    ex = (sym("ref") if al_truthy(tail(tr)) else xa_mty_exact_p(head(tr), None, cx))
     return xa_mty_adm_loop(res, tms, head(tr), ex, nth(1, s), ms, st, cx)
 
 # Walks the residual atoms for `xa-mty-chk-admissible`; an exact pattern decides every member but a newtype one,
@@ -1013,17 +1068,17 @@ def xa_mty_adm_loop(res, tms, term, ex, rawt, ms, st, cx):
         else:
             return xa_mty_adm_loop(tail(res), tms, term, ex, rawt, ms, st, cx)
 
-# True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex`) without being a
-# value of it: the test does not decide it (an inexact type, a newtype member, a forgery) and it is no subtype.
+# True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex` is `t`,
+# refined when `ex` is `'ref`) without being a value of it: an erased refined pattern never decides any passing atom.
 def xa_mty_adm_bad_p(m, cls, tms, term, ex, cx):
     return (
         (
             (
                 True
-                if (ex is None)
+                if (not al_eq(ex, True))
                 else al_or(xa_mty_nt_member_p(m, nth(1, cx)), lambda: xa_mty_tms_forge_p(tms, m, cls, cx))
             )
-            if (al_equal(cls, "ANY") or (xa_mty_sub_p(m, term, cx) is None))
+            if (al_eq(ex, sym("ref")) or al_equal(cls, "ANY") or (xa_mty_sub_p(m, term, cx) is None))
             else None
         )
         if al_truthy(xa_mty_tms_may_p(tms, m, cls, cx))
@@ -1528,6 +1583,18 @@ def xa_mty_chk_exhaust(res, atoms, ms, st, info, cx):
         else:
             return xa_mty_err(cx, ("non-exhaustive match on " + (xa_mty_fmt(st, cx) + (": missing " + xa_mty_atom_disp(a, ms, cx)))))
 
+# Applies rule 5 (`xa-mty-chk-rec-arm`) to a top-level record summary and every record leaf inside a top-level `or`.
+def xa_mty_chk_rec_arms(stk, pat, i, atoms, ms, st, cx):
+    if (stk is None):
+        return True
+    elif (al_equal(head(head(stk)), "or") and pairp(nth(1, head(stk)))):
+        return xa_mty_chk_rec_arms(xa_append_fast(nth(1, head(stk)), tail(stk)), pat, i, atoms, ms, st, cx)
+    elif al_equal(head(head(stk)), "rec"):
+        _ok = xa_mty_chk_rec_arm(head(stk), pat, i, atoms, ms, st, cx)
+        return xa_mty_chk_rec_arms(tail(stk), pat, i, atoms, ms, st, cx)
+    else:
+        return xa_mty_chk_rec_arms(tail(stk), pat, i, atoms, ms, st, cx)
+
 # Walks the arms of a typed match: admissibility, record rules, reachability, then exhaustiveness.
 def xa_mty_arm_loop(arms, i, res, atoms, ms, st, info, cx):
     if (arms is None):
@@ -1542,7 +1609,11 @@ def xa_mty_arm_loop(arms, i, res, atoms, ms, st, info, cx):
             if al_truthy(xa_str_in(head(s), "struct", "var", "or", "rec"))
             else True
         )
-        _rec = (xa_mty_chk_rec_arm(s, pat, i, atoms, ms, st, cx) if al_equal(head(s), "rec") else True)
+        _rec = (
+            xa_mty_chk_rec_arms([s], pat, i, atoms, ms, st, cx)
+            if al_truthy(xa_str_in(head(s), "rec", "or"))
+            else True
+        )
         _reach = (True if al_truthy(nth(3, a)) else xa_mty_chk_reach(s, pat, i, res, atoms, ms, st, cx))
         nres = (res if al_truthy(nth(2, a)) else xa_mty_uncovered(res, [s], ms, cx, None))
         return xa_mty_arm_loop(tail(arms), (i + 1), nres, atoms, ms, st, info, cx)

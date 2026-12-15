@@ -95,7 +95,7 @@
         ((null kstr) (error (cat "Match error: record pattern key must be a keyword symbol, got " (format-sexp k))))
         ((equal n 1)
          (let ((nm (string-downcase (sub kstr 1 (len kstr)))))
-           (if (xa-str-in nm "t" "nil")
+           (if (or (xa-str-in nm "t" "nil") (xa-chk-bad-local-bind-p nm nil))
              (xa-mpat-tnil-err it kstr nm)
              (list kstr "req" (string-to-symbol nm) nil t))))
         ((and (equal n 2) (null (xa-rec-sym-is-p (nth 1 it) ":opt"))) (list kstr "req" (nth 1 it) nil))
@@ -1551,11 +1551,13 @@
 (def xa-mpat-bform-name-p (s)
   (xa-str-in s "if-some" "when-some" "if-match" "when-match"))
 
-;; True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+;; True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 (def xa-mpat-var-ok-p (x)
   (and (symbolp x) (not (null x)) (not (eq x t))
     (let ((s (str x)))
-      (and (> (len s) 0) (not (equal (at s 0) 58)) (null (xa-str-in (string-downcase s) "nil" "t" "_"))))))
+      (and (> (len s) 0) (not (equal (at s 0) 58))
+        (null (xa-str-in (string-downcase s) "nil" "t" "_"))
+        (null (xa-chk-bad-local-bind-p s nil))))))
 
 ;; True for a binding entry `(x e)` or `((x T) e)`.
 (def xa-mpat-bnd-ok-p (b)
@@ -1686,7 +1688,11 @@
                (xa-mpat-pslots-loop (cons (cons (nth 1 p) "p") rem) (cons (list "T" (nth 2 p)) acc) full)
                (xa-mpat-pslots-loop rem acc full)))
             ((equal hn "record") (xa-mpat-pslots-loop (xa-mpat-push-items (reverse (cdr p)) rem) acc full))
-            (t (xa-mpat-pslots-loop (xa-air-opt-kd-add-ref-aliases (reverse (cdr p)) "p" rem) acc full))))))))
+            (t
+             (let ((acc1 (if (and full (not (xa-str-in hn "cons" "vec" "list" "or")))
+                           (cons (list "H" (car p)) acc)
+                           acc)))
+               (xa-mpat-pslots-loop (xa-air-opt-kd-add-ref-aliases (reverse (cdr p)) "p" rem) acc1 full)))))))))
 
 ;; Type and default slots of a pattern, pre-order.
 (def xa-mpat-pslots (p)
@@ -1735,7 +1741,10 @@
        (let ((r (xa-mpat-pfill-items (cdr p) vals nil full)))
          (xa-mpat-pfill-cont (cons (car p) (car r)) (cdr r) kstk full)))
       ((null (cdr p)) (xa-mpat-pfill-cont p vals kstk full))
-      (t (xa-mpat-pfill-eval (nth 1 p) vals (cons (list "l" (list (car p)) (cdr (cdr p))) kstk) full)))))
+      (t
+       (let ((need-h (and full (not (xa-str-in hn "cons" "vec" "list" "or")))))
+         (xa-mpat-pfill-eval (nth 1 p) (if need-h (cdr vals) vals)
+           (cons (list "l" (list (if need-h (car vals) (car p))) (cdr (cdr p))) kstk) full))))))
 
 ;; Continuation of `xa-mpat-pfill-eval`.
 (def xa-mpat-pfill-cont (val vals kstk full)

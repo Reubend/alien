@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 154 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 158 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_mor_slots/4, xa_mty_mor_add_cols/3, xa_mty_mor_fail_p/2, xa_mty_mor_loop/7, xa_mty_mor_join_cols/3, xa_mty_eval_mor/5, xa_mty_eval/6]).
+-export([xa_mty_spec_p/1, xa_mty_marker_spec/1, xa_mty_legacy_inner_p/1, xa_mty_members_loop/3, xa_mty_members/2, xa_mty_nom/1, xa_mty_var_classes/2, xa_mty_nom_classes/2, xa_mty_base_classes/2, xa_mty_nt_classes/2, xa_mty_nt_cls_loop/3, xa_mty_nt_base_str/1, xa_mty_nt_may_p/4, xa_mty_nt_test_all_p/1, xa_mty_nt_rt_member/2, xa_mty_rt_nom_p/3, xa_mty_rt_nom_loop/2, xa_mty_nt_member_p/2, xa_mty_classes/2, xa_mty_atoms/4, xa_mty_has_any_p/1, xa_mty_pfx_p/2, xa_mty_has_inline_ref_p/1, xa_mty_strip_iref_eval/2, xa_mty_strip_iref_cont/2, xa_mty_ty_term/2, xa_mty_sub_p/3, xa_mty_holes_p/3, xa_mty_claim_p/2, xa_mty_exact_loop/2, xa_mty_field_types/2, xa_mty_exact_p/3, xa_mty_vecp_cls_p/1, xa_mty_vec_sym_p/3, xa_mty_hdr_mems_p/3, xa_mty_hdr_cls_p/2, xa_mty_hdr_kind/2, xa_mty_nom_may_p/4, xa_mty_str_may_p/4, xa_mty_recs_disjoint_p/3, xa_mty_lacks_req_p/2, xa_mty_sing_clash_p/3, xa_mty_tm_may_p/4, xa_mty_tm_covers_p/5, xa_mty_tms_may_p/4, xa_mty_tms_covers_p/5, xa_mty_ty_info/2, xa_mty_pat_rec_disjoint_p/4, xa_mty_omits_req_p/2, xa_mty_pat_key_clash_p/3, xa_mty_err/2, xa_mty_raw_disp/1, xa_mty_fmt/2, xa_mty_lit_may_p/2, xa_mty_sums_may_p/4, xa_mty_sum_may_p/4, xa_mty_sums_covers_p/4, xa_mty_sum_covers_p/4, xa_mty_sub_ok_p/3, xa_mty_ty_covers_all_p/3, xa_mty_covers_atoms_p/5, xa_mty_rec_fields_ok_p/3, xa_mty_all_listed_p/2, xa_mty_rec_covers_p/5, xa_mty_uncovered/5, xa_mty_any_may_p/4, xa_mty_atom_disp/3, xa_mty_chk_admissible/5, xa_mty_adm_loop/8, xa_mty_adm_bad_p/6, xa_mty_tms_forge_p/4, xa_mty_tm_forge_p/4, xa_mty_rec_fld_bad_p/3, xa_mty_rec_fld_loop/3, xa_mty_key_type/3, xa_mty_type_adm_bad_p/3, xa_mty_atoms_adm_bad_p/6, xa_mty_adm_hint/3, xa_mty_nt_tms_may_p/4, xa_mty_chk_nom_adm/6, xa_mty_nom_nt_hit/4, xa_mty_rec_nt_atom/4, xa_mty_nom_nt_atom/4, xa_mty_nom_forge_p/4, xa_mty_forge_p/5, xa_mty_payload_p/3, xa_mty_vars_payload_p/2, xa_mty_raw_struct_p/2, xa_mty_rigid_p/1, xa_mty_vec_forge_bad_p/4, xa_mty_vars_bad_p/6, xa_mty_flds_bad_p/4, xa_mty_vec_slots/3, xa_mty_rep_n/3, xa_mty_het_slots/4, xa_mty_slots_ok_p/3, xa_mty_slot_ok_p/3, xa_mty_rec_members/2, xa_mty_chk_rec_single/3, xa_mty_chk_rec_arm/7, xa_mty_chk_rec_opt_only/3, xa_mty_chk_reach/8, xa_mty_info_missing/2, xa_mty_gradual_any_p/2, xa_mty_chk_exhaust/6, xa_mty_chk_rec_arms/7, xa_mty_arm_loop/8, xa_mty_analyze/4, xa_mty_nt_over_nom/3, xa_mty_nt_over_loop/3, xa_mty_chk_nom_member/3, xa_mty_tag_var_info/2, xa_mty_chk_legacy_unk_nom/6, xa_mty_chk_legacy_and/4, xa_mty_chk_legacy_case_arms/5, xa_mty_chk_legacy_case/5, xa_mty_cx/2, xa_mty_res_idx/5, xa_mty_join_all/3, xa_mty_join_raw/3, xa_mty_join_fold/3, xa_mty_join_lossy_p/3, xa_mty_all_same_p/3, xa_mty_loose_p/2, xa_mty_open_or_inf_p/3, xa_mty_clip/5, xa_mty_clip_unk_eval/3, xa_mty_clip_unk_cont/3, xa_mty_chk_widen/3, xa_mty_same_adt_p/3, xa_mty_residual/3, xa_mty_chk_adm_at/3, xa_mty_chk_var_at/3, xa_mty_binder_type/4, xa_mty_open_adt/2, xa_mty_no_eff_params_p/1, xa_mty_nils/2, xa_mty_member_field/4, xa_mty_open_field/3, xa_mty_may_map_p/2, xa_mty_cls_map_p/1, xa_mty_unk_field/2, xa_mty_tp_field/3, xa_mty_nt_field/2, xa_mty_field_cands/7, xa_mty_filter_rec/5, xa_mty_field_type/6, xa_mty_nonnil/2, xa_mty_sync/4, xa_mty_msrc/5, xa_mty_eval_dflt/5, xa_mty_mor_slots/4, xa_mty_mor_add_cols/3, xa_mty_mor_fail_p/2, xa_mty_mor_loop/7, xa_mty_mor_join_cols/3, xa_mty_eval_mor/5, xa_mty_eval/6]).
 
 %% Marker spec heads the checker types itself.
 xa_mty_spec_p(Q) ->
@@ -377,12 +377,67 @@ xa_mty_pfx_p(S, Pfx) ->
         false -> nil
     end.
 
+%% True when any raw type on worklist `stk` (outside quotes) contains an inline refinement spec `(Base binder pred ...)`.
+xa_mty_has_inline_ref_p(Stk) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false -> case al_null(al_pairp(al_car(Stk))) of
+            true -> xa_mty_has_inline_ref_p(al_cdr(Stk));
+            false -> case (xa_mpat_hn(al_car(Stk)) =:= "quote") of
+                true -> xa_mty_has_inline_ref_p(al_cdr(Stk));
+                false -> case al_truthy(xa_mpat_refine_form_p(al_car(Stk))) of
+                    true -> true;
+                    false -> case al_truthy(xa_asm_proper_list_p(al_car(Stk))) of
+                        true -> xa_mty_has_inline_ref_p(xa_append_fast(al_cdr(al_car(Stk)), al_cdr(Stk)));
+                        false -> xa_mty_has_inline_ref_p(al_cdr(Stk))
+                    end
+                end
+            end
+        end
+    end.
+
+%% Explicit-stack stripper replacing inline refinement specs `(Base binder pred ...)` with `Base` (outside quotes).
+xa_mty_strip_iref_eval(Rt, Kstk) ->
+    case al_null((is_list(Rt) andalso Rt =/= [])) of
+        true -> xa_mty_strip_iref_cont(Rt, Kstk);
+        false -> case (xa_mpat_hn(Rt) =:= "quote") of
+            true -> xa_mty_strip_iref_cont(Rt, Kstk);
+            false -> case al_truthy(xa_mpat_refine_form_p(Rt)) of
+                true -> xa_mty_strip_iref_cont(al_car(Rt), Kstk);
+                false -> case (al_truthy(xa_asm_proper_list_p(Rt)) andalso al_pairp(al_cdr(Rt))) of
+                    true -> xa_mty_strip_iref_eval(al_nth(1, Rt), al_cons([[al_car(Rt)], al_cdr(al_cdr(Rt))], Kstk));
+                    false -> xa_mty_strip_iref_cont(Rt, Kstk)
+                end
+            end
+        end
+    end.
+
+%% Continuation step of `xa-mty-strip-iref-eval` rebuilding stripped compound raw types.
+xa_mty_strip_iref_cont(Val, Kstk) ->
+    case (Kstk =:= nil orelse Kstk =:= []) of
+        true -> Val;
+        false ->
+            Fr = al_car(Kstk),
+            Ndone = al_cons(Val, al_nth(0, Fr)),
+            Todo = al_nth(1, Fr),
+            case (is_list(Todo) andalso Todo =/= []) of
+                true -> xa_mty_strip_iref_eval(al_car(Todo), al_cons([Ndone, al_cdr(Todo)], al_cdr(Kstk)));
+                false -> xa_mty_strip_iref_cont(lists:reverse(Ndone), al_cdr(Kstk))
+            end
+    end.
+
 %% Evaluates a raw pattern type into `(term . refined-p)`; the expander wraps types naming a refined alias in
-%% `(__xa_refined T)` because refinement aliases are erased to their base before this point.
+%% `(__xa_refined T)`, and inline refinement specs `(Base binder pred ...)` strip to `Base` while marking `refined-p`.
 xa_mty_ty_term(Rawt, Cx) ->
     case (xa_mpat_hn(Rawt) =:= "__xa_refined") of
         true -> al_cons(xa_gtyp_deref(xa_gtyp_raw_eval(al_nth(1, Rawt), al_nth(2, Cx), al_nth(1, Cx), nil), nil), true);
-        false -> [xa_gtyp_deref(xa_gtyp_raw_eval(Rawt, al_nth(2, Cx), al_nth(1, Cx), nil), nil)]
+        false -> case al_truthy(xa_mty_has_inline_ref_p([Rawt])) of
+            true -> al_cons(xa_gtyp_deref(
+    xa_gtyp_raw_eval(xa_mty_strip_iref_eval(Rawt, nil), al_nth(2, Cx), al_nth(1, Cx), nil),
+    nil
+), true);
+            false -> [xa_gtyp_deref(xa_gtyp_raw_eval(Rawt, al_nth(2, Cx), al_nth(1, Cx), nil), nil)]
+        end
     end.
 
 %% True when member `m` is statically a subtype of `tm`. `any` is never a subtype of a narrower type, and neither is a
@@ -776,31 +831,34 @@ xa_mty_tm_may_p(Tm, M, Cls, Cx) ->
         end
     end.
 
-%% True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: the whole
-%% pattern type is exact). Exactness never covers a newtype member: its values pass the test of its erased base
-%% without being values of that base, so only a subtype of `tm` is covered.
+%% True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: `t` exact,
+%% `nil` non-refined inexact, `'ref` refined alias or inline refinement). Exactness never covers a newtype member,
+%% and a refined pattern whose predicate was erased never covers any atom.
 xa_mty_tm_covers_p(Tm, M, Cls, Ex, Cx) ->
-    case (Tm =:= nil orelse Tm =:= []) of
-        true -> true;
-        false -> case (Cls =:= "ANY") of
-            true -> nil;
-            false -> case al_null(xa_mty_tm_may_p(Tm, M, Cls, Cx)) of
+    case (Ex =:= ref) of
+        true -> nil;
+        false -> case (Tm =:= nil orelse Tm =:= []) of
+            true -> true;
+            false -> case (Cls =:= "ANY") of
                 true -> nil;
-                false -> case (Cls =:= "R") of
-                    true -> xa_mty_sub_p(M, Tm, Cx);
-                    false -> case ((Cls =:= "SYM") andalso al_truthy(xa_sym_lit_p(Tm))) of
-                        true -> nil;
-                        false -> case ((Cls =:= "VEC") andalso (not al_null(xa_mty_nom(Tm)))) of
+                false -> case al_null(xa_mty_tm_may_p(Tm, M, Cls, Cx)) of
+                    true -> nil;
+                    false -> case (Cls =:= "R") of
+                        true -> xa_mty_sub_p(M, Tm, Cx);
+                        false -> case ((Cls =:= "SYM") andalso al_truthy(xa_sym_lit_p(Tm))) of
                             true -> nil;
-                            false -> case ((Cls =:= "MAP") andalso
-                                (is_list(Tm) andalso Tm =/= []) andalso
-                                (al_car(Tm) =:= "g") andalso
-                                al_truthy(xa_gtrec_name_p(al_nth(1, Tm)))) of
+                            false -> case ((Cls =:= "VEC") andalso (not al_null(xa_mty_nom(Tm)))) of
                                 true -> nil;
-                                false -> case case al_truthy(Ex) of true -> al_null(xa_mty_nt_member_p(M, al_nth(1, Cx))); false -> nil end of
-                                    AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                    _ ->
-                                        xa_mty_sub_p(M, Tm, Cx)
+                                false -> case ((Cls =:= "MAP") andalso
+                                    (is_list(Tm) andalso Tm =/= []) andalso
+                                    (al_car(Tm) =:= "g") andalso
+                                    al_truthy(xa_gtrec_name_p(al_nth(1, Tm)))) of
+                                    true -> nil;
+                                    false -> case ((Ex =:= true) andalso al_null(xa_mty_nt_member_p(M, al_nth(1, Cx)))) of
+                                        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                        _ ->
+                                            xa_mty_sub_p(M, Tm, Cx)
+                                    end
                                 end
                             end
                         end
@@ -830,10 +888,13 @@ xa_mty_tms_covers_p(Tms, M, Cls, Ex, Cx) ->
         end
     end.
 
-%% `(members . exact-p)` of a raw pattern type.
+%% `(members . exactness)` of a raw pattern type (`'ref` when refined, else `t`/`nil`).
 xa_mty_ty_info(Rawt, Cx) ->
     Tr = xa_mty_ty_term(Rawt, Cx),
-    al_cons(xa_mty_members(al_car(Tr), al_nth(0, Cx)), xa_mty_exact_p(al_car(Tr), al_cdr(Tr), Cx)).
+    al_cons(xa_mty_members(al_car(Tr), al_nth(0, Cx)), case al_truthy(al_cdr(Tr)) of
+    true -> ref;
+    false -> xa_mty_exact_p(al_car(Tr), nil, Cx)
+end).
 
 %% True when a record pattern summary (fields `fs`, closed flag) can never match record member `m`.
 xa_mty_pat_rec_disjoint_p(Closed, Fs, M, Cx) ->
@@ -1216,7 +1277,10 @@ xa_mty_atom_disp(A, Ms, Cx) ->
 xa_mty_chk_admissible(S, Res, Ms, St, Cx) ->
     Tr = xa_mty_ty_term(al_nth(1, S), Cx),
     Tms = xa_mty_members(al_car(Tr), al_nth(0, Cx)),
-    Ex = xa_mty_exact_p(al_car(Tr), al_cdr(Tr), Cx),
+    Ex = case al_truthy(al_cdr(Tr)) of
+        true -> ref;
+        false -> xa_mty_exact_p(al_car(Tr), nil, Cx)
+    end,
     xa_mty_adm_loop(Res, Tms, al_car(Tr), Ex, al_nth(1, S), Ms, St, Cx).
 
 %% Walks the residual atoms for `xa-mty-chk-admissible`; an exact pattern decides every member but a newtype one,
@@ -1247,14 +1311,14 @@ xa_mty_adm_loop(Res, Tms, Term, Ex, Rawt, Ms, St, Cx) ->
             end
     end.
 
-%% True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex`) without being a
-%% value of it: the test does not decide it (an inexact type, a newtype member, a forgery) and it is no subtype.
+%% True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex` is `t`,
+%% refined when `ex` is `'ref`) without being a value of it: an erased refined pattern never decides any passing atom.
 xa_mty_adm_bad_p(M, Cls, Tms, Term, Ex, Cx) ->
     case al_truthy(xa_mty_tms_may_p(Tms, M, Cls, Cx)) of
         true ->
-            case ((Cls =:= "ANY") orelse al_null(xa_mty_sub_p(M, Term, Cx))) of
+            case ((Ex =:= ref) orelse (Cls =:= "ANY") orelse al_null(xa_mty_sub_p(M, Term, Cx))) of
                 true ->
-                    case (Ex =:= nil orelse Ex =:= []) of
+                    case (not (Ex =:= true)) of
                         AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                         _ ->
                             case xa_mty_nt_member_p(M, al_nth(1, Cx)) of
@@ -1892,6 +1956,20 @@ xa_mty_chk_exhaust(Res, Atoms, Ms, St, Info, Cx) ->
         end
     end.
 
+%% Applies rule 5 (`xa-mty-chk-rec-arm`) to a top-level record summary and every record leaf inside a top-level `or`.
+xa_mty_chk_rec_arms(Stk, Pat, I, Atoms, Ms, St, Cx) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> true;
+        false -> case ((al_car(al_car(Stk)) =:= "or") andalso al_pairp(al_nth(1, al_car(Stk)))) of
+            true -> xa_mty_chk_rec_arms(xa_append_fast(al_nth(1, al_car(Stk)), al_cdr(Stk)), Pat, I, Atoms, Ms, St, Cx);
+            false -> case (al_car(al_car(Stk)) =:= "rec") of
+                true -> _Ok = xa_mty_chk_rec_arm(al_car(Stk), Pat, I, Atoms, Ms, St, Cx),
+                xa_mty_chk_rec_arms(al_cdr(Stk), Pat, I, Atoms, Ms, St, Cx);
+                false -> xa_mty_chk_rec_arms(al_cdr(Stk), Pat, I, Atoms, Ms, St, Cx)
+            end
+        end
+    end.
+
 %% Walks the arms of a typed match: admissibility, record rules, reachability, then exhaustiveness.
 xa_mty_arm_loop(Arms, I, Res, Atoms, Ms, St, Info, Cx) ->
     case (Arms =:= nil orelse Arms =:= []) of
@@ -1908,8 +1986,8 @@ xa_mty_arm_loop(Arms, I, Res, Atoms, Ms, St, Info, Cx) ->
                 true -> xa_mty_chk_nom_adm(S, Pat, Res, Ms, St, Cx);
                 false -> true
             end,
-            _Rec = case (al_car(S) =:= "rec") of
-                true -> xa_mty_chk_rec_arm(S, Pat, I, Atoms, Ms, St, Cx);
+            _Rec = case al_truthy(xa_str_in(al_car(S), "rec", "or")) of
+                true -> xa_mty_chk_rec_arms([S], Pat, I, Atoms, Ms, St, Cx);
                 false -> true
             end,
             _Reach = case al_truthy(al_nth(3, A)) of

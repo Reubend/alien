@@ -1516,9 +1516,9 @@ export function xaModPatEval(pat: unknown, headp: unknown, env: unknown, pvars: 
     if ((al_equal(sn, "_") ||
       al_equal(sn, "nil") ||
       al_equal(sn, "t") ||
-      (al_equal(sn, "else") && (kstk === null)))) {
+      (al_equal(sn, "else") && (kstk === null) && (headp === null)))) {
       return xaModPatCont(pat, pvars, env, kstk);
-    } else if (al_truthy(headp)) {
+    } else if (al_eq(headp, true)) {
       return xaModPatCont(xaModRwSym(pat, null, null, env), pvars, env, kstk);
     } else if (((xaModLastSlash(sn, 0n, -1n) >= 0n) || al_truthy(xaModIsAdtCtorP(sn, nth(4n, env), env)))) {
       return xaModPatCont(xaModRwSym(pat, null, null, env), pvars, env, kstk);
@@ -1570,13 +1570,15 @@ export function xaModPatRichSlots(slots: unknown, env: unknown, lex: unknown, pv
     const s = head(slots);
     const k = head(s);
     const v = nth(1n, s);
-    if (al_equal(k, "P")) {
-      const r = xaModPatEval(v, null, env, pvars, null);
+    if (al_equal(k, "H")) {
+      return xaModPatRichSlots(tail(slots), env, lex, pvars, cons(xaModRwSym(v, null, null, env), acc));
+    } else if (al_equal(k, "P")) {
+      const r = xaModPatEval(v, sym("nested"), env, pvars, null);
       return xaModPatRichSlots(tail(slots), env, lex, tail(r), cons(head(r), acc));
     } else if (al_equal(k, "B")) {
       return xaModPatRichSlots(tail(slots), env, lex, xaAvlPut(stringDowncase(al_str(v)), true, pvars), cons(v, acc));
     } else if (al_equal(k, "T")) {
-      return xaModPatRichSlots(tail(slots), env, lex, pvars, cons(xaModRwType(v, xaNthSafe(11n, env), env), acc));
+      return xaModPatRichSlots(tail(slots), env, lex, pvars, cons(xaModRwTypeLex(v, xaNthSafe(11n, env), env, lex), acc));
     } else {
       return xaModPatRichSlots(tail(slots), env, lex, pvars, cons(xaModRwExpr(v, lex, env), acc));
     }

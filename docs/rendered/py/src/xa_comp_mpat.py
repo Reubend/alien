@@ -117,7 +117,7 @@ def xa_mpat_parse_field(it):
             raise RuntimeError(("Match error: record pattern key must be a keyword symbol, got " + format_sexp(k)))
         elif al_equal(n, 1):
             nm = string_downcase(al_sub(kstr, 1, al_len(kstr)))
-            if al_truthy(xa_str_in(nm, "t", "nil")):
+            if (al_truthy(xa_str_in(nm, "t", "nil")) or al_truthy(xa_chk_bad_local_bind_p(nm, None))):
                 return xa_mpat_tnil_err(it, kstr, nm)
             else:
                 return [kstr, "req", string_to_symbol(nm), None, True]
@@ -2061,7 +2061,7 @@ def xa_mpat_validate_all(scls, stbl):
 def xa_mpat_bform_name_p(s):
     return xa_str_in(s, "if-some", "when-some", "if-match", "when-match")
 
-# True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+# True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 def xa_mpat_var_ok_p(x):
     return (
         (
@@ -2072,7 +2072,10 @@ def xa_mpat_var_ok_p(x):
                             al_bool((al_len(s) > 0)) and
                             (
                                 al_bool((not al_equal(al_at(s, 0), 58))) and
-                                al_bool((xa_str_in(string_downcase(s), "nil", "t", "_") is None))
+                                (
+                                    al_bool((xa_str_in(string_downcase(s), "nil", "t", "_") is None)) and
+                                    al_bool((xa_chk_bad_local_bind_p(s, None) is None))
+                                )
                             )
                         )
                 )(str(x))
@@ -2286,7 +2289,12 @@ def xa_mpat_pslots_loop(stk, acc, full):
             elif al_equal(hn, "record"):
                 return xa_mpat_pslots_loop(xa_mpat_push_items(reverse(tail(p)), rem), acc, full)
             else:
-                return xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(reverse(tail(p)), "p", rem), acc, full)
+                acc1 = (
+                    cons(["H", head(p)], acc)
+                    if (al_truthy(full) and (not al_truthy(xa_str_in(hn, "cons", "vec", "list", "or"))))
+                    else acc
+                )
+                return xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(reverse(tail(p)), "p", rem), acc1, full)
 
 # Type and default slots of a pattern, pre-order.
 def xa_mpat_pslots(p):
@@ -2347,7 +2355,12 @@ def xa_mpat_pfill_eval(p, vals, kstk, full):
     elif (tail(p) is None):
         return xa_mpat_pfill_cont(p, vals, kstk, full)
     else:
-        return xa_mpat_pfill_eval(nth(1, p), vals, cons(["l", [head(p)], tail(tail(p))], kstk), full)
+        need_h = (
+            al_bool((not al_truthy(xa_str_in(hn, "cons", "vec", "list", "or"))))
+            if al_truthy(full)
+            else None
+        )
+        return xa_mpat_pfill_eval(nth(1, p), (tail(vals) if al_truthy(need_h) else vals), cons(["l", [(head(vals) if al_truthy(need_h) else head(p))], tail(tail(p))], kstk), full)
 
 # Continuation of `xa-mpat-pfill-eval`.
 def xa_mpat_pfill_cont(val, vals, kstk, full):

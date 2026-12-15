@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 179 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1513,15 +1513,17 @@ export function xaNtEqErr(op: unknown, d1: unknown, d2: unknown): unknown {
 
 /**
  * Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
- * the caller threads through) when admissible.
+ * the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
  */
 export function xaNtChkCaseMono(scrut: unknown, cls: unknown, env: unknown, state: unknown, v: unknown): unknown {
   const st = nth(2n, state);
   if (((st === null) || (xaSbHasP(" ?nt", st) === null))) {
     return v;
   } else {
-    const n = xaNtIdent(xaTypInferVal(scrut, env, state));
-    const lit = ((n === null) ? null : xaNtCaseLit(cls));
+    const ts = xaTypInferVal(scrut, env, state);
+    const n = xaNtIdent(ts);
+    const optP = (al_bool((!(n === null))) && al_bool((!(al_equal(n, ts)))));
+    const lit = ((n === null) ? null : xaNtCaseLit(cls, optP));
     if ((lit === null)) {
       return v;
     } else {
@@ -1530,45 +1532,88 @@ export function xaNtChkCaseMono(scrut: unknown, cls: unknown, env: unknown, stat
   }
 }
 
-/** Type name of the first number or string literal key among `case` clauses, else nil. */
-export function xaNtCaseLit(cls: unknown): unknown {
+/** Type name of the first disallowed literal key among `case` clauses, else nil. */
+export function xaNtCaseLit(cls: unknown, optP: unknown): unknown {
   if ((pairp(cls) === null)) {
     return null;
   } else if ((pairp(head(cls)) === null)) {
-    return xaNtCaseLit(tail(cls));
+    return xaNtCaseLit(tail(cls), optP);
   } else {
-    const k = xaNtLitKind(head(head(cls)));
+    const k = xaNtLitKind(head(head(cls)), optP);
     if ((k === null)) {
-      return xaNtCaseLit(tail(cls));
+      return xaNtCaseLit(tail(cls), optP);
     } else {
       return k;
     }
   }
 }
 
-/** Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`. */
-export function xaNtLitKind(k: unknown): unknown {
-  if (stringp(k)) {
+/** Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all. */
+export function xaNtLitKindElem(k: unknown, optP: unknown): unknown {
+  if ((k === null)) {
+    if (al_truthy(optP)) {
+      return null;
+    } else {
+      return "nil";
+    }
+  } else if (al_eq(k, true)) {
+    return "bool";
+  } else if (stringp(k)) {
     return "str";
   } else if ((numberp(k) && f64p(k))) {
     return "f64";
   } else if (numberp(k)) {
     return "i64";
-  } else if ((pairp(k) && (xaStrIn(xaNtHeadName(k), "quote") === null))) {
-    return xaNtLitKindList(k);
+  } else if (symbolp(k)) {
+    return ("'" + stringDowncase(al_str(k)));
   } else {
     return null;
   }
 }
 
-/** List form of `xa-nt-lit-kind`. */
-export function xaNtLitKindList(ks: unknown): unknown {
+/** Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`. */
+export function xaNtLitKind(k: unknown, optP: unknown): unknown {
+  if ((k === null)) {
+    if (al_truthy(optP)) {
+      return null;
+    } else {
+      return "nil";
+    }
+  } else if (al_eq(k, true)) {
+    return null;
+  } else if (stringp(k)) {
+    return "str";
+  } else if ((numberp(k) && f64p(k))) {
+    return "f64";
+  } else if (numberp(k)) {
+    return "i64";
+  } else if (symbolp(k)) {
+    const low = stringDowncase(al_str(k));
+    if (al_truthy(xaStrIn(low, "else", "otherwise", "default", "t"))) {
+      return null;
+    } else {
+      return ("'" + low);
+    }
+  } else if ((pairp(k) && al_equal(xaNtHeadName(k), "quote") && pairp(tail(k)))) {
+    return xaNtLitKindElem(nth(1n, k), optP);
+  } else if (pairp(k)) {
+    return xaNtLitKindList(k, optP);
+  } else {
+    return null;
+  }
+}
+
+/** List form of `xa-nt-lit-kind-elem`. */
+export function xaNtLitKindList(ks: unknown, optP: unknown): unknown {
   if ((pairp(ks) === null)) {
     return null;
-  } else if ((stringp(head(ks)) || numberp(head(ks)))) {
-    return xaNtLitKind(head(ks));
   } else {
-    return xaNtLitKindList(tail(ks));
+    const d = xaNtLitKindElem(head(ks), optP);
+    if ((d === null)) {
+      return xaNtLitKindList(tail(ks), optP);
+    } else {
+      return d;
+    }
   }
 }
 

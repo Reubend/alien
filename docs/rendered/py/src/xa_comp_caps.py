@@ -2089,7 +2089,12 @@ def xa_fncap_scan_loop(stk, funs, st, effctx):
             else:
                 __xar_case_k = hd
                 if al_equal(__xar_case_k, sym("quote")):
-                    return xa_fncap_scan_loop(rem, funs, st, effctx)
+                    st1 = (
+                        xa_fncap_mark_uq_name(st, str(head(args)), effctx)
+                        if (pairp(args) and symbolp(head(args)) and (not (head(args) is None)))
+                        else st
+                    )
+                    return xa_fncap_scan_loop(rem, funs, st1, effctx)
                 elif al_equal(__xar_case_k, sym("let")):
                     if ((pairp(args) is None) or (pairp(tail(args)) is None)):
                         return xa_fncap_scan_loop(rem, funs, st, effctx)

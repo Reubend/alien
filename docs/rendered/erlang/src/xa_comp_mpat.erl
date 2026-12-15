@@ -93,7 +93,7 @@ xa_mpat_parse_field(It) ->
                 true -> error(("Match error: record pattern key must be a keyword symbol, got " ++ format_sexp(K)));
                 false -> case (N =:= 1) of
                     true -> Nm = string:lowercase(al_sub(Kstr, 1, al_len(Kstr))),
-                    case al_truthy(xa_str_in(Nm, "t", "nil")) of
+                    case (al_truthy(xa_str_in(Nm, "t", "nil")) orelse al_truthy(xa_chk_bad_local_bind_p(Nm, nil))) of
                         true -> xa_mpat_tnil_err(It, Kstr, Nm);
                         false -> [Kstr, "req", al_sym(Nm), nil, true]
                     end;
@@ -2801,7 +2801,7 @@ xa_mpat_validate_all(Scls, Stbl) ->
 xa_mpat_bform_name_p(S) ->
     xa_str_in(S, "if-some", "when-some", "if-match", "when-match").
 
-%% True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+%% True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 xa_mpat_var_ok_p(X) ->
     case is_atom(X) of
         true ->
@@ -2813,7 +2813,8 @@ xa_mpat_var_ok_p(X) ->
                                 S = al_str(X),
                                 ((al_len(S) > 0) andalso
                                     (not (al_at(S, 0) =:= 58)) andalso
-                                    al_null(xa_str_in(string:lowercase(S), "nil", "t", "_")))
+                                    al_null(xa_str_in(string:lowercase(S), "nil", "t", "_")) andalso
+                                    al_null(xa_chk_bad_local_bind_p(S, nil)))
                             end;
                         false -> nil
                     end;
@@ -3061,7 +3062,11 @@ xa_mpat_pslots_loop(Stk, Acc, Full) ->
                                 end;
                                 false -> case (Hn =:= "record") of
                                     true -> xa_mpat_pslots_loop(xa_mpat_push_items(lists:reverse(al_cdr(P)), Rem), Acc, Full);
-                                    false -> xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(lists:reverse(al_cdr(P)), "p", Rem), Acc, Full)
+                                    false -> Acc1 = case (al_truthy(Full) andalso (not al_truthy(xa_str_in(Hn, "cons", "vec", "list", "or")))) of
+                                        true -> al_cons(["H", al_car(P)], Acc);
+                                        false -> Acc
+                                    end,
+                                    xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(lists:reverse(al_cdr(P)), "p", Rem), Acc1, Full)
                                 end
                             end
                         end
@@ -3133,7 +3138,29 @@ xa_mpat_pfill_eval(P, Vals, Kstk, Full) ->
                     xa_mpat_pfill_cont(al_cons(al_car(P), al_car(R)), al_cdr(R), Kstk, Full);
                     false -> case al_null(al_cdr(P)) of
                         true -> xa_mpat_pfill_cont(P, Vals, Kstk, Full);
-                        false -> xa_mpat_pfill_eval(al_nth(1, P), Vals, al_cons(["l", [al_car(P)], al_cdr(al_cdr(P))], Kstk), Full)
+                        false -> NeedH = case al_truthy(Full) of
+                            true ->
+                                (not al_truthy(xa_str_in(Hn, "cons", "vec", "list", "or")));
+                            false -> nil
+                        end,
+                        xa_mpat_pfill_eval(
+                            al_nth(1, P),
+                            case al_truthy(NeedH) of
+                                true -> al_cdr(Vals);
+                                false -> Vals
+                            end,
+                            al_cons([
+                                "l",
+                                [
+                                    case al_truthy(NeedH) of
+                                        true -> al_car(Vals);
+                                        false -> al_car(P)
+                                    end
+                                ],
+                                al_cdr(al_cdr(P))
+                            ], Kstk),
+                            Full
+                        )
                     end
                 end
             end

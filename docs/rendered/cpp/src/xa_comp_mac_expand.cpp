@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 94 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -407,6 +407,7 @@ inline std::string al_string_downcase(std::string s) {
 [[nodiscard]] AlVal xa_mac_rw_ret_pred(auto hasret, auto rawret, auto stbl, auto gid);
 [[nodiscard]] AlVal xa_mac_pat_syms_avl(auto stk, auto acc);
 [[nodiscard]] AlVal xa_mac_expand_top_counted(auto forms, auto stbl, auto gid, auto acc, auto lim, auto cnt);
+[[nodiscard]] AlVal xa_chk_bad_bind_p(auto s, auto allow_licm);
 [[nodiscard]] AlVal xa_chk_internal_form_b(auto hd, auto hn, auto args, auto istop, auto rem, auto allow_stash);
 [[nodiscard]] AlVal xa_check_internal_loop(auto stk, auto allow_stash);
 [[nodiscard]] AlVal xa_chk_int_syms_loop(auto stk, auto allow_stash);
@@ -1528,8 +1529,31 @@ inline std::string al_string_downcase(std::string s) {
     al_equal(al_sub(al_string_downcase(s), int64_t{0}, int64_t{10}), "__xa_licm_"));
 }
 
+/// Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive).
+[[nodiscard]] AlVal xa_chk_std_bind_p(auto s) {
+  return al_and(
+    (al_len(s) >= int64_t{7}),
+    [&]() -> AlVal {
+      return al_and(
+        [&]() -> AlVal {
+          const auto c0 = al_at_c<0>(s);
+          return ((c0 == int64_t{120}) || (c0 == int64_t{88}));
+        }(),
+        [&]() -> AlVal {
+          return al_equal(al_sub(al_string_downcase(s), int64_t{0}, int64_t{7}), "xa-std-");
+        }
+      );
+    }
+  );
+}
+
+/// Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks.
+[[nodiscard]] AlVal xa_chk_bad_local_bind_p(auto s, auto allow_licm) {
+  return al_or(xa_chk_bad_bind_p(s, allow_licm), [&]() -> AlVal { return xa_chk_std_bind_p(s); });
+}
+
 /// Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
-/// allowing `__xa_licm_`).
+/// allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
 [[nodiscard]] AlVal xa_chk_bad_bind_p(auto s, auto allow_licm) {
   const auto n = al_len(s);
   if (n < int64_t{5}) {
@@ -1555,6 +1579,10 @@ inline std::string al_string_downcase(std::string s) {
       } else {
         return nullptr;
       }
+    } else if (al_truthy(allow_licm) &&
+      ((c0 == int64_t{120}) || (c0 == int64_t{88})) &&
+      (n >= int64_t{7})) {
+      return al_equal(al_sub(al_string_downcase(s), int64_t{0}, int64_t{7}), "xa-std-");
     } else if ((n == int64_t{5}) && ((c0 == int64_t{113}) || (c0 == int64_t{81}))) {
       return al_equal(al_string_downcase(s), "quote");
     } else {
@@ -1690,7 +1718,7 @@ inline std::string al_string_downcase(std::string s) {
       const auto v = al_head(b);
       [[maybe_unused]] const auto _ok = [&]() -> AlVal {
         if (al_is_sym(v)) {
-          if (al_truthy(xa_chk_bad_bind_p(al_str(v), true))) {
+          if (al_truthy(xa_chk_bad_local_bind_p(al_str(v), true))) {
             throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(v))));
           } else {
             return true;
@@ -1699,7 +1727,7 @@ inline std::string al_string_downcase(std::string s) {
           const auto vn = al_head(v);
           if (al_is_sym(vn)) {
             [[maybe_unused]] const auto _vok = [&]() -> AlVal {
-              if (al_truthy(xa_chk_bad_bind_p(al_str(vn), true))) {
+              if (al_truthy(xa_chk_bad_local_bind_p(al_str(vn), true))) {
                 throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(vn))));
               } else {
                 return true;
@@ -1716,7 +1744,7 @@ inline std::string al_string_downcase(std::string s) {
       return xa_chk_let_bnds(al_tail(bnds), xa_chk_push_exprs(al_tail(b), nullptr, acc));
     } else {
       [[maybe_unused]] const auto _ok = [&]() -> AlVal {
-        if (al_is_sym(b) && al_truthy(xa_chk_bad_bind_p(al_str(b), true))) {
+        if (al_is_sym(b) && al_truthy(xa_chk_bad_local_bind_p(al_str(b), true))) {
           throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(b))));
         } else {
           return true;
@@ -1768,7 +1796,7 @@ inline std::string al_string_downcase(std::string s) {
     const auto rem = al_tail(pstk);
     if (al_is_sym(p)) {
       const auto pn = al_str(p);
-      if (al_truthy(xa_chk_bad_bind_p(pn, nullptr))) {
+      if (al_truthy(xa_chk_bad_local_bind_p(pn, nullptr))) {
         throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", pn)));
       } else {
         return xa_chk_pat_loop(rem);
@@ -1853,7 +1881,7 @@ inline std::string al_string_downcase(std::string s) {
     return rem;
   } else if (al_is_null(al_is_pair(xs))) {
     if (al_is_sym(xs)) {
-      if (al_truthy(xa_chk_bad_bind_p(al_str(xs), allow_licm))) {
+      if (al_truthy(xa_chk_bad_local_bind_p(al_str(xs), allow_licm))) {
         throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(xs))));
       } else {
         return rem;
@@ -1864,7 +1892,7 @@ inline std::string al_string_downcase(std::string s) {
   } else {
     const auto x = al_head(xs);
     if (al_is_sym(x)) {
-      if (al_truthy(xa_chk_bad_bind_p(al_str(x), allow_licm))) {
+      if (al_truthy(xa_chk_bad_local_bind_p(al_str(x), allow_licm))) {
         throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(x))));
       } else {
         return xa_chk_syms_or_exprs(al_tail(xs), allow_licm, rem);
@@ -1961,7 +1989,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (!al_is_null(al_tail(rest))) {
     throw std::runtime_error(al_str("Type error: no parameters may follow &rest"));
   } else if (al_is_sym(al_head(rest))) {
-    if (al_truthy(xa_chk_bad_bind_p(al_str(al_head(rest)), nullptr))) {
+    if (al_truthy(xa_chk_bad_local_bind_p(al_str(al_head(rest)), nullptr))) {
       throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(al_head(rest)))));
     } else {
       return true;
@@ -1971,7 +1999,7 @@ inline std::string al_string_downcase(std::string s) {
     al_is_sym(al_head(al_head(rest))) &&
     al_is_pair(al_tail(al_head(rest))) &&
     al_is_null(al_tail(al_tail(al_head(rest))))) {
-    if (al_truthy(xa_chk_bad_bind_p(al_str(al_head(al_head(rest))), nullptr))) {
+    if (al_truthy(xa_chk_bad_local_bind_p(al_str(al_head(al_head(rest))), nullptr))) {
       throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(al_head(al_head(rest))))));
     } else if (al_truthy(xa_type_is_unique_p(al_nth(int64_t{1}, al_head(rest))))) {
       throw std::runtime_error(al_str("Type error: &rest parameter cannot be unique"));
@@ -1988,7 +2016,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(ps)) {
     return true;
   } else if (al_is_null(al_is_pair(ps))) {
-    if (al_is_sym(ps) && al_truthy(xa_chk_bad_bind_p(al_str(ps), nullptr))) {
+    if (al_is_sym(ps) && al_truthy(xa_chk_bad_local_bind_p(al_str(ps), nullptr))) {
       throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(ps))));
     } else {
       return true;
@@ -1998,12 +2026,19 @@ inline std::string al_string_downcase(std::string s) {
     if (al_truthy(xa_rest_marker_p(p))) {
       return xa_chk_rest_tail(al_tail(ps));
     } else if (al_is_sym(p)) {
-      if (al_truthy(xa_chk_bad_bind_p(al_str(p), nullptr))) {
+      if (al_truthy(xa_chk_bad_local_bind_p(al_str(p), nullptr))) {
         throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(p))));
       } else {
         return xa_chk_typed_params(al_tail(ps));
       }
     } else if (al_is_pair(p)) {
+      [[maybe_unused]] const auto _sp = [&]() -> AlVal {
+        if (al_is_sym(al_head(p)) && al_truthy(xa_chk_std_bind_p(al_str(al_head(p))))) {
+          throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(al_head(p)))));
+        } else {
+          return true;
+        }
+      }();
       [[maybe_unused]] const auto _ok = xa_chk_decl_loop(al_list(p));
       return xa_chk_typed_params(al_tail(ps));
     } else {
@@ -2615,7 +2650,7 @@ inline std::string al_string_downcase(std::string s) {
   if (al_is_null(ps)) {
     return true;
   } else if (al_is_sym(ps)) {
-    if (al_truthy(xa_chk_bad_bind_p(al_str(ps), nullptr))) {
+    if (al_truthy(xa_chk_bad_local_bind_p(al_str(ps), nullptr))) {
       throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(ps))));
     } else {
       return true;
@@ -2623,7 +2658,7 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_is_pair(ps)) {
     const auto p = al_head(ps);
     [[maybe_unused]] const auto _ok = [&]() -> AlVal {
-      if (al_is_sym(p) && al_truthy(xa_chk_bad_bind_p(al_str(p), nullptr))) {
+      if (al_is_sym(p) && al_truthy(xa_chk_bad_local_bind_p(al_str(p), nullptr))) {
         throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(p))));
       } else {
         return true;
@@ -2731,7 +2766,7 @@ inline std::string al_string_downcase(std::string s) {
     if (al_is_pair(args)) {
       const auto vn = al_head(args);
       if (al_is_sym(vn)) {
-        if (al_truthy(xa_chk_bad_bind_p(al_str(vn), al_equal(hn, "setq")))) {
+        if (al_truthy(xa_chk_bad_local_bind_p(al_str(vn), al_equal(hn, "setq")))) {
           throw std::runtime_error(al_str(al_cat("Forbidden internal compiler op in user code: ", al_str(vn))));
         } else {
           return xa_check_internal_loop(xa_chk_push_exprs(al_tail(args), nullptr, rem), allow_stash);

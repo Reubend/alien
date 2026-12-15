@@ -2551,7 +2551,12 @@ export function xaFncapScanLoop(stk: unknown, funs: unknown, st: unknown, effctx
         switch (hd) {
           case sym("quote"):
           {
-            return xaFncapScanLoop(rem, funs, st, effctx);
+            const st1 = (
+              (pairp(args) && symbolp(head(args)) && (!(head(args) === null)))
+                ? xaFncapMarkUqName(st, al_str(head(args)), effctx)
+                : st
+            );
+            return xaFncapScanLoop(rem, funs, st1, effctx);
           }
           case sym("let"):
           {

@@ -2386,7 +2386,12 @@ pub fn xa_fncap_scan_loop(stk: Val, funs: Val, st: Val, effctx: Val) -> Val {
             } else {
                 let __xar_case_k = hd;
                 if __xar_case_k == sym("quote") {
-                    xa_fncap_scan_loop(rem, funs, st, effctx)
+                    let st1 = if (pairp(args) && symbolp(head(args)) && (!head(args).is_none())) {
+                        xa_fncap_mark_uq_name(st, head(args).to_string(), effctx)
+                    } else {
+                        st
+                    };
+                    xa_fncap_scan_loop(rem, funs, st1, effctx)
                 } else if __xar_case_k == sym("let") {
                     if (pairp(args).is_none() || pairp(tail(args)).is_none()) {
                         xa_fncap_scan_loop(rem, funs, st, effctx)

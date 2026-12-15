@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 158 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -412,13 +412,66 @@ function xaMtyPfxP(s, pfx) {
   return (stringp(s) ? ((al_len(s) >= al_len(pfx)) ? stringEqAt(s, 0n, pfx) : null) : null);
 }
 
+/** True when any raw type on worklist `stk` (outside quotes) contains an inline refinement spec `(Base binder pred ...)`. */
+function xaMtyHasInlineRefP(stk) {
+  if ((stk === null)) {
+    return null;
+  } else if ((pairp(head(stk)) === null)) {
+    return xaMtyHasInlineRefP(tail(stk));
+  } else if (al_equal(xaMpatHn(head(stk)), "quote")) {
+    return xaMtyHasInlineRefP(tail(stk));
+  } else if (al_truthy(xaMpatRefineFormP(head(stk)))) {
+    return true;
+  } else if (al_truthy(xaAsmProperListP(head(stk)))) {
+    return xaMtyHasInlineRefP(xaAppendFast(tail(head(stk)), tail(stk)));
+  } else {
+    return xaMtyHasInlineRefP(tail(stk));
+  }
+}
+
+/** Explicit-stack stripper replacing inline refinement specs `(Base binder pred ...)` with `Base` (outside quotes). */
+function xaMtyStripIrefEval(rt, kstk) {
+  if ((pairp(rt) === null)) {
+    return xaMtyStripIrefCont(rt, kstk);
+  } else if (al_equal(xaMpatHn(rt), "quote")) {
+    return xaMtyStripIrefCont(rt, kstk);
+  } else if (al_truthy(xaMpatRefineFormP(rt))) {
+    return xaMtyStripIrefCont(head(rt), kstk);
+  } else if ((al_truthy(xaAsmProperListP(rt)) && pairp(tail(rt)))) {
+    return xaMtyStripIrefEval(nth(1n, rt), cons([[head(rt)], tail(tail(rt))], kstk));
+  } else {
+    return xaMtyStripIrefCont(rt, kstk);
+  }
+}
+
+/** Continuation step of `xa-mty-strip-iref-eval` rebuilding stripped compound raw types. */
+function xaMtyStripIrefCont(val, kstk) {
+  if ((kstk === null)) {
+    return val;
+  } else {
+    const fr = head(kstk);
+    const ndone = cons(val, nth(0n, fr));
+    const todo = nth(1n, fr);
+    if (pairp(todo)) {
+      return xaMtyStripIrefEval(head(todo), cons([ndone, tail(todo)], tail(kstk)));
+    } else {
+      return xaMtyStripIrefCont(reverse(ndone), tail(kstk));
+    }
+  }
+}
+
 /**
  * Evaluates a raw pattern type into `(term . refined-p)`; the expander wraps types naming a refined alias in
- * `(__xa_refined T)` because refinement aliases are erased to their base before this point.
+ * `(__xa_refined T)`, and inline refinement specs `(Base binder pred ...)` strip to `Base` while marking `refined-p`.
  */
 function xaMtyTyTerm(rawt, cx) {
   if (al_equal(xaMpatHn(rawt), "__xa_refined")) {
     return cons(xaGtypDeref(xaGtypRawEval(nth(1n, rawt), nth(2n, cx), nth(1n, cx), null), null), true);
+  } else if (al_truthy(xaMtyHasInlineRefP([rawt]))) {
+    return cons(
+      xaGtypDeref(xaGtypRawEval(xaMtyStripIrefEval(rawt, null), nth(2n, cx), nth(1n, cx), null), null),
+      true
+    );
   } else {
     return cons(xaGtypDeref(xaGtypRawEval(rawt, nth(2n, cx), nth(1n, cx), null), null), null);
   }
@@ -782,12 +835,14 @@ function xaMtyTmMayP(tm, m, cls, cx) {
 }
 
 /**
- * True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: the whole
- * pattern type is exact). Exactness never covers a newtype member: its values pass the test of its erased base
- * without being values of that base, so only a subtype of `tm` is covered.
+ * True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: `t` exact,
+ * `nil` non-refined inexact, `'ref` refined alias or inline refinement). Exactness never covers a newtype member,
+ * and a refined pattern whose predicate was erased never covers any atom.
  */
 function xaMtyTmCoversP(tm, m, cls, ex, cx) {
-  if ((tm === null)) {
+  if (al_eq(ex, sym("ref"))) {
+    return null;
+  } else if ((tm === null)) {
     return true;
   } else if (al_equal(cls, "ANY")) {
     return null;
@@ -805,10 +860,7 @@ function xaMtyTmCoversP(tm, m, cls, ex, cx) {
     al_truthy(xaGtrecNameP(nth(1n, tm))))) {
     return null;
   } else {
-    return al_or(
-      (al_truthy(ex) ? al_bool((xaMtyNtMemberP(m, nth(1n, cx)) === null)) : null),
-      () => xaMtySubP(m, tm, cx)
-    );
+    return ((al_eq(ex, true) && (xaMtyNtMemberP(m, nth(1n, cx)) === null)) ? true : xaMtySubP(m, tm, cx));
   }
 }
 
@@ -834,10 +886,13 @@ function xaMtyTmsCoversP(tms, m, cls, ex, cx) {
   }
 }
 
-/** `(members . exact-p)` of a raw pattern type. */
+/** `(members . exactness)` of a raw pattern type (`'ref` when refined, else `t`/`nil`). */
 function xaMtyTyInfo(rawt, cx) {
   const tr = xaMtyTyTerm(rawt, cx);
-  return cons(xaMtyMembers(head(tr), nth(0n, cx)), xaMtyExactP(head(tr), tail(tr), cx));
+  return cons(
+    xaMtyMembers(head(tr), nth(0n, cx)),
+    (al_truthy(tail(tr)) ? sym("ref") : xaMtyExactP(head(tr), null, cx))
+  );
 }
 
 /** True when a record pattern summary (fields `fs`, closed flag) can never match record member `m`. */
@@ -1174,7 +1229,7 @@ function xaMtyAtomDisp(a, ms, cx) {
 function xaMtyChkAdmissible(s, res, ms, st, cx) {
   const tr = xaMtyTyTerm(nth(1n, s), cx);
   const tms = xaMtyMembers(head(tr), nth(0n, cx));
-  const ex = xaMtyExactP(head(tr), tail(tr), cx);
+  const ex = (al_truthy(tail(tr)) ? sym("ref") : xaMtyExactP(head(tr), null, cx));
   return xaMtyAdmLoop(res, tms, head(tr), ex, nth(1n, s), ms, st, cx);
 }
 
@@ -1199,16 +1254,16 @@ function xaMtyAdmLoop(res, tms, term, ex, rawt, ms, st, cx) {
 }
 
 /**
- * True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex`) without being a
- * value of it: the test does not decide it (an inexact type, a newtype member, a forgery) and it is no subtype.
+ * True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex` is `t`,
+ * refined when `ex` is `'ref`) without being a value of it: an erased refined pattern never decides any passing atom.
  */
 function xaMtyAdmBadP(m, cls, tms, term, ex, cx) {
   return (
     al_truthy(xaMtyTmsMayP(tms, m, cls, cx))
       ? (
-        (al_equal(cls, "ANY") || (xaMtySubP(m, term, cx) === null))
+        (al_eq(ex, sym("ref")) || al_equal(cls, "ANY") || (xaMtySubP(m, term, cx) === null))
           ? (
-            (ex === null)
+            (!(al_eq(ex, true)))
               ? true
               : al_or(xaMtyNtMemberP(m, nth(1n, cx)), () => xaMtyTmsForgeP(tms, m, cls, cx))
           )
@@ -1827,6 +1882,20 @@ function xaMtyChkExhaust(res, atoms, ms, st, info, cx) {
   }
 }
 
+/** Applies rule 5 (`xa-mty-chk-rec-arm`) to a top-level record summary and every record leaf inside a top-level `or`. */
+function xaMtyChkRecArms(stk, pat, i, atoms, ms, st, cx) {
+  if ((stk === null)) {
+    return true;
+  } else if ((al_equal(head(head(stk)), "or") && pairp(nth(1n, head(stk))))) {
+    return xaMtyChkRecArms(xaAppendFast(nth(1n, head(stk)), tail(stk)), pat, i, atoms, ms, st, cx);
+  } else if (al_equal(head(head(stk)), "rec")) {
+    const _ok = xaMtyChkRecArm(head(stk), pat, i, atoms, ms, st, cx);
+    return xaMtyChkRecArms(tail(stk), pat, i, atoms, ms, st, cx);
+  } else {
+    return xaMtyChkRecArms(tail(stk), pat, i, atoms, ms, st, cx);
+  }
+}
+
 /** Walks the arms of a typed match: admissibility, record rules, reachability, then exhaustiveness. */
 function xaMtyArmLoop(arms, i, res, atoms, ms, st, info, cx) {
   if ((arms === null)) {
@@ -1841,7 +1910,11 @@ function xaMtyArmLoop(arms, i, res, atoms, ms, st, info, cx) {
         ? xaMtyChkNomAdm(s, pat, res, ms, st, cx)
         : true
     );
-    const _rec = (al_equal(head(s), "rec") ? xaMtyChkRecArm(s, pat, i, atoms, ms, st, cx) : true);
+    const _rec = (
+      al_truthy(xaStrIn(head(s), "rec", "or"))
+        ? xaMtyChkRecArms([s], pat, i, atoms, ms, st, cx)
+        : true
+    );
     const _reach = (al_truthy(nth(3n, a)) ? true : xaMtyChkReach(s, pat, i, res, atoms, ms, st, cx));
     const nres = (al_truthy(nth(2n, a)) ? res : xaMtyUncovered(res, [s], ms, cx, null));
     return xaMtyArmLoop(tail(arms), (i + 1n), nres, atoms, ms, st, info, cx);

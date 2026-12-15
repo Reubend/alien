@@ -1,0 +1,12 @@
+;; regress: modes=o1,o2,gc64k
+;; `case` symbol literal keys on a `sym`-backed newtype must be rejected by Message 13 like `eq` and `match`.
+(newtype Tag sym)
+
+;; Comparing `Tag` directly against symbol key `foo` in `case` breaks nominal encapsulation.
+(def f ((x Tag)) -> i64
+  (case x
+    ((foo) 1)
+    (else 0)))
+
+;; Entry point.
+(def main () -> i64 (f (make-Tag 'foo)))

@@ -1287,9 +1287,9 @@ def xa_mod_pat_eval(pat, headp, env, pvars, kstk):
         if (al_equal(sn, "_") or
             al_equal(sn, "nil") or
             al_equal(sn, "t") or
-            (al_equal(sn, "else") and (kstk is None))):
+            (al_equal(sn, "else") and (kstk is None) and (headp is None))):
             return xa_mod_pat_cont(pat, pvars, env, kstk)
-        elif al_truthy(headp):
+        elif al_eq(headp, True):
             return xa_mod_pat_cont(xa_mod_rw_sym(pat, None, None, env), pvars, env, kstk)
         elif ((xa_mod_last_slash(sn, 0, -1) >= 0) or al_truthy(xa_mod_is_adt_ctor_p(sn, nth(4, env), env))):
             return xa_mod_pat_cont(xa_mod_rw_sym(pat, None, None, env), pvars, env, kstk)
@@ -1333,13 +1333,15 @@ def xa_mod_pat_rich_slots(slots, env, lex, pvars, acc):
         s = head(slots)
         k = head(s)
         v = nth(1, s)
-        if al_equal(k, "P"):
-            r = xa_mod_pat_eval(v, None, env, pvars, None)
+        if al_equal(k, "H"):
+            return xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_sym(v, None, None, env), acc))
+        elif al_equal(k, "P"):
+            r = xa_mod_pat_eval(v, sym("nested"), env, pvars, None)
             return xa_mod_pat_rich_slots(tail(slots), env, lex, tail(r), cons(head(r), acc))
         elif al_equal(k, "B"):
             return xa_mod_pat_rich_slots(tail(slots), env, lex, xa_avl_put(string_downcase(str(v)), True, pvars), cons(v, acc))
         elif al_equal(k, "T"):
-            return xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_type(v, xa_nth_safe(11, env), env), acc))
+            return xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_type_lex(v, xa_nth_safe(11, env), env, lex), acc))
         else:
             return xa_mod_pat_rich_slots(tail(slots), env, lex, pvars, cons(xa_mod_rw_expr(v, lex, env), acc))
 

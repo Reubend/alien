@@ -3416,7 +3416,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       } else {
         const auto xar_case_k = hd;
         if (al_equal(xar_case_k, al_sym("quote"))) {
-          return xa_fncap_scan_loop(rem, funs, st, effctx);
+          const auto st1 = al_if((al_is_pair(args) && al_is_sym(al_head(args)) && (!al_is_null(al_head(args)))), [&]() { return xa_fncap_mark_uq_name(st, al_str(al_head(args)), effctx); }, [&]() { return st; });
+          return xa_fncap_scan_loop(rem, funs, st1, effctx);
         } else if (al_equal(xar_case_k, al_sym("let"))) {
           if (al_is_null(al_is_pair(args)) || al_is_null(al_is_pair(al_tail(args)))) {
             return xa_fncap_scan_loop(rem, funs, st, effctx);

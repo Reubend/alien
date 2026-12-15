@@ -2769,7 +2769,8 @@ func xaFncapScanLoop(stk any, funs any, st any, effctx any) any {
 				__xar_case_k := hd
 				switch __xar_case_k {
 				case alSym("quote"):
-					return xaFncapScanLoop(rem, funs, st, effctx)
+					st1 := func() any { if (pairp(args) && symbolp(alHead(args)) && (!(alHead(args) == nil))) { return xaFncapMarkUqName(st, alStr(alHead(args)), effctx) }; return st }()
+					return xaFncapScanLoop(rem, funs, st1, effctx)
 				case alSym("let"):
 					if ((pairp(args) == nil) || (pairp(alTail(args)) == nil)) {
 						return xaFncapScanLoop(rem, funs, st, effctx)

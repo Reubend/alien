@@ -962,9 +962,9 @@
     ((symbolp pat)
      (let ((sn (string-downcase (str pat))))
        (cond
-         ((or (equal sn "_") (equal sn "nil") (equal sn "t") (and (equal sn "else") (null kstk)))
+         ((or (equal sn "_") (equal sn "nil") (equal sn "t") (and (equal sn "else") (null kstk) (null headp)))
           (xa-mod-pat-cont pat pvars env kstk))
-         (headp
+         ((eq headp t)
           (xa-mod-pat-cont (xa-mod-rw-sym pat nil nil env) pvars env kstk))
          ((or (>= (xa-mod-last-slash sn 0 -1) 0)
               (xa-mod-is-adt-ctor-p sn (nth 4 env) env))
@@ -1009,10 +1009,11 @@
            (k (car s))
            (v (nth 1 s)))
       (cond
+        ((equal k "H") (xa-mod-pat-rich-slots (cdr slots) env lex pvars (cons (xa-mod-rw-sym v nil nil env) acc)))
         ((equal k "P")
-         (let ((r (xa-mod-pat-eval v nil env pvars nil))) (xa-mod-pat-rich-slots (cdr slots) env lex (cdr r) (cons (car r) acc))))
+         (let ((r (xa-mod-pat-eval v 'nested env pvars nil))) (xa-mod-pat-rich-slots (cdr slots) env lex (cdr r) (cons (car r) acc))))
         ((equal k "B") (xa-mod-pat-rich-slots (cdr slots) env lex (xa-avl-put (string-downcase (str v)) t pvars) (cons v acc)))
-        ((equal k "T") (xa-mod-pat-rich-slots (cdr slots) env lex pvars (cons (xa-mod-rw-type v (xa-nth-safe 11 env) env) acc)))
+        ((equal k "T") (xa-mod-pat-rich-slots (cdr slots) env lex pvars (cons (xa-mod-rw-type-lex v (xa-nth-safe 11 env) env lex) acc)))
         (t (xa-mod-pat-rich-slots (cdr slots) env lex pvars (cons (xa-mod-rw-expr v lex env) acc)))))))
 
 ;; Module rewrite of `if-some` / `when-some` / `if-match` / `when-match` with their scoping: each binding-list

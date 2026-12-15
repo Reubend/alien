@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 92 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 94 fns, 0 structs | 0 effectful]
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -838,8 +838,24 @@ def xa_chk_licm_pfx_p(s):
         )
     )
 
+# Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive).
+def xa_chk_std_bind_p(s):
+    return (
+        (
+            al_equal(al_sub(string_downcase(s), 0, 7), "xa-std-")
+            if al_truthy((lambda c0: (al_bool(al_num_eq(c0, 120)) or al_bool(al_num_eq(c0, 88))))(al_at(s, 0)))
+            else None
+        )
+        if (al_len(s) >= 7)
+        else None
+    )
+
+# Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks.
+def xa_chk_bad_local_bind_p(s, allow_licm):
+    return al_or(xa_chk_bad_bind_p(s, allow_licm), lambda: xa_chk_std_bind_p(s))
+
 # Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
-# allowing `__xa_licm_`).
+# allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
 def xa_chk_bad_bind_p(s, allow_licm):
     n = al_len(s)
     if (n < 5):
@@ -862,6 +878,8 @@ def xa_chk_bad_bind_p(s, allow_licm):
                     return None
             else:
                 return None
+        elif (al_truthy(allow_licm) and (al_num_eq(c0, 120) or al_num_eq(c0, 88)) and (n >= 7)):
+            return al_equal(al_sub(string_downcase(s), 0, 7), "xa-std-")
         elif (al_num_eq(n, 5) and (al_num_eq(c0, 113) or al_num_eq(c0, 81))):
             return al_equal(string_downcase(s), "quote")
         else:
@@ -976,7 +994,7 @@ def xa_chk_let_bnds(bnds, acc):
             v = head(b)
             _ok = ((
                 raise_err(("Forbidden internal compiler op in user code: " + str(v)))
-                if al_truthy(xa_chk_bad_bind_p(str(v), True))
+                if al_truthy(xa_chk_bad_local_bind_p(str(v), True))
                 else True
             ) if symbolp(v) else ((
                 lambda vn:
@@ -986,7 +1004,7 @@ def xa_chk_let_bnds(bnds, acc):
                                 xa_chk_decl_loop(xa_ffi_push_any(tail(v), None))
                         )((
                                 raise_err(("Forbidden internal compiler op in user code: " + str(vn)))
-                                if al_truthy(xa_chk_bad_bind_p(str(vn), True))
+                                if al_truthy(xa_chk_bad_local_bind_p(str(vn), True))
                                 else True
                             ))
                         if symbolp(vn)
@@ -997,7 +1015,7 @@ def xa_chk_let_bnds(bnds, acc):
         else:
             _ok = (
                 raise_err(("Forbidden internal compiler op in user code: " + str(b)))
-                if (symbolp(b) and al_truthy(xa_chk_bad_bind_p(str(b), True)))
+                if (symbolp(b) and al_truthy(xa_chk_bad_local_bind_p(str(b), True)))
                 else True
             )
             return xa_chk_let_bnds(tail(bnds), acc)
@@ -1037,7 +1055,7 @@ def xa_chk_pat_loop(pstk):
         rem = tail(pstk)
         if symbolp(p):
             pn = str(p)
-            if al_truthy(xa_chk_bad_bind_p(pn, None)):
+            if al_truthy(xa_chk_bad_local_bind_p(pn, None)):
                 raise RuntimeError(("Forbidden internal compiler op in user code: " + pn))
             else:
                 return xa_chk_pat_loop(rem)
@@ -1100,7 +1118,7 @@ def xa_chk_syms_or_exprs(xs, allow_licm, rem):
         return rem
     elif (pairp(xs) is None):
         if symbolp(xs):
-            if al_truthy(xa_chk_bad_bind_p(str(xs), allow_licm)):
+            if al_truthy(xa_chk_bad_local_bind_p(str(xs), allow_licm)):
                 raise RuntimeError(("Forbidden internal compiler op in user code: " + str(xs)))
             else:
                 return rem
@@ -1109,7 +1127,7 @@ def xa_chk_syms_or_exprs(xs, allow_licm, rem):
     else:
         x = head(xs)
         if symbolp(x):
-            if al_truthy(xa_chk_bad_bind_p(str(x), allow_licm)):
+            if al_truthy(xa_chk_bad_local_bind_p(str(x), allow_licm)):
                 raise RuntimeError(("Forbidden internal compiler op in user code: " + str(x)))
             else:
                 return xa_chk_syms_or_exprs(tail(xs), allow_licm, rem)
@@ -1187,7 +1205,7 @@ def xa_chk_rest_tail(rest):
     elif (not (tail(rest) is None)):
         raise RuntimeError("Type error: no parameters may follow &rest")
     elif symbolp(head(rest)):
-        if al_truthy(xa_chk_bad_bind_p(str(head(rest)), None)):
+        if al_truthy(xa_chk_bad_local_bind_p(str(head(rest)), None)):
             raise RuntimeError(("Forbidden internal compiler op in user code: " + str(head(rest))))
         else:
             return True
@@ -1196,7 +1214,7 @@ def xa_chk_rest_tail(rest):
         symbolp(head(head(rest))) and
         pairp(tail(head(rest))) and
         (tail(tail(head(rest))) is None)):
-        if al_truthy(xa_chk_bad_bind_p(str(head(head(rest))), None)):
+        if al_truthy(xa_chk_bad_local_bind_p(str(head(head(rest))), None)):
             raise RuntimeError(("Forbidden internal compiler op in user code: " + str(head(head(rest)))))
         elif al_truthy(xa_type_is_unique_p(nth(1, head(rest)))):
             raise RuntimeError("Type error: &rest parameter cannot be unique")
@@ -1210,7 +1228,7 @@ def xa_chk_typed_params(ps):
     if (ps is None):
         return True
     elif (pairp(ps) is None):
-        if (symbolp(ps) and al_truthy(xa_chk_bad_bind_p(str(ps), None))):
+        if (symbolp(ps) and al_truthy(xa_chk_bad_local_bind_p(str(ps), None))):
             raise RuntimeError(("Forbidden internal compiler op in user code: " + str(ps)))
         else:
             return True
@@ -1219,11 +1237,16 @@ def xa_chk_typed_params(ps):
         if al_truthy(xa_rest_marker_p(p)):
             return xa_chk_rest_tail(tail(ps))
         elif symbolp(p):
-            if al_truthy(xa_chk_bad_bind_p(str(p), None)):
+            if al_truthy(xa_chk_bad_local_bind_p(str(p), None)):
                 raise RuntimeError(("Forbidden internal compiler op in user code: " + str(p)))
             else:
                 return xa_chk_typed_params(tail(ps))
         elif pairp(p):
+            _sp = (
+                raise_err(("Forbidden internal compiler op in user code: " + str(head(p))))
+                if (symbolp(head(p)) and al_truthy(xa_chk_std_bind_p(str(head(p)))))
+                else True
+            )
             _ok = xa_chk_decl_loop([p])
             return xa_chk_typed_params(tail(ps))
         else:
@@ -1724,7 +1747,7 @@ def xa_chk_defmacro_params_bad(ps):
     if (ps is None):
         return True
     elif symbolp(ps):
-        if al_truthy(xa_chk_bad_bind_p(str(ps), None)):
+        if al_truthy(xa_chk_bad_local_bind_p(str(ps), None)):
             raise RuntimeError(("Forbidden internal compiler op in user code: " + str(ps)))
         else:
             return True
@@ -1732,7 +1755,7 @@ def xa_chk_defmacro_params_bad(ps):
         p = head(ps)
         _ok = (
             raise_err(("Forbidden internal compiler op in user code: " + str(p)))
-            if (symbolp(p) and al_truthy(xa_chk_bad_bind_p(str(p), None)))
+            if (symbolp(p) and al_truthy(xa_chk_bad_local_bind_p(str(p), None)))
             else True
         )
         return xa_chk_defmacro_params_bad(tail(ps))
@@ -1807,7 +1830,7 @@ def xa_chk_internal_form_b(hd, hn, args, istop, rem, allow_stash):
         if pairp(args):
             vn = head(args)
             if symbolp(vn):
-                if al_truthy(xa_chk_bad_bind_p(str(vn), al_equal(hn, "setq"))):
+                if al_truthy(xa_chk_bad_local_bind_p(str(vn), al_equal(hn, "setq"))):
                     raise RuntimeError(("Forbidden internal compiler op in user code: " + str(vn)))
                 else:
                     return xa_check_internal_loop(xa_chk_push_exprs(tail(args), None, rem), allow_stash)

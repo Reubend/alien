@@ -1,0 +1,5 @@
+;; regress: modes=o1,o2,gc64k
+;; Record pattern puns must not bind reserved `__xa_*` or `xa-std-*` names.
+(def main () -> i64
+  (match (map ':xa-std-proper-list-p (lambda (x) t))
+    ((record (:xa-std-proper-list-p)) 1)))

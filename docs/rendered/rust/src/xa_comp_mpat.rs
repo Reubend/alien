@@ -110,7 +110,7 @@ pub fn xa_mpat_parse_field(it: Val) -> Val {
             panic!("{}", concat("Match error: record pattern key must be a keyword symbol, got ", format_sexp(k)));
         } else if (n == 1) {
             let nm = string_downcase((&kstr[1..kstr.len()] /* approximate: byte-string sub, panics off a UTF-8 boundary */));
-            if al_truthy(&(xa_str_in(nm, "t", "nil"))) {
+            if (al_truthy(&(xa_str_in(nm, "t", "nil"))) || al_truthy(&(xa_chk_bad_local_bind_p(nm, None)))) {
                 xa_mpat_tnil_err(it, kstr, nm)
             } else {
                 vec![kstr, "req", string_to_symbol(nm), None, true]
@@ -2378,7 +2378,7 @@ pub fn xa_mpat_bform_name_p(s: Val) -> Val {
     xa_str_in(s, "if-some", "when-some", "if-match", "when-match")
 }
 
-/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 pub fn xa_mpat_var_ok_p(x: Val) -> Val {
     if symbolp(x) {
         if (!x.is_none()) {
@@ -2387,7 +2387,13 @@ pub fn xa_mpat_var_ok_p(x: Val) -> Val {
                     let s = x.to_string();
                     (
                         (s.len() > 0) &&
-                        ((!(al_at(s, 0) == 58)) && (xa_str_in(string_downcase(s), "nil", "t", "_")).is_none())
+                        (
+                            (!(al_at(s, 0) == 58)) &&
+                            (
+                                (xa_str_in(string_downcase(s), "nil", "t", "_")).is_none() &&
+                                (xa_chk_bad_local_bind_p(s, None)).is_none()
+                            )
+                        )
                     )
                 }
             } else {
@@ -2627,7 +2633,12 @@ pub fn xa_mpat_pslots_loop(stk: Val, acc: Val, full: Val) -> Val {
             } else if (hn == "record") {
                 xa_mpat_pslots_loop(xa_mpat_push_items(reverse(tail(p)), rem), acc, full)
             } else {
-                xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(reverse(tail(p)), "p", rem), acc, full)
+                let acc1 = if (al_truthy(&(full)) && (!(al_truthy(&(xa_str_in(hn, "cons", "vec", "list", "or")))))) {
+                    cons(vec!["H", head(p)], acc)
+                } else {
+                    acc
+                };
+                xa_mpat_pslots_loop(xa_air_opt_kd_add_ref_aliases(reverse(tail(p)), "p", rem), acc1, full)
             }
         }
     }
@@ -2697,7 +2708,15 @@ pub fn xa_mpat_pfill_eval(p: Val, vals: Val, kstk: Val, full: Val) -> Val {
     } else if tail(p).is_none() {
         xa_mpat_pfill_cont(p, vals, kstk, full)
     } else {
-        xa_mpat_pfill_eval(nth(1, p), vals, cons(vec!["l", vec![head(p)], tail(tail(p))], kstk), full)
+        let need_h = if al_truthy(&(full)) {
+            (!(al_truthy(&(xa_str_in(hn, "cons", "vec", "list", "or")))))
+        } else {
+            None
+        };
+        xa_mpat_pfill_eval(nth(1, p), (if al_truthy(&(need_h)) { tail(vals) } else { vals }), cons(
+            vec!["l", vec![(if al_truthy(&(need_h)) { head(vals) } else { head(p) })], tail(tail(p))],
+            kstk
+        ), full)
     }
 }
 

@@ -2657,7 +2657,13 @@ xa_fncap_scan_loop(Stk, Funs, St, Effctx) ->
                         true -> xa_fncap_scan_loop(xa_push_exprs_with(Bnd, Rem, Expr), Funs, xa_fncap_st_ind(St), Effctx);
                         false ->
                             case Hd of
-                                quote -> xa_fncap_scan_loop(Rem, Funs, St, Effctx);
+                                quote -> St1_1 = case ((is_list(Args) andalso Args =/= []) andalso
+                                    is_atom(al_car(Args)) andalso
+                                    (not al_null(al_car(Args)))) of
+                                    true -> xa_fncap_mark_uq_name(St, al_str(al_car(Args)), Effctx);
+                                    false -> St
+                                end,
+                                xa_fncap_scan_loop(Rem, Funs, St1_1, Effctx);
                                 'let' -> case (al_null((is_list(Args) andalso Args =/= [])) orelse al_null(al_pairp(al_cdr(Args)))) of
                                     true -> xa_fncap_scan_loop(Rem, Funs, St, Effctx);
                                     false ->
@@ -2691,12 +2697,12 @@ xa_fncap_scan_loop(Stk, Funs, St, Effctx) ->
                                         _Uqok = xa_chk_binder_uniq_loop(al_car(Args)),
                                         _Nvok = xa_chk_binder_not_values_loop(al_car(Args)),
                                         Nbnd = xa_sym_set_add_list(xa_pure_param_names(al_car(Args), nil), Bnd),
-                                        St1_1 = case al_truthy(xa_pure_typed_binder_p(al_car(Args))) of
+                                        St1_2 = case al_truthy(xa_pure_typed_binder_p(al_car(Args))) of
                                             true -> xa_fncap_st_uniq_bit(St, 10);
                                             false -> St
                                         end,
                                         S1 = al_cons(al_cons(al_nth(1, Args), xa_fncap_noret(Bnd, Effctx)), xa_fncap_push_seq(Nbnd, Rem, al_cdr(al_cdr(Args)), Effctx)),
-                                        xa_fncap_scan_loop(S1, Funs, St1_1, Effctx)
+                                        xa_fncap_scan_loop(S1, Funs, St1_2, Effctx)
                                 end;
                                 lambda -> case al_null((is_list(Args) andalso Args =/= [])) of
                                     true -> xa_fncap_scan_loop(Rem, Funs, St, Effctx);
@@ -2708,12 +2714,12 @@ xa_fncap_scan_loop(Stk, Funs, St, Effctx) ->
                                         end,
                                         _Lhok = xa_chk_lam_hdr_types(Lh),
                                         Nbnd_1 = xa_sym_set_add_list(al_nth(1, Lh), Bnd),
-                                        St1_2 = case al_truthy(xa_uq_ps_has_uniq_p(al_nth(0, Lh))) of
+                                        St1_3 = case al_truthy(xa_uq_ps_has_uniq_p(al_nth(0, Lh))) of
                                             true -> xa_fncap_st_uniq(St);
                                             false -> St
                                         end,
                                         St2 = xa_fncap_st_uniq_bit(
-                                            St1_2,
+                                            St1_3,
                                             case (al_truthy(xa_pure_typed_binder_p(al_nth(0, Lh))) orelse al_truthy(al_nth(2, Lh))) of
                                                 true -> 10;
                                                 false -> 8
@@ -2761,8 +2767,8 @@ xa_fncap_scan_loop(Stk, Funs, St, Effctx) ->
                                                             false -> 0
                                                         end,
                                                         Bits = (8 bor (B1 bor B2)),
-                                                        St1_3 = xa_fncap_st_uniq_bit(St, Bits),
-                                                        xa_fncap_scan_loop(S1_3, Funs, St1_3, Effctx);
+                                                        St1_4 = xa_fncap_st_uniq_bit(St, Bits),
+                                                        xa_fncap_scan_loop(S1_3, Funs, St1_4, Effctx);
                                                         false -> case (Hn =:= "__xa_while") of
                                                             true -> xa_fncap_scan_loop(xa_push_exprs_with(xa_fncap_noret(Bnd, Effctx), Rem, Args), Funs, St, Effctx);
                                                             false -> xa_fncap_scan_call(Hn, Args, Bnd, Rem, Funs, St, Effctx)

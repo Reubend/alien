@@ -1463,9 +1463,9 @@ func xaModPatEval(_ pat: Any?, _ headp: Any?, _ env: Any?, _ pvars: Any?, _ kstk
         return xaModPatCont(pat, pvars, env, kstk)
     } else if symbolp(pat) {
         let sn = stringDowncase(String(pat))
-        if (sn == "_" || sn == "nil" || sn == "t" || (sn == "else" && kstk == nil)) {
+        if (sn == "_" || sn == "nil" || sn == "t" || (sn == "else" && kstk == nil && headp == nil)) {
             return xaModPatCont(pat, pvars, env, kstk)
-        } else if headp != nil {
+        } else if headp == true {
             return xaModPatCont(xaModRwSym(pat, nil, nil, env), pvars, env, kstk)
         } else if (xaModLastSlash(sn, 0, -1) >= 0 || (xaModIsAdtCtorP(sn, nth(4, env), env)) != nil) {
             return xaModPatCont(xaModRwSym(pat, nil, nil, env), pvars, env, kstk)
@@ -1511,13 +1511,21 @@ func xaModPatRichSlots(_ slots: Any?, _ env: Any?, _ lex: Any?, _ pvars: Any?, _
         let s = slots.0
         let k = s.0
         let v = nth(1, s)
-        if k == "P" {
-            let r = xaModPatEval(v, nil, env, pvars, nil)
+        if k == "H" {
+            return xaModPatRichSlots(slots.1, env, lex, pvars, (xaModRwSym(v, nil, nil, env), acc))
+        } else if k == "P" {
+            let r = xaModPatEval(v, "nested", env, pvars, nil)
             return xaModPatRichSlots(slots.1, env, lex, r.1, (r.0, acc))
         } else if k == "B" {
             return xaModPatRichSlots(slots.1, env, lex, xaAvlPut(stringDowncase(String(v)), true, pvars), (v, acc))
         } else if k == "T" {
-            return xaModPatRichSlots(slots.1, env, lex, pvars, (xaModRwType(v, xaNthSafe(11, env), env), acc))
+            return xaModPatRichSlots(
+                slots.1,
+                env,
+                lex,
+                pvars,
+                (xaModRwTypeLex(v, xaNthSafe(11, env), env, lex), acc)
+            )
         } else {
             return xaModPatRichSlots(slots.1, env, lex, pvars, (xaModRwExpr(v, lex, env), acc))
         }

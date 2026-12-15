@@ -2731,7 +2731,8 @@ fun xaFncapScanLoop(stk: Any?, funs: Any?, st: Any?, effctx: Any?): Any? {
                 } else {
                     when (hd) {
                         "quote" -> {
-                            return xaFncapScanLoop(rem, funs, st, effctx)
+                            val st1 = if (pairp(args) && symbolp(args.first) && args.first != null) xaFncapMarkUqName(st, args.first.toString(), effctx) else st
+                            return xaFncapScanLoop(rem, funs, st1, effctx)
                         }
                         "let" -> {
                             if (pairp(args) == null || pairp(args.second) == null) {

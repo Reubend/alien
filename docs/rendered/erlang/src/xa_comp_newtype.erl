@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 178 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 179 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_nt_err/1, xa_nt_head_name/1, xa_nt_head_p/2, xa_nt_head_any_p/1, xa_nt_import_aliases/2, xa_nt_any_top_p/1, xa_nt_any_p/1, xa_nt_desugar_forms/1, xa_nt_nested_roots/2, xa_nt_case_bodies/2, xa_nt_head_cand/1, xa_nt_chk_nested/2, xa_nt_ds_list/3, xa_nt_ds_body/3, xa_nt_valid_sym_p/1, xa_nt_valid_binder_p/1, xa_nt_valid_type_ident_p/1, xa_nt_numeric_text_p/1, xa_nt_valid_type_sym_p/1, xa_nt_chk_tparams/2, xa_nt_chk_hdr/1, xa_nt_chk_base/1, xa_nt_chk_field/1, xa_nt_len_slot/1, xa_nt_chk_len_expr/2, xa_nt_chk_no_len_param/2, xa_nt_hdr_tparams/2, xa_nt_desugar_form/1, xa_nt_decl_args/2, xa_nt_unit/2, xa_nt_nested_err/0, xa_nt_marker_p/1, xa_nt_strip_marker/1, xa_nt_carrier_spec/1, xa_nt_carrier_p/1, xa_nt_chk_carrier/1, xa_nt_meta/1, xa_nt_meta_tparams/2, xa_nt_meta_form_p/1, xa_nt_collect_metas/2, xa_nt_step_name/2, xa_nt_mentions_p/2, xa_nt_plain_tps/2, xa_nt_fmt_path/2, xa_nt_resolve_chain/3, xa_nt_resolve_chain_next/5, xa_nt_code_rk/1, xa_nt_affine_raw_p/1, xa_nt_seed_reps/2, xa_nt_names/2, xa_nt_collect_bases/2, xa_nt_collect_all/3, xa_nt_collect_bodies/2, xa_nt_unwrap_top/1, xa_nt_meta_forms/2, xa_nt_seed_typmeta/2, xa_nt_scan_seed/2, xa_nt_imported_names/2, xa_nt_drop_names/3, xa_nt_helper_seed/3, xa_nt_helper_names/2, xa_nt_defun_name/1, xa_nt_chk_helper_redefs/7, xa_nt_chk_helper_hits/2, xa_nt_helper_clash/2, xa_nt_genfn_count/2, xa_nt_rep/2, xa_nt_rep_test/3, xa_nt_raw_read/4, xa_nt_tpsyms/1, xa_nt_mk_fn/3, xa_nt_strip_nil/1, xa_nt_acc_fn/3, xa_nt_with_fn/3, xa_nt_pred_fn/3, xa_nt_expand_decl/3, xa_nt_code/2, xa_nt_code_of_raw/2, xa_nt_norm_code/2, xa_nt_code_p/1, xa_nt_code_name/1, xa_nt_code_cls/1, xa_nt_cast_head_p/1, xa_nt_cast_type/1, xa_nt_cast_code/3, xa_nt_fn_plain_tps/2, xa_nt_code_cls_of/1, xa_nt_member_cls/2, xa_nt_members/1, xa_nt_members_inner/1, xa_nt_overlap/4, xa_nt_cls_overlap_p/2, xa_nt_chk_pred_call/3, xa_nt_disp/1, xa_nt_pred_name/2, xa_nt_chk_pred_value/2, xa_nt_code_has_nt_p/1, xa_nt_list_has_nt_p/1, xa_nt_all_known_p/1, xa_nt_member_in_p/2, xa_nt_common_p/2, xa_nt_code_disp/1, xa_nt_disp_list/2, xa_nt_ident/1, xa_nt_known_p/1, xa_nt_chk_eq_call/3, xa_nt_eq_err/3, xa_nt_chk_case_mono/5, xa_nt_case_lit/1, xa_nt_lit_kind/1, xa_nt_lit_kind_list/1, xa_nt_coll_op_p/1, xa_nt_chk_coll_call/3, xa_nt_eq_op_p/1, xa_nt_refined_name_p/3, xa_nt_refined_claims/3, xa_nt_gref_var/3, xa_nt_gref_push_g/6, xa_nt_gref_push_pol/3, xa_nt_gref_pol/4, xa_nt_gref_pos/3, xa_nt_gref_neg/3, xa_nt_gref_bare_name_p/1, xa_nt_gref_bare_p/2, xa_nt_gref_leaf/4, xa_nt_gref_hole/4, xa_nt_gref_step/5, xa_nt_gref_zip_g/6, xa_nt_gref_rec_pairs/4, xa_nt_gref_unknown_fields/2, xa_nt_gref_seq/1, xa_nt_gref_elems/4, xa_nt_gref_app_p/2, xa_nt_gref_seq_pairs/3, xa_nt_gref_to_each/3, xa_nt_gref_zip/3, xa_nt_gchk_refined/4, xa_nt_gchk_refined_in/4, xa_nt_gchk_refined_args/4, xa_nt_gchk_refined_unk/3, xa_nt_chk_sym_val/3, xa_nt_chk_mono_call/6, xa_nt_gmember_code/2, xa_nt_gcode/3, xa_nt_gcode_list/4, xa_nt_gchk_call/5, xa_nt_gchk_apply/4, xa_nt_gchk_refined_els/4, xa_nt_gchk_refined_all/4, xa_nt_geq_code/3, xa_nt_strip_struct_pfx/2, xa_nt_gcast_term/2, xa_nt_ntu_p/1, xa_nt_ntb_p/1, xa_nt_amp_of/1, xa_nt_rw_ref/4, xa_nt_bang_of/1, xa_nt_amp_base/1, xa_nt_head_ref/2, xa_nt_rw_type/2, xa_nt_rw_types/3, xa_nt_rw_params/3, xa_nt_rw_tail/2, xa_nt_rw_binds/3, xa_nt_typed_bind_p/1, xa_nt_rw_expr/2, xa_nt_rw_variants/3, xa_nt_rw_vfields/3, xa_nt_rw_list/3, xa_nt_rw_top_list/3, xa_nt_rw_top_variants/4, xa_nt_rw_forms/2, xa_nt_affine_acc_name/3, xa_nt_proj_step_p/3, xa_nt_proj_root/3, xa_nt_proj_call_p/3, xa_nt_unproj_args/4, xa_nt_mod_rw_prefixed/3]).
+-export([xa_nt_err/1, xa_nt_head_name/1, xa_nt_head_p/2, xa_nt_head_any_p/1, xa_nt_import_aliases/2, xa_nt_any_top_p/1, xa_nt_any_p/1, xa_nt_desugar_forms/1, xa_nt_nested_roots/2, xa_nt_case_bodies/2, xa_nt_head_cand/1, xa_nt_chk_nested/2, xa_nt_ds_list/3, xa_nt_ds_body/3, xa_nt_valid_sym_p/1, xa_nt_valid_binder_p/1, xa_nt_valid_type_ident_p/1, xa_nt_numeric_text_p/1, xa_nt_valid_type_sym_p/1, xa_nt_chk_tparams/2, xa_nt_chk_hdr/1, xa_nt_chk_base/1, xa_nt_chk_field/1, xa_nt_len_slot/1, xa_nt_chk_len_expr/2, xa_nt_chk_no_len_param/2, xa_nt_hdr_tparams/2, xa_nt_desugar_form/1, xa_nt_decl_args/2, xa_nt_unit/2, xa_nt_nested_err/0, xa_nt_marker_p/1, xa_nt_strip_marker/1, xa_nt_carrier_spec/1, xa_nt_carrier_p/1, xa_nt_chk_carrier/1, xa_nt_meta/1, xa_nt_meta_tparams/2, xa_nt_meta_form_p/1, xa_nt_collect_metas/2, xa_nt_step_name/2, xa_nt_mentions_p/2, xa_nt_plain_tps/2, xa_nt_fmt_path/2, xa_nt_resolve_chain/3, xa_nt_resolve_chain_next/5, xa_nt_code_rk/1, xa_nt_affine_raw_p/1, xa_nt_seed_reps/2, xa_nt_names/2, xa_nt_collect_bases/2, xa_nt_collect_all/3, xa_nt_collect_bodies/2, xa_nt_unwrap_top/1, xa_nt_meta_forms/2, xa_nt_seed_typmeta/2, xa_nt_scan_seed/2, xa_nt_imported_names/2, xa_nt_drop_names/3, xa_nt_helper_seed/3, xa_nt_helper_names/2, xa_nt_defun_name/1, xa_nt_chk_helper_redefs/7, xa_nt_chk_helper_hits/2, xa_nt_helper_clash/2, xa_nt_genfn_count/2, xa_nt_rep/2, xa_nt_rep_test/3, xa_nt_raw_read/4, xa_nt_tpsyms/1, xa_nt_mk_fn/3, xa_nt_strip_nil/1, xa_nt_acc_fn/3, xa_nt_with_fn/3, xa_nt_pred_fn/3, xa_nt_expand_decl/3, xa_nt_code/2, xa_nt_code_of_raw/2, xa_nt_norm_code/2, xa_nt_code_p/1, xa_nt_code_name/1, xa_nt_code_cls/1, xa_nt_cast_head_p/1, xa_nt_cast_type/1, xa_nt_cast_code/3, xa_nt_fn_plain_tps/2, xa_nt_code_cls_of/1, xa_nt_member_cls/2, xa_nt_members/1, xa_nt_members_inner/1, xa_nt_overlap/4, xa_nt_cls_overlap_p/2, xa_nt_chk_pred_call/3, xa_nt_disp/1, xa_nt_pred_name/2, xa_nt_chk_pred_value/2, xa_nt_code_has_nt_p/1, xa_nt_list_has_nt_p/1, xa_nt_all_known_p/1, xa_nt_member_in_p/2, xa_nt_common_p/2, xa_nt_code_disp/1, xa_nt_disp_list/2, xa_nt_ident/1, xa_nt_known_p/1, xa_nt_chk_eq_call/3, xa_nt_eq_err/3, xa_nt_chk_case_mono/5, xa_nt_case_lit/2, xa_nt_lit_kind_elem/2, xa_nt_lit_kind/2, xa_nt_lit_kind_list/2, xa_nt_coll_op_p/1, xa_nt_chk_coll_call/3, xa_nt_eq_op_p/1, xa_nt_refined_name_p/3, xa_nt_refined_claims/3, xa_nt_gref_var/3, xa_nt_gref_push_g/6, xa_nt_gref_push_pol/3, xa_nt_gref_pol/4, xa_nt_gref_pos/3, xa_nt_gref_neg/3, xa_nt_gref_bare_name_p/1, xa_nt_gref_bare_p/2, xa_nt_gref_leaf/4, xa_nt_gref_hole/4, xa_nt_gref_step/5, xa_nt_gref_zip_g/6, xa_nt_gref_rec_pairs/4, xa_nt_gref_unknown_fields/2, xa_nt_gref_seq/1, xa_nt_gref_elems/4, xa_nt_gref_app_p/2, xa_nt_gref_seq_pairs/3, xa_nt_gref_to_each/3, xa_nt_gref_zip/3, xa_nt_gchk_refined/4, xa_nt_gchk_refined_in/4, xa_nt_gchk_refined_args/4, xa_nt_gchk_refined_unk/3, xa_nt_chk_sym_val/3, xa_nt_chk_mono_call/6, xa_nt_gmember_code/2, xa_nt_gcode/3, xa_nt_gcode_list/4, xa_nt_gchk_call/5, xa_nt_gchk_apply/4, xa_nt_gchk_refined_els/4, xa_nt_gchk_refined_all/4, xa_nt_geq_code/3, xa_nt_strip_struct_pfx/2, xa_nt_gcast_term/2, xa_nt_ntu_p/1, xa_nt_ntb_p/1, xa_nt_amp_of/1, xa_nt_rw_ref/4, xa_nt_bang_of/1, xa_nt_amp_base/1, xa_nt_head_ref/2, xa_nt_rw_type/2, xa_nt_rw_types/3, xa_nt_rw_params/3, xa_nt_rw_tail/2, xa_nt_rw_binds/3, xa_nt_typed_bind_p/1, xa_nt_rw_expr/2, xa_nt_rw_variants/3, xa_nt_rw_vfields/3, xa_nt_rw_list/3, xa_nt_rw_top_list/3, xa_nt_rw_top_variants/4, xa_nt_rw_forms/2, xa_nt_affine_acc_name/3, xa_nt_proj_step_p/3, xa_nt_proj_root/3, xa_nt_proj_call_p/3, xa_nt_unproj_args/4, xa_nt_mod_rw_prefixed/3]).
 
 %% Raises a newtype declaration diagnostic with the exact `Macro expansion error:` prefix the old macro produced.
 xa_nt_err(Msg) ->
@@ -1494,16 +1494,18 @@ xa_nt_eq_err(Op, D1, D2) ->
     error(("Type error: " ++ (Op ++ (" compares " ++ (D1 ++ (" with " ++ (D2 ++ "; newtypes are erased to their base representation, so unwrap both sides or compare values of one type"))))))).
 
 %% Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-%% the caller threads through) when admissible.
+%% the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 xa_nt_chk_case_mono(Scrut, Cls, Env, State, V) ->
     St = al_nth(2, State),
     case ((St =:= nil orelse St =:= []) orelse al_null(xa_sb_has_p(" ?nt", St))) of
         true -> V;
         false ->
-            N = xa_nt_ident(xa_typ_infer_val(Scrut, Env, State)),
+            Ts = xa_typ_infer_val(Scrut, Env, State),
+            N = xa_nt_ident(Ts),
+            OptP = ((not (N =:= nil orelse N =:= [])) andalso (not (N =:= Ts))),
             Lit = case (N =:= nil orelse N =:= []) of
                 true -> nil;
-                false -> xa_nt_case_lit(Cls)
+                false -> xa_nt_case_lit(Cls, OptP)
             end,
             case (Lit =:= nil orelse Lit =:= []) of
                 true -> V;
@@ -1511,44 +1513,92 @@ xa_nt_chk_case_mono(Scrut, Cls, Env, State, V) ->
             end
     end.
 
-%% Type name of the first number or string literal key among `case` clauses, else nil.
-xa_nt_case_lit(Cls) ->
+%% Type name of the first disallowed literal key among `case` clauses, else nil.
+xa_nt_case_lit(Cls, OptP) ->
     case al_null((is_list(Cls) andalso Cls =/= [])) of
         true -> nil;
         false -> case al_null(al_pairp(al_car(Cls))) of
-            true -> xa_nt_case_lit(al_cdr(Cls));
-            false -> K = xa_nt_lit_kind(al_car(al_car(Cls))),
+            true -> xa_nt_case_lit(al_cdr(Cls), OptP);
+            false -> K = xa_nt_lit_kind(al_car(al_car(Cls)), OptP),
             case (K =:= nil orelse K =:= []) of
-                true -> xa_nt_case_lit(al_cdr(Cls));
+                true -> xa_nt_case_lit(al_cdr(Cls), OptP);
                 false -> K
             end
         end
     end.
 
-%% Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-xa_nt_lit_kind(K) ->
-    case is_list(K) of
-        true -> "str";
-        false -> case (is_number(K) andalso is_float(K)) of
-            true -> "f64";
-            false -> case is_number(K) of
-                true -> "i64";
-                false -> case ((is_list(K) andalso K =/= []) andalso al_null(xa_str_in(xa_nt_head_name(K), "quote"))) of
-                    true -> xa_nt_lit_kind_list(K);
-                    false -> nil
+%% Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+xa_nt_lit_kind_elem(K, OptP) ->
+    case (K =:= nil orelse K =:= []) of
+        true -> case al_truthy(OptP) of
+            true -> nil;
+            false -> "nil"
+        end;
+        false -> case (K =:= true) of
+            true -> "bool";
+            false -> case is_list(K) of
+                true -> "str";
+                false -> case (is_number(K) andalso is_float(K)) of
+                    true -> "f64";
+                    false -> case is_number(K) of
+                        true -> "i64";
+                        false -> case is_atom(K) of
+                            true -> ("'" ++ string:lowercase(al_str(K)));
+                            false -> nil
+                        end
+                    end
                 end
             end
         end
     end.
 
-%% List form of `xa-nt-lit-kind`.
-xa_nt_lit_kind_list(Ks) ->
+%% Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+xa_nt_lit_kind(K, OptP) ->
+    case (K =:= nil orelse K =:= []) of
+        true -> case al_truthy(OptP) of
+            true -> nil;
+            false -> "nil"
+        end;
+        false -> case (K =:= true) of
+            true -> nil;
+            false -> case is_list(K) of
+                true -> "str";
+                false -> case (is_number(K) andalso is_float(K)) of
+                    true -> "f64";
+                    false -> case is_number(K) of
+                        true -> "i64";
+                        false -> case is_atom(K) of
+                            true -> Low = string:lowercase(al_str(K)),
+                            case al_truthy(xa_str_in(Low, "else", "otherwise", "default", "t")) of
+                                true -> nil;
+                                false -> ("'" ++ Low)
+                            end;
+                            false -> case ((is_list(K) andalso K =/= []) andalso
+                                (xa_nt_head_name(K) =:= "quote") andalso
+                                al_pairp(al_cdr(K))) of
+                                true -> xa_nt_lit_kind_elem(al_nth(1, K), OptP);
+                                false -> case (is_list(K) andalso K =/= []) of
+                                    true -> xa_nt_lit_kind_list(K, OptP);
+                                    false -> nil
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end.
+
+%% List form of `xa-nt-lit-kind-elem`.
+xa_nt_lit_kind_list(Ks, OptP) ->
     case al_null((is_list(Ks) andalso Ks =/= [])) of
         true -> nil;
-        false -> case (is_list(al_car(Ks)) orelse is_number(al_car(Ks))) of
-            true -> xa_nt_lit_kind(al_car(Ks));
-            false -> xa_nt_lit_kind_list(al_cdr(Ks))
-        end
+        false ->
+            D = xa_nt_lit_kind_elem(al_car(Ks), OptP),
+            case (D =:= nil orelse D =:= []) of
+                true -> xa_nt_lit_kind_list(al_cdr(Ks), OptP);
+                false -> D
+            end
     end.
 
 %% Collection builtins that never apply to a newtype implicitly (message 19).

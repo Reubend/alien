@@ -258,7 +258,7 @@ func xaMpatParseField(it any) any {
 			panic(alCat("Match error: record pattern key must be a keyword symbol, got ", formatSexp(k)))
 		} else if alEqual(n, 1) {
 			nm := stringDowncase(alSub(kstr, 1, alLen(kstr)))
-			if alTruthy(xaStrIn(nm, "t", "nil")) {
+			if (alTruthy(xaStrIn(nm, "t", "nil")) || alTruthy(xaChkBadLocalBindP(nm, nil))) {
 				return xaMpatTnilErr(it, kstr, nm)
 			} else {
 				return []any{kstr, "req", alSym(nm), nil, true}
@@ -2865,7 +2865,7 @@ func xaMpatBformNameP(s any) any {
 	return xaStrIn(s, "if-some", "when-some", "if-match", "when-match")
 }
 
-// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 func xaMpatVarOkP(x any) any {
 	return alAnd(
 		symbolp(x),
@@ -2880,7 +2880,8 @@ func xaMpatVarOkP(x any) any {
 								s := alStr(x)
 								return ((alLen(s) > 0) &&
 									(!(alEqual(alAt(s, 0), 58))) &&
-									(xaStrIn(stringDowncase(s), "nil", "t", "_") == nil))
+									(xaStrIn(stringDowncase(s), "nil", "t", "_") == nil) &&
+									(xaChkBadLocalBindP(s, nil) == nil))
 							}()
 						},
 					)
@@ -3130,7 +3131,8 @@ func xaMpatPslotsLoop(stk any, acc any, full any) any {
 			} else if alEqual(hn, "record") {
 				return xaMpatPslotsLoop(xaMpatPushItems(reverse(alTail(p)), rem), acc, full)
 			} else {
-				return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(alTail(p)), "p", rem), acc, full)
+				acc1 := func() any { if (alTruthy(full) && (!(alTruthy(xaStrIn(hn, "cons", "vec", "list", "or"))))) { return alCons([]any{"H", alHead(p)}, acc) }; return acc }()
+				return xaMpatPslotsLoop(xaAirOptKdAddRefAliases(reverse(alTail(p)), "p", rem), acc1, full)
 			}
 		}
 	}
@@ -3208,10 +3210,15 @@ func xaMpatPfillEval(p any, vals any, kstk any, full any) any {
 	} else if (alTail(p) == nil) {
 		return xaMpatPfillCont(p, vals, kstk, full)
 	} else {
+		needH := alAnd(full, func() any { return (!(alTruthy(xaStrIn(hn, "cons", "vec", "list", "or")))) })
 		return xaMpatPfillEval(
 			nth(1, p),
-			vals,
-			alCons([]any{"l", []any{alHead(p)}, alTail(alTail(p))}, kstk),
+			func() any { if alTruthy(needH) { return alTail(vals) }; return vals }(),
+			alCons([]any{
+				"l",
+				[]any{func() any { if alTruthy(needH) { return alHead(vals) }; return alHead(p) }()},
+				alTail(alTail(p)),
+			}, kstk),
 			full,
 		)
 	}

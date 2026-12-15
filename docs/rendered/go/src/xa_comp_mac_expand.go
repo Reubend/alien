@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 94 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1122,8 +1122,31 @@ func xaChkLicmPfxP(s any) any {
 		alEqual(alSub(stringDowncase(s), 0, 10), "__xa_licm_"))
 }
 
+// Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive).
+func xaChkStdBindP(s any) any {
+	return alAnd(
+		(alLen(s) >= 7),
+		func() any {
+			return alAnd(
+				func() any {
+					c0 := alAt(s, 0)
+					return ((c0 == 120) || (c0 == 88))
+				}(),
+				func() any {
+					return alEqual(alSub(stringDowncase(s), 0, 7), "xa-std-")
+				},
+			)
+		},
+	)
+}
+
+// Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks.
+func xaChkBadLocalBindP(s any, allowLicm any) any {
+	return alOr(xaChkBadBindP(s, allowLicm), func() any { return xaChkStdBindP(s) })
+}
+
 // Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
-// allowing `__xa_licm_`).
+// allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
 func xaChkBadBindP(s any, allowLicm any) any {
 	n := alLen(s)
 	if (n < 5) {
@@ -1149,6 +1172,8 @@ func xaChkBadBindP(s any, allowLicm any) any {
 			} else {
 				return nil
 			}
+		} else if (alTruthy(allowLicm) && ((c0 == 120) || (c0 == 88)) && (n >= 7)) {
+			return alEqual(alSub(stringDowncase(s), 0, 7), "xa-std-")
 		} else if ((n == 5) && ((c0 == 113) || (c0 == 81))) {
 			return alEqual(stringDowncase(s), "quote")
 		} else {
@@ -1278,7 +1303,7 @@ func xaChkLetBnds(bnds any, acc any) any {
 			v := alHead(b)
 			_ok := func() any {
 				if symbolp(v) {
-					if alTruthy(xaChkBadBindP(alStr(v), true)) {
+					if alTruthy(xaChkBadLocalBindP(alStr(v), true)) {
 						panic(alCat("Forbidden internal compiler op in user code: ", alStr(v)))
 					} else {
 						return true
@@ -1286,7 +1311,7 @@ func xaChkLetBnds(bnds any, acc any) any {
 				} else if pairp(v) {
 					vn := alHead(v)
 					if symbolp(vn) {
-						_vok := func() any { if alTruthy(xaChkBadBindP(alStr(vn), true)) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(vn))) }() }; return true }()
+						_vok := func() any { if alTruthy(xaChkBadLocalBindP(alStr(vn), true)) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(vn))) }() }; return true }()
 						return xaChkDeclLoop(xaFfiPushAny(alTail(v), nil))
 					} else {
 						return xaChkDeclLoop([]any{v})
@@ -1297,7 +1322,7 @@ func xaChkLetBnds(bnds any, acc any) any {
 			}()
 			return xaChkLetBnds(alTail(bnds), xaChkPushExprs(alTail(b), nil, acc))
 		} else {
-			_ok := func() any { if (symbolp(b) && alTruthy(xaChkBadBindP(alStr(b), true))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(b))) }() }; return true }()
+			_ok := func() any { if (symbolp(b) && alTruthy(xaChkBadLocalBindP(alStr(b), true))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(b))) }() }; return true }()
 			return xaChkLetBnds(alTail(bnds), acc)
 		}
 	}
@@ -1344,7 +1369,7 @@ func xaChkPatLoop(pstk any) any {
 		rem := alTail(pstk)
 		if symbolp(p) {
 			pn := alStr(p)
-			if alTruthy(xaChkBadBindP(pn, nil)) {
+			if alTruthy(xaChkBadLocalBindP(pn, nil)) {
 				panic(alCat("Forbidden internal compiler op in user code: ", pn))
 			} else {
 				return xaChkPatLoop(rem)
@@ -1419,7 +1444,7 @@ func xaChkSymsOrExprs(xs any, allowLicm any, rem any) any {
 		return rem
 	} else if (pairp(xs) == nil) {
 		if symbolp(xs) {
-			if alTruthy(xaChkBadBindP(alStr(xs), allowLicm)) {
+			if alTruthy(xaChkBadLocalBindP(alStr(xs), allowLicm)) {
 				panic(alCat("Forbidden internal compiler op in user code: ", alStr(xs)))
 			} else {
 				return rem
@@ -1430,7 +1455,7 @@ func xaChkSymsOrExprs(xs any, allowLicm any, rem any) any {
 	} else {
 		x := alHead(xs)
 		if symbolp(x) {
-			if alTruthy(xaChkBadBindP(alStr(x), allowLicm)) {
+			if alTruthy(xaChkBadLocalBindP(alStr(x), allowLicm)) {
 				panic(alCat("Forbidden internal compiler op in user code: ", alStr(x)))
 			} else {
 				return xaChkSymsOrExprs(alTail(xs), allowLicm, rem)
@@ -1524,7 +1549,7 @@ func xaChkRestTail(rest any) any {
 	} else if (!(alTail(rest) == nil)) {
 		panic("Type error: no parameters may follow &rest")
 	} else if symbolp(alHead(rest)) {
-		if alTruthy(xaChkBadBindP(alStr(alHead(rest)), nil)) {
+		if alTruthy(xaChkBadLocalBindP(alStr(alHead(rest)), nil)) {
 			panic(alCat("Forbidden internal compiler op in user code: ", alStr(alHead(rest))))
 		} else {
 			return true
@@ -1534,7 +1559,7 @@ func xaChkRestTail(rest any) any {
 		symbolp(alHead(alHead(rest))) &&
 		pairp(alTail(alHead(rest))) &&
 		(alTail(alTail(alHead(rest))) == nil)) {
-		if alTruthy(xaChkBadBindP(alStr(alHead(alHead(rest))), nil)) {
+		if alTruthy(xaChkBadLocalBindP(alStr(alHead(alHead(rest))), nil)) {
 			panic(alCat("Forbidden internal compiler op in user code: ", alStr(alHead(alHead(rest)))))
 		} else if alTruthy(xaTypeIsUniqueP(nth(1, alHead(rest)))) {
 			panic("Type error: &rest parameter cannot be unique")
@@ -1551,7 +1576,7 @@ func xaChkTypedParams(ps any) any {
 	if (ps == nil) {
 		return true
 	} else if (pairp(ps) == nil) {
-		if (symbolp(ps) && alTruthy(xaChkBadBindP(alStr(ps), nil))) {
+		if (symbolp(ps) && alTruthy(xaChkBadLocalBindP(alStr(ps), nil))) {
 			panic(alCat("Forbidden internal compiler op in user code: ", alStr(ps)))
 		} else {
 			return true
@@ -1561,12 +1586,13 @@ func xaChkTypedParams(ps any) any {
 		if alTruthy(xaRestMarkerP(p)) {
 			return xaChkRestTail(alTail(ps))
 		} else if symbolp(p) {
-			if alTruthy(xaChkBadBindP(alStr(p), nil)) {
+			if alTruthy(xaChkBadLocalBindP(alStr(p), nil)) {
 				panic(alCat("Forbidden internal compiler op in user code: ", alStr(p)))
 			} else {
 				return xaChkTypedParams(alTail(ps))
 			}
 		} else if pairp(p) {
+			_sp := func() any { if (symbolp(alHead(p)) && alTruthy(xaChkStdBindP(alStr(alHead(p))))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(alHead(p)))) }() }; return true }()
 			_ok := xaChkDeclLoop([]any{p})
 			return xaChkTypedParams(alTail(ps))
 		} else {
@@ -2170,14 +2196,14 @@ func xaChkDefmacroParamsBad(ps any) any {
 	if (ps == nil) {
 		return true
 	} else if symbolp(ps) {
-		if alTruthy(xaChkBadBindP(alStr(ps), nil)) {
+		if alTruthy(xaChkBadLocalBindP(alStr(ps), nil)) {
 			panic(alCat("Forbidden internal compiler op in user code: ", alStr(ps)))
 		} else {
 			return true
 		}
 	} else if pairp(ps) {
 		p := alHead(ps)
-		_ok := func() any { if (symbolp(p) && alTruthy(xaChkBadBindP(alStr(p), nil))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(p))) }() }; return true }()
+		_ok := func() any { if (symbolp(p) && alTruthy(xaChkBadLocalBindP(alStr(p), nil))) { return func() any { panic(alCat("Forbidden internal compiler op in user code: ", alStr(p))) }() }; return true }()
 		return xaChkDefmacroParamsBad(alTail(ps))
 	} else {
 		return true
@@ -2265,7 +2291,7 @@ func xaChkInternalFormB(hd any, hn any, args any, istop any, rem any, allowStash
 		if pairp(args) {
 			vn := alHead(args)
 			if symbolp(vn) {
-				if alTruthy(xaChkBadBindP(alStr(vn), alEqual(hn, "setq"))) {
+				if alTruthy(xaChkBadLocalBindP(alStr(vn), alEqual(hn, "setq"))) {
 					panic(alCat("Forbidden internal compiler op in user code: ", alStr(vn)))
 				} else {
 					return xaCheckInternalLoop(xaChkPushExprs(alTail(args), nil, rem), allowStash)

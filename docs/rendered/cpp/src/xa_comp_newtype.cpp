@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 179 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -453,9 +453,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 [[nodiscard]] AlVal xa_nt_ident(auto c);
 [[nodiscard]] AlVal xa_nt_known_p(auto c);
 [[nodiscard]] AlVal xa_nt_eq_err(auto op, auto d1, auto d2);
-[[nodiscard]] AlVal xa_nt_case_lit(auto cls);
-[[nodiscard]] AlVal xa_nt_lit_kind(auto k);
-[[nodiscard]] AlVal xa_nt_lit_kind_list(auto ks);
+[[nodiscard]] AlVal xa_nt_case_lit(auto cls, auto opt_p);
+[[nodiscard]] AlVal xa_nt_lit_kind(auto k, auto opt_p);
+[[nodiscard]] AlVal xa_nt_lit_kind_list(auto ks, auto opt_p);
 [[nodiscard]] AlVal xa_nt_gref_step(auto da, auto dk, auto subst, auto st, auto rem);
 [[nodiscard]] AlVal xa_nt_gref_zip_g(auto name, auto as, auto ks, auto idx, auto st, auto rem);
 [[nodiscard]] AlVal xa_nt_gref_rec_pairs(auto da, auto dk, auto subst, auto rem);
@@ -2112,14 +2112,16 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 /// Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-/// the caller threads through) when admissible.
+/// the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 [[nodiscard]] AlVal xa_nt_chk_case_mono(auto scrut, auto cls, auto env, auto state, auto v) {
   const auto st = al_nth(int64_t{2}, state);
   if (al_is_null(st) || al_is_null(xa_sb_has_p(" ?nt", st))) {
     return v;
   } else {
-    const auto n = xa_nt_ident(xa_typ_infer_val(scrut, env, state));
-    const auto lit = al_if(al_is_null(n), [&]() { return nullptr; }, [&]() { return xa_nt_case_lit(cls); });
+    const auto ts = xa_typ_infer_val(scrut, env, state);
+    const auto n = xa_nt_ident(ts);
+    const auto opt_p = ((!al_is_null(n)) && (!(al_equal(n, ts))));
+    const auto lit = al_if(al_is_null(n), [&]() { return nullptr; }, [&]() { return xa_nt_case_lit(cls, opt_p); });
     if (al_is_null(lit)) {
       return v;
     } else {
@@ -2128,45 +2130,88 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Type name of the first number or string literal key among `case` clauses, else nil.
-[[nodiscard]] AlVal xa_nt_case_lit(auto cls) {
+/// Type name of the first disallowed literal key among `case` clauses, else nil.
+[[nodiscard]] AlVal xa_nt_case_lit(auto cls, auto opt_p) {
   if (al_is_null(al_is_pair(cls))) {
     return nullptr;
   } else if (al_is_null(al_is_pair(al_head(cls)))) {
-    return xa_nt_case_lit(al_tail(cls));
+    return xa_nt_case_lit(al_tail(cls), opt_p);
   } else {
-    const auto k = xa_nt_lit_kind(al_head(al_head(cls)));
+    const auto k = xa_nt_lit_kind(al_head(al_head(cls)), opt_p);
     if (al_is_null(k)) {
-      return xa_nt_case_lit(al_tail(cls));
+      return xa_nt_case_lit(al_tail(cls), opt_p);
     } else {
       return k;
     }
   }
 }
 
-/// Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-[[nodiscard]] AlVal xa_nt_lit_kind(auto k) {
-  if (al_is_str(k)) {
+/// Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+[[nodiscard]] AlVal xa_nt_lit_kind_elem(auto k, auto opt_p) {
+  if (al_is_null(k)) {
+    if (al_truthy(opt_p)) {
+      return nullptr;
+    } else {
+      return "nil";
+    }
+  } else if (al_eq(k, true)) {
+    return "bool";
+  } else if (al_is_str(k)) {
     return "str";
   } else if (al_is_int(k) && al_is_f64(k)) {
     return "f64";
   } else if (al_is_int(k)) {
     return "i64";
-  } else if (al_is_pair(k) && al_is_null(xa_str_in(xa_nt_head_name(k), "quote"))) {
-    return xa_nt_lit_kind_list(k);
+  } else if (al_is_sym(k)) {
+    return al_cat("'", al_string_downcase(al_str(k)));
   } else {
     return nullptr;
   }
 }
 
-/// List form of `xa-nt-lit-kind`.
-[[nodiscard]] AlVal xa_nt_lit_kind_list(auto ks) {
+/// Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+[[nodiscard]] AlVal xa_nt_lit_kind(auto k, auto opt_p) {
+  if (al_is_null(k)) {
+    if (al_truthy(opt_p)) {
+      return nullptr;
+    } else {
+      return "nil";
+    }
+  } else if (al_eq(k, true)) {
+    return nullptr;
+  } else if (al_is_str(k)) {
+    return "str";
+  } else if (al_is_int(k) && al_is_f64(k)) {
+    return "f64";
+  } else if (al_is_int(k)) {
+    return "i64";
+  } else if (al_is_sym(k)) {
+    const auto low = al_string_downcase(al_str(k));
+    if (al_truthy(xa_str_in(low, "else", "otherwise", "default", "t"))) {
+      return nullptr;
+    } else {
+      return al_cat("'", low);
+    }
+  } else if (al_is_pair(k) && al_equal(xa_nt_head_name(k), "quote") && al_is_pair(al_tail(k))) {
+    return xa_nt_lit_kind_elem(al_nth(int64_t{1}, k), opt_p);
+  } else if (al_is_pair(k)) {
+    return xa_nt_lit_kind_list(k, opt_p);
+  } else {
+    return nullptr;
+  }
+}
+
+/// List form of `xa-nt-lit-kind-elem`.
+[[nodiscard]] AlVal xa_nt_lit_kind_list(auto ks, auto opt_p) {
   if (al_is_null(al_is_pair(ks))) {
     return nullptr;
-  } else if (al_is_str(al_head(ks)) || al_is_int(al_head(ks))) {
-    return xa_nt_lit_kind(al_head(ks));
   } else {
-    return xa_nt_lit_kind_list(al_tail(ks));
+    const auto d = xa_nt_lit_kind_elem(al_head(ks), opt_p);
+    if (al_is_null(d)) {
+      return xa_nt_lit_kind_list(al_tail(ks), opt_p);
+    } else {
+      return d;
+    }
   }
 }
 

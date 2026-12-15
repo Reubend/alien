@@ -1765,9 +1765,9 @@ func xaModPatEval(pat any, headp any, env any, pvars any, kstk any) any {
 		if (alEqual(sn, "_") ||
 			alEqual(sn, "nil") ||
 			alEqual(sn, "t") ||
-			(alEqual(sn, "else") && (kstk == nil))) {
+			(alEqual(sn, "else") && (kstk == nil) && (headp == nil))) {
 			return xaModPatCont(pat, pvars, env, kstk)
-		} else if alTruthy(headp) {
+		} else if alEq(headp, true) {
 			return xaModPatCont(xaModRwSym(pat, nil, nil, env), pvars, env, kstk)
 		} else if ((xaModLastSlash(sn, 0, -1) >= 0) || alTruthy(xaModIsAdtCtorP(sn, nth(4, env), env))) {
 			return xaModPatCont(xaModRwSym(pat, nil, nil, env), pvars, env, kstk)
@@ -1813,8 +1813,10 @@ func xaModPatRichSlots(slots any, env any, lex any, pvars any, acc any) any {
 		s := alHead(slots)
 		k := alHead(s)
 		v := nth(1, s)
-		if alEqual(k, "P") {
-			r := xaModPatEval(v, nil, env, pvars, nil)
+		if alEqual(k, "H") {
+			return xaModPatRichSlots(alTail(slots), env, lex, pvars, alCons(xaModRwSym(v, nil, nil, env), acc))
+		} else if alEqual(k, "P") {
+			r := xaModPatEval(v, alSym("nested"), env, pvars, nil)
 			return xaModPatRichSlots(alTail(slots), env, lex, alTail(r), alCons(alHead(r), acc))
 		} else if alEqual(k, "B") {
 			return xaModPatRichSlots(
@@ -1830,7 +1832,7 @@ func xaModPatRichSlots(slots any, env any, lex any, pvars any, acc any) any {
 				env,
 				lex,
 				pvars,
-				alCons(xaModRwType(v, xaNthSafe(11, env), env), acc),
+				alCons(xaModRwTypeLex(v, xaNthSafe(11, env), env, lex), acc),
 			)
 		} else {
 			return xaModPatRichSlots(alTail(slots), env, lex, pvars, alCons(xaModRwExpr(v, lex, env), acc))

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 92 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 94 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -970,9 +970,30 @@ export function xaChkLicmPfxP(s: unknown): unknown {
   );
 }
 
+/** Tests whether an identifier starts with the reserved `xa-std-` embedded-stdlib prefix (case-insensitive). */
+export function xaChkStdBindP(s: unknown): unknown {
+  return (
+    (al_len(s) >= 7n)
+      ? (
+        al_truthy((() => {
+          const c0 = al_at(s, 0n);
+          return (al_bool((c0 === 120n)) || al_bool((c0 === 88n)));
+        })())
+          ? al_equal(al_sub(stringDowncase(s), 0n, 7n), "xa-std-")
+          : null
+      )
+      : null
+  );
+}
+
+/** Rejects local binders naming reserved `__xa_*` compiler internals, `quote`, or `xa-std-*` stdlib hooks. */
+export function xaChkBadLocalBindP(s: unknown, allowLicm: unknown): unknown {
+  return al_or(xaChkBadBindP(s, allowLicm), () => xaChkStdBindP(s));
+}
+
 /**
  * Rejects binding `quote`, `__xa_vec_lit`, internal compiler ops, or reserved `__xa_` names (optionally
- * allowing `__xa_licm_`).
+ * allowing `__xa_licm_` while also rejecting `xa-std-*` local binders when `allow-licm` is true).
  */
 export function xaChkBadBindP(s: unknown, allowLicm: unknown): unknown {
   const n = al_len(s);
@@ -999,6 +1020,8 @@ export function xaChkBadBindP(s: unknown, allowLicm: unknown): unknown {
       } else {
         return null;
       }
+    } else if ((al_truthy(allowLicm) && ((c0 === 120n) || (c0 === 88n)) && (n >= 7n))) {
+      return al_equal(al_sub(stringDowncase(s), 0n, 7n), "xa-std-");
     } else if (((n === 5n) && ((c0 === 113n) || (c0 === 81n)))) {
       return al_equal(stringDowncase(s), "quote");
     } else {
@@ -1140,14 +1163,14 @@ export function xaChkLetBnds(bnds: unknown, acc: unknown): unknown {
     if (pairp(b)) {
       const v = head(b);
       const _ok = (symbolp(v) ? (
-        al_truthy(xaChkBadBindP(al_str(v), true))
+        al_truthy(xaChkBadLocalBindP(al_str(v), true))
           ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(v))); })()
           : true
       ) : (pairp(v) ? (() => {
         const vn = head(v);
         if (symbolp(vn)) {
           const _vok = (
-            al_truthy(xaChkBadBindP(al_str(vn), true))
+            al_truthy(xaChkBadLocalBindP(al_str(vn), true))
               ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(vn))); })()
               : true
           );
@@ -1159,7 +1182,7 @@ export function xaChkLetBnds(bnds: unknown, acc: unknown): unknown {
       return xaChkLetBnds(tail(bnds), xaChkPushExprs(tail(b), null, acc));
     } else {
       const _ok = (
-        (symbolp(b) && al_truthy(xaChkBadBindP(al_str(b), true)))
+        (symbolp(b) && al_truthy(xaChkBadLocalBindP(al_str(b), true)))
           ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(b))); })()
           : true
       );
@@ -1209,7 +1232,7 @@ export function xaChkPatLoop(pstk: unknown): unknown {
     const rem = tail(pstk);
     if (symbolp(p)) {
       const pn = al_str(p);
-      if (al_truthy(xaChkBadBindP(pn, null))) {
+      if (al_truthy(xaChkBadLocalBindP(pn, null))) {
         throw new Error(("Forbidden internal compiler op in user code: " + pn));
       } else {
         return xaChkPatLoop(rem);
@@ -1285,7 +1308,7 @@ export function xaChkSymsOrExprs(xs: unknown, allowLicm: unknown, rem: unknown):
     return rem;
   } else if ((pairp(xs) === null)) {
     if (symbolp(xs)) {
-      if (al_truthy(xaChkBadBindP(al_str(xs), allowLicm))) {
+      if (al_truthy(xaChkBadLocalBindP(al_str(xs), allowLicm))) {
         throw new Error(("Forbidden internal compiler op in user code: " + al_str(xs)));
       } else {
         return rem;
@@ -1296,7 +1319,7 @@ export function xaChkSymsOrExprs(xs: unknown, allowLicm: unknown, rem: unknown):
   } else {
     const x = head(xs);
     if (symbolp(x)) {
-      if (al_truthy(xaChkBadBindP(al_str(x), allowLicm))) {
+      if (al_truthy(xaChkBadLocalBindP(al_str(x), allowLicm))) {
         throw new Error(("Forbidden internal compiler op in user code: " + al_str(x)));
       } else {
         return xaChkSymsOrExprs(tail(xs), allowLicm, rem);
@@ -1400,7 +1423,7 @@ export function xaChkRestTail(rest: unknown): unknown {
   } else if ((!(tail(rest) === null))) {
     throw new Error("Type error: no parameters may follow &rest");
   } else if (symbolp(head(rest))) {
-    if (al_truthy(xaChkBadBindP(al_str(head(rest)), null))) {
+    if (al_truthy(xaChkBadLocalBindP(al_str(head(rest)), null))) {
       throw new Error(("Forbidden internal compiler op in user code: " + al_str(head(rest))));
     } else {
       return true;
@@ -1410,7 +1433,7 @@ export function xaChkRestTail(rest: unknown): unknown {
     symbolp(head(head(rest))) &&
     pairp(tail(head(rest))) &&
     (tail(tail(head(rest))) === null))) {
-    if (al_truthy(xaChkBadBindP(al_str(head(head(rest))), null))) {
+    if (al_truthy(xaChkBadLocalBindP(al_str(head(head(rest))), null))) {
       throw new Error(("Forbidden internal compiler op in user code: " + al_str(head(head(rest)))));
     } else if (al_truthy(xaTypeIsUniqueP(nth(1n, head(rest))))) {
       throw new Error("Type error: &rest parameter cannot be unique");
@@ -1427,7 +1450,7 @@ export function xaChkTypedParams(ps: unknown): unknown {
   if ((ps === null)) {
     return true;
   } else if ((pairp(ps) === null)) {
-    if ((symbolp(ps) && al_truthy(xaChkBadBindP(al_str(ps), null)))) {
+    if ((symbolp(ps) && al_truthy(xaChkBadLocalBindP(al_str(ps), null)))) {
       throw new Error(("Forbidden internal compiler op in user code: " + al_str(ps)));
     } else {
       return true;
@@ -1437,12 +1460,17 @@ export function xaChkTypedParams(ps: unknown): unknown {
     if (al_truthy(xaRestMarkerP(p))) {
       return xaChkRestTail(tail(ps));
     } else if (symbolp(p)) {
-      if (al_truthy(xaChkBadBindP(al_str(p), null))) {
+      if (al_truthy(xaChkBadLocalBindP(al_str(p), null))) {
         throw new Error(("Forbidden internal compiler op in user code: " + al_str(p)));
       } else {
         return xaChkTypedParams(tail(ps));
       }
     } else if (pairp(p)) {
+      const _sp = (
+        (symbolp(head(p)) && al_truthy(xaChkStdBindP(al_str(head(p)))))
+          ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(head(p)))); })()
+          : true
+      );
       const _ok = xaChkDeclLoop([p]);
       return xaChkTypedParams(tail(ps));
     } else {
@@ -2050,7 +2078,7 @@ export function xaChkDefmacroParamsBad(ps: unknown): unknown {
   if ((ps === null)) {
     return true;
   } else if (symbolp(ps)) {
-    if (al_truthy(xaChkBadBindP(al_str(ps), null))) {
+    if (al_truthy(xaChkBadLocalBindP(al_str(ps), null))) {
       throw new Error(("Forbidden internal compiler op in user code: " + al_str(ps)));
     } else {
       return true;
@@ -2058,7 +2086,7 @@ export function xaChkDefmacroParamsBad(ps: unknown): unknown {
   } else if (pairp(ps)) {
     const p = head(ps);
     const _ok = (
-      (symbolp(p) && al_truthy(xaChkBadBindP(al_str(p), null)))
+      (symbolp(p) && al_truthy(xaChkBadLocalBindP(al_str(p), null)))
         ? (() => { throw new Error(("Forbidden internal compiler op in user code: " + al_str(p))); })()
         : true
     );
@@ -2146,7 +2174,7 @@ export function xaChkInternalFormB(hd: unknown, hn: unknown, args: unknown, isto
     if (pairp(args)) {
       const vn = head(args);
       if (symbolp(vn)) {
-        if (al_truthy(xaChkBadBindP(al_str(vn), al_equal(hn, "setq")))) {
+        if (al_truthy(xaChkBadLocalBindP(al_str(vn), al_equal(hn, "setq")))) {
           throw new Error(("Forbidden internal compiler op in user code: " + al_str(vn)));
         } else {
           return xaCheckInternalLoop(xaChkPushExprs(tail(args), null, rem), allowStash);

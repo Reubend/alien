@@ -1644,10 +1644,10 @@ fun xaModPatEval(pat: Any?, headp: Any?, env: Any?, pvars: Any?, kstk: Any?): An
         symbolp(pat) -> {
             val sn = stringDowncase(pat.toString())
             when {
-                (sn == "_" || sn == "nil" || sn == "t" || (sn == "else" && kstk == null)) -> {
+                (sn == "_" || sn == "nil" || sn == "t" || (sn == "else" && kstk == null && headp == null)) -> {
                     return xaModPatCont(pat, pvars, env, kstk)
                 }
-                headp != null -> {
+                headp == true -> {
                     return xaModPatCont(xaModRwSym(pat, null, null, env), pvars, env, kstk)
                 }
                 (xaModLastSlash(sn, 0L, -1L) >= 0L || (xaModIsAdtCtorP(sn, nth(4L, env), env)) != null) -> {
@@ -1705,8 +1705,11 @@ fun xaModPatRichSlots(slots: Any?, env: Any?, lex: Any?, pvars: Any?, acc: Any?)
         val k = s.first
         val v = nth(1L, s)
         when {
+            k == "H" -> {
+                return xaModPatRichSlots(slots.second, env, lex, pvars, Pair(xaModRwSym(v, null, null, env), acc))
+            }
             k == "P" -> {
-                val r = xaModPatEval(v, null, env, pvars, null)
+                val r = xaModPatEval(v, "nested", env, pvars, null)
                 return xaModPatRichSlots(slots.second, env, lex, r.second, Pair(r.first, acc))
             }
             k == "B" -> {
@@ -1724,7 +1727,7 @@ fun xaModPatRichSlots(slots: Any?, env: Any?, lex: Any?, pvars: Any?, acc: Any?)
                     env,
                     lex,
                     pvars,
-                    Pair(xaModRwType(v, xaNthSafe(11L, env), env), acc)
+                    Pair(xaModRwTypeLex(v, xaNthSafe(11L, env), env, lex), acc)
                 )
             }
             else -> {

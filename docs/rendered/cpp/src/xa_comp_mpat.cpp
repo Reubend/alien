@@ -539,7 +539,7 @@ inline std::string al_string_downcase(std::string s) {
       throw std::runtime_error(al_str(al_cat("Match error: record pattern key must be a keyword symbol, got ", al_format_sexp(k))));
     } else if (al_equal(n, int64_t{1})) {
       const auto nm = al_string_downcase(al_sub(kstr, int64_t{1}, al_len(kstr)));
-      if (al_truthy(xa_str_in(nm, "t", "nil"))) {
+      if (al_truthy(xa_str_in(nm, "t", "nil")) || al_truthy(xa_chk_bad_local_bind_p(nm, nullptr))) {
         return xa_mpat_tnil_err(it, kstr, nm);
       } else {
         return al_list(kstr, "req", al_sym(nm), nullptr, true);
@@ -3628,7 +3628,7 @@ inline std::string al_string_downcase(std::string s) {
   return xa_str_in(s, "if-some", "when-some", "if-match", "when-match");
 }
 
-/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword or empty.
+/// True for a symbol usable as a binder: not `nil`, `t`, `_`, a keyword, reserved internal name, or empty.
 [[nodiscard]] AlVal xa_mpat_var_ok_p(auto x) {
   return al_and(
     al_is_sym(x),
@@ -3643,7 +3643,8 @@ inline std::string al_string_downcase(std::string s) {
                 const auto s = al_str(x);
                 return ((al_len(s) > int64_t{0}) &&
                   (!(al_equal(al_at_c<0>(s), int64_t{58}))) &&
-                  al_is_null(xa_str_in(al_string_downcase(s), "nil", "t", "_")));
+                  al_is_null(xa_str_in(al_string_downcase(s), "nil", "t", "_")) &&
+                  al_is_null(xa_chk_bad_local_bind_p(s, nullptr)));
               }();
             }
           );
@@ -3920,9 +3921,10 @@ inline std::string al_string_downcase(std::string s) {
       } else if (al_equal(hn, "record")) {
         return xa_mpat_pslots_loop(xa_mpat_push_items(al_reverse(al_tail(p)), rem), acc, full);
       } else {
+        const auto acc1 = al_if((al_truthy(full) && (!(al_truthy(xa_str_in(hn, "cons", "vec", "list", "or"))))), [&]() { return al_cons(al_list("H", al_head(p)), acc); }, [&]() { return acc; });
         return xa_mpat_pslots_loop(
           xa_air_opt_kd_add_ref_aliases(al_reverse(al_tail(p)), "p", rem),
-          acc,
+          acc1,
           full
         );
       }
@@ -4009,10 +4011,20 @@ inline std::string al_string_downcase(std::string s) {
   } else if (al_is_null(al_tail(p))) {
     return xa_mpat_pfill_cont(p, vals, kstk, full);
   } else {
+    const auto need_h = al_and(
+      full,
+      [&]() -> AlVal {
+        return (!(al_truthy(xa_str_in(hn, "cons", "vec", "list", "or"))));
+      }
+    );
     return xa_mpat_pfill_eval(
       al_nth(int64_t{1}, p),
-      vals,
-      al_cons(al_list("l", al_list(al_head(p)), al_tail(al_tail(p))), kstk),
+      al_if(al_truthy(need_h), [&]() { return al_tail(vals); }, [&]() { return vals; }),
+      al_cons(al_list(
+        "l",
+        al_list(al_if(al_truthy(need_h), [&]() { return al_head(vals); }, [&]() { return al_head(p); })),
+        al_tail(al_tail(p))
+      ), kstk),
       full
     );
   }

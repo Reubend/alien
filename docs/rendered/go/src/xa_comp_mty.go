@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 154 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 158 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -522,11 +522,61 @@ func xaMtyPfxP(s any, pfx any) any {
 	)
 }
 
+// True when any raw type on worklist `stk` (outside quotes) contains an inline refinement spec `(Base binder pred ...)`.
+func xaMtyHasInlineRefP(stk any) any {
+	if (stk == nil) {
+		return nil
+	} else if (pairp(alHead(stk)) == nil) {
+		return xaMtyHasInlineRefP(alTail(stk))
+	} else if alEqual(xaMpatHn(alHead(stk)), "quote") {
+		return xaMtyHasInlineRefP(alTail(stk))
+	} else if alTruthy(xaMpatRefineFormP(alHead(stk))) {
+		return true
+	} else if alTruthy(xaAsmProperListP(alHead(stk))) {
+		return xaMtyHasInlineRefP(xaAppendFast(alTail(alHead(stk)), alTail(stk)))
+	} else {
+		return xaMtyHasInlineRefP(alTail(stk))
+	}
+}
+
+// Explicit-stack stripper replacing inline refinement specs `(Base binder pred ...)` with `Base` (outside quotes).
+func xaMtyStripIrefEval(rt any, kstk any) any {
+	if (pairp(rt) == nil) {
+		return xaMtyStripIrefCont(rt, kstk)
+	} else if alEqual(xaMpatHn(rt), "quote") {
+		return xaMtyStripIrefCont(rt, kstk)
+	} else if alTruthy(xaMpatRefineFormP(rt)) {
+		return xaMtyStripIrefCont(alHead(rt), kstk)
+	} else if (alTruthy(xaAsmProperListP(rt)) && pairp(alTail(rt))) {
+		return xaMtyStripIrefEval(nth(1, rt), alCons([]any{[]any{alHead(rt)}, alTail(alTail(rt))}, kstk))
+	} else {
+		return xaMtyStripIrefCont(rt, kstk)
+	}
+}
+
+// Continuation step of `xa-mty-strip-iref-eval` rebuilding stripped compound raw types.
+func xaMtyStripIrefCont(val any, kstk any) any {
+	if (kstk == nil) {
+		return val
+	} else {
+		fr := alHead(kstk)
+		ndone := alCons(val, nth(0, fr))
+		todo := nth(1, fr)
+		if pairp(todo) {
+			return xaMtyStripIrefEval(alHead(todo), alCons([]any{ndone, alTail(todo)}, alTail(kstk)))
+		} else {
+			return xaMtyStripIrefCont(reverse(ndone), alTail(kstk))
+		}
+	}
+}
+
 // Evaluates a raw pattern type into `(term . refined-p)`; the expander wraps types naming a refined alias in
-// `(__xa_refined T)` because refinement aliases are erased to their base before this point.
+// `(__xa_refined T)`, and inline refinement specs `(Base binder pred ...)` strip to `Base` while marking `refined-p`.
 func xaMtyTyTerm(rawt any, cx any) any {
 	if alEqual(xaMpatHn(rawt), "__xa_refined") {
 		return alCons(xaGtypDeref(xaGtypRawEval(nth(1, rawt), nth(2, cx), nth(1, cx), nil), nil), true)
+	} else if alTruthy(xaMtyHasInlineRefP([]any{rawt})) {
+		return alCons(xaGtypDeref(xaGtypRawEval(xaMtyStripIrefEval(rawt, nil), nth(2, cx), nth(1, cx), nil), nil), true)
 	} else {
 		return alCons(xaGtypDeref(xaGtypRawEval(rawt, nth(2, cx), nth(1, cx), nil), nil), nil)
 	}
@@ -890,11 +940,13 @@ func xaMtyTmMayP(tm any, m any, cls any, cx any) any {
 	}
 }
 
-// True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: the whole
-// pattern type is exact). Exactness never covers a newtype member: its values pass the test of its erased base
-// without being values of that base, so only a subtype of `tm` is covered.
+// True when every value of atom `(m . cls)` passes member `tm`'s test and is a value of `tm` (`ex`: `t` exact,
+// `nil` non-refined inexact, `'ref` refined alias or inline refinement). Exactness never covers a newtype member,
+// and a refined pattern whose predicate was erased never covers any atom.
 func xaMtyTmCoversP(tm any, m any, cls any, ex any, cx any) any {
-	if (tm == nil) {
+	if alEq(ex, alSym("ref")) {
+		return nil
+	} else if (tm == nil) {
 		return true
 	} else if alEqual(cls, "ANY") {
 		return nil
@@ -913,7 +965,7 @@ func xaMtyTmCoversP(tm any, m any, cls any, ex any, cx any) any {
 		return nil
 	} else {
 		return alOr(
-			alAnd(ex, func() any { return (xaMtyNtMemberP(m, nth(1, cx)) == nil) }),
+			(alEq(ex, true) && (xaMtyNtMemberP(m, nth(1, cx)) == nil)),
 			func() any {
 				return xaMtySubP(m, tm, cx)
 			},
@@ -943,10 +995,10 @@ func xaMtyTmsCoversP(tms any, m any, cls any, ex any, cx any) any {
 	}
 }
 
-// `(members . exact-p)` of a raw pattern type.
+// `(members . exactness)` of a raw pattern type (`'ref` when refined, else `t`/`nil`).
 func xaMtyTyInfo(rawt any, cx any) any {
 	tr := xaMtyTyTerm(rawt, cx)
-	return alCons(xaMtyMembers(alHead(tr), nth(0, cx)), xaMtyExactP(alHead(tr), alTail(tr), cx))
+	return alCons(xaMtyMembers(alHead(tr), nth(0, cx)), func() any { if alTruthy(alTail(tr)) { return alSym("ref") }; return xaMtyExactP(alHead(tr), nil, cx) }())
 }
 
 // True when a record pattern summary (fields `fs`, closed flag) can never match record member `m`.
@@ -1311,7 +1363,7 @@ func xaMtyAtomDisp(a any, ms any, cx any) any {
 func xaMtyChkAdmissible(s any, res any, ms any, st any, cx any) any {
 	tr := xaMtyTyTerm(nth(1, s), cx)
 	tms := xaMtyMembers(alHead(tr), nth(0, cx))
-	ex := xaMtyExactP(alHead(tr), alTail(tr), cx)
+	ex := func() any { if alTruthy(alTail(tr)) { return alSym("ref") }; return xaMtyExactP(alHead(tr), nil, cx) }()
 	return xaMtyAdmLoop(res, tms, alHead(tr), ex, nth(1, s), ms, st, cx)
 }
 
@@ -1340,17 +1392,17 @@ func xaMtyAdmLoop(res any, tms any, term any, ex any, rawt any, ms any, st any, 
 	}
 }
 
-// True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex`) without being a
-// value of it: the test does not decide it (an inexact type, a newtype member, a forgery) and it is no subtype.
+// True when atom `(m . cls)` passes the test of pattern members `tms` (of type `term`, exact when `ex` is `t`,
+// refined when `ex` is `'ref`) without being a value of it: an erased refined pattern never decides any passing atom.
 func xaMtyAdmBadP(m any, cls any, tms any, term any, ex any, cx any) any {
 	return alAnd(
 		xaMtyTmsMayP(tms, m, cls, cx),
 		func() any {
 			return alAnd(
-				(alEqual(cls, "ANY") || (xaMtySubP(m, term, cx) == nil)),
+				(alEq(ex, alSym("ref")) || alEqual(cls, "ANY") || (xaMtySubP(m, term, cx) == nil)),
 				func() any {
 					return alOr(
-						(ex == nil),
+						(!(alEq(ex, true))),
 						func() any {
 							return alOr(xaMtyNtMemberP(m, nth(1, cx)), func() any { return xaMtyTmsForgeP(tms, m, cls, cx) })
 						},
@@ -1992,6 +2044,20 @@ func xaMtyChkExhaust(res any, atoms any, ms any, st any, info any, cx any) any {
 	}
 }
 
+// Applies rule 5 (`xa-mty-chk-rec-arm`) to a top-level record summary and every record leaf inside a top-level `or`.
+func xaMtyChkRecArms(stk any, pat any, i any, atoms any, ms any, st any, cx any) any {
+	if (stk == nil) {
+		return true
+	} else if (alEqual(alHead(alHead(stk)), "or") && pairp(nth(1, alHead(stk)))) {
+		return xaMtyChkRecArms(xaAppendFast(nth(1, alHead(stk)), alTail(stk)), pat, i, atoms, ms, st, cx)
+	} else if alEqual(alHead(alHead(stk)), "rec") {
+		_ok := xaMtyChkRecArm(alHead(stk), pat, i, atoms, ms, st, cx)
+		return xaMtyChkRecArms(alTail(stk), pat, i, atoms, ms, st, cx)
+	} else {
+		return xaMtyChkRecArms(alTail(stk), pat, i, atoms, ms, st, cx)
+	}
+}
+
 // Walks the arms of a typed match: admissibility, record rules, reachability, then exhaustiveness.
 func xaMtyArmLoop(arms any, i any, res any, atoms any, ms any, st any, info any, cx any) any {
 	if (arms == nil) {
@@ -2002,7 +2068,7 @@ func xaMtyArmLoop(arms any, i any, res any, atoms any, ms any, st any, info any,
 		s := nth(1, a)
 		_adm := func() any { if alEqual(alHead(s), "ty") { return xaMtyChkAdmissible(s, res, ms, st, cx) }; return true }()
 		_nom := func() any { if alTruthy(xaStrIn(alHead(s), "struct", "var", "or", "rec")) { return xaMtyChkNomAdm(s, pat, res, ms, st, cx) }; return true }()
-		_rec := func() any { if alEqual(alHead(s), "rec") { return xaMtyChkRecArm(s, pat, i, atoms, ms, st, cx) }; return true }()
+		_rec := func() any { if alTruthy(xaStrIn(alHead(s), "rec", "or")) { return xaMtyChkRecArms([]any{s}, pat, i, atoms, ms, st, cx) }; return true }()
 		_reach := func() any { if alTruthy(nth(3, a)) { return true }; return xaMtyChkReach(s, pat, i, res, atoms, ms, st, cx) }()
 		nres := func() any { if alTruthy(nth(2, a)) { return res }; return xaMtyUncovered(res, []any{s}, ms, cx, nil) }()
 		return xaMtyArmLoop(alTail(arms), (i + 1), nres, atoms, ms, st, info, cx)

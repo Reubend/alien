@@ -2428,7 +2428,8 @@ func xaFncapScanLoop(_ stk: Any?, _ funs: Any?, _ st: Any?, _ effctx: Any?) -> A
             } else {
                 switch hd {
                 case "quote":
-                    return xaFncapScanLoop(rem, funs, st, effctx)
+                    let st1 = ((pairp(args) && symbolp(args.0) && args.0 != nil) ? xaFncapMarkUqName(st, String(args.0), effctx) : st)
+                    return xaFncapScanLoop(rem, funs, st1, effctx)
                 case "let":
                     if (pairp(args) == nil || pairp(args.1) == nil) {
                         return xaFncapScanLoop(rem, funs, st, effctx)
