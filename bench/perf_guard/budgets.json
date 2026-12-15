@@ -137,7 +137,7 @@
         "runtime.awfy_richards.median_us": 3183,
         "runtime.awfy_sieve.insns": 1586701516,
         "runtime.awfy_sieve.median_us": 18954,
-        "runtime.dom_fft.insns": 357256613,
+        "runtime.dom_fft.insns": 268334564,
         "runtime.dom_fft.median_us": 3478,
         "runtime.dom_html5.insns": 429828103,
         "runtime.dom_html5.median_us": 5547,
