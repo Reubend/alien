@@ -742,20 +742,23 @@
         (strip-orient bytes chunks crows sw sh srow dw drow bpp orient (fx+ dy 1) ye d1 (fx+ doff drow)))))
 
   ;; Applies EXIF orientation 1..8 to pixel buffers; returns (tuple new-w new-h bytes chunks chunk-rows).
+  ;; Returns unchanged if the rotated row width exceeds the single u8-vec runtime limit (256 MiB).
   (def apply-exif-orientation ((orient i64) (w i64) (h i64) (ch i64) (depth i64) (bytes u8-vec)
                                (chunks (vec u8-vec)) (crows i64)) -> (tuple i64 i64 u8-vec (vec u8-vec) i64)
     (if (or (fx<= orient 1) (fx> orient 8))
       (vec w h bytes chunks crows)
       (let* ((dw (eg/d4-dst-w w h orient))
              (dh (eg/d4-dst-h w h orient))
-             (bpp (fx* ch (fxshr depth 3)))
-             (srow (fx* w bpp))
-             (drow (fx* dw bpp))
-             (st (build-storage dh drow
-                   (lambda ((y0 i64) (y1 i64)) -> u8-vec
-                     (strip-orient bytes chunks crows w h srow dw drow bpp orient y0 y1
-                                   (u8-vec-make (fx* (fx- y1 y0) drow) 0) 0)))))
-        (vec dw dh (at st 0) (at st 1) (at st 2)))))
+             (bpp (fx* ch (fxshr depth 3))))
+        (if (or (fx<= bpp 0) (fx> dw (fx/ (max-u8-vec-bytes) bpp)))
+          (vec w h bytes chunks crows)
+          (let* ((srow (fx* w bpp))
+                 (drow (fx* dw bpp))
+                 (st (build-storage dh drow
+                       (lambda ((y0 i64) (y1 i64)) -> u8-vec
+                         (strip-orient bytes chunks crows w h srow dw drow bpp orient y0 y1
+                                       (u8-vec-make (fx* (fx- y1 y0) drow) 0) 0)))))
+            (vec dw dh (at st 0) (at st 1) (at st 2)))))))
 
   ;; Reads row y base buffer and byte offset without allocating a pair.
   (def- row-ref ((bytes u8-vec) (chunks (vec u8-vec)) (chunk-rows i64) (row-bytes i64) (y i64)) -> (values u8-vec i64)

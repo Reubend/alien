@@ -1325,7 +1325,7 @@
              (t0 (f64+ (f64* (f64- (f64+ (f64 bx0) 0.5) x0) dtdx)
                        (f64* (f64- (f64+ (f64 y) 0.5) y0) dtdy)))
              ((px !i32-vec)
-              (if (and (not eo) (eq spread 'pad)
+              (if (and (not eo) (eq spread 'pad) (fx<= bw 4194304)
                        (f64> t0 -1000.0) (f64< t0 1000.0)
                        (f64> dtdx -100.0) (f64< dtdx 100.0))
                 (if (fx= (i64-vec-len cpl) 513)
@@ -1779,6 +1779,36 @@
       ((OpLinear _ _ _ _ _ _ by0 _ _ _ _ _ _ _ _ _) by0)
       ((OpRadial _ _ _ _ _ _ by0 _ _ _ _ _ _ _ _ _ _ _ _) by0)))
 
+  ;; Computes strip row height (<= 64) so rh * stride never exceeds the 33,554,432-element f64-vec runtime cap.
+  (def- strip-height ((stride i64)) -> i64
+    (if (fx<= stride 524288)
+      64
+      (let ((sh (fx/ 33554432 stride)))
+        (if (fx> sh 0) sh 1))))
+
+  ;; Splits a FillOp horizontally into <= 16,777,216-px sub-clips when canvas width exceeds the f64-vec delta cap.
+  (def- split-wide-op-x ((op FillOp) (x0 i64) (x1 i64) (cy0 i64) (cy1 i64) (acc (list FillOp))) -> (list FillOp)
+    (if (fx>= x0 x1)
+      acc
+      (let* ((nx (if (fx< (fx+ x0 16777216) x1) (fx+ x0 16777216) x1))
+             (sub-op (make-fillop (fillop-edges op) (fillop-fill-rule op) (fillop-paint op)
+                                  (make-cliprect x0 cy0 nx cy1))))
+        (split-wide-op-x op nx x1 cy0 cy1 (cons sub-op acc)))))
+
+  ;; Expands any FillOp whose clipped width exceeds 33,554,431 into horizontal tiles (cold path only).
+  (def- split-wide-ops ((ops (list FillOp)) (w i64) (h i64) (acc (list FillOp))) -> (list FillOp)
+    (if (null ops)
+      (reverse acc)
+      (let* ((op (car ops))
+             (cl (fillop-clip op))
+             (cx0 (if (fx< (cliprect-x0 cl) 0) 0 (cliprect-x0 cl)))
+             (cy0 (if (fx< (cliprect-y0 cl) 0) 0 (cliprect-y0 cl)))
+             (cx1 (if (fx> (cliprect-x1 cl) w) w (cliprect-x1 cl)))
+             (cy1 (if (fx> (cliprect-y1 cl) h) h (cliprect-y1 cl))))
+        (if (fx> (fx- cx1 cx0) 33554431)
+          (split-wide-ops (cdr ops) w h (split-wide-op-x op cx0 cx1 cy0 cy1 acc))
+          (split-wide-ops (cdr ops) w h (cons op acc))))))
+
   ;; Strictly self-tail-recursive strip+op engine: O(1) stack on Wasm32 --wasm-no-tail-call with zero delta reallocation.
   (def- fill-ops-loop! ((ops (list FillOp)) (work OpWork) (sy0 i64) (need-zero bool)
                         (px !i32-vec) (delta !f64-vec) (w i64) (h i64)) -> !i32-vec
@@ -1792,11 +1822,12 @@
       ((OpSolid edata ecnt bx0 bx1 bw stride _by0 by1 eo sr sg sb sa cpack opw fsa)
        (if (fx>= sy0 by1)
          (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
-         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+         (let* ((sh (strip-height stride))
+                (sy1 (if (fx< (fx+ sy0 sh) by1) (fx+ sy0 sh) by1))
                 (rh (fx- sy1 sy0))
                 (need (fx* rh stride))
                 (fresh (fx< (f64-vec-len delta) need))
-                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if fresh (f64-vec-make need 0.0) delta))
                 ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
                 ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
                                                       (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
@@ -1805,11 +1836,12 @@
       ((OpLinear edata ecnt bx0 bx1 bw stride _by0 by1 eo x0 y0 dtdx dtdy lut cpl spread)
        (if (fx>= sy0 by1)
          (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
-         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+         (let* ((sh (strip-height stride))
+                (sy1 (if (fx< (fx+ sy0 sh) by1) (fx+ sy0 sh) by1))
                 (rh (fx- sy1 sy0))
                 (need (fx* rh stride))
                 (fresh (fx< (f64-vec-len delta) need))
-                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if fresh (f64-vec-make need 0.0) delta))
                 ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
                 ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
                                                       (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
@@ -1818,11 +1850,12 @@
       ((OpRadial edata ecnt bx0 bx1 bw stride _by0 by1 eo cx cy r r2 fx fy centered lut cpl spread)
        (if (fx>= sy0 by1)
          (fill-ops-loop! ops (OpSkip) 0 t px delta w h)
-         (let* ((sy1 (if (fx< (fx+ sy0 64) by1) (fx+ sy0 64) by1))
+         (let* ((sh (strip-height stride))
+                (sy1 (if (fx< (fx+ sy0 sh) by1) (fx+ sy0 sh) by1))
                 (rh (fx- sy1 sy0))
                 (need (fx* rh stride))
                 (fresh (fx< (f64-vec-len delta) need))
-                ((delta !f64-vec) (if fresh (f64-vec-make (fx* (if (fx< (fx- by1 sy0) 64) (fx- by1 sy0) 64) stride) 0.0) delta))
+                ((delta !f64-vec) (if fresh (f64-vec-make need 0.0) delta))
                 ((delta !f64-vec) (if (and need-zero (not fresh)) (zero-f64! delta 0 need) delta))
                 ((delta !f64-vec) (accum-edges-strip! delta edata 0 ecnt stride (fxor sy0 (fxshl sy1 28))
                                                       (fxor bx0 (fxshl bx1 28)) (f64 sy0) (f64 sy1)))
@@ -1835,16 +1868,20 @@
   (def px32-fill-ops ((px !i32-vec) (w i64) (h i64) (ops (list FillOp))) -> !i32-vec
     (if (or (null ops) (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h)))
       px
-      (let ((init-w (if (fx< (fx+ w 1) 256) (fx+ w 1) 256)))
-        (fill-ops-loop! ops (OpSkip) 0 t px (f64-vec-make (fx* 64 init-w) 0.0) w h))))
+      (let ((init-w (if (fx< (fx+ w 1) 256) (fx+ w 1) 256))
+            (use-ops (if (fx> w 33554431) (split-wide-ops ops w h nil) ops)))
+        (fill-ops-loop! use-ops (OpSkip) 0 t px (f64-vec-make (fx* 64 init-w) 0.0) w h))))
 
   ;; Rasterizes packed Edges into affine packed RGBA !i32-vec with exact analytic AA, fill-rule, and Paint.
   (def px32-fill-edges ((px !i32-vec) (w i64) (h i64) (clip ClipRect)
                         (ed rp/Edges) (fill-rule sym) (paint Paint)) -> !i32-vec
-    (if (or (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h)))
-      px
-      (let ((w1 (prepare-op w h clip ed fill-rule paint)))
-        (fill-ops-loop! nil w1 (op-work-by0 w1) nil px (f64-vec-make 0 0.0) w h))))
+    (cond
+      ((or (fx<= w 0) (fx<= h 0) (fx> w (fx/ (i32-vec-len px) h))) px)
+      ((fx> w 33554431)
+       (px32-fill-ops px w h (list (make-fillop ed fill-rule paint clip))))
+      (t
+       (let ((w1 (prepare-op w h clip ed fill-rule paint)))
+         (fill-ops-loop! nil w1 (op-work-by0 w1) nil px (f64-vec-make 0 0.0) w h)))))
 
   ;; Converts packed RGBA i32-vec into an affine !u8-vec via chunked bulk copies (safe past 64 MiB string cap).
   (def- px32-to-u8-chunk-mut ((px i32-vec) (i i64) (n i64) (dst !u8-vec)) -> !u8-vec

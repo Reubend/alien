@@ -98,5 +98,15 @@
         (need (equal (fmt-hit u3) "none") "unsorted linemap returns none when no pc<=8")
         ;; Regression: 61-bit signed fixnum wrap in ambs-chunk-count must return 1, never 0.
         (need (= (s/ambs-chunk-count 1152921504606846975 1152921504606846975) 1) "ambs-chunk-count I61_MAX no wrap")
+        ;; Regression: 61-bit signed fixnum wrap in ambs-flags-for must not set CONTINUES at I61_MAX.
+        (need (= (s/ambs-flags-for 1152921504606846975 1152921504606846975 nil) 0) "ambs-flags-for I61_MAX no wrap")
+        ;; Regression: forged AmbsReader with inconsistent dst-used > dst-cap or negative bounds must abort.
+        (let* ((ch (s/make-ambschunk 0 1 1 0 1 1 4))
+               (r-over (s/ambs-reader-feed (s/make-ambsreader 100 10 0 0 0 0 0 nil nil nil nil) ch))
+               (r-negcap (s/ambs-reader-feed (s/make-ambsreader 0 -5 0 0 0 0 0 nil nil nil nil) ch))
+               (r-negops (s/ambs-reader-feed (s/make-ambsreader 0 64 0 0 -1 0 0 nil nil nil nil) ch)))
+          (need (s/ambs-reader-aborted? r-over) "forged dst-used > dst-cap must abort")
+          (need (s/ambs-reader-aborted? r-negcap) "forged negative dst-cap must abort")
+          (need (s/ambs-reader-aborted? r-negops) "forged negative total-ops must abort"))
         (print "[PASS] Touch ambp_stream: 8-chunk 5,000-op AMBS v2 + fail-closed guards + AOT line map")
         0))))

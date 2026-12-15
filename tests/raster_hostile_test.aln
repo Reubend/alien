@@ -773,6 +773,60 @@
         (let ((sp (rp/make-subpath (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 576460752303423488 t)))
           (is-err? (rp/subpaths-to-edges (list sp sp) (rp/raster-default-limits))))))))
 
+;; Regression: wide valid canvases must not overflow Q30 linear gradients (61-bit wrap -> OOB)
+;; or exceed the 33,554,432-element f64-vec delta buffer cap in px32-fill-edges / px32-fill-ops.
+(def- test-wide-raster-scan-regressions () -> bool (!io !try)
+  (and
+    (no-raise! "wide 24000002x1 linear gradient avoids 61-bit Q30 wrap OOB"
+      (lambda () -> bool
+        (let* ((w 24000002)
+               (dtdx (f64/ 96076792050.0 1073741824.0))
+               (dx (f64/ 1.0 dtdx))
+               (x0 (f64- 1.5 (f64* 0.09313 dx)))
+               (p (rp/path-rect (rp/path-empty) 0.0 0.0 (f64 w) 1.0))
+               (lim (rp/make-rasterlimits w 1 w 65536 65536))
+               (stops (list (rs/make-gradstop 0.0 (rs/rgba 255 0 0 255))
+                            (rs/make-gradstop 1.0 (rs/rgba 0 0 255 255))))
+               (pt (rs/paint-linear x0 0.0 (f64+ x0 dx) 0.0 stops 'pad)))
+          (match (rp/path-flatten-edges p 0.25 lim)
+            ((res/Err _) nil)
+            ((res/Ok ed)
+             (let* (((buf !i32-vec) (rs/px32-make w 1 (rs/rgba 0 0 0 255)))
+                    ((out !i32-vec) (rs/px32-fill-edges buf w 1 (rs/clip-full w 1) ed 'nonzero pt)))
+               (and (fx= (i32-vec-len out) w) (fx= (i32-vec-ref out (fx- w 1)) -65536))))))))
+    (no-raise! "wide 524289x64 delta strip shrinks height below f64-vec 33554432 cap"
+      (lambda () -> bool
+        (let* ((w 524289)
+               (h 64)
+               (tot (fx* w h))
+               (p (rp/path-rect (rp/path-empty) 0.0 0.0 (f64 w) (f64 h)))
+               (lim (rp/make-rasterlimits w h tot 65536 65536))
+               (red (rs/paint-solid (rs/rgba 255 0 0 255))))
+          (match (rp/path-flatten-edges p 0.25 lim)
+            ((res/Err _) nil)
+            ((res/Ok ed)
+             (let* (((buf !i32-vec) (rs/px32-make w h (rs/rgba 0 0 0 255)))
+                    ((out !i32-vec) (rs/px32-fill-edges buf w h (rs/clip-full w h) ed 'nonzero red)))
+               (and (fx= (i32-vec-len out) tot)
+                    (fx= (i32-vec-ref out 0) -16776961)
+                    (fx= (i32-vec-ref out (fx- tot 1)) -16776961))))))))
+    (no-raise! "wide 33554433x1 tiles horizontally with bit-exact seam pixels"
+      (lambda () -> bool
+        (let* ((w 33554433)
+               (p (rp/path-rect (rp/path-empty) 0.0 0.0 (f64 w) 1.0))
+               (lim (rp/make-rasterlimits w 1 w 65536 65536))
+               (red (rs/paint-solid (rs/rgba 255 0 0 255))))
+          (match (rp/path-flatten-edges p 0.25 lim)
+            ((res/Err _) nil)
+            ((res/Ok ed)
+             (let* (((buf !i32-vec) (rs/px32-make w 1 (rs/rgba 0 0 0 255)))
+                    ((out !i32-vec) (rs/px32-fill-edges buf w 1 (rs/clip-full w 1) ed 'nonzero red)))
+               (and (fx= (i32-vec-len out) w)
+                    (fx= (i32-vec-ref out 0) -16776961)
+                    (fx= (i32-vec-ref out 16777215) -16776961)
+                    (fx= (i32-vec-ref out 16777216) -16776961)
+                    (fx= (i32-vec-ref out (fx- w 1)) -16776961))))))))))
+
 ;; Default test entry point: crafted hostile cases + adversarial review regressions + 4,000 mutants.
 (def main () -> str (!io !try)
   (let* ((_ (assert! (test-crafted-hostile) "crafted hostile cases"))
@@ -781,6 +835,7 @@
          (_s (assert! (test-svg-deep-o1-stack) "svg deep O(1)-stack regression"))
          (_t (assert! (test-ttf-flag-prealloc-bomb) "ttf flag prealloc bomb regression"))
          (_w (assert! (test-canvas-and-subpath-wrap) "canvas and subpath 61-bit wrap regression"))
+         (_rs (assert! (test-wide-raster-scan-regressions) "wide raster scan regressions"))
          (msg (run-fuzz-count 2000)))
     (cat msg " ALL_TESTS_PASSED")))
 

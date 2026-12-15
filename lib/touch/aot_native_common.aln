@@ -443,7 +443,7 @@
         (match (enc-amsd-types types nil)
           ((res/Err e) (res/Err e))
           ((res/Ok tb)
-           (match (enc-amsd-ty state-ty 0)
+           (match (enc-amsd-ty state-ty 1)
              ((res/Err e) (res/Err e))
              ((res/Ok sb)
               (let ((desc (cat (sx/wr-u16 tc) tb sb)))
@@ -1258,97 +1258,152 @@
     (AtobOk (payload str))
     (AtobErr (msg str)))
 
-  ;; Read little-endian unsigned 16-bit integer from byte string s at off.
+  ;; Read little-endian unsigned 16-bit integer from byte string s at off, or -1 if out of bounds.
   (def atob-rd-u16 ((s str) (off i64)) -> i64
-    (fxor (byte s off) (fxshl (byte s (fx+ off 1)) 8)))
+    (if (or (fx< off 0) (fx> 2 (fx- (len s) off)))
+      -1
+      (fxor (byte s off) (fxshl (byte s (fx+ off 1)) 8))))
 
-  ;; Read little-endian unsigned 32-bit integer from byte string s at off.
+  ;; Read little-endian unsigned 32-bit integer from byte string s at off, or -1 if out of bounds.
   (def atob-rd-u32 ((s str) (off i64)) -> i64
-    (fxor (atob-rd-u16 s off) (fxshl (atob-rd-u16 s (fx+ off 2)) 16)))
+    (if (or (fx< off 0) (fx> 4 (fx- (len s) off)))
+      -1
+      (fxor (fxor (byte s off) (fxshl (byte s (fx+ off 1)) 8))
+            (fxshl (fxor (byte s (fx+ off 2)) (fxshl (byte s (fx+ off 3)) 8)) 16))))
 
-  ;; Advance past rem VNode property entries inside a canonical ATOB v2 payload.
-  (def- atob-skip-props ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0)
-      pos
-      (let ((is-s (byte b (+ pos 2))))
-        (if (= is-s 0)
-          (atob-skip-props b (+ pos 7) (- rem 1))
-          (atob-skip-props b (+ pos 7 (atob-rd-u32 b (+ pos 3))) (- rem 1))))))
+  ;; Checked advance from pos by delta bytes within buffer length n, or -1 on out of bounds.
+  (def- atob-adv ((pos i64) (delta i64) (n i64)) -> i64
+    (if (or (fx< pos 0) (fx< delta 0) (fx> delta (fx- n pos))) -1 (fx+ pos delta)))
 
-  ;; Advance past rem sibling VNodes inside a canonical ATOB v2 payload.
-  (def- atob-skip-vnodes ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0) pos (atob-skip-vnodes b (atob-skip-vnode b pos) (- rem 1))))
-
-  ;; Advance past one VNode subtree inside a canonical ATOB v2 payload.
-  (def- atob-skip-vnode ((b str) (pos i64)) -> i64
-    (let* ((pc (atob-rd-u32 b (+ pos 126)))
-           (p1 (atob-skip-props b (+ pos 130) pc))
-           (bc (atob-rd-u32 b p1))
-           (p2 (+ p1 4 (* bc 5)))
-           (cc (atob-rd-u32 b p2)))
-      (atob-skip-vnodes b (+ p2 4) cc)))
-
-  ;; Advance past rem effect records inside a canonical ATOB v2 payload.
-  (def- atob-skip-effects ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0) pos (atob-skip-effects b (+ pos 9 (atob-rd-u32 b (+ pos 5))) (- rem 1))))
-
-  ;; Advance past rem screen records inside a canonical ATOB v2 payload.
-  (def- atob-skip-screens ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0)
-      pos
-      (let ((tlen (atob-rd-u32 b (+ pos 5))))
-        (atob-skip-screens b (atob-skip-vnode b (+ pos 9 tlen)) (- rem 1)))))
-
-  ;; Advance past rem sampled lazy-list row records inside a canonical ATOB v2 payload.
-  (def- atob-skip-rows ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0)
-      pos
-      (let ((has-v (byte b (+ pos 8))))
-        (atob-skip-rows b (if (= has-v 1) (atob-skip-vnode b (+ pos 9)) (+ pos 9)) (- rem 1)))))
-
-  ;; Advance past rem sampled lazy-list blocks inside a canonical ATOB v2 payload.
-  (def- atob-skip-lists ((b str) (pos i64) (rem i64)) -> i64
-    (if (<= rem 0)
-      pos
-      (let ((rc (atob-rd-u32 b (+ pos 4))))
-        (atob-skip-lists b (atob-skip-rows b (+ pos 8) rc) (- rem 1)))))
-
-  ;; Advance past one turn record in a canonical ATOB v2 payload and return the next offset.
-  (def atob-skip-turn ((b str) (pos i64)) -> i64
-    (let* ((alen (atob-rd-u32 b (+ pos 16)))
-           (p1 (+ pos 20 alen))
-           (ecnt (atob-rd-u32 b p1))
-           (p2 (atob-skip-effects b (+ p1 4) ecnt))
-           (has-m (byte b p2))
-           (p3 (if (= has-m 1) (atob-skip-vnode b (+ p2 1)) (+ p2 1)))
-           (scnt (atob-rd-u32 b p3))
-           (p4 (atob-skip-screens b (+ p3 4) scnt))
-           (lcnt (atob-rd-u32 b p4)))
-      (atob-skip-lists b (+ p4 4) lcnt)))
-
-  ;; Return the main root VNode offset inside one turn record (or -1 if absent).
-  (def atob-turn-main-pos ((b str) (pos i64)) -> i64
-    (let* ((alen (atob-rd-u32 b (+ pos 16)))
-           (p1 (+ pos 20 alen))
-           (ecnt (atob-rd-u32 b p1))
-           (p2 (atob-skip-effects b (+ p1 4) ecnt)))
-      (if (= (byte b p2) 1) (+ p2 1) -1)))
-
-  ;; Locate the first VNode of kind `want-kind` across rem sibling subtrees (or -1).
-  (def atob-find-kind ((b str) (pos i64) (rem i64) (want-kind i64)) -> i64
+  ;; Advance past rem VNode property entries inside a canonical ATOB v2 payload (or -1 on truncation).
+  (def- atob-skip-props ((b str) (pos i64) (rem i64) (n i64)) -> i64
     (cond
-      ((<= rem 0) -1)
-      ((= (byte b (+ pos 4)) want-kind) pos)
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      ((fx> 7 (fx- n pos)) -1)
       (t
-       (let* ((pc (atob-rd-u32 b (+ pos 126)))
-              (p1 (atob-skip-props b (+ pos 130) pc))
-              (bc (atob-rd-u32 b p1))
-              (p2 (+ p1 4 (* bc 5)))
-              (cc (atob-rd-u32 b p2))
-              (in-kids (atob-find-kind b (+ p2 4) cc want-kind)))
-         (if (>= in-kids 0)
-           in-kids
-           (atob-find-kind b (atob-skip-vnodes b (+ p2 4) cc) (- rem 1) want-kind))))))
+       (let ((is-s (byte b (fx+ pos 2))))
+         (if (fx= is-s 0)
+           (atob-skip-props b (fx+ pos 7) (fx- rem 1) n)
+           (let ((slen (atob-rd-u32 b (fx+ pos 3))))
+             (if (fx< slen 0)
+               -1
+               (atob-skip-props b (atob-adv (fx+ pos 7) slen n) (fx- rem 1) n))))))))
+
+  ;; Advance past rem sibling VNodes inside a canonical ATOB v2 payload (or -1 on truncation/depth limit).
+  (def- atob-skip-vnodes ((b str) (pos i64) (rem i64) (n i64) (depth i64)) -> i64
+    (cond
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      (t (atob-skip-vnodes b (atob-skip-vnode b pos n depth) (fx- rem 1) n depth))))
+
+  ;; Advance past one VNode subtree inside a canonical ATOB v2 payload (or -1 on truncation/depth limit).
+  (def- atob-skip-vnode ((b str) (pos i64) (n i64) (depth i64)) -> i64
+    (if (or (fx< pos 0) (fx> depth 256) (fx> 130 (fx- n pos)))
+      -1
+      (let* ((pc (atob-rd-u32 b (fx+ pos 126)))
+             (p1 (if (fx< pc 0) -1 (atob-skip-props b (fx+ pos 130) pc n)))
+             (bc (if (fx< p1 0) -1 (atob-rd-u32 b p1)))
+             (p2 (if (fx< bc 0) -1 (atob-adv (fx+ p1 4) (fx* bc 5) n)))
+             (cc (if (fx< p2 0) -1 (atob-rd-u32 b p2))))
+        (if (fx< cc 0) -1 (atob-skip-vnodes b (fx+ p2 4) cc n (fx+ depth 1))))))
+
+  ;; Advance past rem effect records inside a canonical ATOB v2 payload (or -1 on truncation).
+  (def- atob-skip-effects ((b str) (pos i64) (rem i64) (n i64)) -> i64
+    (cond
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      ((fx> 9 (fx- n pos)) -1)
+      (t
+       (let ((elen (atob-rd-u32 b (fx+ pos 5))))
+         (if (fx< elen 0) -1 (atob-skip-effects b (atob-adv (fx+ pos 9) elen n) (fx- rem 1) n))))))
+
+  ;; Advance past rem screen records inside a canonical ATOB v2 payload (or -1 on truncation).
+  (def- atob-skip-screens ((b str) (pos i64) (rem i64) (n i64)) -> i64
+    (cond
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      ((fx> 9 (fx- n pos)) -1)
+      (t
+       (let* ((tlen (atob-rd-u32 b (fx+ pos 5)))
+              (vp (if (fx< tlen 0) -1 (atob-adv (fx+ pos 9) tlen n))))
+         (atob-skip-screens b (atob-skip-vnode b vp n 0) (fx- rem 1) n)))))
+
+  ;; Advance past rem sampled lazy-list row records inside a canonical ATOB v2 payload (or -1 on truncation).
+  (def- atob-skip-rows ((b str) (pos i64) (rem i64) (n i64)) -> i64
+    (cond
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      ((fx> 9 (fx- n pos)) -1)
+      (t
+       (let ((has-v (byte b (fx+ pos 8))))
+         (atob-skip-rows b (if (fx= has-v 1) (atob-skip-vnode b (fx+ pos 9) n 0) (fx+ pos 9)) (fx- rem 1) n)))))
+
+  ;; Advance past rem sampled lazy-list blocks inside a canonical ATOB v2 payload (or -1 on truncation).
+  (def- atob-skip-lists ((b str) (pos i64) (rem i64) (n i64)) -> i64
+    (cond
+      ((fx< pos 0) -1)
+      ((fx<= rem 0) pos)
+      ((fx> 8 (fx- n pos)) -1)
+      (t
+       (let ((rc (atob-rd-u32 b (fx+ pos 4))))
+         (if (fx< rc 0) -1 (atob-skip-lists b (atob-skip-rows b (fx+ pos 8) rc n) (fx- rem 1) n))))))
+
+  ;; Advance past one turn record in a canonical ATOB v2 payload and return the next offset (or -1 on truncation).
+  (def atob-skip-turn ((b str) (pos i64)) -> i64
+    (let ((n (len b)))
+      (if (or (fx< pos 0) (fx> 20 (fx- n pos)))
+        -1
+        (let* ((alen (atob-rd-u32 b (fx+ pos 16)))
+               (p1 (if (fx< alen 0) -1 (atob-adv (fx+ pos 20) alen n)))
+               (ecnt (if (fx< p1 0) -1 (atob-rd-u32 b p1)))
+               (p2 (if (fx< ecnt 0) -1 (atob-skip-effects b (fx+ p1 4) ecnt n)))
+               (p3
+                 (cond
+                   ((or (fx< p2 0) (fx>= p2 n)) -1)
+                   ((fx= (byte b p2) 1) (atob-skip-vnode b (fx+ p2 1) n 0))
+                   (t (fx+ p2 1))))
+               (scnt (if (fx< p3 0) -1 (atob-rd-u32 b p3)))
+               (p4 (if (fx< scnt 0) -1 (atob-skip-screens b (fx+ p3 4) scnt n)))
+               (lcnt (if (fx< p4 0) -1 (atob-rd-u32 b p4))))
+          (if (fx< lcnt 0) -1 (atob-skip-lists b (fx+ p4 4) lcnt n))))))
+
+  ;; Return the main root VNode offset inside one turn record (or -1 if absent or truncated).
+  (def atob-turn-main-pos ((b str) (pos i64)) -> i64
+    (let ((n (len b)))
+      (if (or (fx< pos 0) (fx> 20 (fx- n pos)))
+        -1
+        (let* ((alen (atob-rd-u32 b (fx+ pos 16)))
+               (p1 (if (fx< alen 0) -1 (atob-adv (fx+ pos 20) alen n)))
+               (ecnt (if (fx< p1 0) -1 (atob-rd-u32 b p1)))
+               (p2 (if (fx< ecnt 0) -1 (atob-skip-effects b (fx+ p1 4) ecnt n))))
+          (cond
+            ((or (fx< p2 0) (fx>= p2 n)) -1)
+            ((fx= (byte b p2) 1) (fx+ p2 1))
+            (t -1))))))
+
+  ;; Bounded recursive helper for atob-find-kind over canonical ATOB v2 VNode subtrees.
+  (def- atob-find-kind-go ((b str) (pos i64) (rem i64) (want-kind i64) (n i64) (depth i64)) -> i64
+    (cond
+      ((or (fx<= rem 0) (fx< pos 0) (fx> depth 256) (fx> 130 (fx- n pos))) -1)
+      ((fx= (byte b (fx+ pos 4)) want-kind) pos)
+      (t
+       (let* ((pc (atob-rd-u32 b (fx+ pos 126)))
+              (p1 (if (fx< pc 0) -1 (atob-skip-props b (fx+ pos 130) pc n)))
+              (bc (if (fx< p1 0) -1 (atob-rd-u32 b p1)))
+              (p2 (if (fx< bc 0) -1 (atob-adv (fx+ p1 4) (fx* bc 5) n)))
+              (cc (if (fx< p2 0) -1 (atob-rd-u32 b p2))))
+         (if (fx< cc 0)
+           -1
+           (let ((in-kids (atob-find-kind-go b (fx+ p2 4) cc want-kind n (fx+ depth 1))))
+             (if (fx>= in-kids 0)
+               in-kids
+               (atob-find-kind-go b (atob-skip-vnodes b (fx+ p2 4) cc n (fx+ depth 1))
+                                  (fx- rem 1) want-kind n depth))))))))
+
+  ;; Locate the first VNode of kind `want-kind` across rem sibling subtrees (or -1 if absent or truncated).
+  (def atob-find-kind ((b str) (pos i64) (rem i64) (want-kind i64)) -> i64
+    (atob-find-kind-go b pos rem want-kind (len b) 0))
 
   ;; Find byte index of target ASCII byte ch starting at i (or -1 if absent).
   (def- find-byte-from ((s str) (ch i64) (i i64) (n i64)) -> i64
@@ -1371,14 +1426,18 @@
       ((has-prefix-at? s pat i 0 pn) i)
       (t (find-substr-from s pat (fx+ i 1) n pn))))
 
-  ;; Parse leading ASCII decimal digits in s[i..n) up to the first non-digit delimiter (or -1 if none).
+  ;; Parse leading ASCII decimal digits in s[i..n) up to the first non-digit delimiter (or -1 if none or 61-bit overflow).
   (def- parse-leading-uint ((s str) (i i64) (n i64) (acc i64) (seen bool)) -> i64
     (if (fx>= i n)
       (if seen acc -1)
       (let ((b (byte s i)))
         (cond
           ((and (fx>= b 48) (fx<= b 57))
-           (parse-leading-uint s (fx+ i 1) n (+ (* acc 10) (- b 48)) t))
+           (let ((d (fx- b 48)))
+             (if (or (fx> acc 115292150460684697)
+                     (and (fx= acc 115292150460684697) (fx> d 5)))
+               -1
+               (parse-leading-uint s (fx+ i 1) n (fx+ (fx* acc 10) d) t))))
           (seen acc)
           (t -1)))))
 

@@ -5,6 +5,7 @@
 
 (import result :as res)
 (import image :as img)
+(import image_ops :as ops)
 (import image_pnm :as pnm)
 
 ;; Unwraps an Ok Image or raises with tag (tests only).
@@ -214,7 +215,10 @@
          (fx= (img/image-height o6) 3)
          (fx= (img/image-sample-at o6 0 0 0) 40)
          (fx= (img/image-sample-at o6 1 0 0) 10)
-         (fx= (img/image-sample-at o8 0 0 0) 30))))
+         (fx= (img/image-sample-at o8 0 0 0) 30)
+         ;; Regression: 90-deg rotation whose rotated row width exceeds 256 MiB u8-vec cap returns unchanged instead of trapping.
+         (let ((over (ops/apply-exif-orientation 6 1 67108865 4 8 (u8-vec-make 0 0) (vec) 1)))
+           (and (fx= (at over 0) 1) (fx= (at over 1) 67108865))))))
 
 ;; Tests PPM/PGM P2/P3/P5/P6 decoding, comments, maxval scaling, encoding round-trip, and malformed rejections.
 (def- test-pnm () -> bool
