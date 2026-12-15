@@ -141,18 +141,33 @@
   (def rrect-key ((rgba i64) (rw i64) (rad i64)) -> i64
     (fxor (fxshl rgba 20) (fxor (fxshl (fxand rad 15) 16) (fxand rw 65535))))
 
-  ;; Fast exact corner inset for rounded rectangles with lookup fast paths for radii 4, 6, and 8.
+  ;; Minimal right shift keeping `(fxshr rad sh) <= 1073741823` so `rad1 * rad1` fits in signed 61-bit fixnum.
+  (def- rrect-shift ((rad i64) (sh i64)) -> i64
+    (if (fx<= (fxshr rad sh) 1073741823) sh (rrect-shift rad (fx+ sh 1))))
+
+  ;; Fast exact corner inset for rounded rectangles with lookup fast paths for radii 4, 6, and 8 (overflow-safe).
   (def rrect-inset ((rad i64) (row i64)) -> i64
-    (let ((dy (fx- rad row)))
-      (cond
-        ((fx= rad 6)
-         (cond ((fx= row 0) 6) ((fx= row 1) 3) ((fx= row 2) 2) ((fx= row 3) 1) ((fx= row 4) 1) (t 0)))
-        ((fx= rad 4)
-         (cond ((fx= row 0) 4) ((fx= row 1) 2) ((fx= row 2) 1) (t 0)))
-        ((fx= rad 8)
-         (cond ((fx= row 0) 8) ((fx= row 1) 5) ((fx= row 2) 3) ((fx= row 3) 2)
-               ((fx= row 4) 2) ((fx= row 5) 1) ((fx= row 6) 1) (t 0)))
-        (t (fx- rad (isqrt (fx- (fx* rad rad) (fx* dy dy))))))))
+    (cond
+      ((or (fx<= rad 0) (fx< row 0) (fx>= row rad)) 0)
+      ((fx= rad 6)
+       (cond ((fx= row 0) 6) ((fx= row 1) 3) ((fx= row 2) 2) ((fx= row 3) 1) ((fx= row 4) 1) (t 0)))
+      ((fx= rad 4)
+       (cond ((fx= row 0) 4) ((fx= row 1) 2) ((fx= row 2) 1) (t 0)))
+      ((fx= rad 8)
+       (cond ((fx= row 0) 8) ((fx= row 1) 5) ((fx= row 2) 3) ((fx= row 3) 2)
+             ((fx= row 4) 2) ((fx= row 5) 1) ((fx= row 6) 1) (t 0)))
+      ((fx> rad 1073741823)
+       (let* ((sh (rrect-shift rad 1))
+              (rad1 (fxshr rad sh))
+              (dy1 (fx- rad1 (fxshr row sh)))
+              (sq1 (fx- (fx* rad1 rad1) (fx* dy1 dy1)))
+              (dx (if (fx<= sq1 0) 0 (fxshl (isqrt sq1) sh))))
+         (if (fx> rad dx) (fx- rad dx) 0)))
+      (t
+       (let* ((dy (fx- rad row))
+              (sq (fx- (fx* rad rad) (fx* dy dy)))
+              (dx (if (fx<= sq 0) 0 (isqrt sq))))
+         (if (fx> rad dx) (fx- rad dx) 0)))))
 
   ;; Build cached (rad + 1)-entry vector (body-span, cap0..cap{rad-1}) for an opaque rounded rect.
   (def- build-rrect-caps-loop ((rw i64) (rad i64) (row i64) (rr i64) (gg i64) (bb i64)
@@ -164,16 +179,19 @@
              (sp (if (fx> cw 0) (make-rgba-span cw rr gg bb 255) "")))
         (build-rrect-caps-loop rw rad (fx+ row 1) rr gg bb (cons sp acc)))))
 
-  ;; Build opaque rounded-rect body and cap spans once per unique (rgba, rw, rad).
+  ;; Build opaque rounded-rect body and cap spans once per unique (rgba, rw, rad) (clamps rad <= 256 against OOM).
   (def build-rrect-spans ((rw i64) (rad i64) (rgba i64)) -> (vec str)
-    (let* ((rr (fxand (fxshr rgba 24) 255))
-           (gg (fxand (fxshr rgba 16) 255))
-           (bb (fxand (fxshr rgba 8) 255))
-           (body (make-rgba-span rw rr gg bb 255)))
-      (build-rrect-caps-loop rw rad 0 rr gg bb (list body))))
+    (if (or (fx<= rw 0) (fx> rw 65536))
+      (vec "")
+      (let* ((rc (clamp-px rad 0 256))
+             (rr (fxand (fxshr rgba 24) 255))
+             (gg (fxand (fxshr rgba 16) 255))
+             (bb (fxand (fxshr rgba 8) 255))
+             (body (make-rgba-span rw rr gg bb 255)))
+        (build-rrect-caps-loop rw rc 0 rr gg bb (list body)))))
 
-  ;; Blend or overwrite rem pixels along one scanline starting at byte offset off.
-  (def fill-row-px! ((buf !u8-vec) (off i64) (rem i64) (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+  ;; Unchecked inner scanline loop for fill-row-px! after entry bounds validation.
+  (def- fill-row-px-go! ((buf !u8-vec) (off i64) (rem i64) (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
     (cond
       ((fx<= rem 0) buf)
       ((fx= aa 255)
@@ -181,7 +199,7 @@
               ((b2 !u8-vec) (u8-vec-set b1 (fx+ off 1) gg))
               ((b3 !u8-vec) (u8-vec-set b2 (fx+ off 2) bb))
               ((b4 !u8-vec) (u8-vec-set b3 (fx+ off 3) 255)))
-         (fill-row-px! b4 (fx+ off 4) (fx- rem 1) rr gg bb aa)))
+         (fill-row-px-go! b4 (fx+ off 4) (fx- rem 1) rr gg bb aa)))
       (t
        (let* ((inv (fx- 255 aa))
               (dr (at buf off))
@@ -194,16 +212,33 @@
               ((b2 !u8-vec) (u8-vec-set b1 (fx+ off 1) ng))
               ((b3 !u8-vec) (u8-vec-set b2 (fx+ off 2) nb))
               ((b4 !u8-vec) (u8-vec-set b3 (fx+ off 3) 255)))
-         (fill-row-px! b4 (fx+ off 4) (fx- rem 1) rr gg bb aa)))))
+         (fill-row-px-go! b4 (fx+ off 4) (fx- rem 1) rr gg bb aa)))))
 
-  ;; Fill scanlines [y, y1) of width rw starting at x0 using per-pixel fill-row-px!.
-  (def fill-rect-rows! ((buf !u8-vec) (w i64) (y i64) (y1 i64) (x0 i64) (rw i64)
-                        (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+  ;; Blend or overwrite rem pixels along one scanline starting at byte offset off (bounds-checked once at entry).
+  (def fill-row-px! ((buf !u8-vec) (off i64) (rem i64) (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+    (let ((blen (u8-vec-len buf)))
+      (if (or (fx<= rem 0) (fx< off 0) (fx> off blen) (fx> rem (fxshr (fx- blen off) 2)))
+        buf
+        (fill-row-px-go! buf off rem rr gg bb aa))))
+
+  ;; Unchecked scanline driver for fill-rect-rows! after entry bounds validation.
+  (def- fill-rect-rows-go! ((buf !u8-vec) (w i64) (y i64) (y1 i64) (x0 i64) (rw i64)
+                            (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
     (if (fx>= y y1)
       buf
       (let* ((row-off (fxshl (fx+ (fx* y w) x0) 2))
-             ((b1 !u8-vec) (fill-row-px! buf row-off rw rr gg bb aa)))
-        (fill-rect-rows! b1 w (fx+ y 1) y1 x0 rw rr gg bb aa))))
+             ((b1 !u8-vec) (fill-row-px-go! buf row-off rw rr gg bb aa)))
+        (fill-rect-rows-go! b1 w (fx+ y 1) y1 x0 rw rr gg bb aa))))
+
+  ;; Fill scanlines [y, y1) of width rw starting at x0 using per-pixel fill-row-px! (bounds-checked once at entry).
+  (def fill-rect-rows! ((buf !u8-vec) (w i64) (y i64) (y1 i64) (x0 i64) (rw i64)
+                        (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
+    (let ((blen (u8-vec-len buf)))
+      (if (or (fx>= y y1) (fx<= rw 0) (fx<= w 0) (fx> w 16384)
+              (fx< x0 0) (fx< y 0) (fx> x0 w) (fx> rw (fx- w x0))
+              (fx> y1 (fx/ (fxshr blen 2) w)))
+        buf
+        (fill-rect-rows-go! buf w y y1 x0 rw rr gg bb aa))))
 
   ;; Replacing (non-blending) clear of clipped rectangle [rx0..rx1) x [ry0..ry1) with exact RGBA bytes.
   (def clear-rect-buf! ((buf !u8-vec) (w i64) (h i64) (clip r/ClipRect)
@@ -263,18 +298,28 @@
                        (rx0 i64) (ry0 i64) (rx1 i64) (ry1 i64) (rgba i64)) -> !u8-vec
     (fill-rect-buf-span! buf w h clip "" rx0 ry0 rx1 ry1 rgba))
 
+  ;; Unchecked pixel loop for fill-vline-opaque! after entry bounds validation.
+  (def- fill-vline-opaque-go! ((buf !u8-vec) (off i64) (stride i64) (rem i64)
+                               (rr i64) (gg i64) (bb i64)) -> !u8-vec
+    (if (fx<= rem 0)
+      buf
+      (let* (((b1 !u8-vec) (u8-vec-set buf off rr))
+             ((b2 !u8-vec) (u8-vec-set b1 (fx+ off 1) gg))
+             ((b3 !u8-vec) (u8-vec-set b2 (fx+ off 2) bb))
+             ((b4 !u8-vec) (u8-vec-set b3 (fx+ off 3) 255)))
+        (fill-vline-opaque-go! b4 (fx+ off stride) stride (fx- rem 1) rr gg bb))))
+
   ;; Fast 1px opaque vertical line: single `u8-vec-copy-str-2d` call for tall non-negative-stride borders (`rem >= 8`).
+  ;; Bounds-checked once at entry against `buf` length and stride sign to prevent OOB writes.
   (def fill-vline-opaque! ((buf !u8-vec) (off i64) (stride i64) (rem i64)
                            (rr i64) (gg i64) (bb i64)) -> !u8-vec
-    (cond
-      ((fx<= rem 0) buf)
-      ((and (fx>= rem 8) (fx>= stride 0)) (u8-vec-copy-str-2d buf off stride rem (make-rgba-span 1 rr gg bb 255)))
-      (t
-       (let* (((b1 !u8-vec) (u8-vec-set buf off rr))
-              ((b2 !u8-vec) (u8-vec-set b1 (fx+ off 1) gg))
-              ((b3 !u8-vec) (u8-vec-set b2 (fx+ off 2) bb))
-              ((b4 !u8-vec) (u8-vec-set b3 (fx+ off 3) 255)))
-         (fill-vline-opaque! b4 (fx+ off stride) stride (fx- rem 1) rr gg bb)))))
+    (let ((blen (u8-vec-len buf)))
+      (cond
+        ((or (fx<= rem 0) (fx< off 0) (fx> off (fx- blen 4))) buf)
+        ((and (fx> rem 1) (fx> stride 0) (fx> (fx- rem 1) (fx/ (fx- (fx- blen 4) off) stride))) buf)
+        ((and (fx> rem 1) (fx< stride 0) (fx> (fx- rem 1) (fx/ off (fx- 0 stride)))) buf)
+        ((and (fx>= rem 8) (fx>= stride 0)) (u8-vec-copy-str-2d buf off stride rem (make-rgba-span 1 rr gg bb 255)))
+        (t (fill-vline-opaque-go! buf off stride rem rr gg bb)))))
 
   ;; Fast in-place 4-edge axis-aligned border stroke clamped strictly inside [x0..x1) x [y0..y1).
   (def stroke-rect-buf! ((buf !u8-vec) (w i64) (h i64) (clip r/ClipRect) (sp str)
@@ -322,50 +367,69 @@
                 ((b3 !u8-vec) (fill-rect-buf-span! b2 w h clip "" x0 ty1 lx1 by0 rgba)))
            (fill-rect-buf-span! b3 w h clip "" rx0 ty1 x1 by0 rgba))))))
 
-  ;; Unclipped interior rounded-rect cap blitter reusing cached (rad + 1)-entry cap vector.
+  ;; Safe single-span copy for rounded-rect caps verifying exact byte fit inside buf.
+  (def- copy-cap-safe! ((buf !u8-vec) (off i64) (sp str)) -> !u8-vec
+    (let ((sl (len sp)) (bl (u8-vec-len buf)))
+      (if (or (fx<= sl 0) (fx< off 0) (fx> off bl) (fx> sl (fx- bl off))) buf (u8-vec-copy-str buf off sp))))
+
+  ;; Unchecked inner loop for fill-rrect-caps-fast! after entry validation.
+  (def- fill-rrect-caps-go! ((buf !u8-vec) (w i64) (cy0 i64) (cy1 i64) (rrv (vec str))
+                             (x0 i64) (y0 i64) (y1 i64) (rad i64) (row i64)) -> !u8-vec
+    (if (fx>= row rad)
+      buf
+      (let* ((ty (fx+ y0 row))
+             (by (fx- (fx- y1 1) row))
+             (t-vis? (and (fx>= ty cy0) (fx< ty cy1)))
+             (b-vis? (and (fx>= by cy0) (fx< by cy1))))
+        (if (and (not t-vis?) (not b-vis?))
+          (fill-rrect-caps-go! buf w cy0 cy1 rrv x0 y0 y1 rad (fx+ row 1))
+          (let* ((ins (rrect-inset rad row))
+                 (sp (at rrv (fx+ row 1)))
+                 (lx0 (fx+ x0 ins))
+                 (max-b (fxshl (fx- w lx0) 2))
+                 (ok-sp (and (fx> (len sp) 0) (fx>= lx0 0) (fx<= lx0 w) (fx<= (len sp) max-b)))
+                 ((b1 !u8-vec) (if (and t-vis? ok-sp)
+                                 (u8-vec-copy-str buf (fxshl (fx+ (fx* ty w) lx0) 2) sp)
+                                 buf))
+                 ((b2 !u8-vec) (if (and b-vis? ok-sp)
+                                 (u8-vec-copy-str b1 (fxshl (fx+ (fx* by w) lx0) 2) sp)
+                                 b1)))
+            (fill-rrect-caps-go! b2 w cy0 cy1 rrv x0 y0 y1 rad (fx+ row 1)))))))
+
+  ;; Unclipped interior rounded-rect cap blitter reusing cached (rad + 1)-entry cap vector (bounds-checked at entry).
   (def fill-rrect-caps-fast! ((buf !u8-vec) (w i64) (cy0 i64) (cy1 i64) (rrv (vec str))
                               (x0 i64) (y0 i64) (y1 i64) (rad i64) (row i64)) -> !u8-vec
-    (cond
-      ((and (fx= row 0) (fx= rad 6) (fx>= y0 cy0) (fx<= y1 cy1))
-       (let* ((s0 (at rrv 1)) (s1 (at rrv 2)) (s2 (at rrv 3)) (s3 (at rrv 4)) (s4 (at rrv 5)) (s5 (at rrv 6))
-              (stride (fxshl w 2))
-              (top0 (fxshl (fx+ (fx* y0 w) x0) 2))
-              (bot0 (fxshl (fx+ (fx* (fx- y1 1) w) x0) 2))
-              ((b0 !u8-vec) (u8-vec-copy-str (u8-vec-copy-str buf (fx+ top0 24) s0) (fx+ bot0 24) s0))
-              (t1 (fx+ top0 stride)) (bt1 (fx- bot0 stride))
-              ((b1 !u8-vec) (u8-vec-copy-str (u8-vec-copy-str b0 (fx+ t1 12) s1) (fx+ bt1 12) s1))
-              (t2 (fx+ t1 stride)) (bt2 (fx- bt1 stride))
-              ((b2 !u8-vec) (u8-vec-copy-str (u8-vec-copy-str b1 (fx+ t2 8) s2) (fx+ bt2 8) s2))
-              (t3 (fx+ t2 stride)) (bt3 (fx- bt2 stride))
-              ((b3 !u8-vec) (u8-vec-copy-str (u8-vec-copy-str b2 (fx+ t3 4) s3) (fx+ bt3 4) s3))
-              (t4 (fx+ t3 stride)) (bt4 (fx- bt3 stride))
-              ((b4 !u8-vec) (u8-vec-copy-str (u8-vec-copy-str b3 (fx+ t4 4) s4) (fx+ bt4 4) s4))
-              (t5 (fx+ t4 stride)) (bt5 (fx- bt4 stride)))
-         (u8-vec-copy-str (u8-vec-copy-str b4 t5 s5) bt5 s5)))
-      ((fx>= row rad) buf)
-      (t
-       (let* ((ty (fx+ y0 row))
-              (by (fx- (fx- y1 1) row))
-              (t-vis? (and (fx>= ty cy0) (fx< ty cy1)))
-              (b-vis? (and (fx>= by cy0) (fx< by cy1))))
-         (if (and (not t-vis?) (not b-vis?))
-           (fill-rrect-caps-fast! buf w cy0 cy1 rrv x0 y0 y1 rad (fx+ row 1))
-           (let* ((ins (rrect-inset rad row))
-                  (sp (at rrv (fx+ row 1)))
-                  (lx0 (fx+ x0 ins))
-                  ((b1 !u8-vec) (if (and t-vis? (fx> (len sp) 0))
-                                  (u8-vec-copy-str buf (fxshl (fx+ (fx* ty w) lx0) 2) sp)
-                                  buf))
-                  ((b2 !u8-vec) (if (and b-vis? (fx> (len sp) 0))
-                                  (u8-vec-copy-str b1 (fxshl (fx+ (fx* by w) lx0) 2) sp)
-                                  b1)))
-             (fill-rrect-caps-fast! b2 w cy0 cy1 rrv x0 y0 y1 rad (fx+ row 1))))))))
+    (let* ((blen (u8-vec-len buf))
+           (max-h (if (and (fx> w 0) (fx<= w 16384)) (fx/ (fxshr blen 2) w) 0))
+           (c0 (clamp-px cy0 0 max-h))
+           (c1 (clamp-px cy1 c0 max-h)))
+      (cond
+        ((or (fx<= w 0) (fx> w 16384) (fx<= rad 0) (fx> rad 256) (fx< row 0) (fx>= row rad)
+             (fx< x0 0) (fx>= x0 w) (fx>= y0 y1) (fx< (len rrv) (fx+ rad 1)) (fx>= c0 c1))
+         buf)
+        ((and (fx= row 0) (fx= rad 6) (fx>= y0 c0) (fx<= y1 c1) (fx>= (fx- y1 y0) 12))
+         (let* ((s0 (at rrv 1)) (s1 (at rrv 2)) (s2 (at rrv 3)) (s3 (at rrv 4)) (s4 (at rrv 5)) (s5 (at rrv 6))
+                (stride (fxshl w 2))
+                (top0 (fxshl (fx+ (fx* y0 w) x0) 2))
+                (bot0 (fxshl (fx+ (fx* (fx- y1 1) w) x0) 2))
+                ((b0 !u8-vec) (copy-cap-safe! (copy-cap-safe! buf (fx+ top0 24) s0) (fx+ bot0 24) s0))
+                (t1 (fx+ top0 stride)) (bt1 (fx- bot0 stride))
+                ((b1 !u8-vec) (copy-cap-safe! (copy-cap-safe! b0 (fx+ t1 12) s1) (fx+ bt1 12) s1))
+                (t2 (fx+ t1 stride)) (bt2 (fx- bt1 stride))
+                ((b2 !u8-vec) (copy-cap-safe! (copy-cap-safe! b1 (fx+ t2 8) s2) (fx+ bt2 8) s2))
+                (t3 (fx+ t2 stride)) (bt3 (fx- bt2 stride))
+                ((b3 !u8-vec) (copy-cap-safe! (copy-cap-safe! b2 (fx+ t3 4) s3) (fx+ bt3 4) s3))
+                (t4 (fx+ t3 stride)) (bt4 (fx- bt3 stride))
+                ((b4 !u8-vec) (copy-cap-safe! (copy-cap-safe! b3 (fx+ t4 4) s4) (fx+ bt4 4) s4))
+                (t5 (fx+ t4 stride)) (bt5 (fx- bt4 stride)))
+           (copy-cap-safe! (copy-cap-safe! b4 t5 s5) bt5 s5)))
+        (t (fill-rrect-caps-go! buf w c0 c1 rrv x0 y0 y1 rad row)))))
 
   ;; Clipped fallback rounded-rectangle cap rows [row, hi) reusing one prebuilt body span.
   (def fill-rrect-cap-rows! ((buf !u8-vec) (w i64) (h i64) (clip r/ClipRect) (base-sp str)
                              (x0 i64) (x1 i64) (y0 i64) (y1 i64) (rad i64) (row i64) (hi i64)
                              (rgba i64)) -> !u8-vec
-    (if (fx>= row hi)
+    (if (or (buf-bad? buf w h) (fx< row 0) (fx>= row hi) (fx<= rad 0))
       buf
       (let* ((ty (fx+ y0 row))
              (by (fx- (fx- y1 1) row))
@@ -494,49 +558,75 @@
   (def fnv-u32 ((h i64) (v i64)) -> i64
     (fnv-byte (fnv-byte (fnv-byte (fnv-byte h v) (fxshr v 8)) (fxshr v 16)) (fxshr v 24)))
 
-  ;; Mix string bytes s[i..n) into an FNV-1a hash accumulator.
+  ;; Unchecked inner loop for fnv-str after bounds validation.
+  (def- fnv-str-go ((h i64) (s str) (i i64) (n i64)) -> i64
+    (if (fx>= i n) h (fnv-str-go (fnv-byte h (byte s i)) s (fx+ i 1) n)))
+
+  ;; Mix string bytes s[i..n) into an FNV-1a hash accumulator (bounds-checked once at entry).
   (def fnv-str ((h i64) (s str) (i i64) (n i64)) -> i64
-    (if (fx>= i n) h (fnv-str (fnv-byte h (byte s i)) s (fx+ i 1) n)))
+    (let ((sl (len s)))
+      (if (or (fx< i 0) (fx>= i n) (fx> n sl)) h (fnv-str-go h s i n))))
 
-  ;; Clamp tile index v into [0, hi - 1].
+  ;; Clamp tile index v into [0, hi - 1] (0 when hi <= 0).
   (def clamp-tile ((v i64) (hi i64)) -> i64
-    (cond ((fx< v 0) 0) ((fx>= v hi) (fx- hi 1)) (t v)))
+    (cond ((fx<= hi 0) 0) ((fx< v 0) 0) ((fx>= v hi) (fx- hi 1)) (t v)))
 
-  ;; Mix command hash into every tile bucket in [tx0..tx1] x [ty..ty1].
-  (def hash-tile-span! ((hs !i64-vec) (nx i64) (ty i64) (ty1 i64) (tx0 i64) (tx i64) (tx1 i64) (mix i64)) -> !i64-vec
+  ;; Unchecked inner loop for hash-tile-span! after bounds validation.
+  (def- hash-tile-span-go! ((hs !i64-vec) (nx i64) (ty i64) (ty1 i64) (tx0 i64) (tx i64) (tx1 i64) (mix i64)) -> !i64-vec
     (cond
       ((fx> ty ty1) hs)
-      ((fx> tx tx1) (hash-tile-span! hs nx (fx+ ty 1) ty1 tx0 tx0 tx1 mix))
+      ((fx> tx tx1) (hash-tile-span-go! hs nx (fx+ ty 1) ty1 tx0 tx0 tx1 mix))
       (t
        (let* ((idx (fx+ (fx* ty nx) tx))
               (h1 (fnv-u32 (at hs idx) mix))
               ((hs1 !i64-vec) (i64-vec-set hs idx h1)))
-         (hash-tile-span! hs1 nx ty ty1 tx0 (fx+ tx 1) tx1 mix)))))
+         (hash-tile-span-go! hs1 nx ty ty1 tx0 (fx+ tx 1) tx1 mix)))))
+
+  ;; Mix command hash into every tile bucket in [tx0..tx1] x [ty..ty1] (bounds-checked once at entry).
+  (def hash-tile-span! ((hs !i64-vec) (nx i64) (ty i64) (ty1 i64) (tx0 i64) (tx i64) (tx1 i64) (mix i64)) -> !i64-vec
+    (let ((hlen (i64-vec-len hs)))
+      (if (or (fx<= nx 0) (fx> nx 16384) (fx< ty 0) (fx> ty ty1)
+              (fx< tx0 0) (fx< tx 0) (fx> tx tx1) (fx>= tx1 nx)
+              (fx>= ty1 (fx/ hlen nx)))
+        hs
+        (hash-tile-span-go! hs nx ty ty1 tx0 tx tx1 mix))))
 
   ;; Mix command hash into all 256x256 tiles overlapped by Q4 rectangle rc.
   (def hash-rect-tiles! ((hs !i64-vec) (nx i64) (ny i64) (rc lay/RectQ4) (mix i64)) -> !i64-vec
-    (let* ((rx0 (q4c (lay/rectq4-x rc))) (ry0 (q4c (lay/rectq4-y rc)))
-           (rx1 (q4-end (lay/rectq4-x rc) (lay/rectq4-w rc))) (ry1 (q4-end (lay/rectq4-y rc) (lay/rectq4-h rc))))
-      (if (or (fx<= (lay/rectq4-w rc) 0) (fx<= (lay/rectq4-h rc) 0)
-              (fx>= rx0 (fxshl nx 12)) (fx>= ry0 (fxshl ny 12)) (fx<= rx1 0) (fx<= ry1 0))
-        hs
-        (let ((tx0 (clamp-tile (fxshr rx0 12) nx))
-              (ty0 (clamp-tile (fxshr ry0 12) ny))
-              (tx1 (clamp-tile (fxshr (fx- rx1 1) 12) nx))
-              (ty1 (clamp-tile (fxshr (fx- ry1 1) 12) ny)))
-          (hash-tile-span! hs nx ty0 ty1 tx0 tx0 tx1 mix)))))
+    (if (or (fx<= nx 0) (fx<= ny 0) (fx> nx 16384) (fx> ny 16384) (fx> (fx* nx ny) (i64-vec-len hs)))
+      hs
+      (let* ((rx0 (q4c (lay/rectq4-x rc))) (ry0 (q4c (lay/rectq4-y rc)))
+             (rx1 (q4-end (lay/rectq4-x rc) (lay/rectq4-w rc))) (ry1 (q4-end (lay/rectq4-y rc) (lay/rectq4-h rc))))
+        (if (or (fx<= (lay/rectq4-w rc) 0) (fx<= (lay/rectq4-h rc) 0)
+                (fx>= rx0 (fxshl nx 12)) (fx>= ry0 (fxshl ny 12)) (fx<= rx1 0) (fx<= ry1 0))
+          hs
+          (let ((tx0 (clamp-tile (fxshr rx0 12) nx))
+                (ty0 (clamp-tile (fxshr ry0 12) ny))
+                (tx1 (clamp-tile (fxshr (fx- rx1 1) 12) nx))
+                (ty1 (clamp-tile (fxshr (fx- ry1 1) 12) ny)))
+            (hash-tile-span-go! hs nx ty0 ty1 tx0 tx0 tx1 mix))))))
 
-  ;; Mix clip-stack event hash into every tile bucket [i..total).
-  (def hash-all-tiles! ((hs !i64-vec) (i i64) (total i64) (mix i64)) -> !i64-vec
+  ;; Unchecked inner loop for hash-all-tiles! after bounds validation.
+  (def- hash-all-tiles-go! ((hs !i64-vec) (i i64) (total i64) (mix i64)) -> !i64-vec
     (if (fx>= i total)
       hs
       (let* ((h1 (fnv-u32 (at hs i) mix))
              ((hs1 !i64-vec) (i64-vec-set hs i h1)))
-        (hash-all-tiles! hs1 (fx+ i 1) total mix))))
+        (hash-all-tiles-go! hs1 (fx+ i 1) total mix))))
 
-  ;; Convert a packed i64-vec of tile hashes into an immutable (vec i64).
+  ;; Mix clip-stack event hash into every tile bucket [i..total) (bounds-checked once at entry).
+  (def hash-all-tiles! ((hs !i64-vec) (i i64) (total i64) (mix i64)) -> !i64-vec
+    (let ((hlen (i64-vec-len hs)))
+      (if (or (fx< i 0) (fx>= i total) (fx> total hlen)) hs (hash-all-tiles-go! hs i total mix))))
+
+  ;; Unchecked inner loop for i64vec-to-vec after bounds validation.
+  (def- i64vec-to-vec-go ((v i64-vec) (i i64) (n i64) (acc (list i64))) -> (vec i64)
+    (if (fx>= i n) (apply vec (reverse acc)) (i64vec-to-vec-go v (fx+ i 1) n (cons (at v i) acc))))
+
+  ;; Convert a packed i64-vec of tile hashes into an immutable (vec i64) (bounds-checked once at entry).
   (def i64vec-to-vec ((v i64-vec) (i i64) (n i64) (acc (list i64))) -> (vec i64)
-    (if (fx>= i n) (apply vec (reverse acc)) (i64vec-to-vec v (fx+ i 1) n (cons (at v i) acc))))
+    (let ((vl (i64-vec-len v)))
+      (if (or (fx< i 0) (fx>= i n) (fx> n vl)) (apply vec (reverse acc)) (i64vec-to-vec-go v i n acc))))
 
   ;; Per-frame zero-hashmap register cache threaded through paint-cmds-buf!.
   (struct PaintReg

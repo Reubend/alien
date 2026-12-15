@@ -147,26 +147,28 @@
                  (p2 (fxand (fxshr mask 6) 7))
                  (p3 (fxand (fxshr mask 3) 7))
                  (p4 (fxand mask 7))
-                 ((b0 !u8-vec) (if (fx= p0 0) buf (let ((s (at pat8 p0))) (u8-vec-copy-str-2d buf base stride 2 s))))
+                 ((b0 !u8-vec) (if (fx= p0 0) buf (let ((s (at pat8 p0))) (if (fx= (len s) 24) (u8-vec-copy-str-2d buf base stride 2 s) buf))))
                  (y1 (fx+ base s2))
-                 ((b1 !u8-vec) (if (fx= p1 0) b0 (let ((s (at pat8 p1))) (u8-vec-copy-str-2d b0 y1 stride 2 s))))
+                 ((b1 !u8-vec) (if (fx= p1 0) b0 (let ((s (at pat8 p1))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b0 y1 stride 2 s) b0))))
                  (y2 (fx+ y1 s2))
-                 ((b2 !u8-vec) (if (fx= p2 0) b1 (let ((s (at pat8 p2))) (u8-vec-copy-str-2d b1 y2 stride 2 s))))
+                 ((b2 !u8-vec) (if (fx= p2 0) b1 (let ((s (at pat8 p2))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b1 y2 stride 2 s) b1))))
                  (y3 (fx+ y2 s2))
-                 ((b3 !u8-vec) (if (fx= p3 0) b2 (let ((s (at pat8 p3))) (u8-vec-copy-str-2d b2 y3 stride 2 s))))
+                 ((b3 !u8-vec) (if (fx= p3 0) b2 (let ((s (at pat8 p3))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b2 y3 stride 2 s) b2))))
                  (y4 (fx+ y3 s2))
-                 ((b4 !u8-vec) (if (fx= p4 0) b3 (let ((s (at pat8 p4))) (u8-vec-copy-str-2d b3 y4 stride 2 s)))))
+                 ((b4 !u8-vec) (if (fx= p4 0) b3 (let ((s (at pat8 p4))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b3 y4 stride 2 s) b3)))))
             (draw-str-pat8-sc2-loop! b4 (fx+ base 32) stride s2 ro pat8 txt (fx+ i 1) n))))))
 
   ;; Fast sc=2 opaque text blitter for substring range `[i0 .. i1)` when all chars lie inside clip & known opaque bg.
-  ;; Validates framebuffer, coordinates, substring range, and pattern table size once at entry.
+  ;; Validates framebuffer, coordinates (overflow-free), substring range, and pattern table size once at entry.
   (def draw-text-pat8-sc2-range! ((buf !u8-vec) (w i64) (lut i64-vec) (pat8 (vec str))
                                   (txt str) (i0 i64) (i1 i64) (x i64) (y i64)) -> !u8-vec
-    (let ((tlen (len txt)) (blen (u8-vec-len buf)))
-      (if (or (fx< i0 0) (fx>= i0 i1) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
-              (fx< x 0) (fx< y 0) (fx< (len pat8) 8)
-              (fx> (fx- i1 i0) 16384) (fx> (fx+ x (fx- (fxshl (fx- i1 i0) 3) 2)) w)
-              (fx> (fx+ y 10) (fx/ (fxshr blen 2) w)))
+    (let* ((tlen (len txt)) (blen (u8-vec-len buf))
+           (max-h (if (and (fx> w 0) (fx<= w 16384)) (fx/ (fxshr blen 2) w) 0))
+           (cnt (fx- i1 i0)))
+      (if (or (fx< i0 0) (fx<= cnt 0) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
+              (fx< x 0) (fx> x w) (fx< y 0) (fx> y max-h) (fx< (len pat8) 8)
+              (fx> cnt 16384) (fx> (fx- (fxshl cnt 3) 2) (fx- w x))
+              (fx> 10 (fx- max-h y)))
         buf
         (let* ((stride (fxshl w 2))
                (base (fxshl (fx+ (fx* y w) x) 2)))
@@ -221,15 +223,15 @@
                   (k2 (fxor (fxshl (fxand (fxshr m0 6) 7) 3) (fxand (fxshr m1 6) 7)))
                   (k3 (fxor (fxshl (fxand (fxshr m0 3) 7) 3) (fxand (fxshr m1 3) 7)))
                   (k4 (fxor (fxshl (fxand m0 7) 3) (fxand m1 7)))
-                  ((b0 !u8-vec) (if (fx= k0 0) buf (let ((s (at pat64 k0))) (u8-vec-copy-str-2d buf base stride 2 s))))
+                  ((b0 !u8-vec) (if (fx= k0 0) buf (let ((s (at pat64 k0))) (if (fx= (len s) 56) (u8-vec-copy-str-2d buf base stride 2 s) buf))))
                   (y1 (fx+ base s2))
-                  ((b1 !u8-vec) (if (fx= k1 0) b0 (let ((s (at pat64 k1))) (u8-vec-copy-str-2d b0 y1 stride 2 s))))
+                  ((b1 !u8-vec) (if (fx= k1 0) b0 (let ((s (at pat64 k1))) (if (fx= (len s) 56) (u8-vec-copy-str-2d b0 y1 stride 2 s) b0))))
                   (y2 (fx+ y1 s2))
-                  ((b2 !u8-vec) (if (fx= k2 0) b1 (let ((s (at pat64 k2))) (u8-vec-copy-str-2d b1 y2 stride 2 s))))
+                  ((b2 !u8-vec) (if (fx= k2 0) b1 (let ((s (at pat64 k2))) (if (fx= (len s) 56) (u8-vec-copy-str-2d b1 y2 stride 2 s) b1))))
                   (y3 (fx+ y2 s2))
-                  ((b3 !u8-vec) (if (fx= k3 0) b2 (let ((s (at pat64 k3))) (u8-vec-copy-str-2d b2 y3 stride 2 s))))
+                  ((b3 !u8-vec) (if (fx= k3 0) b2 (let ((s (at pat64 k3))) (if (fx= (len s) 56) (u8-vec-copy-str-2d b2 y3 stride 2 s) b2))))
                   (y4 (fx+ y3 s2))
-                  ((b4 !u8-vec) (if (fx= k4 0) b3 (let ((s (at pat64 k4))) (u8-vec-copy-str-2d b3 y4 stride 2 s)))))
+                  ((b4 !u8-vec) (if (fx= k4 0) b3 (let ((s (at pat64 k4))) (if (fx= (len s) 56) (u8-vec-copy-str-2d b3 y4 stride 2 s) b3)))))
              (draw-str-pat64-sc2-loop! b4 (fx+ base 64) stride s2 ro pat64 txt (fx+ i 2) n)))))
       (t
        (let* ((c0 (byte txt i))
@@ -241,25 +243,27 @@
                   (p2 (fxand (fxshr m0 6) 7))
                   (p3 (fxand (fxshr m0 3) 7))
                   (p4 (fxand m0 7))
-                  ((b0 !u8-vec) (if (fx= p0 0) buf (let ((s (at pat64 (fx+ 64 p0)))) (u8-vec-copy-str-2d buf base stride 2 s))))
+                  ((b0 !u8-vec) (if (fx= p0 0) buf (let ((s (at pat64 (fx+ 64 p0)))) (if (fx= (len s) 24) (u8-vec-copy-str-2d buf base stride 2 s) buf))))
                   (y1 (fx+ base s2))
-                  ((b1 !u8-vec) (if (fx= p1 0) b0 (let ((s (at pat64 (fx+ 64 p1)))) (u8-vec-copy-str-2d b0 y1 stride 2 s))))
+                  ((b1 !u8-vec) (if (fx= p1 0) b0 (let ((s (at pat64 (fx+ 64 p1)))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b0 y1 stride 2 s) b0))))
                   (y2 (fx+ y1 s2))
-                  ((b2 !u8-vec) (if (fx= p2 0) b1 (let ((s (at pat64 (fx+ 64 p2)))) (u8-vec-copy-str-2d b1 y2 stride 2 s))))
+                  ((b2 !u8-vec) (if (fx= p2 0) b1 (let ((s (at pat64 (fx+ 64 p2)))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b1 y2 stride 2 s) b1))))
                   (y3 (fx+ y2 s2))
-                  ((b3 !u8-vec) (if (fx= p3 0) b2 (let ((s (at pat64 (fx+ 64 p3)))) (u8-vec-copy-str-2d b2 y3 stride 2 s))))
+                  ((b3 !u8-vec) (if (fx= p3 0) b2 (let ((s (at pat64 (fx+ 64 p3)))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b2 y3 stride 2 s) b2))))
                   (y4 (fx+ y3 s2)))
-             (if (fx= p4 0) b3 (let ((s (at pat64 (fx+ 64 p4)))) (u8-vec-copy-str-2d b3 y4 stride 2 s)))))))))
+             (if (fx= p4 0) b3 (let ((s (at pat64 (fx+ 64 p4)))) (if (fx= (len s) 24) (u8-vec-copy-str-2d b3 y4 stride 2 s) b3)))))))))
 
   ;; Fast 2-char-paired sc=2 opaque text blitter for `[i0 .. i1)` strictly inside clip & known solid opaque bg.
-  ;; Validates framebuffer, coordinates, substring range, and pattern table size once at entry.
+  ;; Validates framebuffer, coordinates (overflow-free), substring range, and pattern table size once at entry.
   (def draw-text-pat64-sc2-range! ((buf !u8-vec) (w i64) (lut i64-vec) (pat64 (vec str))
                                    (txt str) (i0 i64) (i1 i64) (x i64) (y i64)) -> !u8-vec
-    (let ((tlen (len txt)) (blen (u8-vec-len buf)))
-      (if (or (fx< i0 0) (fx>= i0 i1) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
-              (fx< x 0) (fx< y 0) (fx< (len pat64) 72)
-              (fx> (fx- i1 i0) 16384) (fx> (fx+ x (fx- (fxshl (fx- i1 i0) 3) 2)) w)
-              (fx> (fx+ y 10) (fx/ (fxshr blen 2) w)))
+    (let* ((tlen (len txt)) (blen (u8-vec-len buf))
+           (max-h (if (and (fx> w 0) (fx<= w 16384)) (fx/ (fxshr blen 2) w) 0))
+           (cnt (fx- i1 i0)))
+      (if (or (fx< i0 0) (fx<= cnt 0) (fx> i1 tlen) (fx<= w 0) (fx> w 16384)
+              (fx< x 0) (fx> x w) (fx< y 0) (fx> y max-h) (fx< (len pat64) 72)
+              (fx> cnt 16384) (fx> (fx- (fxshl cnt 3) 2) (fx- w x))
+              (fx> 10 (fx- max-h y)))
         buf
         (let* ((stride (fxshl w 2))
                (base (fxshl (fx+ (fx* y w) x) 2)))
@@ -455,16 +459,19 @@
            (gw (fx* sc 3))
            (gh (fx* sc 5))
            (adv (fx* sc 4))
-           (tot-w (fx* n adv)))
+           (tot-w (if (fx> n 16777216) 4294967296 (fx* n adv)))
+           (scb (fxshl sc 2))
+           (spans-ok (or (not (fx= aa 255))
+                         (and (fx= (len sp1) scb) (fx= (len sp2) (fxshl scb 1)) (fx= (len sp3) (fx* scb 3))))))
       (if (or (fx<= w 0) (fx<= h 0) (fx> w 16384) (fx> h 16384) (fx< (u8-vec-len buf) (fxshl (fx* w h) 2))
-              (fx<= n 0) (fx<= sc 0) (fx> sc 64) (fx= aa 0) (fx>= cx0 cx1) (fx>= cy0 cy1)
-              (fx>= x cx1) (fx<= (fx+ x tot-w) cx0) (fx>= y cy1) (fx<= (fx+ y gh) cy0))
+              (fx<= n 0) (fx<= sc 0) (fx> sc 64) (fx= aa 0) (not spans-ok) (fx>= cx0 cx1) (fx>= cy0 cy1)
+              (fx< x -1000000000) (fx>= x cx1) (fx<= (fx+ x tot-w) cx0)
+              (fx< y -1000000000) (fx>= y cy1) (fx<= (fx+ y gh) cy0))
         buf
         (let* ((stride (fxshl w 2))
                (row-step (fx* stride sc))
-               (scb (fxshl sc 2))
                (ro (glyph3x5-ro-bytes)))
-          (if (and (fx= aa 255) (fx>= x cx0) (fx<= (fx+ x tot-w) cx1) (fx>= y cy0) (fx<= (fx+ y gh) cy1))
+          (if (and (fx= aa 255) (fx>= x cx0) (fx<= tot-w (fx- cx1 x)) (fx>= y cy0) (fx<= gh (fx- cy1 y)))
             (draw-str-interior! buf (fxshl (fx+ (fx* y w) x) 2) stride row-step sc scb (fxshl adv 2)
               ro txt 0 n sp1 sp2 sp3)
             (draw-str-mixed! buf w cx0 cy0 cx1 cy1 stride row-step sc scb gw gh adv
@@ -868,7 +875,7 @@
       (let ((b (byte txt i)))
         (cond
           ((or (fx< b 32) (fx= b 127)) (covers-loop? at0 avec font px txt (fx+ i 1) n))
-          ((fx< b 127) (and (not (null avec)) (not (null (at avec (fx- b 32))))
+          ((fx< b 127) (and (not (null avec)) (fx= (len avec) 95) (not (null (at avec (fx- b 32))))
                             (covers-loop? at0 avec font px txt (fx+ i 1) n)))
           (t (let ((p (utf8-next-cp txt i n)))
                (and (has (glyphatlas-entries at0) (atlas-key (ttf/ttf-glyph-id font (car p)) px))
@@ -885,13 +892,13 @@
   (def- sync-ascii-slot ((at0 GlyphAtlas) (font ttf/TtfFont) (ch i64) (px i64)) -> GlyphAtlas
     (let* ((tabs (glyphatlas-ascii-tables at0))
            (tab (get-or tabs px nil)))
-      (if (and (not (null tab)) (not (null (at tab (fx- ch 32)))))
+      (if (and (not (null tab)) (fx= (len tab) 95) (not (null (at tab (fx- ch 32)))))
         at0
         (let ((ag (glyph-atlas-lookup at0 (ttf/ttf-glyph-id font ch) px)))
           (if (null ag)
             at0
             (make-glyphatlas (glyphatlas-entries at0) (glyphatlas-count at0) (glyphatlas-bytes at0)
-              (put tabs px (put (if (null tab) (vec-make 95 nil) tab) (fx- ch 32) ag))))))))
+              (put tabs px (put (if (and (not (null tab)) (fx= (len tab) 95)) tab (vec-make 95 nil)) (fx- ch 32) ag))))))))
 
   ;; Rasterize every printable codepoint of `txt[i, n)` at `px` that is not cached yet (ASCII controls skipped),
   ;; keeping the size's direct ASCII table in step.
@@ -905,7 +912,7 @@
           ((fx< b 127)
            (let ((tab (get-or (glyphatlas-ascii-tables at0) px nil)))
              (warm-printable-loop
-               (if (and (not (null tab)) (not (null (at tab (fx- b 32)))))
+               (if (and (not (null tab)) (fx= (len tab) 95) (not (null (at tab (fx- b 32)))))
                  at0
                  (sync-ascii-slot (rasterize-cp-glyph at0 font b px lims) font b px))
                font txt (fx+ i 1) n px lims)))
@@ -1076,12 +1083,14 @@
                  (t (blit-atlas-row! buf w cx0 cx1 dy gx alpha gw sy 0 rr gg bb aa)))))
         (blit-atlas-rows! b1 w cx0 cy0 cx1 cy1 gx gy alpha gw gh (fx+ sy 1) rr gg bb aa))))
 
-  ;; Alpha-blend all visible rows of a cached AtlasGlyph onto `!u8-vec` (rejects forged `AtlasGlyph` OOB once per glyph).
+  ;; Alpha-blend all visible rows of a cached AtlasGlyph onto `!u8-vec` (rejects forged `AtlasGlyph` OOB & coord wrap once per glyph).
   (def- blit-atlas-glyph! ((buf !u8-vec) (w i64) (cx0 i64) (cy0 i64) (cx1 i64) (cy1 i64)
                            (gx i64) (gy i64) (ag AtlasGlyph) (sy i64)
                            (rr i64) (gg i64) (bb i64) (aa i64)) -> !u8-vec
     (let ((gw (atlasglyph-w ag)) (gh (atlasglyph-h ag)) (alpha (atlasglyph-alpha ag)))
       (if (or (fx<= gw 0) (fx<= gh 0) (fx> gw 256) (fx> gh 256)
+              (fx< gx -1000000000) (fx> gx 1000000000)
+              (fx< gy -1000000000) (fx> gy 1000000000)
               (fx< sy 0) (fx> (fx* gw gh) (u8-vec-len alpha)))
         buf
         (blit-atlas-rows! buf w cx0 cy0 cx1 cy1 gx gy alpha gw gh sy rr gg bb aa))))

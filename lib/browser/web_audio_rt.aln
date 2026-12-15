@@ -74,30 +74,38 @@
   ;; Streaming cumulative frame cap rejecting underdeclared containers whose actual frames exceed declared or ceiling.
   (def audio-rt-stream-frame-ok? ((decoded-so-far i64) (chunk-frames i64) (declared-frames i64)) -> bool
     (and (fx>= decoded-so-far 0)
+         (fx<= decoded-so-far (AUDIO-RT-MAX-FRAMES))
          (fx>= chunk-frames 0)
          (fx<= chunk-frames (AUDIO-RT-CHUNK-FRAMES))
+         (fx>= declared-frames 0)
          (fx<= declared-frames (AUDIO-RT-MAX-FRAMES))
          (let ((tot (fx+ decoded-so-far chunk-frames)))
            (and (fx<= tot declared-frames) (fx<= tot (AUDIO-RT-MAX-FRAMES))))))
 
+  ;; True iff x is a positive power of two in [128, 65536].
+  (def- pow2-ring-ok? ((x i64)) -> bool
+    (and (fx>= x 128) (fx<= x 65536) (fx= (fxand x (fx- x 1)) 0)))
+
   ;; True iff aligned circular power-of-two ring write at `write-pos` never straddles wrap boundary (§6.2).
   (def audio-rt-ring-aligned-ok? ((sp AudioRtSpec) (write-pos i64)) -> bool
-    (let* ((cap (audiortspec-ring-cap sp))
-           (blk (audiortspec-block-pow2 sp))
-           (off (fxand write-pos (fx- cap 1))))
-      (and (fx>= write-pos 0)
-           (fx= (fxand write-pos (fx- blk 1)) 0)
-           (fx<= (fx+ off blk) cap))))
+    (let ((cap (audiortspec-ring-cap sp))
+          (blk (audiortspec-block-pow2 sp)))
+      (and (pow2-ring-ok? cap) (pow2-ring-ok? blk) (fx<= blk cap) (fx>= write-pos 0)
+           (let ((off (fxand write-pos (fx- cap 1))))
+             (and (fx= (fxand write-pos (fx- blk 1)) 0)
+                  (fx<= (fx+ off blk) cap))))))
 
   ;; Compute deterministic two-part split lengths `(first-part . wrap-part)` for any ring write of `n` frames.
   (def audio-rt-ring-split-write ((sp AudioRtSpec) (write-pos i64) (n i64)) -> (pair i64 i64)
-    (let* ((cap (audiortspec-ring-cap sp))
-           (off (fxand (if (fx< write-pos 0) 0 write-pos) (fx- cap 1)))
-           (nn (_cu/clampi n 0 cap))
-           (tail (fx- cap off)))
-      (if (fx<= nn tail)
-        (cons nn 0)
-        (cons tail (fx- nn tail)))))
+    (let ((cap (audiortspec-ring-cap sp)))
+      (if (not (pow2-ring-ok? cap))
+        (cons 0 0)
+        (let* ((off (fxand (if (fx< write-pos 0) 0 write-pos) (fx- cap 1)))
+               (nn (_cu/clampi n 0 cap))
+               (tail (fx- cap off)))
+          (if (fx<= nn tail)
+            (cons nn 0)
+            (cons tail (fx- nn tail)))))))
 
   ;; Deterministic symmetric signed 16-bit peak limiter (clamps into [-32767, 32767]).
   (def audio-rt-clamp-i16 ((sample i64)) -> i64

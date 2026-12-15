@@ -72,7 +72,9 @@
   ;; Parse a pixel/rem/integer dimension into Q4 logical units (1 px = 16 Q4, 1 rem = 256 Q4).
   (def parse-px-q4 ((v sx/SxVal)) -> (res/Result i64 str)
     (match v
-      ((sx/SxInt x) (res/Ok (vs/sec-q4-clamp (* x 16))))
+      ((sx/SxInt x)
+       (let ((xc (cond ((fx< x -33554432) -33554432) ((fx> x 33554431) 33554431) (t x))))
+         (res/Ok (vs/sec-q4-clamp (fxshl xc 4)))))
       ((sx/SxAtom s)
         (let ((n (len s)))
           (cond

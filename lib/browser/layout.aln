@@ -34,8 +34,10 @@
 
   ;; Default 1280x720 light-mode layout environment.
   (def default-layout-env ((w-px i64) (h-px i64)) -> LayoutEnv
-    (make-layoutenv (vs/sec-q4-clamp (fxshl w-px 4)) (vs/sec-q4-clamp (fxshl h-px 4))
-                    nil 0 nil nil (lim/browser-default-limits)))
+    (let ((wc (cond ((fx< w-px -33554432) -33554432) ((fx> w-px 33554431) 33554431) (t w-px)))
+          (hc (cond ((fx< h-px -33554432) -33554432) ((fx> h-px 33554431) 33554431) (t h-px))))
+      (make-layoutenv (vs/sec-q4-clamp (fxshl wc 4)) (vs/sec-q4-clamp (fxshl hc 4))
+                      nil 0 nil nil (lim/browser-default-limits))))
 
   ;; Deterministic f64 -> Q4 conversion (NaN/Inf/<=0 -> 0, else floor(x * 16 + 0.5) clamped to [0, 2^29 - 1]).
   (def q4-from-f64 ((x f64)) -> i64

@@ -280,6 +280,13 @@
       ((fx= cur cand-anc) t)
       (t (is-ancestor? ns cand-anc (domnodev16-parent (get ns cur)) (fx+ hops 1)))))
 
+  ;; Pre-guarded wrapper over Lean #72 `sec-dom-mutate-v16-ok` so forged DomTreeV16 counters fail closed without trapping requires.
+  (def- dom-mut-ok? ((tot i64) (pd i64) (sh i64) (muts i64) (tid i64) (attrs i64) (is-url i64) (sch i64) (is-anc i64)) -> bool
+    (and (fx>= tot 0) (fx<= tot 4096) (fx>= pd 0) (fx<= pd 64) (fx>= sh 0) (fx<= sh 64)
+         (fx>= muts 0) (fx<= muts 256) (fx>= tid 1) (fx<= tid 41) (fx>= attrs 0) (fx<= attrs 32)
+         (fx>= is-url 0) (fx<= is-url 1) (fx>= sch 0) (fx<= sch 4) (fx>= is-anc 0) (fx<= is-anc 1)
+         (fx= (vs/sec-dom-mutate-v16-ok tot pd sh muts tid attrs is-url sch is-anc) 1)))
+
   ;; Create a new detached element strictly gated by 41-tag allowlist & total_nodes <= 4096 (#72).
   (def v16-dom-create-element ((dt DomTreeV16) (tag str)) -> (res/Result (pair DomTreeV16 i64) str)
     (let* ((tid (v16-tag-id tag))
@@ -288,7 +295,7 @@
            (muts1 (fx+ (domtreev16-turn-muts dt) 1)))
       (cond
         ((fx>= uid (MAX-MONO-ID)) (res/Err "ERR_LIMIT: node_uid exhausted"))
-        ((not (fx= (vs/sec-dom-mutate-v16-ok tot1 0 0 muts1 tid 0 0 0 0) 1))
+        ((not (dom-mut-ok? tot1 0 0 muts1 tid 0 0 0 0))
          (res/Err "ERR_SECURITY: disallowed tag or DOM node/mutation limit exceeded"))
         (t
          (let ((nd (make-domnodev16 uid (bytes-ascii-downcase (trim tag)) -1 nil (map) "" nil)))
@@ -310,7 +317,7 @@
                   (acnt (len (map-keys as1)))
                   (muts1 (fx+ (domtreev16-turn-muts dt) 1))
                   (tid (v16-tag-id (domnodev16-tag nd))))
-             (if (not (fx= (vs/sec-dom-mutate-v16-ok (domtreev16-total-alloc dt) 0 0 muts1 tid acnt is-url sch 0) 1))
+             (if (not (dom-mut-ok? (domtreev16-total-alloc dt) 0 0 muts1 tid acnt is-url sch 0))
                (res/Err "ERR_LIMIT: attribute cap or contract failed")
                (let ((nd1 (make-domnodev16 uid (domnodev16-tag nd) (domnodev16-parent nd)
                             (domnodev16-children nd) as1 (domnodev16-text nd) (domnodev16-attached nd))))
@@ -331,7 +338,7 @@
        (let* ((nd (get (domtreev16-nodes dt) uid))
               (muts1 (fx+ (domtreev16-turn-muts dt) 1))
               (tid (v16-tag-id (domnodev16-tag nd))))
-         (if (not (fx= (vs/sec-dom-mutate-v16-ok (domtreev16-total-alloc dt) 0 0 muts1 tid 0 0 0 0) 1))
+         (if (not (dom-mut-ok? (domtreev16-total-alloc dt) 0 0 muts1 tid 0 0 0 0))
            (res/Err "ERR_LIMIT: mutation cap exceeded")
            (let ((nd1 (make-domnodev16 uid (domnodev16-tag nd) (domnodev16-parent nd)
                         (domnodev16-children nd) (domnodev16-attrs nd) txt (domnodev16-attached nd))))
@@ -369,7 +376,7 @@
                 (muts1 (fx+ (domtreev16-turn-muts dt) 1))
                 (ch (get ns0 ch-uid))
                 (tid (v16-tag-id (domnodev16-tag ch))))
-           (if (not (fx= (vs/sec-dom-mutate-v16-ok (domtreev16-total-alloc dt) pd sh muts1 tid 0 0 0 (if anc? 1 0)) 1))
+           (if (not (dom-mut-ok? (domtreev16-total-alloc dt) pd sh muts1 tid 0 0 0 (if anc? 1 0)))
              (res/Err "ERR_SECURITY: DOM depth > 64 or cycle detected")
              (let* ((old-par (domnodev16-parent ch))
                     (ns1 (if (and (fx>= old-par 0) (has ns0 old-par))
@@ -401,7 +408,7 @@
           (cond
             ((not (fx= (domnodev16-parent ch) par-uid))
              (res/Err "ERR_DOM: node is not a child of parent"))
-            ((not (fx= (vs/sec-dom-mutate-v16-ok (domtreev16-total-alloc dt) 0 0 muts1 1 0 0 0 0) 1))
+            ((not (dom-mut-ok? (domtreev16-total-alloc dt) 0 0 muts1 1 0 0 0 0))
              (res/Err "ERR_LIMIT: DOM mutation cap (256/turn) exceeded"))
             (t
              (let* ((pnd (get ns0 par-uid))
@@ -453,6 +460,13 @@
     (if (null ks) acc
       (count-pending-go (cdr ks) m (if (fx= (promiseslotv16-state (get m (car ks))) 0) (fx+ acc 1) acc))))
 
+  ;; Pre-guarded wrapper over Lean #70 `sec-js-promise-v16-ok` so forged PromiseTableV16 counters fail closed without trapping requires.
+  (def- ptab-ok? ((live i64) (pend i64) (tc i64) (reacts i64) (waves i64) (qlen i64) (arity i64) (raf i64)) -> bool
+    (and (fx>= live 0) (fx<= live 128) (fx>= pend 0) (fx<= pend 64) (fx>= tc 0) (fx<= tc 64)
+         (fx>= reacts 0) (fx<= reacts 16) (fx>= waves 0) (fx<= waves 16) (fx>= qlen 0) (fx<= qlen 64)
+         (fx>= arity 0) (fx<= arity 32) (fx>= raf 0) (fx<= raf 8)
+         (fx= (vs/sec-js-promise-v16-ok live pend tc reacts waves qlen arity raf) 1)))
+
   (def v16-ptab-create ((pt PromiseTableV16) (fetch-req i64)) -> (res/Result (pair PromiseTableV16 i64) str)
     (let* ((pid (promisetablev16-next-pid pt))
            (m (promisetablev16-slots pt))
@@ -462,7 +476,7 @@
            (rafn (len (promisetablev16-raf-q pt))))
       (cond
         ((fx>= pid (MAX-MONO-ID)) (res/Err "ERR_LIMIT: promise pid exhausted"))
-        ((not (fx= (vs/sec-js-promise-v16-ok live1 pend1 tc1 0 (promisetablev16-waves pt) 0 0 rafn) 1))
+        ((not (ptab-ok? live1 pend1 tc1 0 (promisetablev16-waves pt) 0 0 rafn))
          (res/Err "ERR_LIMIT: promise table cap exceeded"))
         (t
          (let ((sl (make-promiseslotv16 pid 0 "" nil nil fetch-req)))
@@ -502,7 +516,7 @@
       (let* ((sl (get (promisetablev16-slots pt) src-pid))
              (ds (promiseslotv16-deps sl))
              (dn1 (fx+ (len ds) 1)))
-        (if (not (fx= (vs/sec-js-promise-v16-ok (len (map-keys (promisetablev16-slots pt))) 0 0 dn1 0 0 0 0) 1))
+        (if (not (ptab-ok? (len (map-keys (promisetablev16-slots pt))) 0 0 dn1 0 0 0 0))
           (res/Err "ERR_LIMIT: promise reaction cap (16) exceeded")
           (let ((sl1 (make-promiseslotv16 src-pid (promiseslotv16-state sl) (promiseslotv16-val sl)
                        (promiseslotv16-val-pids sl) (cons dep-pid ds) (promiseslotv16-fetch-req sl))))
@@ -571,7 +585,7 @@
   ;; Double-buffered rAF queue (<= 8 callbacks) + headroom check (in_flight_fetches + 1 <= rem_ids)!
   (def v16-ptab-raf-enqueue ((pt PromiseTableV16) (cb-src str)) -> (res/Result PromiseTableV16 str)
     (let* ((rq (promisetablev16-raf-q pt)) (rn1 (fx+ (len rq) 1)))
-      (if (not (fx= (vs/sec-js-promise-v16-ok 0 0 0 0 0 0 0 rn1) 1))
+      (if (not (ptab-ok? 0 0 0 0 0 0 0 rn1))
         (res/Err "ERR_LIMIT: requestAnimationFrame queue cap (8) exceeded")
         (res/Ok (make-promisetablev16 (promisetablev16-slots pt) (promisetablev16-next-pid pt)
                   (promisetablev16-turn-created pt) (promisetablev16-waves pt) (append rq (list cb-src)))))))

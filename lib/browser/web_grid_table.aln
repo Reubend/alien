@@ -211,30 +211,33 @@
         nil
         (parse-tracks-go (split-grid-toks v 0 (len v) nil) vars fs cw 0 nil))))
 
-  ;; Sum fixed track pixels and milli-fr weights: returns (fixed-px . fr-sum).
+  ;; Sum fixed track pixels and milli-fr weights (clamped per track to prevent 61-bit wrap): returns (fixed-px . fr-sum).
   (def- sum-tracks ((ts (list GridTrack)) (fpx i64) (frs i64)) -> (pair i64 i64)
     (if (null ts)
       (cons fpx frs)
-      (let ((tk (car ts)))
+      (let* ((tk (car ts))
+             (v (ws/clampi (gridtrack-val tk) 0 1000000)))
         (if (fx= (gridtrack-kind tk) 0)
-          (sum-tracks (cdr ts) (fx+ fpx (gridtrack-val tk)) frs)
-          (sum-tracks (cdr ts) fpx (fx+ frs (gridtrack-val tk)))))))
+          (sum-tracks (cdr ts) (ws/imin 100000000 (fx+ fpx (ws/imin v 65536))) frs)
+          (sum-tracks (cdr ts) fpx (ws/imin 100000000 (fx+ frs v)))))))
 
   ;; Convert parsed tracks into concrete pixel widths given available width `avail`, fixed sum, and fr sum.
   (def- resolve-tracks-go ((ts (list GridTrack)) (avail i64) (fpx i64) (frs i64) (acc (list i64))) -> (list i64)
     (if (null ts)
       (reverse acc)
       (let* ((tk (car ts))
+             (v (ws/clampi (gridtrack-val tk) 0 1000000))
              (rem (ws/imax 0 (fx- avail fpx)))
              (w
                (cond
-                 ((and (fx= (gridtrack-kind tk) 0) (fx= (gridtrack-val tk) 0)) 0)
+                 ((and (fx= (gridtrack-kind tk) 0) (fx= v 0)) 0)
                  ((fx= (gridtrack-kind tk) 0)
-                  (if (and (fx> fpx avail) (fx> fpx 0))
-                    (ws/imax 1 (fx/ (fx* (gridtrack-val tk) avail) fpx))
-                    (ws/imax 1 (gridtrack-val tk))))
+                  (let ((vc (ws/imin v 65536)))
+                    (if (and (fx> fpx avail) (fx> fpx 0))
+                      (ws/imax 1 (fx/ (fx* vc avail) fpx))
+                      (ws/imax 1 vc))))
                  ((fx> frs 0)
-                  (ws/imax 1 (fx/ (fx* rem (gridtrack-val tk)) frs)))
+                  (ws/imax 1 (fx/ (fx* rem v) frs)))
                  (t 1))))
         (resolve-tracks-go (cdr ts) avail fpx frs (cons w acc)))))
 
@@ -288,12 +291,14 @@
 
   ;; Resolve already-mapped (kind 0/1) tracks into concrete column widths.
   (def- resolve-tracks0 ((tracks (list GridTrack)) (cw i64) (gap i64)) -> (vec i64)
-    (if (null tracks)
-      (vec (ws/imax 1 cw))
-      (let* ((n (len tracks))
-             (avail (ws/imax 1 (fx- cw (fx* gap (ws/imax 0 (fx- n 1))))))
-             (sm (sum-tracks tracks 0 0)))
-        (apply vec (resolve-tracks-go tracks avail (car sm) (cdr sm) nil)))))
+    (let ((cwc (ws/clampi cw 1 65536))
+          (gapc (ws/clampi gap 0 4096)))
+      (if (null tracks)
+        (vec cwc)
+        (let* ((n (len tracks))
+               (avail (ws/imax 1 (fx- cwc (fx* gapc (ws/imax 0 (fx- n 1))))))
+               (sm (sum-tracks tracks 0 0)))
+          (apply vec (resolve-tracks-go tracks avail (car sm) (cdr sm) nil))))))
 
   ;; X offset of grid column `c` inside a resolved column-width vector with column gap `gap`.
   (def- sum-prefix-gap ((ws0 (vec i64)) (i i64) (end i64) (gap i64) (acc i64)) -> i64
@@ -383,16 +388,18 @@
   (def- col-map-add ((m (map i64 i64)) (c i64) (sp i64) (per i64)) -> (map i64 i64)
     (if (fx<= sp 0) m (col-map-add (put m c (fx+ (get-or m c 24) per)) (fx+ c 1) (fx- sp 1) per)))
 
-  ;; Fold one row's `(col, colspan, intrinsic-w)` triples into column width map `m`.
+  ;; Fold one row's `(col, colspan, intrinsic-w)` triples into column width map `m` (bounded c in [0..63], sp in [1..32]).
   (def- fold-row-widths ((cells (list (tuple i64 i64 i64))) (multi? bool) (m (map i64 i64))) -> (map i64 i64)
     (if (null cells)
       m
-      (let* ((it (car cells)) (c (at it 0)) (sp (at it 1)) (w (at it 2)))
+      (let* ((it (car cells)) (c (at it 0)) (sp0 (at it 1)) (w (ws/clampi (at it 2) 0 65536)))
         (cond
-          ((and (not multi?) (fx= sp 1))
+          ((or (fx< c 0) (fx>= c 64)) (fold-row-widths (cdr cells) multi? m))
+          ((and (not multi?) (fx= sp0 1))
            (fold-row-widths (cdr cells) multi? (put m c (ws/imax (get-or m c 24) w))))
-          ((and multi? (fx> sp 1))
-           (let* ((cur (col-map-sum m c sp 0))
+          ((and multi? (fx> sp0 1))
+           (let* ((sp (ws/imin (ws/clampi sp0 1 32) (fx- 64 c)))
+                  (cur (col-map-sum m c sp 0))
                   (defi (fx- w cur)))
              (fold-row-widths (cdr cells) multi?
                (if (fx> defi 0) (col-map-add m c sp (ws/imax 1 (fx/ (fx+ defi (fx- sp 1)) sp))) m))))
@@ -410,15 +417,17 @@
   (def- scale-cols ((ws0 (list i64)) (cw i64) (tot i64) (acc (list i64))) -> (list i64)
     (if (null ws0) (reverse acc) (scale-cols (cdr ws0) cw tot (cons (ws/imax 16 (fx/ (fx* (car ws0) cw) tot)) acc))))
 
-  ;; Compute concrete column widths for a table from per-row `(col, colspan, intrinsic-w)` tuples.
+  ;; Compute concrete column widths for a table from per-row `(col, colspan, intrinsic-w)` tuples (capped <= 64 cols).
   (def table-compute-col-widths ((rows (list (list (tuple i64 i64 i64)))) (nc i64) (cw i64) (stretch? bool)) -> (vec i64)
     (if (fx<= nc 0)
       (vec)
-      (let* ((m1 (fold-all-rows rows nil (map)))
+      (let* ((ncc (ws/imin nc 64))
+             (cwc (ws/clampi cw 1 65536))
+             (m1 (fold-all-rows rows nil (map)))
              (m2 (fold-all-rows rows t m1))
-             (nat (col-map-to-list m2 0 nc nil))
+             (nat (col-map-to-list m2 0 ncc nil))
              (tot (ws/imax 1 (ws/sum-i nat 0)))
-             (fin (if (or (fx> tot cw) stretch?) (scale-cols nat cw tot nil) nat)))
+             (fin (if (or (fx> tot cwc) stretch?) (scale-cols nat cwc tot nil) nat)))
         (apply vec fin))))
 
   ;; Starting X offset of table column `c` in `col-ws`.
@@ -442,7 +451,7 @@
              (make-v11extra (v11extra-z-index ex) v (v11extra-fixed-left ex) (v11extra-fixed-right ex)
                             (v11extra-fixed-bottom ex)) vw))
           ((equal p "z-index")
-           (let ((zv (w17/v17-eval-css-len-px (cat v "px") vw 720 0 fs 16 nil -1000000 1000000)))
+           (let ((zv (w17/v17-eval-css-len-px (cat v "px") vw 720 0 fs 16 nil -65536 65536)))
              (apply-v11-decls-slim (cdr ds) vars st
                (if (fx= zv (w17/CSS-MATH-NONE)) ex
                  (make-v11extra (w17/v17-clamp-zindex zv) (v11extra-grid-tpl ex) (v11extra-fixed-left ex)

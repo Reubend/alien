@@ -51,34 +51,51 @@
   (def wb-parse-i31-nn ((s str)) -> i64
     (if (equal s "0") 0 (let ((v (wb-parse-i31-pos s))) (if (fx> v 0) v -1))))
 
-  (def wb-parse-dec ((s str) (i i64) (end i64) (acc i64)) -> i64
+  ;; Unchecked inner loop for wb-parse-dec after bounds validation.
+  (def- parse-dec-go ((s str) (i i64) (end i64) (acc i64)) -> i64
     (if (fx>= i end) acc
       (let ((b (byte s i)))
         (if (and (fx>= b 48) (fx<= b 57))
-          (if (fx> acc 1000000) -1 (wb-parse-dec s (fx+ i 1) end (fx+ (fx* acc 10) (fx- b 48))))
+          (if (fx> acc 1000000) -1 (parse-dec-go s (fx+ i 1) end (fx+ (fx* acc 10) (fx- b 48))))
           -1))))
 
-  (def wb-parse-pipe-i64 ((s str) (idx i64) (want i64) (i i64) (n i64)) -> i64
+  ;; Parse bounded unsigned decimal integer in s[i, end), returning -1 on non-digits, overflow, or invalid range.
+  (def wb-parse-dec ((s str) (i i64) (end i64) (acc i64)) -> i64
+    (if (or (fx< i 0) (fx< end i) (fx> end (len s))) -1 (parse-dec-go s i end acc)))
+
+  ;; Unchecked inner loop for wb-parse-pipe-i64 after bounds validation.
+  (def- parse-pipe-go ((s str) (idx i64) (want i64) (i i64) (n i64)) -> i64
     (if (fx>= i n) 0
       (let ((p (let ((f (string-find s "|" i))) (if (fx< f 0) n f))))
-        (if (fx= idx want) (wb-parse-dec s i p 0) (wb-parse-pipe-i64 s (fx+ idx 1) want (fx+ p 1) n)))))
+        (if (fx= idx want) (parse-dec-go s i p 0) (parse-pipe-go s (fx+ idx 1) want (fx+ p 1) n)))))
 
-  (def wb-json-depth-ok? ((s str) (i i64) (n i64) (depth i64) (max-d i64) (in-str? bool) (esc? bool)) -> bool
+  ;; Extract the `want`-th pipe-delimited decimal field from s[i, n) (0 if out of range).
+  (def wb-parse-pipe-i64 ((s str) (idx i64) (want i64) (i i64) (n i64)) -> i64
+    (let ((sl (len s)))
+      (if (or (fx< i 0) (fx> n sl) (fx>= i n)) 0 (parse-pipe-go s idx want i n))))
+
+  ;; Unchecked inner loop for wb-json-depth-ok? after bounds validation.
+  (def- json-depth-go? ((s str) (i i64) (n i64) (depth i64) (max-d i64) (in-str? bool) (esc? bool)) -> bool
     (if (fx>= i n) t
       (let ((b (byte s i)))
         (cond
           (in-str?
-           (cond (esc? (wb-json-depth-ok? s (fx+ i 1) n depth max-d t nil))
-                 ((fx= b 92) (wb-json-depth-ok? s (fx+ i 1) n depth max-d t t))
-                 ((fx= b 34) (wb-json-depth-ok? s (fx+ i 1) n depth max-d nil nil))
-                 (t (wb-json-depth-ok? s (fx+ i 1) n depth max-d t nil))))
-          ((fx= b 34) (wb-json-depth-ok? s (fx+ i 1) n depth max-d t nil))
+           (cond (esc? (json-depth-go? s (fx+ i 1) n depth max-d t nil))
+                 ((fx= b 92) (json-depth-go? s (fx+ i 1) n depth max-d t t))
+                 ((fx= b 34) (json-depth-go? s (fx+ i 1) n depth max-d nil nil))
+                 (t (json-depth-go? s (fx+ i 1) n depth max-d t nil))))
+          ((fx= b 34) (json-depth-go? s (fx+ i 1) n depth max-d t nil))
           ((or (fx= b 123) (fx= b 91))
            (let ((d1 (fx+ depth 1)))
-             (if (fx> d1 max-d) nil (wb-json-depth-ok? s (fx+ i 1) n d1 max-d nil nil))))
+             (if (fx> d1 max-d) nil (json-depth-go? s (fx+ i 1) n d1 max-d nil nil))))
           ((or (fx= b 125) (fx= b 93))
-           (wb-json-depth-ok? s (fx+ i 1) n (if (fx> depth 0) (fx- depth 1) 0) max-d nil nil))
-          (t (wb-json-depth-ok? s (fx+ i 1) n depth max-d nil nil))))))
+           (json-depth-go? s (fx+ i 1) n (if (fx> depth 0) (fx- depth 1) 0) max-d nil nil))
+          (t (json-depth-go? s (fx+ i 1) n depth max-d nil nil))))))
+
+  ;; True iff JSON nesting depth in s[i, n) never exceeds max-d (bounds-checked once at entry).
+  (def wb-json-depth-ok? ((s str) (i i64) (n i64) (depth i64) (max-d i64) (in-str? bool) (esc? bool)) -> bool
+    (let ((sl (len s)))
+      (if (or (fx< i 0) (fx> n sl) (fx< depth 0) (fx> depth max-d)) nil (json-depth-go? s i n depth max-d in-str? esc?))))
 
   (def- jskip-ws ((s str) (i i64) (n i64)) -> i64
     (if (and (fx< i n) (let ((b (byte s i))) (or (fx= b 32) (fx= b 9) (fx= b 10) (fx= b 13))))
@@ -359,19 +376,23 @@
              ((b2 !strbuf) (strbuf-push-str! b1 (car xs))))
         (wb-join-raw-list (cdr xs) nil b2))))
 
+  ;; Reverse hit-test over controls[0..i] (clamps i to len(cs)-1 to prevent OOB).
   (def wb-hit-ctl-rev ((cs (vec we/WebControl)) (i i64) (x i64) (y i64)) -> i64
-    (cond
-      ((fx< i 0) -1)
-      ((let ((c (at cs i)))
-         (and (fx>= x (we/webcontrol-x c)) (fx< x (fx+ (we/webcontrol-x c) (we/webcontrol-w c)))
-              (fx>= y (we/webcontrol-y c)) (fx< y (fx+ (we/webcontrol-y c) (we/webcontrol-h c)))))
-       i)
-      (t (wb-hit-ctl-rev cs (fx- i 1) x y))))
+    (let ((j (let ((mx (fx- (len cs) 1))) (if (fx> i mx) mx i))))
+      (cond
+        ((fx< j 0) -1)
+        ((let ((c (at cs j)))
+           (and (fx>= x (we/webcontrol-x c)) (fx< x (fx+ (we/webcontrol-x c) (we/webcontrol-w c)))
+                (fx>= y (we/webcontrol-y c)) (fx< y (fx+ (we/webcontrol-y c) (we/webcontrol-h c)))))
+         j)
+        (t (wb-hit-ctl-rev cs (fx- j 1) x y)))))
 
+  ;; True iff control id `fid` in cs[i..n) is a password input (bounds-checked against len(cs)).
   (def wb-ctl-is-password? ((cs (vec we/WebControl)) (i i64) (n i64) (fid str)) -> bool
-    (cond ((fx>= i n) nil)
-          ((equal (we/webcontrol-id (at cs i)) fid) (equal (we/webcontrol-kind (at cs i)) "password"))
-          (t (wb-ctl-is-password? cs (fx+ i 1) n fid))))
+    (let ((end (let ((cl (len cs))) (if (fx> n cl) cl n))))
+      (cond ((or (fx< i 0) (fx>= i end)) nil)
+            ((equal (we/webcontrol-id (at cs i)) fid) (equal (we/webcontrol-kind (at cs i)) "password"))
+            (t (wb-ctl-is-password? cs (fx+ i 1) end fid)))))
 
   (def wb-ctl-key ((c we/WebControl)) -> str
     (let ((cid (we/webcontrol-id c)))
@@ -419,11 +440,22 @@
         (cat "{\"ok\":true,\"action\":\"navigate\",\"url\":" (wb-qstr url) "}")
         "{\"ok\":false,\"action\":\"blocked\",\"error\":\"form action blocked by URL policy\"}")))
 
-  (def wb-hash-str ((s str) (i i64) (n i64) (h i64)) -> i64
-    (if (fx>= i n) h (wb-hash-str s (fx+ i 1) n (fxand (fx+ (fx* h 131) (byte s i)) 2147483647))))
+  ;; Unchecked inner loop for wb-hash-str after bounds validation.
+  (def- hash-str-go ((s str) (i i64) (n i64) (h i64)) -> i64
+    (if (fx>= i n) h (hash-str-go s (fx+ i 1) n (fxand (fx+ (fx* h 131) (byte s i)) 2147483647))))
 
+  ;; Compute 31-bit polynomial hash of s[i, n) (bounds-checked once at entry).
+  (def wb-hash-str ((s str) (i i64) (n i64) (h i64)) -> i64
+    (let ((sl (len s)))
+      (if (or (fx< i 0) (fx>= i n) (fx> n sl)) h (hash-str-go s i n h))))
+
+  ;; Unchecked inner loop for wb-mask-stars after capping count.
+  (def- mask-stars-go ((n i64) (sb !strbuf)) -> str
+    (if (fx<= n 0) (strbuf-to-str sb) (mask-stars-go (fx- n 1) (strbuf-push-byte! sb 42))))
+
+  ;; Append `n` ASCII '*' bytes (capped at 4096 against OOM) into `sb` and finalize string.
   (def wb-mask-stars ((n i64) (sb !strbuf)) -> str
-    (if (fx<= n 0) (strbuf-to-str sb) (wb-mask-stars (fx- n 1) (strbuf-push-byte! sb 42))))
+    (mask-stars-go (clampi n 0 4096) sb))
 
   (def- hit-box-rev ((bs (vec we/WebBox)) (i i64) (x i64) (y i64)) -> i64
     (if (fx< i 0) -1
@@ -588,10 +620,12 @@
           (r (fx/ 262144 (if (fx< pw 1) 1 pw))))
       (if (fx< r u1) u1 (fx* (fx/ r u1) u1))))
 
+  ;; True iff any box in bs[i..n) carries a shadow (bounds-checked against len(bs)).
   (def wb-boxes-have-shadow? ((bs (vec we/WebBox)) (i i64) (n i64)) -> bool
-    (cond ((fx>= i n) nil)
-          ((or (fx= (we/webbox-kind (at bs i)) 10) (we/webbox-shadow (at bs i))) t)
-          (t (wb-boxes-have-shadow? bs (fx+ i 1) n))))
+    (let ((end (let ((bl (len bs))) (if (fx> n bl) bl n))))
+      (cond ((or (fx< i 0) (fx>= i end)) nil)
+            ((or (fx= (we/webbox-kind (at bs i)) 10) (we/webbox-shadow (at bs i))) t)
+            (t (wb-boxes-have-shadow? bs (fx+ i 1) end)))))
 
   (def wb-blit-plan ((same bool) (old-sy i64) (pw i64) (ph i64) (dq i64) (sy i64) (u i64) (has-ov bool) (reach i64)) -> (vec i64)
     (if (and same (not has-ov) (fx= sy old-sy))
@@ -614,16 +648,28 @@
                (vec d0 d1 src-r dst-r ch))
               (t (vec 0 ph 0 0 0))))))))
 
-  (def wb-logs-json ((xs (list str)) (first bool) (acc str)) -> str
-    (if (null xs) (cat acc "]")
-      (wb-logs-json (cdr xs) nil (cat acc (if first "" ",") (wb-qstr (car xs))))))
+  ;; Linear O(N) JSON string-array tail serializer using !strbuf (replaces O(N^2) cat loop).
+  (def- logs-json-go ((xs (list str)) (first bool) (sb !strbuf)) -> str
+    (if (null xs)
+      (strbuf-to-str (strbuf-push-byte! sb 93))
+      (let* (((s1 !strbuf) (if first sb (strbuf-push-byte! sb 44)))
+             ((s2 !strbuf) (strbuf-push-byte! s1 34))
+             ((s3 !strbuf) (strbuf-push-str! s2 (wm/web-json-escape (car xs))))
+             ((s4 !strbuf) (strbuf-push-byte! s3 34)))
+        (logs-json-go (cdr xs) nil s4))))
 
+  ;; Serialize console log list as a JSON array appended to prefix `acc` in O(N) total time.
+  (def wb-logs-json ((xs (list str)) (first bool) (acc str)) -> str
+    (logs-json-go xs first (strbuf-push-str! (strbuf-new (fx+ (len acc) 64)) acc)))
+
+  ;; Count interactive hit boxes in bs[i..n) (bounds-checked against len(bs)).
   (def wb-count-hit-boxes ((bs (vec we/WebBox)) (i i64) (n i64) (acc i64)) -> i64
-    (if (fx>= i n) acc
-      (let ((b (at bs i)))
-        (wb-count-hit-boxes bs (fx+ i 1) n
-          (if (or (fx> (len (we/webbox-href b)) 0) (fx> (len (we/webbox-dom-id b)) 0)
-                  (fx= (we/webbox-kind b) 3) (fx= (we/webbox-kind b) 4)) (fx+ acc 1) acc)))))
+    (let ((end (let ((bl (len bs))) (if (fx> n bl) bl n))))
+      (if (or (fx< i 0) (fx>= i end)) acc
+        (let ((b (at bs i)))
+          (wb-count-hit-boxes bs (fx+ i 1) end
+            (if (or (fx> (len (we/webbox-href b)) 0) (fx> (len (we/webbox-dom-id b)) 0)
+                    (fx= (we/webbox-kind b) 3) (fx= (we/webbox-kind b) 4)) (fx+ acc 1) acc))))))
 
   (def wb-click-kind ((pg we/WebPage) (x i64) (y i64) (nav str) (changed bool)) -> str
     (let* ((cs (we/webpage-controls pg)) (ci (wb-hit-ctl-rev cs (fx- (len cs) 1) x y)))

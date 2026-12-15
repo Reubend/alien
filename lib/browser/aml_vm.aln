@@ -46,29 +46,35 @@
   (def- I59-MIN () -> i64 -288230376151711744)
   (def- I59-MAX () -> i64 288230376151711743)
 
-  ;; Read unsigned 16-bit little-endian integer from u8-vec at off.
+  ;; Read unsigned 16-bit little-endian integer from u8-vec at off (0 if out of bounds).
   (def aml-vm-u16-le ((code u8-vec) (off i64)) -> i64
-    (fxor (at code off) (fxshl (at code (fx+ off 1)) 8)))
+    (if (or (fx< off 0) (fx> (fx+ off 2) (u8-vec-len code)))
+      0
+      (fxor (at code off) (fxshl (at code (fx+ off 1)) 8))))
 
-  ;; Read unsigned 32-bit little-endian integer from u8-vec at off.
+  ;; Read unsigned 32-bit little-endian integer from u8-vec at off (0 if out of bounds).
   (def aml-vm-u32-le ((code u8-vec) (off i64)) -> i64
-    (fxor (fxor (at code off) (fxshl (at code (fx+ off 1)) 8))
-          (fxor (fxshl (at code (fx+ off 2)) 16) (fxshl (at code (fx+ off 3)) 24))))
+    (if (or (fx< off 0) (fx> (fx+ off 4) (u8-vec-len code)))
+      0
+      (fxor (fxor (at code off) (fxshl (at code (fx+ off 1)) 8))
+            (fxor (fxshl (at code (fx+ off 2)) 16) (fxshl (at code (fx+ off 3)) 24)))))
 
   ;; Read signed 59-bit-safe 64-bit LE from 8 bytes in u8-vec at off without ever overflowing 61-bit fixnums.
   ;; Uses 58 magnitude bits: b0..b6 (56 bits) + (b7 & 3) (2 bits) = 58 bits; top 6 sign bits in (b7 & 0xFC) must be all 0 or all 1.
   (def aml-vm-i64-le ((code u8-vec) (off i64)) -> i64
-    (let* ((lo (aml-vm-u32-le code off))
-           (b4 (at code (fx+ off 4)))
-           (b5 (at code (fx+ off 5)))
-           (b6 (at code (fx+ off 6)))
-           (b7 (at code (fx+ off 7)))
-           (hi26 (fxor (fxor b4 (fxshl b5 8)) (fxor (fxshl b6 16) (fxshl (fxand b7 3) 24))))
-           (mag (fxor lo (fxshl hi26 32))))
-      (cond
-        ((fx= (fxand b7 252) 0) mag)
-        ((fx= (fxand b7 252) 252) (- mag 288230376151711744))
-        (t 288230376151711744))))
+    (if (or (fx< off 0) (fx> (fx+ off 8) (u8-vec-len code)))
+      288230376151711744
+      (let* ((lo (aml-vm-u32-le code off))
+             (b4 (at code (fx+ off 4)))
+             (b5 (at code (fx+ off 5)))
+             (b6 (at code (fx+ off 6)))
+             (b7 (at code (fx+ off 7)))
+             (hi26 (fxor (fxor b4 (fxshl b5 8)) (fxor (fxshl b6 16) (fxshl (fxand b7 3) 24))))
+             (mag (fxor lo (fxshl hi26 32))))
+        (cond
+          ((fx= (fxand b7 252) 0) mag)
+          ((fx= (fxand b7 252) 252) (- mag 288230376151711744))
+          (t 288230376151711744)))))
 
   ;; Push little-endian u16 into !strbuf.
   (def aml-vm-push-u16! ((sb !strbuf) (v i64)) -> !strbuf
@@ -494,7 +500,7 @@
     (cond
       ((>= fuel fuel-lim) (res/Err "ERR_VM_FUEL: per-turn fuel exhausted"))
       ((>= work work-lim) (res/Err "ERR_VM_WORK: per-turn work exhausted"))
-      ((>= pc n) (res/Err "ERR_VM_TRAP: pc out of bounds"))
+      ((or (< pc 0) (>= pc n)) (res/Err "ERR_VM_TRAP: pc out of bounds"))
       ((> sdepth 64) (res/Err "ERR_VM_STACK: stack overflow (>64)"))
       (t
        (let ((op (at code pc)) (f1 (+ fuel 1)) (w1 (+ work 1)))
@@ -502,37 +508,58 @@
            ((= op (ast/OP-HALT))
             (res/Ok (make-execres fields (reverse effs) stk f1 w1)))
            ((= op (ast/OP-CONST-I64))
-            (let ((v (aml-vm-i64-le code (+ pc 1))))
-              (if (not (i59-ok? v))
-                (res/Err "ERR_VM_OVERFLOW: i64 literal out of 59-bit range")
-                (vm-exec-loop code n strs ftags (+ pc 9) (cons (VI64 v) stk) (+ sdepth 1)
-                              fields arg effs allow-eff f1 w1 fuel-lim work-lim))))
+            (if (> (+ pc 9) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (let ((v (aml-vm-i64-le code (+ pc 1))))
+                (if (not (i59-ok? v))
+                  (res/Err "ERR_VM_OVERFLOW: i64 literal out of 59-bit range")
+                  (vm-exec-loop code n strs ftags (+ pc 9) (cons (VI64 v) stk) (+ sdepth 1)
+                                fields arg effs allow-eff f1 w1 fuel-lim work-lim)))))
            ((= op (ast/OP-CONST-BOOL))
-            (vm-exec-loop code n strs ftags (+ pc 2) (cons (VBool (= (at code (+ pc 1)) 1)) stk) (+ sdepth 1)
-                          fields arg effs allow-eff f1 w1 fuel-lim work-lim))
+            (if (> (+ pc 2) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (vm-exec-loop code n strs ftags (+ pc 2) (cons (VBool (= (at code (+ pc 1)) 1)) stk) (+ sdepth 1)
+                            fields arg effs allow-eff f1 w1 fuel-lim work-lim)))
            ((= op (ast/OP-CONST-STR))
-            (vm-exec-loop code n strs ftags (+ pc 5) (cons (VStr (at strs (aml-vm-u32-le code (+ pc 1)))) stk)
-                          (+ sdepth 1) fields arg effs allow-eff f1 w1 fuel-lim work-lim))
+            (if (> (+ pc 5) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (let ((sid (aml-vm-u32-le code (+ pc 1))))
+                (if (>= sid (len strs))
+                  (res/Err "ERR_VM_TRAP: str_id out of bounds")
+                  (vm-exec-loop code n strs ftags (+ pc 5) (cons (VStr (at strs sid)) stk)
+                                (+ sdepth 1) fields arg effs allow-eff f1 w1 fuel-lim work-lim)))))
            ((= op (ast/OP-LOAD-FIELD))
-            (vm-exec-loop code n strs ftags (+ pc 3) (cons (at fields (aml-vm-u16-le code (+ pc 1))) stk)
-                          (+ sdepth 1) fields arg effs allow-eff f1 w1 fuel-lim work-lim))
+            (if (> (+ pc 3) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (let ((fid (aml-vm-u16-le code (+ pc 1))))
+                (if (>= fid (len fields))
+                  (res/Err "ERR_VM_TRAP: field_id out of bounds")
+                  (vm-exec-loop code n strs ftags (+ pc 3) (cons (at fields fid) stk)
+                                (+ sdepth 1) fields arg effs allow-eff f1 w1 fuel-lim work-lim)))))
            ((= op (ast/OP-STORE-FIELD))
-            (if (null stk)
-              (res/Err "ERR_VM_STACK: underflow on STORE_FIELD")
-              (let* ((fid (aml-vm-u16-le code (+ pc 1))) (v (car stk)) (tt (at ftags fid)))
-                (if (not (val-matches-tag? v tt))
-                  (res/Err "ERR_VM_TYPE: STORE_FIELD type mismatch")
-                  (let ((slen (match v ((VStr s) (len s)) (_ 0))))
-                    (if (> slen 65536)
-                      (res/Err "ERR_VM_LIMIT: state string exceeds 64 KiB")
-                      (let ((nf (vec-set fields fid v)))
-                        (if (> (state-str-bytes nf 0 (len nf) 0) 524288)
-                          (res/Err "ERR_VM_LIMIT: total state strings exceed 512 KiB")
-                          (vm-exec-loop code n strs ftags (+ pc 3) (cdr stk) (- sdepth 1)
-                                        nf arg effs allow-eff f1 w1 fuel-lim work-lim)))))))))
+            (cond
+              ((null stk) (res/Err "ERR_VM_STACK: underflow on STORE_FIELD"))
+              ((> (+ pc 3) n) (res/Err "ERR_VM_TRAP: truncated instruction"))
+              (t
+               (let ((fid (aml-vm-u16-le code (+ pc 1))))
+                 (if (or (>= fid (len ftags)) (>= fid (len fields)))
+                   (res/Err "ERR_VM_TRAP: field_id out of bounds")
+                   (let ((v (car stk)) (tt (at ftags fid)))
+                     (if (not (val-matches-tag? v tt))
+                       (res/Err "ERR_VM_TYPE: STORE_FIELD type mismatch")
+                       (let ((slen (match v ((VStr s) (len s)) (_ 0))))
+                         (if (> slen 65536)
+                           (res/Err "ERR_VM_LIMIT: state string exceeds 64 KiB")
+                           (let ((nf (vec-set fields fid v)))
+                             (if (> (state-str-bytes nf 0 (len nf) 0) 524288)
+                               (res/Err "ERR_VM_LIMIT: total state strings exceed 512 KiB")
+                               (vm-exec-loop code n strs ftags (+ pc 3) (cdr stk) (- sdepth 1)
+                                             nf arg effs allow-eff f1 w1 fuel-lim work-lim))))))))))))
            ((= op (ast/OP-LOAD-ARG))
-            (vm-exec-loop code n strs ftags (+ pc 2) (cons arg stk) (+ sdepth 1)
-                          fields arg effs allow-eff f1 w1 fuel-lim work-lim))
+            (if (> (+ pc 2) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (vm-exec-loop code n strs ftags (+ pc 2) (cons arg stk) (+ sdepth 1)
+                            fields arg effs allow-eff f1 w1 fuel-lim work-lim)))
            ((and (>= op (ast/OP-ADD)) (<= op (ast/OP-MOD)))
             (match (vm-op-arith op stk)
               ((res/Err e) (res/Err e))
@@ -552,25 +579,31 @@
                (vm-exec-loop code n strs ftags (+ pc 1) (strlistres-stk r) (+ sdepth (strlistres-dd r))
                              fields arg effs allow-eff f1 (+ w1 (strlistres-ew r)) fuel-lim work-lim))))
            ((= op (ast/OP-JMP))
-            (vm-exec-loop code n strs ftags (aml-vm-u32-le code (+ pc 1)) stk sdepth
-                          fields arg effs allow-eff f1 w1 fuel-lim work-lim))
+            (if (> (+ pc 5) n)
+              (res/Err "ERR_VM_TRAP: truncated instruction")
+              (vm-exec-loop code n strs ftags (aml-vm-u32-le code (+ pc 1)) stk sdepth
+                            fields arg effs allow-eff f1 w1 fuel-lim work-lim)))
            ((= op (ast/OP-JMP-IF-FALSE))
-            (if (null stk)
-              (res/Err "ERR_VM_STACK: underflow on JMP_IF_FALSE")
-              (match (car stk)
-                ((VBool b)
-                 (let ((nxt (if b (+ pc 5) (aml-vm-u32-le code (+ pc 1)))))
-                   (vm-exec-loop code n strs ftags nxt (cdr stk) (- sdepth 1)
-                                 fields arg effs allow-eff f1 w1 fuel-lim work-lim)))
-                (_ (res/Err "ERR_VM_TYPE: JMP_IF_FALSE expects bool")))))
+            (cond
+              ((null stk) (res/Err "ERR_VM_STACK: underflow on JMP_IF_FALSE"))
+              ((> (+ pc 5) n) (res/Err "ERR_VM_TRAP: truncated instruction"))
+              (t
+               (match (car stk)
+                 ((VBool b)
+                  (let ((nxt (if b (+ pc 5) (aml-vm-u32-le code (+ pc 1)))))
+                    (vm-exec-loop code n strs ftags nxt (cdr stk) (- sdepth 1)
+                                  fields arg effs allow-eff f1 w1 fuel-lim work-lim)))
+                 (_ (res/Err "ERR_VM_TYPE: JMP_IF_FALSE expects bool"))))))
            ((= op (ast/OP-EMIT-EFFECT))
-            (if (not allow-eff)
-              (res/Err "ERR_CAP_DENIED: EMIT_EFFECT blocked in pure tier")
-              (match (vm-op-effect (at code (+ pc 1)) (at code (+ pc 2)) stk)
-                ((res/Err e) (res/Err e))
-                ((res/Ok r)
-                 (vm-exec-loop code n strs ftags (+ pc 3) (effres-stk r) (+ sdepth (effres-dd r))
-                               fields arg (cons (effres-eff r) effs) allow-eff f1 w1 fuel-lim work-lim)))))
+            (cond
+              ((not allow-eff) (res/Err "ERR_CAP_DENIED: EMIT_EFFECT blocked in pure tier"))
+              ((> (+ pc 3) n) (res/Err "ERR_VM_TRAP: truncated instruction"))
+              (t
+               (match (vm-op-effect (at code (+ pc 1)) (at code (+ pc 2)) stk)
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok r)
+                  (vm-exec-loop code n strs ftags (+ pc 3) (effres-stk r) (+ sdepth (effres-dd r))
+                                fields arg (cons (effres-eff r) effs) allow-eff f1 w1 fuel-lim work-lim))))))
            (t (res/Err "ERR_VM_TRAP: unknown opcode")))))))
 
   ;; Extract field type tags into an i64 vector for O(1) runtime checks.
@@ -599,14 +632,18 @@
       (t (field-tag-at (cdr fs) (fx- i 1)))))
 
   ;; Commit one scalar i64 store for the fast path, mirroring every STORE_FIELD check of vm-exec-loop.
-  ;; Returns nil (fall back to the general loop, which reports the exact error) on any irregularity.
+  ;; Returns nil (fall back to the general loop, which reports the exact error or handles >1e9 59-bit ints) on any irregularity.
   (def- scalar-store ((actn ast/AmlActn) (fields (vec VmVal)) (b i64) (r i64) (fuel i64)) -> (? ExecRes)
-    (if (or (not (i59-ok? r)) (fx>= b (len fields)) (not (fx= (field-tag-at (ast/amlactn-fields actn) b) 0)))
+    (if (or (not (i59-ok? r)) (fx< r -1000000000) (fx> r 1000000000)
+            (fx>= b (len fields)) (not (fx= (field-tag-at (ast/amlactn-fields actn) b) 0)))
       nil
-      (let* ((cur-i (match (at fields b) ((VI64 x) x) (_ 0))) (rv (vs/sec-amlv1-commit-state cur-i r 0)) (nf (vec-set fields b (VI64 rv))))
-        (if (> (state-str-bytes nf 0 (len nf) 0) 524288)
+      (let ((cur-i (match (at fields b) ((VI64 x) x) (_ 0))))
+        (if (or (fx< cur-i -1000000000) (fx> cur-i 1000000000))
           nil
-          (make-execres nf nil nil fuel fuel)))))
+          (let* ((rv (vs/sec-amlv1-commit-state cur-i r 0)) (nf (vec-set fields b (VI64 rv))))
+            (if (> (state-str-bytes nf 0 (len nf) 0) 524288)
+              nil
+              (make-execres nf nil nil fuel fuel)))))))
 
   ;; Scalar fast path for the two dominant straight-line handler shapes (mirrors js_compile try-scalar-dom):
   ;; `LOAD_FIELD a; CONST_I64 k; ADD|SUB; STORE_FIELD b; HALT` and `CONST_I64 k; STORE_FIELD b; HALT`.
@@ -659,8 +696,8 @@
         (t
          (let* ((cum (vmstate-cum-fuel st))
               (max-cum (clamp-lim (lim/browserlimits-max-tab-cumulative-fuel limits) 1000 50000000))
-              (rem-cum (- max-cum cum)))
-         (if (<= rem-cum 0)
+              (rem-cum (if (fx< cum 0) 0 (fx- max-cum cum))))
+         (if (or (fx< cum 0) (fx<= rem-cum 0))
            (res/Err "ERR_VM_CUM_FUEL: cumulative tab fuel exhausted")
            (let* ((f-lim0 (clamp-budget (ast/amlactn-max-fuel actn)
                                         (clamp-lim (lim/browserlimits-max-vm-fuel limits) 100 2000000)))
