@@ -338,14 +338,18 @@
   ;; Returns the last valid WHATWG retry interval in milliseconds from an SSE line or chunk state, or nil.
   (def (sse-state-retry v) ((st (SseMap v))) -> (? i64)
     (let ((inner (get st "sse")))
-      (if (not (null inner))
+      (if (mapp inner)
         (sse-node (get (sse-node inner) "retry"))
         (sse-node (get st "retry")))))
 
   ;; Dispatches buffered data lines from a line-level SSE state, preserving last-id, retry, and seen-line.
   (def- (sse-flush-line-state v) ((st (SseMap v))) -> (pair (SseMap v) (? EventMap))
-    (let* (((parts (list str)) (sse-node (get st "data-parts")))
-           ((ev-raw str) (sse-node (get st "event-type")))
+    (let* ((parts-raw (get st "data-parts"))
+           ((parts (list str)) (if (pairp parts-raw) (sse-node parts-raw) nil))
+           (ev-val (get st "event-type"))
+           ((ev-raw str) (if (stringp ev-val) (sse-node ev-val) ""))
+           (id-val (get st "last-id"))
+           ((id-raw str) (if (stringp id-val) (sse-node id-val) ""))
            (default-event (fx= (len ev-raw) 0)))
       (cond
         ((null parts)
@@ -353,7 +357,7 @@
         (t
          (let* ((ev-type (if default-event "message" ev-raw))
                 (data-str (if (null (cdr parts)) (car parts) (string-join (reverse parts) "\n")))
-                (ev (map "event" ev-type "data" data-str "id" (sse-node (get st "last-id"))))
+                (ev (map "event" ev-type "data" data-str "id" id-raw))
                 (cleared (put st "data-parts" (sse-node nil))))
            (cons (if default-event cleared (put cleared "event-type" (sse-node ""))) ev))))))
 
@@ -361,7 +365,7 @@
   ;; Accepts both line state (sse-state-init) and byte-chunk state (sse-chunk-state-init).
   (def (sse-flush v r) ((st (SseMap v))) -> (pair (SseMap v) r)
     (let ((inner (get st "sse")))
-      (if (not (null inner))
+      (if (mapp inner)
         (let* ((flushed (sse-flush-line-state (sse-node inner)))
                (flushed-sse (car flushed))
                (ev (cdr flushed))
@@ -671,7 +675,8 @@
   (def (sse-feed-chunk v) ((st (SseMap v)) (chunk str)) -> (pair (SseMap v) (list EventMap))
     (if (fx= (len chunk) 0)
       (pair-st-evs (if (null (get st "last-events")) st (put st "last-events" (sse-node nil))) nil)
-      (let* (((pending0 str) (sse-node (get st "utf8-pending")))
+      (let* ((p0-raw (get st "utf8-pending"))
+             ((pending0 str) (if (stringp p0-raw) (sse-node p0-raw) ""))
              (raw (if (fx= (len pending0) 0) chunk (cat pending0 chunk)))
              (dec-res (utf8-decode-chunk raw))
              (decoded (car dec-res))
@@ -690,14 +695,20 @@
                                          "pending-cr" (sse-node nil)) "last-events" (sse-node nil)) nil)
                   (let* ((init-lf (bytes-find-byte s0 start-pos 10))
                          (init-cr (bytes-find-byte s0 start-pos 13))
-                         ((sse0 (SseMap v)) (sse-node (get st "sse"))))
+                         (sse-raw (get st "sse"))
+                         ((sse0 (SseMap v)) (if (mapp sse-raw) (sse-node sse-raw) (sse-state-init)))
+                         (dp-raw (get sse0 "data-parts"))
+                         (et-raw (get sse0 "event-type"))
+                         (id-raw (get sse0 "last-id"))
+                         (rt-raw (get sse0 "retry"))
+                         (lp-raw (get st "line-parts")))
                     (bind ((sse-st1 (SseMap v)) (next-parts (list str)) (next-pending-cr bool) (chunk-ev-rev (list EventMap)))
                           (scan-chunk-loop s0 start-pos n0 init-lf init-cr
-                                           (sse-node (get sse0 "data-parts")) 0 "" (strbuf-new 0)
-                                           (sse-node (get sse0 "event-type"))
-                                           (sse-node (get sse0 "last-id"))
-                                           (sse-node (get sse0 "retry"))
-                                           (sse-node (get st "line-parts")) nil)
+                                           (if (pairp dp-raw) (sse-node dp-raw) nil) 0 "" (strbuf-new 0)
+                                           (if (stringp et-raw) (sse-node et-raw) "")
+                                           (if (stringp id-raw) (sse-node id-raw) "")
+                                           (if (fixnump rt-raw) (sse-node rt-raw) nil)
+                                           (if (pairp lp-raw) (sse-node lp-raw) nil) nil)
                       (let* ((chunk-events (reverse chunk-ev-rev))
                              (next-st (map "sse" (sse-node sse-st1)
                                            "utf8-pending" (sse-node next-utf8-pending)
@@ -727,8 +738,11 @@
 
   ;; Joins all accumulated choice 0 delta.content fragments into the complete text string.
   (def (openai-state-content v) ((state (SseMap v))) -> str
-    (let (((parts (list str)) (sse-node (get state "content-parts"))))
-      (cond ((null parts) "") ((null (cdr parts)) (car parts)) (t (string-join (reverse parts) "")))))
+    (let ((raw (get state "content-parts")))
+      (if (not (pairp raw))
+        ""
+        (let (((parts (list str)) (sse-node raw)))
+          (if (null (cdr parts)) (car parts) (string-join (reverse parts) ""))))))
 
   ;; Returns t once the [DONE] sentinel event has been observed in the stream.
   (def (openai-done-p v) ((state (SseMap v))) -> bool
@@ -736,7 +750,8 @@
 
   ;; Returns the last non-empty choice 0 finish_reason observed, or "" if none yet.
   (def (openai-finish-reason v) ((state (SseMap v))) -> str
-    (sse-node (get state "finish-reason")))
+    (let ((raw (get state "finish-reason")))
+      (if (stringp raw) (sse-node raw) "")))
 
   ;; Materializes sorted tool-call slots from the accumulator map into finalized tool-call maps.
   (def- (finalize-tool-calls-loop v) ((tc-map (map i64 (SseMap v))) (indices (list i64)) (acc (list (SseMap v))))
@@ -759,26 +774,35 @@
 
   ;; Returns accumulated choice 0 tool calls sorted in ascending numeric index order.
   (def (openai-state-tool-calls v) ((state (SseMap v))) -> (list (SseMap v))
-    (let* (((tc-map (map i64 (SseMap v))) (sse-node (get state "tool-calls")))
-           (sorted-idx (sort-int-keys (map-keys tc-map))))
-      (finalize-tool-calls-loop tc-map sorted-idx nil)))
+    (let ((tc-raw (get state "tool-calls")))
+      (if (not (mapp tc-raw))
+        nil
+        (let* (((tc-map (map i64 (SseMap v))) (sse-node tc-raw))
+               (sorted-idx (sort-int-keys (map-keys tc-map))))
+          (finalize-tool-calls-loop tc-map sorted-idx nil)))))
 
   ;; Finalizes one per-choice accumulator slot into a map with content, tool-calls, and finish-reason.
   (def- (finalize-choice-slot v) ((slot (SseMap v))) -> (SseMap v)
-    (let* (((tc-map (map i64 (SseMap v))) (sse-node (get slot "tool-calls")))
+    (let* ((tc-raw (get slot "tool-calls"))
+           ((tc-map (map i64 (SseMap v))) (if (mapp tc-raw) (sse-node tc-raw) (make-map)))
            (sorted-idx (sort-int-keys (map-keys tc-map)))
-           ((cp (list str)) (sse-node (get slot "content-parts"))))
+           (cp-raw (get slot "content-parts"))
+           ((cp (list str)) (if (pairp cp-raw) (sse-node cp-raw) nil))
+           (fr-raw (get slot "finish-reason")))
       (map "content" (sse-node (cond ((null cp) "") ((null (cdr cp)) (car cp)) (t (string-join (reverse cp) ""))))
            "tool-calls" (sse-node (finalize-tool-calls-loop tc-map sorted-idx nil))
-           "finish-reason" (get slot "finish-reason"))))
+           "finish-reason" (if (stringp fr-raw) fr-raw (sse-node "")))))
 
   ;; Returns the finalized choice map (content, tool-calls, finish-reason) for a given integer choice index.
   (def (openai-state-choice v) ((state (SseMap v)) (index i64)) -> (SseMap v)
-    (let* (((choices-map (map i64 (SseMap v))) (sse-node (get state "choices")))
-           (slot (get choices-map index)))
-      (if (not (null slot))
-        (finalize-choice-slot slot)
-        (map "content" (sse-node "") "tool-calls" (sse-node nil) "finish-reason" (sse-node "")))))
+    (let ((cm-raw (get state "choices")))
+      (if (not (mapp cm-raw))
+        (map "content" (sse-node "") "tool-calls" (sse-node nil) "finish-reason" (sse-node ""))
+        (let* (((choices-map (map i64 (SseMap v))) (sse-node cm-raw))
+               (slot (get choices-map index)))
+          (if (mapp slot)
+            (finalize-choice-slot slot)
+            (map "content" (sse-node "") "tool-calls" (sse-node nil) "finish-reason" (sse-node "")))))))
 
   ;; Materializes per-choice accumulator slots into a list of (cons index finalized-choice-map) in index order.
   (def- (finalize-choices-loop v) ((choices-map (map i64 (SseMap v))) (indices (list i64)) (acc (list (pair i64 (SseMap v)))))
@@ -792,9 +816,12 @@
 
   ;; Returns all observed OpenAI choices sorted by ascending integer index as (cons idx choice-map) pairs.
   (def (openai-state-choices v) ((state (SseMap v))) -> (list (pair i64 (SseMap v)))
-    (let* (((choices-map (map i64 (SseMap v))) (sse-node (get state "choices")))
-           (sorted-idx (sort-int-keys (map-keys choices-map))))
-      (finalize-choices-loop choices-map sorted-idx nil)))
+    (let ((cm-raw (get state "choices")))
+      (if (not (mapp cm-raw))
+        nil
+        (let* (((choices-map (map i64 (SseMap v))) (sse-node cm-raw))
+               (sorted-idx (sort-int-keys (map-keys choices-map))))
+          (finalize-choices-loop choices-map sorted-idx nil)))))
 
   ;; Formats an in-stream OpenAI {"error": ...} payload into a readable error message string.
   (def- (format-stream-error v) ((err-val v)) -> str

@@ -576,9 +576,33 @@
         (check "OpenSSL 3.5.9 QUIC ChaCha20 interop" (run-ossl-case "TLS_CHACHA20_POLY1305_SHA256" "OPENSSL-359-CC"))
         2))))
 
+;; Regression: acr_quic_wire bounds guards and acr_quic_cc 61-bit sequence/CID caps.
+(def- test-quic-wire-and-cc-bounds () -> i64
+  (let* ((p0 (qcc/qpath-with-seq (qcc/empty-path "0123456789abcdef0123456789abcdef") 1152921504606846975))
+         (pt (qcc/path-next-token p0 "127.0.0.1" 443))
+         (cs-max (qcc/make-qcids 0 0 nil nil 1152921504606846975 nil nil))
+         (ci-max (qcc/cids-issue-local cs-max "sec" 4))
+         (cs-cap (qcc/make-qcids 0 0 nil nil 0 nil nil))
+         (ci-cap (qcc/cids-issue-local cs-cap "sec" 500))
+         (ds (qw/dec-stream-raw (bytes-byte 0) 0 10 0)))
+    (check "vlq-ok clamps end > len" (not (qw/vlq-ok "" 0 1)))
+    (check "xor-bytes clamps mismatched len" (equal (qw/xor-bytes "abcd" "ab") (cat (bytes-byte 0) (bytes-byte 0))))
+    (check "pn-bytes clamps n > 4 to 4B" (fx= (len (qw/pn-bytes 1 5)) 4))
+    (check "pn-bytes clamps n <= 0 to empty" (fx= (len (qw/pn-bytes 1 -1)) 0))
+    (check "pn-nonce short iv returns empty" (fx= (len (qw/pn-nonce "short" 1)) 0))
+    (check "hp-mask short sample returns empty" (fx= (len (qw/hp-mask "0123456789abcdef0123456789abcdef" "short")) 0))
+    (check "enc-ack empty ranges returns empty" (fx= (len (qw/enc-ack 0 nil)) 0))
+    (check "dec-stream-raw clamps end > len" (and (not (null ds)) (fx= (cdr ds) 1)))
+    (check "path-next-token saturates seq at 2^60-1" (fx= (qcc/qpath-seq (car pt)) 1152921504606846975))
+    (check "cids-issue-local refuses wrap at 2^60-1"
+      (and (null (cdr ci-max)) (fx= (qcc/qcids-local-max (car ci-max)) 1152921504606846975)))
+    (check "cids-issue-local caps count at 64" (fx= (len (cdr ci-cap)) 64))
+    11))
+
 ;; Entrypoint: run all Wave 10C RFC 9001/9438/9000/recvmmsg/OpenSSL checks.
 (def xa-cli-main () -> i64 (!io !actors !fs-ro !exec !dyn)
   (let* ((v (test-rfc9001-vectors))
+         (wb (test-quic-wire-and-cc-bounds))
          (rsv (test-reserved-bits))
          (tlsn (test-tls-strictness))
          (c1 (test-cipher-rt (qc/cipher-aes-128-gcm) "aes128"))
@@ -589,7 +613,7 @@
          (migs (test-mig-security))
          (mign (test-migration))
          (ossl (test-openssl-interop)))
-    (print (cat "PASS t63_acr_quic_rfc9001 vectors=" (str v) " rsv=" (str rsv) " tls=" (str tlsn)
+    (print (cat "PASS t63_acr_quic_rfc9001 vectors=" (str (fx+ v wb)) " rsv=" (str rsv) " tls=" (str tlsn)
                 " ciphers=" (str (fx+ c1 c2)) " h3=" (str h3n) " udp-batch=" (str udpn)
                 " cubic=" (str ccn) " mig-sec=" (str migs) " migration=" (str mign) " openssl=" (str ossl)))
     0))

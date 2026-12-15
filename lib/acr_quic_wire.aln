@@ -80,13 +80,17 @@
   ;; Encode a non-negative fixnum as 8 big-endian bytes (AEAD nonce packet number).
   (def- be64 ((v i64)) -> str (cat (be32 (fxshr v 32)) (be32 v)))
 
-  ;; Read a big-endian 24-bit integer at offset i.
+  ;; Read a big-endian 24-bit integer at offset i (returns 0 if out of range).
   (def rd24 ((s str) (i i64)) -> i64
-    (fxor (fxshl (byte s i) 16) (fxor (fxshl (byte s (fx+ i 1)) 8) (byte s (fx+ i 2)))))
+    (if (or (fx< i 0) (fx> i (fx- (len s) 3)))
+      0
+      (fxor (fxshl (byte s i) 16) (fxor (fxshl (byte s (fx+ i 1)) 8) (byte s (fx+ i 2))))))
 
-  ;; Read a big-endian 32-bit integer at offset i.
+  ;; Read a big-endian 32-bit integer at offset i (returns 0 if out of range).
   (def rd32 ((s str) (i i64)) -> i64
-    (fxor (fxshl (rd24 s i) 8) (byte s (fx+ i 3))))
+    (if (or (fx< i 0) (fx> i (fx- (len s) 4)))
+      0
+      (fxor (fxshl (rd24 s i) 8) (byte s (fx+ i 3)))))
 
   ;; Fold a bounded big-endian byte span into an integer for packet numbers and varints.
   (def be-int ((s str) (i i64) (end i64) (acc i64)) -> i64
@@ -109,10 +113,11 @@
     (if (fx>= i n) (strbuf-to-str sb)
       (xor-sb-loop a b (fx+ i 1) n (strbuf-push-byte! sb (fxxor (byte a i) (byte b i))))))
 
-  ;; XOR equal-length byte strings with zero-loop fast paths for 1..4 byte packet number masks.
+  ;; XOR byte strings up to min(len a, len b) with zero-loop fast paths for 1..4 byte packet number masks.
   (def xor-bytes ((a str) (b str)) -> str
-    (let ((n (len a)))
+    (let ((n (imin (len a) (len b))))
       (cond
+        ((fx<= n 0) "")
         ((fx= n 1) (bytes-byte (fxxor (byte a 0) (byte b 0))))
         ((fx= n 2) (cat (bytes-byte (fxxor (byte a 0) (byte b 0))) (bytes-byte (fxxor (byte a 1) (byte b 1)))))
         ((fx= n 4) (bytes-u32 (fxxor (bytes-u32-at a 0) (bytes-u32-at b 0))))
@@ -209,10 +214,11 @@
   ;; Encoded size announced by the two high bits of the first byte.
   (def vlq-size-at ((s str) (off i64)) -> i64 (fxshl 1 (fxshr (byte s off) 6)))
 
-  ;; True when a complete varint fits before end and its value stays within the fixnum ceiling.
+  ;; True when a complete varint fits before min(end, len s) and its value stays within the fixnum ceiling.
   (def vlq-ok ((s str) (off i64) (end i64)) -> bool
-    (and (fx>= off 0) (fx< off end) (fx<= (fx+ off (vlq-size-at s off)) end)
-         (or (fx< (byte s off) 192) (fx< (fxand (byte s off) 63) 16))))
+    (let ((lim (imin end (len s))))
+      (and (fx>= off 0) (fx< off lim) (fx<= (fx+ off (vlq-size-at s off)) lim)
+           (or (fx< (byte s off) 192) (fx< (fxand (byte s off) 63) 16)))))
 
   ;; Value of the varint at off (caller has checked vlq-ok).
   (def vlq-at ((s str) (off i64)) -> i64
@@ -233,12 +239,13 @@
   ;; 3. Packet number encoding
   ;; ==========================================================================
 
-  ;; Low n bytes of pn, big-endian (fast paths for common 1- and 2-byte packet numbers).
+  ;; Low n bytes of pn (clamped to 0..4), big-endian (fast paths for common 1- and 2-byte packet numbers).
   (def pn-bytes ((pn i64) (n i64)) -> str
     (cond
+      ((fx<= n 0) "")
       ((fx= n 1) (bytes-byte (fxand pn 255)))
       ((fx= n 2) (cat (bytes-byte (fxand (fxshr pn 8) 255)) (bytes-byte (fxand pn 255))))
-      ((fx= n 4) (be32 pn))
+      ((fx>= n 4) (be32 pn))
       (t (sub (be32 pn) (fx- 4 n) 4))))
 
   ;; ==========================================================================
@@ -252,12 +259,14 @@
             (lo (cdr (car rs))))
         (enc-ack-ranges lo (cdr rs) (cons (cat (vlq (fx- (fx- prev-lo hi) 2)) (vlq (fx- hi lo))) acc)))))
 
-  ;; Encode an ACK frame (type 0x02) from descending ranges.
+  ;; Encode an ACK frame (type 0x02) from descending ranges (returns "" when rs is empty).
   (def enc-ack ((delay i64) (rs (list (pair i64 i64)))) -> str
-    (let ((hi (car (car rs)))
-          (lo (cdr (car rs))))
-      (cat (b1 2) (vlq hi) (vlq delay) (vlq (fx- (len rs) 1)) (vlq (fx- hi lo))
-           (enc-ack-ranges lo (cdr rs) nil))))
+    (if (null rs)
+      ""
+      (let ((hi (car (car rs)))
+            (lo (cdr (car rs))))
+        (cat (b1 2) (vlq hi) (vlq delay) (vlq (fx- (len rs) 1)) (vlq (fx- hi lo))
+             (enc-ack-ranges lo (cdr rs) nil)))))
 
   ;; Largest stream count we open or grant (index n has ID 4n+3, so more would pass the fixnum ceiling 2^60-1);
   ;; received counts up to the RFC 9000 maximum 2^60 are legal and are clamped to it.
@@ -270,11 +279,12 @@
   ;; Stream count at off as (count . next-offset), nil when truncated or above the RFC 9000 maximum 2^60 (Sections
   ;; 4.6, 18.2, 19.11, 19.14); 2^60's only encoding (d0 00 .. 00) exceeds the fixnum ceiling and reads as 2^60-1.
   (def stream-count-at ((s str) (off i64) (end i64)) -> (? (pair i64 i64))
-    (cond
-      ((vlq-ok s off end) (cons (vlq-at s off) (fx+ off (vlq-size-at s off))))
-      ((and (fx>= off 0) (fx<= (fx+ off 8) end) (fx= (byte s off) 208) (fx= (zero-run s (fx+ off 1) (fx+ off 8)) (fx+ off 8)))
-       (cons (vlq-ceiling) (fx+ off 8)))
-      (t nil)))
+    (let ((lim (imin end (len s))))
+      (cond
+        ((vlq-ok s off lim) (cons (vlq-at s off) (fx+ off (vlq-size-at s off))))
+        ((and (fx>= off 0) (fx<= (fx+ off 8) lim) (fx= (byte s off) 208) (fx= (zero-run s (fx+ off 1) (fx+ off 8)) (fx+ off 8)))
+         (cons (vlq-ceiling) (fx+ off 8)))
+        (t nil))))
 
   ;; Decode additional ACK ranges, rejecting any that would go below packet number zero.
   (def dec-ack-ranges ((s str) (p i64) (end i64) (n i64) (prev-lo i64) (acc (list (pair i64 i64))))
@@ -300,15 +310,19 @@
   ;; 5. Packet protection helpers (RFC 9001 Section 5)
   ;; ==========================================================================
 
-  ;; Per-packet AEAD nonce: the 12-byte IV XORed with the left-padded 64-bit big-endian packet number.
+  ;; Per-packet AEAD nonce: the 12-byte IV XORed with the left-padded 64-bit big-endian packet number ("" if iv < 12 B).
   (def pn-nonce ((iv str) (pn i64)) -> str
-    (let ((w1 (fxxor (bytes-u32-at iv 4) (swap32 (fxshr pn 32))))
-          (w2 (fxxor (bytes-u32-at iv 8) (swap32 pn))))
-      (cat (sub iv 0 4) (bytes-u32 w1) (bytes-u32 w2))))
+    (if (fx< (len iv) 12)
+      ""
+      (let ((w1 (fxxor (bytes-u32-at iv 4) (swap32 (fxshr pn 32))))
+            (w2 (fxxor (bytes-u32-at iv 8) (swap32 pn))))
+        (cat (sub iv 0 4) (bytes-u32 w1) (bytes-u32 w2)))))
 
-  ;; ChaCha20 header protection mask (RFC 9001 Section 5.4.4): counter and nonce come from the sample.
+  ;; ChaCha20 header protection mask (RFC 9001 Section 5.4.4): counter and nonce come from the 16-byte sample.
   (def hp-mask ((hp str) (sample str)) -> str
-    (sub (tls/chacha20-block hp (bytes-u32-at sample 0) (sub sample 4 16)) 0 5))
+    (if (fx< (len sample) 16)
+      ""
+      (sub (tls/chacha20-block hp (bytes-u32-at sample 0) (sub sample 4 16)) 0 5)))
 
   ;; Append zero bytes (PADDING frames) until payload has at least n bytes.
   (def pad-min ((payload str) (n i64)) -> str
@@ -1073,7 +1087,7 @@
   (def (map-keys-for v) ((m (map str v)) (ks (list str)) (target v) (acc (list str))) -> (list str)
     (cond
       ((null ks) acc)
-      ((equal (get m (car ks)) target) (map-keys-for m (cdr ks) target (cons (car ks) acc)))
+      ((and (has m (car ks)) (equal (get m (car ks)) target)) (map-keys-for m (cdr ks) target (cons (car ks) acc)))
       (t (map-keys-for m (cdr ks) target acc))))
 
   ;; Remove all entries equal to target from xs, preserving order.
@@ -1110,25 +1124,27 @@
   ;; Decode a STREAM frame body into (((sid . off) . (data . fin)) . next-offset), or nil.
   (def dec-stream-raw ((s str) (p i64) (end i64) (ft i64))
     -> (? (pair (pair (pair i64 i64) (pair str bool)) i64))
-    (if (not (vlq-ok s p end)) nil
-      (let* ((sid (vlq-at s p))
-             (p1 (fx+ p (vlq-size-at s p)))
-             (has-off (fx= (fxand ft 4) 4))
-             (has-len (fx= (fxand ft 2) 2)))
-        (if (and has-off (not (vlq-ok s p1 end))) nil
-          (let* ((off (if has-off (vlq-at s p1) 0))
-                 (p2 (if has-off (fx+ p1 (vlq-size-at s p1)) p1)))
-            (if (and has-len (not (vlq-ok s p2 end))) nil
-              (let* ((n (if has-len (vlq-at s p2) (fx- end p2)))
-                     (p3 (if has-len (fx+ p2 (vlq-size-at s p2)) p2)))
-                (if (or (fx< n 0) (fx> n (fx- end p3)) (fx> off (fx- (vlq-ceiling) n))) nil
-                  (cons (cons (cons sid off) (cons (sub s p3 (fx+ p3 n)) (fx= (fxand ft 1) 1))) (fx+ p3 n))))))))))
+    (let ((lim (imin end (len s))))
+      (if (not (vlq-ok s p lim)) nil
+        (let* ((sid (vlq-at s p))
+               (p1 (fx+ p (vlq-size-at s p)))
+               (has-off (fx= (fxand ft 4) 4))
+               (has-len (fx= (fxand ft 2) 2)))
+          (if (and has-off (not (vlq-ok s p1 lim))) nil
+            (let* ((off (if has-off (vlq-at s p1) 0))
+                   (p2 (if has-off (fx+ p1 (vlq-size-at s p1)) p1)))
+              (if (and has-len (not (vlq-ok s p2 lim))) nil
+                (let* ((n (if has-len (vlq-at s p2) (fx- lim p2)))
+                       (p3 (if has-len (fx+ p2 (vlq-size-at s p2)) p2)))
+                  (if (or (fx< n 0) (fx> n (fx- lim p3)) (fx> off (fx- (vlq-ceiling) n))) nil
+                    (cons (cons (cons sid off) (cons (sub s p3 (fx+ p3 n)) (fx= (fxand ft 1) 1))) (fx+ p3 n)))))))))))
 
   ;; Decode a CONNECTION_CLOSE body into (((code . ftype) . reason) . next-offset), or nil.
   (def dec-close-raw ((s str) (p i64) (end i64) (app bool)) -> (? (pair (pair (pair i64 i64) str) i64))
-    (let ((r (vlqs s p end (if app 1 2) nil)))
+    (let* ((lim (imin end (len s)))
+           (r (vlqs s p lim (if app 1 2) nil)))
       (if (null r) nil
-        (let ((rs (dec-lenbytes s (cdr r) end)))
+        (let ((rs (dec-lenbytes s (cdr r) lim)))
           (if (null rs) nil
             (cons (cons (cons (nth 0 (car r)) (if app 0 (nth 1 (car r)))) (car rs)) (cdr rs)))))))
 
@@ -1136,8 +1152,9 @@
   ;; Enforces RFC 9000 Section 19.15: seq >= 1, 0 <= retire_prior_to <= seq, 1 <= cid_len <= 20, 16-byte token.
   (def dec-new-cid-raw ((s str) (p i64) (end i64))
     -> (? (pair (pair i64 i64) (pair (pair str str) i64)))
-    (let ((r (vlqs s p end 2 nil)))
-      (if (or (null r) (fx>= (cdr r) end)) nil
+    (let* ((lim (imin end (len s)))
+           (r (vlqs s p lim 2 nil)))
+      (if (or (null r) (fx>= (cdr r) lim)) nil
         (let* ((seq (nth 0 (car r)))
                (ret (nth 1 (car r)))
                (q (cdr r))
@@ -1145,15 +1162,18 @@
                (c0 (fx+ q 1))
                (c1 (fx+ c0 cl))
                (nxt (fx+ c1 16)))
-          (if (or (fx< seq 1) (fx< ret 0) (fx> ret seq) (fx< cl 1) (fx> cl 20) (fx> nxt end)) nil
+          (if (or (fx< seq 1) (fx< ret 0) (fx> ret seq) (fx< cl 1) (fx> cl 20) (fx> nxt lim)) nil
             (cons (cons seq ret) (cons (cons (sub s c0 c1) (sub s c1 nxt)) nxt)))))))
 
   ;; Sum (buffered-bytes chunk-count contiguous-offset) over streams in map m.
   (def stream-totals-map ((m (map i64 QStream)) (ks (list i64)) (b i64) (n i64) (off i64)) -> (list i64)
-    (if (null ks) (list b n off)
-      (let* ((st (get m (car ks)))
-             (ch (qstream-rx-chunks st)))
-        (stream-totals-map m (cdr ks) (fx+ b (ck-bytes ch)) (fx+ n (ck-count ch)) (fx+ off (qstream-rx-off st))))))
+    (cond
+      ((null ks) (list b n off))
+      ((not (has m (car ks))) (stream-totals-map m (cdr ks) b n off))
+      (t
+       (let* ((st (get m (car ks)))
+              (ch (qstream-rx-chunks st)))
+         (stream-totals-map m (cdr ks) (fx+ b (ck-bytes ch)) (fx+ n (ck-count ch)) (fx+ off (qstream-rx-off st)))))))
 
   ;; Receive limit consumed + w, capped at the varint ceiling 2^60-1 instead of wrapping past it.
   (def window-end ((consumed i64) (w i64)) -> i64

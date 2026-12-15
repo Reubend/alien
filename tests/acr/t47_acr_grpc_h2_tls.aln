@@ -1806,9 +1806,31 @@
   (print "  rapid-reset handler bound, zero WINDOW_UPDATE on idle stream, field whitespace, SETTINGS flood: PASS")
   t)
 
+;; Regression: acr_grpc_codec bounds guards for non-6B SETTINGS, OOB offsets, missing md keys, and 24-bit frame ceiling.
+(def- test-grpc-codec-bounds () -> bool
+  (let* ((s5 (gc/grpc-parse-settings "abcde" 65535 65535 16384 100 nil))
+         (s7 (gc/grpc-parse-settings "abcdefg" 65535 65535 16384 100 t))
+         (hp-neg (gc/gs-hpack-decode (h2/acr-h2-hpack-new 4096) "x" -1 0 0 0 nil))
+         (hp-hi (gc/gs-hpack-decode (h2/acr-h2-hpack-new 4096) "x" 5 0 0 0 nil)))
+    (check "grpc-parse-settings 5B returns FRAME_SIZE_ERROR (6)" (fx= (gc/grpcsettings-err s5) 6))
+    (check "grpc-parse-settings 7B returns FRAME_SIZE_ERROR (6)" (fx= (gc/grpcsettings-err s7) 6))
+    (check "grpc-settings-has-iws-p short 1B returns nil" (not (gc/grpc-settings-has-iws-p "a" 0 1)))
+    (check "grpc-settings-has-iws-p neg off returns nil" (not (gc/grpc-settings-has-iws-p "abcdef" -6 6)))
+    (check "rd-u16 short returns 0" (fx= (gc/rd-u16 "a" 0) 0))
+    (check "rd-u32 short returns 0" (fx= (gc/rd-u32 "abc" 0) 0))
+    (check "parse-digits OOB end returns -1" (fx= (gc/parse-digits "12" 0 10 0) -1))
+    (check "parse-digits neg start returns -1" (fx= (gc/parse-digits "12" -1 2 0) -1))
+    (check "md-to-wire skips missing keys cleanly" (null (gc/md-to-wire (map) (list "x-missing") nil)))
+    (check "gs-hpack-decode neg pos returns HpackErr"
+      (match hp-neg ((h2/HpackErr _) t) (_ nil)))
+    (check "gs-hpack-decode pos>len returns HpackErr"
+      (match hp-hi ((h2/HpackErr _) t) (_ nil)))
+    t))
+
 ;; Entry point.
 (def xa-cli-main () -> i64 (!io !fs-ro !actors !dyn !try)
   (test-pure)
+  (test-grpc-codec-bounds)
   (let ((pki (build-pki)))
     (test-h2-tls pki)
     (test-h2c)

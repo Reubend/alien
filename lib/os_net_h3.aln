@@ -682,17 +682,19 @@
   (def os-net-h3-frame-reserved-p ((ft i64)) -> bool
     (h3a/os-net-h3-frame-reserved-acc-p ft))
 
-  ;; Encode one HTTP/3 frame (VLQ type || VLQ len || payload) in a single pre-sized buffer.
+  ;; Encode one HTTP/3 frame (VLQ type || VLQ len || payload) in a single pre-sized buffer (<= 64 MiB).
   (def os-net-h3-encode-frame ((ft i64) (payload str)) -> (res/Result str str)
     (if (fx< ft 0)
       (res/Err "ERR_ARG")
       (let* ((plen (len payload))
-             (tot (fx+ (fx+ (vlq-encoded-len ft) (vlq-encoded-len plen)) plen))
-             ((sb !strbuf) (strbuf-new tot))
-             ((s1 !strbuf) (push-vlq! sb ft))
-             ((s2 !strbuf) (push-vlq! s1 plen))
-             ((s3 !strbuf) (strbuf-push-str! s2 payload)))
-        (res/Ok (strbuf-to-str s3)))))
+             (tot (fx+ (fx+ (vlq-encoded-len ft) (vlq-encoded-len plen)) plen)))
+        (if (fx> tot 67108864)
+          (res/Err "ERR_SIZE")
+          (let* (((sb !strbuf) (strbuf-new tot))
+                 ((s1 !strbuf) (push-vlq! sb ft))
+                 ((s2 !strbuf) (push-vlq! s1 plen))
+                 ((s3 !strbuf) (strbuf-push-str! s2 payload)))
+            (res/Ok (strbuf-to-str s3)))))))
 
   ;; Encode client static-only SETTINGS frame (QPACK_MAX_TABLE=0, QPACK_BLOCKED=0, MAX_FIELD=65536).
   (def os-net-h3-encode-settings-static () -> (res/Result str str)
@@ -1061,7 +1063,10 @@
       (cond
         ((fx< storage-bytes 0) (res/Err "ERR_ARG"))
         ((not (h3a/os-net-h3-goaway-admit-ok gid sid)) (res/Err "ERR_STATE"))
-        ((fx>= used-slots (h3connstate-max-conns st)) (res/Err "ERR_LIMIT"))
+        ((or (fx>= used-slots (h3connstate-max-conns st))
+             (fx> sid (fx- 1152921504606846975 4))
+             (fx> storage-bytes (fx- 1152921504606846975 (h3connstate-held-storage-bytes st))))
+         (res/Err "ERR_LIMIT"))
         (t
          (let* ((ent (make-h3streamentry sid (H3-PHASE-INIT) t nil nil storage-bytes 0 0 nil nil -1 0 is-head))
                 (st2 (make-h3connstate (h3connstate-peer-ctrl-id st) (h3connstate-peer-qenc-id st)
@@ -1268,11 +1273,15 @@
                                                    (put sm sid e2))))))
                     (t (res/Err (abi/net-err-proto))))))))
               ((H3FrmData pl)
-               (let* ((n-recvd (fx+ (h3streamentry-recvd-data-bytes e) (len pl)))
+               (let* ((prev-recvd (h3streamentry-recvd-data-bytes e))
+                      (plen (len pl))
+                      (ovf (fx> plen (fx- 1152921504606846975 prev-recvd)))
+                      (n-recvd (if ovf 1152921504606846975 (fx+ prev-recvd plen)))
                       (fcode (h3streamentry-final-status e))
                       (ecl (h3streamentry-expected-cl e))
                       (no-body (or (h3streamentry-is-head e) (fx= fcode 204) (fx= fcode 304)))
-                      (cl-ok (and (not (and no-body (fx> n-recvd 0)))
+                      (cl-ok (and (not ovf)
+                                  (not (and no-body (fx> n-recvd 0)))
                                   (or (fx< ecl 0) (fx<= n-recvd ecl)))))
                  (if (and (h3a/os-net-h3-frame-allowed-ok (h3a/H3-ACC-STREAM-REQ) (H3-FRAME-DATA))
                           (or (fx= ph 1) (fx= ph 2))

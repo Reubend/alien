@@ -1095,6 +1095,13 @@
         (fx> (swim/swim-dead-retention-ns (swim/make-swimconfig 40 60 80 100000000000 3 3)) 0))
       (assert-ok "swim-dead-retention-ns clamps negative timeout"
         (fx= (swim/swim-dead-retention-ns (swim/make-swimconfig 40 60 80 -5 3 3)) 0))
+      (let* ((hi-now 1152921504606846000)
+             (hi-st (swim/swim-state-new "hi-node" n1 (swim/swim-default-config) hi-now))
+             (hi-st2 (swim/swim-state-tick hi-st hi-now)))
+        (assert-ok "swim-state-new saturates next-tick-ns at 2^60-1 without negative wrap"
+          (fx= (swim/swim-state-next-tick-ns hi-st) 1152921504606846975))
+        (assert-ok "swim-state-tick saturates next-tick-ns at 2^60-1 without negative wrap"
+          (fx= (swim/swim-state-next-tick-ns hi-st2) 1152921504606846975)))
       t)))
 
 ;; Entry point: run randomized CRDT property tests and live 5-node SWIM cluster tests.

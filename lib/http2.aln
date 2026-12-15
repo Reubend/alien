@@ -917,13 +917,15 @@
       ((fx= (car (car ps)) 4) t)
       (t (has-iws (cdr ps)))))
 
-  ;; Adds d to the receive window of every shiftable stream.
+  ;; Adds d to the receive window of every shiftable stream, clamping at RFC 9113 Section 6.9.2's 2^31 - 1 ceiling.
   (def- shift-recv ((m (map i64 H2Stream)) (ks (list i64)) (d i64)) -> (map i64 H2Stream)
     (if (null ks)
       m
       (let ((st (get m (car ks))))
         (shift-recv (if (and (not (null st)) (recv-shiftable (h2stream-state st)))
-                      (put m (car ks) (h2stream-with-recv-window st (fx+ (h2stream-recv-window st) d)))
+                      (let* ((rw (fx+ (h2stream-recv-window st) d))
+                             (clamped (if (fx> rw 2147483647) 2147483647 rw)))
+                        (put m (car ks) (h2stream-with-recv-window st clamped)))
                       m)
                     (cdr ks) d))))
 

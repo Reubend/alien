@@ -208,12 +208,27 @@
              (and (fx> col 0) (fx< (bytes-find-byte a (fx+ col 1) 58) 0)
                   (reg-host-ok-p a 0 col) (port-suffix-ok a (fx+ col 1)))))))))
 
+  ;; True when v is a valid 3-digit HTTP/3 :status code (100..599, excluding 101 Switching Protocols).
+  (def- status-ok-p ((v str)) -> bool
+    (and (fx= (len v) 3)
+         (let ((a (byte v 0)) (b (byte v 1)) (c (byte v 2)))
+           (and (fx>= a 49) (fx<= a 53) (fx>= b 48) (fx<= b 57) (fx>= c 48) (fx<= c 57)
+                (not (and (fx= a 49) (fx= b 48) (fx= c 49)))))))
+
+  ;; True when v is a non-empty :path value with no embedded SP or HTAB bytes.
+  (def- path-ok-p ((v str)) -> bool
+    (and (fx> (len v) 0)
+         (fx< (bytes-find-byte v 0 32) 0)
+         (fx< (bytes-find-byte v 0 9) 0)))
+
   ;; True when pseudo-header n has a syntactically valid value v.
   (def- pseudo-val-ok-p ((n str) (v str)) -> bool
     (cond
       ((equal n ":method") (token-ok-p v))
       ((equal n ":scheme") (scheme-ok-p v))
       ((equal n ":authority") (authority-ok-p v))
+      ((equal n ":path") (path-ok-p v))
+      ((equal n ":status") (status-ok-p v))
       (t t)))
 
   ;; True when s[i..] holds only lowercase RFC 9110 tchar bytes.
@@ -256,6 +271,7 @@
           ((not (field-name-ok n)) (res/Err (cat "h3: invalid field name: " n)))
           ((not (field-value-ok v 0)) (res/Err (cat "h3: invalid field value for: " n)))
           ((h3-forbidden-header-p n v) (res/Err (cat "h3: connection-specific field: " n)))
+          ((and is-te (not request)) (res/Err "h3: te field is only allowed in requests"))
           ((and is-te seen-te) (res/Err "h3: duplicate te field"))
           ((and pseudo regular) (res/Err (cat "h3: pseudo-header after regular field: " n)))
           ((and pseudo (not (pseudo-allowed n request))) (res/Err (cat "h3: unknown pseudo-header: " n)))

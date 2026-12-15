@@ -1821,11 +1821,29 @@
            (fx= (byte pf 14) 0) (fx= (byte pf 15) 0) (fx= (byte pf 16) 0)))
     t))
 
+;; Regression: acr_h2_conn rejects response te: trailers (RFC 9113 8.2.2), ignores missing map keys, and keeps outbuf-data-limit >= 1.
+(def- test-h2c-conn-bounds-and-te () -> bool
+  (let* ((resp-te (h2c/parse-header-block (list (cons ":status" "200") (cons "te" "trailers")) 1))
+         (req-te (h2c/parse-header-block (list (cons ":method" "GET") (cons ":scheme" "https")
+                                               (cons ":path" "/") (cons "te" "trailers")) 0))
+         (pairs (h2c/map-to-header-pairs (map "x-ok" "1") (list "x-miss" "x-ok") nil))
+         (wins (h2c/adjust-stream-wins (map 1 100) (list 99 1) 50)))
+    (check "h2c: response te:trailers rejected" (fx> (len (h2c/h2parsedheaders-err resp-te)) 0))
+    (check "h2c: request te:trailers still accepted" (fx= (len (h2c/h2parsedheaders-err req-te)) 0))
+    (check "h2c: map-to-header-pairs skips missing keys" (fx= (len pairs) 1))
+    (check "h2c: adjust-stream-wins skips missing keys" (fx= (get wins 1) 150))
+    (check "h2c: stream-wins-overflow-p skips missing keys"
+      (not (h2c/stream-wins-overflow-p (map 1 100) (list 99 1))))
+    (check "h2c: outbuf-data-limit floors >= 1 when cap <= 9"
+      (fx>= (h2c/outbuf-data-limit (h2c/outbuf-new) 4 100) 1))
+    t))
+
 ;; Entry point: run HPACK, framing, and multiplexed HTTP/2 client/server tests.
 (def xa-cli-main () -> i64 (!io !actors !dyn !try)
   (test-hpack)
   (test-framing)
   (test-h2-header-smuggling-hardening)
+  (test-h2c-conn-bounds-and-te)
   (test-multiplexed-e2e)
   (test-h2-dead-client-fast-fail)
   (test-h2-self-dep-and-settings-regress)

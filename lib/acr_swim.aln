@@ -548,6 +548,21 @@
   ;; 5. Probe Timers & Protocol Tick
   ;; ---------------------------------------------------------------------------
 
+  ;; Saturating addition of a non-negative nanosecond delta onto monotonic timestamp a (clamped at 2^60 - 1).
+  (def- ns-add ((a i64) (b i64)) -> i64
+    (let ((mx (swim-incarnation-max)))
+      (cond ((fx<= b 0) a) ((fx>= a (fx- mx b)) mx) (t (fx+ a b)))))
+
+  ;; Overflow-safe non-negative nanosecond difference deadline - now saturated at 2^60 - 1 (0 when deadline <= now).
+  (def- ns-rem ((deadline i64) (now i64)) -> i64
+    (cond
+      ((fx<= deadline now) 0)
+      ((and (fx>= deadline 0) (fx< now 0))
+       (let ((mx (swim-incarnation-max))
+             (neg-now (if (fx= now -1152921504606846976) (swim-incarnation-max) (fx- 0 now))))
+         (if (fx>= deadline (fx- mx neg-now)) mx (fx+ deadline neg-now))))
+      (t (fx- deadline now))))
+
   ;; Escalate an expired direct probe to ping-req via up to indirect-k alive helpers, or suspect the
   ;; target at once when no helper (or no target pid) is available.
   (def- escalate-direct-probe ((st SwimState) (pr SwimProbe) (now i64)) -> SwimState !actors
@@ -564,7 +579,7 @@
           (send-to-members chosen (SwimPingReq (swimprobe-seq pr) tid tpid (swimstate-me st) (state-rumors st)))
           (with-rng
             (with-probe st (make-swimprobe 'indirect (swimprobe-seq pr) tid tpid
-                                           (fx+ now (ms-to-ns (swimconfig-indirect-timeout-ms cfg)))))
+                                           (ns-add now (ms-to-ns (swimconfig-indirect-timeout-ms cfg)))))
             (cdr picked))))))
 
   ;; Handle expired direct or indirect probe timers; an expired probe is always cleared, even when the
@@ -608,7 +623,7 @@
       (if (or (not (eq (swimprobe-phase pr) 'idle))
               (fx< now (swimstate-next-probe-ns st)))
         st
-        (let* ((next-p (fx+ now (ms-to-ns (swimconfig-period-ms cfg))))
+        (let* ((next-p (ns-add now (ms-to-ns (swimconfig-period-ms cfg))))
                (members (swimstate-members st))
                (peers (collect-peers-loop (map-keys members) members (swimstate-id st) "" nil nil)))
           (if (null peers)
@@ -621,7 +636,7 @@
                    (_ (send tpid (SwimPing seq (swimstate-id st) (swimstate-me st) rumors wire)))
                    (st1 (with-probe-round (with-cursor st tid)
                           (make-swimprobe 'direct seq tid tpid
-                                          (fx+ now (ms-to-ns (swimconfig-ack-timeout-ms cfg))))
+                                          (ns-add now (ms-to-ns (swimconfig-ack-timeout-ms cfg))))
                           (if (fx>= seq (swim-incarnation-max)) 1 (fx+ seq 1)) next-p (swimstate-rng st)))
                    (rng2 (gossip-to-peers st1 rumors wire (swimconfig-gossip-fanout cfg))))
               (with-rng st1 rng2)))))))
@@ -630,11 +645,11 @@
   (def- next-wait-ms ((st SwimState) (now i64)) -> i64
     (let* ((cfg (swimstate-cfg st))
            (cap (swimconfig-period-ms cfg))
-           (d-probe (fx- (swimstate-next-probe-ns st) now))
+           (d-probe (ns-rem (swimstate-next-probe-ns st) now))
            (pr (swimstate-probe st))
            (d-ns (if (eq (swimprobe-phase pr) 'idle)
                    d-probe
-                   (fx-min d-probe (fx- (swimprobe-deadline-ns pr) now))))
+                   (fx-min d-probe (ns-rem (swimprobe-deadline-ns pr) now))))
            (ms (fx/ d-ns 1000000)))
       (cond
         ((fx<= ms 5) 5)
@@ -649,12 +664,15 @@
            (st3 (expire-relays st2 now))
            (st4 (check-probe-timeout st3 now))
            (st5 (maybe-start-probe st4 now)))
-      (with-next-tick st5 (fx+ now (ms-to-ns (next-wait-ms st5 now))))))
+      (with-next-tick st5 (ns-add now (ms-to-ns (next-wait-ms st5 now))))))
 
   ;; Remaining wait in whole ms (rounded up, never negative) until monotonic deadline-ns.
   (def- wait-until-ms ((deadline-ns i64) (now i64)) -> i64
-    (let ((d (fx- deadline-ns now)))
-      (if (fx<= d 0) 0 (fx/ (fx+ d 999999) 1000000))))
+    (let ((d (ns-rem deadline-ns now)))
+      (if (fx<= d 0)
+        0
+        (let ((q (fx/ d 1000000)))
+          (if (fx= (fxmod d 1000000) 0) q (fx+ q 1))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 6. Deterministic Protocol Message Handlers
@@ -690,7 +708,7 @@
     (let ((st1 (apply-rumors st rumors now)))
       (if (fx>= (len (swimstate-relays st1)) (swim-relay-cap))
         st1
-        (let ((dl (fx+ now (ms-to-ns (swimconfig-indirect-timeout-ms (swimstate-cfg st1))))))
+        (let ((dl (ns-add now (ms-to-ns (swimconfig-indirect-timeout-ms (swimstate-cfg st1))))))
           (send target-pid (SwimIndirectPing seq (swimstate-me st1) requester))
           (with-relays st1 (cons (make-swimrelay seq target-id target-pid requester dl) (swimstate-relays st1)))))))
 
@@ -755,7 +773,7 @@
 
   ;; Create a fresh single-member SwimState for node id with handle me at monotonic time now.
   (def swim-state-new ((id str) (me SwimPid) (cfg SwimConfig) (now i64)) -> SwimState
-    (let ((p (fx+ now (ms-to-ns (swimconfig-period-ms cfg)))))
+    (let ((p (ns-add now (ms-to-ns (swimconfig-period-ms cfg)))))
       (make-swimstate id me cfg 0 (put (map) id (make-swimmember id me 'alive 0 0)) (map) (idle-probe) 1
                       p (hash-str-loop id 0 (len id) 5381) nil p "")))
 

@@ -871,9 +871,25 @@
        (check "c3-m2 live: server stop" (h3s/h3-server-stop s))
        1))))
 
+;; Regression: h3-validate-fields rejects response te: trailers (RFC 9114 4.2), malformed :status, and whitespace in :path.
+(def- test-h3-pseudo-and-resp-te () -> i64
+  (check "response te:trailers rejected"
+    (is-err (h3s/h3-validate-fields (list (cons ":status" "200") (cons "te" "trailers")) nil)))
+  (check "request te:trailers still accepted"
+    (not (is-err (h3s/h3-validate-fields (list (cons ":method" "GET") (cons ":scheme" "https")
+                                               (cons ":path" "/") (cons "te" "trailers")) t))))
+  (check "invalid :status 999 rejected" (is-err (h3s/h3-validate-fields (list (cons ":status" "999")) nil)))
+  (check "invalid :status 101 rejected" (is-err (h3s/h3-validate-fields (list (cons ":status" "101")) nil)))
+  (check "non-digit :status rejected" (is-err (h3s/h3-validate-fields (list (cons ":status" "abc")) nil)))
+  (check "empty :path rejected"
+    (is-err (h3s/h3-validate-fields (list (cons ":method" "GET") (cons ":scheme" "https") (cons ":path" "")) t)))
+  (check "space in :path rejected"
+    (is-err (h3s/h3-validate-fields (list (cons ":method" "GET") (cons ":scheme" "https") (cons ":path" "/a b HTTP/1.1")) t)))
+  7)
+
 ;; Run every phase and print the PASS summary.
 (def xa-cli-main () -> i64 (!io !actors !fs-ro !try)
-  (let* ((units (fx+ (test-alt-svc) (fx+ (test-early-data) (fx+ (test-fields) (fx+ (test-status-host-cfg) (fx+ (test-admit-finalize) (test-w4-framing)))))))
+  (let* ((units (fx+ (test-alt-svc) (fx+ (test-early-data) (fx+ (test-fields) (fx+ (test-h3-pseudo-and-resp-te) (fx+ (test-status-host-cfg) (fx+ (test-admit-finalize) (test-w4-framing))))))))
          (reqs (fx+ (run-live) (fx+ (run-bound) (fx+ (run-pool-hygiene) (fx+ (run-gate-timeout-leak) (run-qpack-enc-cap0-live)))))))
     (print (cat "PASS h3_server_test: units="
                 (str (fx+ units (fx+ (test-small-data) (fx+ (test-frame-budget) (fx+ (test-interim-ctl-dyn-trailers)

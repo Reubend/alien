@@ -476,10 +476,20 @@
       ((HopErrConnect) (BrFailure)) ((HopErrReset0) (BrFailure)) ((HopErrReset) (BrFailure)) ((HopErrTimeout) (BrFailure))
       ((HopErrTlsOrConnect) (BrFailure)) ((HopErrProtocol _) (BrFailure)) (_ (BrNeutral))))
 
+  ;; Overflow-safe positive difference hi - lo saturated at CLIENT-I61-MAX (returns 0 when hi <= lo).
+  (def- safe-diff-pos ((hi i64) (lo i64)) -> i64
+    (cond
+      ((fx<= hi lo) 0)
+      ((and (fx>= hi 0) (fx< lo 0))
+       (let ((mx (CLIENT-I61-MAX))
+             (neg-lo (if (fx= lo -1152921504606846976) (CLIENT-I61-MAX) (fx- 0 lo))))
+         (if (fx>= hi (fx- mx neg-lo)) mx (fx+ hi neg-lo))))
+      (t (fx- hi lo))))
+
   ;; Minimum remaining ms until any active half-open probe expires (at least 1 ms).
   (def- min-probe-wait ((ps (list Probe)) (now-ms i64) (best i64)) -> i64
     (if (null ps) (if (fx< best 1) 1 best)
-      (let ((w (fx- (probe-expires-ms (car ps)) now-ms)))
+      (let ((w (safe-diff-pos (probe-expires-ms (car ps)) now-ms)))
         (min-probe-wait (cdr ps) now-ms (if (fx< w best) w best)))))
 
   ;; Admit a hop against breaker b at monotonic time now-ms; opens a half-open probe once cooldown elapses.
@@ -489,7 +499,7 @@
       (match b
         ((BrClosed g _) (BrAdmitted b g nil))
         ((BrOpen g u)
-         (if (fx< now-ms u) (BrRejected (fx- u now-ms) b)
+         (if (fx< now-ms u) (BrRejected (safe-diff-pos u now-ms) b)
            (let ((g1 (next-gen g)))
              (BrAdmitted (BrHalfOpen g1 (list (make-probe call-ref pexp))) g1 t))))
         ((BrHalfOpen g ps)
@@ -515,7 +525,7 @@
          (if (not (fx= g gen)) b
            (match outcome
              ((BrSuccess) (BrClosed (next-gen g) 0)) ((BrNeutral) b)
-             ((BrFailure) (let ((f1 (fx+ f 1)))
+             ((BrFailure) (let ((f1 (client-safe-add f 1)))
                             (if (fx>= f1 (clientcfg-breaker-threshold cfg))
                               (BrOpen (next-gen g) (client-safe-add now-ms (clientcfg-breaker-cooldown-ms cfg)))
                               (BrClosed g f1)))))))
@@ -704,7 +714,7 @@
   (def- prune-key-map ((ks (list str)) (m (map str i64)) (ps (list GatePermit)) (now-ms i64) (idle-ms i64)) -> (map str i64)
     (if (null ks) m
       (let* ((k (car ks)) (ts (get-or m k 0))
-             (drop (and (fx>= (fx- now-ms ts) idle-ms) (fx= (count-permits-key ps k 0) 0))))
+             (drop (and (fx>= (safe-diff-pos now-ms ts) idle-ms) (fx= (count-permits-key ps k 0) 0))))
         (prune-key-map (cdr ks) (if drop (del m k) m) ps now-ms idle-ms))))
 
   ;; Prune expired entries across every scope's physical-key map without rebuilding unchanged entries.
@@ -777,7 +787,7 @@
              (slot (get (gatestate-slots st) (clientlease-worker-id lease)))
              (cref (if (null slot) 0 (workerslot-call-ref slot)))
              (br0 (let ((b (get (gatestate-breakers st) origin))) (if (null b) (breaker-new) (breaker-tick b now-ms))))
-             (open-rem (match br0 ((BrOpen _ u) (if (fx< now-ms u) (fx- u now-ms) 0)) (_ 0))))
+             (open-rem (match br0 ((BrOpen _ u) (safe-diff-pos u now-ms)) (_ 0))))
         (cond
           ((fx> open-rem 0) (GateHopDenied st (ClientErrCircuitOpen open-rem)))
           ((and (not (has sm phys-key)) (fx>= (len sm) (clientcfg-max-origins-per-scope cfg)))

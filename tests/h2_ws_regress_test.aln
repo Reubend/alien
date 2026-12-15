@@ -1251,6 +1251,23 @@
                     (bind ((_c3 h2/H2Conn) (e3 (list h2/H2Event)) (_o3 str)) (h2/h2-conn-feed c2 cl)
                       (match e3 ((cons (h2/EvConnError 11 _) nil) t) (_ nil))))))))))))
 
+;; Regression: local SETTINGS_INITIAL_WINDOW_SIZE increase clamps stream recv-window at 2^31 - 1 (RFC 9113 6.9.2).
+(def- t-h2-recv-window-ceiling ((tl Tally)) -> Tally
+  (bind ((c0 h2/H2Conn) (_o0 str)) (h2/h2-conn-new nil (h2/h2-settings-default) (h2/h2-limits-default))
+    (let* ((fs (list (hp/hpack-field ":method" "GET") (hp/hpack-field ":scheme" "https")
+                     (hp/hpack-field ":authority" "example.com") (hp/hpack-field ":path" "/")))
+           (rw (match (h2/h2-send-headers c0 1 fs nil)
+                 ((res/Ok p1)
+                  (match (h2/h2-send-window-update (car p1) 1 2147400000)
+                    ((res/Ok p2)
+                     (let* ((s2 (h2/h2settings-with-initial-window-size (h2/h2-settings-default) 2147483647))
+                            (p3 (h2/h2-send-settings (car p2) s2)))
+                       (h2/h2-recv-window (car p3) 1)))
+                    ((res/Err _) -1)))
+                 ((res/Err _) -1))))
+      (ck "repro: local SETTINGS_INITIAL_WINDOW_SIZE increase clamps stream recv-window at 2^31 - 1"
+          (fx= rw 2147483647) tl))))
+
 ;; Runs every group and returns ALL_TESTS_PASSED with the check count, or raises with the failures.
 (def main () -> str
   (let ((tl (->> (make-tally 0 nil)
@@ -1275,7 +1292,8 @@
               (t-hpack-huff-and-ws-edge)
               (t-ws-u8-hardening)
               (t-hpack-fastpath-edge)
-              (t-forged-limits-hardening))))
+              (t-forged-limits-hardening)
+              (t-h2-recv-window-ceiling))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED (" (str (tally-n tl)) " checks)")
       (error (cat "h2_ws_regress_test failed (" (str (len (tally-fails tl))) "/" (str (tally-n tl)) "):\n"

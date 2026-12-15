@@ -36,7 +36,7 @@
   ;; Derive an unpredictable 8-byte PATH_CHALLENGE token via sha256(secret || counter || ip || port)
   ;; and increment the monotonic per-connection counter (RFC 9000 Section 8.2.1).
   (def path-next-token ((p QPath) (ip str) (port i64)) -> (pair QPath str)
-    (let* ((n (fx+ (qpath-seq p) 1))
+    (let* ((n (w/fx-sat-add (w/imax 0 (qpath-seq p)) 1))
            (cnt (cat (w/be32 (fxshr n 32)) (w/be32 n)))
            (tok (sub (sha256 (cat (qpath-secret p) cnt ip ":" (str port))) 0 8)))
       (cons (qpath-with-seq p n) tok)))
@@ -257,24 +257,28 @@
   (def cids-local-list ((cs QCids)) -> (list str)
     (local-cids-loop (qcids-local cs) nil))
 
-  ;; Mint rem fresh 8-byte CSPRNG-derived local CIDs and 16-byte stateless reset tokens starting at seq.
-  (def- issue-local-loop ((secret str) (seq i64) (rem i64) (loc (list QLocalCid)) (reg (list str))
+  ;; Mint rem fresh 8-byte CSPRNG-derived local CIDs and 16-byte stateless reset tokens starting at seq in O(rem).
+  (def- issue-local-loop ((secret str) (seq i64) (rem i64) (new-loc (list QLocalCid)) (reg (list str))
                          (out (list (pair i64 (pair str str)))))
     -> (pair (list QLocalCid) (pair (list str) (list (pair i64 (pair str str)))))
-    (if (fx<= rem 0) (cons loc (cons reg (reverse out)))
+    (if (fx<= rem 0) (cons (reverse new-loc) (cons reg (reverse out)))
       (let* ((cid (sub (sha256 (cat secret "cid-id:" (str seq))) 0 8))
              (tok (sub (sha256 (cat secret "cid-rst:" (str seq))) 0 16)))
-        (issue-local-loop secret (fx+ seq 1) (fx- rem 1) (append loc (list (make-qlocalcid seq cid)))
+        (issue-local-loop secret (fx+ seq 1) (fx- rem 1) (cons (make-qlocalcid seq cid) new-loc)
           (cons cid reg) (cons (cons seq (cons cid tok)) out)))))
 
-  ;; Issue count spare local CIDs, recording them in local and ep-reg and returning (cs . ((seq . (cid . tok)) ...)).
+  ;; Issue up to 64 spare local CIDs without 61-bit sequence wrap, returning (cs . ((seq . (cid . tok)) ...)).
   (def cids-issue-local ((cs QCids) (secret str) (count i64)) -> (pair QCids (list (pair i64 (pair str str))))
-    (if (fx<= count 0) (cons cs nil)
-      (let* ((start (fx+ (qcids-local-max cs) 1))
-             (r (issue-local-loop secret start count (qcids-local cs) (qcids-ep-reg cs) nil))
-             (cs1 (make-qcids (qcids-active-seq cs) (qcids-retire-hi cs) (qcids-peer cs) (car r)
-                    (fx+ (qcids-local-max cs) count) (car (cdr r)) (qcids-ep-unreg cs))))
-        (cons cs1 (cdr (cdr r))))))
+    (let* ((lmax (w/imax 0 (qcids-local-max cs)))
+           (headroom (fx- 1152921504606846975 lmax))
+           (n (w/imin (w/imin count 64) headroom)))
+      (if (fx<= n 0) (cons cs nil)
+        (let* ((start (fx+ lmax 1))
+               (r (issue-local-loop secret start n nil (qcids-ep-reg cs) nil))
+               (cs1 (make-qcids (qcids-active-seq cs) (qcids-retire-hi cs) (qcids-peer cs)
+                      (append (qcids-local cs) (car r))
+                      (fx+ lmax n) (car (cdr r)) (qcids-ep-unreg cs))))
+          (cons cs1 (cdr (cdr r)))))))
 
   ;; Remove local CID with sequence number seq, returning (remaining-reversed . retired-cid-or-empty).
   (def- drop-local-seq ((xs (list QLocalCid)) (seq i64) (acc (list QLocalCid)) (found str))

@@ -419,8 +419,8 @@
            ((conn-specific-hdr-p k) (ph-fail ph (cat "connection-specific header " k)))
            ((and (fx= mode 2) (_cu/gs-forbidden-trailer-p k)) (ph-fail ph (cat "forbidden trailer header " k)))
            ((equal k "te")
-            (if (or (not (equal v "trailers")) (has frags "te"))
-              (ph-fail ph "TE other than single trailers")
+            (if (or (not (fx= mode 0)) (not (equal v "trailers")) (has frags "te"))
+              (ph-fail ph "TE other than single trailers in request")
               (parse-hdr-loop rest mode t seen ph (hdr-frag-add frags k v))))
            ((and (fx= mode 0) (equal k "host"))
             (if (or (has frags "host") (not (authority-ok v)))
@@ -485,17 +485,19 @@
   (def map-to-header-pairs ((m (map str str)) (keys (list str)) (acc (list (pair str str)))) -> (list (pair str str))
     (if (null keys)
       (reverse acc)
-      (let* ((k (car keys))
-             (kl (string-downcase k))
-             (v (get m k)))
-        (cond
-          ((or (not (hdr-name-ok kl)) (fx= (byte kl 0) 58) (conn-specific-hdr-p kl)
-               (and (equal kl "te") (not (equal v "trailers"))))
-           (map-to-header-pairs m (cdr keys) acc))
-          ((equal kl "set-cookie")
-           (map-to-header-pairs m (cdr keys) (push-hdr-values kl (reverse (split-lf-loop v 0 0 (len v) nil)) acc)))
-          (t
-           (map-to-header-pairs m (cdr keys) (push-hdr-values kl (list v) acc)))))))
+      (let ((k (car keys)))
+        (if (not (has m k))
+          (map-to-header-pairs m (cdr keys) acc)
+          (let* ((kl (string-downcase k))
+                 (v (get m k)))
+            (cond
+              ((or (not (hdr-name-ok kl)) (fx= (byte kl 0) 58) (conn-specific-hdr-p kl)
+                   (and (equal kl "te") (not (equal v "trailers"))))
+               (map-to-header-pairs m (cdr keys) acc))
+              ((equal kl "set-cookie")
+               (map-to-header-pairs m (cdr keys) (push-hdr-values kl (reverse (split-lf-loop v 0 0 (len v) nil)) acc)))
+              (t
+               (map-to-header-pairs m (cdr keys) (push-hdr-values kl (list v) acc)))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 3. Writer Send-Window Bookkeeping
@@ -515,13 +517,15 @@
     (if (null ks)
       swins
       (let ((sid (car ks)))
-        (adjust-stream-wins (put swins sid (fx+ (get swins sid) delta)) (cdr ks) delta))))
+        (if (has swins sid)
+          (adjust-stream-wins (put swins sid (fx+ (get swins sid) delta)) (cdr ks) delta)
+          (adjust-stream-wins swins (cdr ks) delta)))))
 
   ;; Return t when any stream send window exceeds the 2^31 - 1 maximum (RFC 9113 Section 6.9.2).
   (def stream-wins-overflow-p ((swins (map i64 i64)) (ks (list i64))) -> bool
     (cond
       ((null ks) nil)
-      ((fx> (get swins (car ks)) 2147483647) t)
+      ((and (has swins (car ks)) (fx> (get swins (car ks)) 2147483647)) t)
       (t (stream-wins-overflow-p swins (cdr ks)))))
 
   ;; Reply to an optional shutdown waiter.
@@ -574,8 +578,9 @@
   ;; least 1 KiB of room is left (so a TLS record is never split into a full record plus a 9-byte tail),
   ;; otherwise size a fresh cap-sized frame that flushes the batch first.
   (def outbuf-data-limit ((ob H2OutBuf) (cap i64) (rem i64)) -> i64
-    (let ((fill (fx- (fx- cap (h2outbuf-bytes ob)) 9)))
-      (if (or (fx>= fill rem) (fx>= fill 1024)) fill (fx- cap 9))))
+    (let* ((fresh (if (fx> cap 9) (fx- cap 9) 1))
+           (fill (fx- (fx- cap (h2outbuf-bytes ob)) 9)))
+      (if (and (fx> fill 0) (or (fx>= fill rem) (fx>= fill 1024))) fill fresh)))
 
   ;; Return t when nothing is buffered and no event awaits a flush.
   (def outbuf-idle-p ((ob H2OutBuf)) -> bool

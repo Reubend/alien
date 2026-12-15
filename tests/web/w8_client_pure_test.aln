@@ -545,6 +545,14 @@
       (chk "crash-free-releases-ho-probe"
         (match (get (cc/gatestate-breakers s5) "https://ho.example")
           ((cc/BrHalfOpen _ ps) (null ps)) (_ nil))))
+    ;; Regression: 61-bit signed wrap guards in breaker-admit (negative now-ms vs I61-MAX cooldown) and breaker-record fails.
+    (let* ((mx (cc/CLIENT-I61-MAX))
+           (adm-hi (cc/breaker-admit p (cc/BrOpen 1 mx) 1 -100))
+           (rec-hi (cc/breaker-record p (cc/BrClosed 1 mx) 1 1 (cc/BrFailure) 1000)))
+      (chk "breaker-admit saturates retry-after instead of wrapping negative"
+        (match adm-hi ((cc/BrRejected ra _) (fx= ra mx)) (_ nil)))
+      (chk "breaker-record opens breaker at I61-MAX fails instead of wrapping negative"
+        (match rec-hi ((cc/BrOpen _ _) t) (_ nil))))
     t))
 
 ;; Run all pure web.client_core tests without capabilities.

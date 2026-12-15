@@ -54,15 +54,19 @@
     (cat (bytes-byte (fxand (fxshr v 8) 255))
          (bytes-byte (fxand v 255))))
 
-  ;; Read a big-endian 16-bit integer at off.
+  ;; Read a big-endian 16-bit integer at off (returns 0 if out of range).
   (def rd-u16 ((s str) (off i64)) -> i64
-    (fxor (fxshl (byte s off) 8) (byte s (fx+ off 1))))
+    (if (or (fx< off 0) (fx> off (fx- (len s) 2)))
+      0
+      (fxor (fxshl (byte s off) 8) (byte s (fx+ off 1)))))
 
-  ;; Read a big-endian 32-bit integer at off.
+  ;; Read a big-endian 32-bit integer at off (returns 0 if out of range).
   (def rd-u32 ((s str) (off i64)) -> i64
-    (fxor (fxshl (byte s off) 24)
-          (fxor (fxshl (byte s (fx+ off 1)) 16)
-                (fxor (fxshl (byte s (fx+ off 2)) 8) (byte s (fx+ off 3))))))
+    (if (or (fx< off 0) (fx> off (fx- (len s) 4)))
+      0
+      (fxor (fxshl (byte s off) 24)
+            (fxor (fxshl (byte s (fx+ off 1)) 16)
+                  (fxor (fxshl (byte s (fx+ off 2)) 8) (byte s (fx+ off 3)))))))
 
   ;; True when s begins with prefix.
   (def starts-with ((s str) (prefix str)) -> bool
@@ -170,8 +174,8 @@
         nil
         (b64-dec-loop s 0 n 0 0 nil))))
 
-  ;; Parse decimal digits s[i..n) into a 61-bit fixnum; -1 on any non-digit or overflow.
-  (def parse-digits ((s str) (i i64) (n i64) (acc i64)) -> i64
+  ;; Inner loop parsing validated decimal digits s[i..n) into a 61-bit fixnum; -1 on non-digit or overflow.
+  (def- parse-digits-loop ((s str) (i i64) (n i64) (acc i64)) -> i64
     (if (fx>= i n)
       acc
       (let ((c (byte s i)))
@@ -179,8 +183,14 @@
           (let ((d (fx- c 48)))
             (if (or (fx> acc 115292150460684697) (and (fx= acc 115292150460684697) (fx> d 5)))
               -1
-              (parse-digits s (fx+ i 1) n (fx+ (fx* acc 10) d))))
+              (parse-digits-loop s (fx+ i 1) n (fx+ (fx* acc 10) d))))
           -1))))
+
+  ;; Parse decimal digits s[i..n) into a 61-bit fixnum; -1 on out-of-range bounds, non-digit, or overflow.
+  (def parse-digits ((s str) (i i64) (n i64) (acc i64)) -> i64
+    (if (or (fx< i 0) (fx< n 0) (fx> n (len s)) (fx< acc 0))
+      -1
+      (parse-digits-loop s i n acc)))
 
   ;; Ceiling division for non-negative operands.
   (def- ceil-div ((a i64) (b i64)) -> i64
@@ -261,16 +271,18 @@
   (def md-to-wire ((md (map str str)) (keys (list str)) (acc (list (pair str str)))) -> (list (pair str str))
     (if (null keys)
       (reverse acc)
-      (let* ((k0 (car keys))
-             (k (string-downcase k0))
-             (v0 (get md k0))
-             (start (_cu/md-left v0 0 (len v0)))
-             (v (if (ends-with k "-bin") v0 (sub v0 start (md-right v0 start (len v0))))))
-        (cond
-          ((or (not (md-name-ok k)) (md-reserved k)) (md-to-wire md (cdr keys) acc))
-          ((ends-with k "-bin") (md-to-wire md (cdr keys) (cons (cons k (grpc-base64-encode v)) acc)))
-          ((md-value-ok v) (md-to-wire md (cdr keys) (cons (cons k v) acc)))
-          (t (md-to-wire md (cdr keys) acc))))))
+      (let ((k0 (car keys)))
+        (if (not (has md k0))
+          (md-to-wire md (cdr keys) acc)
+          (let* ((k (string-downcase k0))
+                 (v0 (get md k0))
+                 (start (_cu/md-left v0 0 (len v0)))
+                 (v (if (ends-with k "-bin") v0 (sub v0 start (md-right v0 start (len v0))))))
+            (cond
+              ((or (not (md-name-ok k)) (md-reserved k)) (md-to-wire md (cdr keys) acc))
+              ((ends-with k "-bin") (md-to-wire md (cdr keys) (cons (cons k (grpc-base64-encode v)) acc)))
+              ((md-value-ok v) (md-to-wire md (cdr keys) (cons (cons k v) acc)))
+              (t (md-to-wire md (cdr keys) acc))))))))
 
   ;; Trim HTTP optional whitespace from the right of one metadata value.
   (def- md-right ((s str) (start i64) (end i64)) -> i64
@@ -532,27 +544,29 @@
   ;; table size updates before retaining any pair. On overflow close the connection.
   (def gs-hpack-decode ((ctx h2/HpackCtx) (block str) (pos i64) (size i64) (count i64) (upds i64)
                          (acc (list (pair str str)))) -> h2/HpackDecodeRes
-    (if (fx= pos (len block))
-      (h2/HpackOk (reverse acc) ctx)
-      (let* ((b (byte block pos))
-             (prefix (cond ((fx>= b 128) 7) ((fx>= b 64) 6) ((fx>= b 32) 5) (t 4)))
-             (next (gs-hpack-field-end block pos prefix)))
-        (cond
-          ((fx< next 0) (h2/HpackErr "truncated HPACK representation"))
-          ((and (fx= prefix 5) (fx> count 0)) (h2/HpackErr "HPACK size update after header field"))
-          ((and (fx= prefix 5) (fx>= upds 32)) (h2/HpackErr "too many HPACK dynamic table size updates"))
-          ((and (not (fx= prefix 5)) (fx>= count 128)) (h2/HpackErr "too many decoded header fields"))
-          (t
-           (match (h2/acr-h2-hpack-decode ctx (sub block pos next))
-             ((h2/HpackErr detail) (h2/HpackErr detail))
-             ((h2/HpackOk fields ctx1)
-              (if (null fields)
-                (gs-hpack-decode ctx1 block next size count (fx+ upds 1) acc)
-                (let* ((p (car fields))
-                       (total (fx+ size (fx+ 32 (fx+ (len (car p)) (len (cdr p)))))))
-                  (if (fx> total 65536)
-                    (h2/HpackErr "decoded header list exceeds 64 KiB")
-                    (gs-hpack-decode ctx1 block next total (fx+ count 1) upds (cons p acc))))))))))))
+    (cond
+      ((or (fx< pos 0) (fx> pos (len block))) (h2/HpackErr "HPACK decode offset out of range"))
+      ((fx= pos (len block)) (h2/HpackOk (reverse acc) ctx))
+      (t
+       (let* ((b (byte block pos))
+              (prefix (cond ((fx>= b 128) 7) ((fx>= b 64) 6) ((fx>= b 32) 5) (t 4)))
+              (next (gs-hpack-field-end block pos prefix)))
+         (cond
+           ((fx< next 0) (h2/HpackErr "truncated HPACK representation"))
+           ((and (fx= prefix 5) (fx> count 0)) (h2/HpackErr "HPACK size update after header field"))
+           ((and (fx= prefix 5) (fx>= upds 32)) (h2/HpackErr "too many HPACK dynamic table size updates"))
+           ((and (not (fx= prefix 5)) (fx>= count 128)) (h2/HpackErr "too many decoded header fields"))
+           (t
+            (match (h2/acr-h2-hpack-decode ctx (sub block pos next))
+              ((h2/HpackErr detail) (h2/HpackErr detail))
+              ((h2/HpackOk fields ctx1)
+               (if (null fields)
+                 (gs-hpack-decode ctx1 block next size count (fx+ upds 1) acc)
+                 (let* ((p (car fields))
+                        (total (fx+ size (fx+ 32 (fx+ (len (car p)) (len (cdr p)))))))
+                   (if (fx> total 65536)
+                     (h2/HpackErr "decoded header list exceeds 64 KiB")
+                     (gs-hpack-decode ctx1 block next total (fx+ count 1) upds (cons p acc)))))))))))))
 
   ;; Strip PADDED and PRIORITY fields from a HEADERS payload, failing closed to "" if truncated or over-padded.
   (def strip-headers ((flags i64) (payload str)) -> str
@@ -580,12 +594,12 @@
   (def chunks-len ((xs (list str)) (acc i64)) -> i64
     (if (null xs) acc (chunks-len (cdr xs) (fx+ acc (len (car xs))))))
 
-  ;; Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped >= 1 to guarantee progress).
+  ;; Split an HPACK block into HEADERS + CONTINUATION frames no larger than max-frame (clamped to 1..16777215).
   (def header-frames ((sid i64) (block str) (off i64) (max-frame i64) (es bool) (first bool)
                       (acc (list str))) -> str
     (let* ((n (len block))
            (pos (cond ((fx< off 0) 0) ((fx> off n) n) (t off)))
-           (mf (if (fx< max-frame 1) 16384 max-frame))
+           (mf (cond ((fx< max-frame 1) 16384) ((fx> max-frame 16777215) 16777215) (t max-frame)))
            (take (imin (fx- n pos) mf))
            (last (fx>= (fx+ pos take) n))
            (flags (fxor (if (and first es) 1 0) (if last 4 0)))
@@ -637,10 +651,11 @@
 
   ;; Return t iff SETTINGS payload p[off..n) contains any SETTINGS_INITIAL_WINDOW_SIZE (id 4) entry.
   (def grpc-settings-has-iws-p ((p str) (off i64) (n i64)) -> bool
-    (cond
-      ((fx>= off n) nil)
-      ((fx= (rd-u16 p off) 4) t)
-      (t (grpc-settings-has-iws-p p (fx+ off 6) n))))
+    (let ((lim (imin n (len p))))
+      (cond
+        ((or (fx< off 0) (fx> off (fx- lim 6))) nil)
+        ((fx= (rd-u16 p off) 4) t)
+        (t (grpc-settings-has-iws-p p (fx+ off 6) lim)))))
 
   ;; Single-pass RFC 9113 Section 6.5.2/6.5.3 SETTINGS validator checking in-order window overflow
   ;; against max-win and tracking min HEADER_TABLE_SIZE so callers adjust streams and HPACK once.
@@ -661,7 +676,7 @@
           ((fx= id 3)
            (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw mf v))
           ((fx= id 4)
-           (if (or (fx> v 2147483647) (fx> (fx+ max-win (fx- v old-iw)) 2147483647))
+           (if (or (fx> v 2147483647) (fx> (fx- v old-iw) (fx- 2147483647 max-win)))
              (make-grpcsettings 3 nil 0 0 iw mf ms)
              (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht v mf ms)))
           ((fx= id 5)
@@ -670,6 +685,10 @@
              (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw v ms)))
           (t (parse-settings-go p next n old-iw max-win from-server has-ht ht min-ht iw mf ms))))))
 
-  ;; Validate SETTINGS payload p in O(K), checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
+  ;; Validate SETTINGS payload p in O(K), rejecting non-6-byte lengths with FRAME_SIZE_ERROR (6)
+  ;; and checking intermediate INITIAL_WINDOW_SIZE overflow against max-win.
   (def grpc-parse-settings ((p str) (old-iw i64) (max-win i64) (old-mf i64) (old-ms i64) (from-server bool)) -> GrpcSettings
-    (parse-settings-go p 0 (len p) old-iw max-win from-server nil 0 0 old-iw old-mf old-ms)))
+    (let ((n (len p)))
+      (if (not (fx= (fxmod n 6) 0))
+        (make-grpcsettings 6 nil 0 0 old-iw old-mf old-ms)
+        (parse-settings-go p 0 n old-iw max-win from-server nil 0 0 old-iw old-mf old-ms)))))

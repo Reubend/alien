@@ -879,6 +879,22 @@
            (fx= (len (car (cdr (cdr r-tcs)))) 256)
            (fx= (get (car (car (cdr (cdr r-tcs)))) "index") 0)))))
 
+;; Regression: SSE chunk/flush/OpenAI state accessors handle empty or wrong-shape state maps without trapping.
+(def test-malformed-state-maps ()
+  (let* ((fc (sse/sse-feed-chunk (map) "data: ok\n\n"))
+         (evs (cdr fc))
+         (fl (sse/sse-flush (map)))
+         (ch0 (sse/openai-state-choice (map) 0)))
+    (assert-true "sse-feed-chunk empty map emits event cleanly"
+      (and (fx= (len evs) 1) (equal (get (car evs) "data") "ok")))
+    (assert-true "sse-flush empty map returns nil event" (null (cdr fl)))
+    (assert-true "sse-state-retry empty map returns nil" (null (sse/sse-state-retry (map))))
+    (assert-equal "openai-state-content empty map returns empty" "" (sse/openai-state-content (map)))
+    (assert-equal "openai-finish-reason empty map returns empty" "" (sse/openai-finish-reason (map)))
+    (assert-true "openai-state-tool-calls empty map returns nil" (null (sse/openai-state-tool-calls (map))))
+    (assert-true "openai-state-choices empty map returns nil" (null (sse/openai-state-choices (map))))
+    (assert-equal "openai-state-choice empty map returns blank content" "" (get ch0 "content"))))
+
 ;; ---------------------------------------------------------------------------
 ;; Entry point
 ;; ---------------------------------------------------------------------------
@@ -897,4 +913,5 @@
     (test-a5-chunk-flush)
     (test-exp11-and-exp14)
     (test-openai-stream-stack-safety)
+    (test-malformed-state-maps)
     "ALL_TESTS_PASSED"))

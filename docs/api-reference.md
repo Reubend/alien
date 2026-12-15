@@ -2827,67 +2827,67 @@ Pure WHATWG Server-Sent Events (SSE) parser and OpenAI Chat Completions streamin
   - **Signature:** `(sse-state-retry st)`
   - **Cap:** `pure`
   - **Description:** Return the last valid WHATWG `retry:` interval in milliseconds from an SSE line or chunk state, or `nil`.
-- **[`sse-feed-line`](../lib/sse.aln#L449):**
+- **[`sse-feed-line`](../lib/sse.aln#L453):**
   - **Signature:** `(sse-feed-line st line)`
   - **Cap:** `pure`
   - **Description:** Feed one raw SSE line into `st`, returning `(cons next-st event-or-nil)` (emits an event map on blank line when data is buffered; ignores comments and NUL `id:` values).
-- **[`sse-feed-lf-line`](../lib/sse.aln#L464):**
+- **[`sse-feed-lf-line`](../lib/sse.aln#L468):**
   - **Signature:** `(sse-feed-lf-line st line)`
   - **Cap:** `pure`
   - **Description:** Feed one pre-chomped line from an LF-based reader (e.g. `proc-read-line` or `read-line`), splitting any embedded CR terminators and returning `(cons next-st events-list)`.
-- **[`sse-flush`](../lib/sse.aln#L362):**
+- **[`sse-flush`](../lib/sse.aln#L366):**
   - **Signature:** `(sse-flush st)`
   - **Cap:** `pure`
   - **Description:** Explicitly dispatch buffered `data:` lines in line or chunk state, returning `(cons next-st event-or-nil)`. This does not process a partial line. `parse-events` instead discards incomplete events at EOF.
-- **[`sse-chunk-state-init`](../lib/sse.aln#L563):**
+- **[`sse-chunk-state-init`](../lib/sse.aln#L567):**
   - **Signature:** `(sse-chunk-state-init)`
   - **Cap:** `pure`
   - **Description:** Create an empty byte-chunk streaming SSE parser state handling split UTF-8, split BOM, and split CRLF.
-- **[`sse-feed-chunk`](../lib/sse.aln#L671):**
+- **[`sse-feed-chunk`](../lib/sse.aln#L675):**
   - **Signature:** `(sse-feed-chunk st chunk)`
   - **Cap:** `pure`
   - **Description:** Feed one raw byte chunk, handling arbitrary UTF-8, BOM, and CRLF splits. Returns `(cons next-st events)` and does not accumulate dispatched events from earlier calls.
-- **[`sse-chunk-events`](../lib/sse.aln#L572):**
+- **[`sse-chunk-events`](../lib/sse.aln#L576):**
   - **Signature:** `(sse-chunk-events st)`
   - **Cap:** `pure`
   - **Description:** Return the list of SSE event maps emitted by the most recent `sse-feed-chunk` or `sse-flush` call in stream order.
-- **[`parse-events`](../lib/sse.aln#L549):**
+- **[`parse-events`](../lib/sse.aln#L553):**
   - **Signature:** `(parse-events raw-text)`
   - **Cap:** `pure`
   - **Description:** Parse full WHATWG SSE text (CRLF/LF/CR, optional UTF-8 BOM, multi-line `data:`, `event:`, persistent `id:`, comments) into a list of event maps, dispatching on blank lines and discarding incomplete events at EOF.
-- **[`openai-state-init`](../lib/sse.aln#L715):**
+- **[`openai-state-init`](../lib/sse.aln#L726):**
   - **Signature:** `(openai-state-init)`
   - **Cap:** `pure`
   - **Description:** Create an empty OpenAI Chat Completions stream accumulator state map.
-- **[`openai-state-content`](../lib/sse.aln#L729):**
+- **[`openai-state-content`](../lib/sse.aln#L740):**
   - **Signature:** `(openai-state-content state)`
   - **Cap:** `pure`
   - **Description:** Join all accumulated `choices[0].delta.content` chunks into the complete text string.
-- **[`openai-state-tool-calls`](../lib/sse.aln#L761):**
+- **[`openai-state-tool-calls`](../lib/sse.aln#L776):**
   - **Signature:** `(openai-state-tool-calls state)`
   - **Cap:** `pure`
   - **Description:** Return merged tool-call maps sorted in ascending numeric `index` order (carrying `"index"`, `"id"`, `"type"`, `"name"`, `"arguments"`, and nested `"function"`).
-- **[`openai-state-choice`](../lib/sse.aln#L776):**
+- **[`openai-state-choice`](../lib/sse.aln#L797):**
   - **Signature:** `(openai-state-choice state index)`
   - **Cap:** `pure`
   - **Description:** Return the finalized choice map (`content`, `tool-calls`, `finish-reason`) for a given integer choice `index`.
-- **[`openai-state-choices`](../lib/sse.aln#L794):**
+- **[`openai-state-choices`](../lib/sse.aln#L818):**
   - **Signature:** `(openai-state-choices state)`
   - **Cap:** `pure`
   - **Description:** Return all observed OpenAI choices sorted by ascending integer index as `(cons idx choice-map)` pairs.
-- **[`openai-done-p`](../lib/sse.aln#L734):**
+- **[`openai-done-p`](../lib/sse.aln#L748):**
   - **Signature:** `(openai-done-p state)`
   - **Cap:** `pure`
   - **Description:** Return `t` once the `[DONE]` sentinel has been processed.
-- **[`openai-finish-reason`](../lib/sse.aln#L738):**
+- **[`openai-finish-reason`](../lib/sse.aln#L752):**
   - **Signature:** `(openai-finish-reason state)`
   - **Cap:** `pure`
   - **Description:** Return the last non-empty `choices[0].finish_reason` string, or `""`.
-- **[`accumulate-openai-event`](../lib/sse.aln#L964):**
+- **[`accumulate-openai-event`](../lib/sse.aln#L991):**
   - **Signature:** `(accumulate-openai-event state data-str)`
   - **Cap:** `pure`
   - **Description:** Pure incremental state fold over one OpenAI SSE `data:` payload, returning `(cons t (list next-state delta-str))` or `(cons nil err-msg)`. Handles `[DONE]`, in-stream `{"error": ...}`, malformed JSON, immediate content deltas, and sparse/split `tool_calls`.
-- **[`parse-openai-stream`](../lib/sse.aln#L1504):**
+- **[`parse-openai-stream`](../lib/sse.aln#L1531):**
   - **Signature:** `(parse-openai-stream raw-sse)`
   - **Cap:** `pure`
   - **Description:** Full-stream helper over `parse-events` + `accumulate-openai-event`, returning `(cons t (list content tool-calls))` or `(cons nil err-msg)`, rejecting premature streams missing `[DONE]`.

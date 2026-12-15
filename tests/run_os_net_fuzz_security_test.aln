@@ -895,6 +895,24 @@
          "l2l3/dns 61-bit guards: INT61_MIN MTU underflow, u16 UDP truncation, and negative TTL age wrap rejected"
          ok)))
 
+;; Regression: os_net_h3 61-bit storage-bytes overflow guard and 64 MiB frame-encode ceiling.
+(def- test-h3-storage-and-size-guards ((ok bool)) -> bool !io
+  (let* ((mx 1152921504606846975)
+         (st0 (h3/os-net-h3-conn-new 10))
+         (ad1 (h3/os-net-h3-admit-stream st0 mx))
+         (ad2 (match ad1 ((res/Ok p1) (h3/os-net-h3-admit-stream (car p1) 1)) ((res/Err e) (res/Err e))))
+         (s16m (rep-pow2 "A" 24))
+         (s64m2 (cat (cat s16m s16m) (cat s16m (sub s16m 0 (fx- (len s16m) 2)))))
+         (ef (h3/os-net-h3-encode-frame 0 s64m2)))
+    (chk (and (res/ok-p ad1) (res/err-p ad2) (equal (res/err-err ad2) "ERR_LIMIT")
+              (res/err-p ef) (equal (res/err-err ef) "ERR_SIZE"))
+         "os_net_h3: 61-bit storage-bytes wrap returns ERR_LIMIT and >64 MiB frame returns ERR_SIZE"
+         ok)))
+
+;; Repeat s by doubling k times to construct large test payloads cleanly.
+(def- rep-pow2 ((s str) (k i64)) -> str
+  (if (fx<= k 0) s (rep-pow2 (cat s s) (fx- k 1))))
+
 ;; Entrypoint running all Track M1 adversarial security & fuzz checks.
 (def xa-cli-main () -> i64 (!io)
   (let* ((ok t)
@@ -909,7 +927,8 @@
          (ok (test-ws-alnr-linear-flood ok))
          (ok (test-h2-quic-linear-flood ok))
          (ok (test-forged-codec-bounds-and-oom ok))
-         (ok (test-l2l3-dns-61bit-wrap-guards ok)))
+         (ok (test-l2l3-dns-61bit-wrap-guards ok))
+         (ok (test-h3-storage-and-size-guards ok)))
     (if ok
       (progn (print "[PASS] run_os_net_fuzz_security_test: S1-S5 & adversarial fuzz checks passed") 0)
       1)))
