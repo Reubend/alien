@@ -1,0 +1,8 @@
+;; regress: modes=o1,o2,gc64k
+;; Rule 5 unknown-key check must still apply to record patterns nested inside a top-level `or`-pattern.
+(def f ((r (record (:a i64)))) -> i64
+  (match r
+    ((or (record (:missing x)) (record (:a x))) x)))
+
+;; Entry point.
+(def main () -> i64 (f (map ':a 7)))

@@ -1,0 +1,1 @@
+COMPILE-ERROR: Match error: record pattern pun (:xa-std-proper-list-p) cannot bind xa-std-proper-list-p

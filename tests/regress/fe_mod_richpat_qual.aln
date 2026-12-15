@@ -1,0 +1,51 @@
+;; regress: modes=o1,o2,gc64k,notc
+;; Module-scoped struct/variant heads wrapping rich patterns (record/type) must qualify to the module's own
+;; definitions without top-level hijacking, and nested `else` binders inside rich patterns must shadow module defs.
+(data TopBox (Wrap any))
+
+(module m
+  (export Wrap Pt make-Pt run-adt run-struct run-or run-else)
+  (data ModBox (Wrap any))
+  (struct Pt (x any) (y any))
+  (def else () -> i64 999)
+
+  ;; Matches module `Wrap` over both a type pattern and a record pattern without being hijacked by top-level `TopBox/Wrap`.
+  (def run-adt ((b any)) -> i64
+    (match b
+      ((Wrap (record (:a x))) x)
+      ((Wrap (: x i64)) (+ x 100))
+      (_ -1)))
+
+  ;; Matches module `Pt` wrapping both a type pattern and a record pattern.
+  (def run-struct ((p Pt)) -> i64
+    (match p
+      ((Pt (: x i64) (record (:v y))) (+ x y))
+      (_ -1)))
+
+  ;; Matches an `or`-pattern combining module `Wrap` over rich sub-patterns.
+  (def run-or ((b ModBox)) -> i64
+    (match b
+      ((or (Wrap (record (:a x))) (Wrap (: x i64))) x)
+      (_ -1)))
+
+  ;; Binds nested `else` inside a record pattern and a type pattern, shadowing module function `m/else`.
+  (def run-else () -> i64
+    (+ (match (map ':a 40)
+         ((record (:a else)) else))
+      (match 2
+        ((: else i64) else)))))
+
+(import m :as a)
+
+;; Matches alias-qualified `a/Wrap` wrapping a rich pattern and aggregates all checks.
+(def main () -> i64
+  (let* ((r1 (a/run-adt (a/Wrap (map ':a 42))))
+         (r2 (a/run-adt (a/Wrap 5)))
+         (r3 (a/run-adt (Wrap (map ':a 77))))
+         (r4 (a/run-struct (a/make-Pt 10 (map ':v 20))))
+         (r5 (a/run-or (a/Wrap (map ':a 3))))
+         (r6 (a/run-else))
+         (r7 (match (a/Wrap 8)
+               ((a/Wrap (: v i64)) v)
+               (_ -1))))
+    (+ r1 (+ r2 (+ r3 (+ r4 (+ r5 (+ r6 r7))))))))

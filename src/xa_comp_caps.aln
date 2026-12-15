@@ -1497,7 +1497,10 @@
              (xa-fncap-scan-loop (xa-push-exprs-with bnd rem expr) funs (xa-fncap-st-ind st) effctx)
              (case hd
                (quote
-                (xa-fncap-scan-loop rem funs st effctx))
+                (let ((st1 (if (and (pairp args) (symbolp (car args)) (not (null (car args))))
+                             (xa-fncap-mark-uq-name st (str (car args)) effctx)
+                             st)))
+                  (xa-fncap-scan-loop rem funs st1 effctx)))
                (let
                 (if (or (null (pairp args)) (null (pairp (cdr args))))
                   (xa-fncap-scan-loop rem funs st effctx)

@@ -887,38 +887,58 @@
     "; newtypes are erased to their base representation, so unwrap both sides or compare values of one type"))))))))
 
 ;; Message 13 for `case` literal keys compared against a newtype scrutinee; returns `v` (the exhaustiveness result
-;; the caller threads through) when admissible.
+;; the caller threads through) when admissible. A nullable `(? N)` scrutinee may still match `nil`.
 (def xa-nt-chk-case-mono (scrut cls env state v)
   (let ((st (nth 2 state)))
     (if (or (null st) (null (xa-sb-has-p " ?nt" st)))
       v
-      (let* ((n (xa-nt-ident (xa-typ-infer-val scrut env state)))
-             (lit (if (null n) nil (xa-nt-case-lit cls))))
+      (let* ((ts (xa-typ-infer-val scrut env state))
+             (n (xa-nt-ident ts))
+             (opt-p (and (not (null n)) (not (equal n ts))))
+             (lit (if (null n) nil (xa-nt-case-lit cls opt-p))))
         (if (null lit) v (xa-nt-eq-err "case" (xa-nt-code-name n) lit))))))
 
-;; Type name of the first number or string literal key among `case` clauses, else nil.
-(def xa-nt-case-lit (cls)
+;; Type name of the first disallowed literal key among `case` clauses, else nil.
+(def xa-nt-case-lit (cls opt-p)
   (cond
     ((null (pairp cls)) nil)
-    ((null (pairp (car cls))) (xa-nt-case-lit (cdr cls)))
-    (t (let ((k (xa-nt-lit-kind (car (car cls)))))
-         (if (null k) (xa-nt-case-lit (cdr cls)) k)))))
+    ((null (pairp (car cls))) (xa-nt-case-lit (cdr cls) opt-p))
+    (t (let ((k (xa-nt-lit-kind (car (car cls)) opt-p)))
+         (if (null k) (xa-nt-case-lit (cdr cls) opt-p) k)))))
 
-;; Type name of a literal `case` key (or the first literal of a key list): `i64`, `f64` or `str`.
-(def xa-nt-lit-kind (k)
+;; Type name of one key inside a `case` key list `(k1 k2 ...)`: `t` is the literal boolean `t`, not a catch-all.
+(def xa-nt-lit-kind-elem (k opt-p)
   (cond
+    ((null k) (if opt-p nil "nil"))
+    ((eq k t) "bool")
     ((stringp k) "str")
     ((and (numberp k) (f64p k)) "f64")
     ((numberp k) "i64")
-    ((and (pairp k) (null (xa-str-in (xa-nt-head-name k) "quote"))) (xa-nt-lit-kind-list k))
+    ((symbolp k) (cat "'" (string-downcase (str k))))
     (t nil)))
 
-;; List form of `xa-nt-lit-kind`.
-(def xa-nt-lit-kind-list (ks)
+;; Type name of a literal `case` key (or the first disallowed literal of a key list): `i64`, `f64`, `str`, `nil`, `bool`, or `'sym`.
+(def xa-nt-lit-kind (k opt-p)
   (cond
-    ((null (pairp ks)) nil)
-    ((or (stringp (car ks)) (numberp (car ks))) (xa-nt-lit-kind (car ks)))
-    (t (xa-nt-lit-kind-list (cdr ks)))))
+    ((null k) (if opt-p nil "nil"))
+    ((eq k t) nil)
+    ((stringp k) "str")
+    ((and (numberp k) (f64p k)) "f64")
+    ((numberp k) "i64")
+    ((symbolp k)
+     (let ((low (string-downcase (str k))))
+       (if (xa-str-in low "else" "otherwise" "default" "t") nil (cat "'" low))))
+    ((and (pairp k) (equal (xa-nt-head-name k) "quote") (pairp (cdr k)))
+     (xa-nt-lit-kind-elem (nth 1 k) opt-p))
+    ((pairp k) (xa-nt-lit-kind-list k opt-p))
+    (t nil)))
+
+;; List form of `xa-nt-lit-kind-elem`.
+(def xa-nt-lit-kind-list (ks opt-p)
+  (if (null (pairp ks))
+    nil
+    (let ((d (xa-nt-lit-kind-elem (car ks) opt-p)))
+      (if (null d) (xa-nt-lit-kind-list (cdr ks) opt-p) d))))
 
 ;; Collection builtins that never apply to a newtype implicitly (message 19).
 (def xa-nt-coll-op-p (hn)

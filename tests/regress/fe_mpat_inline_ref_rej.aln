@@ -1,0 +1,9 @@
+;; regress: modes=o1,o2,gc64k
+;; Inline refinement type pattern `(: n (i64 v (> v 0)))` must be rejected as inadmissible against `(or i64 str)`.
+(def f ((x (or i64 str))) -> i64
+  (match x
+    ((: n (i64 v (> v 0))) n)
+    ((: s str) 0)))
+
+;; Entry point.
+(def main () -> i64 (f -42))
