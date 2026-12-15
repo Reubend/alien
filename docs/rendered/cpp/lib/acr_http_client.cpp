@@ -1340,9 +1340,10 @@ template <typename K = AlVal, typename U = AlVal>
     }
   );
   const auto br = [&]() -> AlVal {
-    if (((status == int64_t{204}) || al_truthy(connect_2xx)) &&
-      (al_truthy(has_te) || al_truthy(has_cl))) {
-      return make_dlres(al_sym("bad"), "framing header in bodyless response", "", s);
+    if ((status == int64_t{204}) && (al_truthy(has_te) || al_truthy(has_cl))) {
+      return make_dlres(al_sym("bad"), "framing header in 204 response", "", s);
+    } else if (al_truthy(connect_2xx) && (al_truthy(has_te) || al_truthy(has_cl))) {
+      return make_dlres(al_sym("bad"), "framing header in CONNECT 2xx response", "", s);
     } else if (al_truthy(has_te) && al_truthy(has_cl)) {
       return make_dlres(al_sym("bad"), "transfer-encoding with content-length", "", s);
     } else if (al_truthy(has_te) && (!(al_equal(http_ascii_lower(http_trim_ows(te)), "chunked")))) {

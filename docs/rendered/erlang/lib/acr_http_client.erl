@@ -832,33 +832,35 @@ resp_ex_body(S, Rest, Method, Dl, MaxBody, Ver, Status, Hm, Hl, Hb) ->
                     end
             end
     end,
-    Br = case (((Status =:= 204) orelse al_truthy(Connect2xx)) andalso
-        (al_truthy(HasTe) orelse al_truthy(HasCl))) of
-        true -> make_dlres(bad, "framing header in bodyless response", "", S);
-        false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
-            true -> make_dlres(bad, "transfer-encoding with content-length", "", S);
-            false -> case (al_truthy(HasTe) andalso (not (http_ascii_lower(http_trim_ows(Te)) =:= "chunked"))) of
-                true -> make_dlres(bad, "unsupported transfer encoding", "", S);
-                false -> case (al_truthy(HasCl) andalso (Cl < 0)) of
-                    true -> make_dlres(bad, "invalid content length", "", S);
-                    false -> case al_truthy(NoBody) of
-                        true -> make_dlres(ok, "", Rest, S);
-                        false -> case al_truthy(HasTe) of
-                            true -> read_chunked_loop_dl(S, Rest, MaxBody, Dl, 0, nil);
-                            false -> case (al_truthy(HasCl) andalso (Cl > MaxBody)) of
-                                true -> make_dlres('too-large', "body too large", "", S);
-                                false -> case al_truthy(HasCl) of
-                                    true -> read_exact_loop_dl(S, Rest, Cl, Dl);
-                                    false -> read_until_eof_dl(
-                                        S,
-                                        case (Rest =:= "") of
-                                            true -> nil;
-                                            false -> [Rest]
-                                        end,
-                                        al_len(Rest),
-                                        MaxBody,
-                                        Dl
-                                    )
+    Br = case ((Status =:= 204) andalso (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+        true -> make_dlres(bad, "framing header in 204 response", "", S);
+        false -> case (al_truthy(Connect2xx) andalso (al_truthy(HasTe) orelse al_truthy(HasCl))) of
+            true -> make_dlres(bad, "framing header in CONNECT 2xx response", "", S);
+            false -> case (al_truthy(HasTe) andalso al_truthy(HasCl)) of
+                true -> make_dlres(bad, "transfer-encoding with content-length", "", S);
+                false -> case (al_truthy(HasTe) andalso (not (http_ascii_lower(http_trim_ows(Te)) =:= "chunked"))) of
+                    true -> make_dlres(bad, "unsupported transfer encoding", "", S);
+                    false -> case (al_truthy(HasCl) andalso (Cl < 0)) of
+                        true -> make_dlres(bad, "invalid content length", "", S);
+                        false -> case al_truthy(NoBody) of
+                            true -> make_dlres(ok, "", Rest, S);
+                            false -> case al_truthy(HasTe) of
+                                true -> read_chunked_loop_dl(S, Rest, MaxBody, Dl, 0, nil);
+                                false -> case (al_truthy(HasCl) andalso (Cl > MaxBody)) of
+                                    true -> make_dlres('too-large', "body too large", "", S);
+                                    false -> case al_truthy(HasCl) of
+                                        true -> read_exact_loop_dl(S, Rest, Cl, Dl);
+                                        false -> read_until_eof_dl(
+                                            S,
+                                            case (Rest =:= "") of
+                                                true -> nil;
+                                                false -> [Rest]
+                                            end,
+                                            al_len(Rest),
+                                            MaxBody,
+                                            Dl
+                                        )
+                                    end
                                 end
                             end
                         end

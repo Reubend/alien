@@ -596,8 +596,11 @@ object AcrHttpClient {
         val noBody = (method == "HEAD" || status == 204L || status == 304L || connect2xx != null)
         val br = run {
             when {
-                ((status == 204L || connect2xx != null) && (hasTe != null || hasCl != null)) -> {
-                    makeDlres("bad", "framing header in bodyless response", "", s)
+                (status == 204L && (hasTe != null || hasCl != null)) -> {
+                    makeDlres("bad", "framing header in 204 response", "", s)
+                }
+                (connect2xx != null && (hasTe != null || hasCl != null)) -> {
+                    makeDlres("bad", "framing header in CONNECT 2xx response", "", s)
                 }
                 (hasTe != null && hasCl != null) -> {
                     makeDlres("bad", "transfer-encoding with content-length", "", s)

@@ -541,8 +541,10 @@ enum AcrHttpClient {
         let connect2xx = (method == "CONNECT" && status >= 200 && status < 300)
         let noBody = (method == "HEAD" || status == 204 || status == 304 || connect2xx != nil)
         let br = ({
-            if ((status == 204 || connect2xx != nil) && (hasTe != nil || hasCl != nil)) {
-                return makeDlres("bad", "framing header in bodyless response", "", s)
+            if (status == 204 && (hasTe != nil || hasCl != nil)) {
+                return makeDlres("bad", "framing header in 204 response", "", s)
+            } else if (connect2xx != nil && (hasTe != nil || hasCl != nil)) {
+                return makeDlres("bad", "framing header in CONNECT 2xx response", "", s)
             } else if (hasTe != nil && hasCl != nil) {
                 return makeDlres("bad", "transfer-encoding with content-length", "", s)
             } else if (hasTe != nil && !(httpAsciiLower(httpTrimOws(te)) == "chunked")) {

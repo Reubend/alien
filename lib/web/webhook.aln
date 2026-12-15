@@ -437,10 +437,14 @@
       (match (cdr r)
         ((res/Err _) r)
         ((res/Ok head)
-         (let ((status (responsehead-status head)))
+         (let ((status (responsehead-status head))
+               (fields (responsehead-headers head)))
            (cond
              ((fx>= status 200) r)
-             ((or (null next) (fx= status 101) (fx= interim 0)) (cons next (res/Err (WebhookErrBadResponse))))
+             ((or (null next) (fx= status 101) (fx= interim 0)
+                  (not (null (field-values fields "content-length" nil)))
+                  (not (null (field-values fields "transfer-encoding" nil))))
+              (cons next (res/Err (WebhookErrBadResponse))))
              (t (final-head next (responsehead-rest head) (fx- cap (responsehead-head-bytes head)) (fx- interim 1) dl))))))))
 
   ;; Preserve duplicate headers so single-valued framing, redirect and retry metadata can fail closed.

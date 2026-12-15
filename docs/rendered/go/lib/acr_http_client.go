@@ -951,8 +951,10 @@ func respExBody(s Dlsrc, rest string, method string, dl int64, maxBody int64, ve
 		},
 	)
 	br := func() any {
-		if (((status == 204) || alTruthy(connect2xx)) && (alTruthy(hasTe) || alTruthy(hasCl))) {
-			return makeDlres(alSym("bad"), "framing header in bodyless response", "", s)
+		if ((status == 204) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+			return makeDlres(alSym("bad"), "framing header in 204 response", "", s)
+		} else if (alTruthy(connect2xx) && (alTruthy(hasTe) || alTruthy(hasCl))) {
+			return makeDlres(alSym("bad"), "framing header in CONNECT 2xx response", "", s)
 		} else if (alTruthy(hasTe) && alTruthy(hasCl)) {
 			return makeDlres(alSym("bad"), "transfer-encoding with content-length", "", s)
 		} else if (alTruthy(hasTe) && (!(alEqual(httpAsciiLower(httpTrimOws(te)), "chunked")))) {

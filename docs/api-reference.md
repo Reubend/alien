@@ -3057,11 +3057,11 @@ Bounded-chunk streaming gzip/zlib compression (`web.compress_stream`, `--caps no
   - **Signature:** `(compress-stream-file root rel coding level max-in)`
   - **Cap:** `!fs-ro !fs !try`
   - **Description:** Atomically generate a content-addressed gzip or zlib sidecar from `root+rel` in 65,535-byte pieces (`finish` write, `fdatasync`, `rename`, `fsync-dir`) while cleaning stale `.aw8-*.tmp` files.
-- **[`compress-stream-register-sidecar`](../lib/web/compress_stream_io.aln#L433) / [`compress-stream-register-sidecar-routes`](../lib/web/compress_stream_io.aln#L439) / [`compress-stream-register-sidecar-ex`](../lib/web/compress_stream_io.aln#L361):**
+- **[`compress-stream-register-sidecar`](../lib/web/compress_stream_io.aln#L435) / [`compress-stream-register-sidecar-routes`](../lib/web/compress_stream_io.aln#L441) / [`compress-stream-register-sidecar-ex`](../lib/web/compress_stream_io.aln#L361):**
   - **Signature:** Boot-time admission
   - **Cap:** `!fs-ro !fs !try`
   - **Description:** Verify and admit a disk-backed gzip sidecar into `StaticBundle` only when under `SidecarPolicy.public-prefixes`, backed by a `CompressPublic` route policy, compressible without `no-transform`, and proven byte-for-byte equal to identity via bounded streaming `inflate_stream`.
-- **[`sidecar-server-assets`](../lib/web/compress_stream_io.aln#L460):**
+- **[`sidecar-server-assets`](../lib/web/compress_stream_io.aln#L462):**
   - **Signature:** `(sidecar-server-assets bundle)`
   - **Cap:** `pure`
   - **Description:** Return the verified `StaticBundle.assets` map for `WebServerOpts.assets` after confirming every registered manifest variant key is present.
