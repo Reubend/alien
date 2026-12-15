@@ -133,7 +133,11 @@ function xarParseArgsLoop(args, opts) {
     if (al_truthy(xarStrEq2(a, "--help", "-h"))) {
       return xarParseArgsLoop(rest, mapPut(opts, "help", true));
     } else if (al_equal(a, "--file")) {
-      return xarTakeStr(a, rest, opts, "file");
+      if ((!((opts.get("file") ?? null) === null))) {
+        return cons(null, "duplicate --file / input file argument");
+      } else {
+        return xarTakeStr(a, rest, opts, "file");
+      }
     } else if (al_equal(a, "--lang")) {
       if ((rest === null)) {
         return cons(null, "missing value for --lang");
@@ -142,11 +146,15 @@ function xarParseArgsLoop(args, opts) {
         if ((nl === null)) {
           return cons(null, ("unsupported --lang: " + head(rest)));
         } else {
-          return xarParseArgsLoop(tail(rest), mapPut(opts, "lang", nl));
+          return xarParseArgsLoop(tail(rest), mapPut(mapPut(opts, "lang", nl), "lang-set", true));
         }
       }
     } else if (al_equal(a, "--out")) {
-      return xarTakeStr(a, rest, opts, "out");
+      if ((!((opts.get("out") ?? null) === null))) {
+        return cons(null, "duplicate --out option");
+      } else {
+        return xarTakeStr(a, rest, opts, "out");
+      }
     } else if (al_equal(a, "--annotate")) {
       return xarParseArgsLoop(rest, mapPut(opts, "annotate", true));
     } else if (al_equal(a, "--stats")) {
@@ -309,12 +317,13 @@ function xarValidateOutPath(outPath, inPath) {
 function xarRunRenderFile(opts) {
   const inPath = (opts.get("file") ?? null);
   const outPath = (opts.get("out") ?? null);
+  const oerr = ((inPath === null) ? null : xarValidateOutPath(outPath, inPath));
   if ((inPath === null)) {
     return xarErr("missing --file <in.aln> or <in.aln> (use --help for usage)");
   } else if ((!al_truthy(xarTryRegularFileP(inPath)))) {
     return xarErr(("input file not found: " + inPath));
-  } else if ((!(xarValidateOutPath(outPath, inPath) === null))) {
-    return xarErr(xarValidateOutPath(outPath, inPath));
+  } else if ((!(oerr === null))) {
+    return xarErr(oerr);
   } else {
     const t0 = sysTimeNs();
     const rd = xaTry(
@@ -429,7 +438,15 @@ function xaCliMain() {
       if (al_truthy((opts.get("help") ?? null))) {
         return xarPrintHelp();
       } else if (al_truthy((opts.get("self-test") ?? null))) {
-        return xarRunSelfTest();
+        if ((al_truthy((opts.get("file") ?? null)) ||
+          al_truthy((opts.get("out") ?? null)) ||
+          al_truthy((opts.get("lang-set") ?? null)) ||
+          al_truthy((opts.get("annotate") ?? null)) ||
+          al_truthy((opts.get("stats") ?? null)))) {
+          return xarErr("--self-test cannot be combined with other options or input files");
+        } else {
+          return xarRunSelfTest();
+        }
       } else {
         return xarRunRenderFile(opts);
       }

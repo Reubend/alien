@@ -521,7 +521,11 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     if (al_truthy(xar_str_eq2(a, "--help", "-h"))) {
       return xar_parse_args_loop(rest, al_put(opts, "help", true));
     } else if (al_equal(a, "--file")) {
-      return xar_take_str(a, rest, opts, "file");
+      if (!(al_is_null(al_get(opts, "file")))) {
+        return al_cons(nullptr, "duplicate --file / input file argument");
+      } else {
+        return xar_take_str(a, rest, opts, "file");
+      }
     } else if (al_equal(a, "--lang")) {
       if (al_is_null(rest)) {
         return al_cons(nullptr, "missing value for --lang");
@@ -530,11 +534,15 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         if (al_is_null(nl)) {
           return al_cons(nullptr, al_cat("unsupported --lang: ", al_head(rest)));
         } else {
-          return xar_parse_args_loop(al_tail(rest), al_put(opts, "lang", nl));
+          return xar_parse_args_loop(al_tail(rest), al_put(al_put(opts, "lang", nl), "lang-set", true));
         }
       }
     } else if (al_equal(a, "--out")) {
-      return xar_take_str(a, rest, opts, "out");
+      if (!(al_is_null(al_get(opts, "out")))) {
+        return al_cons(nullptr, "duplicate --out option");
+      } else {
+        return xar_take_str(a, rest, opts, "out");
+      }
     } else if (al_equal(a, "--annotate")) {
       return xar_parse_args_loop(rest, al_put(opts, "annotate", true));
     } else if (al_equal(a, "--stats")) {
@@ -688,12 +696,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] int64_t xar_run_render_file(AlMap opts) {
   const auto in_path = al_get(opts, "file");
   const auto out_path = al_get(opts, "out");
+  const auto oerr = al_if(al_is_null(in_path), [&]() { return nullptr; }, [&]() { return xar_validate_out_path(out_path, in_path); });
   if (al_is_null(in_path)) {
     return xar_err("missing --file <in.aln> or <in.aln> (use --help for usage)");
   } else if (!al_truthy(xar_try_regular_file_p(in_path))) {
     return xar_err(al_cat("input file not found: ", in_path));
-  } else if (!(al_is_null(xar_validate_out_path(out_path, in_path)))) {
-    return xar_err(xar_validate_out_path(out_path, in_path));
+  } else if (!al_is_null(oerr)) {
+    return xar_err(oerr);
   } else {
     const auto t0 = al_sys_time_ns();
     const auto rd = al_try([=]() -> AlVal {
@@ -803,7 +812,15 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       if (al_truthy(al_get(opts, "help"))) {
         return xar_print_help();
       } else if (al_truthy(al_get(opts, "self-test"))) {
-        return xar_run_self_test();
+        if (al_truthy(al_get(opts, "file")) ||
+          al_truthy(al_get(opts, "out")) ||
+          al_truthy(al_get(opts, "lang-set")) ||
+          al_truthy(al_get(opts, "annotate")) ||
+          al_truthy(al_get(opts, "stats"))) {
+          return xar_err("--self-test cannot be combined with other options or input files");
+        } else {
+          return xar_run_self_test();
+        }
       } else {
         return xar_run_render_file(opts);
       }

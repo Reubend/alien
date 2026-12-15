@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 191 fns, 0 structs | 7 effectful]
 // Alien `int` is an exact integer; this Rust view spells it i128 (AlienInt): int arithmetic is checked and
 // panics past the i128 range, and an integer literal outside it is a compile error.
 pub type AlienInt = i128;
@@ -533,10 +533,47 @@ pub fn xal_non_utf8_msg() -> String {
     "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)"
 }
 
-/// Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal.
+/// Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+// local
+fn xal_ast_depth_push_vec(v: Val, i: i64, d1: i64, stk: Val) -> Val {
+    if (i < 0) {
+        stk
+    } else {
+        xal_ast_depth_push_vec(v, al_wrap((i - 1)), d1, cons(cons(al_at(v, i), d1), stk))
+    }
+}
+
+/// Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+pub fn xal_ast_depth_exceeds_p(stk: Val, cap: i64) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let item = head(stk);
+        let x = head(item);
+        let d = tail(item);
+        let rest = tail(stk);
+        if (d > cap) {
+            true
+        } else if pairp(x) {
+            let a = head(x);
+            let b = tail(x);
+            let s1 = (if (pairp(b) || vecp(b)) { cons(cons(b, d), rest) } else { rest });
+            let s2 = (if (pairp(a) || vecp(a)) { cons(cons(a, al_wrap((d + 1))), s1) } else { s1 });
+            xal_ast_depth_exceeds_p(s2, cap)
+        } else if vecp(x) {
+            xal_ast_depth_exceeds_p(xal_ast_depth_push_vec(x, al_wrap((x.len() - 1)), al_wrap((d + 1)), rest), cap)
+        } else {
+            xal_ast_depth_exceeds_p(rest, cap)
+        }
+    }
+}
+
+/// Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals.
 pub fn xal_parse_lisp(src: String) -> XalResPair {
     let forms = parse_lisp(src);
-    if al_truthy(&(xal_has_f64_p(vec![forms]))) {
+    if al_truthy(&(xal_ast_depth_exceeds_p(vec![cons(forms, 0)], 2048))) {
+        cons(None, "AST nesting depth exceeds maximum (2048)")
+    } else if al_truthy(&(xal_has_f64_p(vec![forms]))) {
         cons(
             None,
             "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"
@@ -553,6 +590,8 @@ pub fn xal_parse_lisp_guarded(src: String) -> XalResPair {
     let r = try_parse_lisp(src);
     if (!(al_eq(al_at(r, 0), sym("ok")))) {
         cons(None, concat("parse error: ", (al_at(r, 1)).to_string()))
+    } else if al_truthy(&(xal_ast_depth_exceeds_p(vec![cons(al_at(r, 1), 0)], 2048))) {
+        cons(None, "AST nesting depth exceeds maximum (2048)")
     } else if al_truthy(&(xal_has_f64_p(vec![al_at(r, 1)]))) {
         cons(
             None,

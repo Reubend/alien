@@ -443,6 +443,44 @@
                                                "--key" "demo:4" "--out" (sh/path-join td "neg0.aost1"))
                                  1 "anchors-neg-zero-thr" ok2))
              (ok2 (cli-expect-rc to-bin pkg-bin (list "inspect" "--partition-size" "-0" f-aost) 2 "inspect-neg-zero-part" ok2))
+             (sym-out-real (sh/path-join td "sym_out_real"))
+             (sym-out-link (sh/path-join td "sym_out_link"))
+             (_smk (and (sh/mkdir-p sym-out-real) (sh/exec-cmd (list "/bin/ln" "-s" "--" sym-out-real sym-out-link) "")))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "anchors" "--epoch" "1" "--device-class" "1" "--thr" "1,1,1,1" "--pin" "zero"
+                                       "--key" "demo:1" "--key" "demo:2" "--key" "demo:3" "--key" "demo:4"
+                                       "--out" (sh/path-join sym-out-link "esc.aost1"))
+                                 1 "anchors-symlink-ancestor-out" ok2))
+             (ok2 (chk (not (sh/exists-p (sh/path-join sym-out-real "esc.aost1")))
+                       "anchors symlinked ancestor target was not created" ok2))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "anchors" "--epoch" "1" "--device-class" "1" "--thr" "1,1,1,1" "--pin" "zero"
+                                       "--key" "demo:1" "--key" "demo:2" "--key" "demo:3" "--key" "demo:4" "--out" "")
+                                 1 "anchors-empty-out" ok2))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "rotate-pub" "--app-id" "example.alienos.fuzz" "--rot-seq" "1" "--device-class" "1"
+                                       "--lineage" "1111111111111111111111111111111111111111111111111111111111111111"
+                                       "--old-key" "demo:1" "--old-thr" "1" "--new-key" "demo:2" "--new-thr" "1"
+                                       "--store-key" "demo:3" "--out" ".")
+                                 1 "rotate-pub-dot-out" ok2))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "rotate-pub" "--app-id" "example.alienos.fuzz" "--rot-seq" "1" "--device-class" "1"
+                                       "--lineage" "1111111111111111111111111111111111111111111111111111111111111111"
+                                       "--old-key" "demo:1" "--old-thr" "1" "--new-key" "demo:2" "--new-thr" "1"
+                                       "--store-key" "demo:3" "--out" "..")
+                                 1 "rotate-pub-dotdot-out" ok2))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "rotate-pub" "--app-id" "example.alienos.fuzz" "--rot-seq" "1" "--device-class" "1"
+                                       "--lineage" "1111111111111111111111111111111111111111111111111111111111111111"
+                                       "--old-key" "demo:1" "--old-thr" "1" "--new-key" "demo:2" "--new-thr" "1"
+                                       "--store-key" "demo:3" "--out" (sh/path-join td "."))
+                                 1 "rotate-pub-dir-dot-out" ok2))
+             (ok2 (cli-expect-rc to-bin pkg-bin
+                                 (list "rotate-pub" "--app-id" "example.alienos.fuzz" "--rot-seq" "1" "--device-class" "1"
+                                       "--lineage" "1111111111111111111111111111111111111111111111111111111111111111"
+                                       "--old-key" "demo:1" "--old-thr" "1" "--new-key" "demo:2" "--new-thr" "1"
+                                       "--store-key" "demo:3" "--out" (sh/path-join sym-out-link "rot"))
+                                 1 "rotate-pub-symlink-ancestor-out" ok2))
              (ok2 (fuzz-alien-pkg-spec-dos to-bin pkg-bin td ok2))
              ;; Non-blocking FIFO refusal tests: BOTH direct fd-open 384 (NONBLOCK|REGONLY -> -22/-EINVAL, bypassing
              ;; sys-stat) AND live build/alien-pkg inspect must refuse a FIFO immediately without blocking!
@@ -454,7 +492,7 @@
                                      (cat "direct fd-open NONBLOCK|REGONLY on FIFO: expected -22, got " (str fd-reg)) ok2)))
                       (cli-expect-rc to-bin pkg-bin (list "inspect" f-fifo) 1 "inspect-fifo-nonblock" okf))))
              (_rm (sh/rm-rf td)))
-        (cons ok2 (if (null mkf-bin) 68 69))))))
+        (cons ok2 (if (null mkf-bin) 74 75))))))
 
 ;; Build all 12 canonical golden fixtures + field-directed overflow vectors and fuzz every decoder + C11 differential parity + CLI fuzzer.
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)

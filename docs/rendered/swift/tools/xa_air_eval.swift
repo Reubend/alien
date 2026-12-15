@@ -79,7 +79,10 @@ func xaireParseCli(_ args: XaaeStrList, _ cfg: XaaeStrMap) -> XaaeParseRes {
                 if (fv == nil || !(fixnump(fv) != nil) || fv < 0) {
                     return (nil, "invalid --fuel value: " + fs)
                 } else {
-                    return xaireParseCli(rem.1, cfg.merging(["fuel": fv]) { _, new in new })
+                    return xaireParseCli(
+                        rem.1,
+                        (cfg.merging(["fuel": fv]) { _, new in new }).merging(["fuel-set": true]) { _, new in new }
+                    )
                 }
             }
         } else if a == "--expect-trap" {
@@ -155,7 +158,17 @@ func xaCliMain() -> Int64 {
         if cfg["help"] != nil {
             return xairePrintHelp()
         } else if cfg["self-test"] != nil {
-            return xaireReportSelfTests(xaireRunAllSelfTests(), 0, 0)
+            if (cfg["file"] != nil ||
+                cfg["eval"] != nil ||
+                cfg["call"] != nil ||
+                cfg["args"] != nil ||
+                cfg["check-facts"] != nil ||
+                cfg["expect-trap"] != nil ||
+                cfg["fuel-set"] != nil) {
+                return xaireUsageErr("--self-test cannot be combined with execution options")
+            } else {
+                return xaireReportSelfTests(xaireRunAllSelfTests(), 0, 0)
+            }
         } else if (cfg["file"] == nil && cfg["eval"] == nil) {
             return xaireUsageErr("must specify --self-test, --file <path>, or --eval '<air-module>'")
         } else if (cfg["file"] != nil && cfg["eval"] != nil) {

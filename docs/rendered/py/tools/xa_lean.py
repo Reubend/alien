@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 37 fns, 0 structs | 19 effectful]
+# [Alien pure view (python) | 38 fns, 0 structs | 19 effectful]
 # effects: sys-exec=6
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -364,6 +364,8 @@ def xal_as_load_one_source(path: str, qdefs: list[str], standalone_p: bool) -> X
             pr = try_parse_lisp(tail(rd))
             if (not al_eq(al_at(pr, 0), sym("ok"))):
                 return cons(None, ("parse error in " + path + ": " + str(al_at(pr, 1))))
+            elif al_truthy(xal_ast_depth_exceeds_p([cons(al_at(pr, 1), 0)], 2048)):
+                return cons(None, ("parse error in " + path + ": AST nesting depth exceeds maximum (2048)"))
             elif (qdefs is None):
                 return cons(True, al_at(pr, 1))
             else:
@@ -599,12 +601,14 @@ def xal_run_alien_s(opts: dict[str, Any]) -> int:
                     em = xal_as_emit_module(tail(ares), cfg)
                     return xal_as_finish_output(opts, mod_name, al_at(em, 0), import_pre, pre_mod, al_at(em, 1), t0)
 
-# Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+# Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 # local
 def xal_parse_lisp_for_roots(src: str) -> XalRespair:
     r = try_parse_lisp(src)
     if (not al_eq(al_at(r, 0), sym("ok"))):
         return cons(None, ("parse error: " + str(al_at(r, 1))))
+    elif al_truthy(xal_ast_depth_exceeds_p([cons(al_at(r, 1), 0)], 2048)):
+        return cons(None, "AST nesting depth exceeds maximum (2048)")
     elif al_truthy(xal_has_f64_p([al_at(r, 1)])):
         return cons(
             None,
@@ -612,6 +616,22 @@ def xal_parse_lisp_for_roots(src: str) -> XalRespair:
         )
     else:
         return cons(True, al_at(r, 1))
+
+# Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+# local
+def xal_check_self_test_conflicts(opts: dict[str, Any]) -> str | None:
+    if (al_truthy(al_map_get_or(opts, "file", None)) or
+        al_truthy(al_map_get_or(opts, "out", None)) or
+        al_truthy(al_map_get_or(opts, "module-set", None)) or
+        al_truthy(al_map_get_or(opts, "roots", None)) or
+        al_truthy(al_map_get_or(opts, "emit-prelude", None)) or
+        al_truthy(al_map_get_or(opts, "import-prelude", None)) or
+        al_truthy(al_map_get_or(opts, "alien-s", None)) or
+        al_truthy(al_map_get_or(opts, "stats", None)) or
+        al_truthy(xal_check_no_alien_s_flags(opts))):
+        return "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)"
+    else:
+        return None
 
 # Returns an error message if any `--alien-s`-only option was passed without `--alien-s`.
 # local
@@ -775,12 +795,13 @@ def xal_safe_read_file(path: str):
 def xal_run_extract_file(opts: dict[str, Any]) -> int:
     in_path = al_map_get_or(opts, "file", None)
     out_path = al_map_get_or(opts, "out", None)
+    oerr = (None if (in_path is None) else xal_validate_out_path(out_path, [in_path]))
     if (in_path is None):
         return xal_err("missing --file <in.aln> (or pass --self-test / --help)")
     elif (not al_truthy(xal_regular_file_p(in_path))):
         return xal_err(("input file not found: " + in_path))
-    elif (not (xal_validate_out_path(out_path, [in_path]) is None)):
-        return xal_err(xal_validate_out_path(out_path, [in_path]))
+    elif (not (oerr is None)):
+        return xal_err(oerr)
     else:
         t0 = sys_time_ns()
         roots_s = al_map_get_or(opts, "roots", None)
@@ -859,7 +880,11 @@ def xa_cli_main():
             if al_truthy(opts.get("help")):
                 return xal_print_help()
             elif al_truthy(opts.get("self-test")):
-                return xal_run_self_test(opts)
+                serr = xal_check_self_test_conflicts(opts)
+                if (not (serr is None)):
+                    return xal_err(serr)
+                else:
+                    return xal_run_self_test(opts)
             elif al_truthy(opts.get("alien-s")):
                 return xal_run_alien_s(opts)
             else:

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 37 fns, 0 structs | 19 effectful]
+// [Alien pure view (rust) | 38 fns, 0 structs | 19 effectful]
 // effects: sys-exec=6
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -384,6 +384,8 @@ fn xal_as_load_one_source(path: String, qdefs: Vec<String>, standalone_p: bool) 
             let pr = try_parse_lisp(tail(rd));
             if (!(al_eq(al_at(pr, 0), sym("ok")))) {
                 cons(None, concat("parse error in ", path, ": ", (al_at(pr, 1)).to_string()))
+            } else if al_truthy(&(xal_ast_depth_exceeds_p(vec![cons(al_at(pr, 1), 0)], 2048))) {
+                cons(None, concat("parse error in ", path, ": AST nesting depth exceeds maximum (2048)"))
             } else if qdefs.is_none() {
                 cons(true, al_at(pr, 1))
             } else {
@@ -652,12 +654,14 @@ fn xal_run_alien_s(opts: HashMap<String, Val>) -> i64 {
     }
 }
 
-/// Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+/// Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 // local
 fn xal_parse_lisp_for_roots(src: String) -> XalRespair {
     let r = try_parse_lisp(src);
     if (!(al_eq(al_at(r, 0), sym("ok")))) {
         cons(None, concat("parse error: ", (al_at(r, 1)).to_string()))
+    } else if al_truthy(&(xal_ast_depth_exceeds_p(vec![cons(al_at(r, 1), 0)], 2048))) {
+        cons(None, "AST nesting depth exceeds maximum (2048)")
     } else if al_truthy(&(xal_has_f64_p(vec![al_at(r, 1)]))) {
         cons(
             None,
@@ -665,6 +669,24 @@ fn xal_parse_lisp_for_roots(src: String) -> XalRespair {
         )
     } else {
         cons(true, al_at(r, 1))
+    }
+}
+
+/// Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+// local
+fn xal_check_self_test_conflicts(opts: HashMap<String, Val>) -> Option<String> {
+    if (al_truthy(&(al_map_get_or(opts, "file", None))) ||
+        al_truthy(&(al_map_get_or(opts, "out", None))) ||
+        al_truthy(&(al_map_get_or(opts, "module-set", None))) ||
+        al_truthy(&(al_map_get_or(opts, "roots", None))) ||
+        al_truthy(&(al_map_get_or(opts, "emit-prelude", None))) ||
+        al_truthy(&(al_map_get_or(opts, "import-prelude", None))) ||
+        al_truthy(&(al_map_get_or(opts, "alien-s", None))) ||
+        al_truthy(&(al_map_get_or(opts, "stats", None))) ||
+        al_truthy(&(xal_check_no_alien_s_flags(opts)))) {
+        "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)"
+    } else {
+        None
     }
 }
 
@@ -885,12 +907,13 @@ fn xal_safe_read_file(path: String) -> Val {
 pub fn xal_run_extract_file(opts: HashMap<String, Val>) -> i64 {
     let in_path = al_map_get_or(opts, "file", None);
     let out_path = al_map_get_or(opts, "out", None);
+    let oerr = (if in_path.is_none() { None } else { xal_validate_out_path(out_path, vec![in_path]) });
     if in_path.is_none() {
         xal_err("missing --file <in.aln> (or pass --self-test / --help)")
     } else if (!al_truthy(&(xal_regular_file_p(in_path)))) {
         xal_err(concat("input file not found: ", in_path))
-    } else if (!((xal_validate_out_path(out_path, vec![in_path])).is_none())) {
-        xal_err(xal_validate_out_path(out_path, vec![in_path]))
+    } else if (!oerr.is_none()) {
+        xal_err(oerr)
     } else {
         let t0 = sys_time_ns();
         let roots_s = al_map_get_or(opts, "roots", None);
@@ -983,7 +1006,12 @@ pub fn xa_cli_main() -> Val {
             if al_truthy(&(opts.get("help"))) {
                 xal_print_help()
             } else if al_truthy(&(opts.get("self-test"))) {
-                xal_run_self_test(opts)
+                let serr = xal_check_self_test_conflicts(opts);
+                if (!serr.is_none()) {
+                    xal_err(serr)
+                } else {
+                    xal_run_self_test(opts)
+                }
             } else if al_truthy(&(opts.get("alien-s"))) {
                 xal_run_alien_s(opts)
             } else {

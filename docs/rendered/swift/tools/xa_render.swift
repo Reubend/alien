@@ -72,7 +72,11 @@ func xarParseArgsLoop(_ args: XarStrlist, _ opts: [AnyHashable: Any]) -> XarPars
         if (xarStrEq2(a, "--help", "-h")) != nil {
             return xarParseArgsLoop(rest, opts.merging(["help": true]) { _, new in new })
         } else if a == "--file" {
-            return xarTakeStr(a, rest, opts, "file")
+            if opts["file"] != nil {
+                return (nil, "duplicate --file / input file argument")
+            } else {
+                return xarTakeStr(a, rest, opts, "file")
+            }
         } else if a == "--lang" {
             if rest == nil {
                 return (nil, "missing value for --lang")
@@ -81,11 +85,18 @@ func xarParseArgsLoop(_ args: XarStrlist, _ opts: [AnyHashable: Any]) -> XarPars
                 if nl == nil {
                     return (nil, "unsupported --lang: " + rest.0)
                 } else {
-                    return xarParseArgsLoop(rest.1, opts.merging(["lang": nl]) { _, new in new })
+                    return xarParseArgsLoop(
+                        rest.1,
+                        (opts.merging(["lang": nl]) { _, new in new }).merging(["lang-set": true]) { _, new in new }
+                    )
                 }
             }
         } else if a == "--out" {
-            return xarTakeStr(a, rest, opts, "out")
+            if opts["out"] != nil {
+                return (nil, "duplicate --out option")
+            } else {
+                return xarTakeStr(a, rest, opts, "out")
+            }
         } else if a == "--annotate" {
             return xarParseArgsLoop(rest, opts.merging(["annotate": true]) { _, new in new })
         } else if a == "--stats" {
@@ -218,12 +229,13 @@ private func xarValidateOutPath(_ outPath: Any?, _ inPath: String) -> Any? {
 func xarRunRenderFile(_ opts: [AnyHashable: Any]) -> Int64 {
     let inPath = opts["file"]
     let outPath = opts["out"]
+    let oerr = (inPath == nil ? nil : xarValidateOutPath(outPath, inPath))
     if inPath == nil {
         return xarErr("missing --file <in.aln> or <in.aln> (use --help for usage)")
     } else if !(xarTryRegularFileP(inPath) != nil) {
         return xarErr("input file not found: " + inPath)
-    } else if (xarValidateOutPath(outPath, inPath)) != nil {
-        return xarErr(xarValidateOutPath(outPath, inPath))
+    } else if oerr != nil {
+        return xarErr(oerr)
     } else {
         let t0 = sysTimeNs()
         let rd = xaTry({ readFile(inPath) })
@@ -323,7 +335,15 @@ func xaCliMain() -> Any? {
             if opts["help"] != nil {
                 return xarPrintHelp()
             } else if opts["self-test"] != nil {
-                return xarRunSelfTest()
+                if (opts["file"] != nil ||
+                    opts["out"] != nil ||
+                    opts["lang-set"] != nil ||
+                    opts["annotate"] != nil ||
+                    opts["stats"] != nil) {
+                    return xarErr("--self-test cannot be combined with other options or input files")
+                } else {
+                    return xarRunSelfTest()
+                }
             } else {
                 return xarRunRenderFile(opts)
             }

@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 1 fns, 0 structs | 1 effectful]
+% [Alien pure view (erlang) | 2 fns, 0 structs | 1 effectful]
 -module(alien_mod).
 -export([xa_cli_main/0]).
 
@@ -21,13 +21,17 @@ xa_cli_main() ->
                 case al_truthy(al_map_get_or(opts, "help", nil)) of
                     true -> xar_print_help();
                     false -> case al_truthy(al_map_get_or(opts, "self-test", nil)) of
-                        true -> SelfExe = xar_real_self_exe(Argv0),
-                        SelfDir = case al_truthy(xar_abs_path_p(SelfExe)) of
-                            true -> xar_dirname(SelfExe);
-                            false -> ""
-                        end,
-                        Mnts = xar_load_mountinfo(),
-                        xar_run_self_test(opts, SelfExe, SelfDir, Mnts);
+                        true -> case al_truthy(xar_self_test_conflict_p(opts)) of
+                            true -> xar_err("--self-test cannot be combined with a script or execution options", 2);
+                            false ->
+                                SelfExe = xar_real_self_exe(Argv0),
+                                SelfDir = case al_truthy(xar_abs_path_p(SelfExe)) of
+                                    true -> xar_dirname(SelfExe);
+                                    false -> ""
+                                end,
+                                Mnts = xar_load_mountinfo(),
+                                xar_run_self_test(opts, SelfExe, SelfDir, Mnts)
+                        end;
                         false -> case (al_truthy(al_map_get_or(opts, "strict-types", nil)) andalso
                             al_truthy(al_map_get_or(opts, "no-typecheck", nil))) of
                             true -> xar_err("--strict-types cannot be combined with --no-typecheck", 2);
@@ -98,6 +102,50 @@ xa_cli_main() ->
                     end
                 end
             )
+    end.
+
+%% Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+% local
+% -spec xar_self_test_conflict_p(xar_opts()) -> boolean().
+xar_self_test_conflict_p(Opts) ->
+    case (not al_null(al_map_get_or(Opts, "script", nil))) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case al_map_get_or(Opts, "build-only", nil) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case al_map_get_or(Opts, "no-cache", nil) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            case al_map_get_or(Opts, "no-typecheck", nil) of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    case al_map_get_or(Opts, "strict-types", nil) of
+                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                        _ ->
+                                            case al_map_get_or(Opts, "o2", nil) of
+                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                _ ->
+                                                    case al_map_get_or(Opts, "check-contracts", nil) of
+                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                        _ ->
+                                                            case al_map_get_or(Opts, "fast", nil) of
+                                                                AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                _ ->
+                                                                    case al_map_get_or(Opts, "shake", nil) of
+                                                                        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                                                        _ ->
+                                                                            ((not al_null(al_map_get_or(Opts, "caps", nil))) orelse
+                                                                                (not al_null(al_map_get_or(Opts, "lib-dir", nil))) orelse
+                                                                                (not al_null(al_map_get_or(Opts, "cache-dir", nil))))
+                                                                    end
+                                                            end
+                                                    end
+                                            end
+                                    end
+                            end
+                    end
+            end
     end.
 
 %% Alien semantics helpers

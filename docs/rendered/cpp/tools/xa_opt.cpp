@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 19 fns, 0 structs | 12 effectful]
+// [Alien pure view (cpp) | 20 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 
 #include <any>
@@ -986,6 +986,21 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
+/// Return an error message when `--self-test` is combined with optimization or law-listing options.
+// local
+[[nodiscard]] bool xao_self_test_conflict_p(XaoOptsMap opts) {
+  return ((!(al_is_null(al_get(opts, "file")))) ||
+    (!(al_is_null(al_get(opts, "out")))) ||
+    (!(al_is_null(al_get(opts, "laws")))) ||
+    (!(al_is_null(al_get(opts, "emit-lean-proof")))) ||
+    (!(al_is_null(al_get(opts, "lib-dirs")))) ||
+    al_truthy(al_get(opts, "stats")) ||
+    al_truthy(al_get(opts, "equiv-orig")) ||
+    (!(al_is_null(al_get(opts, "self-test-in")))) ||
+    al_truthy(al_get(opts, "list-builtin-laws")) ||
+    al_truthy(al_get(opts, "list-builtin-law-definitions")));
+}
+
 /// Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 // effects: (!io !fs !exec !actors !try)
 [[nodiscard]] AlVal xa_cli_main() {
@@ -1000,14 +1015,18 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       [&]() -> AlVal {
         if (al_truthy(al_get(opts, "help"))) {
           return xao_print_help();
+        } else if (al_truthy(al_get(opts, "self-test"))) {
+          if (xao_self_test_conflict_p(opts)) {
+            return xao_err("--self-test cannot be combined with optimization or law-listing options");
+          } else {
+            return xao_run_self_test();
+          }
         } else if (al_truthy(al_get(opts, "list-builtin-law-definitions"))) {
           return xao_list_builtin_laws(true);
         } else if (al_truthy(al_get(opts, "list-builtin-laws"))) {
           return xao_list_builtin_laws(nullptr);
         } else if (al_truthy(al_get(opts, "self-test-in"))) {
           return xao_run_self_test_in_guarded(al_get(opts, "self-test-in"));
-        } else if (al_truthy(al_get(opts, "self-test"))) {
-          return xao_run_self_test();
         } else {
           return xao_run_optimize_file(opts);
         }

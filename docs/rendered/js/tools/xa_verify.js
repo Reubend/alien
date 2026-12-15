@@ -258,12 +258,16 @@ function xanParseArgs(args, opts) {
     } else if (al_equal(a, "--file")) {
       if ((rest === null)) {
         return cons(null, "--file requires a path");
+      } else if ((!(al_map_get_or(opts, "file", null) === null))) {
+        return cons(null, "duplicate --file option");
       } else {
         return xanParseArgs(tail(rest), mapPut(opts, "file", head(rest)));
       }
     } else if (al_equal(a, "--equiv-orig")) {
       if ((rest === null)) {
         return cons(null, "--equiv-orig requires a path");
+      } else if ((!(al_map_get_or(opts, "equiv-orig", null) === null))) {
+        return cons(null, "duplicate --equiv-orig option");
       } else {
         return xanParseArgs(tail(rest), mapPut(opts, "equiv-orig", head(rest)));
       }
@@ -306,7 +310,14 @@ function xaCliMain() {
       if (al_truthy(al_map_get_or(opts, "help", null))) {
         return xanPrintHelp();
       } else if (al_truthy(al_map_get_or(opts, "self-test", null))) {
-        return xanRunSelfTest();
+        if ((al_truthy(al_map_get_or(opts, "file", null)) ||
+          al_truthy(al_map_get_or(opts, "equiv-orig", null)) ||
+          al_truthy(al_map_get_or(opts, "json", null)) ||
+          al_truthy(al_map_get_or(opts, "stats", null)))) {
+          return xanErr("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats");
+        } else {
+          return xanRunSelfTest();
+        }
       } else {
         const fp = al_map_get_or(opts, "file", null);
         const origFp = al_map_get_or(opts, "equiv-orig", null);

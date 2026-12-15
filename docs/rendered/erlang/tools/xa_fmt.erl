@@ -1,5 +1,5 @@
 % [Alien pure view (erlang) | 21 fns, 0 structs | 11 effectful]
-% effects: sys-exec=18
+% effects: sys-exec=22
 -module(alien_mod).
 -export([xaf_write_stdout/1, xaf_not_regular_p/1, xaf_sh_portable_fns/0, xaf_atomic_script/0, xaf_write_atomic/2, xaf_read_source_safe/1, xaf_process_files/5, xaf_parse_cli_files/2, xaf_disc_value_missing_p/1, xaf_parse_cli/7, xaf_usage_line/0, xaf_print_help/0, xaf_cli_error/1, xaf_cli_config/1, xaf_cli_mode_error/6, xaf_st_self_test_conflict_p/1, xaf_st_cli_discovery_modes/0, xa_cli_main/0]).
 
@@ -202,15 +202,7 @@ xaf_parse_cli(Args, InPlace, CheckOnly, SelfTest, Flags, Dcfg, Files) ->
                                                 false -> case (A =:= "--fold-macros") of
                                                     true -> xaf_parse_cli(al_cdr(Args), InPlace, CheckOnly, SelfTest, al_put(Flags, 4, true), Dcfg, Files);
                                                     false -> case (A =:= "--fold-discovered") of
-                                                        true -> xaf_parse_cli(
-                                                            al_cdr(Args),
-                                                            InPlace,
-                                                            CheckOnly,
-                                                            SelfTest,
-                                                            al_vec([nil, nil, nil, nil, true, true]),
-                                                            Dcfg,
-                                                            Files
-                                                        );
+                                                        true -> xaf_parse_cli(al_cdr(Args), InPlace, CheckOnly, SelfTest, al_put(Flags, 5, true), Dcfg, Files);
                                                         false -> case (A =:= "--discover-macros") of
                                                             true -> xaf_parse_cli(
                                                                 al_cdr(Args),
@@ -348,11 +340,19 @@ xaf_cli_mode_error(InPlace, CheckOnly, SelfTest, Flags, Dcfg, Files) ->
                             case (not al_truthy(al_at(Flags, 3))) of
                                 AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
                                 _ ->
-                                    al_at(Flags, 4)
+                                    case al_at(Flags, 4) of
+                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                        _ ->
+                                            al_at(Flags, 5)
+                                    end
                             end
                     end
             end
     end,
+    NoPass = ((not al_truthy(al_at(Flags, 0))) orelse
+        (not al_truthy(al_at(Flags, 1))) orelse
+        (not al_truthy(al_at(Flags, 2))) orelse
+        (not al_truthy(al_at(Flags, 3)))),
     Discovery = al_at(Dcfg, 0),
     Tuning = al_at(Dcfg, 6),
     case (al_truthy(SelfTest) andalso
@@ -365,20 +365,26 @@ xaf_cli_mode_error(InPlace, CheckOnly, SelfTest, Flags, Dcfg, Files) ->
         true -> "--self-test cannot be combined with formatting, discovery, or file arguments";
         false -> case (al_truthy(InPlace) andalso al_truthy(CheckOnly)) of
             true -> "-i/--in-place and --check are mutually exclusive";
-            false -> case (al_truthy(al_at(Dcfg, 4)) andalso al_truthy(al_at(Dcfg, 5))) of
-                true -> "--discover-macros and --discover-higher-order are mutually exclusive";
-                false -> case (al_truthy(Tuning) andalso (not al_truthy(Discovery))) of
-                    true -> "discovery tuning requires --discover-macros or --discover-higher-order";
-                    false -> case (al_truthy(Discovery) andalso
-                        (al_truthy(InPlace) orelse al_truthy(CheckOnly) orelse al_truthy(Formatting))) of
-                        true -> "macro discovery cannot be combined with -i/--in-place, --check, or formatting flags";
-                        false -> case ((Files =:= nil orelse Files =:= []) andalso
-                            (al_truthy(InPlace) orelse
-                                al_truthy(CheckOnly) orelse
-                                al_truthy(Discovery) orelse
-                                al_truthy(Formatting))) of
-                            true -> "at least one input file is required";
-                            false -> nil
+            false -> case (al_truthy(al_at(Flags, 4)) andalso al_truthy(al_at(Flags, 5))) of
+                true -> "--fold-macros and --fold-discovered are mutually exclusive";
+                false -> case (al_truthy(al_at(Flags, 5)) andalso al_truthy(NoPass)) of
+                    true -> "--fold-discovered cannot be combined with --no-* formatting flags";
+                    false -> case (al_truthy(al_at(Dcfg, 4)) andalso al_truthy(al_at(Dcfg, 5))) of
+                        true -> "--discover-macros and --discover-higher-order are mutually exclusive";
+                        false -> case (al_truthy(Tuning) andalso (not al_truthy(Discovery))) of
+                            true -> "discovery tuning requires --discover-macros or --discover-higher-order";
+                            false -> case (al_truthy(Discovery) andalso
+                                (al_truthy(InPlace) orelse al_truthy(CheckOnly) orelse al_truthy(Formatting))) of
+                                true -> "macro discovery cannot be combined with -i/--in-place, --check, or formatting flags";
+                                false -> case ((Files =:= nil orelse Files =:= []) andalso
+                                    (al_truthy(InPlace) orelse
+                                        al_truthy(CheckOnly) orelse
+                                        al_truthy(Discovery) orelse
+                                        al_truthy(Formatting))) of
+                                    true -> "at least one input file is required";
+                                    false -> nil
+                                end
+                            end
                         end
                     end
                 end
@@ -494,6 +500,10 @@ xaf_st_cli_discovery_modes() ->
     RReversed = sys_exec([Self, "--discover-higher-order", "--discover-macros", "unused.aln"], ""),
     RTuning = sys_exec([Self, "--discover-prefix", "foo", "unused.aln"], ""),
     REmpty = sys_exec([Self, "--check"], ""),
+    RFmix1 = sys_exec([Self, "--fold-macros", "--fold-discovered", "unused.aln"], ""),
+    RFmix2 = sys_exec([Self, "--fold-discovered", "--fold-macros", "unused.aln"], ""),
+    RFno1 = sys_exec([Self, "--fold-discovered", "--no-letstar", "unused.aln"], ""),
+    RFno2 = sys_exec([Self, "--no-letstar", "--fold-discovered", "unused.aln"], ""),
     Ok = case (al_nth(0, RCheck) =:= 2) of
         true ->
             case (string_find(al_nth(2, RCheck), "macro discovery cannot be combined", 0) >= 0) of
@@ -518,16 +528,48 @@ xaf_st_cli_discovery_modes() ->
                                                                                         true ->
                                                                                             case (string_find(al_nth(2, RTuning), "discovery tuning requires", 0) >= 0) of
                                                                                                 true ->
-                                                                                                    case al_truthy(xaf_st_self_test_conflict_p(["--discover-macros"])) of
+                                                                                                    case (al_nth(0, RFmix1) =:= 2) of
                                                                                                         true ->
-                                                                                                            case al_truthy(xaf_st_self_test_conflict_p(["--no-letstar"])) of
+                                                                                                            case (string_find(al_nth(2, RFmix1), "mutually exclusive", 0) >= 0) of
                                                                                                                 true ->
-                                                                                                                    case al_truthy(xaf_st_self_test_conflict_p(["--discover-prefix", "foo"])) of
+                                                                                                                    case (al_nth(0, RFmix2) =:= 2) of
                                                                                                                         true ->
-                                                                                                                            case al_truthy(xaf_st_self_test_conflict_p(["--discover-min-gain", "25"])) of
+                                                                                                                            case (al_nth(2, RFmix2) =:= al_nth(2, RFmix1)) of
                                                                                                                                 true ->
-                                                                                                                                    ((al_nth(0, REmpty) =:= 2) andalso
-                                                                                                                                        (string_find(al_nth(2, REmpty), "at least one input file is required", 0) >= 0));
+                                                                                                                                    case (al_nth(0, RFno1) =:= 2) of
+                                                                                                                                        true ->
+                                                                                                                                            case (string_find(al_nth(2, RFno1), "cannot be combined", 0) >= 0) of
+                                                                                                                                                true ->
+                                                                                                                                                    case (al_nth(0, RFno2) =:= 2) of
+                                                                                                                                                        true ->
+                                                                                                                                                            case (al_nth(2, RFno2) =:= al_nth(2, RFno1)) of
+                                                                                                                                                                true ->
+                                                                                                                                                                    case al_truthy(xaf_st_self_test_conflict_p(["--discover-macros"])) of
+                                                                                                                                                                        true ->
+                                                                                                                                                                            case al_truthy(xaf_st_self_test_conflict_p(["--no-letstar"])) of
+                                                                                                                                                                                true ->
+                                                                                                                                                                                    case al_truthy(xaf_st_self_test_conflict_p(["--discover-prefix", "foo"])) of
+                                                                                                                                                                                        true ->
+                                                                                                                                                                                            case al_truthy(xaf_st_self_test_conflict_p(["--discover-min-gain", "25"])) of
+                                                                                                                                                                                                true ->
+                                                                                                                                                                                                    ((al_nth(0, REmpty) =:= 2) andalso
+                                                                                                                                                                                                        (string_find(al_nth(2, REmpty), "at least one input file is required", 0) >= 0));
+                                                                                                                                                                                                false -> nil
+                                                                                                                                                                                            end;
+                                                                                                                                                                                        false -> nil
+                                                                                                                                                                                    end;
+                                                                                                                                                                                false -> nil
+                                                                                                                                                                            end;
+                                                                                                                                                                        false -> nil
+                                                                                                                                                                    end;
+                                                                                                                                                                false -> nil
+                                                                                                                                                            end;
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end;
+                                                                                                                                                false -> nil
+                                                                                                                                            end;
+                                                                                                                                        false -> nil
+                                                                                                                                    end;
                                                                                                                                 false -> nil
                                                                                                                             end;
                                                                                                                         false -> nil
@@ -598,7 +640,16 @@ xa_cli_main() ->
                         0;
                         false -> case al_truthy(al_at(Dcfg, 0)) of
                             true -> xaf_discover_files(Files, Dcfg);
-                            false -> xaf_process_files(Files, InPlace, CheckOnly, Flags, 0)
+                            false -> xaf_process_files(
+                                Files,
+                                InPlace,
+                                CheckOnly,
+                                case al_truthy(al_at(Flags, 5)) of
+                                    true -> al_vec([nil, nil, nil, nil, true, true]);
+                                    false -> Flags
+                                end,
+                                0
+                            )
                         end
                     end
                 end

@@ -121,12 +121,16 @@ func xanParseArgs(_ args: XanStrlist, _ opts: [String: Any]) -> XanRespair {
         } else if a == "--file" {
             if rest == nil {
                 return (nil, "--file requires a path")
+            } else if (opts["file", default: nil]) != nil {
+                return (nil, "duplicate --file option")
             } else {
                 return xanParseArgs(rest.1, opts.merging(["file": rest.0]) { _, new in new })
             }
         } else if a == "--equiv-orig" {
             if rest == nil {
                 return (nil, "--equiv-orig requires a path")
+            } else if (opts["equiv-orig", default: nil]) != nil {
+                return (nil, "duplicate --equiv-orig option")
             } else {
                 return xanParseArgs(rest.1, opts.merging(["equiv-orig": rest.0]) { _, new in new })
             }
@@ -164,7 +168,14 @@ func xaCliMain() -> Any? {
             if (opts["help", default: nil]) != nil {
                 return xanPrintHelp()
             } else if (opts["self-test", default: nil]) != nil {
-                return xanRunSelfTest()
+                if ((opts["file", default: nil]) != nil ||
+                    (opts["equiv-orig", default: nil]) != nil ||
+                    (opts["json", default: nil]) != nil ||
+                    (opts["stats", default: nil]) != nil) {
+                    return xanErr("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+                } else {
+                    return xanRunSelfTest()
+                }
             } else {
                 let fp = opts["file", default: nil]
                 let origFp = opts["equiv-orig", default: nil]

@@ -1,5 +1,5 @@
 // [Alien pure view (ts) | 21 fns, 0 structs | 11 effectful]
-// effects: sys-exec=18
+// effects: sys-exec=22
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -7,6 +7,7 @@ const sym = (s: string): symbol => Symbol.for(s); // an Alien symbol: interned b
 const al_str = (x: any): string => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x: any) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
 const al_bool = (x: any): any => (x ? true : null); // Alien predicates return true or null (nil)
+const al_or = (a: any, b: any) => (al_truthy(a) ? a : b()); // Alien `or`: first non-nil operand
 const al_eq = (a: any, b: any): any => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_equal(a: any, b: any): any { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
@@ -260,7 +261,7 @@ export function xafParseCli(args: unknown, inPlace: unknown, checkOnly: unknown,
     } else if (al_equal(a, "--fold-macros")) {
       return xafParseCli(tail(args), inPlace, checkOnly, selfTest, mapPut(flags, 4n, true), dcfg, files);
     } else if (al_equal(a, "--fold-discovered")) {
-      return xafParseCli(tail(args), inPlace, checkOnly, selfTest, [null, null, null, null, true, true], dcfg, files);
+      return xafParseCli(tail(args), inPlace, checkOnly, selfTest, mapPut(flags, 5n, true), dcfg, files);
     } else if (al_equal(a, "--discover-macros")) {
       return xafParseCli(tail(args), inPlace, checkOnly, selfTest, flags, mapPut(mapPut(dcfg, 0n, true), 5n, true), files);
     } else if (al_equal(a, "--discover-higher-order")) {
@@ -340,9 +341,16 @@ export function xafCliModeError(inPlace: unknown, checkOnly: unknown, selfTest: 
           : (
             (!(al_truthy(al_at(flags, 2n))))
               ? true
-              : ((!(al_truthy(al_at(flags, 3n)))) ? true : al_at(flags, 4n))
+              : ((!(al_truthy(al_at(flags, 3n)))) ? true : al_or(al_at(flags, 4n), () => al_at(flags, 5n)))
           )
       )
+  );
+  const noPass = (
+    al_bool((!(al_truthy(al_at(flags, 0n))))) ||
+    (
+      al_bool((!(al_truthy(al_at(flags, 1n))))) ||
+      (al_bool((!(al_truthy(al_at(flags, 2n))))) || al_bool((!(al_truthy(al_at(flags, 3n))))))
+    )
   );
   const discovery = al_at(dcfg, 0n);
   const tuning = al_at(dcfg, 6n);
@@ -356,6 +364,10 @@ export function xafCliModeError(inPlace: unknown, checkOnly: unknown, selfTest: 
     return "--self-test cannot be combined with formatting, discovery, or file arguments";
   } else if ((al_truthy(inPlace) && al_truthy(checkOnly))) {
     return "-i/--in-place and --check are mutually exclusive";
+  } else if ((al_truthy(al_at(flags, 4n)) && al_truthy(al_at(flags, 5n)))) {
+    return "--fold-macros and --fold-discovered are mutually exclusive";
+  } else if ((al_truthy(al_at(flags, 5n)) && al_truthy(noPass))) {
+    return "--fold-discovered cannot be combined with --no-* formatting flags";
   } else if ((al_truthy(al_at(dcfg, 4n)) && al_truthy(al_at(dcfg, 5n)))) {
     return "--discover-macros and --discover-higher-order are mutually exclusive";
   } else if ((al_truthy(tuning) && (!al_truthy(discovery)))) {
@@ -471,6 +483,10 @@ export function xafStCliDiscoveryModes(): unknown {
   const rReversed = sysExec([self, "--discover-higher-order", "--discover-macros", "unused.aln"], "");
   const rTuning = sysExec([self, "--discover-prefix", "foo", "unused.aln"], "");
   const rEmpty = sysExec([self, "--check"], "");
+  const rFmix1 = sysExec([self, "--fold-macros", "--fold-discovered", "unused.aln"], "");
+  const rFmix2 = sysExec([self, "--fold-discovered", "--fold-macros", "unused.aln"], "");
+  const rFno1 = sysExec([self, "--fold-discovered", "--no-letstar", "unused.aln"], "");
+  const rFno2 = sysExec([self, "--no-letstar", "--fold-discovered", "unused.aln"], "");
   const ok = (
     (nth(0n, rCheck) === 2n)
       ? (
@@ -496,16 +512,48 @@ export function xafStCliDiscoveryModes(): unknown {
                                               ? (
                                                 (stringFind(nth(2n, rTuning), "discovery tuning requires", 0n) >= 0n)
                                                   ? (
-                                                    al_truthy(xafStSelfTestConflictP(["--discover-macros"]))
+                                                    (nth(0n, rFmix1) === 2n)
                                                       ? (
-                                                        al_truthy(xafStSelfTestConflictP(["--no-letstar"]))
+                                                        (stringFind(nth(2n, rFmix1), "mutually exclusive", 0n) >= 0n)
                                                           ? (
-                                                            al_truthy(xafStSelfTestConflictP(["--discover-prefix", "foo"]))
+                                                            (nth(0n, rFmix2) === 2n)
                                                               ? (
-                                                                al_truthy(xafStSelfTestConflictP(["--discover-min-gain", "25"]))
+                                                                al_equal(nth(2n, rFmix2), nth(2n, rFmix1))
                                                                   ? (
-                                                                    al_bool((nth(0n, rEmpty) === 2n)) &&
-                                                                    al_bool((stringFind(nth(2n, rEmpty), "at least one input file is required", 0n) >= 0n))
+                                                                    (nth(0n, rFno1) === 2n)
+                                                                      ? (
+                                                                        (stringFind(nth(2n, rFno1), "cannot be combined", 0n) >= 0n)
+                                                                          ? (
+                                                                            (nth(0n, rFno2) === 2n)
+                                                                              ? (
+                                                                                al_equal(nth(2n, rFno2), nth(2n, rFno1))
+                                                                                  ? (
+                                                                                    al_truthy(xafStSelfTestConflictP(["--discover-macros"]))
+                                                                                      ? (
+                                                                                        al_truthy(xafStSelfTestConflictP(["--no-letstar"]))
+                                                                                          ? (
+                                                                                            al_truthy(xafStSelfTestConflictP(["--discover-prefix", "foo"]))
+                                                                                              ? (
+                                                                                                al_truthy(xafStSelfTestConflictP(["--discover-min-gain", "25"]))
+                                                                                                  ? (
+                                                                                                    al_bool((nth(0n, rEmpty) === 2n)) &&
+                                                                                                    al_bool((stringFind(nth(2n, rEmpty), "at least one input file is required", 0n) >= 0n))
+                                                                                                  )
+                                                                                                  : null
+                                                                                              )
+                                                                                              : null
+                                                                                          )
+                                                                                          : null
+                                                                                      )
+                                                                                      : null
+                                                                                  )
+                                                                                  : null
+                                                                              )
+                                                                              : null
+                                                                          )
+                                                                          : null
+                                                                      )
+                                                                      : null
                                                                   )
                                                                   : null
                                                               )
@@ -571,7 +619,7 @@ export function xaCliMain(): bigint {
     } else if (al_truthy(al_at(dcfg, 0n))) {
       return xafDiscoverFiles(files, dcfg);
     } else {
-      return xafProcessFiles(files, inPlace, checkOnly, flags, 0n);
+      return xafProcessFiles(files, inPlace, checkOnly, (al_truthy(al_at(flags, 5n)) ? [null, null, null, null, true, true] : flags), 0n);
     }
   }
 }

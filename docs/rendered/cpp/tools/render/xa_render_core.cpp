@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 198 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 202 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2368,20 +2368,150 @@ template <typename A = AlVal>
   }
 }
 
-/// Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+/// Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+// local
+[[nodiscard]] AlVal xar_ast_depth_push_vec(auto v, int64_t i, int64_t d, int64_t t1, auto stk) {
+  if (i < int64_t{0}) {
+    return stk;
+  } else {
+    const auto el = al_at(v, i);
+    return xar_ast_depth_push_vec(
+      v,
+      al_fx_sub(i, int64_t{1}),
+      d,
+      t1,
+      al_if((al_is_pair(el) || al_is_vec(el)), [&]() { return al_cons(std::vector<AlVal>{el, d, t1}, stk); }, [&]() { return stk; })
+    );
+  }
+}
+
+/// Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+// local
+[[nodiscard]] AlVal xar_ast_depth_push(auto x, int64_t d, int64_t tot, auto stk) {
+  if (al_is_pair(x) || al_is_vec(x)) {
+    return al_cons(std::vector<AlVal>{x, d, tot}, stk);
+  } else {
+    return stk;
+  }
+}
+
+/// Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+// local
+[[nodiscard]] AlVal xar_ast_depth_push_cond(auto cs, int64_t d, int64_t t1, auto stk) {
+  if (!al_is_pair(cs)) {
+    return xar_ast_depth_push(cs, al_fx_add(d, int64_t{1}), t1, stk);
+  } else {
+    const auto cl = al_head(cs);
+    return xar_ast_depth_push_cond(
+      al_tail(cs),
+      d,
+      t1,
+      [&]() -> AlVal {
+        if (al_is_pair(cl)) {
+          return xar_ast_depth_push(
+            al_head(cl),
+            al_fx_add(d, int64_t{1}),
+            t1,
+            xar_ast_depth_push(al_tail(cl), d, t1, stk)
+          );
+        } else {
+          return xar_ast_depth_push(cl, al_fx_add(d, int64_t{1}), t1, stk);
+        }
+      }()
+    );
+  }
+}
+
+/// Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+/// Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+// local
+[[nodiscard]] bool xar_ast_depth_exceeds_p(auto stk, int64_t cap, int64_t tot_cap) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto item = al_head(stk);
+    const auto x = al_at_c<0>(item);
+    const auto d = al_at_c<1>(item);
+    const auto tot = al_at_c<2>(item);
+    const auto rest = al_tail(stk);
+    if ((d > cap) || (tot > tot_cap)) {
+      return true;
+    } else if (al_is_pair(x)) {
+      const auto a = al_head(x);
+      const auto b = al_tail(x);
+      if (al_eq(a, al_sym("if")) &&
+        al_is_pair(b) &&
+        al_is_pair(al_tail(b)) &&
+        (al_is_null(al_tail(al_tail(b))) ||
+          (al_is_pair(al_tail(al_tail(b))) && al_is_null(al_tail(al_tail(al_tail(b))))))) {
+        const auto s1 = al_if(al_is_pair(al_tail(al_tail(b))), [&]() { return xar_ast_depth_push(al_head(al_tail(al_tail(b))), d, al_fx_add(tot, int64_t{1}), rest); }, [&]() { return rest; });
+        const auto s2 = xar_ast_depth_push(al_head(al_tail(b)), d, al_fx_add(tot, int64_t{1}), s1);
+        const auto s3 = xar_ast_depth_push(al_head(b), al_fx_add(d, int64_t{1}), al_fx_add(tot, int64_t{1}), s2);
+        return xar_ast_depth_exceeds_p(s3, cap, tot_cap);
+      } else if (al_eq(a, al_sym("cond")) && al_is_pair(b)) {
+        return xar_ast_depth_exceeds_p(
+          xar_ast_depth_push_cond(b, d, al_fx_add(tot, int64_t{1}), rest),
+          cap,
+          tot_cap
+        );
+      } else if (al_eq(a, al_sym("cons")) &&
+        al_is_pair(b) &&
+        al_is_pair(al_tail(b)) &&
+        al_is_null(al_tail(al_tail(b)))) {
+        const auto s1 = xar_ast_depth_push(al_head(al_tail(b)), d, al_fx_add(tot, int64_t{1}), rest);
+        const auto s2 = xar_ast_depth_push(al_head(b), al_fx_add(d, int64_t{1}), al_fx_add(tot, int64_t{1}), s1);
+        return xar_ast_depth_exceeds_p(s2, cap, tot_cap);
+      } else if (al_eq(a, al_sym("quote")) && al_is_pair(b) && al_is_null(al_tail(b))) {
+        return xar_ast_depth_exceeds_p(
+          xar_ast_depth_push(al_head(b), d, al_fx_add(tot, int64_t{1}), rest),
+          cap,
+          tot_cap
+        );
+      } else {
+        const auto s1 = xar_ast_depth_push(b, d, tot, rest);
+        const auto s2 = xar_ast_depth_push(a, al_fx_add(d, int64_t{1}), al_fx_add(tot, int64_t{1}), s1);
+        return xar_ast_depth_exceeds_p(s2, cap, tot_cap);
+      }
+    } else if (al_is_vec(x)) {
+      return xar_ast_depth_exceeds_p(
+        xar_ast_depth_push_vec(
+          x,
+          al_fx_sub(al_len(x), int64_t{1}),
+          d,
+          al_fx_add(tot, int64_t{1}),
+          rest
+        ),
+        cap,
+        tot_cap
+      );
+    } else {
+      return xar_ast_depth_exceeds_p(rest, cap, tot_cap);
+    }
+  }
+}
+
+/// Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 /// lower-casing error text.
 [[nodiscard]] XarParseRes xar_parse_lisp(std::string src) {
   const auto r = al_try_parse_lisp(src);
   if (al_eq(al_at_c<0>(r), al_sym("ok"))) {
     const auto ast = al_at_c<1>(r);
-    return XarParseRes{true, [&]() -> AlVal {
-      if ((al_string_find(src, "#(", int64_t{0}) < int64_t{0}) ||
-        (!al_truthy(xar_has_vec_loop(ast)))) {
-        return ast;
-      } else {
-        return xar_vl(ast);
-      }
-    }()};
+    if (xar_ast_depth_exceeds_p(
+      al_list(std::vector<AlVal>{ast, int64_t{0}, int64_t{0}}),
+      int64_t{2048},
+      int64_t{8192}
+    )) {
+      return XarParseRes{nullptr, "AST nesting depth exceeds maximum (2048)"};
+    } else {
+      return XarParseRes{true, [&]() -> AlVal {
+        if ((al_string_find(src, "#(", int64_t{0}) < int64_t{0}) ||
+          (!al_truthy(xar_has_vec_loop(ast)))) {
+          return ast;
+        } else {
+          return xar_vl(ast);
+        }
+      }()};
+    }
   } else {
     return XarParseRes{nullptr, xar_lc_first(al_at_c<1>(r))};
   }

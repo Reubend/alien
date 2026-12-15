@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 198 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 200 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xan_write_stdout/1, xan_write_stderr/1, xan_err/1, xan_rev_append/2, xan_append_fast/2, xan_list_all_p/2, xan_list_any_p/2, xan_list_map_rev/3, xan_list_map/2, xan_proper_list_len_loop/2, xan_proper_list_len/1, xan_proper_list_p/1, xan_all_symbols_p/1, xan_law_form_valid_p/1, xan_abs/1, xan_gcd_loop/2, xan_ceil_div/2, xan_regular_file_p/1, xan_format_ms/1, xan_str_starts_with_p/2, xan_str_contains_p/2, xan_json_esc_loop/4, xan_json_str/1, xan_vec_to_list_loop/3, xan_vec_to_list/1, xan_fx_min/0, xan_fx_max/0, xan_i64_raw_min/0, xan_i64_raw_max/0, xan_vlen_max/0, xan_bigint_lit_p/1, xan_i32_min/0, xan_i32_max/0, xan_i64vec_cap/0, xan_i32vec_cap/0, xan_f32vec_cap/0, xan_u8vec_cap/0, xan_tylen_max/0, xan_has_f64_p/1, xan_parse_lisp/1, xan_bang_base_p/1, xan_packed_vec_base_p/1, xan_tylen_lit_p/1, xan_tylen_len_op/1, xan_unbang_type_str/1, xan_builtin_type_name_p/1, xan_decl_reserved_type_name_p/1, xan_known_prim_type_p/1, xan_name_sym_p/1, xan_arrow_sym_p/1, xan_sym_bang_p/1, xan_cap_name_valid_p/1, xan_eff_var_p/1, xan_cap_form_p/1, xan_parse_one_cap/2, xan_parse_cap_list_loop/4, xan_parse_fn_cap_spec/2, xan_valid_fn_eff_list_p/2, xan_valid_fn_eff_p/2, xan_str_lt_loop/5, xan_insert_str_sorted/2, xan_norm_fn_eff_list/2, xan_when_kw_p/1, xan_split_match_clause/1, xan_special_head_p/1, xan_def_head_p/1, xan_pure_special_p/1, xan_impure_op_p/1, xan_pure_builtin_p/1, xan_reserved_op_p/1, xan_mod_seg_start_p/1, xan_mod_seg_char_p/1, xan_mod_valid_name_loop/5, xan_mod_valid_name_p/1, xan_last_slash_loop/3, xan_has_slash_p/1, xan_mod_qual_sym/2, xan_mod_has_forms_p/1, xan_parse_type_header/1, xan_hdr_params_ok_p/1, xan_parse_def_header/1, xan_mod_where_split/2, xan_mod_parse_where_hdr/1, xan_validate_tparams_loop/3, xan_validate_tparams/2, xan_tparam_epflags_loop/3, xan_tparam_epflags/1, xan_tmap_entry/1, xan_tmap_entry_data/1, xan_tmap_arity/2, xan_tmap_epflags/2, xan_tmap_data_p/2, xan_hdr_param_tv/1, xan_split_def_params_loop/6, xan_split_def_params/2, xan_rest_kw_p/1, xan_rest_type_valid_p/1, xan_parse_bind_specs_loop/6, xan_parse_bind_specs/2, xan_parse_lambda_rest/6, xan_parse_lambda_params_loop/6, xan_split_lambda/2, xan_extract_binder_names/2, xan_mod_add_struct_names/3, xan_mod_add_data_var_fields/3, xan_mod_add_data_vars/4, xan_mod_collect_exps/4, xan_mod_assoc_entry_p/1, xan_mod_assoc_name/2, xan_mod_scan_trait_items/4, xan_mod_tyvar_list_p/1, xan_mod_scan_trait/4, xan_mod_scan_body/8, xan_mod_verify_exports/4, xan_mod_parse_import_opts/4, xan_mod_list_to_str_set/2, xan_mod_check_only_exported/3, xan_mod_is_nullary_orig_p/2, xan_mod_add_unqual_exps/8, xan_mod_build_impenv/8, xan_mod_cycle_dfs/4, xan_mod_cycle_imps/5, xan_mod_rewrite_sym/7, xan_mod_rw_type/6, xan_mod_rw_type_list/7, xan_mod_rw_expr_list/9, xan_let_lhs_parts/1, xan_mod_rw_let_binds/11, xan_mod_rw_typed_specs/7, xan_mod_rw_pat/7, xan_mod_rw_pat_list/8, xan_mod_rw_match_clauses/9, xan_mod_rw_cond_clauses/9, xan_mod_rw_case_clauses/9, xan_mod_rw_expr/8, xan_mod_bind_syms/2, xan_mod_rw_params/9, xan_mod_rw_struct_fields/7, xan_mod_rw_data_vars/7, xan_mod_is_type_head_p/5, xan_ret_mentions_result_loop/5, xan_ret_mentions_result_p/5, xan_mod_or_members_type_p/6, xan_mod_or_type_p/6, xan_mod_rw_ret_spec/8, xan_mod_rw_clauses_and_body/9, xan_mod_base_name/1, xan_mod_trait_prefix/2, xan_mod_rw_trait_names/6, xan_mod_rw_hdr_params/6, xan_mod_rw_supers/5, xan_mod_rw_supers_list/6, xan_mod_rw_method_spec/7, xan_mod_rw_trait_def/8, xan_mod_rw_trait_items/8, xan_mod_rw_assoc_decl/5, xan_mod_rw_assoc_bind/6, xan_mod_rw_trait/6, xan_mod_rw_impl_defs/9, xan_mod_rw_impl/6, xan_mod_impl_tyvars/2, xan_mod_rw_where_cons/7, xan_mod_rw_def_form/6, xan_mod_rw_def_tail/11, xan_mod_rw_form/6, xan_mod_rw_form_list/7, xan_mod_collect_all/5, xan_mod_trait_method_names/2, xan_mod_expand_trait_exports/4, xan_mod_add_new_exports/3, xan_mod_check_cycles/3, xan_mod_flatten_mods/3, xan_mod_top_assoc_typs/2, xan_mod_collect_top_typs/2, xan_mod_collect_top_defs/2, xan_mod_forged_name_p/2, xan_mod_scan_forged/2, xan_flatten_modules/1, xan_thread_bad_head_p/1, xan_has_thread_loop/1, xan_thread_used_loop/2, xan_thread_fresh/2, xan_thread_apply_step/2, xan_thread_build_letstar/5, xan_thread_pat_bind_list/2, xan_thread_pat_bind/2, xan_thread_expand_list/5, xan_thread_expand_bnds/7, xan_thread_expand_cond/5, xan_thread_expand_case/5, xan_thread_expand_match/5, xan_thread_expand_expr/4, xan_thread_expand_params/5, xan_thread_expand_rest/4, xan_thread_expand_top_loop/4, xan_expand_thread_forms/1]).
 -export_type([xan_strlist/0, xan_symlist/0, xan_intlist/0, xan_strmap/0, xan_strset/0, xan_symset/0, xan_intset/0, xan_intuset/0, xan_intanyumap/0, xan_intcntumap/0, xan_anyumap/0, xan_strpair/0, xan_respair/0, xan_res/1, xan_pred/1]).
@@ -372,15 +372,63 @@ xan_has_f64_p(Stk) ->
             end
     end.
 
-%% Parses Alien source with pure `try-parse-lisp` without `!try`, reporting syntax and f64-literal errors as `(nil . msg)`.
+%% Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+% local
+% -spec xan_ast_depth_push_vec(any(), integer(), integer(), any()) -> any().
+xan_ast_depth_push_vec(V, I, D1, Stk) ->
+    case (I < 0) of
+        true -> Stk;
+        false -> xan_ast_depth_push_vec(V, al_wrap((I - 1)), D1, al_cons(al_cons(al_at(V, I), D1), Stk))
+    end.
+
+%% Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+% local
+% -spec xan_ast_depth_exceeds_p(any(), integer()) -> boolean().
+xan_ast_depth_exceeds_p(Stk, Cap) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            Item = al_car(Stk),
+            X = al_car(Item),
+            D = al_cdr(Item),
+            Rest = al_cdr(Stk),
+            case (D > Cap) of
+                true -> true;
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> A = al_car(X),
+                    B = al_cdr(X),
+                    S1 = case ((is_list(B) andalso B =/= []) orelse (is_tuple(B) andalso element(1, B) =:= al_vec)) of
+                        true -> al_cons(al_cons(B, D), Rest);
+                        false -> Rest
+                    end,
+                    S2 = case ((is_list(A) andalso A =/= []) orelse (is_tuple(A) andalso element(1, A) =:= al_vec)) of
+                        true -> al_cons(al_cons(A, al_wrap((D + 1))), S1);
+                        false -> S1
+                    end,
+                    xan_ast_depth_exceeds_p(S2, Cap);
+                    false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                        true -> xan_ast_depth_exceeds_p(
+                            xan_ast_depth_push_vec(X, al_wrap((al_len(X) - 1)), al_wrap((D + 1)), Rest),
+                            Cap
+                        );
+                        false -> xan_ast_depth_exceeds_p(Rest, Cap)
+                    end
+                end
+            end
+    end.
+
+%% Parses Alien source with pure `try-parse-lisp` without `!try`, enforcing a 2048 AST nesting cap and rejecting f64 literals.
 % -spec xan_parse_lisp(string()) -> xan_respair().
 xan_parse_lisp(Src) ->
     R = al_try_parse_lisp(Src),
     case (not (al_at(R, 0) =:= ok)) of
         true -> al_cons(nil, ("parse error: " ++ al_str(al_at(R, 1))));
-        false -> case al_truthy(xan_has_f64_p([al_at(R, 1)])) of
-            true -> al_cons(nil, "float literal is not modelled by the native verifier (f64 values are unmodelled; verification fails closed)");
-            false -> al_cons(true, al_at(R, 1))
+        false -> case al_truthy(xan_ast_depth_exceeds_p([al_cons(al_at(R, 1), 0)], 2048)) of
+            true -> al_cons(nil, "parse error: AST nesting depth exceeds maximum (2048)");
+            false -> case al_truthy(xan_has_f64_p([al_at(R, 1)])) of
+                true -> al_cons(nil, "float literal is not modelled by the native verifier (f64 values are unmodelled; verification fails closed)");
+                false -> al_cons(true, al_at(R, 1))
+            end
         end
     end.
 

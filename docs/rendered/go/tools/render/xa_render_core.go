@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 198 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 202 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1708,13 +1708,110 @@ func xarHasVecLoop(x any) any {
 	}
 }
 
-// Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+// Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+// local
+func xarAstDepthPushVec(v any, i int64, d int64, t1 int64, stk any) any {
+	if (i < 0) {
+		return stk
+	} else {
+		el := alAt(v, i)
+		return xarAstDepthPushVec(
+			v,
+			alWrap((i - 1)),
+			d,
+			t1,
+			func() any { if (pairp(el) || vecp(el)) { return alCons([]any{el, d, t1}, stk) }; return stk }(),
+		)
+	}
+}
+
+// Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+// local
+func xarAstDepthPush(x any, d int64, tot int64, stk any) any {
+	if (pairp(x) || vecp(x)) {
+		return alCons([]any{x, d, tot}, stk)
+	} else {
+		return stk
+	}
+}
+
+// Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+// local
+func xarAstDepthPushCond(cs any, d int64, t1 int64, stk any) any {
+	if (!pairp(cs)) {
+		return xarAstDepthPush(cs, alWrap((d + 1)), t1, stk)
+	} else {
+		cl := alHead(cs)
+		return xarAstDepthPushCond(
+			alTail(cs),
+			d,
+			t1,
+			func() any { if pairp(cl) { return xarAstDepthPush(alHead(cl), alWrap((d + 1)), t1, xarAstDepthPush(alTail(cl), d, t1, stk)) }; return xarAstDepthPush(cl, alWrap((d + 1)), t1, stk) }(),
+		)
+	}
+}
+
+// Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+// Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+// local
+func xarAstDepthExceedsP(stk any, cap_2 int64, totCap int64) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		item := alHead(stk)
+		x := alAt(item, 0)
+		d := alAt(item, 1)
+		tot := alAt(item, 2)
+		rest := alTail(stk)
+		if ((d > cap_2) || (tot > totCap)) {
+			return true
+		} else if pairp(x) {
+			a := alHead(x)
+			b := alTail(x)
+			if (alEq(a, alSym("if")) &&
+				pairp(b) &&
+				pairp(alTail(b)) &&
+				((alTail(alTail(b)) == nil) || (pairp(alTail(alTail(b))) && (alTail(alTail(alTail(b))) == nil)))) {
+				s1 := func() any { if pairp(alTail(alTail(b))) { return xarAstDepthPush(alHead(alTail(alTail(b))), d, alWrap((tot + 1)), rest) }; return rest }()
+				s2 := xarAstDepthPush(alHead(alTail(b)), d, alWrap((tot + 1)), s1)
+				s3 := xarAstDepthPush(alHead(b), alWrap((d + 1)), alWrap((tot + 1)), s2)
+				return xarAstDepthExceedsP(s3, cap_2, totCap)
+			} else if (alEq(a, alSym("cond")) && pairp(b)) {
+				return xarAstDepthExceedsP(xarAstDepthPushCond(b, d, alWrap((tot + 1)), rest), cap_2, totCap)
+			} else if (alEq(a, alSym("cons")) && pairp(b) && pairp(alTail(b)) && (alTail(alTail(b)) == nil)) {
+				s1 := xarAstDepthPush(alHead(alTail(b)), d, alWrap((tot + 1)), rest)
+				s2 := xarAstDepthPush(alHead(b), alWrap((d + 1)), alWrap((tot + 1)), s1)
+				return xarAstDepthExceedsP(s2, cap_2, totCap)
+			} else if (alEq(a, alSym("quote")) && pairp(b) && (alTail(b) == nil)) {
+				return xarAstDepthExceedsP(xarAstDepthPush(alHead(b), d, alWrap((tot + 1)), rest), cap_2, totCap)
+			} else {
+				s1 := xarAstDepthPush(b, d, tot, rest)
+				s2 := xarAstDepthPush(a, alWrap((d + 1)), alWrap((tot + 1)), s1)
+				return xarAstDepthExceedsP(s2, cap_2, totCap)
+			}
+		} else if vecp(x) {
+			return xarAstDepthExceedsP(
+				xarAstDepthPushVec(x, alWrap((alLen(x) - 1)), d, alWrap((tot + 1)), rest),
+				cap_2,
+				totCap,
+			)
+		} else {
+			return xarAstDepthExceedsP(rest, cap_2, totCap)
+		}
+	}
+}
+
+// Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 // lower-casing error text.
 func xarParseLisp(src string) XarParseRes {
 	r := tryParseLisp(src)
 	if alEq(alAt(r, 0), alSym("ok")) {
 		ast := alAt(r, 1)
-		return alCons(true, func() any { if ((stringFind(src, "#(", 0) < 0) || (!alTruthy(xarHasVecLoop(ast)))) { return ast }; return xarVl(ast) }())
+		if alTruthy(xarAstDepthExceedsP([]any{[]any{ast, 0, 0}}, 2048, 8192)) {
+			return alCons(nil, "AST nesting depth exceeds maximum (2048)")
+		} else {
+			return alCons(true, func() any { if ((stringFind(src, "#(", 0) < 0) || (!alTruthy(xarHasVecLoop(ast)))) { return ast }; return xarVl(ast) }())
+		}
 	} else {
 		return alCons(nil, xarLcFirst(alAt(r, 1)))
 	}

@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 1 fns, 0 structs | 1 effectful]
+// [Alien pure view (rust) | 2 fns, 0 structs | 1 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -27,11 +27,15 @@ pub fn xa_cli_main() -> i64 {
         xar_let_ok_with(
             e(xar_err(e, 2)),
             (opts(xar_parse_args_loop(args, xar_default_opts())))(),
-            (if al_truthy(&(al_map_get_or(opts, "help", None))) { xar_print_help() } else { (if al_truthy(&(al_map_get_or(opts, "self-test", None))) { {
-                let self_exe = xar_real_self_exe(argv0);
-                let self_dir = (if al_truthy(&(xar_abs_path_p(self_exe))) { xar_dirname(self_exe) } else { "" });
-                let mnts = xar_load_mountinfo();
-                xar_run_self_test(opts, self_exe, self_dir, mnts)
+            (if al_truthy(&(al_map_get_or(opts, "help", None))) { xar_print_help() } else { (if al_truthy(&(al_map_get_or(opts, "self-test", None))) { if al_truthy(&(xar_self_test_conflict_p(opts))) {
+                xar_err("--self-test cannot be combined with a script or execution options", 2)
+            } else {
+                {
+                    let self_exe = xar_real_self_exe(argv0);
+                    let self_dir = (if al_truthy(&(xar_abs_path_p(self_exe))) { xar_dirname(self_exe) } else { "" });
+                    let mnts = xar_load_mountinfo();
+                    xar_run_self_test(opts, self_exe, self_dir, mnts)
+                }
             } } else { (if (al_truthy(&(al_map_get_or(opts, "strict-types", None))) &&
                 al_truthy(&(al_map_get_or(opts, "no-typecheck", None)))) { xar_err("--strict-types cannot be combined with --no-typecheck", 2) } else { (if (al_truthy(&(al_map_get_or(opts, "build-only", None))) &&
                 al_truthy(&(al_map_get_or(opts, "no-cache", None)))) { xar_err("--build-only cannot be combined with --no-cache", 2) } else { (if (al_map_get_or(opts, "script", None)).is_none() { xar_err("missing <script.aln> (use --help for usage)", 2) } else { {
@@ -94,6 +98,46 @@ pub fn xa_cli_main() -> i64 {
                     )
                 }
             } }) }) }) }) })
+        )
+    }
+}
+
+/// Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+// local
+fn xar_self_test_conflict_p(opts: XarOpts) -> bool {
+    if (!((al_map_get_or(opts, "script", None)).is_none())) {
+        true
+    } else {
+        al_or(
+            al_map_get_or(opts, "build-only", None),
+            || al_or(
+                al_map_get_or(opts, "no-cache", None),
+                || al_or(
+                    al_map_get_or(opts, "no-typecheck", None),
+                    || al_or(
+                        al_map_get_or(opts, "strict-types", None),
+                        || al_or(
+                            al_map_get_or(opts, "o2", None),
+                            || al_or(
+                                al_map_get_or(opts, "check-contracts", None),
+                                || al_or(
+                                    al_map_get_or(opts, "fast", None),
+                                    || al_or(
+                                        al_map_get_or(opts, "shake", None),
+                                        || (
+                                            (!((al_map_get_or(opts, "caps", None)).is_none())) ||
+                                            (
+                                                (!((al_map_get_or(opts, "lib-dir", None)).is_none())) ||
+                                                (!((al_map_get_or(opts, "cache-dir", None)).is_none()))
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
         )
     }
 }

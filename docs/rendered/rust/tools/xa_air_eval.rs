@@ -96,7 +96,7 @@ pub fn xaire_parse_cli(args: XaaeStrList, cfg: XaaeStrMap) -> XaaeParseRes {
                 if (fv.is_none() || (!al_truthy(&(fixnump(fv)))) || (fv < 0)) {
                     cons(None, concat("invalid --fuel value: ", fs))
                 } else {
-                    xaire_parse_cli(tail(rem), map_put(cfg, "fuel", fv))
+                    xaire_parse_cli(tail(rem), map_put(map_put(cfg, "fuel", fv), "fuel-set", true))
                 }
             }
         } else if (a == "--expect-trap") {
@@ -172,7 +172,17 @@ pub fn xa_cli_main() -> i64 {
         if al_truthy(&(cfg.get("help"))) {
             xaire_print_help()
         } else if al_truthy(&(cfg.get("self-test"))) {
-            xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0)
+            if (al_truthy(&(cfg.get("file"))) ||
+                al_truthy(&(cfg.get("eval"))) ||
+                al_truthy(&(cfg.get("call"))) ||
+                al_truthy(&(cfg.get("args"))) ||
+                al_truthy(&(cfg.get("check-facts"))) ||
+                al_truthy(&(cfg.get("expect-trap"))) ||
+                al_truthy(&(cfg.get("fuel-set")))) {
+                xaire_usage_err("--self-test cannot be combined with execution options")
+            } else {
+                xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0)
+            }
         } else if (cfg.get("file").is_none() && cfg.get("eval").is_none()) {
             xaire_usage_err("must specify --self-test, --file <path>, or --eval '<air-module>'")
         } else if ((!cfg.get("file").is_none()) && (!cfg.get("eval").is_none())) {

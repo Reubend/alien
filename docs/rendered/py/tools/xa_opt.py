@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 19 fns, 0 structs | 12 effectful]
+# [Alien pure view (python) | 20 fns, 0 structs | 12 effectful]
 # effects: sys-exec=1
 from __future__ import annotations
 # Alien semantics helpers used below
@@ -409,6 +409,41 @@ def xao_run_optimize_file(opts: XaoOptsMap) -> int:
             )(opts.get("iters"), opts.get("node-cap"), opts.get("stats"))
         )
 
+# Return an error message when `--self-test` is combined with optimization or law-listing options.
+# local
+def xao_self_test_conflict_p(opts: XaoOptsMap) -> bool:
+    return (
+        True
+        if (not (opts.get("file") is None))
+        else (
+            True
+            if (not (opts.get("out") is None))
+            else (
+                True
+                if (not (opts.get("laws") is None))
+                else (
+                    True
+                    if (not (opts.get("emit-lean-proof") is None))
+                    else (
+                        True
+                        if (not (opts.get("lib-dirs") is None))
+                        else al_or(
+                            opts.get("stats"),
+                            lambda: al_or(
+                                opts.get("equiv-orig"),
+                                lambda: (
+                                    True
+                                    if (not (opts.get("self-test-in") is None))
+                                    else al_or(opts.get("list-builtin-laws"), lambda: opts.get("list-builtin-law-definitions"))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
+
 # Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 # !caps: (!io !fs !exec !actors !try)
 def xa_cli_main():
@@ -420,6 +455,10 @@ def xa_cli_main():
         return xao_let_ok_or(
             xao_err,
             (opts(xao_parse_args_loop(args, xao_default_opts())))(),
-            (xao_print_help() if al_truthy(opts.get("help")) else (xao_list_builtin_laws(True) if al_truthy(opts.get("list-builtin-law-definitions")) else (xao_list_builtin_laws(None) if al_truthy(opts.get("list-builtin-laws")) else (xao_run_self_test_in_guarded(opts.get("self-test-in")) if al_truthy(opts.get("self-test-in")) else (xao_run_self_test() if al_truthy(opts.get("self-test")) else xao_run_optimize_file(opts))))))
+            (xao_print_help() if al_truthy(opts.get("help")) else ((
+                xao_err("--self-test cannot be combined with optimization or law-listing options")
+                if al_truthy(xao_self_test_conflict_p(opts))
+                else xao_run_self_test()
+            ) if al_truthy(opts.get("self-test")) else (xao_list_builtin_laws(True) if al_truthy(opts.get("list-builtin-law-definitions")) else (xao_list_builtin_laws(None) if al_truthy(opts.get("list-builtin-laws")) else (xao_run_self_test_in_guarded(opts.get("self-test-in")) if al_truthy(opts.get("self-test-in")) else xao_run_optimize_file(opts))))))
         )
 

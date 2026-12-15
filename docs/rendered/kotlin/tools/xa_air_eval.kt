@@ -87,7 +87,7 @@ fun xaireParseCli(args: XaaeStrList, cfg: XaaeStrMap): XaaeParseRes {
                     if (fv == null || !(fixnump(fv) != null) || fv < 0L) {
                         return Pair(null, "invalid --fuel value: " + fs)
                     } else {
-                        return xaireParseCli(rem.second, (cfg + ("fuel" to fv)))
+                        return xaireParseCli(rem.second, ((cfg + ("fuel" to fv)) + ("fuel-set" to true)))
                     }
                 }
             }
@@ -176,7 +176,17 @@ fun xaCliMain(): Long {
                 return xairePrintHelp()
             }
             cfg["self-test"] != null -> {
-                return xaireReportSelfTests(xaireRunAllSelfTests(), 0L, 0L)
+                if (cfg["file"] != null ||
+                    cfg["eval"] != null ||
+                    cfg["call"] != null ||
+                    cfg["args"] != null ||
+                    cfg["check-facts"] != null ||
+                    cfg["expect-trap"] != null ||
+                    cfg["fuel-set"] != null) {
+                    return xaireUsageErr("--self-test cannot be combined with execution options")
+                } else {
+                    return xaireReportSelfTests(xaireRunAllSelfTests(), 0L, 0L)
+                }
             }
             (cfg["file"] == null && cfg["eval"] == null) -> {
                 return xaireUsageErr("must specify --self-test, --file <path>, or --eval '<air-module>'")

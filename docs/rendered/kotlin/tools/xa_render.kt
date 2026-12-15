@@ -86,7 +86,11 @@ fun xarParseArgsLoop(args: XarStrlist, opts: Map<Any?, Any?>): XarParseres {
                 return xarParseArgsLoop(rest, (opts + ("help" to true)))
             }
             a == "--file" -> {
-                return xarTakeStr(a, rest, opts, "file")
+                if (opts["file"] != null) {
+                    return Pair(null, "duplicate --file / input file argument")
+                } else {
+                    return xarTakeStr(a, rest, opts, "file")
+                }
             }
             a == "--lang" -> {
                 if (rest == null) {
@@ -96,12 +100,16 @@ fun xarParseArgsLoop(args: XarStrlist, opts: Map<Any?, Any?>): XarParseres {
                     if (nl == null) {
                         return Pair(null, "unsupported --lang: " + rest.first)
                     } else {
-                        return xarParseArgsLoop(rest.second, (opts + ("lang" to nl)))
+                        return xarParseArgsLoop(rest.second, ((opts + ("lang" to nl)) + ("lang-set" to true)))
                     }
                 }
             }
             a == "--out" -> {
-                return xarTakeStr(a, rest, opts, "out")
+                if (opts["out"] != null) {
+                    return Pair(null, "duplicate --out option")
+                } else {
+                    return xarTakeStr(a, rest, opts, "out")
+                }
             }
             a == "--annotate" -> {
                 return xarParseArgsLoop(rest, (opts + ("annotate" to true)))
@@ -273,6 +281,7 @@ private fun xarValidateOutPath(outPath: Any?, inPath: String): Any? {
 fun xarRunRenderFile(opts: Map<Any?, Any?>): Long {
     val inPath = opts["file"]
     val outPath = opts["out"]
+    val oerr = if (inPath == null) null else xarValidateOutPath(outPath, inPath)
     when {
         inPath == null -> {
             return xarErr("missing --file <in.aln> or <in.aln> (use --help for usage)")
@@ -280,8 +289,8 @@ fun xarRunRenderFile(opts: Map<Any?, Any?>): Long {
         !(xarTryRegularFileP(inPath) != null) -> {
             return xarErr("input file not found: " + inPath)
         }
-        (xarValidateOutPath(outPath, inPath)) != null -> {
-            return xarErr(xarValidateOutPath(outPath, inPath))
+        oerr != null -> {
+            return xarErr(oerr)
         }
         else -> {
             val t0 = sysTimeNs()
@@ -397,7 +406,15 @@ fun xaCliMain(): Any? {
                         return xarPrintHelp()
                     }
                     opts["self-test"] != null -> {
-                        return xarRunSelfTest()
+                        if (opts["file"] != null ||
+                            opts["out"] != null ||
+                            opts["lang-set"] != null ||
+                            opts["annotate"] != null ||
+                            opts["stats"] != null) {
+                            return xarErr("--self-test cannot be combined with other options or input files")
+                        } else {
+                            return xarRunSelfTest()
+                        }
                     }
                     else -> {
                         return xarRunRenderFile(opts)

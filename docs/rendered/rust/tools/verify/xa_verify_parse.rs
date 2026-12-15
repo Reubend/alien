@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 198 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 200 fns, 0 structs | 4 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -386,11 +386,49 @@ pub fn xan_has_f64_p(stk: Vec<Val>) -> bool {
     }
 }
 
-/// Parses Alien source with pure `try-parse-lisp` without `!try`, reporting syntax and f64-literal errors as `(nil . msg)`.
+/// Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+// local
+fn xan_ast_depth_push_vec(v: Val, i: i64, d1: i64, stk: Val) -> Val {
+    if (i < 0) {
+        stk
+    } else {
+        xan_ast_depth_push_vec(v, al_wrap((i - 1)), d1, cons(cons(al_at(v, i), d1), stk))
+    }
+}
+
+/// Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+// local
+fn xan_ast_depth_exceeds_p(stk: Val, cap: i64) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let item = head(stk);
+        let x = head(item);
+        let d = tail(item);
+        let rest = tail(stk);
+        if (d > cap) {
+            true
+        } else if pairp(x) {
+            let a = head(x);
+            let b = tail(x);
+            let s1 = (if (pairp(b) || vecp(b)) { cons(cons(b, d), rest) } else { rest });
+            let s2 = (if (pairp(a) || vecp(a)) { cons(cons(a, al_wrap((d + 1))), s1) } else { s1 });
+            xan_ast_depth_exceeds_p(s2, cap)
+        } else if vecp(x) {
+            xan_ast_depth_exceeds_p(xan_ast_depth_push_vec(x, al_wrap((x.len() - 1)), al_wrap((d + 1)), rest), cap)
+        } else {
+            xan_ast_depth_exceeds_p(rest, cap)
+        }
+    }
+}
+
+/// Parses Alien source with pure `try-parse-lisp` without `!try`, enforcing a 2048 AST nesting cap and rejecting f64 literals.
 pub fn xan_parse_lisp(src: String) -> XanResPair {
     let r = try_parse_lisp(src);
     if (!(al_eq(al_at(r, 0), sym("ok")))) {
         cons(None, concat("parse error: ", (al_at(r, 1)).to_string()))
+    } else if al_truthy(&(xan_ast_depth_exceeds_p(vec![cons(al_at(r, 1), 0)], 2048))) {
+        cons(None, "parse error: AST nesting depth exceeds maximum (2048)")
     } else if al_truthy(&(xan_has_f64_p(vec![al_at(r, 1)]))) {
         cons(
             None,

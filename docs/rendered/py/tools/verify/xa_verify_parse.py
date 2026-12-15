@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 198 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 200 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -357,11 +357,44 @@ def xan_has_f64_p(stk: list[Any]) -> bool:
         else:
             return xan_has_f64_p(rest)
 
-# Parses Alien source with pure `try-parse-lisp` without `!try`, reporting syntax and f64-literal errors as `(nil . msg)`.
+# Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+# local
+def xan_ast_depth_push_vec(v, i: int, d1: int, stk):
+    if (i < 0):
+        return stk
+    else:
+        return xan_ast_depth_push_vec(v, al_wrap((i - 1)), d1, cons(cons(al_at(v, i), d1), stk))
+
+# Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+# local
+def xan_ast_depth_exceeds_p(stk, cap: int) -> bool:
+    if (stk is None):
+        return None
+    else:
+        item = head(stk)
+        x = head(item)
+        d = tail(item)
+        rest = tail(stk)
+        if (d > cap):
+            return True
+        elif pairp(x):
+            a = head(x)
+            b = tail(x)
+            s1 = (cons(cons(b, d), rest) if (pairp(b) or vecp(b)) else rest)
+            s2 = (cons(cons(a, al_wrap((d + 1))), s1) if (pairp(a) or vecp(a)) else s1)
+            return xan_ast_depth_exceeds_p(s2, cap)
+        elif vecp(x):
+            return xan_ast_depth_exceeds_p(xan_ast_depth_push_vec(x, al_wrap((al_len(x) - 1)), al_wrap((d + 1)), rest), cap)
+        else:
+            return xan_ast_depth_exceeds_p(rest, cap)
+
+# Parses Alien source with pure `try-parse-lisp` without `!try`, enforcing a 2048 AST nesting cap and rejecting f64 literals.
 def xan_parse_lisp(src: str) -> XanResPair:
     r = try_parse_lisp(src)
     if (not al_eq(al_at(r, 0), sym("ok"))):
         return cons(None, ("parse error: " + str(al_at(r, 1))))
+    elif al_truthy(xan_ast_depth_exceeds_p([cons(al_at(r, 1), 0)], 2048)):
+        return cons(None, "parse error: AST nesting depth exceeds maximum (2048)")
     elif al_truthy(xan_has_f64_p([al_at(r, 1)])):
         return cons(
             None,

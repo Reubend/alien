@@ -274,6 +274,13 @@
                           (if want-stats (xao-write-stderr (cat st-line "\n")) nil)
                           0))))))))))))))
 
+;; Return an error message when `--self-test` is combined with optimization or law-listing options.
+(def- xao-self-test-conflict-p ((opts xao-opts-map)) -> bool
+  (or (not (null (get opts "file"))) (not (null (get opts "out"))) (not (null (get opts "laws")))
+      (not (null (get opts "emit-lean-proof"))) (not (null (get opts "lib-dirs")))
+      (get opts "stats") (get opts "equiv-orig") (not (null (get opts "self-test-in")))
+      (get opts "list-builtin-laws") (get opts "list-builtin-law-definitions")))
+
 ;; Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 (def xa-cli-main () (!io !fs !exec !actors !try)
   (let* ((argv (sys-argv))
@@ -283,8 +290,11 @@
       (xao-let-ok-or xao-err ((opts (xao-parse-args-loop args (xao-default-opts))))
         (cond
           ((get opts "help") (xao-print-help))
+          ((get opts "self-test")
+           (if (xao-self-test-conflict-p opts)
+             (xao-err "--self-test cannot be combined with optimization or law-listing options")
+             (xao-run-self-test)))
           ((get opts "list-builtin-law-definitions") (xao-list-builtin-laws t))
           ((get opts "list-builtin-laws") (xao-list-builtin-laws nil))
           ((get opts "self-test-in") (xao-run-self-test-in-guarded (get opts "self-test-in")))
-          ((get opts "self-test") (xao-run-self-test))
           (t (xao-run-optimize-file opts)))))))

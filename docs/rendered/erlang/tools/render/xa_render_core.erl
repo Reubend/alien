@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 198 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 202 fns, 0 structs | 7 effectful]
 -module(alien_mod).
 -export([xar_write_stdout/1, xar_write_stderr/1, xar_err/1, xar_rev_append/2, xar_append_fast/2, xar_map_list_loop/3, xar_map_list/2, xar_all_p/2, xar_filter_loop/3, xar_filter/2, xar_proper_list_len_loop/2, xar_proper_list_len/1, xar_proper_list_p/1, xar_proper_prefix/1, xar_ms_since/1, xar_format_ms/1, xar_regular_file_p/1, xar_try_regular_file_p/1, xar_safe_unlink/1, xar_path_join/2, xar_count_lines_loop/4, xar_count_lines/1, xar_str_contains_p/2, xar_spaces_loop/2, xar_indent/1, xar_indent2/1, xar_lang_indent/2, xar_lang_unit/1, xar_indent_cont_loop/6, xar_indent_cont/2, xar_chain_rev_append/2, xar_chain_pad/3, xar_andor_chain/3, xar_py_iife_chain/2, xar_list_needs_wrap_p/3, xar_fmt_delim_items_loop/4, xar_fmt_delim/6, xar_simple_scalar_atom_p/1, xar_fmt_delim_packed/6, xar_fmt_bin_chain_loop/5, xar_fmt_bin_chain/4, xar_has_depth0_nl_loop/6, xar_wrap_py_cond/1, xar_hex_nibble/1, xar_escape_ctrl/1, xar_escape_str_loop/5, xar_escape_str/1, xar_cont_p/5, xar_utf8_seq_len/3, xar_bad_byte_esc/2, xar_ascii_scan4/3, xar_find_non_ascii/3, xar_find_non_ascii_tail/3, xar_fix_bytes/2, xar_list_to_set_loop/2, xar_list_to_set/1, xar_vec_to_list_loop/3, xar_vec_to_list/1, xar_compact_str_loop/6, xar_sanitize_comment_loop/6, xar_sanitize_comment/2, xar_annotate_line/2, xar_t11_synth_def_p/1, xar_t11_src_view/1, xar_skip_shebang/2, xar_skip_ws/3, xar_find_bs_before/3, xar_bar_end/3, xar_atom_end/4, xar_vl_list/2, xar_vl_vec/3, xar_vl/1, xar_lc_first/1, xar_has_vec_loop/1, xar_parse_lisp/1, xar_kw_py/0, xar_kw_js/0, xar_kw_rust/0, xar_kw_map/1, xar_is_alnum_or_under/1, xar_cap_cc/1, xar_is_camel/1, xar_san_special/3, xar_san_loop/7, xar_fix_ident_head/2, xar_last_slash_loop/4, xar_bare_head/1, xar_split_dot_loop/5, xar_fmt_mod_segs/4, xar_fmt_mod_path/3, xar_kw_lang_from_map/1, xar_sanitize_ident/3, xar_qual_prefix_ok/3, xar_top_slash_sym_p/2, xar_sanitize_ident_base/3, xar_pascal_loop/5, xar_pascal_ident/2, xar_mod_flat_segs_loop/4, xar_mod_pascal_segs_loop/3, xar_mod_flat_pfx/3, xar_mod_pascal_pfx/2, xar_inline_mod_p/2, xar_inline_mod_root_p/2, xar_ts_resolve_alias_pfx/3, xar_mod_has_def_p/3, xar_mod_has_type_p/3, xar_top_type_p/2, xar_resolve_mod_sym/4, xar_lookup_pascal_in/5, xar_lookup_pascal/3, xar_env_empty/1, xar_env_empty_s/2, xar_env_rmap/1, xar_env_used/1, xar_env_kw/1, xar_env_curmod/1, xar_env_aliases/1, xar_env_unqual/1, xar_env_with_mod/4, xar_env_with_used/2, xar_merge_used_loop/2, xar_env_fresh_loop/4, xar_env_alloc/4, xar_env_loc_marks_loop/2, xar_env_loc_marks/1, xar_env_alloc_wild/4, xar_env_lookup_in_opt/5, xar_env_lookup_in/4, xar_env_lookup/3, xar_env_lookup_str/3, xar_mangle_fresh/4, xar_mangle_reserved/1, xar_internal_names/0, xar_mangle_marks/2, xar_user_defs_loop/2, xar_qual_mods_loop/2, xar_mangle_marks_pfx/3, xar_mangle_bases_and_map/5, xar_mangle_assign2/10, xar_mark_internal/2, xar_top_slash_mark_one/3, xar_top_slash_field_marks/4, xar_top_slash_marks_loop/3, xar_top_slash_marks/2, xar_synth_ctor_names/3, xar_name_set/2, xar_build_mangle/3, xar_merge_map/2, xar_merge_keys/3, xar_stbl_kw/2, xar_pascal_key_p/1, xar_pascal_ulow/2, xar_pascal_collect/4, xar_pascal_fresh/4, xar_pascal_assign/4, xar_pascal_apply/3, xar_fix_pascal_collisions/1, xar_strip_bang/1, xar_t18c_bor_head_p/1, xar_balanced_wrap_loop/8, xar_balanced_wrap_p/3, xar_render_quote_iter/4, xar_peel_singleton_vec/2, xar_repeat_wrap/4, xar_peel_cons_chain/4, xar_wrap_cons_chain/5, xar_flatten_andor_args/3]).
 -export_type([xar_strlist/0, xar_strset/0, xar_strmap/0, xar_parseres/0, xar_mapfn/2, xar_pred/1]).
@@ -1498,7 +1498,115 @@ xar_has_vec_loop(X) ->
         end
     end.
 
-%% Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+%% Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+% local
+% -spec xar_ast_depth_push_vec(any(), integer(), integer(), integer(), any()) -> any().
+xar_ast_depth_push_vec(V, I, D, T1, Stk) ->
+    case (I < 0) of
+        true -> Stk;
+        false ->
+            El = al_at(V, I),
+            xar_ast_depth_push_vec(
+                V,
+                al_wrap((I - 1)),
+                D,
+                T1,
+                case ((is_list(El) andalso El =/= []) orelse (is_tuple(El) andalso element(1, El) =:= al_vec)) of
+                    true -> al_cons(al_vec([El, D, T1]), Stk);
+                    false -> Stk
+                end
+            )
+    end.
+
+%% Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+% local
+% -spec xar_ast_depth_push(any(), integer(), integer(), any()) -> any().
+xar_ast_depth_push(X, D, Tot, Stk) ->
+    case ((is_list(X) andalso X =/= []) orelse (is_tuple(X) andalso element(1, X) =:= al_vec)) of
+        true -> al_cons(al_vec([X, D, Tot]), Stk);
+        false -> Stk
+    end.
+
+%% Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+% local
+% -spec xar_ast_depth_push_cond(any(), integer(), integer(), any()) -> any().
+xar_ast_depth_push_cond(Cs, D, T1, Stk) ->
+    case (not (is_list(Cs) andalso Cs =/= [])) of
+        true -> xar_ast_depth_push(Cs, al_wrap((D + 1)), T1, Stk);
+        false ->
+            Cl = al_car(Cs),
+            xar_ast_depth_push_cond(
+                al_cdr(Cs),
+                D,
+                T1,
+                case (is_list(Cl) andalso Cl =/= []) of
+                    true -> xar_ast_depth_push(al_car(Cl), al_wrap((D + 1)), T1, xar_ast_depth_push(al_cdr(Cl), D, T1, Stk));
+                    false -> xar_ast_depth_push(Cl, al_wrap((D + 1)), T1, Stk)
+                end
+            )
+    end.
+
+%% Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+%% Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+% local
+% -spec xar_ast_depth_exceeds_p(any(), integer(), integer()) -> boolean().
+xar_ast_depth_exceeds_p(Stk, Cap, TotCap) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            Item = al_car(Stk),
+            X = al_at(Item, 0),
+            D = al_at(Item, 1),
+            Tot = al_at(Item, 2),
+            Rest = al_cdr(Stk),
+            case ((D > Cap) orelse (Tot > TotCap)) of
+                true -> true;
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> A = al_car(X),
+                    B = al_cdr(X),
+                    case ((A =:= 'if') andalso
+                        (is_list(B) andalso B =/= []) andalso
+                        al_pairp(al_cdr(B)) andalso
+                        (al_null(al_cdr(al_cdr(B))) orelse
+                            (al_pairp(al_cdr(al_cdr(B))) andalso al_null(al_cdr(al_cdr(al_cdr(B))))))) of
+                        true -> S1 = case al_pairp(al_cdr(al_cdr(B))) of
+                            true -> xar_ast_depth_push(al_car(al_cdr(al_cdr(B))), D, al_wrap((Tot + 1)), Rest);
+                            false -> Rest
+                        end,
+                        S2 = xar_ast_depth_push(al_car(al_cdr(B)), D, al_wrap((Tot + 1)), S1),
+                        S3 = xar_ast_depth_push(al_car(B), al_wrap((D + 1)), al_wrap((Tot + 1)), S2),
+                        xar_ast_depth_exceeds_p(S3, Cap, TotCap);
+                        false -> case ((A =:= 'cond') andalso (is_list(B) andalso B =/= [])) of
+                            true -> xar_ast_depth_exceeds_p(xar_ast_depth_push_cond(B, D, al_wrap((Tot + 1)), Rest), Cap, TotCap);
+                            false -> case ((A =:= cons) andalso
+                                (is_list(B) andalso B =/= []) andalso
+                                al_pairp(al_cdr(B)) andalso
+                                al_null(al_cdr(al_cdr(B)))) of
+                                true -> S1_1 = xar_ast_depth_push(al_car(al_cdr(B)), D, al_wrap((Tot + 1)), Rest),
+                                S2_1 = xar_ast_depth_push(al_car(B), al_wrap((D + 1)), al_wrap((Tot + 1)), S1_1),
+                                xar_ast_depth_exceeds_p(S2_1, Cap, TotCap);
+                                false -> case ((A =:= quote) andalso (is_list(B) andalso B =/= []) andalso al_null(al_cdr(B))) of
+                                    true -> xar_ast_depth_exceeds_p(xar_ast_depth_push(al_car(B), D, al_wrap((Tot + 1)), Rest), Cap, TotCap);
+                                    false -> S1_2 = xar_ast_depth_push(B, D, Tot, Rest),
+                                    S2_2 = xar_ast_depth_push(A, al_wrap((D + 1)), al_wrap((Tot + 1)), S1_2),
+                                    xar_ast_depth_exceeds_p(S2_2, Cap, TotCap)
+                                end
+                            end
+                        end
+                    end;
+                    false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                        true -> xar_ast_depth_exceeds_p(
+                            xar_ast_depth_push_vec(X, al_wrap((al_len(X) - 1)), D, al_wrap((Tot + 1)), Rest),
+                            Cap,
+                            TotCap
+                        );
+                        false -> xar_ast_depth_exceeds_p(Rest, Cap, TotCap)
+                    end
+                end
+            end
+    end.
+
+%% Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 %% lower-casing error text.
 % -spec xar_parse_lisp(string()) -> xar_parseres().
 xar_parse_lisp(Src) ->
@@ -1506,10 +1614,14 @@ xar_parse_lisp(Src) ->
     case (al_at(R, 0) =:= ok) of
         true ->
             Ast = al_at(R, 1),
-            al_cons(true, case ((string_find(Src, "#(", 0) < 0) orelse (not al_truthy(xar_has_vec_loop(Ast)))) of
+            case al_truthy(xar_ast_depth_exceeds_p([al_vec([Ast, 0, 0])], 2048, 8192)) of
+                true -> al_cons(nil, "AST nesting depth exceeds maximum (2048)");
+                false ->
+                    al_cons(true, case ((string_find(Src, "#(", 0) < 0) orelse (not al_truthy(xar_has_vec_loop(Ast)))) of
     true -> Ast;
     false -> xar_vl(Ast)
-end);
+end)
+            end;
         false -> al_cons(nil, xar_lc_first(al_at(R, 1)))
     end.
 

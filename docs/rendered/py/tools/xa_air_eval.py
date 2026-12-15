@@ -109,7 +109,7 @@ def xaire_parse_cli(args: XaaeStrList, cfg: XaaeStrMap) -> XaaeParseRes:
                 if ((fv is None) or (not al_truthy(fixnump(fv))) or (fv < 0)):
                     return cons(None, ("invalid --fuel value: " + fs))
                 else:
-                    return xaire_parse_cli(tail(rem), map_put(cfg, "fuel", fv))
+                    return xaire_parse_cli(tail(rem), map_put(map_put(cfg, "fuel", fv), "fuel-set", True))
         elif al_equal(a, "--expect-trap"):
             if (rem is None):
                 return cons(None, "missing value for --expect-trap")
@@ -166,7 +166,16 @@ def xa_cli_main() -> int:
         if al_truthy(cfg.get("help")):
             return xaire_print_help()
         elif al_truthy(cfg.get("self-test")):
-            return xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0)
+            if (al_truthy(cfg.get("file")) or
+                al_truthy(cfg.get("eval")) or
+                al_truthy(cfg.get("call")) or
+                al_truthy(cfg.get("args")) or
+                al_truthy(cfg.get("check-facts")) or
+                al_truthy(cfg.get("expect-trap")) or
+                al_truthy(cfg.get("fuel-set"))):
+                return xaire_usage_err("--self-test cannot be combined with execution options")
+            else:
+                return xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0)
         elif ((cfg.get("file") is None) and (cfg.get("eval") is None)):
             return xaire_usage_err("must specify --self-test, --file <path>, or --eval '<air-module>'")
         elif ((not (cfg.get("file") is None)) and (not (cfg.get("eval") is None))):

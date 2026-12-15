@@ -79,7 +79,7 @@ xaire_parse_cli(Args, Cfg) ->
                                                     end,
                                                     case ((Fv =:= nil orelse Fv =:= []) orelse (not al_truthy(fixnump(Fv))) orelse (Fv < 0)) of
                                                         true -> al_cons(nil, ("invalid --fuel value: " ++ Fs));
-                                                        false -> xaire_parse_cli(al_cdr(Rem), al_put(Cfg, "fuel", Fv))
+                                                        false -> xaire_parse_cli(al_cdr(Rem), al_put(al_put(Cfg, "fuel", Fv), "fuel-set", true))
                                                     end
                                             end;
                                             false -> case (A =:= "--expect-trap") of
@@ -156,7 +156,16 @@ xa_cli_main() ->
             case al_truthy(maps:get("help", Cfg, nil)) of
                 true -> xaire_print_help();
                 false -> case al_truthy(maps:get("self-test", Cfg, nil)) of
-                    true -> xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0);
+                    true -> case (al_truthy(maps:get("file", Cfg, nil)) orelse
+                        al_truthy(maps:get("eval", Cfg, nil)) orelse
+                        al_truthy(maps:get("call", Cfg, nil)) orelse
+                        al_truthy(maps:get("args", Cfg, nil)) orelse
+                        al_truthy(maps:get("check-facts", Cfg, nil)) orelse
+                        al_truthy(maps:get("expect-trap", Cfg, nil)) orelse
+                        al_truthy(maps:get("fuel-set", Cfg, nil))) of
+                        true -> xaire_usage_err("--self-test cannot be combined with execution options");
+                        false -> xaire_report_self_tests(xaire_run_all_self_tests(), 0, 0)
+                    end;
                     false -> case (al_null(maps:get("file", Cfg, nil)) andalso al_null(maps:get("eval", Cfg, nil))) of
                         true -> xaire_usage_err("must specify --self-test, --file <path>, or --eval '<air-module>'");
                         false -> case ((not al_null(maps:get("file", Cfg, nil))) andalso (not al_null(maps:get("eval", Cfg, nil)))) of

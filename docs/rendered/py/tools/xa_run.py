@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 1 fns, 0 structs | 1 effectful]
+# [Alien pure view (python) | 2 fns, 0 structs | 1 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
@@ -42,12 +42,16 @@ def xa_cli_main() -> int:
             e(xar_err(e, 2)),
             (opts(xar_parse_args_loop(args, xar_default_opts())))(),
             (xar_print_help() if al_truthy(al_map_get_or(opts, "help", None)) else ((
-                lambda self_exe:
-                    (
-                        lambda self_dir:
-                            (lambda mnts: xar_run_self_test(opts, self_exe, self_dir, mnts))(xar_load_mountinfo())
-                    )((xar_dirname(self_exe) if al_truthy(xar_abs_path_p(self_exe)) else ""))
-            )(xar_real_self_exe(argv0)) if al_truthy(al_map_get_or(opts, "self-test", None)) else (xar_err("--strict-types cannot be combined with --no-typecheck", 2) if (al_truthy(al_map_get_or(opts, "strict-types", None)) and
+                xar_err("--self-test cannot be combined with a script or execution options", 2)
+                if al_truthy(xar_self_test_conflict_p(opts))
+                else (
+                    lambda self_exe:
+                        (
+                            lambda self_dir:
+                                (lambda mnts: xar_run_self_test(opts, self_exe, self_dir, mnts))(xar_load_mountinfo())
+                        )((xar_dirname(self_exe) if al_truthy(xar_abs_path_p(self_exe)) else ""))
+                )(xar_real_self_exe(argv0))
+            ) if al_truthy(al_map_get_or(opts, "self-test", None)) else (xar_err("--strict-types cannot be combined with --no-typecheck", 2) if (al_truthy(al_map_get_or(opts, "strict-types", None)) and
                 al_truthy(al_map_get_or(opts, "no-typecheck", None))) else (xar_err("--build-only cannot be combined with --no-cache", 2) if (al_truthy(al_map_get_or(opts, "build-only", None)) and
                 al_truthy(al_map_get_or(opts, "no-cache", None))) else (xar_err("missing <script.aln> (use --help for usage)", 2) if (al_map_get_or(opts, "script", None) is None) else (
                 lambda script_path:
@@ -96,4 +100,43 @@ def xa_cli_main() -> int:
                     )(xar_real_self_dir(argv0), xar_load_proc_env(), xar_load_proc_status(), xar_load_mountinfo())))
             )(al_map_get_or(opts, "script", "")))))))
         )
+
+# Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+# local
+def xar_self_test_conflict_p(opts: XarOpts) -> bool:
+    return (
+        True
+        if (not (al_map_get_or(opts, "script", None) is None))
+        else al_or(
+            al_map_get_or(opts, "build-only", None),
+            lambda: al_or(
+                al_map_get_or(opts, "no-cache", None),
+                lambda: al_or(
+                    al_map_get_or(opts, "no-typecheck", None),
+                    lambda: al_or(
+                        al_map_get_or(opts, "strict-types", None),
+                        lambda: al_or(
+                            al_map_get_or(opts, "o2", None),
+                            lambda: al_or(
+                                al_map_get_or(opts, "check-contracts", None),
+                                lambda: al_or(
+                                    al_map_get_or(opts, "fast", None),
+                                    lambda: al_or(
+                                        al_map_get_or(opts, "shake", None),
+                                        lambda: (
+                                            al_bool((not (al_map_get_or(opts, "caps", None) is None))) or
+                                            (
+                                                al_bool((not (al_map_get_or(opts, "lib-dir", None) is None))) or
+                                                al_bool((not (al_map_get_or(opts, "cache-dir", None) is None)))
+                                            )
+                                        )
+                                    )
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        )
+    )
 

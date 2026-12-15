@@ -379,12 +379,16 @@ func xanParseArgs(args XanStrlist, opts map[string]any) XanRespair {
 		} else if alEqual(a, "--file") {
 			if (rest == nil) {
 				return alCons(nil, "--file requires a path")
+			} else if (!(alMapGetOr(opts, "file", nil) == nil)) {
+				return alCons(nil, "duplicate --file option")
 			} else {
 				return xanParseArgs(alTail(rest), alPut(opts, "file", alHead(rest)))
 			}
 		} else if alEqual(a, "--equiv-orig") {
 			if (rest == nil) {
 				return alCons(nil, "--equiv-orig requires a path")
+			} else if (!(alMapGetOr(opts, "equiv-orig", nil) == nil)) {
+				return alCons(nil, "duplicate --equiv-orig option")
 			} else {
 				return xanParseArgs(alTail(rest), alPut(opts, "equiv-orig", alHead(rest)))
 			}
@@ -427,7 +431,14 @@ func xaCliMain() any {
 			if alTruthy(alMapGetOr(opts, "help", nil)) {
 				return xanPrintHelp()
 			} else if alTruthy(alMapGetOr(opts, "self-test", nil)) {
-				return xanRunSelfTest()
+				if (alTruthy(alMapGetOr(opts, "file", nil)) ||
+					alTruthy(alMapGetOr(opts, "equiv-orig", nil)) ||
+					alTruthy(alMapGetOr(opts, "json", nil)) ||
+					alTruthy(alMapGetOr(opts, "stats", nil))) {
+					return xanErr("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+				} else {
+					return xanRunSelfTest()
+				}
 			} else {
 				fp := alMapGetOr(opts, "file", nil)
 				origFp := alMapGetOr(opts, "equiv-orig", nil)

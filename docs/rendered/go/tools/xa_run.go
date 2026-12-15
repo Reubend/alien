@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 1 fns, 0 structs | 1 effectful]
+// [Alien pure view (go) | 2 fns, 0 structs | 1 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -132,10 +132,14 @@ func xaCliMain() int64 {
 				if alTruthy(alMapGetOr(opts, "help", nil)) {
 					return xarPrintHelp()
 				} else if alTruthy(alMapGetOr(opts, "self-test", nil)) {
-					selfExe := xarRealSelfExe(argv0)
-					selfDir := func() any { if alTruthy(xarAbsPathP(selfExe)) { return xarDirname(selfExe) }; return "" }()
-					mnts := xarLoadMountinfo()
-					return xarRunSelfTest(opts, selfExe, selfDir, mnts)
+					if alTruthy(xarSelfTestConflictP(opts)) {
+						return xarErr("--self-test cannot be combined with a script or execution options", 2)
+					} else {
+						selfExe := xarRealSelfExe(argv0)
+						selfDir := func() any { if alTruthy(xarAbsPathP(selfExe)) { return xarDirname(selfExe) }; return "" }()
+						mnts := xarLoadMountinfo()
+						return xarRunSelfTest(opts, selfExe, selfDir, mnts)
+					}
 				} else if (alTruthy(alMapGetOr(opts, "strict-types", nil)) &&
 					alTruthy(alMapGetOr(opts, "no-typecheck", nil))) {
 					return xarErr("--strict-types cannot be combined with --no-typecheck", 2)
@@ -204,5 +208,22 @@ func xaCliMain() int64 {
 			}(),
 		)
 	}
+}
+
+// Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+// local
+func xarSelfTestConflictP(opts XarOpts) bool {
+	return ((!(alMapGetOr(opts, "script", nil) == nil)) ||
+		alTruthy(alMapGetOr(opts, "build-only", nil)) ||
+		alTruthy(alMapGetOr(opts, "no-cache", nil)) ||
+		alTruthy(alMapGetOr(opts, "no-typecheck", nil)) ||
+		alTruthy(alMapGetOr(opts, "strict-types", nil)) ||
+		alTruthy(alMapGetOr(opts, "o2", nil)) ||
+		alTruthy(alMapGetOr(opts, "check-contracts", nil)) ||
+		alTruthy(alMapGetOr(opts, "fast", nil)) ||
+		alTruthy(alMapGetOr(opts, "shake", nil)) ||
+		(!(alMapGetOr(opts, "caps", nil) == nil)) ||
+		(!(alMapGetOr(opts, "lib-dir", nil) == nil)) ||
+		(!(alMapGetOr(opts, "cache-dir", nil) == nil)))
 }
 

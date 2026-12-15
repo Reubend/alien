@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 198 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 200 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -581,11 +581,49 @@ func xanHasF64P(stk []any) bool {
 	}
 }
 
-// Parses Alien source with pure `try-parse-lisp` without `!try`, reporting syntax and f64-literal errors as `(nil . msg)`.
+// Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+// local
+func xanAstDepthPushVec(v any, i int64, d1 int64, stk any) any {
+	if (i < 0) {
+		return stk
+	} else {
+		return xanAstDepthPushVec(v, alWrap((i - 1)), d1, alCons(alCons(alAt(v, i), d1), stk))
+	}
+}
+
+// Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+// local
+func xanAstDepthExceedsP(stk any, cap_2 int64) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		item := alHead(stk)
+		x := alHead(item)
+		d := alTail(item)
+		rest := alTail(stk)
+		if (d > cap_2) {
+			return true
+		} else if pairp(x) {
+			a := alHead(x)
+			b := alTail(x)
+			s1 := func() any { if (pairp(b) || vecp(b)) { return alCons(alCons(b, d), rest) }; return rest }()
+			s2 := func() any { if (pairp(a) || vecp(a)) { return alCons(alCons(a, alWrap((d + 1))), s1) }; return s1 }()
+			return xanAstDepthExceedsP(s2, cap_2)
+		} else if vecp(x) {
+			return xanAstDepthExceedsP(xanAstDepthPushVec(x, alWrap((alLen(x) - 1)), alWrap((d + 1)), rest), cap_2)
+		} else {
+			return xanAstDepthExceedsP(rest, cap_2)
+		}
+	}
+}
+
+// Parses Alien source with pure `try-parse-lisp` without `!try`, enforcing a 2048 AST nesting cap and rejecting f64 literals.
 func xanParseLisp(src string) XanResPair {
 	r := tryParseLisp(src)
 	if (!(alEq(alAt(r, 0), alSym("ok")))) {
 		return alCons(nil, alCat("parse error: ", alStr(alAt(r, 1))))
+	} else if alTruthy(xanAstDepthExceedsP([]any{alCons(alAt(r, 1), 0)}, 2048)) {
+		return alCons(nil, "parse error: AST nesting depth exceeds maximum (2048)")
 	} else if alTruthy(xanHasF64P([]any{alAt(r, 1)})) {
 		return alCons(nil, "float literal is not modelled by the native verifier (f64 values are unmodelled; verification fails closed)")
 	} else {

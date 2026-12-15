@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 189 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 191 fns, 0 structs | 7 effectful]
 -module(alien_mod).
--export([xal_fail_cons/1, xal_fail_vec3/1, xal_write_stdout/1, xal_write_stderr/1, xal_err_code/2, xal_err/1, xal_min2/2, xal_rev_append/2, xal_append_fast/2, xal_list_all_p/2, xal_list_map_rev/3, xal_list_map/2, xal_proper_list_len_loop/2, xal_proper_list_len/1, xal_proper_list_p/1, xal_all_symbols_p/1, xal_law_form_valid_p/1, xal_malformed_law/1, xal_ms_since/1, xal_format_ms/1, xal_regular_file_p/1, xal_executable_p/1, xal_trim_ws_right/2, xal_trim_right/1, xal_count_lines_loop/4, xal_count_lines/1, xal_str_contains_p/2, xal_str_starts_with_p/2, xal_join/2, xal_vec_to_list_loop/3, xal_vec_to_list/1, xal_all_digits/3, xal_is_int_str/1, xal_has_f64_p/1, xal_utf8_cont_p/1, xal_utf8_valid_p/3, xal_has_non_utf8_p/1, xal_non_utf8_msg/0, xal_parse_lisp/1, xal_parse_lisp_guarded/1, xal_push_bind_vals/2, xal_push_cond_clauses/2, xal_when_kw_p/1, xal_split_match_clause/1, xal_push_case_clauses/2, xal_push_match_clauses/2, xal_impure_op_p/1, xal_pure_special_p/1, xal_builtin_arity_range/1, xal_arity_error_text/3, xal_builtin_arity_problem/2, xal_pure_builtin_p/1, xal_rest_sym_p/1, xal_let_lhs_parts/1, xal_let_lhs_sym/1, xal_let_binds_no_dup_p/2, xal_aval_guard_supported_p/1, xal_opt_types_aval_guard_supported_p/1, xal_valid_let_binds_eff_p/3, xal_mv_binder_syms/2, xal_valid_mv_binders_p/4, xal_parse_lambda_params_loop/4, xal_parse_lambda_form/1, xal_valid_clauses_p/1, xal_pure_add_sym/2, xal_pure_add_syms/2, xal_pure_add_pat_vars_list/3, xal_pure_add_pat_vars/3, xal_pure_push/3, xal_key_parts_size/3, xal_key_size/3, xal_map_literal_keys_ok/2, xal_verified_keys_p/2, xal_key_refine_then/2, xal_pure_push_let_loop/5, xal_pure_push_let/5, xal_pure_push_cond_clauses_rev/3, xal_pure_push_case_clauses_rev/3, xal_pure_push_match_clauses_rev/4, xal_check_expr_pure_loop/7, xal_bang_base_p/1, xal_unbang_type_str/1, xal_known_type_sym_p/1, xal_i64_type_p/1, xal_int_exact_type_p/1, xal_num_type_p/1, xal_f64_type_p/1, xal_all_i64_types_p/1, xal_struct_raw_i64_p/1, xal_struct_raw_f64_p/1, xal_struct_guard_pred/2, xal_unwrap_opt_type/2, xal_unwrap_struct_type/2, xal_fn_i64_guard/3, xal_field_conds/5, xal_data_ctor_wrap/4, xal_data_ctor_names/3, xal_data_ctor_lets/2, xal_parse_param_list_loop/6, xal_parse_param_list_with/2, xal_parse_param_list/1, xal_arrow_sym_p/1, xal_sym_bang_p/1, xal_cap_name_valid_p/1, xal_eff_var_sym_p/1, xal_eff_has_concrete_cap_p/1, xal_type_has_future_p/1, xal_type_has_impure_fn_p/1, xal_type_pure_ok_p/1, xal_opt_types_pure_ok_p/1, xal_variants_types_pure_ok_p/1, xal_fn_eff_list_valid_p/3, xal_fn_eff_spec_valid_with_p/3, xal_fn_eff_spec_valid_p/2, xal_fn_eff_spec_shape_p/1, xal_cap_form_p/1, xal_parse_one_cap_with/2, xal_parse_cap_list_loop_with/5, xal_parse_fn_cap_spec_with/2, xal_parse_fn_cap_spec/1, xal_type_expr_list_eff_p/4, xal_or_member_list_eff_p/5, xal_type_expr_p_with_eff/5, xal_rest_list_type_p/3, xal_ret_mentions_result_loop/1, xal_ret_mentions_result_p/1, xal_ret_pred_head_p/1, xal_tparams_has_name_p/2, xal_split_ret_refinement_in/4, xal_split_contracts_loop/4, xal_reserved_type_name_p/1, xal_decl_reserved_type_name_p/1, xal_tparam_sym_valid_p/1, xal_parse_defun_tparams_checked/6, xal_parse_defun_header_checked/1, xal_parse_type_alias_header_checked/1, xal_parse_defun_form_with/2, xal_type_decl_name_valid_p/1, xal_parse_type_header/1, xal_collect_type_names_loop/2, xal_defstruct_raw_fields_with/3, xal_parse_defstruct_form_with/2, xal_parse_data_variant/1, xal_parse_data_variants_loop/2, xal_parse_data_form/1, xal_last_slash_loop/3, xal_mod_split_prefix/1, xal_sym_perm/1, xal_struct_op_sym_make/1, xal_struct_op_sym_pred/1, xal_struct_op_sym_get/2, xal_struct_op_sym_set/2, xal_allow_struct_fields/3, xal_allow_data_variants/2, xal_collect_allowed_ops_loop/5, xal_collect_vmap_from_parsed/2, xal_tmap_with_tparams/2, xal_check_opt_types_valid_eff_p/5, xal_check_variants_types_valid_eff_p/3, xal_collect_all_tparams_tmap/2, xal_ta_id_subst/2, xal_ta_bind_subst/3, xal_ta_charge_size/2, xal_ta_expand_type_list_budget/7, xal_ta_make_opt/1, xal_canon_prim_sym/1, xal_canon_prim_type_list/2, xal_canon_prim_type_expr/1, xal_type_member_p/2, xal_type_is_unique_p/1, xal_ta_flatten_or/3]).
+-export([xal_fail_cons/1, xal_fail_vec3/1, xal_write_stdout/1, xal_write_stderr/1, xal_err_code/2, xal_err/1, xal_min2/2, xal_rev_append/2, xal_append_fast/2, xal_list_all_p/2, xal_list_map_rev/3, xal_list_map/2, xal_proper_list_len_loop/2, xal_proper_list_len/1, xal_proper_list_p/1, xal_all_symbols_p/1, xal_law_form_valid_p/1, xal_malformed_law/1, xal_ms_since/1, xal_format_ms/1, xal_regular_file_p/1, xal_executable_p/1, xal_trim_ws_right/2, xal_trim_right/1, xal_count_lines_loop/4, xal_count_lines/1, xal_str_contains_p/2, xal_str_starts_with_p/2, xal_join/2, xal_vec_to_list_loop/3, xal_vec_to_list/1, xal_all_digits/3, xal_is_int_str/1, xal_has_f64_p/1, xal_utf8_cont_p/1, xal_utf8_valid_p/3, xal_has_non_utf8_p/1, xal_non_utf8_msg/0, xal_ast_depth_exceeds_p/2, xal_parse_lisp/1, xal_parse_lisp_guarded/1, xal_push_bind_vals/2, xal_push_cond_clauses/2, xal_when_kw_p/1, xal_split_match_clause/1, xal_push_case_clauses/2, xal_push_match_clauses/2, xal_impure_op_p/1, xal_pure_special_p/1, xal_builtin_arity_range/1, xal_arity_error_text/3, xal_builtin_arity_problem/2, xal_pure_builtin_p/1, xal_rest_sym_p/1, xal_let_lhs_parts/1, xal_let_lhs_sym/1, xal_let_binds_no_dup_p/2, xal_aval_guard_supported_p/1, xal_opt_types_aval_guard_supported_p/1, xal_valid_let_binds_eff_p/3, xal_mv_binder_syms/2, xal_valid_mv_binders_p/4, xal_parse_lambda_params_loop/4, xal_parse_lambda_form/1, xal_valid_clauses_p/1, xal_pure_add_sym/2, xal_pure_add_syms/2, xal_pure_add_pat_vars_list/3, xal_pure_add_pat_vars/3, xal_pure_push/3, xal_key_parts_size/3, xal_key_size/3, xal_map_literal_keys_ok/2, xal_verified_keys_p/2, xal_key_refine_then/2, xal_pure_push_let_loop/5, xal_pure_push_let/5, xal_pure_push_cond_clauses_rev/3, xal_pure_push_case_clauses_rev/3, xal_pure_push_match_clauses_rev/4, xal_check_expr_pure_loop/7, xal_bang_base_p/1, xal_unbang_type_str/1, xal_known_type_sym_p/1, xal_i64_type_p/1, xal_int_exact_type_p/1, xal_num_type_p/1, xal_f64_type_p/1, xal_all_i64_types_p/1, xal_struct_raw_i64_p/1, xal_struct_raw_f64_p/1, xal_struct_guard_pred/2, xal_unwrap_opt_type/2, xal_unwrap_struct_type/2, xal_fn_i64_guard/3, xal_field_conds/5, xal_data_ctor_wrap/4, xal_data_ctor_names/3, xal_data_ctor_lets/2, xal_parse_param_list_loop/6, xal_parse_param_list_with/2, xal_parse_param_list/1, xal_arrow_sym_p/1, xal_sym_bang_p/1, xal_cap_name_valid_p/1, xal_eff_var_sym_p/1, xal_eff_has_concrete_cap_p/1, xal_type_has_future_p/1, xal_type_has_impure_fn_p/1, xal_type_pure_ok_p/1, xal_opt_types_pure_ok_p/1, xal_variants_types_pure_ok_p/1, xal_fn_eff_list_valid_p/3, xal_fn_eff_spec_valid_with_p/3, xal_fn_eff_spec_valid_p/2, xal_fn_eff_spec_shape_p/1, xal_cap_form_p/1, xal_parse_one_cap_with/2, xal_parse_cap_list_loop_with/5, xal_parse_fn_cap_spec_with/2, xal_parse_fn_cap_spec/1, xal_type_expr_list_eff_p/4, xal_or_member_list_eff_p/5, xal_type_expr_p_with_eff/5, xal_rest_list_type_p/3, xal_ret_mentions_result_loop/1, xal_ret_mentions_result_p/1, xal_ret_pred_head_p/1, xal_tparams_has_name_p/2, xal_split_ret_refinement_in/4, xal_split_contracts_loop/4, xal_reserved_type_name_p/1, xal_decl_reserved_type_name_p/1, xal_tparam_sym_valid_p/1, xal_parse_defun_tparams_checked/6, xal_parse_defun_header_checked/1, xal_parse_type_alias_header_checked/1, xal_parse_defun_form_with/2, xal_type_decl_name_valid_p/1, xal_parse_type_header/1, xal_collect_type_names_loop/2, xal_defstruct_raw_fields_with/3, xal_parse_defstruct_form_with/2, xal_parse_data_variant/1, xal_parse_data_variants_loop/2, xal_parse_data_form/1, xal_last_slash_loop/3, xal_mod_split_prefix/1, xal_sym_perm/1, xal_struct_op_sym_make/1, xal_struct_op_sym_pred/1, xal_struct_op_sym_get/2, xal_struct_op_sym_set/2, xal_allow_struct_fields/3, xal_allow_data_variants/2, xal_collect_allowed_ops_loop/5, xal_collect_vmap_from_parsed/2, xal_tmap_with_tparams/2, xal_check_opt_types_valid_eff_p/5, xal_check_variants_types_valid_eff_p/3, xal_collect_all_tparams_tmap/2, xal_ta_id_subst/2, xal_ta_bind_subst/3, xal_ta_charge_size/2, xal_ta_expand_type_list_budget/7, xal_ta_make_opt/1, xal_canon_prim_sym/1, xal_canon_prim_type_list/2, xal_canon_prim_type_expr/1, xal_type_member_p/2, xal_type_is_unique_p/1, xal_ta_flatten_or/3]).
 -export_type([xal_strlist/0, xal_symlist/0, xal_strmap/0, xal_strset/0, xal_symset/0, xal_symuset/0, xal_symintumap/0, xal_symanyumap/0, xal_symlistumap/0, xal_strpair/0, xal_respair/0, xal_res/1, xal_pred/1]).
 
 %% Type aliases for common Alien-to-Lean extractor container, result, and predicate shapes.
@@ -499,15 +499,62 @@ xal_has_non_utf8_p(Stk) ->
 xal_non_utf8_msg() ->
     "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)".
 
-%% Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal.
+%% Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+% local
+% -spec xal_ast_depth_push_vec(any(), integer(), integer(), any()) -> any().
+xal_ast_depth_push_vec(V, I, D1, Stk) ->
+    case (I < 0) of
+        true -> Stk;
+        false -> xal_ast_depth_push_vec(V, al_wrap((I - 1)), D1, al_cons(al_cons(al_at(V, I), D1), Stk))
+    end.
+
+%% Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+% -spec xal_ast_depth_exceeds_p(any(), integer()) -> boolean().
+xal_ast_depth_exceeds_p(Stk, Cap) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            Item = al_car(Stk),
+            X = al_car(Item),
+            D = al_cdr(Item),
+            Rest = al_cdr(Stk),
+            case (D > Cap) of
+                true -> true;
+                false -> case (is_list(X) andalso X =/= []) of
+                    true -> A = al_car(X),
+                    B = al_cdr(X),
+                    S1 = case ((is_list(B) andalso B =/= []) orelse (is_tuple(B) andalso element(1, B) =:= al_vec)) of
+                        true -> al_cons(al_cons(B, D), Rest);
+                        false -> Rest
+                    end,
+                    S2 = case ((is_list(A) andalso A =/= []) orelse (is_tuple(A) andalso element(1, A) =:= al_vec)) of
+                        true -> al_cons(al_cons(A, al_wrap((D + 1))), S1);
+                        false -> S1
+                    end,
+                    xal_ast_depth_exceeds_p(S2, Cap);
+                    false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
+                        true -> xal_ast_depth_exceeds_p(
+                            xal_ast_depth_push_vec(X, al_wrap((al_len(X) - 1)), al_wrap((D + 1)), Rest),
+                            Cap
+                        );
+                        false -> xal_ast_depth_exceeds_p(Rest, Cap)
+                    end
+                end
+            end
+    end.
+
+%% Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals.
 % -spec xal_parse_lisp(string()) -> xal_respair().
 xal_parse_lisp(Src) ->
     Forms = parse_lisp(Src),
-    case al_truthy(xal_has_f64_p([Forms])) of
-        true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
-        false -> case al_truthy(xal_has_non_utf8_p([Forms])) of
-            true -> al_cons(nil, xal_non_utf8_msg());
-            false -> al_cons(true, Forms)
+    case al_truthy(xal_ast_depth_exceeds_p([al_cons(Forms, 0)], 2048)) of
+        true -> al_cons(nil, "AST nesting depth exceeds maximum (2048)");
+        false -> case al_truthy(xal_has_f64_p([Forms])) of
+            true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
+            false -> case al_truthy(xal_has_non_utf8_p([Forms])) of
+                true -> al_cons(nil, xal_non_utf8_msg());
+                false -> al_cons(true, Forms)
+            end
         end
     end.
 
@@ -517,11 +564,14 @@ xal_parse_lisp_guarded(Src) ->
     R = al_try_parse_lisp(Src),
     case (not (al_at(R, 0) =:= ok)) of
         true -> al_cons(nil, ("parse error: " ++ al_str(al_at(R, 1))));
-        false -> case al_truthy(xal_has_f64_p([al_at(R, 1)])) of
-            true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
-            false -> case al_truthy(xal_has_non_utf8_p([al_at(R, 1)])) of
-                true -> al_cons(nil, xal_non_utf8_msg());
-                false -> al_cons(true, al_at(R, 1))
+        false -> case al_truthy(xal_ast_depth_exceeds_p([al_cons(al_at(R, 1), 0)], 2048)) of
+            true -> al_cons(nil, "AST nesting depth exceeds maximum (2048)");
+            false -> case al_truthy(xal_has_f64_p([al_at(R, 1)])) of
+                true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
+                false -> case al_truthy(xal_has_non_utf8_p([al_at(R, 1)])) of
+                    true -> al_cons(nil, xal_non_utf8_msg());
+                    false -> al_cons(true, al_at(R, 1))
+                end
             end
         end
     end.

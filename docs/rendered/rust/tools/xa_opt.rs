@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 19 fns, 0 structs | 12 effectful]
+// [Alien pure view (rust) | 20 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
@@ -458,6 +458,42 @@ pub fn xao_run_optimize_file(opts: XaoOptsMap) -> i64 {
     }
 }
 
+/// Return an error message when `--self-test` is combined with optimization or law-listing options.
+// local
+fn xao_self_test_conflict_p(opts: XaoOptsMap) -> bool {
+    if (!opts.get("file").is_none()) {
+        true
+    } else {
+        if (!opts.get("out").is_none()) {
+            true
+        } else {
+            if (!opts.get("laws").is_none()) {
+                true
+            } else {
+                if (!opts.get("emit-lean-proof").is_none()) {
+                    true
+                } else {
+                    if (!opts.get("lib-dirs").is_none()) {
+                        true
+                    } else {
+                        al_or(
+                            opts.get("stats"),
+                            || al_or(
+                                opts.get("equiv-orig"),
+                                || if (!opts.get("self-test-in").is_none()) {
+                                    true
+                                } else {
+                                    al_or(opts.get("list-builtin-laws"), || opts.get("list-builtin-law-definitions"))
+                                }
+                            )
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 // !caps: (!io !fs !exec !actors !try)
 pub fn xa_cli_main() -> Val {
@@ -469,7 +505,11 @@ pub fn xa_cli_main() -> Val {
         xao_let_ok_or(
             xao_err,
             (opts(xao_parse_args_loop(args, xao_default_opts())))(),
-            (if al_truthy(&(opts.get("help"))) { xao_print_help() } else { (if al_truthy(&(opts.get("list-builtin-law-definitions"))) { xao_list_builtin_laws(true) } else { (if al_truthy(&(opts.get("list-builtin-laws"))) { xao_list_builtin_laws(None) } else { (if al_truthy(&(opts.get("self-test-in"))) { xao_run_self_test_in_guarded(opts.get("self-test-in")) } else { (if al_truthy(&(opts.get("self-test"))) { xao_run_self_test() } else { xao_run_optimize_file(opts) }) }) }) }) })
+            (if al_truthy(&(opts.get("help"))) { xao_print_help() } else { (if al_truthy(&(opts.get("self-test"))) { if al_truthy(&(xao_self_test_conflict_p(opts))) {
+                xao_err("--self-test cannot be combined with optimization or law-listing options")
+            } else {
+                xao_run_self_test()
+            } } else { (if al_truthy(&(opts.get("list-builtin-law-definitions"))) { xao_list_builtin_laws(true) } else { (if al_truthy(&(opts.get("list-builtin-laws"))) { xao_list_builtin_laws(None) } else { (if al_truthy(&(opts.get("self-test-in"))) { xao_run_self_test_in_guarded(opts.get("self-test-in")) } else { xao_run_optimize_file(opts) }) }) }) }) })
         )
     }
 }

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 191 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -462,10 +462,42 @@ def xal_has_non_utf8_p(stk: list[Any]) -> bool:
 def xal_non_utf8_msg() -> str:
     return "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)"
 
-# Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal.
+# Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+# local
+def xal_ast_depth_push_vec(v, i: int, d1: int, stk):
+    if (i < 0):
+        return stk
+    else:
+        return xal_ast_depth_push_vec(v, al_wrap((i - 1)), d1, cons(cons(al_at(v, i), d1), stk))
+
+# Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+def xal_ast_depth_exceeds_p(stk, cap: int) -> bool:
+    if (stk is None):
+        return None
+    else:
+        item = head(stk)
+        x = head(item)
+        d = tail(item)
+        rest = tail(stk)
+        if (d > cap):
+            return True
+        elif pairp(x):
+            a = head(x)
+            b = tail(x)
+            s1 = (cons(cons(b, d), rest) if (pairp(b) or vecp(b)) else rest)
+            s2 = (cons(cons(a, al_wrap((d + 1))), s1) if (pairp(a) or vecp(a)) else s1)
+            return xal_ast_depth_exceeds_p(s2, cap)
+        elif vecp(x):
+            return xal_ast_depth_exceeds_p(xal_ast_depth_push_vec(x, al_wrap((al_len(x) - 1)), al_wrap((d + 1)), rest), cap)
+        else:
+            return xal_ast_depth_exceeds_p(rest, cap)
+
+# Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals.
 def xal_parse_lisp(src: str) -> XalResPair:
     forms = parse_lisp(src)
-    if al_truthy(xal_has_f64_p([forms])):
+    if al_truthy(xal_ast_depth_exceeds_p([cons(forms, 0)], 2048)):
+        return cons(None, "AST nesting depth exceeds maximum (2048)")
+    elif al_truthy(xal_has_f64_p([forms])):
         return cons(
             None,
             "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"
@@ -480,6 +512,8 @@ def xal_parse_lisp_guarded(src: str) -> XalResPair:
     r = try_parse_lisp(src)
     if (not al_eq(al_at(r, 0), sym("ok"))):
         return cons(None, ("parse error: " + str(al_at(r, 1))))
+    elif al_truthy(xal_ast_depth_exceeds_p([cons(al_at(r, 1), 0)], 2048)):
+        return cons(None, "AST nesting depth exceeds maximum (2048)")
     elif al_truthy(xal_has_f64_p([al_at(r, 1)])):
         return cons(
             None,

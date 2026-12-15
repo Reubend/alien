@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 37 fns, 0 structs | 19 effectful]
+% [Alien pure view (erlang) | 38 fns, 0 structs | 19 effectful]
 % effects: sys-exec=6
 -module(alien_mod).
 -export([xal_run_self_test_in/2, xal_run_self_test/1, xal_print_help/0, xal_default_opts/0, xal_take_str/4, xal_parse_jobs_str/1, xal_take_jobs/2, xal_parse_args_loop/2, xal_format_stats/4, xal_as_verify_lean/5, xal_run_extract_file/1, xa_cli_main/0]).
@@ -395,9 +395,12 @@ xal_as_load_one_source(Path, Qdefs, StandaloneP) ->
                     Pr = al_try_parse_lisp(al_cdr(Rd)),
                     case (not (al_at(Pr, 0) =:= ok)) of
                         true -> al_cons(nil, ("parse error in " ++ Path ++ ": " ++ al_str(al_at(Pr, 1))));
-                        false -> case (Qdefs =:= nil orelse Qdefs =:= []) of
-                            true -> al_cons(true, al_at(Pr, 1));
-                            false -> xal_as_extract_quoted_defs(al_at(Pr, 1), Qdefs, StandaloneP)
+                        false -> case al_truthy(xal_ast_depth_exceeds_p([al_cons(al_at(Pr, 1), 0)], 2048)) of
+                            true -> al_cons(nil, ("parse error in " ++ Path ++ ": AST nesting depth exceeds maximum (2048)"));
+                            false -> case (Qdefs =:= nil orelse Qdefs =:= []) of
+                                true -> al_cons(true, al_at(Pr, 1));
+                                false -> xal_as_extract_quoted_defs(al_at(Pr, 1), Qdefs, StandaloneP)
+                            end
                         end
                     end
             end
@@ -687,17 +690,37 @@ xal_run_alien_s(Opts) ->
         end
     end.
 
-%% Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+%% Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 % local
 % -spec xal_parse_lisp_for_roots(string()) -> xal_respair().
 xal_parse_lisp_for_roots(Src) ->
     R = al_try_parse_lisp(Src),
     case (not (al_at(R, 0) =:= ok)) of
         true -> al_cons(nil, ("parse error: " ++ al_str(al_at(R, 1))));
-        false -> case al_truthy(xal_has_f64_p([al_at(R, 1)])) of
-            true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
-            false -> al_cons(true, al_at(R, 1))
+        false -> case al_truthy(xal_ast_depth_exceeds_p([al_cons(al_at(R, 1), 0)], 2048)) of
+            true -> al_cons(nil, "AST nesting depth exceeds maximum (2048)");
+            false -> case al_truthy(xal_has_f64_p([al_at(R, 1)])) of
+                true -> al_cons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
+                false -> al_cons(true, al_at(R, 1))
+            end
         end
+    end.
+
+%% Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+% local
+% -spec xal_check_self_test_conflicts(#{string() => any()}) -> string() | nil.
+xal_check_self_test_conflicts(Opts) ->
+    case (al_truthy(al_map_get_or(Opts, "file", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "out", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "module-set", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "roots", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "emit-prelude", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "import-prelude", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "alien-s", nil)) orelse
+        al_truthy(al_map_get_or(Opts, "stats", nil)) orelse
+        al_truthy(xal_check_no_alien_s_flags(Opts))) of
+        true -> "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)";
+        false -> nil
     end.
 
 %% Returns an error message if any `--alien-s`-only option was passed without `--alien-s`.
@@ -915,12 +938,16 @@ xal_safe_read_file(Path) ->
 xal_run_extract_file(Opts) ->
     InPath = al_map_get_or(Opts, "file", nil),
     OutPath = al_map_get_or(Opts, "out", nil),
+    Oerr = case (InPath =:= nil orelse InPath =:= []) of
+        true -> nil;
+        false -> xal_validate_out_path(OutPath, [InPath])
+    end,
     case (InPath =:= nil orelse InPath =:= []) of
         true -> xal_err("missing --file <in.aln> (or pass --self-test / --help)");
         false -> case (not al_truthy(xal_regular_file_p(InPath))) of
             true -> xal_err(("input file not found: " ++ InPath));
-            false -> case (not al_null(xal_validate_out_path(OutPath, [InPath]))) of
-                true -> xal_err(xal_validate_out_path(OutPath, [InPath]));
+            false -> case (not (Oerr =:= nil orelse Oerr =:= [])) of
+                true -> xal_err(Oerr);
                 false -> T0 = sys_time_ns(),
                 RootsS = al_map_get_or(Opts, "roots", nil),
                 Roots = case (RootsS =:= nil orelse RootsS =:= []) of
@@ -1031,7 +1058,11 @@ xa_cli_main() ->
                     case al_truthy(maps:get("help", Opts, nil)) of
                         true -> xal_print_help();
                         false -> case al_truthy(maps:get("self-test", Opts, nil)) of
-                            true -> xal_run_self_test(Opts);
+                            true -> Serr = xal_check_self_test_conflicts(Opts),
+                            case (not (Serr =:= nil orelse Serr =:= [])) of
+                                true -> xal_err(Serr);
+                                false -> xal_run_self_test(Opts)
+                            end;
                             false -> case al_truthy(maps:get("alien-s", Opts, nil)) of
                                 true -> xal_run_alien_s(Opts);
                                 false -> Bad = xal_check_no_alien_s_flags(Opts),

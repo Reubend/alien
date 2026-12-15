@@ -379,6 +379,7 @@
       ((null ks) (fail "a --key is malformed (demo:N, demo:N:ROLE or PATH:ROLE, ROLE one of 1, 2, 4, 8)"))
       ((or (fx< ep 1) (fx> ep 4294967295) (fx< dc 1) (fx> dc 4294967295)) (fail "--epoch and --device-class must be 1..4294967295"))
       ((not (thresholds-ok-p thr)) (fail "--thr needs four thresholds in 0..8"))
+      ((not (m5cli/out-path-safe-p out)) (fail "--out is invalid or traverses a symbolic link"))
       ((not (out-free-p out (key-paths (arg-all args "--key" nil) nil))) (fail "--out names a key file"))
       (t (let* ((set (bc/make-trustanchorset 1 ep dc (int-tok (at thr 0)) (int-tok (at thr 1)) (int-tok (at thr 2)) (int-tok (at thr 3)) pin ks))
                 (w (bc/bpk-aost1-encode set)) (d (bc/bpk-aost1-decode w)))
@@ -423,6 +424,7 @@
       ((fx= (len raw) 0) (fail "the document is empty (every signed document is a non-empty AOST1, AOSU1, AOSTR1, AOSA1 or AOSPR1)"))
       ((fx> (len keys) 16) (fail "a SigBlock holds at most 16 entries"))
       ((not (distinct-keys-p keys)) (fail "the same key is given twice"))
+      ((not (m5cli/out-path-safe-p out)) (fail "--out is invalid or traverses a symbolic link"))
       ((not (out-free-p out (cons doc (file-refs (arg-all args "--key" nil) nil)))) (fail "--out names the document or a key file"))
       (t (let ((b (sign-doc keys kind raw)))
            (cond
@@ -597,6 +599,7 @@
     (cond
       ((or (null sp-path) (null out)) (usage))
       ((null raw) (fail "no such spec, or it exceeds 1 MiB"))
+      ((not (m5cli/out-path-safe-p out)) (fail "--out is invalid or traverses a symbolic link"))
       ((not (out-free-p out (cons sp-path (build-paths (spec-of sp-path raw)))))
        (fail "--out names the spec or one of its payload files"))
       (t (let ((m (spec-manifest (spec-of sp-path raw))))
@@ -1259,11 +1262,6 @@
   (let ((r (xa-try (lambda () -> bool (or (sh/exists-p path) (sh/symlink-p path))))))
     (if (eq (at r 0) 'ok) (at r 1) t)))
 
-;; True when path is a symbolic link; a probe error counts as one (fail closed).
-(def- link-p ((path str)) -> bool (!fs-ro !try)
-  (let ((r (xa-try (lambda () -> bool (sh/symlink-p path)))))
-    (if (eq (at r 0) 'ok) (at r 1) t)))
-
 ;; The bytes of the file named by key, at most cap bytes, or nil.
 (def- sfile-cap ((sp Spec) (key str) (cap i64)) -> (? str) (!fs-ro !try !fs)
   (let ((ts (sget sp key)))
@@ -1280,7 +1278,8 @@
       ((null hraw) (fail "no such release history, or it exceeds 16 MiB"))
       ((and (null hp) (not (flag-p args "--first-release"))) (fail "release needs --history FILE, or --first-release for the first one"))
       ((and (not (null ho)) (taken-p ho)) (fail "--history-out must name a new file"))
-      ((link-p out) (fail "--out must not be a symbolic link"))
+      ((or (not (m5cli/out-path-safe-p out)) (and (not (null ho)) (not (m5cli/out-path-safe-p ho))))
+       (fail "--out or --history-out is invalid or traverses a symbolic link"))
       (t (let ((sp (spec-of sp-path raw)))
            (if (not (out-distinct-p out ho (cons sp-path (if (null hp) nil (list hp))) sp))
                (fail "--out or --history-out names an input of this release or each other (spec, history, spec files, keys)")
@@ -1796,6 +1795,7 @@
            (fx< othr 1) (fx> othr 8) (fx> othr (len ok-refs))
            (fx< nthr 1) (fx> nthr 8) (fx> nthr (len nk-refs))) (usage))
       ((not (bc/bpk-app-id-p aid)) (fail "--app-id violates the Section 5.2 dotted grammar"))
+      ((not (m5cli/out-path-safe-p out)) (fail "--out prefix is invalid or traverses a symbolic link"))
       (t (let* ((p1 (cat out ".aospr1")) (p2 (cat out ".old.sig"))
                 (p3 (cat out ".new.sig")) (p4 (cat out ".store.sig"))
                 (lck (cat out ".lck")))

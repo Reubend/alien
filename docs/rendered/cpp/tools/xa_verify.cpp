@@ -605,12 +605,16 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     } else if (al_equal(a, "--file")) {
       if (al_is_null(rest)) {
         return al_cons(nullptr, "--file requires a path");
+      } else if (!(al_is_null(al_map_get_or(opts, "file", nullptr)))) {
+        return al_cons(nullptr, "duplicate --file option");
       } else {
         return xan_parse_args(al_tail(rest), al_put(opts, "file", al_head(rest)));
       }
     } else if (al_equal(a, "--equiv-orig")) {
       if (al_is_null(rest)) {
         return al_cons(nullptr, "--equiv-orig requires a path");
+      } else if (!(al_is_null(al_map_get_or(opts, "equiv-orig", nullptr)))) {
+        return al_cons(nullptr, "duplicate --equiv-orig option");
       } else {
         return xan_parse_args(al_tail(rest), al_put(opts, "equiv-orig", al_head(rest)));
       }
@@ -651,7 +655,14 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       if (al_truthy(al_map_get_or(opts, "help", nullptr))) {
         return xan_print_help();
       } else if (al_truthy(al_map_get_or(opts, "self-test", nullptr))) {
-        return xan_run_self_test();
+        if (al_truthy(al_map_get_or(opts, "file", nullptr)) ||
+          al_truthy(al_map_get_or(opts, "equiv-orig", nullptr)) ||
+          al_truthy(al_map_get_or(opts, "json", nullptr)) ||
+          al_truthy(al_map_get_or(opts, "stats", nullptr))) {
+          return xan_err("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats");
+        } else {
+          return xan_run_self_test();
+        }
       } else {
         const auto fp = al_map_get_or(opts, "file", nullptr);
         const auto orig_fp = al_map_get_or(opts, "equiv-orig", nullptr);

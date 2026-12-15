@@ -124,7 +124,7 @@ export function xaireParseCli(args: XaaeStrList, cfg: XaaeStrMap): XaaeParseRes 
         if (((fv === null) || (!al_truthy(fixnump(fv))) || (fv < 0n))) {
           return cons(null, ("invalid --fuel value: " + fs));
         } else {
-          return xaireParseCli(tail(rem), mapPut(cfg, "fuel", fv));
+          return xaireParseCli(tail(rem), mapPut(mapPut(cfg, "fuel", fv), "fuel-set", true));
         }
       }
     } else if (al_equal(a, "--expect-trap")) {
@@ -200,7 +200,17 @@ export function xaCliMain(): bigint {
     if (al_truthy((cfg.get("help") ?? null))) {
       return xairePrintHelp();
     } else if (al_truthy((cfg.get("self-test") ?? null))) {
-      return xaireReportSelfTests(xaireRunAllSelfTests(), 0n, 0n);
+      if ((al_truthy((cfg.get("file") ?? null)) ||
+        al_truthy((cfg.get("eval") ?? null)) ||
+        al_truthy((cfg.get("call") ?? null)) ||
+        al_truthy((cfg.get("args") ?? null)) ||
+        al_truthy((cfg.get("check-facts") ?? null)) ||
+        al_truthy((cfg.get("expect-trap") ?? null)) ||
+        al_truthy((cfg.get("fuel-set") ?? null)))) {
+        return xaireUsageErr("--self-test cannot be combined with execution options");
+      } else {
+        return xaireReportSelfTests(xaireRunAllSelfTests(), 0n, 0n);
+      }
     } else if ((((cfg.get("file") ?? null) === null) && ((cfg.get("eval") ?? null) === null))) {
       return xaireUsageErr("must specify --self-test, --file <path>, or --eval '<air-module>'");
     } else if (((!((cfg.get("file") ?? null) === null)) && (!((cfg.get("eval") ?? null) === null)))) {

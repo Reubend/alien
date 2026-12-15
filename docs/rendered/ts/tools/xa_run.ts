@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 1 fns, 0 structs | 1 effectful]
+// [Alien pure view (ts) | 2 fns, 0 structs | 1 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -49,12 +49,16 @@ export function xaCliMain(): bigint {
     return xarLetOkWith(
       e(xarErr(e, 2n)),
       (opts(xarParseArgsLoop(args, xarDefaultOpts())))(),
-      (al_truthy(al_map_get_or(opts, "help", null)) ? xarPrintHelp() : (al_truthy(al_map_get_or(opts, "self-test", null)) ? (() => {
-        const selfExe = xarRealSelfExe(argv0);
-        const selfDir = (al_truthy(xarAbsPathP(selfExe)) ? xarDirname(selfExe) : "");
-        const mnts = xarLoadMountinfo();
-        return xarRunSelfTest(opts, selfExe, selfDir, mnts);
-      })() : ((al_truthy(al_map_get_or(opts, "strict-types", null)) &&
+      (al_truthy(al_map_get_or(opts, "help", null)) ? xarPrintHelp() : (al_truthy(al_map_get_or(opts, "self-test", null)) ? (
+        al_truthy(xarSelfTestConflictP(opts))
+          ? xarErr("--self-test cannot be combined with a script or execution options", 2n)
+          : (() => {
+            const selfExe = xarRealSelfExe(argv0);
+            const selfDir = (al_truthy(xarAbsPathP(selfExe)) ? xarDirname(selfExe) : "");
+            const mnts = xarLoadMountinfo();
+            return xarRunSelfTest(opts, selfExe, selfDir, mnts);
+          })()
+      ) : ((al_truthy(al_map_get_or(opts, "strict-types", null)) &&
         al_truthy(al_map_get_or(opts, "no-typecheck", null))) ? xarErr("--strict-types cannot be combined with --no-typecheck", 2n) : ((al_truthy(al_map_get_or(opts, "build-only", null)) &&
         al_truthy(al_map_get_or(opts, "no-cache", null))) ? xarErr("--build-only cannot be combined with --no-cache", 2n) : ((al_map_get_or(opts, "script", null) === null) ? xarErr("missing <script.aln> (use --help for usage)", 2n) : (() => {
         const scriptPath = al_map_get_or(opts, "script", "");
@@ -109,5 +113,45 @@ export function xaCliMain(): bigint {
       })())))))
     );
   }
+}
+
+/** Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed). */
+// local
+function xarSelfTestConflictP(opts: XarOpts): boolean {
+  return (
+    (!(al_map_get_or(opts, "script", null) === null))
+      ? true
+      : al_or(
+        al_map_get_or(opts, "build-only", null),
+        () => al_or(
+          al_map_get_or(opts, "no-cache", null),
+          () => al_or(
+            al_map_get_or(opts, "no-typecheck", null),
+            () => al_or(
+              al_map_get_or(opts, "strict-types", null),
+              () => al_or(
+                al_map_get_or(opts, "o2", null),
+                () => al_or(
+                  al_map_get_or(opts, "check-contracts", null),
+                  () => al_or(
+                    al_map_get_or(opts, "fast", null),
+                    () => al_or(
+                      al_map_get_or(opts, "shake", null),
+                      () => (
+                        al_bool((!(al_map_get_or(opts, "caps", null) === null))) ||
+                        (
+                          al_bool((!(al_map_get_or(opts, "lib-dir", null) === null))) ||
+                          al_bool((!(al_map_get_or(opts, "cache-dir", null) === null)))
+                        )
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+  );
 }
 

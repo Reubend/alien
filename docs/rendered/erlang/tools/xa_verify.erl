@@ -223,12 +223,18 @@ xan_parse_args(Args, Opts) ->
                             false -> case (A =:= "--file") of
                                 true -> case (Rest =:= nil orelse Rest =:= []) of
                                     true -> al_cons(nil, "--file requires a path");
-                                    false -> xan_parse_args(al_cdr(Rest), al_put(Opts, "file", al_car(Rest)))
+                                    false -> case (not al_null(al_map_get_or(Opts, "file", nil))) of
+                                        true -> al_cons(nil, "duplicate --file option");
+                                        false -> xan_parse_args(al_cdr(Rest), al_put(Opts, "file", al_car(Rest)))
+                                    end
                                 end;
                                 false -> case (A =:= "--equiv-orig") of
                                     true -> case (Rest =:= nil orelse Rest =:= []) of
                                         true -> al_cons(nil, "--equiv-orig requires a path");
-                                        false -> xan_parse_args(al_cdr(Rest), al_put(Opts, "equiv-orig", al_car(Rest)))
+                                        false -> case (not al_null(al_map_get_or(Opts, "equiv-orig", nil))) of
+                                            true -> al_cons(nil, "duplicate --equiv-orig option");
+                                            false -> xan_parse_args(al_cdr(Rest), al_put(Opts, "equiv-orig", al_car(Rest)))
+                                        end
                                     end;
                                     false -> xan_err_cat("unknown argument: ", A)
                                 end
@@ -270,7 +276,13 @@ xa_cli_main() ->
                     case al_truthy(al_map_get_or(Opts, "help", nil)) of
                         true -> xan_print_help();
                         false -> case al_truthy(al_map_get_or(Opts, "self-test", nil)) of
-                            true -> xan_run_self_test();
+                            true -> case (al_truthy(al_map_get_or(Opts, "file", nil)) orelse
+                                al_truthy(al_map_get_or(Opts, "equiv-orig", nil)) orelse
+                                al_truthy(al_map_get_or(Opts, "json", nil)) orelse
+                                al_truthy(al_map_get_or(Opts, "stats", nil))) of
+                                true -> xan_err("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats");
+                                false -> xan_run_self_test()
+                            end;
                             false -> Fp = al_map_get_or(Opts, "file", nil),
                             OrigFp = al_map_get_or(Opts, "equiv-orig", nil),
                             case (Fp =:= nil orelse Fp =:= []) of

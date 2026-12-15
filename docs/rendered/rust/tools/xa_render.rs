@@ -86,7 +86,11 @@ pub fn xar_parse_args_loop(args: XarStrlist, opts: HashMap<Val, Val>) -> XarPars
         if al_truthy(&(xar_str_eq2(a, "--help", "-h"))) {
             xar_parse_args_loop(rest, map_put(opts, "help", true))
         } else if (a == "--file") {
-            xar_take_str(a, rest, opts, "file")
+            if (!opts.get("file").is_none()) {
+                cons(None, "duplicate --file / input file argument")
+            } else {
+                xar_take_str(a, rest, opts, "file")
+            }
         } else if (a == "--lang") {
             if rest.is_none() {
                 cons(None, "missing value for --lang")
@@ -95,11 +99,15 @@ pub fn xar_parse_args_loop(args: XarStrlist, opts: HashMap<Val, Val>) -> XarPars
                 if nl.is_none() {
                     cons(None, concat("unsupported --lang: ", head(rest)))
                 } else {
-                    xar_parse_args_loop(tail(rest), map_put(opts, "lang", nl))
+                    xar_parse_args_loop(tail(rest), map_put(map_put(opts, "lang", nl), "lang-set", true))
                 }
             }
         } else if (a == "--out") {
-            xar_take_str(a, rest, opts, "out")
+            if (!opts.get("out").is_none()) {
+                cons(None, "duplicate --out option")
+            } else {
+                xar_take_str(a, rest, opts, "out")
+            }
         } else if (a == "--annotate") {
             xar_parse_args_loop(rest, map_put(opts, "annotate", true))
         } else if (a == "--stats") {
@@ -255,12 +263,13 @@ fn xar_validate_out_path(out_path: Val, in_path: String) -> Val {
 pub fn xar_run_render_file(opts: HashMap<Val, Val>) -> i64 {
     let in_path = opts.get("file");
     let out_path = opts.get("out");
+    let oerr = (if in_path.is_none() { None } else { xar_validate_out_path(out_path, in_path) });
     if in_path.is_none() {
         xar_err("missing --file <in.aln> or <in.aln> (use --help for usage)")
     } else if (!al_truthy(&(xar_try_regular_file_p(in_path)))) {
         xar_err(concat("input file not found: ", in_path))
-    } else if (!((xar_validate_out_path(out_path, in_path)).is_none())) {
-        xar_err(xar_validate_out_path(out_path, in_path))
+    } else if (!oerr.is_none()) {
+        xar_err(oerr)
     } else {
         let t0 = sys_time_ns();
         let rd = xa_try(
@@ -372,7 +381,15 @@ pub fn xa_cli_main() -> Val {
             if al_truthy(&(opts.get("help"))) {
                 xar_print_help()
             } else if al_truthy(&(opts.get("self-test"))) {
-                xar_run_self_test()
+                if (al_truthy(&(opts.get("file"))) ||
+                    al_truthy(&(opts.get("out"))) ||
+                    al_truthy(&(opts.get("lang-set"))) ||
+                    al_truthy(&(opts.get("annotate"))) ||
+                    al_truthy(&(opts.get("stats")))) {
+                    xar_err("--self-test cannot be combined with other options or input files")
+                } else {
+                    xar_run_self_test()
+                }
             } else {
                 xar_run_render_file(opts)
             }

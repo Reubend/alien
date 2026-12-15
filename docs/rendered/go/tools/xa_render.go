@@ -267,7 +267,11 @@ func xarParseArgsLoop(args XarStrlist, opts map[any]any) XarParseres {
 		if alTruthy(xarStrEq2(a, "--help", "-h")) {
 			return xarParseArgsLoop(rest, alPut(opts, "help", true))
 		} else if alEqual(a, "--file") {
-			return xarTakeStr(a, rest, opts, "file")
+			if (!(alGet(opts, "file") == nil)) {
+				return alCons(nil, "duplicate --file / input file argument")
+			} else {
+				return xarTakeStr(a, rest, opts, "file")
+			}
 		} else if alEqual(a, "--lang") {
 			if (rest == nil) {
 				return alCons(nil, "missing value for --lang")
@@ -276,11 +280,15 @@ func xarParseArgsLoop(args XarStrlist, opts map[any]any) XarParseres {
 				if (nl == nil) {
 					return alCons(nil, alCat("unsupported --lang: ", alHead(rest)))
 				} else {
-					return xarParseArgsLoop(alTail(rest), alPut(opts, "lang", nl))
+					return xarParseArgsLoop(alTail(rest), alPut(alPut(opts, "lang", nl), "lang-set", true))
 				}
 			}
 		} else if alEqual(a, "--out") {
-			return xarTakeStr(a, rest, opts, "out")
+			if (!(alGet(opts, "out") == nil)) {
+				return alCons(nil, "duplicate --out option")
+			} else {
+				return xarTakeStr(a, rest, opts, "out")
+			}
 		} else if alEqual(a, "--annotate") {
 			return xarParseArgsLoop(rest, alPut(opts, "annotate", true))
 		} else if alEqual(a, "--stats") {
@@ -440,12 +448,13 @@ func xarValidateOutPath(outPath any, inPath string) any {
 func xarRunRenderFile(opts map[any]any) int64 {
 	inPath := alGet(opts, "file")
 	outPath := alGet(opts, "out")
+	oerr := func() any { if (inPath == nil) { return nil }; return xarValidateOutPath(outPath, inPath) }()
 	if (inPath == nil) {
 		return xarErr("missing --file <in.aln> or <in.aln> (use --help for usage)")
 	} else if (!alTruthy(xarTryRegularFileP(inPath))) {
 		return xarErr(alCat("input file not found: ", inPath))
-	} else if (!(xarValidateOutPath(outPath, inPath) == nil)) {
-		return xarErr(xarValidateOutPath(outPath, inPath))
+	} else if (!(oerr == nil)) {
+		return xarErr(oerr)
 	} else {
 		t0 := sysTimeNs()
 		rd := xaTry(
@@ -553,7 +562,15 @@ func xaCliMain() any {
 			if alTruthy(alGet(opts, "help")) {
 				return xarPrintHelp()
 			} else if alTruthy(alGet(opts, "self-test")) {
-				return xarRunSelfTest()
+				if (alTruthy(alGet(opts, "file")) ||
+					alTruthy(alGet(opts, "out")) ||
+					alTruthy(alGet(opts, "lang-set")) ||
+					alTruthy(alGet(opts, "annotate")) ||
+					alTruthy(alGet(opts, "stats"))) {
+					return xarErr("--self-test cannot be combined with other options or input files")
+				} else {
+					return xarRunSelfTest()
+				}
 			} else {
 				return xarRunRenderFile(opts)
 			}

@@ -1,5 +1,5 @@
 // [Alien pure view (go) | 21 fns, 0 structs | 11 effectful]
-// effects: sys-exec=18
+// effects: sys-exec=22
 package alien
 
 // Alien semantics helpers used below
@@ -370,15 +370,7 @@ func xafParseCli(args any, inPlace any, checkOnly any, selfTest any, flags any, 
 		} else if alEqual(a, "--fold-macros") {
 			return xafParseCli(alTail(args), inPlace, checkOnly, selfTest, alPut(flags, 4, true), dcfg, files)
 		} else if alEqual(a, "--fold-discovered") {
-			return xafParseCli(
-				alTail(args),
-				inPlace,
-				checkOnly,
-				selfTest,
-				[]any{nil, nil, nil, nil, true, true},
-				dcfg,
-				files,
-			)
+			return xafParseCli(alTail(args), inPlace, checkOnly, selfTest, alPut(flags, 5, true), dcfg, files)
 		} else if alEqual(a, "--discover-macros") {
 			return xafParseCli(
 				alTail(args),
@@ -505,13 +497,22 @@ func xafCliModeError(inPlace any, checkOnly any, selfTest any, flags any, dcfg a
 					return alOr(
 						(!(alTruthy(alAt(flags, 2)))),
 						func() any {
-							return alOr((!(alTruthy(alAt(flags, 3)))), func() any { return alAt(flags, 4) })
+							return alOr(
+								(!(alTruthy(alAt(flags, 3)))),
+								func() any {
+									return alOr(alAt(flags, 4), func() any { return alAt(flags, 5) })
+								},
+							)
 						},
 					)
 				},
 			)
 		},
 	)
+	noPass := ((!(alTruthy(alAt(flags, 0)))) ||
+		(!(alTruthy(alAt(flags, 1)))) ||
+		(!(alTruthy(alAt(flags, 2)))) ||
+		(!(alTruthy(alAt(flags, 3)))))
 	discovery := alAt(dcfg, 0)
 	tuning := alAt(dcfg, 6)
 	if (alTruthy(selfTest) &&
@@ -524,6 +525,10 @@ func xafCliModeError(inPlace any, checkOnly any, selfTest any, flags any, dcfg a
 		return "--self-test cannot be combined with formatting, discovery, or file arguments"
 	} else if (alTruthy(inPlace) && alTruthy(checkOnly)) {
 		return "-i/--in-place and --check are mutually exclusive"
+	} else if (alTruthy(alAt(flags, 4)) && alTruthy(alAt(flags, 5))) {
+		return "--fold-macros and --fold-discovered are mutually exclusive"
+	} else if (alTruthy(alAt(flags, 5)) && alTruthy(noPass)) {
+		return "--fold-discovered cannot be combined with --no-* formatting flags"
 	} else if (alTruthy(alAt(dcfg, 4)) && alTruthy(alAt(dcfg, 5))) {
 		return "--discover-macros and --discover-higher-order are mutually exclusive"
 	} else if (alTruthy(tuning) && (!alTruthy(discovery))) {
@@ -650,6 +655,10 @@ func xafStCliDiscoveryModes() any {
 	rReversed := sysExec([]any{self, "--discover-higher-order", "--discover-macros", "unused.aln"}, "")
 	rTuning := sysExec([]any{self, "--discover-prefix", "foo", "unused.aln"}, "")
 	rEmpty := sysExec([]any{self, "--check"}, "")
+	rFmix1 := sysExec([]any{self, "--fold-macros", "--fold-discovered", "unused.aln"}, "")
+	rFmix2 := sysExec([]any{self, "--fold-discovered", "--fold-macros", "unused.aln"}, "")
+	rFno1 := sysExec([]any{self, "--fold-discovered", "--no-letstar", "unused.aln"}, "")
+	rFno2 := sysExec([]any{self, "--no-letstar", "--fold-discovered", "unused.aln"}, "")
 	ok := alAnd(
 		(nth(0, rCheck) == 2),
 		func() any {
@@ -687,19 +696,59 @@ func xafStCliDiscoveryModes() any {
 																								(stringFind(nth(2, rTuning), "discovery tuning requires", 0) >= 0),
 																								func() any {
 																									return alAnd(
-																										xafStSelfTestConflictP([]any{"--discover-macros"}),
+																										(nth(0, rFmix1) == 2),
 																										func() any {
 																											return alAnd(
-																												xafStSelfTestConflictP([]any{"--no-letstar"}),
+																												(stringFind(nth(2, rFmix1), "mutually exclusive", 0) >= 0),
 																												func() any {
 																													return alAnd(
-																														xafStSelfTestConflictP([]any{"--discover-prefix", "foo"}),
+																														(nth(0, rFmix2) == 2),
 																														func() any {
 																															return alAnd(
-																																xafStSelfTestConflictP([]any{"--discover-min-gain", "25"}),
+																																alEqual(nth(2, rFmix2), nth(2, rFmix1)),
 																																func() any {
-																																	return ((nth(0, rEmpty) == 2) &&
-																																		(stringFind(nth(2, rEmpty), "at least one input file is required", 0) >= 0))
+																																	return alAnd(
+																																		(nth(0, rFno1) == 2),
+																																		func() any {
+																																			return alAnd(
+																																				(stringFind(nth(2, rFno1), "cannot be combined", 0) >= 0),
+																																				func() any {
+																																					return alAnd(
+																																						(nth(0, rFno2) == 2),
+																																						func() any {
+																																							return alAnd(
+																																								alEqual(nth(2, rFno2), nth(2, rFno1)),
+																																								func() any {
+																																									return alAnd(
+																																										xafStSelfTestConflictP([]any{"--discover-macros"}),
+																																										func() any {
+																																											return alAnd(
+																																												xafStSelfTestConflictP([]any{"--no-letstar"}),
+																																												func() any {
+																																													return alAnd(
+																																														xafStSelfTestConflictP([]any{"--discover-prefix", "foo"}),
+																																														func() any {
+																																															return alAnd(
+																																																xafStSelfTestConflictP([]any{"--discover-min-gain", "25"}),
+																																																func() any {
+																																																	return ((nth(0, rEmpty) == 2) &&
+																																																		(stringFind(nth(2, rEmpty), "at least one input file is required", 0) >= 0))
+																																																},
+																																															)
+																																														},
+																																													)
+																																												},
+																																											)
+																																										},
+																																									)
+																																								},
+																																							)
+																																						},
+																																					)
+																																				},
+																																			)
+																																		},
+																																	)
 																																},
 																															)
 																														},
@@ -764,7 +813,13 @@ func xaCliMain() int64 {
 		} else if alTruthy(alAt(dcfg, 0)) {
 			return xafDiscoverFiles(files, dcfg)
 		} else {
-			return xafProcessFiles(files, inPlace, checkOnly, flags, 0)
+			return xafProcessFiles(
+				files,
+				inPlace,
+				checkOnly,
+				func() any { if alTruthy(alAt(flags, 5)) { return []any{nil, nil, nil, nil, true, true} }; return flags }(),
+				0,
+			)
 		}
 	}
 }

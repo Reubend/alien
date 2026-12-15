@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 198 fns, 0 structs | 7 effectful]
+// [Alien pure view (js) | 202 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1596,8 +1596,100 @@ function xarHasVecLoop(x) {
   }
 }
 
+/** Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack. */
+// local
+/** @param {bigint} i @param {bigint} d @param {bigint} t1 */
+function xarAstDepthPushVec(v, i, d, t1, stk) {
+  if ((i < 0n)) {
+    return stk;
+  } else {
+    const el = al_at(v, i);
+    return xarAstDepthPushVec(v, al_wrap((i - 1n)), d, t1, ((pairp(el) || vecp(el)) ? cons([el, d, t1], stk) : stk));
+  }
+}
+
+/** Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector. */
+// local
+/** @param {bigint} d @param {bigint} tot */
+function xarAstDepthPush(x, d, tot, stk) {
+  if ((pairp(x) || vecp(x))) {
+    return cons([x, d, tot], stk);
+  } else {
+    return stk;
+  }
+}
+
+/** Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened. */
+// local
+/** @param {bigint} d @param {bigint} t1 */
+function xarAstDepthPushCond(cs, d, t1, stk) {
+  if ((!pairp(cs))) {
+    return xarAstDepthPush(cs, al_wrap((d + 1n)), t1, stk);
+  } else {
+    const cl = head(cs);
+    return xarAstDepthPushCond(tail(cs), d, t1, (
+      pairp(cl)
+        ? xarAstDepthPush(head(cl), al_wrap((d + 1n)), t1, xarAstDepthPush(tail(cl), d, t1, stk))
+        : xarAstDepthPush(cl, al_wrap((d + 1n)), t1, stk)
+    ));
+  }
+}
+
 /**
- * Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+ * Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+ * Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+ */
+// local
+/** @param {bigint} cap @param {bigint} totCap @returns {boolean} */
+function xarAstDepthExceedsP(stk, cap, totCap) {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const item = head(stk);
+    const x = al_at(item, 0n);
+    const d = al_at(item, 1n);
+    const tot = al_at(item, 2n);
+    const rest = tail(stk);
+    if (((d > cap) || (tot > totCap))) {
+      return true;
+    } else if (pairp(x)) {
+      const a = head(x);
+      const b = tail(x);
+      if ((al_eq(a, sym("if")) &&
+        pairp(b) &&
+        pairp(tail(b)) &&
+        ((tail(tail(b)) === null) || (pairp(tail(tail(b))) && (tail(tail(tail(b))) === null))))) {
+        const s1 = (
+          pairp(tail(tail(b)))
+            ? xarAstDepthPush(head(tail(tail(b))), d, al_wrap((tot + 1n)), rest)
+            : rest
+        );
+        const s2 = xarAstDepthPush(head(tail(b)), d, al_wrap((tot + 1n)), s1);
+        const s3 = xarAstDepthPush(head(b), al_wrap((d + 1n)), al_wrap((tot + 1n)), s2);
+        return xarAstDepthExceedsP(s3, cap, totCap);
+      } else if ((al_eq(a, sym("cond")) && pairp(b))) {
+        return xarAstDepthExceedsP(xarAstDepthPushCond(b, d, al_wrap((tot + 1n)), rest), cap, totCap);
+      } else if ((al_eq(a, sym("cons")) && pairp(b) && pairp(tail(b)) && (tail(tail(b)) === null))) {
+        const s1 = xarAstDepthPush(head(tail(b)), d, al_wrap((tot + 1n)), rest);
+        const s2 = xarAstDepthPush(head(b), al_wrap((d + 1n)), al_wrap((tot + 1n)), s1);
+        return xarAstDepthExceedsP(s2, cap, totCap);
+      } else if ((al_eq(a, sym("quote")) && pairp(b) && (tail(b) === null))) {
+        return xarAstDepthExceedsP(xarAstDepthPush(head(b), d, al_wrap((tot + 1n)), rest), cap, totCap);
+      } else {
+        const s1 = xarAstDepthPush(b, d, tot, rest);
+        const s2 = xarAstDepthPush(a, al_wrap((d + 1n)), al_wrap((tot + 1n)), s1);
+        return xarAstDepthExceedsP(s2, cap, totCap);
+      }
+    } else if (vecp(x)) {
+      return xarAstDepthExceedsP(xarAstDepthPushVec(x, al_wrap((al_len(x) - 1n)), d, al_wrap((tot + 1n)), rest), cap, totCap);
+    } else {
+      return xarAstDepthExceedsP(rest, cap, totCap);
+    }
+  }
+}
+
+/**
+ * Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
  * lower-casing error text.
  */
 /** @param {string} src @returns {XarParseRes} */
@@ -1605,10 +1697,14 @@ function xarParseLisp(src) {
   const r = tryParseLisp(src);
   if (al_eq(al_at(r, 0n), sym("ok"))) {
     const ast = al_at(r, 1n);
-    return cons(
-      true,
-      (((stringFind(src, "#(", 0n) < 0n) || (!al_truthy(xarHasVecLoop(ast)))) ? ast : xarVl(ast))
-    );
+    if (al_truthy(xarAstDepthExceedsP([[ast, 0n, 0n]], 2048n, 8192n))) {
+      return cons(null, "AST nesting depth exceeds maximum (2048)");
+    } else {
+      return cons(
+        true,
+        (((stringFind(src, "#(", 0n) < 0n) || (!al_truthy(xarHasVecLoop(ast)))) ? ast : xarVl(ast))
+      );
+    }
   } else {
     return cons(null, xarLcFirst(al_at(r, 1n)));
   }

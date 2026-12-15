@@ -1,5 +1,5 @@
 // [Alien pure view (cpp) | 21 fns, 0 structs | 11 effectful]
-// effects: sys-exec=18
+// effects: sys-exec=22
 
 #include <any>
 #include <cstddef>
@@ -697,7 +697,7 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
         in_place,
         check_only,
         self_test,
-        std::vector<AlVal>{nullptr, nullptr, nullptr, nullptr, true, true},
+        al_put(flags, int64_t{5}, true),
         dcfg,
         files
       );
@@ -871,13 +871,22 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
           return al_or(
             (!al_truthy(al_at_c<2>(flags))),
             [&]() -> AlVal {
-              return al_or((!al_truthy(al_at_c<3>(flags))), [&]() -> AlVal { return al_at_c<4>(flags); });
+              return al_or(
+                (!al_truthy(al_at_c<3>(flags))),
+                [&]() -> AlVal {
+                  return al_or(al_at_c<4>(flags), [&]() -> AlVal { return al_at_c<5>(flags); });
+                }
+              );
             }
           );
         }
       );
     }
   );
+  const auto no_pass = ((!al_truthy(al_at_c<0>(flags))) ||
+    (!al_truthy(al_at_c<1>(flags))) ||
+    (!al_truthy(al_at_c<2>(flags))) ||
+    (!al_truthy(al_at_c<3>(flags))));
   const auto discovery = al_at_c<0>(dcfg);
   const auto tuning = al_at_c<6>(dcfg);
   if (al_truthy(self_test) &&
@@ -890,6 +899,10 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     return "--self-test cannot be combined with formatting, discovery, or file arguments";
   } else if (al_truthy(in_place) && al_truthy(check_only)) {
     return "-i/--in-place and --check are mutually exclusive";
+  } else if (al_truthy(al_at_c<4>(flags)) && al_truthy(al_at_c<5>(flags))) {
+    return "--fold-macros and --fold-discovered are mutually exclusive";
+  } else if (al_truthy(al_at_c<5>(flags)) && al_truthy(no_pass)) {
+    return "--fold-discovered cannot be combined with --no-* formatting flags";
   } else if (al_truthy(al_at_c<4>(dcfg)) && al_truthy(al_at_c<5>(dcfg))) {
     return "--discover-macros and --discover-higher-order are mutually exclusive";
   } else if (al_truthy(tuning) && (!al_truthy(discovery))) {
@@ -1020,6 +1033,10 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto r_reversed = al_sys_exec(al_list(self, "--discover-higher-order", "--discover-macros", "unused.aln"), "");
   const auto r_tuning = al_sys_exec(al_list(self, "--discover-prefix", "foo", "unused.aln"), "");
   const auto r_empty = al_sys_exec(al_list(self, "--check"), "");
+  const auto r_fmix1 = al_sys_exec(al_list(self, "--fold-macros", "--fold-discovered", "unused.aln"), "");
+  const auto r_fmix2 = al_sys_exec(al_list(self, "--fold-discovered", "--fold-macros", "unused.aln"), "");
+  const auto r_fno1 = al_sys_exec(al_list(self, "--fold-discovered", "--no-letstar", "unused.aln"), "");
+  const auto r_fno2 = al_sys_exec(al_list(self, "--no-letstar", "--fold-discovered", "unused.aln"), "");
   const auto ok = al_and(
     (al_nth(int64_t{0}, r_check) == int64_t{2}),
     [&]() -> AlVal {
@@ -1057,19 +1074,59 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
                                                 (al_string_find(al_nth(int64_t{2}, r_tuning), "discovery tuning requires", int64_t{0}) >= int64_t{0}),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    xaf_st_self_test_conflict_p(al_list("--discover-macros")),
+                                                    (al_nth(int64_t{0}, r_fmix1) == int64_t{2}),
                                                     [&]() -> AlVal {
                                                       return al_and(
-                                                        xaf_st_self_test_conflict_p(al_list("--no-letstar")),
+                                                        (al_string_find(al_nth(int64_t{2}, r_fmix1), "mutually exclusive", int64_t{0}) >= int64_t{0}),
                                                         [&]() -> AlVal {
                                                           return al_and(
-                                                            xaf_st_self_test_conflict_p(al_list("--discover-prefix", "foo")),
+                                                            (al_nth(int64_t{0}, r_fmix2) == int64_t{2}),
                                                             [&]() -> AlVal {
                                                               return al_and(
-                                                                xaf_st_self_test_conflict_p(al_list("--discover-min-gain", "25")),
+                                                                al_equal(al_nth(int64_t{2}, r_fmix2), al_nth(int64_t{2}, r_fmix1)),
                                                                 [&]() -> AlVal {
-                                                                  return ((al_nth(int64_t{0}, r_empty) == int64_t{2}) &&
-                                                                    (al_string_find(al_nth(int64_t{2}, r_empty), "at least one input file is required", int64_t{0}) >= int64_t{0}));
+                                                                  return al_and(
+                                                                    (al_nth(int64_t{0}, r_fno1) == int64_t{2}),
+                                                                    [&]() -> AlVal {
+                                                                      return al_and(
+                                                                        (al_string_find(al_nth(int64_t{2}, r_fno1), "cannot be combined", int64_t{0}) >= int64_t{0}),
+                                                                        [&]() -> AlVal {
+                                                                          return al_and(
+                                                                            (al_nth(int64_t{0}, r_fno2) == int64_t{2}),
+                                                                            [&]() -> AlVal {
+                                                                              return al_and(
+                                                                                al_equal(al_nth(int64_t{2}, r_fno2), al_nth(int64_t{2}, r_fno1)),
+                                                                                [&]() -> AlVal {
+                                                                                  return al_and(
+                                                                                    xaf_st_self_test_conflict_p(al_list("--discover-macros")),
+                                                                                    [&]() -> AlVal {
+                                                                                      return al_and(
+                                                                                        xaf_st_self_test_conflict_p(al_list("--no-letstar")),
+                                                                                        [&]() -> AlVal {
+                                                                                          return al_and(
+                                                                                            xaf_st_self_test_conflict_p(al_list("--discover-prefix", "foo")),
+                                                                                            [&]() -> AlVal {
+                                                                                              return al_and(
+                                                                                                xaf_st_self_test_conflict_p(al_list("--discover-min-gain", "25")),
+                                                                                                [&]() -> AlVal {
+                                                                                                  return ((al_nth(int64_t{0}, r_empty) == int64_t{2}) &&
+                                                                                                    (al_string_find(al_nth(int64_t{2}, r_empty), "at least one input file is required", int64_t{0}) >= int64_t{0}));
+                                                                                                }
+                                                                                              );
+                                                                                            }
+                                                                                          );
+                                                                                        }
+                                                                                      );
+                                                                                    }
+                                                                                  );
+                                                                                }
+                                                                              );
+                                                                            }
+                                                                          );
+                                                                        }
+                                                                      );
+                                                                    }
+                                                                  );
                                                                 }
                                                               );
                                                             }
@@ -1134,7 +1191,13 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     } else if (al_truthy(al_at_c<0>(dcfg))) {
       return xaf_discover_files(files, dcfg);
     } else {
-      return xaf_process_files(files, in_place, check_only, flags, int64_t{0});
+      return xaf_process_files(
+        files,
+        in_place,
+        check_only,
+        al_if(al_truthy(al_at_c<5>(flags)), [&]() { return std::vector<AlVal>{nullptr, nullptr, nullptr, nullptr, true, true}; }, [&]() { return flags; }),
+        int64_t{0}
+      );
     }
   }
 }

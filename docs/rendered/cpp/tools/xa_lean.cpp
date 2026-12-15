@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 37 fns, 0 structs | 19 effectful]
+// [Alien pure view (cpp) | 38 fns, 0 structs | 19 effectful]
 // effects: sys-exec=6
 
 #include <any>
@@ -493,6 +493,7 @@ inline AlVal al_sys_stat(const std::string&) { return nullptr; }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 
 [[nodiscard]] XalRespair xal_parse_args_loop(XalStrlist args, std::unordered_map<std::string, AlVal> opts);
+[[nodiscard]] std::optional<std::string> xal_check_no_alien_s_flags(std::unordered_map<std::string, AlVal> opts);
 [[nodiscard]] AlVal xal_source_paths(auto srcs, auto acc);
 [[nodiscard]] AlVal xal_safe_write_out(std::string out_path, std::string text, auto inputs);
 [[nodiscard]] AlVal xal_safe_read_file(std::string path);
@@ -875,6 +876,8 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       const auto pr = al_try_parse_lisp(al_tail(rd));
       if (!(al_eq(al_at_c<0>(pr), al_sym("ok")))) {
         return al_cons(nullptr, al_cat("parse error in ", path, ": ", al_str(al_at_c<1>(pr))));
+      } else if (al_truthy(xal_ast_depth_exceeds_p(al_list(al_cons(al_at_c<1>(pr), int64_t{0})), int64_t{2048}))) {
+        return al_cons(nullptr, al_cat("parse error in ", path, ": AST nesting depth exceeds maximum (2048)"));
       } else if (al_list_empty(qdefs)) {
         return al_cons(true, al_at_c<1>(pr));
       } else {
@@ -1160,16 +1163,36 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   }
 }
 
-/// Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+/// Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 // local
 [[nodiscard]] XalRespair xal_parse_lisp_for_roots(std::string src) {
   const auto r = al_try_parse_lisp(src);
   if (!(al_eq(al_at_c<0>(r), al_sym("ok")))) {
     return al_cons(nullptr, al_cat("parse error: ", al_str(al_at_c<1>(r))));
+  } else if (al_truthy(xal_ast_depth_exceeds_p(al_list(al_cons(al_at_c<1>(r), int64_t{0})), int64_t{2048}))) {
+    return al_cons(nullptr, "AST nesting depth exceeds maximum (2048)");
   } else if (al_truthy(xal_has_f64_p(al_list(al_at_c<1>(r))))) {
     return al_cons(nullptr, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)");
   } else {
     return al_cons(true, al_at_c<1>(r));
+  }
+}
+
+/// Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+// local
+[[nodiscard]] std::optional<std::string> xal_check_self_test_conflicts(std::unordered_map<std::string, AlVal> opts) {
+  if (al_truthy(al_map_get_or(opts, "file", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "out", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "module-set", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "roots", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "emit-prelude", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "import-prelude", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "alien-s", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "stats", nullptr)) ||
+    al_truthy(xal_check_no_alien_s_flags(opts))) {
+    return "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)";
+  } else {
+    return std::nullopt;
   }
 }
 
@@ -1380,12 +1403,13 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] int64_t xal_run_extract_file(std::unordered_map<std::string, AlVal> opts) {
   const auto in_path = al_map_get_or(opts, "file", nullptr);
   const auto out_path = al_map_get_or(opts, "out", nullptr);
+  const auto oerr = al_if(al_is_null(in_path), [&]() { return nullptr; }, [&]() { return xal_validate_out_path(out_path, al_list(in_path)); });
   if (al_is_null(in_path)) {
     return xal_err("missing --file <in.aln> (or pass --self-test / --help)");
   } else if (!al_truthy(xal_regular_file_p(in_path))) {
     return xal_err(al_cat("input file not found: ", in_path));
-  } else if (!(al_is_null(xal_validate_out_path(out_path, al_list(in_path))))) {
-    return xal_err(xal_validate_out_path(out_path, al_list(in_path)));
+  } else if (!al_is_null(oerr)) {
+    return xal_err(oerr);
   } else {
     const auto t0 = al_sys_time_ns();
     const auto roots_s = al_map_get_or(opts, "roots", nullptr);
@@ -1486,7 +1510,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       if (al_truthy(al_get(opts, "help"))) {
         return xal_print_help();
       } else if (al_truthy(al_get(opts, "self-test"))) {
-        return xal_run_self_test(opts);
+        const auto serr = xal_check_self_test_conflicts(opts);
+        if (!al_is_null(serr)) {
+          return xal_err(serr);
+        } else {
+          return xal_run_self_test(opts);
+        }
       } else if (al_truthy(al_get(opts, "alien-s"))) {
         return xal_run_alien_s(opts);
       } else {

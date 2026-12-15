@@ -247,11 +247,15 @@ def xan_parse_args(args: XanStrlist, opts: dict[str, Any]) -> XanRespair:
         elif al_equal(a, "--file"):
             if (rest is None):
                 return cons(None, "--file requires a path")
+            elif (not (al_map_get_or(opts, "file", None) is None)):
+                return cons(None, "duplicate --file option")
             else:
                 return xan_parse_args(tail(rest), map_put(opts, "file", head(rest)))
         elif al_equal(a, "--equiv-orig"):
             if (rest is None):
                 return cons(None, "--equiv-orig requires a path")
+            elif (not (al_map_get_or(opts, "equiv-orig", None) is None)):
+                return cons(None, "duplicate --equiv-orig option")
             else:
                 return xan_parse_args(tail(rest), map_put(opts, "equiv-orig", head(rest)))
         else:
@@ -284,7 +288,13 @@ def xa_cli_main():
             if al_truthy(al_map_get_or(opts, "help", None)):
                 return xan_print_help()
             elif al_truthy(al_map_get_or(opts, "self-test", None)):
-                return xan_run_self_test()
+                if (al_truthy(al_map_get_or(opts, "file", None)) or
+                    al_truthy(al_map_get_or(opts, "equiv-orig", None)) or
+                    al_truthy(al_map_get_or(opts, "json", None)) or
+                    al_truthy(al_map_get_or(opts, "stats", None))):
+                    return xan_err("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+                else:
+                    return xan_run_self_test()
             else:
                 fp = al_map_get_or(opts, "file", None)
                 orig_fp = al_map_get_or(opts, "equiv-orig", None)

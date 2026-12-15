@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 19 fns, 0 structs | 12 effectful]
+// [Alien pure view (go) | 20 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 package alien
 
@@ -643,6 +643,21 @@ func xaoRunOptimizeFile(opts XaoOptsMap) int64 {
 	}
 }
 
+// Return an error message when `--self-test` is combined with optimization or law-listing options.
+// local
+func xaoSelfTestConflictP(opts XaoOptsMap) bool {
+	return ((!(alGet(opts, "file") == nil)) ||
+		(!(alGet(opts, "out") == nil)) ||
+		(!(alGet(opts, "laws") == nil)) ||
+		(!(alGet(opts, "emit-lean-proof") == nil)) ||
+		(!(alGet(opts, "lib-dirs") == nil)) ||
+		alTruthy(alGet(opts, "stats")) ||
+		alTruthy(alGet(opts, "equiv-orig")) ||
+		(!(alGet(opts, "self-test-in") == nil)) ||
+		alTruthy(alGet(opts, "list-builtin-laws")) ||
+		alTruthy(alGet(opts, "list-builtin-law-definitions")))
+}
+
 // Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 // !caps: (!io !fs !exec !actors !try)
 func xaCliMain() any {
@@ -657,14 +672,18 @@ func xaCliMain() any {
 			func() any {
 				if alTruthy(alGet(opts, "help")) {
 					return xaoPrintHelp()
+				} else if alTruthy(alGet(opts, "self-test")) {
+					if alTruthy(xaoSelfTestConflictP(opts)) {
+						return xaoErr("--self-test cannot be combined with optimization or law-listing options")
+					} else {
+						return xaoRunSelfTest()
+					}
 				} else if alTruthy(alGet(opts, "list-builtin-law-definitions")) {
 					return xaoListBuiltinLaws(true)
 				} else if alTruthy(alGet(opts, "list-builtin-laws")) {
 					return xaoListBuiltinLaws(nil)
 				} else if alTruthy(alGet(opts, "self-test-in")) {
 					return xaoRunSelfTestInGuarded(alGet(opts, "self-test-in"))
-				} else if alTruthy(alGet(opts, "self-test")) {
-					return xaoRunSelfTest()
 				} else {
 					return xaoRunOptimizeFile(opts)
 				}

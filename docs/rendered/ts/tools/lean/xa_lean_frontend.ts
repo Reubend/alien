@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 189 fns, 0 structs | 7 effectful]
+// [Alien pure view (ts) | 191 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -581,10 +581,47 @@ export function xalNonUtf8Msg(): string {
   return "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)";
 }
 
-/** Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal. */
+/** Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack. */
+// local
+function xalAstDepthPushVec(v: unknown, i: bigint, d1: bigint, stk: unknown): unknown {
+  if ((i < 0n)) {
+    return stk;
+  } else {
+    return xalAstDepthPushVec(v, al_wrap((i - 1n)), d1, cons(cons(al_at(v, i), d1), stk));
+  }
+}
+
+/** Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack). */
+export function xalAstDepthExceedsP(stk: unknown, cap: bigint): boolean {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const item = head(stk);
+    const x = head(item);
+    const d = tail(item);
+    const rest = tail(stk);
+    if ((d > cap)) {
+      return true;
+    } else if (pairp(x)) {
+      const a = head(x);
+      const b = tail(x);
+      const s1 = ((pairp(b) || vecp(b)) ? cons(cons(b, d), rest) : rest);
+      const s2 = ((pairp(a) || vecp(a)) ? cons(cons(a, al_wrap((d + 1n))), s1) : s1);
+      return xalAstDepthExceedsP(s2, cap);
+    } else if (vecp(x)) {
+      return xalAstDepthExceedsP(xalAstDepthPushVec(x, al_wrap((al_len(x) - 1n)), al_wrap((d + 1n)), rest), cap);
+    } else {
+      return xalAstDepthExceedsP(rest, cap);
+    }
+  }
+}
+
+/** Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals. */
 export function xalParseLisp(src: string): XalResPair {
   const forms = parseLisp(src);
-  if (al_truthy(xalHasF64P([forms]))) {
+  if (al_truthy(xalAstDepthExceedsP([cons(forms, 0n)], 2048n))) {
+    return cons(null, "AST nesting depth exceeds maximum (2048)");
+  } else if (al_truthy(xalHasF64P([forms]))) {
     return cons(
       null,
       "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"
@@ -601,6 +638,8 @@ export function xalParseLispGuarded(src: string): XalResPair {
   const r = tryParseLisp(src);
   if ((!(al_eq(al_at(r, 0n), sym("ok"))))) {
     return cons(null, ("parse error: " + al_str(al_at(r, 1n))));
+  } else if (al_truthy(xalAstDepthExceedsP([cons(al_at(r, 1n), 0n)], 2048n))) {
+    return cons(null, "AST nesting depth exceeds maximum (2048)");
   } else if (al_truthy(xalHasF64P([al_at(r, 1n)]))) {
     return cons(
       null,

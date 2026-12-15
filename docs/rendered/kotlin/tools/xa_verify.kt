@@ -124,17 +124,29 @@ fun xanParseArgs(args: XanStrlist, opts: Map<String, Any?>): XanRespair {
                 return xanParseArgs(rest, (opts + ("stats" to true)))
             }
             a == "--file" -> {
-                if (rest == null) {
-                    return Pair(null, "--file requires a path")
-                } else {
-                    return xanParseArgs(rest.second, (opts + ("file" to rest.first)))
+                when {
+                    rest == null -> {
+                        return Pair(null, "--file requires a path")
+                    }
+                    (opts.getOrDefault("file", null)) != null -> {
+                        return Pair(null, "duplicate --file option")
+                    }
+                    else -> {
+                        return xanParseArgs(rest.second, (opts + ("file" to rest.first)))
+                    }
                 }
             }
             a == "--equiv-orig" -> {
-                if (rest == null) {
-                    return Pair(null, "--equiv-orig requires a path")
-                } else {
-                    return xanParseArgs(rest.second, (opts + ("equiv-orig" to rest.first)))
+                when {
+                    rest == null -> {
+                        return Pair(null, "--equiv-orig requires a path")
+                    }
+                    (opts.getOrDefault("equiv-orig", null)) != null -> {
+                        return Pair(null, "duplicate --equiv-orig option")
+                    }
+                    else -> {
+                        return xanParseArgs(rest.second, (opts + ("equiv-orig" to rest.first)))
+                    }
                 }
             }
             else -> {
@@ -174,7 +186,14 @@ fun xaCliMain(): Any? {
                     return xanPrintHelp()
                 }
                 (opts.getOrDefault("self-test", null)) != null -> {
-                    return xanRunSelfTest()
+                    if ((opts.getOrDefault("file", null)) != null ||
+                        (opts.getOrDefault("equiv-orig", null)) != null ||
+                        (opts.getOrDefault("json", null)) != null ||
+                        (opts.getOrDefault("stats", null)) != null) {
+                        return xanErr("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+                    } else {
+                        return xanRunSelfTest()
+                    }
                 }
                 else -> {
                     val fp = opts.getOrDefault("file", null)

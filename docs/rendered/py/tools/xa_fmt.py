@@ -1,5 +1,5 @@
 # [Alien pure view (python) | 21 fns, 0 structs | 11 effectful]
-# effects: sys-exec=18
+# effects: sys-exec=22
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -11,6 +11,7 @@ def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
 def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
 def al_num_eq(a, b): return type(a) is type(b) and type(a) in (int, float) and a == b  # =: strict numeric equality (bool != int, int != float)
+def al_or(a, b): return a if al_truthy(a) else b()  # Alien `or`: first non-nil operand
 def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
     if a is b: return True
     if (a is None or a is False) and (b is None or b is False): return True
@@ -213,7 +214,7 @@ def xaf_parse_cli(args, in_place, check_only, self_test, flags, dcfg, files):
         elif al_equal(a, "--fold-macros"):
             return xaf_parse_cli(tail(args), in_place, check_only, self_test, map_put(flags, 4, True), dcfg, files)
         elif al_equal(a, "--fold-discovered"):
-            return xaf_parse_cli(tail(args), in_place, check_only, self_test, [None, None, None, None, True, True], dcfg, files)
+            return xaf_parse_cli(tail(args), in_place, check_only, self_test, map_put(flags, 5, True), dcfg, files)
         elif al_equal(a, "--discover-macros"):
             return xaf_parse_cli(tail(args), in_place, check_only, self_test, flags, map_put(map_put(dcfg, 0, True), 5, True), files)
         elif al_equal(a, "--discover-higher-order"):
@@ -282,8 +283,15 @@ def xaf_cli_mode_error(in_place, check_only, self_test, flags, dcfg, files):
             else (
                 True
                 if (not al_truthy(al_at(flags, 2)))
-                else (True if (not al_truthy(al_at(flags, 3))) else al_at(flags, 4))
+                else (True if (not al_truthy(al_at(flags, 3))) else al_or(al_at(flags, 4), lambda: al_at(flags, 5)))
             )
+        )
+    )
+    no_pass = (
+        al_bool((not al_truthy(al_at(flags, 0)))) or
+        (
+            al_bool((not al_truthy(al_at(flags, 1)))) or
+            (al_bool((not al_truthy(al_at(flags, 2)))) or al_bool((not al_truthy(al_at(flags, 3)))))
         )
     )
     discovery = al_at(dcfg, 0)
@@ -298,6 +306,10 @@ def xaf_cli_mode_error(in_place, check_only, self_test, flags, dcfg, files):
         return "--self-test cannot be combined with formatting, discovery, or file arguments"
     elif (al_truthy(in_place) and al_truthy(check_only)):
         return "-i/--in-place and --check are mutually exclusive"
+    elif (al_truthy(al_at(flags, 4)) and al_truthy(al_at(flags, 5))):
+        return "--fold-macros and --fold-discovered are mutually exclusive"
+    elif (al_truthy(al_at(flags, 5)) and al_truthy(no_pass)):
+        return "--fold-discovered cannot be combined with --no-* formatting flags"
     elif (al_truthy(al_at(dcfg, 4)) and al_truthy(al_at(dcfg, 5))):
         return "--discover-macros and --discover-higher-order are mutually exclusive"
     elif (al_truthy(tuning) and (not al_truthy(discovery))):
@@ -407,6 +419,10 @@ def xaf_st_cli_discovery_modes():
     r_reversed = sys_exec([self, "--discover-higher-order", "--discover-macros", "unused.aln"], "")
     r_tuning = sys_exec([self, "--discover-prefix", "foo", "unused.aln"], "")
     r_empty = sys_exec([self, "--check"], "")
+    r_fmix1 = sys_exec([self, "--fold-macros", "--fold-discovered", "unused.aln"], "")
+    r_fmix2 = sys_exec([self, "--fold-discovered", "--fold-macros", "unused.aln"], "")
+    r_fno1 = sys_exec([self, "--fold-discovered", "--no-letstar", "unused.aln"], "")
+    r_fno2 = sys_exec([self, "--no-letstar", "--fold-discovered", "unused.aln"], "")
     ok = (
         (
             (
@@ -424,19 +440,51 @@ def xaf_st_cli_discovery_modes():
                                                             (
                                                                 (
                                                                     (
-                                                                        al_bool(al_num_eq(nth(0, r_empty), 2)) and
-                                                                        al_bool((string_find(nth(2, r_empty), "at least one input file is required", 0) >= 0))
+                                                                        (
+                                                                            (
+                                                                                (
+                                                                                    (
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        al_bool(al_num_eq(nth(0, r_empty), 2)) and
+                                                                                                        al_bool((string_find(nth(2, r_empty), "at least one input file is required", 0) >= 0))
+                                                                                                    )
+                                                                                                    if al_truthy(xaf_st_self_test_conflict_p(["--discover-min-gain", "25"]))
+                                                                                                    else None
+                                                                                                )
+                                                                                                if al_truthy(xaf_st_self_test_conflict_p(["--discover-prefix", "foo"]))
+                                                                                                else None
+                                                                                            )
+                                                                                            if al_truthy(xaf_st_self_test_conflict_p(["--no-letstar"]))
+                                                                                            else None
+                                                                                        )
+                                                                                        if al_truthy(xaf_st_self_test_conflict_p(["--discover-macros"]))
+                                                                                        else None
+                                                                                    )
+                                                                                    if al_equal(nth(2, r_fno2), nth(2, r_fno1))
+                                                                                    else None
+                                                                                )
+                                                                                if al_num_eq(nth(0, r_fno2), 2)
+                                                                                else None
+                                                                            )
+                                                                            if (string_find(nth(2, r_fno1), "cannot be combined", 0) >= 0)
+                                                                            else None
+                                                                        )
+                                                                        if al_num_eq(nth(0, r_fno1), 2)
+                                                                        else None
                                                                     )
-                                                                    if al_truthy(xaf_st_self_test_conflict_p(["--discover-min-gain", "25"]))
+                                                                    if al_equal(nth(2, r_fmix2), nth(2, r_fmix1))
                                                                     else None
                                                                 )
-                                                                if al_truthy(xaf_st_self_test_conflict_p(["--discover-prefix", "foo"]))
+                                                                if al_num_eq(nth(0, r_fmix2), 2)
                                                                 else None
                                                             )
-                                                            if al_truthy(xaf_st_self_test_conflict_p(["--no-letstar"]))
+                                                            if (string_find(nth(2, r_fmix1), "mutually exclusive", 0) >= 0)
                                                             else None
                                                         )
-                                                        if al_truthy(xaf_st_self_test_conflict_p(["--discover-macros"]))
+                                                        if al_num_eq(nth(0, r_fmix1), 2)
                                                         else None
                                                     )
                                                     if (string_find(nth(2, r_tuning), "discovery tuning requires", 0) >= 0)
@@ -506,5 +554,5 @@ def xa_cli_main() -> int:
         elif al_truthy(al_at(dcfg, 0)):
             return xaf_discover_files(files, dcfg)
         else:
-            return xaf_process_files(files, in_place, check_only, flags, 0)
+            return xaf_process_files(files, in_place, check_only, ([None, None, None, None, True, True] if al_truthy(al_at(flags, 5)) else flags), 0)
 

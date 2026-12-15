@@ -119,7 +119,10 @@ def xar_parse_args_loop(args: XarStrlist, opts: dict[Any, Any]) -> XarParseres:
         if al_truthy(xar_str_eq2(a, "--help", "-h")):
             return xar_parse_args_loop(rest, map_put(opts, "help", True))
         elif al_equal(a, "--file"):
-            return xar_take_str(a, rest, opts, "file")
+            if (not (opts.get("file") is None)):
+                return cons(None, "duplicate --file / input file argument")
+            else:
+                return xar_take_str(a, rest, opts, "file")
         elif al_equal(a, "--lang"):
             if (rest is None):
                 return cons(None, "missing value for --lang")
@@ -128,9 +131,12 @@ def xar_parse_args_loop(args: XarStrlist, opts: dict[Any, Any]) -> XarParseres:
                 if (nl is None):
                     return cons(None, ("unsupported --lang: " + head(rest)))
                 else:
-                    return xar_parse_args_loop(tail(rest), map_put(opts, "lang", nl))
+                    return xar_parse_args_loop(tail(rest), map_put(map_put(opts, "lang", nl), "lang-set", True))
         elif al_equal(a, "--out"):
-            return xar_take_str(a, rest, opts, "out")
+            if (not (opts.get("out") is None)):
+                return cons(None, "duplicate --out option")
+            else:
+                return xar_take_str(a, rest, opts, "out")
         elif al_equal(a, "--annotate"):
             return xar_parse_args_loop(rest, map_put(opts, "annotate", True))
         elif al_equal(a, "--stats"):
@@ -248,12 +254,13 @@ def xar_validate_out_path(out_path, in_path: str):
 def xar_run_render_file(opts: dict[Any, Any]) -> int:
     in_path = opts.get("file")
     out_path = opts.get("out")
+    oerr = (None if (in_path is None) else xar_validate_out_path(out_path, in_path))
     if (in_path is None):
         return xar_err("missing --file <in.aln> or <in.aln> (use --help for usage)")
     elif (not al_truthy(xar_try_regular_file_p(in_path))):
         return xar_err(("input file not found: " + in_path))
-    elif (not (xar_validate_out_path(out_path, in_path) is None)):
-        return xar_err(xar_validate_out_path(out_path, in_path))
+    elif (not (oerr is None)):
+        return xar_err(oerr)
     else:
         t0 = sys_time_ns()
         rd = xa_try((lambda : read_file(in_path)))
@@ -344,7 +351,14 @@ def xa_cli_main():
             if al_truthy(opts.get("help")):
                 return xar_print_help()
             elif al_truthy(opts.get("self-test")):
-                return xar_run_self_test()
+                if (al_truthy(opts.get("file")) or
+                    al_truthy(opts.get("out")) or
+                    al_truthy(opts.get("lang-set")) or
+                    al_truthy(opts.get("annotate")) or
+                    al_truthy(opts.get("stats"))):
+                    return xar_err("--self-test cannot be combined with other options or input files")
+                else:
+                    return xar_run_self_test()
             else:
                 return xar_run_render_file(opts)
 

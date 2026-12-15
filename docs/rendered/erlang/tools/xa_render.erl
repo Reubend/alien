@@ -78,7 +78,10 @@ xar_parse_args_loop(Args, Opts) ->
             case al_truthy(xar_str_eq2(A, "--help", "-h")) of
                 true -> xar_parse_args_loop(Rest, al_put(Opts, "help", true));
                 false -> case (A =:= "--file") of
-                    true -> xar_take_str(A, Rest, Opts, "file");
+                    true -> case (not al_null(maps:get("file", Opts, nil))) of
+                        true -> al_cons(nil, "duplicate --file / input file argument");
+                        false -> xar_take_str(A, Rest, Opts, "file")
+                    end;
                     false -> case (A =:= "--lang") of
                         true -> case (Rest =:= nil orelse Rest =:= []) of
                             true -> al_cons(nil, "missing value for --lang");
@@ -86,11 +89,14 @@ xar_parse_args_loop(Args, Opts) ->
                                 Nl = xar_norm_lang(al_car(Rest)),
                                 case (Nl =:= nil orelse Nl =:= []) of
                                     true -> al_cons(nil, ("unsupported --lang: " ++ al_car(Rest)));
-                                    false -> xar_parse_args_loop(al_cdr(Rest), al_put(Opts, "lang", Nl))
+                                    false -> xar_parse_args_loop(al_cdr(Rest), al_put(al_put(Opts, "lang", Nl), "lang-set", true))
                                 end
                         end;
                         false -> case (A =:= "--out") of
-                            true -> xar_take_str(A, Rest, Opts, "out");
+                            true -> case (not al_null(maps:get("out", Opts, nil))) of
+                                true -> al_cons(nil, "duplicate --out option");
+                                false -> xar_take_str(A, Rest, Opts, "out")
+                            end;
                             false -> case (A =:= "--annotate") of
                                 true -> xar_parse_args_loop(Rest, al_put(Opts, "annotate", true));
                                 false -> case (A =:= "--stats") of
@@ -255,12 +261,16 @@ xar_validate_out_path(OutPath, InPath) ->
 xar_run_render_file(Opts) ->
     InPath = maps:get("file", Opts, nil),
     OutPath = maps:get("out", Opts, nil),
+    Oerr = case (InPath =:= nil orelse InPath =:= []) of
+        true -> nil;
+        false -> xar_validate_out_path(OutPath, InPath)
+    end,
     case (InPath =:= nil orelse InPath =:= []) of
         true -> xar_err("missing --file <in.aln> or <in.aln> (use --help for usage)");
         false -> case (not al_truthy(xar_try_regular_file_p(InPath))) of
             true -> xar_err(("input file not found: " ++ InPath));
-            false -> case (not al_null(xar_validate_out_path(OutPath, InPath))) of
-                true -> xar_err(xar_validate_out_path(OutPath, InPath));
+            false -> case (not (Oerr =:= nil orelse Oerr =:= [])) of
+                true -> xar_err(Oerr);
                 false -> T0 = sys_time_ns(),
                 Rd = al_try(fun() -> read_file(InPath) end),
                 case (not ((is_tuple(Rd) andalso element(1, Rd) =:= al_vec) andalso (al_at(Rd, 0) =:= ok))) of
@@ -373,7 +383,14 @@ xa_cli_main() ->
                     case al_truthy(maps:get("help", Opts, nil)) of
                         true -> xar_print_help();
                         false -> case al_truthy(maps:get("self-test", Opts, nil)) of
-                            true -> xar_run_self_test();
+                            true -> case (al_truthy(maps:get("file", Opts, nil)) orelse
+                                al_truthy(maps:get("out", Opts, nil)) orelse
+                                al_truthy(maps:get("lang-set", Opts, nil)) orelse
+                                al_truthy(maps:get("annotate", Opts, nil)) orelse
+                                al_truthy(maps:get("stats", Opts, nil))) of
+                                true -> xar_err("--self-test cannot be combined with other options or input files");
+                                false -> xar_run_self_test()
+                            end;
                             false -> xar_run_render_file(Opts)
                         end
                     end

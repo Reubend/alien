@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 198 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 202 fns, 0 structs | 7 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1419,20 +1419,110 @@ pub fn xar_has_vec_loop(x: Val) -> Val {
     }
 }
 
-/// Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+/// Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+// local
+fn xar_ast_depth_push_vec(v: Val, i: i64, d: i64, t1: i64, stk: Val) -> Val {
+    if (i < 0) {
+        stk
+    } else {
+        let el = al_at(v, i);
+        xar_ast_depth_push_vec(v, al_wrap((i - 1)), d, t1, (if (pairp(el) || vecp(el)) { cons(vec![el, d, t1], stk) } else { stk }))
+    }
+}
+
+/// Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+// local
+fn xar_ast_depth_push(x: Val, d: i64, tot: i64, stk: Val) -> Val {
+    if (pairp(x) || vecp(x)) {
+        cons(vec![x, d, tot], stk)
+    } else {
+        stk
+    }
+}
+
+/// Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+// local
+fn xar_ast_depth_push_cond(cs: Val, d: i64, t1: i64, stk: Val) -> Val {
+    if (!pairp(cs)) {
+        xar_ast_depth_push(cs, al_wrap((d + 1)), t1, stk)
+    } else {
+        let cl = head(cs);
+        xar_ast_depth_push_cond(tail(cs), d, t1, if pairp(cl) {
+            xar_ast_depth_push(head(cl), al_wrap((d + 1)), t1, xar_ast_depth_push(tail(cl), d, t1, stk))
+        } else {
+            xar_ast_depth_push(cl, al_wrap((d + 1)), t1, stk)
+        })
+    }
+}
+
+/// Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+/// Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+// local
+fn xar_ast_depth_exceeds_p(stk: Val, cap: i64, tot_cap: i64) -> bool {
+    if stk.is_none() {
+        None
+    } else {
+        let item = head(stk);
+        let x = al_at(item, 0);
+        let d = al_at(item, 1);
+        let tot = al_at(item, 2);
+        let rest = tail(stk);
+        if ((d > cap) || (tot > tot_cap)) {
+            true
+        } else if pairp(x) {
+            let a = head(x);
+            let b = tail(x);
+            if (al_eq(a, sym("if")) &&
+                pairp(b) &&
+                pairp(tail(b)) &&
+                (tail(tail(b)).is_none() || (pairp(tail(tail(b))) && tail(tail(tail(b))).is_none()))) {
+                let s1 = if pairp(tail(tail(b))) {
+                    xar_ast_depth_push(head(tail(tail(b))), d, al_wrap((tot + 1)), rest)
+                } else {
+                    rest
+                };
+                let s2 = xar_ast_depth_push(head(tail(b)), d, al_wrap((tot + 1)), s1);
+                let s3 = xar_ast_depth_push(head(b), al_wrap((d + 1)), al_wrap((tot + 1)), s2);
+                xar_ast_depth_exceeds_p(s3, cap, tot_cap)
+            } else if (al_eq(a, sym("cond")) && pairp(b)) {
+                xar_ast_depth_exceeds_p(xar_ast_depth_push_cond(b, d, al_wrap((tot + 1)), rest), cap, tot_cap)
+            } else if (al_eq(a, sym("cons")) && pairp(b) && pairp(tail(b)) && tail(tail(b)).is_none()) {
+                let s1 = xar_ast_depth_push(head(tail(b)), d, al_wrap((tot + 1)), rest);
+                let s2 = xar_ast_depth_push(head(b), al_wrap((d + 1)), al_wrap((tot + 1)), s1);
+                xar_ast_depth_exceeds_p(s2, cap, tot_cap)
+            } else if (al_eq(a, sym("quote")) && pairp(b) && tail(b).is_none()) {
+                xar_ast_depth_exceeds_p(xar_ast_depth_push(head(b), d, al_wrap((tot + 1)), rest), cap, tot_cap)
+            } else {
+                let s1 = xar_ast_depth_push(b, d, tot, rest);
+                let s2 = xar_ast_depth_push(a, al_wrap((d + 1)), al_wrap((tot + 1)), s1);
+                xar_ast_depth_exceeds_p(s2, cap, tot_cap)
+            }
+        } else if vecp(x) {
+            xar_ast_depth_exceeds_p(xar_ast_depth_push_vec(x, al_wrap((x.len() - 1)), d, al_wrap((tot + 1)), rest), cap, tot_cap)
+        } else {
+            xar_ast_depth_exceeds_p(rest, cap, tot_cap)
+        }
+    }
+}
+
+/// Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 /// lower-casing error text.
 pub fn xar_parse_lisp(src: String) -> XarParseRes {
     let r = try_parse_lisp(src);
     if al_eq(al_at(r, 0), sym("ok")) {
         let ast = al_at(r, 1);
-        cons(
-            true,
-            if ((string_find(src, "#(", 0) < 0) || (!al_truthy(&(xar_has_vec_loop(ast))))) {
-                ast
-            } else {
-                xar_vl(ast)
-            }
-        )
+        if al_truthy(&(xar_ast_depth_exceeds_p(vec![vec![ast, 0, 0]], 2048, 8192))) {
+            cons(None, "AST nesting depth exceeds maximum (2048)")
+        } else {
+            cons(
+                true,
+                if ((string_find(src, "#(", 0) < 0) || (!al_truthy(&(xar_has_vec_loop(ast))))) {
+                    ast
+                } else {
+                    xar_vl(ast)
+                }
+            )
+        }
     } else {
         cons(None, xar_lc_first(al_at(r, 1)))
     }

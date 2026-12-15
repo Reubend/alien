@@ -1,5 +1,5 @@
 // [Alien pure view (rust) | 21 fns, 0 structs | 11 effectful]
-// effects: sys-exec=18
+// effects: sys-exec=22
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -14,6 +14,7 @@ impl<T: AlienTruthy + ?Sized> AlienTruthy for &T { fn is_alien_truthy(&self) -> 
 macro_rules! alien_truthy_always { ($($t:ty),+) => { $(impl AlienTruthy for $t { fn is_alien_truthy(&self) -> bool { true } })+ }; }
 alien_truthy_always!(i8, i16, i32, i64, i128, isize, u8, u16, u32, u64, u128, usize, f32, f64, char, str, String);
 fn al_truthy<T: AlienTruthy + ?Sized>(x: &T) -> bool { x.is_alien_truthy() }
+fn al_or<T: AlienTruthy>(a: T, b: impl FnOnce() -> T) -> T { if a.is_alien_truthy() { a } else { b() } } // first non-nil operand
 fn al_wrap(x: i64) -> i64 { (x << 3) >> 3 } // fixnum ops wrap at 61 bits
 
 /// Write formatted source bytes directly to stdout (fd 1) without appending an extraneous trailing newline.
@@ -219,7 +220,7 @@ pub fn xaf_parse_cli(args: Val, in_place: Val, check_only: Val, self_test: Val, 
         } else if (a == "--fold-macros") {
             xaf_parse_cli(tail(args), in_place, check_only, self_test, map_put(flags, 4, true), dcfg, files)
         } else if (a == "--fold-discovered") {
-            xaf_parse_cli(tail(args), in_place, check_only, self_test, vec![None, None, None, None, true, true], dcfg, files)
+            xaf_parse_cli(tail(args), in_place, check_only, self_test, map_put(flags, 5, true), dcfg, files)
         } else if (a == "--discover-macros") {
             xaf_parse_cli(tail(args), in_place, check_only, self_test, flags, map_put(map_put(dcfg, 0, true), 5, true), files)
         } else if (a == "--discover-higher-order") {
@@ -299,10 +300,21 @@ pub fn xaf_cli_mode_error(in_place: Val, check_only: Val, self_test: Val, flags:
             if (!(al_truthy(&(al_at(flags, 2))))) {
                 true
             } else {
-                (if (!(al_truthy(&(al_at(flags, 3))))) { true } else { al_at(flags, 4) })
+                if (!(al_truthy(&(al_at(flags, 3))))) {
+                    true
+                } else {
+                    al_or(al_at(flags, 4), || al_at(flags, 5))
+                }
             }
         }
     };
+    let no_pass = (
+        (!(al_truthy(&(al_at(flags, 0))))) ||
+        (
+            (!(al_truthy(&(al_at(flags, 1))))) ||
+            ((!(al_truthy(&(al_at(flags, 2))))) || (!(al_truthy(&(al_at(flags, 3))))))
+        )
+    );
     let discovery = al_at(dcfg, 0);
     let tuning = al_at(dcfg, 6);
     if (al_truthy(&(self_test)) &&
@@ -315,6 +327,10 @@ pub fn xaf_cli_mode_error(in_place: Val, check_only: Val, self_test: Val, flags:
         "--self-test cannot be combined with formatting, discovery, or file arguments"
     } else if (al_truthy(&(in_place)) && al_truthy(&(check_only))) {
         "-i/--in-place and --check are mutually exclusive"
+    } else if (al_truthy(&(al_at(flags, 4))) && al_truthy(&(al_at(flags, 5)))) {
+        "--fold-macros and --fold-discovered are mutually exclusive"
+    } else if (al_truthy(&(al_at(flags, 5))) && al_truthy(&(no_pass))) {
+        "--fold-discovered cannot be combined with --no-* formatting flags"
     } else if (al_truthy(&(al_at(dcfg, 4))) && al_truthy(&(al_at(dcfg, 5)))) {
         "--discover-macros and --discover-higher-order are mutually exclusive"
     } else if (al_truthy(&(tuning)) && (!al_truthy(&(discovery)))) {
@@ -431,6 +447,10 @@ pub fn xaf_st_cli_discovery_modes() -> Val {
     let r_reversed = sys_exec(vec![self_, "--discover-higher-order", "--discover-macros", "unused.aln"], "");
     let r_tuning = sys_exec(vec![self_, "--discover-prefix", "foo", "unused.aln"], "");
     let r_empty = sys_exec(vec![self_, "--check"], "");
+    let r_fmix1 = sys_exec(vec![self_, "--fold-macros", "--fold-discovered", "unused.aln"], "");
+    let r_fmix2 = sys_exec(vec![self_, "--fold-discovered", "--fold-macros", "unused.aln"], "");
+    let r_fno1 = sys_exec(vec![self_, "--fold-discovered", "--no-letstar", "unused.aln"], "");
+    let r_fno2 = sys_exec(vec![self_, "--no-letstar", "--fold-discovered", "unused.aln"], "");
     let ok = if (nth(0, r_check) == 2) {
         if (string_find(nth(2, r_check), "macro discovery cannot be combined", 0) >= 0) {
             if (nth(0, r_write) == 2) {
@@ -443,14 +463,46 @@ pub fn xaf_st_cli_discovery_modes() -> Val {
                                         if (nth(2, r_reversed) == nth(2, r_both)) {
                                             if (nth(0, r_tuning) == 2) {
                                                 if (string_find(nth(2, r_tuning), "discovery tuning requires", 0) >= 0) {
-                                                    if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-macros"]))) {
-                                                        if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--no-letstar"]))) {
-                                                            if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-prefix", "foo"]))) {
-                                                                if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-min-gain", "25"]))) {
-                                                                    (
-                                                                        (nth(0, r_empty) == 2) &&
-                                                                        (string_find(nth(2, r_empty), "at least one input file is required", 0) >= 0)
-                                                                    )
+                                                    if (nth(0, r_fmix1) == 2) {
+                                                        if (string_find(nth(2, r_fmix1), "mutually exclusive", 0) >= 0) {
+                                                            if (nth(0, r_fmix2) == 2) {
+                                                                if (nth(2, r_fmix2) == nth(2, r_fmix1)) {
+                                                                    if (nth(0, r_fno1) == 2) {
+                                                                        if (string_find(nth(2, r_fno1), "cannot be combined", 0) >= 0) {
+                                                                            if (nth(0, r_fno2) == 2) {
+                                                                                if (nth(2, r_fno2) == nth(2, r_fno1)) {
+                                                                                    if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-macros"]))) {
+                                                                                        if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--no-letstar"]))) {
+                                                                                            if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-prefix", "foo"]))) {
+                                                                                                if al_truthy(&(xaf_st_self_test_conflict_p(vec!["--discover-min-gain", "25"]))) {
+                                                                                                    (
+                                                                                                        (nth(0, r_empty) == 2) &&
+                                                                                                        (string_find(nth(2, r_empty), "at least one input file is required", 0) >= 0)
+                                                                                                    )
+                                                                                                } else {
+                                                                                                    None
+                                                                                                }
+                                                                                            } else {
+                                                                                                None
+                                                                                            }
+                                                                                        } else {
+                                                                                            None
+                                                                                        }
+                                                                                    } else {
+                                                                                        None
+                                                                                    }
+                                                                                } else {
+                                                                                    None
+                                                                                }
+                                                                            } else {
+                                                                                None
+                                                                            }
+                                                                        } else {
+                                                                            None
+                                                                        }
+                                                                    } else {
+                                                                        None
+                                                                    }
                                                                 } else {
                                                                     None
                                                                 }
@@ -531,7 +583,7 @@ pub fn xa_cli_main() -> i64 {
         } else if al_truthy(&(al_at(dcfg, 0))) {
             xaf_discover_files(files, dcfg)
         } else {
-            xaf_process_files(files, in_place, check_only, flags, 0)
+            xaf_process_files(files, in_place, check_only, (if al_truthy(&(al_at(flags, 5))) { vec![None, None, None, None, true, true] } else { flags }), 0)
         }
     }
 }

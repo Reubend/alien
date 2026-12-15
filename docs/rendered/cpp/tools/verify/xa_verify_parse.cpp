@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 198 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 200 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -968,11 +968,62 @@ template <typename A = AlVal>
   }
 }
 
-/// Parses Alien source with pure `try-parse-lisp` without `!try`, reporting syntax and f64-literal errors as `(nil . msg)`.
+/// Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+// local
+[[nodiscard]] AlVal xan_ast_depth_push_vec(auto v, int64_t i, int64_t d1, auto stk) {
+  if (i < int64_t{0}) {
+    return stk;
+  } else {
+    return xan_ast_depth_push_vec(
+      v,
+      al_fx_sub(i, int64_t{1}),
+      d1,
+      al_cons(al_cons(al_at(v, i), d1), stk)
+    );
+  }
+}
+
+/// Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+// local
+[[nodiscard]] bool xan_ast_depth_exceeds_p(auto stk, int64_t cap) {
+  if (al_is_null(stk)) {
+    return false;
+  } else {
+    const auto item = al_head(stk);
+    const auto x = al_head(item);
+    const auto d = al_tail(item);
+    const auto rest = al_tail(stk);
+    if (d > cap) {
+      return true;
+    } else if (al_is_pair(x)) {
+      const auto a = al_head(x);
+      const auto b = al_tail(x);
+      const auto s1 = al_if((al_is_pair(b) || al_is_vec(b)), [&]() { return al_cons(al_cons(b, d), rest); }, [&]() { return rest; });
+      const auto s2 = al_if((al_is_pair(a) || al_is_vec(a)), [&]() { return al_cons(al_cons(a, al_fx_add(d, int64_t{1})), s1); }, [&]() { return s1; });
+      return xan_ast_depth_exceeds_p(s2, cap);
+    } else if (al_is_vec(x)) {
+      return xan_ast_depth_exceeds_p(
+        xan_ast_depth_push_vec(
+          x,
+          al_fx_sub(al_len(x), int64_t{1}),
+          al_fx_add(d, int64_t{1}),
+          rest
+        ),
+        cap
+      );
+    } else {
+      return xan_ast_depth_exceeds_p(rest, cap);
+    }
+  }
+}
+
+/// Parses Alien source with pure `try-parse-lisp` without `!try`, enforcing a 2048 AST nesting cap and rejecting f64 literals.
 [[nodiscard]] XanResPair xan_parse_lisp(std::string src) {
   const auto r = al_try_parse_lisp(src);
   if (!(al_eq(al_at_c<0>(r), al_sym("ok")))) {
     return XanResPair{nullptr, al_cat("parse error: ", al_str(al_at_c<1>(r)))};
+  } else if (xan_ast_depth_exceeds_p(al_list(al_cons(al_at_c<1>(r), int64_t{0})), int64_t{2048})) {
+    return XanResPair{nullptr, "parse error: AST nesting depth exceeds maximum (2048)"};
   } else if (xan_has_f64_p(std::vector<AlVal>{al_at_c<1>(r)})) {
     return XanResPair{nullptr, "float literal is not modelled by the native verifier (f64 values are unmodelled; verification fails closed)"};
   } else {

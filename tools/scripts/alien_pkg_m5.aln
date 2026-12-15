@@ -16,7 +16,7 @@
   (export
     read-capped u32-ok-p seq52-ok-p path-occupied-p same-inode-p unlink-created-file unlink-owned-file
     link-noclobber-p cleanup-rot-lock rot-rollback-msg write-rot-bundle publish-release-slot publish-release-with-history
-    bq-spec-keys bq-bool-ok-p bq-print-failures canon-path map-canon
+    bq-spec-keys bq-bool-ok-p bq-print-failures canon-path map-canon out-path-safe-p
     verify-entry-files-p verify-resource-files-p run-ota-stage inspect-postv1-bytes)
 
   ;; Open path with O_RDONLY|O_NONBLOCK|O_NOCTTY|O_CLOEXEC + kernel AT_EMPTY_PATH S_IFREG check (zero /proc dep),
@@ -186,8 +186,7 @@
 
   ;; Split path p on '/' into non-empty segments in order.
   (def- split-segs ((p str) (i i64) (n i64) (acc (list str))) -> (list str)
-    (if (fx>= i n)
-      (reverse acc)
+    (if (fx>= i n) (reverse acc)
       (let ((sl (bytes-find-byte p i 47)))
         (cond
           ((fx< sl 0) (reverse (cons (sub p i n) acc)))
@@ -195,18 +194,53 @@
           (t (split-segs p (fx+ sl 1) n (cons (sub p i sl) acc)))))))
 
   ;; Join one path segment onto an absolute directory without duplicating '/'.
-  (def- join-child ((dir str) (seg str)) -> str
-    (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
+  (def- join-child ((dir str) (seg str)) -> str (if (equal dir "/") (cat "/" seg) (cat dir "/" seg)))
 
-  ;; Probe sys-lstat under xa-try; returns 'err on stat failure so canonicalization fails closed.
+  ;; Probe sys-lstat under xa-try; returns 'err on stat failure so path checks fail closed.
   (def- lstat-safe ((p str)) -> any (!fs-ro !try)
-    (let ((r (xa-try (lambda () (sys-lstat p)))))
-      (if (eq (at r 0) 'ok) (at r 1) 'err)))
+    (let ((r (xa-try (lambda () (sys-lstat p))))) (if (eq (at r 0) 'ok) (at r 1) 'err)))
+
+  ;; True when p contains any ASCII control byte (< 32 or 127, including NUL/LF/CR).
+  (def- bad-ctrl-p ((p str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) nil) ((let ((c (byte p i))) (or (fx< c 32) (fx= c 127))) t) (t (bad-ctrl-p p (fx+ i 1) n))))
+
+  ;; Anchor p onto sys-getcwd when relative, returning "" on error.
+  (def- abs-of ((p str)) -> str (!fs-ro !try)
+    (if (fx= (byte p 0) 47) p
+      (let ((wd (xa-try (lambda () (sys-getcwd)))))
+        (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
+          (join-child (at wd 1) p) ""))))
+
+  ;; Walk every lexical prefix of an output path via sys-lstat, rejecting any symlink ancestor/leaf, directory leaf, or missing parent.
+  (def- safe-pfx-loop ((stk (list str)) (segs (list str))) -> bool (!fs-ro !try)
+    (if (null segs) t
+      (let ((seg (car segs)) (rem (cdr segs)))
+        (cond
+          ((or (equal seg "") (equal seg ".")) (safe-pfx-loop stk rem))
+          ((equal seg "..") (safe-pfx-loop (if (null (cdr stk)) stk (cdr stk)) rem))
+          (t (let* ((full (join-child (car stk) seg)) (st (lstat-safe full)))
+               (cond
+                 ((eq st 'err) nil)
+                 ((null st) (null rem))
+                 (t (let ((fmt (fxand (at st 2) 61440)))
+                      (cond
+                        ((fx= fmt 40960) nil)
+                        ((fx= fmt 16384) (and (not (null rem)) (safe-pfx-loop (cons full stk) rem)))
+                        (t (null rem))))))))))))
+
+  ;; True when output path p is non-empty, control-byte-free, has no trailing '/' or '.'/'..' leaf, and traverses zero symlinks.
+  (def out-path-safe-p ((p str)) -> bool (!fs-ro !try)
+    (let ((n (len p)))
+      (if (or (fx= n 0) (fx= (byte p (fx- n 1)) 47) (bad-ctrl-p p 0 n)
+              (equal p ".") (equal p "..")
+              (and (fx>= n 2) (equal (sub p (fx- n 2) n) "/."))
+              (and (fx>= n 3) (equal (sub p (fx- n 3) n) "/..")))
+        nil
+        (let ((ap (abs-of p))) (and (fx> (len ap) 0) (safe-pfx-loop (list "/") (split-segs ap 0 (len ap) nil)))))))
 
   ;; Zero-fork symlink-resolving canonicalizer matching `readlink -f` (follows <=40 symlinks, final component may be missing).
   (def- canon-loop ((stk (list str)) (segs (list str)) (hops i64) (want-dir bool)) -> str (!fs-ro !try)
-    (if (null segs)
-      (car stk)
+    (if (null segs) (car stk)
       (let ((seg (car segs)) (rem (cdr segs)))
         (cond
           ((or (equal seg "") (equal seg ".")) (canon-loop stk rem hops want-dir))
@@ -218,16 +252,13 @@
                  (t (let ((fmt (fxand (at st 2) 61440)))
                       (cond
                         ((fx= fmt 40960)
-                         (if (fx>= hops 40)
-                           ""
+                         (if (fx>= hops 40) ""
                            (let ((rl (xa-try (lambda () (sys-readlink full)))))
-                             (if (not (and (eq (at rl 0) 'ok) (stringp (at rl 1)) (fx> (len (at rl 1)) 0)))
-                               ""
+                             (if (not (and (eq (at rl 0) 'ok) (stringp (at rl 1)) (fx> (len (at rl 1)) 0))) ""
                                (let* ((tgt (at rl 1)) (tlen (len tgt))
-                                      (t-abs (fx= (byte tgt 0) 47))
                                       (t-dir (and (null rem) (fx> tlen 1) (fx= (byte tgt (fx- tlen 1)) 47))))
-                                 (canon-loop (if t-abs (list "/") stk) (append (split-segs tgt 0 tlen nil) rem)
-                                             (fx+ hops 1) (or want-dir t-dir)))))))
+                                 (canon-loop (if (fx= (byte tgt 0) 47) (list "/") stk)
+                                             (append (split-segs tgt 0 tlen nil) rem) (fx+ hops 1) (or want-dir t-dir)))))))
                         ((fx= fmt 16384) (canon-loop (cons full stk) rem hops want-dir))
                         ((and (null rem) (not want-dir)) full)
                         (t "")))))))))))
@@ -235,24 +266,15 @@
   ;; Zero-fork canonical path resolver (`readlink -f` semantics), returning "" on empty/NUL/ELOOP/missing-parent errors.
   (def canon-path ((p str)) -> str (!fs-ro !try)
     (let ((n (len p)))
-      (if (or (fx= n 0) (fx>= (bytes-find-byte p 0 0) 0))
-        ""
-        (let* ((want-dir (and (fx> n 1) (fx= (byte p (fx- n 1)) 47)))
-               (abs-p (if (fx= (byte p 0) 47)
-                        p
-                        (let ((wd (xa-try (lambda () (sys-getcwd)))))
-                          (if (and (eq (at wd 0) 'ok) (stringp (at wd 1)) (fx> (len (at wd 1)) 0) (fx= (byte (at wd 1) 0) 47))
-                            (join-child (at wd 1) p)
-                            "")))))
-          (if (fx= (len abs-p) 0) "" (canon-loop (list "/") (split-segs abs-p 0 (len abs-p) nil) 0 want-dir))))))
+      (if (or (fx= n 0) (fx>= (bytes-find-byte p 0 0) 0)) ""
+        (let ((ap (abs-of p)) (wd (and (fx> n 1) (fx= (byte p (fx- n 1)) 47))))
+          (if (fx= (len ap) 0) "" (canon-loop (list "/") (split-segs ap 0 (len ap) nil) 0 wd))))))
 
   ;; Canonicalize unique paths in ps with zero subprocess forks, deduplicating repeated raw paths in O(1).
   (def map-canon ((ps (list str)) (seen (map str bool)) (acc (list str))) -> (list str) (!fs-ro !try)
-    (if (null ps)
-      acc
+    (if (null ps) acc
       (let ((p (car ps)))
-        (if (has seen p)
-          (map-canon (cdr ps) seen acc)
+        (if (has seen p) (map-canon (cdr ps) seen acc)
           (map-canon (cdr ps) (put seen p t) (cons (canon-path p) acc))))))
 
   ;; Print diagnostic to stderr and return exit code 1.

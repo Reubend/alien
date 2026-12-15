@@ -230,12 +230,16 @@ pub fn xan_parse_args(args: XanStrlist, opts: HashMap<String, Val>) -> XanRespai
         } else if (a == "--file") {
             if rest.is_none() {
                 cons(None, "--file requires a path")
+            } else if (!((al_map_get_or(opts, "file", None)).is_none())) {
+                cons(None, "duplicate --file option")
             } else {
                 xan_parse_args(tail(rest), map_put(opts, "file", head(rest)))
             }
         } else if (a == "--equiv-orig") {
             if rest.is_none() {
                 cons(None, "--equiv-orig requires a path")
+            } else if (!((al_map_get_or(opts, "equiv-orig", None)).is_none())) {
+                cons(None, "duplicate --equiv-orig option")
             } else {
                 xan_parse_args(tail(rest), map_put(opts, "equiv-orig", head(rest)))
             }
@@ -278,7 +282,14 @@ pub fn xa_cli_main() -> Val {
             if al_truthy(&(al_map_get_or(opts, "help", None))) {
                 xan_print_help()
             } else if al_truthy(&(al_map_get_or(opts, "self-test", None))) {
-                xan_run_self_test()
+                if (al_truthy(&(al_map_get_or(opts, "file", None))) ||
+                    al_truthy(&(al_map_get_or(opts, "equiv-orig", None))) ||
+                    al_truthy(&(al_map_get_or(opts, "json", None))) ||
+                    al_truthy(&(al_map_get_or(opts, "stats", None)))) {
+                    xan_err("--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+                } else {
+                    xan_run_self_test()
+                }
             } else {
                 let fp = al_map_get_or(opts, "file", None);
                 let orig_fp = al_map_get_or(opts, "equiv-orig", None);

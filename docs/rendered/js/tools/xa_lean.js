@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 37 fns, 0 structs | 19 effectful]
+// [Alien pure view (js) | 38 fns, 0 structs | 19 effectful]
 // effects: sys-exec=6
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -432,6 +432,8 @@ function xalAsLoadOneSource(path, qdefs, standaloneP) {
       const pr = tryParseLisp(tail(rd));
       if ((!(al_eq(al_at(pr, 0n), sym("ok"))))) {
         return cons(null, ("parse error in " + path + ": " + al_str(al_at(pr, 1n))));
+      } else if (al_truthy(xalAstDepthExceedsP([cons(al_at(pr, 1n), 0n)], 2048n))) {
+        return cons(null, ("parse error in " + path + ": AST nesting depth exceeds maximum (2048)"));
       } else if ((qdefs === null)) {
         return cons(true, al_at(pr, 1n));
       } else {
@@ -699,13 +701,15 @@ function xalRunAlienS(opts) {
   }
 }
 
-/** Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune). */
+/** Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune). */
 // local
 /** @param {string} src @returns {XalRespair} */
 function xalParseLispForRoots(src) {
   const r = tryParseLisp(src);
   if ((!(al_eq(al_at(r, 0n), sym("ok"))))) {
     return cons(null, ("parse error: " + al_str(al_at(r, 1n))));
+  } else if (al_truthy(xalAstDepthExceedsP([cons(al_at(r, 1n), 0n)], 2048n))) {
+    return cons(null, "AST nesting depth exceeds maximum (2048)");
   } else if (al_truthy(xalHasF64P([al_at(r, 1n)]))) {
     return cons(
       null,
@@ -713,6 +717,25 @@ function xalParseLispForRoots(src) {
     );
   } else {
     return cons(true, al_at(r, 1n));
+  }
+}
+
+/** Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed). */
+// local
+/** @param {ReadonlyMap<string, unknown>} opts @returns {(string | null)} */
+function xalCheckSelfTestConflicts(opts) {
+  if ((al_truthy(al_map_get_or(opts, "file", null)) ||
+    al_truthy(al_map_get_or(opts, "out", null)) ||
+    al_truthy(al_map_get_or(opts, "module-set", null)) ||
+    al_truthy(al_map_get_or(opts, "roots", null)) ||
+    al_truthy(al_map_get_or(opts, "emit-prelude", null)) ||
+    al_truthy(al_map_get_or(opts, "import-prelude", null)) ||
+    al_truthy(al_map_get_or(opts, "alien-s", null)) ||
+    al_truthy(al_map_get_or(opts, "stats", null)) ||
+    al_truthy(xalCheckNoAlienSFlags(opts)))) {
+    return "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)";
+  } else {
+    return null;
   }
 }
 
@@ -932,12 +955,13 @@ function xalSafeReadFile(path) {
 function xalRunExtractFile(opts) {
   const inPath = al_map_get_or(opts, "file", null);
   const outPath = al_map_get_or(opts, "out", null);
+  const oerr = ((inPath === null) ? null : xalValidateOutPath(outPath, [inPath]));
   if ((inPath === null)) {
     return xalErr("missing --file <in.aln> (or pass --self-test / --help)");
   } else if ((!al_truthy(xalRegularFileP(inPath)))) {
     return xalErr(("input file not found: " + inPath));
-  } else if ((!(xalValidateOutPath(outPath, [inPath]) === null))) {
-    return xalErr(xalValidateOutPath(outPath, [inPath]));
+  } else if ((!(oerr === null))) {
+    return xalErr(oerr);
   } else {
     const t0 = sysTimeNs();
     const rootsS = al_map_get_or(opts, "roots", null);
@@ -1030,7 +1054,12 @@ function xaCliMain() {
       if (al_truthy((opts.get("help") ?? null))) {
         return xalPrintHelp();
       } else if (al_truthy((opts.get("self-test") ?? null))) {
-        return xalRunSelfTest(opts);
+        const serr = xalCheckSelfTestConflicts(opts);
+        if ((!(serr === null))) {
+          return xalErr(serr);
+        } else {
+          return xalRunSelfTest(opts);
+        }
       } else if (al_truthy((opts.get("alien-s") ?? null))) {
         return xalRunAlienS(opts);
       } else {

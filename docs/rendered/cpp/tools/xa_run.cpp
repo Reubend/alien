@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 1 fns, 0 structs | 1 effectful]
+// [Alien pure view (cpp) | 2 fns, 0 structs | 1 effectful]
 
 #include <any>
 #include <cstddef>
@@ -270,6 +270,8 @@ template <typename M, typename K, typename D> inline auto al_map_get_or(const M&
 }
 inline std::vector<std::string> al_sys_argv() { return {}; }
 
+[[nodiscard]] bool xar_self_test_conflict_p(XarOpts opts);
+
 /// Exported standalone alien-run entrypoint: parse options, resolve toolchain, and dispatch run or self-test.
 // effects: (!io !fs !exec !try)
 [[nodiscard]] int64_t xa_cli_main() {
@@ -286,10 +288,14 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         if (al_truthy(al_map_get_or(opts, "help", nullptr))) {
           return xar_print_help();
         } else if (al_truthy(al_map_get_or(opts, "self-test", nullptr))) {
-          const auto self_exe = xar_real_self_exe(argv0);
-          const auto self_dir = al_if(al_truthy(xar_abs_path_p(self_exe)), [&]() { return xar_dirname(self_exe); }, [&]() { return ""; });
-          const auto mnts = xar_load_mountinfo();
-          return xar_run_self_test(opts, self_exe, self_dir, mnts);
+          if (xar_self_test_conflict_p(opts)) {
+            return xar_err("--self-test cannot be combined with a script or execution options", int64_t{2});
+          } else {
+            const auto self_exe = xar_real_self_exe(argv0);
+            const auto self_dir = al_if(al_truthy(xar_abs_path_p(self_exe)), [&]() { return xar_dirname(self_exe); }, [&]() { return ""; });
+            const auto mnts = xar_load_mountinfo();
+            return xar_run_self_test(opts, self_exe, self_dir, mnts);
+          }
         } else if (al_truthy(al_map_get_or(opts, "strict-types", nullptr)) &&
           al_truthy(al_map_get_or(opts, "no-typecheck", nullptr))) {
           return xar_err("--strict-types cannot be combined with --no-typecheck", int64_t{2});
@@ -365,5 +371,22 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
       }()
     );
   }
+}
+
+/// Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+// local
+[[nodiscard]] bool xar_self_test_conflict_p(XarOpts opts) {
+  return ((!(al_is_null(al_map_get_or(opts, "script", nullptr)))) ||
+    al_truthy(al_map_get_or(opts, "build-only", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "no-cache", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "no-typecheck", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "strict-types", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "o2", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "check-contracts", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "fast", nullptr)) ||
+    al_truthy(al_map_get_or(opts, "shake", nullptr)) ||
+    (!(al_is_null(al_map_get_or(opts, "caps", nullptr)))) ||
+    (!(al_is_null(al_map_get_or(opts, "lib-dir", nullptr)))) ||
+    (!(al_is_null(al_map_get_or(opts, "cache-dir", nullptr)))));
 }
 

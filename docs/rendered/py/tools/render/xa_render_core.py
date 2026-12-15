@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 198 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 202 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1221,20 +1221,99 @@ def xar_has_vec_loop(x):
     else:
         return None
 
-# Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+# Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+# local
+def xar_ast_depth_push_vec(v, i: int, d: int, t1: int, stk):
+    if (i < 0):
+        return stk
+    else:
+        el = al_at(v, i)
+        return xar_ast_depth_push_vec(v, al_wrap((i - 1)), d, t1, (cons([el, d, t1], stk) if (pairp(el) or vecp(el)) else stk))
+
+# Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+# local
+def xar_ast_depth_push(x, d: int, tot: int, stk):
+    if (pairp(x) or vecp(x)):
+        return cons([x, d, tot], stk)
+    else:
+        return stk
+
+# Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+# local
+def xar_ast_depth_push_cond(cs, d: int, t1: int, stk):
+    if (not pairp(cs)):
+        return xar_ast_depth_push(cs, al_wrap((d + 1)), t1, stk)
+    else:
+        cl = head(cs)
+        return xar_ast_depth_push_cond(tail(cs), d, t1, (
+            xar_ast_depth_push(head(cl), al_wrap((d + 1)), t1, xar_ast_depth_push(tail(cl), d, t1, stk))
+            if pairp(cl)
+            else xar_ast_depth_push(cl, al_wrap((d + 1)), t1, stk)
+        ))
+
+# Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+# Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+# local
+def xar_ast_depth_exceeds_p(stk, cap: int, tot_cap: int) -> bool:
+    if (stk is None):
+        return None
+    else:
+        item = head(stk)
+        x = al_at(item, 0)
+        d = al_at(item, 1)
+        tot = al_at(item, 2)
+        rest = tail(stk)
+        if ((d > cap) or (tot > tot_cap)):
+            return True
+        elif pairp(x):
+            a = head(x)
+            b = tail(x)
+            if (al_eq(a, sym("if")) and
+                pairp(b) and
+                pairp(tail(b)) and
+                ((tail(tail(b)) is None) or (pairp(tail(tail(b))) and (tail(tail(tail(b))) is None)))):
+                s1 = (
+                    xar_ast_depth_push(head(tail(tail(b))), d, al_wrap((tot + 1)), rest)
+                    if pairp(tail(tail(b)))
+                    else rest
+                )
+                s2 = xar_ast_depth_push(head(tail(b)), d, al_wrap((tot + 1)), s1)
+                s3 = xar_ast_depth_push(head(b), al_wrap((d + 1)), al_wrap((tot + 1)), s2)
+                return xar_ast_depth_exceeds_p(s3, cap, tot_cap)
+            elif (al_eq(a, sym("cond")) and pairp(b)):
+                return xar_ast_depth_exceeds_p(xar_ast_depth_push_cond(b, d, al_wrap((tot + 1)), rest), cap, tot_cap)
+            elif (al_eq(a, sym("cons")) and pairp(b) and pairp(tail(b)) and (tail(tail(b)) is None)):
+                s1 = xar_ast_depth_push(head(tail(b)), d, al_wrap((tot + 1)), rest)
+                s2 = xar_ast_depth_push(head(b), al_wrap((d + 1)), al_wrap((tot + 1)), s1)
+                return xar_ast_depth_exceeds_p(s2, cap, tot_cap)
+            elif (al_eq(a, sym("quote")) and pairp(b) and (tail(b) is None)):
+                return xar_ast_depth_exceeds_p(xar_ast_depth_push(head(b), d, al_wrap((tot + 1)), rest), cap, tot_cap)
+            else:
+                s1 = xar_ast_depth_push(b, d, tot, rest)
+                s2 = xar_ast_depth_push(a, al_wrap((d + 1)), al_wrap((tot + 1)), s1)
+                return xar_ast_depth_exceeds_p(s2, cap, tot_cap)
+        elif vecp(x):
+            return xar_ast_depth_exceeds_p(xar_ast_depth_push_vec(x, al_wrap((al_len(x) - 1)), d, al_wrap((tot + 1)), rest), cap, tot_cap)
+        else:
+            return xar_ast_depth_exceeds_p(rest, cap, tot_cap)
+
+# Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 # lower-casing error text.
 def xar_parse_lisp(src: str) -> XarParseRes:
     r = try_parse_lisp(src)
     if al_eq(al_at(r, 0), sym("ok")):
         ast = al_at(r, 1)
-        return cons(
-            True,
-            (
-                ast
-                if ((string_find(src, "#(", 0) < 0) or (not al_truthy(xar_has_vec_loop(ast))))
-                else xar_vl(ast)
+        if al_truthy(xar_ast_depth_exceeds_p([[ast, 0, 0]], 2048, 8192)):
+            return cons(None, "AST nesting depth exceeds maximum (2048)")
+        else:
+            return cons(
+                True,
+                (
+                    ast
+                    if ((string_find(src, "#(", 0) < 0) or (not al_truthy(xar_has_vec_loop(ast))))
+                    else xar_vl(ast)
+                )
             )
-        )
     else:
         return cons(None, xar_lc_first(al_at(r, 1)))
 

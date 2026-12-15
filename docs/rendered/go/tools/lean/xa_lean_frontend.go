@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 191 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -713,10 +713,47 @@ func xalNonUtf8Msg() string {
 	return "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)"
 }
 
-// Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal.
+// Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+// local
+func xalAstDepthPushVec(v any, i int64, d1 int64, stk any) any {
+	if (i < 0) {
+		return stk
+	} else {
+		return xalAstDepthPushVec(v, alWrap((i - 1)), d1, alCons(alCons(alAt(v, i), d1), stk))
+	}
+}
+
+// Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+func xalAstDepthExceedsP(stk any, cap_2 int64) bool {
+	if (stk == nil) {
+		return nil
+	} else {
+		item := alHead(stk)
+		x := alHead(item)
+		d := alTail(item)
+		rest := alTail(stk)
+		if (d > cap_2) {
+			return true
+		} else if pairp(x) {
+			a := alHead(x)
+			b := alTail(x)
+			s1 := func() any { if (pairp(b) || vecp(b)) { return alCons(alCons(b, d), rest) }; return rest }()
+			s2 := func() any { if (pairp(a) || vecp(a)) { return alCons(alCons(a, alWrap((d + 1))), s1) }; return s1 }()
+			return xalAstDepthExceedsP(s2, cap_2)
+		} else if vecp(x) {
+			return xalAstDepthExceedsP(xalAstDepthPushVec(x, alWrap((alLen(x) - 1)), alWrap((d + 1)), rest), cap_2)
+		} else {
+			return xalAstDepthExceedsP(rest, cap_2)
+		}
+	}
+}
+
+// Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals.
 func xalParseLisp(src string) XalResPair {
 	forms := parseLisp(src)
-	if alTruthy(xalHasF64P([]any{forms})) {
+	if alTruthy(xalAstDepthExceedsP([]any{alCons(forms, 0)}, 2048)) {
+		return alCons(nil, "AST nesting depth exceeds maximum (2048)")
+	} else if alTruthy(xalHasF64P([]any{forms})) {
 		return alCons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)")
 	} else if alTruthy(xalHasNonUtf8P([]any{forms})) {
 		return alCons(nil, xalNonUtf8Msg())
@@ -730,6 +767,8 @@ func xalParseLispGuarded(src string) XalResPair {
 	r := tryParseLisp(src)
 	if (!(alEq(alAt(r, 0), alSym("ok")))) {
 		return alCons(nil, alCat("parse error: ", alStr(alAt(r, 1))))
+	} else if alTruthy(xalAstDepthExceedsP([]any{alCons(alAt(r, 1), 0)}, 2048)) {
+		return alCons(nil, "AST nesting depth exceeds maximum (2048)")
 	} else if alTruthy(xalHasF64P([]any{alAt(r, 1)})) {
 		return alCons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)")
 	} else if alTruthy(xalHasNonUtf8P([]any{alAt(r, 1)})) {

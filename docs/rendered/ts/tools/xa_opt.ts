@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 19 fns, 0 structs | 12 effectful]
+// [Alien pure view (ts) | 20 fns, 0 structs | 12 effectful]
 // effects: sys-exec=1
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -489,6 +489,45 @@ export function xaoRunOptimizeFile(opts: XaoOptsMap): bigint {
   }
 }
 
+/** Return an error message when `--self-test` is combined with optimization or law-listing options. */
+// local
+function xaoSelfTestConflictP(opts: XaoOptsMap): boolean {
+  return (
+    (!((opts.get("file") ?? null) === null))
+      ? true
+      : (
+        (!((opts.get("out") ?? null) === null))
+          ? true
+          : (
+            (!((opts.get("laws") ?? null) === null))
+              ? true
+              : (
+                (!((opts.get("emit-lean-proof") ?? null) === null))
+                  ? true
+                  : (
+                    (!((opts.get("lib-dirs") ?? null) === null))
+                      ? true
+                      : al_or(
+                        (opts.get("stats") ?? null),
+                        () => al_or(
+                          (opts.get("equiv-orig") ?? null),
+                          () => (
+                            (!((opts.get("self-test-in") ?? null) === null))
+                              ? true
+                              : al_or(
+                                (opts.get("list-builtin-laws") ?? null),
+                                () => (opts.get("list-builtin-law-definitions") ?? null)
+                              )
+                          )
+                        )
+                      )
+                  )
+              )
+          )
+      )
+  );
+}
+
 /** Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes. */
 /** @caps (!io !fs !exec !actors !try) */
 export function xaCliMain(): unknown {
@@ -500,7 +539,11 @@ export function xaCliMain(): unknown {
     return xaoLetOkOr(
       xaoErr,
       (opts(xaoParseArgsLoop(args, xaoDefaultOpts())))(),
-      (al_truthy((opts.get("help") ?? null)) ? xaoPrintHelp() : (al_truthy((opts.get("list-builtin-law-definitions") ?? null)) ? xaoListBuiltinLaws(true) : (al_truthy((opts.get("list-builtin-laws") ?? null)) ? xaoListBuiltinLaws(null) : (al_truthy((opts.get("self-test-in") ?? null)) ? xaoRunSelfTestInGuarded((opts.get("self-test-in") ?? null)) : (al_truthy((opts.get("self-test") ?? null)) ? xaoRunSelfTest() : xaoRunOptimizeFile(opts))))))
+      (al_truthy((opts.get("help") ?? null)) ? xaoPrintHelp() : (al_truthy((opts.get("self-test") ?? null)) ? (
+        al_truthy(xaoSelfTestConflictP(opts))
+          ? xaoErr("--self-test cannot be combined with optimization or law-listing options")
+          : xaoRunSelfTest()
+      ) : (al_truthy((opts.get("list-builtin-law-definitions") ?? null)) ? xaoListBuiltinLaws(true) : (al_truthy((opts.get("list-builtin-laws") ?? null)) ? xaoListBuiltinLaws(null) : (al_truthy((opts.get("self-test-in") ?? null)) ? xaoRunSelfTestInGuarded((opts.get("self-test-in") ?? null)) : xaoRunOptimizeFile(opts))))))
     );
   }
 }

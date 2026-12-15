@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 19 fns, 0 structs | 12 effectful]
+% [Alien pure view (erlang) | 20 fns, 0 structs | 12 effectful]
 % effects: sys-exec=1
 -module(alien_mod).
 -export([xao_guard_keep_all/1, xao_optimize_program_guarded_res/6, xao_optimize_program_guarded_res_lg/7, xao_optimize_program_guarded_ex/7, xao_optimize_program_guarded/6, xao_law_notes_loop/2, xao_format_stats/8, xao_parse_program_file/2, xao_run_optimize_file/1, xa_cli_main/0]).
@@ -508,6 +508,48 @@ xao_run_optimize_file(Opts) ->
         end
     end.
 
+%% Return an error message when `--self-test` is combined with optimization or law-listing options.
+% local
+% -spec xao_self_test_conflict_p(xao_opts_map()) -> boolean().
+xao_self_test_conflict_p(Opts) ->
+    case (not al_null(maps:get("file", Opts, nil))) of
+        AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+        _ ->
+            case (not al_null(maps:get("out", Opts, nil))) of
+                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                _ ->
+                    case (not al_null(maps:get("laws", Opts, nil))) of
+                        AlOr_3 when AlOr_3 =/= nil, AlOr_3 =/= false -> AlOr_3;
+                        _ ->
+                            case (not al_null(maps:get("emit-lean-proof", Opts, nil))) of
+                                AlOr_4 when AlOr_4 =/= nil, AlOr_4 =/= false -> AlOr_4;
+                                _ ->
+                                    case (not al_null(maps:get("lib-dirs", Opts, nil))) of
+                                        AlOr_5 when AlOr_5 =/= nil, AlOr_5 =/= false -> AlOr_5;
+                                        _ ->
+                                            case maps:get("stats", Opts, nil) of
+                                                AlOr_6 when AlOr_6 =/= nil, AlOr_6 =/= false -> AlOr_6;
+                                                _ ->
+                                                    case maps:get("equiv-orig", Opts, nil) of
+                                                        AlOr_7 when AlOr_7 =/= nil, AlOr_7 =/= false -> AlOr_7;
+                                                        _ ->
+                                                            case (not al_null(maps:get("self-test-in", Opts, nil))) of
+                                                                AlOr_8 when AlOr_8 =/= nil, AlOr_8 =/= false -> AlOr_8;
+                                                                _ ->
+                                                                    case maps:get("list-builtin-laws", Opts, nil) of
+                                                                        AlOr_9 when AlOr_9 =/= nil, AlOr_9 =/= false -> AlOr_9;
+                                                                        _ ->
+                                                                            maps:get("list-builtin-law-definitions", Opts, nil)
+                                                                    end
+                                                            end
+                                                    end
+                                            end
+                                    end
+                            end
+                    end
+            end
+    end.
+
 %% Exported CLI entrypoint dispatching help, built-in law listing, self-test, and file optimization modes.
 % !caps: (!io !fs !exec !actors !try)
 xa_cli_main() ->
@@ -524,14 +566,17 @@ xa_cli_main() ->
                 (opts(xao_parse_args_loop(Args, xao_default_opts())))(),
                 case al_truthy(maps:get("help", opts, nil)) of
                     true -> xao_print_help();
-                    false -> case al_truthy(maps:get("list-builtin-law-definitions", opts, nil)) of
-                        true -> xao_list_builtin_laws(true);
-                        false -> case al_truthy(maps:get("list-builtin-laws", opts, nil)) of
-                            true -> xao_list_builtin_laws(nil);
-                            false -> case al_truthy(maps:get("self-test-in", opts, nil)) of
-                                true -> xao_run_self_test_in_guarded(maps:get("self-test-in", opts, nil));
-                                false -> case al_truthy(maps:get("self-test", opts, nil)) of
-                                    true -> xao_run_self_test();
+                    false -> case al_truthy(maps:get("self-test", opts, nil)) of
+                        true -> case al_truthy(xao_self_test_conflict_p(opts)) of
+                            true -> xao_err("--self-test cannot be combined with optimization or law-listing options");
+                            false -> xao_run_self_test()
+                        end;
+                        false -> case al_truthy(maps:get("list-builtin-law-definitions", opts, nil)) of
+                            true -> xao_list_builtin_laws(true);
+                            false -> case al_truthy(maps:get("list-builtin-laws", opts, nil)) of
+                                true -> xao_list_builtin_laws(nil);
+                                false -> case al_truthy(maps:get("self-test-in", opts, nil)) of
+                                    true -> xao_run_self_test_in_guarded(maps:get("self-test-in", opts, nil));
                                     false -> xao_run_optimize_file(opts)
                                 end
                             end

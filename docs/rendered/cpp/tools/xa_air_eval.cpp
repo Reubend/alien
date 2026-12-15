@@ -469,7 +469,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
         if (al_is_null(fv) || (!al_truthy(fixnump(fv))) || (fv < int64_t{0})) {
           return al_cons(nullptr, al_cat("invalid --fuel value: ", fs));
         } else {
-          return xaire_parse_cli(al_tail(rem), al_put(cfg, "fuel", fv));
+          return xaire_parse_cli(al_tail(rem), al_put(al_put(cfg, "fuel", fv), "fuel-set", true));
         }
       }
     } else if (al_equal(a, "--expect-trap")) {
@@ -543,7 +543,17 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
     if (al_truthy(al_get(cfg, "help"))) {
       return xaire_print_help();
     } else if (al_truthy(al_get(cfg, "self-test"))) {
-      return xaire_report_self_tests(xaire_run_all_self_tests(), int64_t{0}, int64_t{0});
+      if (al_truthy(al_get(cfg, "file")) ||
+        al_truthy(al_get(cfg, "eval")) ||
+        al_truthy(al_get(cfg, "call")) ||
+        al_truthy(al_get(cfg, "args")) ||
+        al_truthy(al_get(cfg, "check-facts")) ||
+        al_truthy(al_get(cfg, "expect-trap")) ||
+        al_truthy(al_get(cfg, "fuel-set"))) {
+        return xaire_usage_err("--self-test cannot be combined with execution options");
+      } else {
+        return xaire_report_self_tests(xaire_run_all_self_tests(), int64_t{0}, int64_t{0});
+      }
     } else if (al_is_null(al_get(cfg, "file")) && al_is_null(al_get(cfg, "eval"))) {
       return xaire_usage_err("must specify --self-test, --file <path>, or --eval '<air-module>'");
     } else if ((!(al_is_null(al_get(cfg, "file")))) && (!(al_is_null(al_get(cfg, "eval"))))) {

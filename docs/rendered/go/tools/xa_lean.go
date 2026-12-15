@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 37 fns, 0 structs | 19 effectful]
+// [Alien pure view (go) | 38 fns, 0 structs | 19 effectful]
 // effects: sys-exec=6
 package alien
 
@@ -590,6 +590,8 @@ func xalAsLoadOneSource(path string, qdefs []string, standaloneP bool) XalRespai
 			pr := tryParseLisp(alTail(rd))
 			if (!(alEq(alAt(pr, 0), alSym("ok")))) {
 				return alCons(nil, alCat("parse error in ", path, ": ", alStr(alAt(pr, 1))))
+			} else if alTruthy(xalAstDepthExceedsP([]any{alCons(alAt(pr, 1), 0)}, 2048)) {
+				return alCons(nil, alCat("parse error in ", path, ": AST nesting depth exceeds maximum (2048)"))
 			} else if (qdefs == nil) {
 				return alCons(true, alAt(pr, 1))
 			} else {
@@ -855,16 +857,36 @@ func xalRunAlienS(opts map[string]any) int64 {
 	}
 }
 
-// Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+// Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 // local
 func xalParseLispForRoots(src string) XalRespair {
 	r := tryParseLisp(src)
 	if (!(alEq(alAt(r, 0), alSym("ok")))) {
 		return alCons(nil, alCat("parse error: ", alStr(alAt(r, 1))))
+	} else if alTruthy(xalAstDepthExceedsP([]any{alCons(alAt(r, 1), 0)}, 2048)) {
+		return alCons(nil, "AST nesting depth exceeds maximum (2048)")
 	} else if alTruthy(xalHasF64P([]any{alAt(r, 1)})) {
 		return alCons(nil, "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)")
 	} else {
 		return alCons(true, alAt(r, 1))
+	}
+}
+
+// Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+// local
+func xalCheckSelfTestConflicts(opts map[string]any) *string {
+	if (alTruthy(alMapGetOr(opts, "file", nil)) ||
+		alTruthy(alMapGetOr(opts, "out", nil)) ||
+		alTruthy(alMapGetOr(opts, "module-set", nil)) ||
+		alTruthy(alMapGetOr(opts, "roots", nil)) ||
+		alTruthy(alMapGetOr(opts, "emit-prelude", nil)) ||
+		alTruthy(alMapGetOr(opts, "import-prelude", nil)) ||
+		alTruthy(alMapGetOr(opts, "alien-s", nil)) ||
+		alTruthy(alMapGetOr(opts, "stats", nil)) ||
+		alTruthy(xalCheckNoAlienSFlags(opts))) {
+		return "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)"
+	} else {
+		panic("non-exhaustive")
 	}
 }
 
@@ -1085,12 +1107,13 @@ func xalSafeReadFile(path string) any {
 func xalRunExtractFile(opts map[string]any) int64 {
 	inPath := alMapGetOr(opts, "file", nil)
 	outPath := alMapGetOr(opts, "out", nil)
+	oerr := func() any { if (inPath == nil) { return nil }; return xalValidateOutPath(outPath, []any{inPath}) }()
 	if (inPath == nil) {
 		return xalErr("missing --file <in.aln> (or pass --self-test / --help)")
 	} else if (!alTruthy(xalRegularFileP(inPath))) {
 		return xalErr(alCat("input file not found: ", inPath))
-	} else if (!(xalValidateOutPath(outPath, []any{inPath}) == nil)) {
-		return xalErr(xalValidateOutPath(outPath, []any{inPath}))
+	} else if (!(oerr == nil)) {
+		return xalErr(oerr)
 	} else {
 		t0 := sysTimeNs()
 		rootsS := alMapGetOr(opts, "roots", nil)
@@ -1191,7 +1214,12 @@ func xaCliMain() any {
 			if alTruthy(alGet(opts, "help")) {
 				return xalPrintHelp()
 			} else if alTruthy(alGet(opts, "self-test")) {
-				return xalRunSelfTest(opts)
+				serr := xalCheckSelfTestConflicts(opts)
+				if (!(serr == nil)) {
+					return xalErr(serr)
+				} else {
+					return xalRunSelfTest(opts)
+				}
 			} else if alTruthy(alGet(opts, "alien-s")) {
 				return xalRunAlienS(opts)
 			} else {
