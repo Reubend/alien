@@ -80,11 +80,6 @@
     (if (fx<= n 0) (bytes-concat acc)
       (zero-bytes (fx- n 1) (cons (bytes-byte 0) acc))))
 
-  ;; Build a vector of n fresh all-zero rows each equal to row.
-  (def- fresh-slots ((n i64) (row str) (acc (vec str))) -> (vec str)
-    (if (fx<= n 0) acc
-      (fresh-slots (fx- n 1) row (vec-push acc row))))
-
   ;; Initialize counter values to 0 for every key in ctr-caps.
   (def- init-ctr-vals ((ks (list i64)) (m (map i64 i64))) -> (map i64 i64)
     (if (null ks) m
@@ -97,11 +92,11 @@
     (let* ((pbytes (if (and has-prog-lock (fx>= slot-payload-bytes 4) (fx<= slot-payload-bytes (OTP-SLOT-MAX-PAYLOAD)))
                      slot-payload-bytes
                      0))
-           (scnt (if (and (fx> pbytes 0) (fx> slot-cnt 0)) slot-cnt 0))
+           (scnt (cond ((or (fx<= pbytes 0) (fx<= slot-cnt 0)) 0) ((fx> slot-cnt 4096) 4096) (t slot-cnt)))
            (row (if (fx> scnt 0) (zero-bytes (fx+ pbytes 2) nil) ""))
            (retries (cond ((fx< max-verify-retries 1) 1) ((fx> max-verify-retries 16) 16) (t max-verify-retries))))
       (make-otpbank has-prog-lock per-bank-lock nil nil has-uds has-uds-lock nil nil nil
-                    ctr-caps (init-ctr-vals (map-keys ctr-caps) (map)) pbytes (fresh-slots scnt row (vec)) retries)))
+                    ctr-caps (init-ctr-vals (map-keys ctr-caps) (map)) pbytes (vec-make scnt row) retries)))
 
   ;; Monotonically mark the per-boot UDS as consumed (cannot be reset to nil once t); ERR_RO if locked or consumed.
   (def otp-bank-consume-uds ((b OtpBank)) -> (res/Result OtpBank str)
@@ -215,13 +210,16 @@
     (match (otp-counter-capacity b id)
       ((res/Err code) (cons b (ht/DevErrClean code 0)))
       ((res/Ok cap)
-       (let ((cur (get (otpbank-ctr-vals b) id)))
-         (cond
-           ((otp-bank-locked-p b id) (cons b (ht/DevErrClean "ERR_RO" id)))
-           ((fx> target cap) (cons b (ht/DevErrClean "ERR_LIMIT" cap)))
-           ((fx< target cur) (cons b (ht/DevErrClean "ERR_ARG" cur)))
-           ((fx= target cur) (cons b (ht/DevOk (ht/DvInt cur) 0)))
-           (t (burn-ctr-bits b id cur target cut-bit weak-bit weak-fails)))))))
+       (if (not (has (otpbank-ctr-vals b) id))
+         (cons b (ht/DevErrClean "ERR_ARG" id))
+         (let ((cur (get (otpbank-ctr-vals b) id)))
+           (cond
+             ((or (fx< cur 0) (fx> cur cap)) (cons b (ht/DevErrClean "ERR_STATE" id)))
+             ((otp-bank-locked-p b id) (cons b (ht/DevErrClean "ERR_RO" id)))
+             ((fx> target cap) (cons b (ht/DevErrClean "ERR_LIMIT" cap)))
+             ((fx< target cur) (cons b (ht/DevErrClean "ERR_ARG" cur)))
+             ((fx= target cur) (cons b (ht/DevOk (ht/DvInt cur) 0)))
+             (t (burn-ctr-bits b id cur target cut-bit weak-bit weak-fails))))))))
 
   ;; Advance thermometer counter id to target without fault injection.
   (def otp-counter-advance ((b OtpBank) (id i64) (target i64)) -> (pair OtpBank ht/DevOutcome)

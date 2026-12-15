@@ -130,7 +130,8 @@
 
   ;; Decode an unsigned byte 0..255 as a signed two's-complement 8-bit integer (-128..127).
   (def hid-i8-decode ((b i64)) -> i64
-    (if (fx>= b 128) (fx- b 256) b))
+    (let ((u (fxand b 255)))
+      (if (fx>= u 128) (fx- u 256) u)))
 
   ;; ---------------------------------------------------------------------------
   ;; 2. Observation intervals and decoded event types
@@ -328,20 +329,27 @@
   ;; 5. Motion and wheel coalescing (Section 7.5, Section 13.1 P7)
   ;; ---------------------------------------------------------------------------
 
-  ;; True iff two coalescible events a and b have valid non-negative intervals within bounded delay max-us.
+  ;; Saturating 61-bit signed delta addition (prevents wraparound inversion on coalesced deltas).
+  (def- sat-add-delta ((a i64) (b i64)) -> i64
+    (let ((hi 1152921504606846975) (lo -1152921504606846976))
+      (cond ((and (fx> b 0) (fx> a (fx- hi b))) hi)
+            ((and (fx< b 0) (fx< a (fx- lo b))) lo)
+            (t (fx+ a b)))))
+
+  ;; True iff two coalescible events a and b have valid 52-bit non-negative intervals within bounded delay max-us.
   (def- within-coalesce-p ((a HidEvent) (b HidEvent) (max-us i64)) -> bool
     (let ((alo (hidevent-t-lo-us a)) (ahi (hidevent-t-hi-us a))
           (blo (hidevent-t-lo-us b)) (bhi (hidevent-t-hi-us b)))
-      (and (fx>= alo 0) (fx>= ahi alo) (fx>= blo 0) (fx>= bhi blo)
+      (and (natp alo) (natp ahi) (fx>= ahi alo) (natp blo) (natp bhi) (fx>= bhi blo)
            (fx<= (fx- (max2 ahi bhi) (min2 alo blo)) max-us))))
 
-  ;; Coalesce two consecutive PTR-MOVE events, summing deltas and widening [t_lo_us, t_hi_us].
+  ;; Coalesce two consecutive PTR-MOVE events, summing deltas with saturation and widening [t_lo_us, t_hi_us].
   (def- merge-move ((a HidEvent) (b HidEvent)) -> HidEvent
     (let ((iv (hid-interval-merge (make-obsinterval (hidevent-t-lo-us a) (hidevent-t-hi-us a))
                                   (make-obsinterval (hidevent-t-lo-us b) (hidevent-t-hi-us b)))))
       (make-hidevent (HID-EV-PTR-MOVE) 0
-                     (fx+ (hidevent-dx a) (hidevent-dx b))
-                     (fx+ (hidevent-dy a) (hidevent-dy b))
+                     (sat-add-delta (hidevent-dx a) (hidevent-dx b))
+                     (sat-add-delta (hidevent-dy a) (hidevent-dy b))
                      0 (hidevent-mods b) (obsinterval-t-lo-us iv) (obsinterval-t-hi-us iv) nil)))
 
   ;; Coalesce two consecutive PTR-WHEEL events at the same pointer position, widening [t_lo_us, t_hi_us].
@@ -349,7 +357,7 @@
     (let ((iv (hid-interval-merge (make-obsinterval (hidevent-t-lo-us a) (hidevent-t-hi-us a))
                                   (make-obsinterval (hidevent-t-lo-us b) (hidevent-t-hi-us b)))))
       (make-hidevent (HID-EV-PTR-WHEEL) 0 0 0
-                     (fx+ (hidevent-wheel a) (hidevent-wheel b))
+                     (sat-add-delta (hidevent-wheel a) (hidevent-wheel b))
                      (hidevent-mods b) (obsinterval-t-lo-us iv) (obsinterval-t-hi-us iv) nil)))
 
   ;; Tail-recursive coalescing pass: never coalesces key/button/loss edges; coalesces adjacent PTR-MOVE

@@ -286,15 +286,17 @@
   (def virtio-state-new ((ifc-id i64) (ifc-epoch i64) (rx-count i64) (tx-count i64)
                          (rx-base-iova i64) (tx-base-iova i64)
                          (non-coherent bool) (dma-sync-present bool)) -> VirtioDriverState
-    (let* ((z (zero-bytes (DMA-BUF-CAP)))
-           (rxp (init-dma-bufs-loop 0 rx-count (QUEUE-KIND-RX) rx-base-iova z (map) nil))
-           (txp (init-dma-bufs-loop 0 tx-count (QUEUE-KIND-TX) tx-base-iova z (map) nil)))
+    (let* ((rc (cond ((fx< rx-count 0) 0) ((fx> rx-count 4096) 4096) (t rx-count)))
+           (tc (cond ((fx< tx-count 0) 0) ((fx> tx-count 4096) 4096) (t tx-count)))
+           (z (zero-bytes (DMA-BUF-CAP)))
+           (rxp (init-dma-bufs-loop 0 rc (QUEUE-KIND-RX) rx-base-iova z (map) nil))
+           (txp (init-dma-bufs-loop 0 tc (QUEUE-KIND-TX) tx-base-iova z (map) nil)))
       (make-virtiodriverstate
         ifc-id ifc-epoch (BACKEND-KIND-VIRTIO)
         (VIRTIO-RX-PREFIX) (VIRTIO-RX-SPAN) (VIRTIO-TX-PREFIX)
         non-coherent dma-sync-present 0 0
         (car rxp) (car txp) (cdr rxp) (cdr txp)
-        tx-count tx-count t nil nil "" "" nil)))
+        tc tc t nil nil "" "" nil)))
 
   ;; Construct a VirtioDriverState matching the exact 66-page native-vmm aperture layout with explicit
   ;; platform coherency settings (Section 7.3).
@@ -332,15 +334,17 @@
   (def hal-state-new ((ifc-id i64) (ifc-epoch i64) (rx-count i64) (tx-count i64)
                       (rx-base-iova i64) (tx-base-iova i64)
                       (non-coherent bool) (dma-sync-present bool)) -> VirtioDriverState
-    (let* ((z (zero-bytes (DMA-BUF-CAP)))
-           (rxp (init-dma-bufs-loop 0 rx-count (QUEUE-KIND-RX) rx-base-iova z (map) nil))
-           (txp (init-dma-bufs-loop 0 tx-count (QUEUE-KIND-TX) tx-base-iova z (map) nil)))
+    (let* ((rc (cond ((fx< rx-count 0) 0) ((fx> rx-count 4096) 4096) (t rx-count)))
+           (tc (cond ((fx< tx-count 0) 0) ((fx> tx-count 4096) 4096) (t tx-count)))
+           (z (zero-bytes (DMA-BUF-CAP)))
+           (rxp (init-dma-bufs-loop 0 rc (QUEUE-KIND-RX) rx-base-iova z (map) nil))
+           (txp (init-dma-bufs-loop 0 tc (QUEUE-KIND-TX) tx-base-iova z (map) nil)))
       (make-virtiodriverstate
         ifc-id ifc-epoch (BACKEND-KIND-HAL)
         (HAL-RX-PREFIX) (HAL-RX-SPAN) (HAL-TX-PREFIX)
         non-coherent dma-sync-present 0 0
         (car rxp) (car txp) (cdr rxp) (cdr txp)
-        tx-count tx-count t nil nil "" "" nil)))
+        tc tc t nil nil "" "" nil)))
 
   ;; True iff a torn-down DMA buffer is cleared of device-backed designation and eligible for reuse (Section 7.2).
   (def virtio-buf-reusable-p ((buf DmaBufEntry)) -> bool
@@ -348,6 +352,7 @@
          (not (dmabufentry-device-backed buf))
          (dmabufentry-fenced buf)
          (dmabufentry-tlb-shootdown-acked buf)
+         (fx>= (dmabufentry-gen buf) 1)
          (fx< (dmabufentry-gen buf) (cs/NET-MAX-ID))))
 
   ;; ---------------------------------------------------------------------------
@@ -432,14 +437,17 @@
   (def- find-free-tx-loop ((ids (list i64)) (txm (map i64 DmaBufEntry))) -> i64
     (if (null ids)
       -1
-      (let* ((bid (car ids))
-             (ent (get txm bid)))
-        (if (and (fx= (dmabufentry-state ent) (l2/BUF-STATE-FREE))
-                 (dmabufentry-device-backed ent)
-                 (not (dmabufentry-lost ent))
-                 (fx< (dmabufentry-gen ent) (cs/NET-MAX-ID)))
-          bid
-          (find-free-tx-loop (cdr ids) txm)))))
+      (let ((bid (car ids)))
+        (if (not (has txm bid))
+          (find-free-tx-loop (cdr ids) txm)
+          (let ((ent (get txm bid)))
+            (if (and (fx= (dmabufentry-state ent) (l2/BUF-STATE-FREE))
+                     (dmabufentry-device-backed ent)
+                     (not (dmabufentry-lost ent))
+                     (fx>= (dmabufentry-gen ent) 1)
+                     (fx< (dmabufentry-gen ent) (cs/NET-MAX-ID)))
+              bid
+              (find-free-tx-loop (cdr ids) txm)))))))
 
   ;; Return the first usable FREE TX buffer ID, or -1 when all TX buffers are busy or retired.
   (def virtio-find-free-tx-buf ((drv VirtioDriverState)) -> i64
@@ -467,6 +475,9 @@
          (make-virtiopostresult nil "ERR_LIMIT" drv nil))
         ((or (fx< flen (l2/ETH-MIN-RX-LEN)) (fx> flen (l2/ETH-MAX-FRAME-LEN)))
          (make-virtiopostresult nil "ERR_ARG" drv nil))
+        ((or (fx< (virtiodriverstate-tx-prefix drv) 0)
+             (fx> (virtiodriverstate-tx-prefix drv) (fx- (DMA-BUF-CAP) (l2/ETH-MAX-FRAME-LEN))))
+         (make-virtiopostresult nil "ERR_STATE" drv nil))
         ((not (has txm buf-id))
          (make-virtiopostresult nil "ERR_ARG" drv nil))
         (t
@@ -519,6 +530,9 @@
         ((or (not (fx= expected-epoch (virtiodriverstate-ifc-epoch drv)))
              (not (ifc-live-at-epoch-p st (virtiodriverstate-ifc-id drv) expected-epoch)))
          (make-virtiopostresult nil "ERR_STALE" drv nil))
+        ((or (fx< (virtiodriverstate-rx-span drv) (l2/ETH-MIN-RX-LEN))
+             (fx> (virtiodriverstate-rx-span drv) (DMA-BUF-CAP)))
+         (make-virtiopostresult nil "ERR_STATE" drv nil))
         ((not (has rxm buf-id))
          (make-virtiopostresult nil "ERR_ARG" drv nil))
         (t
@@ -884,19 +898,21 @@
     -> (pair (map i64 DmaBufEntry) bool)
     (if (null ids)
       (cons m all-fenced)
-      (let* ((bid (car ids))
-             (ent (get m bid))
-             (is-lost (or (dmabufentry-lost ent) (id-in-list-p bid lost-ids)))
-             (can-fence (and confirmed (not is-lost) tlb-ok hw-hal (not terminal-plat)
-                             (id-in-list-p bid fenced-ids)))
-             (dev-backed (not can-fence))
-             (backing2 (if can-fence (zero-bytes (DMA-BUF-CAP)) (dmabufentry-backing-bytes ent)))
-             (ent2 (make-dmabufentry
-                     bid (dmabufentry-queue-kind ent) (dmabufentry-gen ent)
-                     (l2/BUF-STATE-FREE) (dmabufentry-iova ent) 0
-                     dev-backed can-fence is-lost tlb-ok backing2 -1 nil)))
-        (dispose-bufs-loop (cdr ids) (put m bid ent2) fenced-ids lost-ids
-                           confirmed tlb-ok hw-hal terminal-plat (and all-fenced can-fence)))))
+      (let ((bid (car ids)))
+        (if (not (has m bid))
+          (dispose-bufs-loop (cdr ids) m fenced-ids lost-ids confirmed tlb-ok hw-hal terminal-plat nil)
+          (let* ((ent (get m bid))
+                 (is-lost (or (dmabufentry-lost ent) (id-in-list-p bid lost-ids)))
+                 (can-fence (and confirmed (not is-lost) tlb-ok hw-hal (not terminal-plat)
+                                 (id-in-list-p bid fenced-ids)))
+                 (dev-backed (not can-fence))
+                 (backing2 (if can-fence (zero-bytes (DMA-BUF-CAP)) (dmabufentry-backing-bytes ent)))
+                 (ent2 (make-dmabufentry
+                         bid (dmabufentry-queue-kind ent) (dmabufentry-gen ent)
+                         (l2/BUF-STATE-FREE) (dmabufentry-iova ent) 0
+                         dev-backed can-fence is-lost tlb-ok backing2 -1 nil)))
+            (dispose-bufs-loop (cdr ids) (put m bid ent2) fenced-ids lost-ids
+                               confirmed tlb-ok hw-hal terminal-plat (and all-fenced can-fence)))))))
 
   ;; Execute Section 7.2 steps 1..6 (fence, driver stop + TLB shootdown, device stop/FLR, IOTLB
   ;; invalidation, outcome delivery, lent-buffer disposition). Enforces that device-backed is NEVER

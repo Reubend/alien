@@ -150,7 +150,11 @@
            (role (flashroregion-role r))
            (wlo (flashroregion-wp-lo r))
            (whi (flashroregion-wp-hi r)))
-      (and (id52-p (flashroregion-part-id r))
+      (and (fx>= eb 1)
+           (fx= (fxand eb (fx- eb 1)) 0)
+           (nat52-p den)
+           (fx>= den eb)
+           (id52-p (flashroregion-part-id r))
            (fx>= role (FLASH-RO-ROLE-BOOT-SLOT))
            (fx<= role (FLASH-RO-ROLE-ALIENFS-RESV))
            (nat52-p (flashroregion-slot-idx r))
@@ -168,13 +172,14 @@
            (or (not (fx= role (FLASH-RO-ROLE-ALIENFS-RESV)))
                (extent-wp-disjoint-p off sz wlo whi)))))
 
-  ;; True iff two regions have disjoint byte extents (overflow-safe subtractive comparison).
+  ;; True iff two regions have valid 52-bit extents that are disjoint (overflow-safe subtractive comparison).
   (def- regions-disjoint-p ((a FlashRoRegion) (b FlashRoRegion)) -> bool
     (let ((ao (flashroregion-offset a)) (as (flashroregion-size a))
           (bo (flashroregion-offset b)) (bs (flashroregion-size b)))
-      (if (fx<= ao bo)
-        (fx<= as (fx- bo ao))
-        (fx<= bs (fx- ao bo)))))
+      (and (nat52-p ao) (nat52-p bo) (fx> as 0) (fx> bs 0)
+           (if (fx<= ao bo)
+             (fx<= as (fx- bo ao))
+             (fx<= bs (fx- ao bo))))))
 
   ;; True iff an ALIENFS-STORE reservation in (a, b) overlaps the other region's write-protection range.
   (def- resv-wp-conflict-p ((a FlashRoRegion) (b FlashRoRegion)) -> bool

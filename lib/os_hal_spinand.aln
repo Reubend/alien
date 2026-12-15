@@ -267,10 +267,15 @@
             ((res/None) nil)
             ((res/Some lp)
              (let ((rm (req-cfg-mask lp)) (mbz (cfg-mbz-mask (spinandpart-ecc-kind lp))))
-               (and (fx= (spinandpart-density p) (spinandpart-density lp))
+               (and (fx= (spinandpart-id-len p) (spinandpart-id-len lp))
+                    (fx= (spinandpart-density p) (spinandpart-density lp))
+                    (fx= (spinandpart-eblk p) (spinandpart-eblk lp))
                     (fx= (spinandpart-pg-sz p) (spinandpart-pg-sz lp))
                     (fx= (spinandpart-spare-sz p) (spinandpart-spare-sz lp))
                     (fx= (spinandpart-ecc-kind p) (spinandpart-ecc-kind lp))
+                    (fx= (spinandpart-buf-bit p) (spinandpart-buf-bit lp))
+                    (if (spinandpart-plane-bit p) (spinandpart-plane-bit lp) (not (spinandpart-plane-bit lp)))
+                    (fx= (spinandpart-max-read-us p) (spinandpart-max-read-us lp))
                     (fx= (fxand cb rm) rm)
                     (fx= (fxand cb mbz) 0)))))))))
 
@@ -827,6 +832,29 @@
                 (read-fail st o)
                 (range-done st ws ph (spi-rx-bytes o)))))))))
 
+  ;; O(1) entry guard validating SPI-NAND state words and slice bounds against forged DrvState traps/div0/wrap.
+  (def- spinand-ws-ok-p ((st ht/DrvState) (ws (vec i64)) (op i64)) -> bool
+    (let ((ph (ht/drvstate-phase st)) (blen (len (ht/drvstate-bytes st))) (alen (at ws 22))
+          (k (at ws 1)) (w (at ws 2)) (dv (at ws 5)) (pu (at ws 6)) (mp (at ws 7)) (clk (at ws 16)))
+      (and (fx>= k 1) (fx<= k 3) (fx>= w 0) (fx<= w 5) (fx>= dv 2) (fx<= dv 65534)
+           (fx>= pu 1) (fx<= pu 1000000) (fx>= mp 1) (fx<= mp (spi/SPI-POLL-MAX))
+           (fx>= clk 200000) (fx<= clk 1000000000)
+           (or (fx= ph 0) (and (fx>= alen 0) (fx<= alen blen)))
+           (cond
+             ((fx= op 2) (or (fx= ph 0) (and (fx>= (at ws 26) 0) (fx<= (at ws 26) mp))))
+             ((fx= op 3)
+              (let ((dl (at ws 28)) (el (at ws 29)) (ch (at ws 30)))
+                (and (fx>= (at ws 23) 0) (fx>= (at ws 24) 0) (fx>= (at ws 25) 1) (fx<= (at ws 25) 4352)
+                     (fx>= dl 1) (fx<= dl 60000000) (fx>= el 0) (fx<= el dl)
+                     (fx>= ch 0) (fx<= ch (SPINAND-CHUNK-SZ)))))
+             ((fx= op 5)
+              (let ((pg (at ws 26)) (dl (at ws 29)) (el (at ws 30)) (ppe (at ws 31)) (ch (at ws 34)))
+                (and (fx>= (at ws 23) 0) (fx>= (at ws 24) 0) (fx< (at ws 24) pg)
+                     (fx>= (at ws 25) 1) (fx<= (at ws 25) (SPINAND-MAX-READ))
+                     (or (fx= pg 2048) (fx= pg 4096)) (fx>= dl 1) (fx<= dl 60000000)
+                     (fx>= el 0) (fx<= el dl) (fx>= ppe 1) (fx>= ch 0) (fx<= ch (SPINAND-CHUNK-SZ)))))
+             (t t)))))
+
   ;; Total read-only SPI-NAND control-plane transducer (DrvState, DevEvent) -> DrvStep.
   (def spinand-step ((st ht/DrvState) (ev ht/DevEvent)) -> ht/DrvStep
     (let ((ws (ht/drvstate-words st)))
@@ -842,6 +870,7 @@
                                                   ((fx= cid 3) "ERR_STATE")
                                                   (t "ERR_ARG"))
                                             0))))
+            ((not (spinand-ws-ok-p st ws op)) (ht/drv-finish st (core/hal-err 1 "ERR_STATE" op)))
             ((fx= op 1) (step-feat st ws ev))
             ((fx= op 2) (step-id st ws ev))
             ((fx= op 3) (step-page st ws ev))

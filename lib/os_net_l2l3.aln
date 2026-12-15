@@ -741,10 +741,12 @@
       (make-arpcache cap t1-mode ifc-epoch init-ms nil
                      (l2l3-rate-window-new init-ms (ARP-MAX-REQ-PER-SEC)))))
 
-  ;; Compute entry expiry timestamp (60 s TTL), truncated to 32-bit delta in T1 mode.
+  ;; Compute entry expiry timestamp (60 s TTL), truncated to 32-bit delta in T1 mode and saturated in T2 mode.
   (def- arp-expiry-at ((t1-mode bool) (now-ms i64)) -> i64
-    (let ((exp (fx+ now-ms (ARP-TTL-MS))))
-      (if t1-mode (l2l3-t1-time32 exp) exp)))
+    (if t1-mode
+      (l2l3-t1-time32 (fx+ (l2l3-t1-time32 now-ms) (ARP-TTL-MS)))
+      (let ((hi 1152921504606846975))
+        (if (fx> now-ms (fx- hi (ARP-TTL-MS))) hi (fx+ now-ms (ARP-TTL-MS))))))
 
   ;; True iff an ARP entry is expired at now-ms (wrap-safe 32-bit in T1 mode, 64-bit in T2 mode).
   (def- arp-entry-expired-p ((t1-mode bool) (e ArpEntry) (now-ms i64)) -> bool
@@ -808,19 +810,21 @@
           (arp-remove-ip (cdr xs) ip acc)
           (arp-remove-ip (cdr xs) ip (cons e acc))))))
 
-  ;; Insert or replace an ARP entry while enforcing max-entries (evicting LRU if full).
+  ;; Insert or replace an ARP entry while enforcing max-entries (evicting LRU if full; no-op if cap <= 0).
   (def- arp-upsert-entry ((cache ArpCache) (entry ArpEntry) (now-ms i64)) -> ArpCache
     (let* ((c1 (l2l3-arp-cache-sweep cache now-ms))
-           (xs0 (arp-remove-ip (arpcache-entries c1) (arpentry-ip entry) nil))
-           (cap (arpcache-max-entries c1))
-           (xs1 (if (and (fx>= (len xs0) cap) (not (null xs0)))
-                  (let* ((first (car xs0))
-                         (victim (arp-find-oldest-ip (cdr xs0) (arpentry-ip first)
-                                                     (arpentry-last-used-ms first))))
-                    (arp-remove-ip xs0 victim nil))
-                  xs0)))
-      (make-arpcache cap (arpcache-t1-mode c1) (arpcache-ifc-epoch c1) now-ms
-                     (cons entry xs1) (arpcache-req-rate c1))))
+           (cap (arpcache-max-entries c1)))
+      (if (fx<= cap 0)
+        (make-arpcache cap (arpcache-t1-mode c1) (arpcache-ifc-epoch c1) now-ms nil (arpcache-req-rate c1))
+        (let* ((xs0 (arp-remove-ip (arpcache-entries c1) (arpentry-ip entry) nil))
+               (xs1 (if (and (fx>= (len xs0) cap) (not (null xs0)))
+                      (let* ((first (car xs0))
+                             (victim (arp-find-oldest-ip (cdr xs0) (arpentry-ip first)
+                                                         (arpentry-last-used-ms first))))
+                        (arp-remove-ip xs0 victim nil))
+                      xs0)))
+          (make-arpcache cap (arpcache-t1-mode c1) (arpcache-ifc-epoch c1) now-ms
+                         (cons entry xs1) (arpcache-req-rate c1))))))
 
   ;; Search entries for a live resolved MAC for ip, checking TTL at lookup time (Section 6.6).
   (def- arp-lookup-loop ((xs (list ArpEntry)) (ip str) (t1 bool) (epoch i64) (now-ms i64)
@@ -1074,19 +1078,18 @@
   ;; interface's MTU (Section 6.6): requires 8 <= udp_len <= total_len - 20, non-empty payload
   ;; (1 <= payload <= MTU - 28), non-zero checksum, and valid pseudo-header checksum.
   (def l2l3-udp-parse ((ip Ipv4Packet) (mtu i64)) -> (res/Result UdpDatagram str)
-    (let* ((buf (ipv4packet-payload ip))
-           (avail (len buf))
-           (max-pay (fx- mtu 28)))
-      (if (fx< avail (UDP-HDR-LEN))
+    (let ((buf (ipv4packet-payload ip)))
+      (if (fx< (len buf) (UDP-HDR-LEN))
         (res/Err "udp_short")
-        (let ((sport (bytes-u16be-at buf 0))
+        (let ((avail (len buf))
+              (sport (bytes-u16be-at buf 0))
               (dport (bytes-u16be-at buf 2))
               (ulen (bytes-u16be-at buf 4))
               (csum (bytes-u16be-at buf 6)))
           (cond
             ((or (fx< ulen (UDP-HDR-LEN)) (fx> ulen avail)) (res/Err "udp_len"))
             ((fx= ulen (UDP-HDR-LEN)) (res/Err "udp_empty"))
-            ((or (fx< max-pay 1) (fx> (fx- ulen (UDP-HDR-LEN)) max-pay)) (res/Err "udp_mtu"))
+            ((or (fx< mtu 29) (fx> (fx- ulen (UDP-HDR-LEN)) (fx- mtu 28))) (res/Err "udp_mtu"))
             ((fx= csum 0) (res/Err "udp_zero_csum"))
             ((not (fx= (l2l3-udp-checksum (ipv4packet-src-ip ip) (ipv4packet-dst-ip ip)
                                           buf 0 ulen nil) 0))
@@ -1095,18 +1098,18 @@
               (res/Ok (make-udpdatagram (ipv4packet-src-ip ip) (ipv4packet-dst-ip ip)
                                         sport dport ulen csum (sub buf 8 ulen)))))))))
 
-  ;; Build a UDP segment with 1 <= len(payload) <= MTU - 28 in a single allocation;
+  ;; Build a UDP segment with 1 <= len(payload) <= min(MTU, 65535) - 28 in a single allocation;
   ;; a computed 0 checksum is sent as 0xffff.
   (def l2l3-udp-build ((src-ip str) (dst-ip str) (src-port i64) (dst-port i64) (payload str)
                        (mtu i64)) -> (res/Result str str)
-    (let ((plen (len payload))
-          (max-pay (fx- mtu 28)))
+    (let* ((plen (len payload))
+           (eff-mtu (if (fx> mtu 65535) 65535 mtu)))
       (cond
         ((or (not (l2l3-ipv4-valid-p src-ip)) (not (l2l3-ipv4-valid-p dst-ip))) (res/Err "udp_addr"))
         ((or (fx< src-port 1) (fx> src-port 65535) (fx< dst-port 1) (fx> dst-port 65535))
          (res/Err "udp_port"))
         ((fx< plen 1) (res/Err "udp_empty"))
-        ((or (fx< max-pay 1) (fx> plen max-pay)) (res/Err "udp_mtu"))
+        ((or (fx< mtu 29) (fx> plen (fx- eff-mtu 28))) (res/Err "udp_mtu"))
         (t
           (let* ((ulen (fx+ (UDP-HDR-LEN) plen))
                  (s0 (fx+ (bytes-u16be-at src-ip 0) (bytes-u16be-at src-ip 2)))

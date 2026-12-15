@@ -866,7 +866,33 @@
          (ok (chk (and (fx= (len big-seg) 65556)
                        (equal (sub big-seg 0 20) hdr20)
                        (res-err-is (tcp/os-net-tcp-parse-segment 4 lip pip big-seg) "ERR_NET_PROTO"))
-                  "W10: IPv4 TCP segment exceeding 65535 bytes rejected without u16 length wrap" ok)))
+                  "W10: IPv4 TCP segment exceeding 65535 bytes rejected without u16 length wrap" ok))
+         (mx 1152921504606846975)
+         (tw-wrap (tcp/make-tcptwtable 8 mx nil))
+         (tw-neg (tcp/make-tcptwtable 8 -1 nil))
+         (rw0 (l2/l2l3-rate-window-new 0 10))
+         (c-ovf (tcp/make-tcpconn 1 1 nil (ta/TCP-ESTABLISHED) 0 0 0 0 0 0 0 0 0 4 "" 0 "" 0 1500 1460
+                                  0 0 4096 0 0 4096 0 0 4096 0 0 4096 999 0 "ab" nil "" nil
+                                  0 0 1000 0 0 4096 4096 0 0 0 0 nil 0 rw0 nil t nil nil nil nil nil nil 0 nil))
+         (c-mss0 (tcp/make-tcpconn 1 1 nil (ta/TCP-ESTABLISHED) 0 0 0 0 0 0 0 0 0 4 "" 0 "" 0 1500 0
+                                   0 0 4096 0 0 4096 0 0 4096 0 0 4096 0 0 "" nil "" nil
+                                   0 0 1000 0 0 4096 4096 0 0 0 0 nil 0 rw0 nil t nil nil nil nil nil nil 0 nil))
+         (r-mss0 (tcp/os-net-tcp-app-send c-mss0 (tcp/os-net-tcp-tw-table-new 8) "hello" 1 1000))
+         (c-hsw (tcp/make-tcpconn 1 1 nil (ta/TCP-ESTABLISHED) 0 0 0 0 0 0 0 0 0 4 "" 0 "" 0 1500 1460
+                                  0 0 4096 0 0 4096 0 0 4096 0 0 4096 0 0 "" nil "" nil
+                                  0 0 1000 0 0 4096 4096 0 0 0 0 nil 0 rw0 t nil nil nil nil nil nil nil mx nil))
+         (r-hsw (tcp/os-net-tcp-tls-hs-send c-hsw (tcp/os-net-tcp-tw-table-new 8) "hi" 1 1000))
+         (c-sat (tcp/make-tcpconn 1 1 nil (ta/TCP-ESTABLISHED) 0 0 0 0 0 0 0 0 0 4 "" 0 "" 0 1500 1460
+                                  0 0 4096 0 0 4096 0 0 4096 0 0 4096 0 0 "" nil "" nil
+                                  0 0 1000 0 0 4096 4096 0 0 0 0 nil 0 rw0 nil t nil nil nil nil nil nil 0 nil))
+         (r-sat (tcp/os-net-tcp-app-send c-sat (tcp/os-net-tcp-tw-table-new 8) "hi" 1 mx))
+         (ok (chk (and (not (tcp/os-net-tcp-tw-has-room-p tw-wrap))
+                       (not (tcp/os-net-tcp-tw-has-room-p tw-neg))
+                       (fx= (tcp/os-net-tcp-data-in-flight c-ovf) 2)
+                       (null (tcp/tcpstepout-cmds r-mss0))
+                       (equal (tcp/tcpstepout-err-code r-hsw) "ERR_LIMIT")
+                       (fx= (tcp/tcpconn-timer-exp-ms (tcp/tcpstepout-conn r-sat)) mx))
+                  "W11: TCP TW/HS/timer 61-bit wrap, flight clamping, and mss=0 termination guarded" ok)))
     ok))
 
 ;; CLI entry point running all AlienNet v2 native TCP & v2 entropy tests.
