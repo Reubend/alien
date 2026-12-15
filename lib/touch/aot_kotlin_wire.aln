@@ -253,7 +253,7 @@
       when (ix.d[fr.tpos].toInt() and 0xFF) {
         0 -> if (v !is AlienVal.NilVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
         1 -> if (v !is AlienVal.BoolVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
-        2 -> if (v !is AlienVal.IntVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
+        2 -> if (v !is AlienVal.IntVal || v.v < I_MOB_MIN || v.v > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
         3 -> if (v !is AlienVal.StrVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH)
         4 -> {
           val elems = java.util.ArrayList<AlienVal>(); var cur = v
@@ -321,7 +321,7 @@
       when (ix.d[tk.tpos].toInt() and 0xFF) {
         0 -> { if (v !is AlienVal.NilVal) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(0) }
         1 -> { val b = (v as? AlienVal.BoolVal) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(1); out.u8(if (b.v) 1 else 0) }
-        2 -> { val iv = (v as? AlienVal.IntVal) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(2); out.i64(iv.v) }
+        2 -> { val iv = (v as? AlienVal.IntVal) ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); if (iv.v < I_MOB_MIN || iv.v > I_MOB_MAX) throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(2); out.i64(iv.v) }
         3 -> { val s = (v as? AlienVal.StrVal)?.s ?: throw AlienTrap(AmStatus.ERR_SCHEMA_MISMATCH); out.u8(3); out.u32(s.raw.size.toLong()); out.bytes(s.raw) }
         4 -> {
           val elems = java.util.ArrayList<AlienVal>(); var cur = v
@@ -1078,9 +1078,9 @@
       fun wt(i: Int): Long = if (pos) (if (grow[i] > 0L) grow[i] else 0L) else (if (shrink[i] > 0L && base[i] > 0L) shrink[i] * base[i] else 0L)
       var sumW = 0L; if (rem != 0L) for (i in un) sumW += wt(i)
       if (rem == 0L || sumW == 0L) { for (i in un) { sz[i] = base[i].coerceIn(mn[i], mx[i]); fl[i] = 1 }; un.clear(); break }
-      val mag = kotlin.math.abs(rem); var viol = 0L; val tgts = LongArray(n)
+      val magBI = java.math.BigInteger.valueOf(rem).abs(); var viol = 0L; val tgts = LongArray(n)
       for (i in un) {
-        val delta = java.math.BigInteger.valueOf(mag).multiply(java.math.BigInteger.valueOf(wt(i))).divide(java.math.BigInteger.valueOf(sumW)).toLong()
+        val delta = magBI.multiply(java.math.BigInteger.valueOf(wt(i))).divide(java.math.BigInteger.valueOf(sumW)).toLong()
         val tgt = if (pos) base[i] + delta else base[i] - delta
         val cl = tgt.coerceIn(mn[i], mx[i]); tgts[i] = tgt; sz[i] = cl; viol += (cl - tgt)
       }
@@ -1520,13 +1520,15 @@
     public val effectiveCapMask: Long = cb.capMask and hostPolicyMask
 
     init {
-      if ((cb.capMask and hostPolicyMask.inv()) != 0L) throw AlienTrap(AmStatus.ERR_CAP_DENIED)
-      runner.runSync {
-        val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
-        val st = cb.entryInit(ctx)
-        amStateConforms(ctx, st, cb.schemaDesc)
-        committedState = st
-      }
+      try {
+        if ((cb.capMask and hostPolicyMask.inv()) != 0L) throw AlienTrap(AmStatus.ERR_CAP_DENIED)
+        runner.runSync {
+          val ctx = ExecCtx(profile, effectiveCapMask, cb.strPool)
+          val st = cb.entryInit(ctx)
+          amStateConforms(ctx, st, cb.schemaDesc)
+          committedState = st
+        }
+      } catch (t: Throwable) { runner.close(); throw t }
     }
 
     public fun encodeCommittedAmst(): ByteArray = runner.runSync {
@@ -1928,20 +1930,26 @@
       if (script.size < 8 || script[0].toInt() != 65 || script[1].toInt() != 84 ||
         script[2].toInt() != 83 || script[3].toInt() != 67) throw AlienTrap(AmStatus.ERR_INVALID)
       val cur = InCur(script, 4)
-      val cmdCount = cur.u32().toInt()
+      val cmdCountL = cur.u32()
+      if (cmdCountL > (cur.rem().toLong() / 9L)) throw AlienTrap(AmStatus.ERR_INVALID)
+      val cmdCount = cmdCountL.toInt()
       val turns = java.util.ArrayList<TurnOutput>(cmdCount)
       var c = 0
       while (c < cmdCount) {
         val op = cur.u8()
-        val plen = cur.u32().toInt()
-        val pbytes = cur.bytes(plen)
-        val lcnt = cur.u32().toInt()
+        val plenL = cur.u32()
+        if (plenL > cur.rem().toLong()) throw AlienTrap(AmStatus.ERR_INVALID)
+        val pbytes = cur.bytes(plenL.toInt())
+        val lcntL = cur.u32()
+        if (lcntL > (cur.rem().toLong() / 8L)) throw AlienTrap(AmStatus.ERR_INVALID)
+        val lcnt = lcntL.toInt()
         val reqs = java.util.ArrayList<SampleReq>(lcnt)
         var li = 0
         while (li < lcnt) {
           val lid = cur.u32()
-          val rcnt = cur.u32().toInt()
-          val ridxs = LongArray(rcnt) { cur.u32() }
+          val rcntL = cur.u32()
+          if (rcntL > (cur.rem().toLong() / 4L)) throw AlienTrap(AmStatus.ERR_INVALID)
+          val ridxs = LongArray(rcntL.toInt()) { cur.u32() }
           reqs.add(SampleReq(lid, ridxs))
           li += 1
         }

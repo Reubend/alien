@@ -78,8 +78,9 @@ static int copy_fd_regular(int src_fd, int dst_fd) {
         ssize_t off = 0;
         while (off < n) {
             ssize_t w = write(dst_fd, buf + off, (size_t)(n - off));
-            if (w < 0) {
-                if (errno == EINTR) continue;
+            if (w <= 0) {
+                if (w < 0 && errno == EINTR) continue;
+                if (w == 0) errno = EIO;
                 return -1;
             }
             off += w;
@@ -87,7 +88,8 @@ static int copy_fd_regular(int src_fd, int dst_fd) {
     }
 }
 
-static int copy_tree_fd(int src_dir_fd, int dst_dir_fd, int depth) {
+static int copy_tree_fd(int src_dir_fd, int dst_dir_fd, dev_t dst_root_dev,
+                        ino_t dst_root_ino, int depth) {
     if (depth > 64) {
         fprintf(stderr, "native_eject_fs: asset directory depth exceeds 64\n");
         return -1;
@@ -121,6 +123,14 @@ static int copy_tree_fd(int src_dir_fd, int dst_dir_fd, int depth) {
                 rc = -1;
                 break;
             }
+            struct stat subst;
+            if (fstat(sub_src, &subst) != 0 ||
+                (subst.st_dev == dst_root_dev && subst.st_ino == dst_root_ino)) {
+                fprintf(stderr, "native_eject_fs: refusing recursive copy into destination inside assets root: %s\n", name);
+                close(sub_src);
+                rc = -1;
+                break;
+            }
             if (mkdirat(dst_dir_fd, name, 0755) != 0 && errno != EEXIST) {
                 close(sub_src);
                 rc = -1;
@@ -132,7 +142,7 @@ static int copy_tree_fd(int src_dir_fd, int dst_dir_fd, int depth) {
                 rc = -1;
                 break;
             }
-            rc = copy_tree_fd(sub_src, sub_dst, depth + 1);
+            rc = copy_tree_fd(sub_src, sub_dst, dst_root_dev, dst_root_ino, depth + 1);
             if (rc == 0) (void)fsync(sub_dst);
             close(sub_dst);
             close(sub_src);
@@ -202,14 +212,25 @@ static int sync_tree_fd(int dir_fd, int depth) {
             close(sub);
             if (rc != 0) break;
         } else if (S_ISREG(st.st_mode)) {
-            int ffd = openat(dir_fd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            int ffd = openat(dir_fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
             if (ffd < 0) {
+                rc = -1;
+                break;
+            }
+            struct stat fst;
+            if (fstat(ffd, &fst) != 0 || !S_ISREG(fst.st_mode)) {
+                fprintf(stderr, "native_eject_fs: refusing non-regular staged file: %s\n", name);
+                close(ffd);
                 rc = -1;
                 break;
             }
             if (fsync(ffd) != 0) rc = -1;
             close(ffd);
             if (rc != 0) break;
+        } else {
+            fprintf(stderr, "native_eject_fs: refusing symlink or special file in staged dir: %s\n", name);
+            rc = -1;
+            break;
         }
     }
     if (rc == 0 && errno != 0) rc = -1;
@@ -266,14 +287,14 @@ static int split_parent_base(const char *path, char *parent_out, size_t pcap,
         if (path[i] == '/') slash = path + i;
     }
     if (slash == NULL) {
-        if (pcap < 2 || len + 1 > bcap) return -1;
+        if (pcap < 2 || len >= bcap) return -1;
         strcpy(parent_out, ".");
         memcpy(base_out, path, len);
         base_out[len] = '\0';
     } else {
         size_t plen = (slash == path) ? 1 : (size_t)(slash - path);
         size_t blen = len - (size_t)(slash - path) - 1;
-        if (blen == 0 || plen + 1 > pcap || blen + 1 > bcap) return -1;
+        if (blen == 0 || plen >= pcap || blen >= bcap) return -1;
         memcpy(parent_out, path, plen);
         parent_out[plen] = '\0';
         memcpy(base_out, slash + 1, blen);
@@ -298,7 +319,7 @@ static int open_parent_dir(const char *dir_path) {
 
 static int acquire_flock(int pfd, const char *lock_name) {
     for (int tries = 0; tries < 1024; tries++) {
-        int lfd = openat(pfd, lock_name, O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
+        int lfd = openat(pfd, lock_name, O_RDWR | O_CREAT | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC, 0600);
         if (lfd < 0) return -1;
         while (flock(lfd, LOCK_EX | LOCK_NB) != 0) {
             if (errno == EINTR) continue;
@@ -309,6 +330,7 @@ static int acquire_flock(int pfd, const char *lock_name) {
         }
         struct stat fst, pst;
         if (fstat(lfd, &fst) == 0 &&
+            S_ISREG(fst.st_mode) &&
             fstatat(pfd, lock_name, &pst, AT_SYMLINK_NOFOLLOW) == 0 &&
             S_ISREG(pst.st_mode) &&
             fst.st_dev == pst.st_dev && fst.st_ino == pst.st_ino) {
@@ -335,10 +357,15 @@ static int open_dir_leaf_nofollow(const char *path, bool create_if_missing) {
         int fd = open(norm, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0) return -1;
         struct stat st;
-        if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
-            int saved = (errno != 0) ? errno : ENOTDIR;
+        if (fstat(fd, &st) != 0) {
+            int saved = errno;
             close(fd);
             errno = saved;
+            return -1;
+        }
+        if (!S_ISDIR(st.st_mode)) {
+            close(fd);
+            errno = ENOTDIR;
             return -1;
         }
         return fd;
@@ -366,13 +393,52 @@ static int open_dir_leaf_nofollow(const char *path, bool create_if_missing) {
         return -1;
     }
     struct stat st;
-    if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode)) {
-        saved = (errno != 0) ? errno : ENOTDIR;
+    if (fstat(fd, &st) != 0) {
+        saved = errno;
         close(fd);
         errno = saved;
         return -1;
     }
+    if (!S_ISDIR(st.st_mode)) {
+        close(fd);
+        errno = ENOTDIR;
+        return -1;
+    }
     return fd;
+}
+
+static int check_dst_not_inside_src(int src_fd, int dst_fd) {
+    struct stat sst, cur_st;
+    if (fstat(src_fd, &sst) != 0 || fstat(dst_fd, &cur_st) != 0) return -1;
+    if (sst.st_dev == cur_st.st_dev && sst.st_ino == cur_st.st_ino) {
+        errno = EINVAL;
+        return -1;
+    }
+    int cur_fd = dup(dst_fd);
+    if (cur_fd < 0) return -1;
+    for (int step = 0; step < 256; step++) {
+        int par_fd = openat(cur_fd, "..", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        close(cur_fd);
+        if (par_fd < 0) return 0;
+        struct stat par_st;
+        if (fstat(par_fd, &par_st) != 0) {
+            close(par_fd);
+            return -1;
+        }
+        if (par_st.st_dev == sst.st_dev && par_st.st_ino == sst.st_ino) {
+            close(par_fd);
+            errno = EINVAL;
+            return -1;
+        }
+        if (par_st.st_dev == cur_st.st_dev && par_st.st_ino == cur_st.st_ino) {
+            close(par_fd);
+            return 0;
+        }
+        cur_st = par_st;
+        cur_fd = par_fd;
+    }
+    close(cur_fd);
+    return 0;
 }
 
 static int cmd_copy_assets(const char *src_root, const char *dst_root) {
@@ -389,7 +455,14 @@ static int cmd_copy_assets(const char *src_root, const char *dst_root) {
         close(sfd);
         return 1;
     }
-    int rc = copy_tree_fd(sfd, dfd, 0);
+    struct stat dst;
+    if (fstat(dfd, &dst) != 0 || check_dst_not_inside_src(sfd, dfd) != 0) {
+        fprintf(stderr, "native_eject_fs: refusing to copy assets root onto or inside itself: %s\n", dst_root);
+        close(dfd);
+        close(sfd);
+        return 1;
+    }
+    int rc = copy_tree_fd(sfd, dfd, dst.st_dev, dst.st_ino, 0);
     if (rc == 0) (void)fsync(dfd);
     close(dfd);
     close(sfd);
@@ -556,12 +629,24 @@ static int cmd_publish_file(const char *staged_file, const char *target_file, bo
         return 1;
     }
     int exit_rc = 1;
-    int sfd = openat(pfd, s_base, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
-    if (sfd >= 0) {
-        int src = fsync(sfd);
-        close(sfd);
-        if (src == 0) {
-            exit_rc = publish_staged_file_locked(pfd, s_base, t_base, target_file, force);
+    int sfd = openat(pfd, s_base, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+    if (sfd < 0) {
+        fprintf(stderr, "native_eject_fs: cannot open staged file %s: %s\n",
+                staged_file, strerror(errno));
+    } else {
+        struct stat sst;
+        if (fstat(sfd, &sst) != 0 || !S_ISREG(sst.st_mode)) {
+            fprintf(stderr, "native_eject_fs: refusing symlink or non-regular staged file: %s\n",
+                    staged_file);
+            close(sfd);
+        } else {
+            int src = fsync(sfd);
+            close(sfd);
+            if (src == 0) {
+                exit_rc = publish_staged_file_locked(pfd, s_base, t_base, target_file, force);
+            } else {
+                fprintf(stderr, "native_eject_fs: staged file fsync failed: %s\n", strerror(errno));
+            }
         }
     }
     (void)unlinkat(pfd, lock_name, 0);
@@ -619,8 +704,8 @@ static int cmd_write_file_atomic(const char *target_file, bool force) {
             size_t off = 0;
             while (off < (size_t)n) {
                 ssize_t w = write(sfd, buf + off, (size_t)n - off);
-                if (w < 0) {
-                    if (errno == EINTR) continue;
+                if (w <= 0) {
+                    if (w < 0 && errno == EINTR) continue;
                     wr_err = 1;
                     break;
                 }

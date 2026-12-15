@@ -800,7 +800,8 @@ fileprivate struct " app-name "GestureModifier: ViewModifier {
           .updating($pinchLive) { _, st, _ in st = true }
           .onChanged { val in
             let fx = Self.q4(val.startLocation.x); let fy = Self.q4(val.startLocation.y)
-            let s = Swift.Int64(Swift.min(4096.0, Swift.max(16.0, Foundation.floor(Swift.Double(val.magnification) * 256.0 + 0.5))))
+            let md = Swift.Double(val.magnification)
+            let s = Swift.Int64(md.isFinite ? Swift.min(4096.0, Swift.max(16.0, Foundation.floor(md * 256.0 + 0.5))) : 256.0)
             if !gs.pinchActive { gs.pinchActive = true; send(15, 256, fx, fy, 0, hid, nil) }
             gs.lastPinchScale = s; gs.lastPinchX = fx; gs.lastPinchY = fy
             send(15, s, fx, fy, 1, hid, nil)
@@ -808,7 +809,8 @@ fileprivate struct " app-name "GestureModifier: ViewModifier {
           .onEnded { val in
             if gs.pinchActive {
               let fx = Self.q4(val.startLocation.x); let fy = Self.q4(val.startLocation.y)
-              let s = Swift.Int64(Swift.min(4096.0, Swift.max(16.0, Foundation.floor(Swift.Double(val.magnification) * 256.0 + 0.5))))
+              let md = Swift.Double(val.magnification)
+              let s = Swift.Int64(md.isFinite ? Swift.min(4096.0, Swift.max(16.0, Foundation.floor(md * 256.0 + 0.5))) : 256.0)
               gs.pinchActive = false; send(15, s, fx, fy, 2, hid, nil)
             }
           })
@@ -838,7 +840,8 @@ fileprivate struct " app-name "GestureModifier: ViewModifier {
           let dx = Swift.Int64(Self.q4(val.translation.width)); let dy = Self.q4(val.translation.height)
           if let hid = panHid, gs.panActive { gs.panActive = false; send(16, dx, 0, dy, 2, hid, nil) }
           if let hid = swipeHid {
-            let elapsedMs = Swift.Int64(Foundation.floor(val.time.timeIntervalSince(t0) * 1000.0 + 0.5))
+            let dt = val.time.timeIntervalSince(t0)
+            let elapsedMs: Swift.Int64 = (dt.isFinite && dt >= 0.0 && dt <= 10.0) ? Swift.Int64(Foundation.floor(dt * 1000.0 + 0.5)) : 0
             let adx = Swift.abs(dx); let ady = Swift.abs(Swift.Int64(dy))
             let amax = Swift.max(adx, ady); let amin = Swift.min(adx, ady)
             if elapsedMs >= 1 && elapsedMs <= 500 && amax >= 768 && amax >= 2 * amin {
@@ -1250,7 +1253,8 @@ fileprivate struct " app-name "OverlayLayout: SwiftUI.Layout {
 
   private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
     let d = Swift.Double(pt); guard d.isFinite && d > 0 else { return 0 }
-    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+    let s = Foundation.floor(d * 16.0 + 0.5)
+    return (!s.isFinite || s >= 536870911.0) ? 536870911 : Swift.Int64(s)
   }
 
   private func axisSz(_ st: " app-name "Runtime.AmLayoutStyle?, _ isH: Swift.Bool, _ nat: Swift.Int64, _ avail: Swift.Int64) -> Swift.Int64 {
@@ -1337,7 +1341,8 @@ fileprivate struct " app-name "FlexLayout: SwiftUI.Layout {
   private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
     let d = Swift.Double(pt)
     guard d.isFinite && d > 0 else { return 0 }
-    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+    let s = Foundation.floor(d * 16.0 + 0.5)
+    return (!s.isFinite || s >= 536870911.0) ? 536870911 : Swift.Int64(s)
   }
 
   private func crossSizeQ4(_ st: " app-name "Runtime.AmLayoutStyle?, _ natQ4: Swift.Int64, _ effCrossQ4: Swift.Int64) -> Swift.Int64 {
@@ -1532,7 +1537,8 @@ fileprivate struct " app-name "FlowLayout: SwiftUI.Layout {
 
   private static func toQ4(_ pt: CGFloat) -> Swift.Int64 {
     let d = Swift.Double(pt); guard d.isFinite && d > 0 else { return 0 }
-    return Swift.Int64(Foundation.floor(d * 16.0 + 0.5))
+    let s = Foundation.floor(d * 16.0 + 0.5)
+    return (!s.isFinite || s >= 536870911.0) ? 536870911 : Swift.Int64(s)
   }
 
   private func solveFlow(_ subviews: Subviews, _ limQ4: Swift.Int64?) -> ([[Swift.Int]], [Swift.Int64], [Swift.Int64], [Swift.Int64], Swift.Int64?) {
@@ -1730,7 +1736,8 @@ fileprivate struct " app-name "ScrollMountModifier: ViewModifier {
     content
       .onPreferenceChange(" app-name "ScrollOffsetKey.self) { dict in
         guard let yPt = dict[prefKey], yPt.isFinite else { return }
-        let oq4 = Swift.Int64(Foundation.floor(Swift.max(0.0, Swift.Double(yPt)) * 16.0 + 0.5))
+        let sy = Foundation.floor(Swift.max(0.0, Swift.Double(yPt)) * 16.0 + 0.5)
+        let oq4: Swift.Int64 = (!sy.isFinite || sy >= 536870911.0) ? 536870911 : Swift.Int64(sy)
         let g = _mountGen.wrappedValue; let js = jumpSeq; let act = routeActive
         MainActor.assumeIsolated {
           _lastQ4.wrappedValue = oq4
