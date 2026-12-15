@@ -4,6 +4,7 @@
 (import result :as r)
 (import pathfind :as pf)
 (import pathfind_limits :as pl)
+(import pathfind_road :as pr)
 
 ;; Aborts the hostile suite immediately if an invariant fails.
 (def- assert! ((ok bool) (msg str)) -> bool
@@ -684,6 +685,26 @@
                 "heap boundary seals failed")))
     0))
 
+;; Fills an alternating 0/1 vertex sequence of length n for cyclic road-path overflow testing.
+(def- fill-alt-nodes ((v !i32-vec) (i i64) (n i64)) -> !i32-vec
+  (if (fx>= i n) v (fill-alt-nodes (i32-vec-set v i (fxand i 1)) (fx+ i 1) n)))
+
+;; Verifies road-path-cost-i64 rejects 61-bit fixnum wraparound cleanly instead of wrapping negative.
+(def- crafted-road-cost-overflow () -> i64 (!try)
+  (let* ((w 1099511627776)
+         (g (unwrap (pf/road-build 2 (i32-vec-from-list (list 0 1)) (i32-vec-from-list (list 1 0))
+                      (i64-vec-from-list (list w w))) "ov-g"))
+         (nodes-wrap (fill-alt-nodes (i32-vec-make 1048577 0) 0 1048577))
+         (p-wrap (pr/make-roadpath t 0.0 0 nodes-wrap 0))
+         (nodes-ok (fill-alt-nodes (i32-vec-make 1048576 0) 0 1048576))
+         (p-ok (pr/make-roadpath t 0.0 0 nodes-ok 0))
+         (_1 (assert! (err? (pf/road-path-cost-i64 g p-wrap)) "road-path-cost-i64 must reject 2^60 wraparound"))
+         (_2 (assert! (match (pf/road-path-cost-i64 g p-ok)
+                        ((r/Ok c) (fx= c (fx* 1048575 w)))
+                        ((r/Err _) nil))
+               "road-path-cost-i64 must accept sum below 2^60")))
+    0))
+
 ;; Runs all crafted hostile cases plus 60,000 randomized/malformed grid and road fuzz trials (0 raises required).
 (def main () -> str (!io !try)
   (let* ((n-trials 60000)
@@ -695,7 +716,8 @@
          (r-par (crafted-road-parity-and-fallbacks))
          (r-deep (crafted-deep-redteam))
          (r-heap (crafted-heap-seals))
+         (r-ov (crafted-road-cost-overflow))
          (r-fuzz (fuzz-loop 0 n-trials 987654321 0))
-         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-deep) r-heap) r-fuzz))
+         (total (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ (fx+ r-grid r-road) r-clique) r-hypot) r-jps) r-par) r-deep) r-heap) r-ov) r-fuzz))
          (_ok (assert! (fx= total 0) (cat "unexpected raises: " (str total)))))
     (cat "TRIALS=" (str n-trials) " RAISES=0 PATHFIND_HOSTILE_OK ALL_TESTS_PASSED")))
