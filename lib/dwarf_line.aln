@@ -937,9 +937,10 @@
 
   ;; Parse a .debug_line section with optional .debug_line_str and .debug_str sections (DWARF 2/3/4/5).
   (def dwarf-line-parse-with-strs ((debug-line str) (debug-line-str str) (debug-str str)
-                                   (be bool) (addr-size i64) (lim w/BinfmtLimits))
+                                   (be bool) (addr-size i64) (raw-lim w/BinfmtLimits))
     -> (r/Result DwarfLineTable str)
-    (let ((asz (if (or (fx= addr-size 4) (fx= addr-size 8)) addr-size 8)))
+    (let ((lim (w/binfmt-clamp-limits raw-lim))
+          (asz (if (or (fx= addr-size 4) (fx= addr-size 8)) addr-size 8)))
       (if (fx= (len debug-line) 0)
         (r/Ok (make-dwarflinetable (vec) (vec) (vec) 0))
         (let ((ctx (make-linectx debug-line debug-line-str debug-str be asz lim))
@@ -992,7 +993,12 @@
           (if (fx< idx 0)
             (r/None)
             (let ((j (seg-rightmost tree 1 0 cap idx addr)))
-              (if (or (fx< j 0) (fx>= j n)) (r/None) (r/Some (at ranges j)))))))))
+              (if (or (fx< j 0) (fx>= j n))
+                (r/None)
+                (let ((rg (at ranges j)))
+                  (if (and (<= (dwarflinerange-start rg) addr) (< addr (dwarflinerange-end rg)))
+                    (r/Some rg)
+                    (r/None))))))))))
 
   ;; Resolve address addr to (file . line) in O(log N), or None if unmapped.
   (def dwarf-addr2line ((tbl DwarfLineTable) (addr int)) -> (r/Option (pair str i64))
