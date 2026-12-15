@@ -646,6 +646,15 @@
       (stop-workers-loop live-sups))
 
     (assert-ok "life-obs-stop" (obs/observer-stop o))
+    ;; Regression: repeated observer-stop and post-stop RPCs fast-fail (< 500ms) without hanging 7.5s.
+    (let* ((t0 (sys-time-ns))
+           (s2 (obs/observer-stop o))
+           (_p (obs/observer-pid o))
+           (reg-tr (xa-try (lambda () -> i64 (obs/observer-register o (self) "after-stop" "worker" nil))))
+           (dt-ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
+      (assert-ok "second-obs-stop-nil" (not s2))
+      (assert-ok "post-stop-register-fails" (not (eq (at reg-tr 0) 'ok)))
+      (assert-ok "post-stop-obs-fast-fail" (fx< dt-ms 500)))
     t))
 
 ;; ---------------------------------------------------------------------------

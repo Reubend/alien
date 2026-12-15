@@ -1111,14 +1111,18 @@
             t
             (linger-drain-loop fd deadline-ns))))))
 
-  ;; Per-connection green actor: serves requests, closes fd cleanly (draining pipelined input the server will not
-  ;; answer unless the client already closed), and notifies reaper before exiting.
+  ;; Per-connection green actor: serves requests, closes fd cleanly (lingering briefly on early error rejections
+  ;; per RFC 9112 9.6 so in-flight client writes do not provoke a TCP RST that drops the 400/413/431 response),
+  ;; and notifies reaper before exiting.
   (def- (conn-actor v !e) ((fd i64) (handler (fn (HttpReq) (map sym v) !e)) (cfg HttpCfg)
                            (reaper (pid HttpReaperMsg))) -> sym
                           (!io !actors !e)
     (let ((tag (conn-serve-loop fd "" 0 handler cfg (get cfg ':max-keep-alive-requests) (empty-wire-cache)
                  (no-prev-req))))
-      (if (or (eq tag 'eof) (eq tag 'eof-partial)) nil (linger-drain fd 0)))
+      (cond
+        ((or (eq tag 'eof) (eq tag 'eof-partial)) nil)
+        ((or (eq tag 'too-large) (eq tag 'body-too-large) (eq tag 'bad-request)) (linger-drain fd 20))
+        (t (linger-drain fd 0))))
     (net/acr-tcp-close fd)
     (send reaper (cons 'closed (cons (self) nil)))
     'ok)

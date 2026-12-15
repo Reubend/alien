@@ -593,8 +593,9 @@
           (list 'let-ok (list (list 'items (list dec-fn buf (list 'fx+ bstart 2) bend 'ncols 'nil)))
             (list 'Ok (list ctor 'items)))))))
 
-  ;; Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref.
-  (defmacro pg-conn-rpc (conn req-ctor req-args reply-ctor dead-val timeout-val)
+  ;; Emit a synchronous connection-actor RPC: fast-fail if dead, drain stale replies, send req, await matching ref
+  ;; via sliced liveness probing (zero leaked monitors) so a mid-RPC actor exit unblocks within 25 ms.
+  (defmacro pg-conn-rpc (conn req-ctor req-args await-fn dead-val timeout-val)
     (list 'let (list (list 'actor (list 'pgconn-actor conn)))
       (list 'if '(not (__acr_rt_pid_alive actor))
         dead-val
@@ -603,9 +604,7 @@
           (list 'let (list (list 'ref (list 'fresh-ref))
                            (list 'wait (list 'reply-wait-ms conn)))
             (list 'send 'actor (cons req-ctor (cons '(self) (cons 'ref req-args))))
-            (list 'recv-match
-              (list (list reply-ctor 'r 'val) ':when '(fx= r ref) 'val)
-              (list '(:after wait) timeout-val)))))))
+            (list await-fn 'actor 'ref 25 'wait dead-val timeout-val))))))
 
   ;; Read a NUL-terminated C-string starting at pos within [pos, end), returning (Ok (cons str next-pos)).
   (def- read-cstr ((buf str) (pos i64) (end i64)) -> (Result (pair str i64) str)
@@ -1094,12 +1093,31 @@
                  ((:after 0) nil))))
       (if got (drain-pg-replies) t)))
 
+  ;; Await PgQueryReply matching ref from actor up to rem ms, probing actor liveness on exponential slices
+  ;; (25..250 ms) so a dead connection actor never hangs callers until 2 * timeout-ms + 1000.
+  (def- await-pg-query ((actor (pid PgConnMsg)) (ref i64) (slice i64) (rem i64)
+                        (dead-val (Result PgQueryResult str)) (timeout-val (Result PgQueryResult str)))
+      -> (Result PgQueryResult str) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((PgQueryReply r val) :when (fx= r ref) (cons t val))
+                  ((:after w) (cons nil timeout-val)))))
+      (cond
+        ((car got) (cdr got))
+        ((fx<= (fx- rem w) 0) timeout-val)
+        ((__acr_rt_pid_alive actor)
+         (await-pg-query actor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w) dead-val timeout-val))
+        (t
+         (recv-match
+           ((PgQueryReply r val) :when (fx= r ref) val)
+           ((:after 0) dead-val))))))
+
   ;; Execute a simple SQL query on conn and return (Ok PgQueryResult) or (Err message).
   (def pg-query ((conn PgConn) (sql str)) -> (Result PgQueryResult str) (!io !actors)
     (cond
       ((has-nul sql) (Err "protocol: NUL byte in Postgres simple-query SQL"))
       ((fx> (len sql) 16777211) (Err "limit: Postgres message body exceeds 16 MiB"))
-      (t (pg-conn-rpc conn PgReqQuery (sql) PgQueryReply
+      (t (pg-conn-rpc conn PgReqQuery (sql) await-pg-query
            (Err "io: Postgres connection closed")
            (Err "io: pg-query actor reply timeout")))))
 

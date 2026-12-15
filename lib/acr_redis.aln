@@ -779,8 +779,43 @@
                   (make-respscan 0 (respscan-rem sc) 0 (cons (sub chunk pos (fx+ lf 1)) lcs) nl nil)
                   chunk (fx+ lf 1) n)))))))))
 
+  ;; Read one socket chunk into chunks before deadline, advancing RespScan and continuing resp-fill.
+  (def- resp-fill-read ((fd i64) (chunks (list str)) (total i64) (sc RespScan) (deadline i64)
+                        (blocking bool))
+      -> (Result (pair RespVal (pair str i64)) str) !io
+    (let* ((tmo (if blocking (remaining-ms deadline) 0))
+           (rem-cap (fx- 16842768 total))
+           (sk (respscan-skip sc))
+           (rem-exact (if (and (fx> sk 0) (fx= (respscan-rem sc) 1)) sk rem-cap))
+           (want0 (if (fx< rem-exact rem-cap) rem-exact rem-cap))
+           (want
+             (cond
+               ((fx> want0 65536) 65536)
+               ((fx< want0 1) 1)
+               (t want0))))
+      (if (and blocking (fx<= tmo 0))
+        (Err "io: Redis request deadline exceeded")
+        (let ((chunk (net/acr-tcp-read-opt fd want tmo)))
+          (cond
+            ((null chunk)
+             (if blocking
+               (Err "io: TCP read timeout or error")
+               (resp-fill-read fd chunks total sc deadline t)))
+            ((fx= (len chunk) 0)
+             (let ((joined (join-chunks chunks)))
+               (match (resp-decode-at joined 0)
+                 ((Ok p) (Ok (cons (car p) (cons joined (cdr p)))))
+                 ((Err e)
+                  (if (err-incomplete-p e) (Err "io: unexpected EOF from Redis server") (Err e))))))
+            (t
+             (let* ((cn (len chunk))
+                    (sc1 (resp-scan-chunk sc chunk 0 cn)))
+               (resp-fill fd (cons chunk chunks) (fx+ total cn) sc1 deadline nil))))))))
+
   ;; Self-tail-recursive RESP read/decode loop: accumulates trickled chunks without intermediate copies
   ;; or re-parses, joining and invoking resp-decode-at once when RespScan marks the frame complete (O(N)).
+  ;; On an incomplete decode after a scanner stop, forces a blocking socket read via resp-fill-read so
+  ;; the loop can never spin without I/O progress or bypass deadline.
   (def- resp-fill ((fd i64) (chunks (list str)) (total i64) (sc RespScan) (deadline i64)
                    (blocking bool))
       -> (Result (pair RespVal (pair str i64)) str) !io
@@ -793,36 +828,9 @@
              (if (fx>= total 16842768)
                (Err "limit: RESP frame buffer exceeded 16 MiB")
                (let ((sc2 (resp-scan-chunk (make-respscan 0 1 0 nil 0 nil) joined 0 total)))
-                 (resp-fill fd (list joined) total sc2 deadline t)))
+                 (resp-fill-read fd (list joined) total sc2 deadline t)))
              (Err e)))))
-      (let* ((tmo (if blocking (remaining-ms deadline) 0))
-             (rem-cap (fx- 16842768 total))
-             (sk (respscan-skip sc))
-             (rem-exact (if (and (fx> sk 0) (fx= (respscan-rem sc) 1)) sk rem-cap))
-             (want0 (if (fx< rem-exact rem-cap) rem-exact rem-cap))
-             (want
-               (cond
-                 ((fx> want0 65536) 65536)
-                 ((fx< want0 1) 1)
-                 (t want0))))
-        (if (and blocking (fx<= tmo 0))
-          (Err "io: Redis request deadline exceeded")
-          (let ((chunk (net/acr-tcp-read-opt fd want tmo)))
-            (cond
-              ((null chunk)
-               (if blocking
-                 (Err "io: TCP read timeout or error")
-                 (resp-fill fd chunks total sc deadline t)))
-              ((fx= (len chunk) 0)
-               (let ((joined (join-chunks chunks)))
-                 (match (resp-decode-at joined 0)
-                   ((Ok p) (Ok (cons (car p) (cons joined (cdr p)))))
-                   ((Err e)
-                    (if (err-incomplete-p e) (Err "io: unexpected EOF from Redis server") (Err e))))))
-              (t
-               (let* ((cn (len chunk))
-                      (sc1 (resp-scan-chunk sc chunk 0 cn)))
-                 (resp-fill fd (cons chunk chunks) (fx+ total cn) sc1 deadline nil)))))))))
+      (resp-fill-read fd chunks total sc deadline blocking)))
 
   ;; Read one complete RESP frame at cursor cur (buffer . offset). Frames already buffered decode in
   ;; place without copying; otherwise the unread tail is compacted once and more bytes are read.
@@ -985,8 +993,45 @@
                  ((:after 0) nil))))
       (if got (drain-conn-replies) t)))
 
-  ;; Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
-  (defmacro conn-rpc (conn req-ctor req-args reply-ctor dead-val timeout-val)
+  ;; Await RConnValReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+  (def- await-rconn-val ((actor (pid RedisConnMsg)) (ref i64) (slice i64) (rem i64)
+                         (dead-val (Result RespVal str)) (timeout-val (Result RespVal str)))
+      -> (Result RespVal str) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RConnValReply r val) :when (fx= r ref) (cons t val))
+                  ((:after w) (cons nil timeout-val)))))
+      (cond
+        ((car got) (cdr got))
+        ((fx<= (fx- rem w) 0) timeout-val)
+        ((__acr_rt_pid_alive actor)
+         (await-rconn-val actor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w) dead-val timeout-val))
+        (t
+         (recv-match
+           ((RConnValReply r val) :when (fx= r ref) val)
+           ((:after 0) dead-val))))))
+
+  ;; Await RConnPipeReply matching ref from actor up to rem ms, probing actor liveness on exponential slices.
+  (def- await-rconn-pipe ((actor (pid RedisConnMsg)) (ref i64) (slice i64) (rem i64)
+                          (dead-val (Result (list RespVal) str)) (timeout-val (Result (list RespVal) str)))
+      -> (Result (list RespVal) str) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RConnPipeReply r val) :when (fx= r ref) (cons t val))
+                  ((:after w) (cons nil timeout-val)))))
+      (cond
+        ((car got) (cdr got))
+        ((fx<= (fx- rem w) 0) timeout-val)
+        ((__acr_rt_pid_alive actor)
+         (await-rconn-pipe actor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w) dead-val timeout-val))
+        (t
+         (recv-match
+           ((RConnPipeReply r val) :when (fx= r ref) val)
+           ((:after 0) dead-val))))))
+
+  ;; Emit a synchronous Redis connection-actor RPC: fast-fail if dead, drain stale replies, send req,
+  ;; and await matching ref via sliced liveness probing (zero leaked monitors).
+  (defmacro conn-rpc (conn req-ctor req-args await-fn dead-val timeout-val)
     (list 'let (list (list 'actor (list 'redisconn-actor conn)))
       (list 'if '(not (__acr_rt_pid_alive actor))
         dead-val
@@ -995,9 +1040,7 @@
           (list 'let (list (list 'ref (list 'fresh-ref))
                            (list 'wait (list 'reply-wait-ms conn)))
             (list 'send 'actor (cons req-ctor (cons '(self) (cons 'ref req-args))))
-            (list 'recv-match
-              (list (list reply-ctor 'r 'val) ':when '(fx= r ref) 'val)
-              (list '(:after wait) timeout-val)))))))
+            (list await-fn 'actor 'ref 25 'wait dead-val timeout-val))))))
 
   ;; Run a Redis command and match its RespVal against clauses, mapping RespError/RespBlobError/unexpected to Err.
   (defmacro redis-cmd-match (conn cmd-expr cmd-name &rest clauses)
@@ -1011,7 +1054,7 @@
 
   ;; Execute a raw Redis command (list of argument strings) and return the decoded RespVal.
   (def redis-cmd ((conn RedisConn) (args (list str))) -> (Result RespVal str) (!io !actors)
-    (conn-rpc conn RConnCmd (args) RConnValReply (Err "io: connection closed") (Err "io: redis-cmd actor reply timeout")))
+    (conn-rpc conn RConnCmd (args) await-rconn-val (Err "io: connection closed") (Err "io: redis-cmd actor reply timeout")))
 
   ;; Execute GET key, returning (Ok nil) on RESP null, (Ok val) on string, or (Err msg).
   (def redis-get ((conn RedisConn) (key str)) -> (Result (? str) str) (!io !actors)
@@ -1036,7 +1079,7 @@
 
   ;; Send a batch of Redis commands in a single TCP write and return all RespVal replies in order.
   (def redis-pipeline ((conn RedisConn) (cmds (list (list str)))) -> (Result (list RespVal) str) (!io !actors)
-    (conn-rpc conn RConnPipeline (cmds) RConnPipeReply (Err "io: connection closed")
+    (conn-rpc conn RConnPipeline (cmds) await-rconn-pipe (Err "io: connection closed")
       (Err "io: redis-pipeline actor reply timeout")))
 
   ;; Close the underlying Redis TCP connection, stop its connection actor, and consume its DOWN so
@@ -1347,6 +1390,39 @@
                  ((:after 0) nil))))
       (if got (drain-pool-replies) t)))
 
+  ;; Await RPoolConnReply matching ref from pactor up to rem ms, returning nil on timeout or dead pool.
+  (def- await-rpool-conn ((pactor (pid RedisPoolMsg)) (ref i64) (slice i64) (rem i64))
+      -> (? (Result RedisConn str)) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RPoolConnReply r res) :when (fx= r ref) res)
+                  ((:after w) nil))))
+      (cond
+        ((not (null got)) got)
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive pactor)
+         (await-rpool-conn pactor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t
+         (recv-match
+           ((RPoolConnReply r res) :when (fx= r ref) res)
+           ((:after 0) nil))))))
+
+  ;; Await RPoolCancelAck matching ref from pactor up to rem ms, fast-failing if pactor exits.
+  (def- await-rpool-cancel ((pactor (pid RedisPoolMsg)) (ref i64) (slice i64) (rem i64)) -> bool !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RPoolCancelAck r) :when (fx= r ref) t)
+                  ((:after w) nil))))
+      (cond
+        (got t)
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive pactor)
+         (await-rpool-cancel pactor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t
+         (recv-match
+           ((RPoolCancelAck r) :when (fx= r ref) t)
+           ((:after 0) nil))))))
+
   ;; Check out a pooled connection within timeout-ms. Fails immediately if the pool has exited; on
   ;; timeout the request is cancelled with the pool (which dequeues it or reclaims a just-granted lease).
   (def redis-pool-checkout ((pool RedisPool) (timeout-ms i64)) -> (Result RedisConn str) (!io !actors)
@@ -1359,20 +1435,18 @@
          (let ((ref (fresh-ref))
                (me (self)))
            (send pactor (RPoolCheckout me ref))
-           (recv-match
-             ((RPoolConnReply r res) :when (fx= r ref) res)
-             ((:after timeout-ms)
-              (if (__acr_rt_pid_alive pactor)
-                (progn
-                  (send pactor (RPoolCancel me ref))
-                  (recv-match
-                    ((RPoolCancelAck r) :when (fx= r ref) t)
-                    ((:after 5000) nil)))
-                nil)
-              (drain-pool-replies)
-              (if (__acr_rt_pid_alive pactor)
-                (Err "pool: checkout timeout")
-                (Err "pool: stopped")))))))))
+           (if-some (res (await-rpool-conn pactor ref 25 timeout-ms))
+             res
+             (progn
+               (if (__acr_rt_pid_alive pactor)
+                 (progn
+                   (send pactor (RPoolCancel me ref))
+                   (await-rpool-cancel pactor ref 25 5000))
+                 nil)
+               (drain-pool-replies)
+               (if (__acr_rt_pid_alive pactor)
+                 (Err "pool: checkout timeout")
+                 (Err "pool: stopped")))))))))
 
   ;; Return a healthy checked-out connection to the pool.
   (def redis-pool-checkin ((pool RedisPool) (conn RedisConn)) -> bool !actors
@@ -1403,8 +1477,41 @@
   (def redis-pool-cmd ((pool RedisPool) (args (list str))) -> (Result RespVal str) (!io !actors)
     (redis-pool-cmd-opts pool args 30000))
 
-  ;; Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req, match on ref.
-  (defmacro pool-rpc (pool req-ctor reply-ctor timeout-ms)
+  ;; Await RPoolStatsReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+  (def- await-rpool-stats ((pactor (pid RedisPoolMsg)) (ref i64) (slice i64) (rem i64)) -> (? RedisPoolStats) !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RPoolStatsReply r val) :when (fx= r ref) val)
+                  ((:after w) nil))))
+      (cond
+        ((not (null got)) got)
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive pactor)
+         (await-rpool-stats pactor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t
+         (recv-match
+           ((RPoolStatsReply r val) :when (fx= r ref) val)
+           ((:after 0) nil))))))
+
+  ;; Await RPoolStopReply matching ref from pactor up to rem ms, fast-failing if pactor exits.
+  (def- await-rpool-stop ((pactor (pid RedisPoolMsg)) (ref i64) (slice i64) (rem i64)) -> bool !actors
+    (let* ((w (cond ((fx<= rem 0) 0) ((fx< rem slice) rem) (t slice)))
+           (got (recv-match
+                  ((RPoolStopReply r val) :when (fx= r ref) (cons t val))
+                  ((:after w) (cons nil nil)))))
+      (cond
+        ((car got) (cdr got))
+        ((fx<= (fx- rem w) 0) nil)
+        ((__acr_rt_pid_alive pactor)
+         (await-rpool-stop pactor ref (if (fx< slice 250) (fx* slice 2) 250) (fx- rem w)))
+        (t
+         (recv-match
+           ((RPoolStopReply r val) :when (fx= r ref) val)
+           ((:after 0) nil))))))
+
+  ;; Emit a synchronous Redis pool-actor RPC: fast-fail if dead, drain stale replies, send req,
+  ;; and await matching ref via sliced liveness probing (zero leaked monitors).
+  (defmacro pool-rpc (pool req-ctor await-fn timeout-ms)
     (list 'let (list (list 'pactor (list 'redispool-actor pool)))
       (list 'if '(not (__acr_rt_pid_alive pactor))
         nil
@@ -1412,15 +1519,13 @@
           (list 'drain-pool-replies)
           (list 'let (list (list 'ref (list 'fresh-ref)))
             (list 'send 'pactor (list req-ctor '(self) 'ref))
-            (list 'recv-match
-              (list (list reply-ctor 'r 'val) ':when '(fx= r ref) 'val)
-              (list (list ':after timeout-ms) 'nil)))))))
+            (list await-fn 'pactor 'ref 25 timeout-ms))))))
 
   ;; Query pool accounting, returning nil if the pool does not answer within 5 seconds.
   (def redis-pool-stats ((pool RedisPool)) -> (? RedisPoolStats) (!io !actors)
-    (pool-rpc pool RPoolStats RPoolStatsReply 5000))
+    (pool-rpc pool RPoolStats await-rpool-stats 5000))
 
   ;; Stop a Redis connection pool: reject new checkouts, fail queued waiters, shut down idle conns now,
   ;; and shut down leased conns as they are returned or their holders exit.
   (def redis-pool-stop ((pool RedisPool)) -> bool (!io !actors)
-    (pool-rpc pool RPoolStop RPoolStopReply 10000)))
+    (pool-rpc pool RPoolStop await-rpool-stop 10000)))

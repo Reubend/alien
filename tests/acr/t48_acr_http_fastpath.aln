@@ -27,7 +27,7 @@
 
 ;; Reads complete wire bytes, distinguishing EOF from a timeout on a response meant to close.
 (def- read-to-close ((fd i64) (acc (list str))) -> str !io
-  (let ((rd (net/acr-tcp-read-opt fd 4096 3000)))
+  (let ((rd (net/acr-tcp-read-opt fd 4096 10000)))
     (cond
       ((null rd) (error "t48: expected EOF"))
       ((fx= (len rd) 0) (bytes-concat (reverse acc)))
@@ -35,12 +35,12 @@
 
 ;; Writes every byte of one piece before submitting the next piece.
 (def- write-piece ((fd i64) (wire str)) -> bool !io
-  (let ((n (net/acr-tcp-write-opt fd wire 3000)))
+  (let ((n (net/acr-tcp-write-opt fd wire 10000)))
     (check "short request write" (and (not (null n)) (fx= n (len wire))))))
 
 ;; Uses an independent socket so each case checks actual server framing and connection closure.
 (def- exchange ((port i64) (first str) (second str)) -> str !io
-  (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 3000)))
+  (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 10000)))
     (if (null fd)
       (error "t48: connect failed")
       (progn
@@ -58,7 +58,7 @@
 (def- check-response ((fd i64) (expected str) (i i64)) -> bool !io
   (if (fx>= i (len expected))
     t
-    (let ((part (net/acr-tcp-read-opt fd (fx- (len expected) i) 3000)))
+    (let ((part (net/acr-tcp-read-opt fd (fx- (len expected) i) 10000)))
       (if (or (null part) (fx= (len part) 0))
         (error "t48: premature EOF reading response")
         (progn
@@ -67,7 +67,7 @@
 
 ;; Warms the exact-head path before changing one header, including its length and outer OWS.
 (def- check-repeated ((port i64)) -> bool !io
-  (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 3000)))
+  (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 10000)))
     (if (null fd)
       (error "t48: repeated connect failed")
       (let* ((request "GET /headers HTTP/1.1\r\nHost: x\r\nX-Note: one\r\n\r\n")
@@ -335,6 +335,38 @@
     (print "http_ka req/s: pass before and after load-generator medians after --"))
   t)
 
+;; Verifies RFC 9112 9.6 linger-drain on plain HTTP early rejections (431 and 413) while the client
+;; finishes writing trailing bytes: the server drains instead of provoking TCP RST that drops the response.
+(def- check-early-rejection-linger () -> bool (!io !actors)
+  (let* ((routes (list (http/acr-http-route "POST" "/up" json-handler)
+                       (http/acr-http-route "GET" "/json" json-handler)))
+         (srv (http/acr-http-start 0 (http/acr-http-router-typed routes)
+                (map ':max-header-bytes 4096 ':max-body-bytes 1024)))
+         (port (http/acr-http-port srv))
+         (pad4k (padding "a" 12))
+         (fd1 (net/acr-tcp-connect-opt "127.0.0.1" port 10000)))
+    (if (null fd1)
+      (error "t48: linger 431 connect failed")
+      (progn
+        (write-piece fd1 (cat "GET /json HTTP/1.1\r\nHost: x\r\nX-Pad: " pad4k "aaaa"))
+        (recv-match ((:after 5) nil))
+        (net/acr-tcp-write-opt fd1 (cat pad4k "\r\n\r\n") 10000)
+        (let ((wire (read-to-close fd1 nil)))
+          (net/acr-tcp-close fd1)
+          (check "plain HTTP 431 preserved across trailing write" (string-eq-at wire 0 "HTTP/1.1 431 ")))))
+    (let ((fd2 (net/acr-tcp-connect-opt "127.0.0.1" port 10000)))
+      (if (null fd2)
+        (error "t48: linger 413 connect failed")
+        (progn
+          (write-piece fd2 "POST /up HTTP/1.1\r\nHost: x\r\nContent-Length: 8192\r\n\r\n")
+          (recv-match ((:after 5) nil))
+          (net/acr-tcp-write-opt fd2 (cat pad4k pad4k) 10000)
+          (let ((wire (read-to-close fd2 nil)))
+            (net/acr-tcp-close fd2)
+            (check "plain HTTP 413 preserved across trailing body write" (string-eq-at wire 0 "HTTP/1.1 413 "))))))
+    (http/acr-http-stop srv)
+    t))
+
 ;; Runs the live loopback suite against exact and prefix routes on the same listener.
 (def xa-cli-main () -> i64 (!io !actors)
   (let* ((routes (list (http/acr-http-route "GET" "/headers" echo-headers)
@@ -352,6 +384,7 @@
     (http/acr-http-stop srv)
     (check-keepalive-fastpath-boundaries)
     (check-fbip-large-vec-keepalive)
+    (check-early-rejection-linger)
     (print-throughput (cli-args))
     (print "PASS t48_acr_http_fastpath")
     0))

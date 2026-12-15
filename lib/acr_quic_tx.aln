@@ -32,7 +32,7 @@
     chunk-dgrams recv-dgram-batch stop-reader-generic close-after-reader-generic
     kill-all-generic close-all-generic
     app-frame-room ku-next-deadline close-space-idx mig-finish-probe protect-space-pkt bind-any-udp
-    initial-secrets-raw conn-idle-expired)
+    initial-secrets-raw conn-idle-expired pid-alive-p)
   (import acr_net :as net)
   (import acr_tls :as tls)
   (import acr_supervisor :as sup)
@@ -847,4 +847,11 @@
   ;; True when a connection has hit its idle timeout or unestablished server handshake timeout.
   (def conn-idle-expired ((now i64) (last-rx i64) (idle-ms i64) (client bool) (state i64) (born i64) (hs-tmo i64)) -> bool
     (or (fx>= (fx- now last-rx) (idle-timeout-ns idle-ms))
-        (and (not client) (fx= state 0) (fx>= (fx- now born) hs-tmo)))))
+        (and (not client) (fx= state 0) (fx>= (fx- now born) hs-tmo))))
+
+  ;; Non-inlinable hook stub rewritten by acr-pass to (call.rt (sym rt_acr_pid_alive) p).
+  (def- (__acr_rt_pid_alive m) ((p (pid m))) -> bool !actors
+    (let ((_s (self))) (if (eq p _s) t (pidp p))))
+
+  ;; Return t iff local actor p is still alive (zero leaked monitors).
+  (def (pid-alive-p m) ((p (pid m))) -> bool !actors (__acr_rt_pid_alive p)))
