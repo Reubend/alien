@@ -516,6 +516,23 @@
             (not (df/dsp-sos-stable-p bad-zero))
             (res/ok-p (df/dsp-sos-filter s sig)))))))
 
+;; Verifies dsp-sinc avoids pi*x overflow for finite |x| > 5e307 and dsp-mel-filterbank handles collapsed edges without NaN or bogus weights.
+(def- reg-sinc-and-mel-collapsed () -> bool
+  (let* ((inf (f64/ 1.0 0.0))
+         (s-pos (dc/dsp-sinc 1.0e308))
+         (s-neg (dc/dsp-sinc -1.0e308))
+         (s-inf (dc/dsp-sinc inf))
+         (m-bin (match (dsx/dsp-mel-filterbank 48000.0 512 2 937.5 (f64+ 937.5 1.1368683772161603e-13) nil nil)
+                  ((res/Err _) nil)
+                  ((res/Ok fb) (f64= (f64-vec-sum (dsx/dspframes-data fb)) 0.0))))
+         (m-sl (match (dsx/dsp-mel-filterbank 48000.0 512 64 1000.0 (f64+ 1000.0 1.0e-12) nil t)
+                 ((res/Err _) nil)
+                 ((res/Ok fb) (f64= (f64-vec-sum (dsx/dspframes-data fb)) 0.0))))
+         (m-sub (match (dsx/dsp-mel-filterbank 48000.0 512 64 0.0 1.0e-320 nil t)
+                  ((res/Err _) nil)
+                  ((res/Ok fb) (f64= (f64-vec-sum (dsx/dspframes-data fb)) 0.0)))))
+    (and (f64= s-pos 0.0) (f64= s-neg 0.0) (not (f64= s-inf s-inf)) m-bin m-sl m-sub)))
+
 ;; Replays every review reproducer; returns the number of failures.
 (def regress () -> i64 (!io !try)
   (fx+ (fx+ (fx+ (reg-run "C1 dct2/mfcc basis cap" (lambda () -> bool (reg-c1)))
@@ -538,8 +555,10 @@
                                                    (lambda () -> bool (reg-r659-mel-and-61b)))
                                           (fx+ (reg-run "subnormal fs kaiserord avoids 0.5*fs underflow div-by-zero"
                                                         (lambda () -> bool (reg-subnormal-kaiserord)))
-                                               (reg-run "forged Sos a0 != 1.0 rejected"
-                                                        (lambda () -> bool (reg-forged-sos-a0)))))))))))))
+                                               (fx+ (reg-run "forged Sos a0 != 1.0 rejected"
+                                                             (lambda () -> bool (reg-forged-sos-a0)))
+                                                    (reg-run "dsp-sinc extreme finite and collapsed mel filterbank edges"
+                                                             (lambda () -> bool (reg-sinc-and-mel-collapsed))))))))))))))
 
 ;; Entry point: regressions, crafted sweep plus 52,000 mutated calls; prints the tallies and DSP_HOSTILE_OK.
 (def main () -> str (!io !try)

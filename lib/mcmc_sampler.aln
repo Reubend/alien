@@ -718,8 +718,8 @@
                       (rng/proprng-hi st) (rng/proprng-lo st) 0 eps initial 0 0)))
            (r/Ok (hmc-chain-warm! cfg ch0)))))))
 
-  ;; True when an HMC state dimension leaves room for the (n + 1)-element momentum/energy scratch buffer.
-  (def hmc-dim-ok? ((n i64)) -> bool (and (fx> n 0) (fx< n 33554432)))
+  ;; True when an HMC state dimension leaves room for the (n + 2)-element momentum/energy scratch buffer.
+  (def hmc-dim-ok? ((n i64)) -> bool (and (fx> n 0) (fx<= n 33554430)))
 
   ;; Runs one HMC chain; the same seed and chain ID reproduce its parallel result.
   (def hmc ((target Target) (x f64-vec) (o HmcOptions) (seed i64) (id i64) (l p/ProbLimits)) -> (r/Result McmcChain str)

@@ -971,15 +971,19 @@
 
   ;; Triangle weights of band b over its nonzero bin support [k, k1) into w (row b), times Slaney area factor.
   (def- mel-band ((w !f64-vec) (b i64) (k i64) (k1 i64) (nbins i64) (fdelta f64)
-                  (f0 f64) (f1 f64) (f2 f64) (slaney bool)) -> !f64-vec
+                  (f0 f64) (f1 f64) (f2 f64) (slaney bool) (area f64)) -> !f64-vec
     (if (fx>= k k1)
       w
       (let* ((f (f64* (f64 k) fdelta))
-             (lower (f64/ (f64- 0.0 (f64- f0 f)) (f64- f1 f0)))
-             (upper (f64/ (f64- f2 f) (f64- f2 f1)))
-             (v (dc/dsp-fmax 0.0 (dc/dsp-fmin lower upper)))
-             (s (if slaney (f64* v (f64/ 2.0 (f64- f2 f0))) v)))
-        (mel-band (f64-vec-set w (fx+ (fx* b nbins) k) s) b (fx+ k 1) k1 nbins fdelta f0 f1 f2 slaney))))
+             (s (if (and (f64> f f0) (f64< f f2))
+                  (let* ((lower (if (f64> f1 f0) (f64/ (f64- f f0) (f64- f1 f0)) 1.0))
+                         (upper (if (f64> f2 f1) (f64/ (f64- f2 f) (f64- f2 f1)) 1.0))
+                         (v (dc/dsp-fmax 0.0 (dc/dsp-fmin lower upper))))
+                    (if (and slaney (f64> v 0.0))
+                      (if (dc/dsp-finite-p area) (f64* v area) (f64/ (f64* 2.0 v) (f64- f2 f0)))
+                      v))
+                  0.0)))
+        (mel-band (f64-vec-set w (fx+ (fx* b nbins) k) s) b (fx+ k 1) k1 nbins fdelta f0 f1 f2 slaney area))))
 
   ;; Safe bin index floor(x) clamped to [0, nbins] so NaN, Inf, or extreme ratios never trap f64->int.
   (def- mel-bin-floor ((x f64) (nbins i64)) -> i64
@@ -992,11 +996,14 @@
   (def- mel-rows ((w !f64-vec) (b i64) (nm i64) (nbins i64) (fdelta f64) (pts f64-vec) (slaney bool)) -> !f64-vec
     (if (fx>= b nm)
       w
-      (let* ((f0 (f64-vec-ref pts b)) (f1 (f64-vec-ref pts (fx+ b 1))) (f2 (f64-vec-ref pts (fx+ b 2)))
-             (k0 (mel-bin-floor (f64/ f0 fdelta) nbins))
-             (hi0 (fx+ (mel-bin-floor (f64/ f2 fdelta) nbins) 2))
-             (k1 (cond ((fx< hi0 k0) k0) ((fx> hi0 nbins) nbins) (t hi0))))
-        (mel-rows (mel-band w b k0 k1 nbins fdelta f0 f1 f2 slaney) (fx+ b 1) nm nbins fdelta pts slaney))))
+      (let ((f0 (f64-vec-ref pts b)) (f1 (f64-vec-ref pts (fx+ b 1))) (f2 (f64-vec-ref pts (fx+ b 2))))
+        (if (not (f64< f0 f2))
+          (mel-rows w (fx+ b 1) nm nbins fdelta pts slaney)
+          (let* ((k0 (mel-bin-floor (f64/ f0 fdelta) nbins))
+                 (hi0 (fx+ (mel-bin-floor (f64/ f2 fdelta) nbins) 2))
+                 (k1 (cond ((fx< hi0 k0) k0) ((fx> hi0 nbins) nbins) (t hi0)))
+                 (area (if slaney (f64/ 2.0 (f64- f2 f0)) 1.0)))
+            (mel-rows (mel-band w b k0 k1 nbins fdelta f0 f1 f2 slaney area) (fx+ b 1) nm nbins fdelta pts slaney))))))
 
   ;; "" when the mel parameters are valid.
   (def- mel-check ((sr f64) (n-fft i64) (n-mels i64) (fmin f64) (fmax f64)) -> str

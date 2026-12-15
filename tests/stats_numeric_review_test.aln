@@ -75,9 +75,17 @@
                            (f64< (n/abs (f64- (o/lpsolution-value f) 1.0)) 1e-13)))
            ((res/Err _) nil)))))
 
-;; Pins beta normalization with imbalanced arguments and the large-df normal limit.
+;; Pins beta normalization with imbalanced arguments, huge shapes (including a + b overflow), and the large-df normal limit.
 (def review-beta-large () -> bool
   (and (within (s/beta-inc 0.5 5e7 1e-8) 0.6826894921370862 1e-12)
+       (within (s/beta-inc 1e100 1e100 0.5) 0.5 1e-12)
+       (within (s/beta-inc 1e308 1e308 0.25) 0.0 1e-15)
+       (within (s/beta-inc 1e308 1e308 0.5) 0.5 1e-15)
+       (within (s/beta-inc 1e308 1e308 0.75) 1.0 1e-15)
+       (within (s/beta-inc 1e308 1.5e308 0.3) 0.0 1e-15)
+       (within (s/beta-inc 1e308 1.5e308 0.5) 1.0 1e-15)
+       (within (s/beta-cdf 0.5 1e308 1e308) 0.5 1e-15)
+       (within (s/beta-ppf 0.5 1e308 1e308) 0.5 1e-15)
        (within (s/student-t-cdf -1.0 1e8) 0.1586552551413106 1e-12)
        (within (s/student-t-cdf -1.0 1e12) 0.15865525393157806 1e-12)
        (within (s/student-t-cdf -1.0 1e16) 0.15865525393145707 1e-12)))

@@ -192,9 +192,11 @@
 
   ;; Normalized sinc sin(pi x)/(pi x) with sinc(0) = 1, evaluated like numpy.sinc.
   (def dsp-sinc ((x f64)) -> f64
-    (if (f64= x 0.0)
-      1.0
-      (let ((y (f64* (dsp-pi) x))) (f64/ (mp/sin y) y))))
+    (cond
+      ((f64= x 0.0) 1.0)
+      ((not (dsp-finite-p x)) (f64/ 0.0 0.0))
+      ((or (f64> x 5.0e307) (f64< x -5.0e307)) 0.0)
+      (t (let ((y (f64* (dsp-pi) x))) (f64/ (mp/sin y) y)))))
 
   ;; ---------------------------------------------------------------------------
   ;; Modified Bessel I0 (exact power series, Hankel asymptotics beyond 700)
