@@ -1,0 +1,112 @@
+#!/usr/bin/env alien-run
+;;; bench/perf_guard/actors.aln -- Fixed actor workloads for the perf guard (tools/scripts/check_perf_guard.aln).
+;;; Built with --acr; the guard runs it with ALIEN_ACR_WORKERS=1, so the green-thread scheduler is deterministic and
+;;; instruction counts are exact. Usage: actors <pingpong|spawn> [outer] [inner]
+;;; pingpong: two actors bounce a counter `inner` round trips (message send, receive and scheduler wakeups).
+;;; spawn: `inner` short-lived actors are spawned, each replies once and exits (spawn, mailbox and exit paths).
+;;; Prints `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`, like the other guard drivers.
+
+;; Responder loop echoing tok+1 back to peer for rem rounds.
+(def- pong-loop ((peer pid) (rem i64)) !actors
+  (if (fx<= rem 0)
+    nil
+    (let ((tok (recv)))
+      (send peer (fx+ tok 1))
+      (pong-loop peer (fx- rem 1)))))
+
+;; Responder entry: receives (peer . rounds), then echoes.
+(def- pong-actor () !actors
+  (let ((cfg (recv)))
+    (pong-loop (car cfg) (cdr cfg))))
+
+;; Initiator loop: rem round trips against pong, checking every reply; returns the final token or -1.
+(def- ping-loop ((pong pid) (rem i64) (tok i64)) -> i64 !actors
+  (if (fx<= rem 0)
+    tok
+    (progn
+      (send pong tok)
+      (let ((rep (recv)))
+        (if (fx= rep (fx+ tok 1)) (ping-loop pong (fx- rem 1) rep) -1)))))
+
+;; One pingpong round of n round trips; returns the final token (n on success).
+(def- pingpong ((n i64)) -> i64 !actors
+  (let ((pong (spawn pong-actor nil)))
+    (progn (send pong (cons (self) n)) (ping-loop pong n 0))))
+
+;; Worker body: replies id * 2 to the parent and exits.
+(def- spawn-worker ((parent pid) (id i64)) !actors
+  (send parent (fx* id 2)))
+
+;; Spawns workers lo..hi-1.
+(def- spawn-range ((parent pid) (lo i64) (hi i64)) -> i64 !actors
+  (if (fx>= lo hi) 0 (progn (spawn spawn-worker (list parent lo)) (spawn-range parent (fx+ lo 1) hi))))
+
+;; Collects k replies, summing them.
+(def- collect ((k i64) (acc i64)) -> i64 !actors
+  (if (fx<= k 0) acc (collect (fx- k 1) (fx+ acc (recv)))))
+
+;; One spawn round: n workers in batches of 64; returns the sum of replies (n * (n - 1) on success).
+(def- spawn-round ((n i64) (lo i64) (acc i64)) -> i64 !actors
+  (if (fx>= lo n)
+    acc
+    (let* ((hi (if (fx> (fx+ lo 64) n) n (fx+ lo 64)))
+           (_s (spawn-range (self) lo hi)))
+      (spawn-round n hi (collect (fx- hi lo) acc)))))
+
+;; Green driver actor: runs one round of workload wk and sends the check value to parent.
+(def- driver ((parent pid) (wk str) (inner i64)) !actors
+  (send parent (cond
+                 ((equal wk "pingpong") (pingpong inner))
+                 ((equal wk "spawn") (spawn-round inner 0 0))
+                 (t -1))))
+
+;; Runs one round of workload wk inside a green driver actor (the root thread only waits, so no work runs on the
+;; non-green root); returns its check value (-1 on failure or after 60 s).
+(def- run-round ((wk str) (inner i64)) -> i64 !actors
+  (let* ((_d (spawn driver (list (self) wk inner)))
+         (r (recv-timeout 60000)))
+    (if (and (pairp r) (eq (car r) 'ok) (fixnump (cdr r))) (cdr r) -1)))
+
+;; Default inner count per workload.
+(def- default-inner ((wk str)) -> i64
+  (if (equal wk "pingpong") 20000 2000))
+
+;; Known check value at the default inner count.
+(def- expected-check ((wk str) (inner i64)) -> i64
+  (if (equal wk "pingpong") inner (fx* inner (fx- inner 1))))
+
+;; Times `outer` rounds; returns the timings and whether every check matched.
+(def- measure ((wk str) (i i64) (outer i64) (inner i64) (ts i64-vec) (want i64) (ok bool)) -> (values i64-vec bool) (!io !actors)
+  (if (fx>= i outer)
+    (values ts ok)
+    (let* ((t0 (sys-time-ns))
+           (c (run-round wk inner))
+           (t1 (sys-time-ns)))
+      (measure wk (fx+ i 1) outer inner (i64-vec-set ts i (fx/ (fx- t1 t0) 1000)) want (and ok (fx= c want))))))
+
+;; Insertion sort of an i64-vec prefix, used for the median.
+(def- sort-vec ((v i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n) v (sort-vec (insert-at v (fx- i 1) (i64-vec-ref v i)) (fx+ i 1) n)))
+
+;; Shifts larger elements right and places key, one insertion step.
+(def- insert-at ((v i64-vec) (j i64) (key i64)) -> i64-vec
+  (if (and (fx>= j 0) (fx> (i64-vec-ref v j) key))
+    (insert-at (i64-vec-set v (fx+ j 1) (i64-vec-ref v j)) (fx- j 1) key)
+    (i64-vec-set v (fx+ j 1) key)))
+
+;; Entry point: runs the selected workload and prints one RESULT line; exit status 0 only when verified.
+(def xa-cli-main () -> i64 (!io !actors)
+  (let* ((args (sys-argv))
+         (wk (if (fx> (len args) 1) (at args 1) "pingpong"))
+         (outer (if (fx> (len args) 2) (int (at args 2)) 5))
+         (inner (if (fx> (len args) 3) (int (at args 3)) (default-inner wk)))
+         (want (expected-check wk inner))
+         (w1 (run-round wk inner))
+         (w2 (run-round wk inner)))
+    (bind (ts ok) (measure wk 0 outer inner (i64-vec-make outer 0) want (and (fx= w1 want) (fx= w2 want)))
+      (let* ((sv (sort-vec ts 1 outer))
+             (med (i64-vec-ref sv (fx/ outer 2)))
+             (mn (i64-vec-ref sv 0)))
+        (print (cat "RESULT " wk " median_us=" (str med) " min_us=" (str mn) " check=" (str w1)
+                    " verify=" (if ok "OK" "FAIL")))
+        (if ok 0 1)))))

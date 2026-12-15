@@ -2046,14 +2046,16 @@ check-test-hygiene: build/alien-compiler build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check-test-hygiene.aln
 
 # Perf & compile-time guard (tools/scripts/check_perf_guard.aln, budgets in bench/perf_guard/budgets.json): cold compile
-# instructions:u + wall time, compiler/src/output sizes and runtime instruction budgets. Exit 1 on a regression (+5%
-# compile insns, +3% runtime insns, +2% size; wall +10% only without perf). RATCHET=1 tightens beaten budgets (never
+# instructions:u + wall time, size matrix (x86-64/AArch64/Wasm32 outputs, ELF segments, gzip), memory (compiler peak
+# RSS, runtime GC), startup, runtime and domain kernels, and zero-tolerance invariants. Exit 1 on a regression (+5%
+# compile insns, +3% runtime insns, +2% size, +5% memory, any invariant violation; wall +10% only without perf).
+# The full target adds --heavy (Stage-2 self-compile and fixed point). RATCHET=1 tightens beaten budgets (never
 # loosens); PERF_GUARD_ARGS passes extra flags (--cpus, --only, --json-out, --no-perf).
 PERF_GUARD_ARGS ?=
 PERF_GUARD_RATCHET = $(if $(filter 1,$(RATCHET)),--ratchet)
 check-perf-guard: build/alien-compiler build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \
-	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --full $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
+	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --full --heavy $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
 
 check-perf-guard-quick: build/alien-compiler build/alien build/alien-run
 	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \

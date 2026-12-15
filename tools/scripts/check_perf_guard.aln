@@ -31,8 +31,36 @@
 (def- lib-flags () -> (list str)
   (list "--lib" "--strict-c-abi" "--strict-types" "--caps" "ffi"))
 
-;; Measured cold compiles: #(id tier src opt target kind extra-flags); kind "elf" or "obj"; tier "quick" runs in both.
+;; Media FFI library flags (the native decode bundle: JPEG, PNG, WebP and YUV decoders behind one C ABI).
+(def- media-flags () -> (list str)
+  (list "--lib" "--strict-types" "--strict-c-abi" "--lib-prefix" "amm_" "--lib-dir" "lib"))
+
+;; Lean live-web browser Wasm32 flags (examples/alien_browser/browser_wasm_web.aln build line).
+(def- browser-flags () -> (list str)
+  (list "--wasm-strip" "--wasm-compact" "--wasm-no-eh" "--wasm-no-tail-call" "--lib-dir" "lib"))
+
+;; Measured cold compiles: #(id tier src opt target kind extra-flags); kind "elf" or "obj". Tier "quick" runs in both
+;; modes, "full" only in --full, and "full1" only in --full and only in repetition 1 (large size-matrix compiles whose
+;; exact instruction counts need no repetition).
 (def- compile-catalog () -> (list any)
+  (append (compile-catalog-v1) (compile-catalog-v2)))
+
+;; The v2 size-matrix compiles: AArch64 -O1/-O2/-Os code size, the media decode bundle (AArch64 -Os, the mobile
+;; shipping configuration) and the lean live-web browser Wasm32 build.
+(def- compile-catalog-v2 () -> (list any)
+  (let ((pc "tests/multi_target/fixtures/leaf_cabi/pc.aln")
+        (media "lib/media_ffi_decode_native.aln"))
+    (list (vec "pc_lib_o1_a64" "full1" pc "-O1" "aarch64-linux" "obj" (lib-flags))
+          (vec "pc_lib_o2_a64" "full1" pc "-O2" "aarch64-linux" "obj" (lib-flags))
+          (vec "pc_lib_os_a64" "full1" pc "-Os" "aarch64-linux" "obj" (lib-flags))
+          (vec "mini_os_a64" "full1" "bench/mini_alien.aln" "-Os" "aarch64-linux" "elf" nil)
+          (vec "deltablue_os_a64" "full1" "bench/awfy/aln/DeltaBlue.aln" "-Os" "aarch64-linux" "elf" nil)
+          (vec "media_os_a64" "full1" media "-Os" "aarch64-linux" "obj" (media-flags))
+          (vec "browser_web_wasm32" "full1" "examples/alien_browser/browser_wasm_web.aln" "-O1" "wasm32-web" "obj"
+               (browser-flags)))))
+
+;; The v1 compiles (keys kept stable so budgets and history stay continuous).
+(def- compile-catalog-v1 () -> (list any)
   (let ((pc "tests/multi_target/fixtures/leaf_cabi/pc.aln")
         (db "bench/awfy/aln/DeltaBlue.aln")
         (mini "bench/mini_alien.aln"))
@@ -53,7 +81,43 @@
 
 ;; Compile outputs whose byte size is budgeted (native_elf_diet style ratchets): compile ids.
 (def- sized-outputs () -> (list str)
-  (list "hello_o1_x64" "mini_o1_x64" "hello_o1_wasm32" "queens_o1_wasm32" "deltablue_o2_wasm32"))
+  (list "hello_o1_x64" "mini_o1_x64" "hello_o1_wasm32" "queens_o1_wasm32" "deltablue_o2_wasm32"
+        "mini_o2_x64" "deltablue_o2_x64" "richards_o2_x64" "pc_lib_o1" "pc_lib_o2" "pc_lib_os"
+        "mini_o1_a64" "mini_o2_a64" "mini_os_a64" "deltablue_o2_a64" "deltablue_os_a64"
+        "pc_lib_o1_a64" "pc_lib_o2_a64" "pc_lib_os_a64" "media_os_a64" "browser_web_wasm32"))
+
+;; Wasm32 outputs whose gzip -9 size is budgeted as size.<id>.gz9.
+(def- gz-outputs () -> (list str)
+  (list "hello_o1_wasm32" "queens_o1_wasm32" "deltablue_o2_wasm32" "browser_web_wasm32"))
+
+;; x86-64 ELF outputs whose PT_LOAD segments are budgeted (size.<id>.text, .data, .bss), so code growth cannot hide
+;; behind data or padding changes. The compiler binary is measured the same way (size.compiler.*).
+(def- segment-outputs () -> (list str)
+  (list "hello_o1_x64" "mini_o1_x64" "deltablue_o2_x64"))
+
+;; ELF outputs checked by the binary-hygiene invariants (no W+X segment, no executable stack, fully static).
+(def- elf-check-outputs () -> (list str)
+  (list "hello_o1_x64" "mini_o1_x64" "deltablue_o2_x64" "richards_o2_x64" "mini_o1_a64" "mini_o2_a64"
+        "deltablue_o2_a64"))
+
+;; x86-64 ELF outputs disassembled with objdump for the zero-(bad)-instruction invariant.
+(def- disasm-outputs () -> (list str)
+  (list "hello_o1_x64" "mini_o1_x64"))
+
+;; Compiles whose peak resident set (ru_maxrss of the compiler process) is budgeted as mem.<id>.max_rss_kb.
+(def- rss-compiles () -> (list str)
+  (list "deltablue_o2_x64" "pc_lib_os" "media_os_a64" "stage2_self"))
+
+;; Runtime programs whose GC statistics (ALIEN_GC_STATS) are budgeted as mem.<id>.alloc_bytes, .gc_count and
+;; .peak_live_bytes.
+(def- gc-runs () -> (list str)
+  (list "awfy_deltablue" "hot_json" "dom_png" "dom_jpeg"))
+
+;; Hard ceiling for the lean live-web browser Wasm32 bundle (invariant.browser_web_over_1mib).
+(def- browser-web-ceiling () -> i64 1048576)
+
+;; Line cap of a hand-written src/ module (Phase 0), checked by invariant.src_files_over_cap.
+(def- src-file-cap () -> i64 3000)
 
 ;; Runtime programs: #(id tier binary-key args); the binary key names a build in runtime-builds.
 (def- runtime-catalog () -> (list any)
@@ -65,7 +129,28 @@
         (vec "awfy_sieve" "quick" "Sieve" (list "5" "3000"))
         (vec "hot_json" "quick" "hot" (list "json" "5"))
         (vec "hot_hpack" "quick" "hot" (list "hpack" "5"))
-        (vec "hot_sha256" "quick" "hot" (list "sha256" "5"))))
+        (vec "hot_sha256" "quick" "hot" (list "sha256" "5"))
+        (vec "dom_fft" "full" "domain" (list "fft" "5"))
+        (vec "dom_html5" "full" "domain" (list "html5" "5"))
+        (vec "dom_png" "full" "domain" (list "png" "5"))
+        (vec "dom_jpeg" "full" "domain" (list "jpeg" "5"))
+        (vec "acr_pingpong" "full" "actors" (list "pingpong" "5") "result" (list (cons "ALIEN_ACR_WORKERS" "1")))
+        (vec "acr_spawn" "full" "actors" (list "spawn" "5") "result" (list (cons "ALIEN_ACR_WORKERS" "1")))
+        (vec "startup_hello" "quick" "hello_elf" nil "plain" nil)
+        (vec "startup_eval" "quick" "tool:alien-eval" (list "--eval" "(+ 1 2)") "plain" nil)))
+
+;; Output mode of a runtime entry: "result" (a RESULT line with median_us and verify=OK) or "plain" (exit status 0 and
+;; no RESULT line; startup programs, timed by perf alone).
+(def- run-mode ((r any)) -> str
+  (if (fx> (len r) 4) (at r 4) "result"))
+
+;; Extra environment of a runtime entry (for example ALIEN_ACR_WORKERS=1 for the deterministic actor scheduler).
+(def- run-env ((r any)) -> (list any)
+  (if (fx> (len r) 5) (at r 5) nil))
+
+;; Metric prefix of a runtime entry id: startup_<x> entries report as startup.<x>, the rest as runtime.<id>.
+(def- run-base ((id str)) -> str
+  (if (s/starts-with id "startup_") (cat "startup." (sub id 8 (len id))) (cat "runtime." id)))
 
 ;; Unmeasured -O2 x86-64 builds of the runtime programs: #(binary-key src extra-flags kind reuse-compile-id). When the
 ;; compile id is selected, its repetition-1 output (same source, flags and target) is run instead of a second build.
@@ -77,7 +162,14 @@
         (vec "NBody" "bench/awfy/aln/NBody.aln" nil "elf" "")
         (vec "Sieve" "bench/awfy/aln/Sieve.aln" nil "elf" "")
         (vec "hot" "bench/perf_guard/hot.aln" (list "--lib-dir" "lib") "elf" "")
-        (vec "leaf" "bench/perf_guard/leaf_call.aln" (lib-flags) "obj" "")))
+        (vec "leaf" "bench/perf_guard/leaf_call.aln" (lib-flags) "obj" "")
+        (vec "domain" "bench/perf_guard/domain.aln" (list "--lib-dir" "lib") "elf" "")
+        (vec "actors" "bench/perf_guard/actors.aln" (list "--acr") "elf" "")
+        (vec "hello_elf" "examples/hello_pure.aln" nil "elf" "hello_o1_x64" "-O1")))
+
+;; Optimization level of a runtime build (slot 5, default -O2).
+(def- build-opt ((b any)) -> str
+  (if (fx> (len b) 5) (at b 5) "-O2"))
 
 ;; Calls per export in the leaf C-ABI measurement (two exports, so 2x this many calls).
 (def- leaf-calls () -> i64 10000000)
@@ -90,28 +182,33 @@
 ;; Default tolerances in basis points per category, used when budgets.json omits one.
 (def- default-tol ((cat-name str)) -> i64
   (cond ((equal cat-name "compile_insns") 500) ((equal cat-name "runtime_insns") 300)
-        ((equal cat-name "wall") 1000) (t 200)))
+        ((equal cat-name "wall") 1000) ((equal cat-name "mem") 500) ((equal cat-name "invariant") 0) (t 200)))
 
 ;; Default ratchet floors in basis points: a budget only tightens when the measurement beats it by more than this.
 (def- default-floor ((cat-name str)) -> i64
-  (cond ((equal cat-name "wall") 1000) ((equal cat-name "size") 0) (t 100)))
+  (cond ((equal cat-name "wall") 1000) ((equal cat-name "size") 0) ((equal cat-name "invariant") 0) (t 100)))
 
-;; Category of a metric id: compile_insns, runtime_insns, wall or size.
+;; Category of a metric id: compile_insns, runtime_insns (runtime and startup programs), wall, size, mem, invariant
+;; (a violation count whose budget is 0; any violation fails) or info (reported, never budgeted).
 (def- metric-cat ((id str)) -> str
   (cond
     ((s/starts-with id "size.") "size")
+    ((s/starts-with id "mem.") "mem")
+    ((s/starts-with id "invariant.") "invariant")
+    ((s/starts-with id "info.") "info")
     ((s/ends-with id ".insns") (if (s/starts-with id "compile.") "compile_insns" "runtime_insns"))
     (t "wall")))
 
-;; True for metrics that depend on the host CPU (instruction counts and wall times live in host profiles).
+;; True for metrics that depend on the host (instructions, wall times and memory live in host profiles); sizes and
+;; invariants are host independent.
 (def- host-metric-p ((id str)) -> bool
-  (not (equal (metric-cat id) "size")))
+  (not (member-str (metric-cat id) (list "size" "invariant" "info"))))
 
 ;; ===========================================================================
 ;; Small pure helpers
 ;; ===========================================================================
 
-;; True when tier selects a catalog entry: quick entries run in both modes, full entries only in --full.
+;; True when tier selects a catalog entry: quick entries run in both modes, full and full1 entries only in --full.
 (def- tier-on-p ((tier str) (mode str)) -> bool
   (or (equal tier "quick") (equal mode "full")))
 
@@ -373,19 +470,21 @@
   (let ((f (cat "/sys/devices/system/cpu/cpu" (str cpu) "/topology/thread_siblings_list")))
     (if (sh/file-p f) (parse-cpu-list (read-file f)) (list cpu))))
 
-;; Picks CPUs over a 1 s /proc/stat sample: CPU 0 and its siblings excluded, at most one CPU per physical core, most idle
-;; core first. Returns #(cpus quiet) where quiet is t when every picked core (all SMT siblings) was at most 10% busy;
-;; on a busy host it falls back to the least busy cores (instruction counts stay exact; wall times get noisier).
+;; Picks CPUs over a 1 s /proc/stat sample: CPU 0 and its siblings excluded, at most one CPU per physical core, the
+;; least busy cores first, up to max-n of them. Returns #(cpus quiet) where quiet is t when every picked core (all its
+;; SMT siblings) was at most 10% busy. Taking the least busy cores even on a loaded host keeps the run parallel;
+;; instruction counts stay exact and only wall times get noisier (and then only warn).
 (def- quiet-cpus ((max-n i64)) -> (vec any) (!io !fs-ro !exec !try)
   (let* ((a (read-cpu-ticks))
          (_s (sh/exec-cmd (list "sleep" "1") ""))
          (b (read-cpu-ticks))
          (bm (busy-map a b (make-map)))
-         (cands (allowed-cpus (map-keys bm)))
-         (quiet (take-n (map-cpus (sort-desc (quiet-cands cands bm 100 nil nil) nil)) max-n nil)))
-    (if (pairp quiet)
-      (vec quiet t)
-      (vec (take-n (map-cpus (sort-desc (quiet-cands cands bm 1000 nil nil) nil)) max-n nil) nil))))
+         (picked (take-n (sort-desc (quiet-cands (allowed-cpus (map-keys bm)) bm 1000 nil nil) nil) max-n nil)))
+    (vec (map-cpus picked) (and (pairp picked) (all-quiet-p picked)))))
+
+;; True when every #(idle-permille cpu) record is at least 90% idle.
+(def- all-quiet-p ((xs (list any))) -> bool
+  (cond ((null xs) t) ((fx< (at (car xs) 0) 900) nil) (t (all-quiet-p (cdr xs)))))
 
 ;; The members of cpus this process may run on (Cpus_allowed_list in /proc/self/status, e.g. a CI cpuset); all of
 ;; them when that line is unavailable.
@@ -478,8 +577,8 @@
   (let ((d (js/decode text)))
       (cond
         ((not (eq (car d) 'ok)) (map "error" (cat "malformed " path ": " (str (cdr d)))))
-        ((not (equal (js/jget-str (cdr d) "schema" "") "alien-perf-guard/v1"))
-         (map "error" (cat path ": schema must be \"alien-perf-guard/v1\"")))
+        ((not (member-str (js/jget-str (cdr d) "schema" "") (list "alien-perf-guard/v1" "alien-perf-guard/v2")))
+         (map "error" (cat path ": schema must be \"alien-perf-guard/v2\" (or v1)")))
         (t (let ((errs (validate-budgets (cdr d))))
              (if (pairp errs) (map "error" (cat path ": " (car errs))) (cdr d)))))))
 
@@ -495,24 +594,31 @@
       (cons "profiles must be an array" e4)
       (check-profiles (if (vecp ps) (vec-to-list ps) nil) e4))))
 
-;; Every size metric id of the catalog (both tiers).
+;; Every host-independent metric id of the catalog (sizes and invariants, every tier).
 (def- all-size-ids () -> (list str)
-  (append (list "size.compiler.bytes" "size.src.loc") (size-id-list (sized-outputs))))
+  (append (list "size.compiler.bytes" "size.src.loc" "size.compiler.text" "size.compiler.data" "size.compiler.bss"
+                "size.alienpic_a64_aot.bytes" "invariant.elf_wx_segments" "invariant.elf_exec_stack"
+                "invariant.elf_dynamic" "invariant.elf_unreadable" "invariant.src_files_over_cap" "invariant.disasm_bad"
+                "invariant.browser_web_over_1mib" "invariant.stage2_fixed_point")
+          (append (size-id-list (sized-outputs))
+                  (append (seg-ids (segment-outputs) nil) (suffix-ids (gz-outputs) ".gz9" nil)))))
 
 ;; size.<id>.bytes for each id.
 (def- size-id-list ((ids (list str))) -> (list str)
   (if (null ids) nil (cons (cat "size." (car ids) ".bytes") (size-id-list (cdr ids)))))
 
-;; Every host metric id of the catalog (both tiers): compile and runtime instruction and wall ids.
+;; Every host metric id of the catalog (every tier): compile, runtime and startup instruction and wall ids, and the
+;; memory ids.
 (def- all-host-ids () -> (list str)
   (expect-pairs (compile-ids (compile-catalog)) "compile." ".wall_us" t
                 (expect-pairs (list "stage2_self") "compile." ".wall_us" t
-                              (expect-pairs (run-ids (runtime-catalog)) "runtime." ".median_us" t
-                                            (expect-pairs (list "leaf_cabi") "runtime." ".ps_per_call" t nil)))))
+                              (expect-runs (runtime-catalog) t
+                                           (expect-pairs (list "leaf_cabi") "runtime." ".ps_per_call" t
+                                                         (rss-ids (rss-compiles) nil))))))
 
-;; The four budget categories (keys of tolerance_bp and ratchet_floor_bp).
+;; The budget categories (keys of tolerance_bp and ratchet_floor_bp).
 (def- category-names () -> (list str)
-  (list "compile_insns" "runtime_insns" "wall" "size"))
+  (list "compile_insns" "runtime_insns" "wall" "size" "mem" "invariant"))
 
 ;; Errors for an optional object of integers: values in lo..hi and keys that are members of pfxs (any key when nil).
 (def- check-int-map ((m any) (name str) (pfxs (list str)) (lo i64) (hi i64) (acc (list str))) -> (list str)
@@ -626,7 +732,7 @@
 ;; Serializes budgets deterministically (sorted keys, fixed section order) so diffs stay reviewable.
 (def- emit-budgets ((b any)) -> str
   (cat "{\n"
-       "  \"schema\": \"alien-perf-guard/v1\",\n"
+       "  \"schema\": \"alien-perf-guard/v2\",\n"
        "  \"notes\": " (emit-str-vec (vec-to-list (js/jget-vec b "notes" (vec))) "") ",\n"
        "  \"tolerance_bp\": " (emit-int-map (js/jget-map b "tolerance_bp" (make-map)) "  ") ",\n"
        "  \"ratchet_floor_bp\": " (emit-int-map (js/jget-map b "ratchet_floor_bp" (make-map)) "  ") ",\n"
@@ -688,9 +794,21 @@
            (out (out-path (get cfg "work") (cat "rt_" (at b 0)) (at b 3) "x86-64-linux")))
       (build-tasks cfg (cdr bs)
                    (cons (task 2000000 (cat "b:" (at b 0))
-                               (compile-argv (get cfg "alien") (at b 1) "-O2" "x86-64-linux" (at b 3) (at b 2) out)
+                               (compile-argv (get cfg "alien") (at b 1) (build-opt b) "x86-64-linux" (at b 3) (at b 2) out)
                                (cold-env) nil)
                          acc)))))
+
+;; The AlienPic AArch64 ahead-of-time object build (examples/touch/emit_arm64.aln, the mobile AOT path), unmeasured;
+;; its output size is budgeted as size.alienpic_a64_aot.bytes.
+(def- aot-task ((cfg any)) -> (vec any)
+  (task 3000000 "b:alienpic_aot"
+        (list (cat (get cfg "root") "/build/alien-run") "--lib-dir" "lib" "examples/touch/emit_arm64.aln"
+              "examples/alienpic/alienpic.aln" (aot-out cfg) "alien_touch_aot" "android" "wave3")
+        nil nil))
+
+;; Output path of the AlienPic AOT object.
+(def- aot-out ((cfg any)) -> str
+  (cat (get cfg "work") "/alienpic_a64_aot.o"))
 
 ;; Measured runtime tasks for one repetition (ids "r:<id>:<rep>"), plus the two leaf C-ABI runs when linked.
 (def- run-tasks ((cfg any) (rep i64)) -> (list any)
@@ -706,10 +824,11 @@
   (if (null rs)
     (reverse acc)
     (let* ((r (car rs))
-           (bin (run-bin cfg (at r 2))))
+           (bin (run-bin cfg (at r 2)))
+           (env (append (run-env r) (if (member-str (at r 0) (gc-runs)) (list (cons "ALIEN_GC_STATS" "1")) nil))))
       (run-tasks-loop (cdr rs) cfg rep
-                      (cons (task (est-cost (get cfg "prof") (cat "runtime." (at r 0) ".median_us"))
-                                  (cat "r:" (at r 0) ":" (str rep)) (cons bin (at r 3)) nil t)
+                      (cons (task (est-cost (get cfg "prof") (cat (run-base (at r 0)) ".median_us"))
+                                  (cat "r:" (at r 0) ":" (str rep)) (cons bin (at r 3)) env t)
                             acc)))))
 
 ;; The entry of xs whose key (slot 0) is k, or nil.
@@ -723,22 +842,41 @@
 
 ;; Path of the executable for binary key k: the reused compile output or the runtime build output.
 (def- run-bin ((cfg any) (k str)) -> str
-  (let ((b (find-build (runtime-builds) k)))
-    (if (reuse-p cfg b)
-      (out-path (get cfg "work") (at b 4) "elf" "x86-64-linux")
-      (cat (get cfg "work") "/rt_" k ".elf"))))
+  (if (s/starts-with k "tool:")
+    (cat (get cfg "root") "/build/" (sub k 5 (len k)))
+    (let ((b (find-build (runtime-builds) k)))
+      (if (reuse-p cfg b)
+        (out-path (get cfg "work") (at b 4) "elf" "x86-64-linux")
+        (cat (get cfg "work") "/rt_" k ".elf")))))
 
 ;; Wraps a task's argv for CPU cpu (nil = unpinned): taskset, then for measured tasks perf stat when perf works, else a
 ;; /bin/sh shim that writes the command's elapsed nanoseconds to the task's .ns file (the same fork-to-exit window perf
 ;; reports, without the runner's own spawn overhead).
 (def- wrap-argv ((cfg any) (tk (vec any)) (cpu any)) -> (list str)
   (let* ((measured (at tk 4))
+         (cmd (if (and measured (rss-task-p cfg (at tk 1)))
+                (append (list (get cfg "rss-bin") (rss-file cfg (at tk 1))) (at tk 2))
+                (at tk 2)))
          (inner (cond
                   ((and measured (get cfg "perf"))
-                   (append (list (get cfg "perf-bin") "stat" "-e" "instructions:u" "-o" (perf-file cfg (at tk 1)) "--") (at tk 2)))
-                  (measured (append (list "sh" "-c" (time-shim) (ns-file cfg (at tk 1))) (at tk 2)))
-                  (t (at tk 2)))))
+                   (append (list (get cfg "perf-bin") "stat" "-e" "instructions:u" "-o" (perf-file cfg (at tk 1)) "--") cmd))
+                  (measured (append (list "sh" "-c" (time-shim) (ns-file cfg (at tk 1))) cmd))
+                  (t cmd))))
     (if (fixnump cpu) (append (list (get cfg "taskset-bin") "-c" (str cpu)) inner) inner)))
+
+;; True when task id "c:<id>:<rep>" is a compile whose peak RSS is budgeted and the maxrss helper was built.
+(def- rss-task-p ((cfg any) (tid str)) -> bool
+  (and (stringp (get cfg "rss-bin")) (s/starts-with tid "c:") (member-str (task-base tid) (rss-compiles))))
+
+;; The catalog id inside a task id "<k>:<id>:<rep>".
+(def- task-base ((tid str)) -> str
+  (let* ((a (string-find tid ":" 0))
+         (b (string-find tid ":" (fx+ a 1))))
+    (if (and (fx>= a 0) (fx> b a)) (sub tid (fx+ a 1) b) tid)))
+
+;; Path of the peak-RSS file of a task id (written by bench/perf_guard/maxrss.c).
+(def- rss-file ((cfg any) (id str)) -> str
+  (cat (get cfg "work") "/" (s/replace-all id ":" "_") ".rss"))
 
 ;; Shell timing shim: $0 is the output file, "$@" the command; the exit status is preserved.
 (def- time-shim () -> str
@@ -819,8 +957,42 @@
          (st1 (if (and (get cfg "perf") (fx<= (at pp 0) 0))
                 (add-err st (cat metric-base ": perf produced no instruction count (" id ")"))
                 st))
-         (sm (add-sample (get st1 "samples") (cat metric-base ".insns") (if (fx> (at pp 0) 0) (at pp 0) -1))))
-    (put st1 "samples" (if (s/starts-with metric-base "compile.") (add-sample sm (cat metric-base ".wall_us") us) sm))))
+         (sm (add-sample (get st1 "samples") (cat metric-base ".insns") (if (fx> (at pp 0) 0) (at pp 0) -1)))
+         (sm2 (if (or (s/starts-with metric-base "compile.") (s/starts-with metric-base "startup."))
+                (add-sample sm (cat metric-base ".wall_us") us)
+                sm)))
+    (absorb-rss cfg (put st1 "samples" sm2) id)))
+
+;; Adds the peak-RSS sample of a compile task that ran under the maxrss helper (a missing or zero value is an error).
+(def- absorb-rss ((cfg any) (st any) (id str)) -> any (!fs-ro !try)
+  (if (not (rss-task-p cfg id))
+    st
+    (let ((kb (at (scan-digits (s/trim (read-file-or-empty (rss-file cfg id))) 0 0 0) 0)))
+      (if (fx> kb 0)
+        (put st "samples" (add-sample (get st "samples") (cat "mem." (task-base id) ".max_rss_kb") kb))
+        (add-err st (cat "mem." (task-base id) ": no peak RSS recorded"))))))
+
+;; Adds the GC statistics samples of a runtime program run with ALIEN_GC_STATS=1 (stdout or stderr carries
+;; GC_COLLECTIONS=, PEAK_LIVE= and ALLOC_BYTES= fields); missing fields are an error.
+(def- absorb-gc ((st any) (id str) (out str)) -> any
+  (if (not (member-str id (gc-runs)))
+    st
+    (let ((a (gc-field out "ALLOC_BYTES"))
+          (g (gc-field out "GC_COLLECTIONS"))
+          (p (gc-field out "PEAK_LIVE")))
+      (if (or (fx< a 0) (fx< g 0) (fx< p 0))
+        (add-err st (cat "mem." id ": no GC statistics in output"))
+        (put st "samples" (add-sample (add-sample (add-sample (get st "samples") (cat "mem." id ".alloc_bytes") a)
+                                                  (cat "mem." id ".gc_count") g)
+                                      (cat "mem." id ".peak_live_bytes") p))))))
+
+;; Integer field key=<digits> that starts a line or follows a space anywhere in out, or -1.
+(def- gc-field ((out str) (key str)) -> i64
+  (let ((p (field-pos out (cat key "=") 0)))
+    (if (fx< p 0)
+      -1
+      (let ((a (scan-digits out (fx+ p (fx+ (len key) 1)) 0 0)))
+        (if (fx> (at a 2) 0) (at a 0) -1)))))
 
 ;; Folds every compile result of repetition rep into st, recording failures as errors.
 (def- absorb-compiles ((cfg any) (st any) (res any) (ids (list str)) (rep i64)) -> any (!fs-ro !try)
@@ -862,15 +1034,19 @@
     st
     (let* ((tid (cat "r:" (car ids) ":" (str rep)))
            (r (get res tid))
-           (mb (cat "runtime." (car ids))))
+           (mb (run-base (car ids)))
+           (plain (equal (run-mode (find-build (runtime-catalog) (car ids))) "plain")))
       (absorb-runs cfg
                    (cond
                      ((null r) (add-err st (cat "runtime " (car ids) ": no result")))
+                     ((and plain (not (fx= (at r 1) 0)))
+                      (add-err st (cat (car ids) " failed rc=" (str (at r 1)) ": " (tail-text (cat (at r 2) (at r 3))))))
+                     (plain (absorb-perf cfg st tid mb r))
                      ((or (not (fx= (at r 1) 0)) (not (verified-p (at r 2))))
                       (add-err st (cat "runtime " (car ids) " failed rc=" (str (at r 1)) ": " (tail-text (cat (at r 2) (at r 3))))))
                      ((fx< (result-field (at r 2) "median_us") 0)
                       (add-err st (cat "runtime " (car ids) ": no median_us in output")))
-                     (t (let ((st2 (absorb-perf cfg st tid mb r)))
+                     (t (let ((st2 (absorb-gc (absorb-perf cfg st tid mb r) (car ids) (cat (at r 2) "\n" (at r 3)))))
                           (put st2 "samples" (add-sample (get st2 "samples") (cat mb ".median_us")
                                                          (result-field (at r 2) "median_us"))))))
                    res (cdr ids) rep))))
@@ -919,11 +1095,31 @@
                       (fx+ acc (count-lines (read-file (cat dir "/" n)) 0 0))
                       acc)))))
 
-;; Adds the size samples: compiler bytes, src LOC and each sized compile output from repetition 1.
-(def- absorb-sizes ((cfg any) (st any)) -> any (!fs-ro !try)
+;; Adds the size samples: compiler bytes, src LOC, each sized compile output from repetition 1, Wasm32 gzip sizes,
+;; ELF segment sizes, the AlienPic AOT object, the invariants and the info metrics.
+(def- absorb-sizes ((cfg any) (st any)) -> any (!io !fs-ro !exec !try)
   (let* ((sm (add-sample (get st "samples") "size.compiler.bytes" (sh/file-size (get cfg "compiler"))))
-         (sm2 (add-sample sm "size.src.loc" (src-loc (get cfg "root")))))
-    (put st "samples" (sized-loop cfg (get cfg "compiles") sm2))))
+         (sm2 (add-sample sm "size.src.loc" (src-loc (get cfg "root"))))
+         (st1 (put st "samples" (sized-loop cfg (get cfg "compiles") sm2)))
+         (st2 (absorb-gz cfg st1 (sel-outputs cfg (gz-outputs))))
+         (st3 (absorb-segments st2 "compiler" (get cfg "compiler")))
+         (st4 (absorb-seg-loop cfg st3 (sel-outputs cfg (segment-outputs))))
+         (st5 (if (and (get cfg "aot") (nonempty-file-p (aot-out cfg)))
+                (put st4 "samples" (add-sample (get st4 "samples") "size.alienpic_a64_aot.bytes" (sh/file-size (aot-out cfg))))
+                st4)))
+    (absorb-invariants cfg st5)))
+
+;; The members of ids that this run compiled (selected by tier and --only).
+(def- sel-outputs ((cfg any) (ids (list str))) -> (list str)
+  (keep-strs ids (compile-ids (get cfg "compiles")) nil))
+
+;; Elements of xs that are in ys, in xs order.
+(def- keep-strs ((xs (list str)) (ys (list str)) (acc (list str))) -> (list str)
+  (cond ((null xs) (reverse acc)) ((member-str (car xs) ys) (keep-strs (cdr xs) ys (cons (car xs) acc))) (t (keep-strs (cdr xs) ys acc))))
+
+;; Path of the repetition-1 output of compile id.
+(def- out1 ((cfg any) (id str)) -> str
+  (compile-out cfg id 1))
 
 ;; Loop of absorb-sizes over the catalog's sized outputs that ran in this mode.
 (def- sized-loop ((cfg any) (cs (list any)) (sm any)) -> any (!fs-ro !try)
@@ -935,6 +1131,209 @@
                   (if (and (member-str (at c 0) (sized-outputs)) (sh/file-p out))
                     (add-sample sm (cat "size." (at c 0) ".bytes") (sh/file-size out))
                     sm)))))
+
+;; Adds size.<id>.gz9 (gzip -9 -n byte count) for each Wasm32 output; without gzip the metrics are skipped with a note.
+(def- absorb-gz ((cfg any) (st any) (ids (list str))) -> any (!io !fs-ro !exec !try)
+  (cond
+    ((null ids) st)
+    ((not (stringp (get cfg "gzip-bin"))) (put st "skips" (cons "size.*.gz9: gzip not found" (get st "skips"))))
+    (t (let ((r (sh/exec-cmd (list (get cfg "gzip-bin") "-9" "-n" "-c" (out1 cfg (car ids))) "")))
+         (absorb-gz cfg
+                    (if (and (fx= (at r 0) 0) (fx> (len (at r 1)) 0))
+                      (put st "samples" (add-sample (get st "samples") (cat "size." (car ids) ".gz9") (len (at r 1))))
+                      (add-err st (cat "size." (car ids) ".gz9: gzip failed")))
+                    (cdr ids))))))
+
+;; Loop of segment metrics over x86-64 ELF outputs.
+(def- absorb-seg-loop ((cfg any) (st any) (ids (list str))) -> any (!fs-ro !try)
+  (if (null ids) st (absorb-seg-loop cfg (absorb-segments st (car ids) (out1 cfg (car ids))) (cdr ids))))
+
+;; Adds size.<name>.text (executable PT_LOAD file bytes), .data (writable PT_LOAD file bytes) and .bss (writable
+;; memory beyond file bytes) for one ELF64 file; a file that is not ELF64 is an error.
+(def- absorb-segments ((st any) (name str) (path str)) -> any (!fs-ro !try)
+  (let ((segs (elf-segments (read-file-or-empty path))))
+    (if (null segs)
+      (add-err st (cat "size." name ": " path " is not a readable ELF64 file"))
+      (let ((sm (get st "samples")))
+        (put st "samples"
+             (add-sample (add-sample (add-sample sm (cat "size." name ".text") (seg-sum segs 1 0 0))
+                                     (cat "size." name ".data") (seg-sum segs 2 1 0))
+                         (cat "size." name ".bss") (seg-sum segs 2 2 0)))))))
+
+;; Little-endian unsigned integer of n bytes (n <= 7) at offset i of b.
+(def- le ((b str) (i i64) (n i64)) -> i64
+  (if (fx<= n 0) 0 (fx+ (at b i) (fx* 256 (le b (fx+ i 1) (fx- n 1))))))
+
+;; Program headers of an ELF64 little-endian image as a list of #(type flags filesz memsz), or nil when b is not one.
+(def- elf-segments ((b str)) -> (list any)
+  (if (or (fx< (len b) 64) (not (fx= (at b 0) 127)) (not (fx= (at b 1) 69)) (not (fx= (at b 2) 76)) (not (fx= (at b 3) 70))
+          (not (fx= (at b 4) 2)) (not (fx= (at b 5) 1)))
+    nil
+    (let* ((phoff (le b 32 7))
+           (phent (le b 54 2))
+           (phnum (le b 56 2)))
+      (if (or (fx< phent 56) (fx> (fx+ phoff (fx* phent phnum)) (len b)) (fx= phnum 0))
+        nil
+        (phdr-loop b phoff phent phnum 0 nil)))))
+
+;; Reads phnum program headers starting at phoff.
+(def- phdr-loop ((b str) (off i64) (ent i64) (n i64) (i i64) (acc (list any))) -> (list any)
+  (if (fx>= i n)
+    (reverse acc)
+    (let ((o (fx+ off (fx* i ent))))
+      (phdr-loop b off ent n (fx+ i 1) (cons (vec (le b o 4) (le b (fx+ o 4) 4) (le b (fx+ o 32) 7) (le b (fx+ o 40) 7)) acc)))))
+
+;; Sums PT_LOAD segments: kind 1 = file bytes of executable loads, 2 = writable non-executable loads (part 1 = file
+;; bytes, part 2 = memory beyond file bytes).
+(def- seg-sum ((segs (list any)) (kind i64) (part i64) (acc i64)) -> i64
+  (if (null segs)
+    acc
+    (let* ((sg (car segs))
+           (load (fx= (at sg 0) 1))
+           (x (fx= (fxand (at sg 1) 1) 1))
+           (w (fx= (fxand (at sg 1) 2) 2))
+           (v (cond
+                ((not load) 0)
+                ((and (fx= kind 1) x) (at sg 2))
+                ((and (fx= kind 2) w (not x)) (if (fx= part 1) (at sg 2) (fx- (at sg 3) (at sg 2))))
+                (t 0))))
+      (seg-sum (cdr segs) kind part (fx+ acc v)))))
+
+;; Counts segments matching a hygiene violation: 1 = PT_LOAD both writable and executable, 2 = executable
+;; PT_GNU_STACK, 3 = PT_INTERP or PT_DYNAMIC (the output is not fully static).
+(def- seg-violations ((segs (list any)) (kind i64) (acc i64)) -> i64
+  (if (null segs)
+    acc
+    (let* ((sg (car segs))
+           (ty (at sg 0))
+           (fl (at sg 1))
+           (hit (cond
+                  ((fx= kind 1) (and (fx= ty 1) (fx= (fxand fl 3) 3)))
+                  ((fx= kind 2) (and (fx= ty 1685382481) (fx= (fxand fl 1) 1)))
+                  (t (or (fx= ty 2) (fx= ty 3))))))
+      (seg-violations (cdr segs) kind (if hit (fx+ acc 1) acc)))))
+
+;; Adds the invariant samples (each a violation count whose budget is 0) and the info metrics.
+(def- absorb-invariants ((cfg any) (st any)) -> any (!io !fs-ro !exec !try)
+  (let* ((files (cons (get cfg "compiler") (map-out1 cfg (sel-outputs cfg (elf-check-outputs)))))
+         (segl (map-segs files))
+         (sm (get st "samples"))
+         (sm1 (add-sample sm "invariant.elf_wx_segments" (sum-viol segl 1 0)))
+         (sm2 (add-sample sm1 "invariant.elf_exec_stack" (sum-viol segl 2 0)))
+         (sm3 (add-sample sm2 "invariant.elf_dynamic" (sum-viol segl 3 0)))
+         (sm4 (add-sample sm3 "invariant.elf_unreadable" (count-nil segl 0)))
+         (srcs (src-file-locs (get cfg "root")))
+         (sm5 (add-sample sm4 "invariant.src_files_over_cap" (count-over srcs (src-file-cap) 0)))
+         (sm6 (add-sample sm5 "info.src.max_file_loc" (max-loc srcs 0)))
+         (st1 (put (put st "samples" sm6) "notes" (append (get st "notes") (near-cap-notes srcs))))
+         (st2 (absorb-browser-ceiling cfg st1))
+         (dis (sel-outputs cfg (disasm-outputs)))
+         (st3 (if (pairp dis) (absorb-disasm cfg st2 dis 0) st2))
+         (st4 (absorb-fixed-point cfg st3)))
+    (if (equal (get cfg "mode") "full")
+      (put st4 "samples" (add-sample (get st4 "samples") "info.lib.loc" (tree-loc (cat (get cfg "root") "/lib") 0)))
+      st4)))
+
+;; Repetition-1 output paths of ids.
+(def- map-out1 ((cfg any) (ids (list str))) -> (list str)
+  (if (null ids) nil (cons (out1 cfg (car ids)) (map-out1 cfg (cdr ids)))))
+
+;; Program headers of each file (nil for an unreadable one).
+(def- map-segs ((files (list str))) -> (list any) (!fs-ro !try)
+  (if (null files) nil (cons (elf-segments (read-file-or-empty (car files))) (map-segs (cdr files)))))
+
+;; Sum of seg-violations of kind over every file.
+(def- sum-viol ((segl (list any)) (kind i64) (acc i64)) -> i64
+  (if (null segl) acc (sum-viol (cdr segl) kind (fx+ acc (seg-violations (car segl) kind 0)))))
+
+;; Number of files whose program headers could not be read.
+(def- count-nil ((xs (list any)) (acc i64)) -> i64
+  (if (null xs) acc (count-nil (cdr xs) (if (null (car xs)) (fx+ acc 1) acc))))
+
+;; #(name lines) for every hand-written src/*.aln file.
+(def- src-file-locs ((root str)) -> (list any) (!fs-ro !try)
+  (src-locs-loop (sys-readdir (cat root "/src")) (cat root "/src") nil))
+
+;; Loop of src-file-locs.
+(def- src-locs-loop ((names (list any)) (dir str) (acc (list any))) -> (list any) (!fs-ro !try)
+  (if (null names)
+    acc
+    (let ((n (car names)))
+      (src-locs-loop (cdr names) dir
+                     (if (and (s/ends-with n ".aln") (not (generated-src-p n)) (sh/file-p (cat dir "/" n)))
+                       (cons (vec n (count-lines (read-file (cat dir "/" n)) 0 0)) acc)
+                       acc)))))
+
+;; Number of #(name lines) records above cap.
+(def- count-over ((xs (list any)) (cap i64) (acc i64)) -> i64
+  (if (null xs) acc (count-over (cdr xs) cap (if (fx> (at (car xs) 1) cap) (fx+ acc 1) acc))))
+
+;; Largest line count among #(name lines) records.
+(def- max-loc ((xs (list any)) (acc i64)) -> i64
+  (if (null xs) acc (max-loc (cdr xs) (if (fx> (at (car xs) 1) acc) (at (car xs) 1) acc))))
+
+;; Notes naming the (at most 3) largest src/ files within 50 lines of the cap.
+(def- near-cap-notes ((xs (list any))) -> (list str)
+  (near-notes (take-n (sort-desc (near-recs xs nil) nil) 3 nil) nil))
+
+;; #(lines name) records at or above cap - 50.
+(def- near-recs ((xs (list any)) (acc (list any))) -> (list any)
+  (cond
+    ((null xs) acc)
+    ((fx>= (at (car xs) 1) (fx- (src-file-cap) 50)) (near-recs (cdr xs) (cons (vec (at (car xs) 1) (at (car xs) 0)) acc)))
+    (t (near-recs (cdr xs) acc))))
+
+;; Formats near-cap records.
+(def- near-notes ((xs (list any)) (acc (list str))) -> (list str)
+  (if (null xs)
+    (reverse acc)
+    (near-notes (cdr xs) (cons (cat "src/" (at (car xs) 1) " has " (str (at (car xs) 0)) " lines (cap " (str (src-file-cap)) ")") acc))))
+
+;; invariant.browser_web_over_1mib: 1 when the lean live-web browser bundle reaches 1 MiB.
+(def- absorb-browser-ceiling ((cfg any) (st any)) -> any (!fs-ro !try)
+  (if (not (member-str "browser_web_wasm32" (compile-ids (get cfg "compiles"))))
+    st
+    (let ((n (sh/file-size (out1 cfg "browser_web_wasm32"))))
+      (if (not (fixnump n))
+        st
+        (put st "samples" (add-sample (get st "samples") "invariant.browser_web_over_1mib"
+                                      (if (fx>= n (browser-web-ceiling)) 1 0)))))))
+
+;; invariant.disasm_bad: (bad) lines in objdump -d of the x86-64 outputs; without objdump it is skipped with a note.
+(def- absorb-disasm ((cfg any) (st any) (ids (list str)) (acc i64)) -> any (!io !fs-ro !exec !try)
+  (cond
+    ((null ids) (put st "samples" (add-sample (get st "samples") "invariant.disasm_bad" acc)))
+    ((not (stringp (get cfg "objdump-bin"))) (put st "skips" (cons "invariant.disasm_bad: objdump not found" (get st "skips"))))
+    (t (let ((r (sh/exec-cmd (list (get cfg "objdump-bin") "-d" (out1 cfg (car ids))) "")))
+         (if (fx= (at r 0) 0)
+           (absorb-disasm cfg st (cdr ids) (fx+ acc (count-sub (at r 1) "(bad)" 0 0)))
+           (add-err st (cat "invariant.disasm_bad: objdump failed on " (car ids))))))))
+
+;; invariant.stage2_fixed_point: 1 when the Stage-2 self-compile output differs from build/alien-compiler (the
+;; Stage-2 == Stage-3 fixed point); measured in --heavy runs only.
+(def- absorb-fixed-point ((cfg any) (st any)) -> any (!fs-ro !try)
+  (let ((o (compile-out cfg "stage2_self" 1)))
+    (if (or (not (get cfg "stage2")) (not (nonempty-file-p o)))
+      st
+      (put st "samples" (add-sample (get st "samples") "invariant.stage2_fixed_point"
+                                    (if (sh/files-equal-p o (get cfg "compiler")) 0 1))))))
+
+;; Total lines of every .aln file under dir (recursive).
+(def- tree-loc ((dir str) (acc i64)) -> i64 (!fs-ro !try)
+  (tree-loc-loop (sys-readdir dir) dir acc))
+
+;; Loop of tree-loc.
+(def- tree-loc-loop ((names (list any)) (dir str) (acc i64)) -> i64 (!fs-ro !try)
+  (if (null names)
+    acc
+    (let* ((n (car names))
+           (p (cat dir "/" n)))
+      (tree-loc-loop (cdr names) dir
+                     (cond
+                       ((or (equal n ".") (equal n "..") (sh/symlink-p p)) acc)
+                       ((sh/dir-p p) (tree-loc p acc))
+                       ((and (s/ends-with n ".aln") (sh/file-p p)) (fx+ acc (count-lines (read-file p) 0 0)))
+                       (t acc))))))
 
 ;; ===========================================================================
 ;; Measurement driver
@@ -965,6 +1364,16 @@
              (vec bin st)
              (vec nil (add-err st (cat "leaf_call link failed: " (tail-text (at r 2)))))))))))
 
+;; Checks the AlienPic AOT build when it ran: a missing result, a failure or a missing object is an error.
+(def- check-aot ((cfg any) (st any) (res any)) -> any (!fs-ro !try)
+  (let ((r (get res "b:alienpic_aot")))
+    (cond
+      ((not (get cfg "aot")) st)
+      ((null r) (add-err st "build alienpic_aot: no result"))
+      ((not (fx= (at r 1) 0)) (add-err st (cat "build alienpic_aot failed: " (tail-text (cat (at r 2) (at r 3))))))
+      ((not (nonempty-file-p (aot-out cfg))) (add-err st "build alienpic_aot exited 0 without writing its object"))
+      (t st))))
+
 ;; Checks every unmeasured build: a missing result, a non-zero exit or a missing output is an error.
 (def- check-builds ((cfg any) (st any) (res any) (bs (list any))) -> any (!fs-ro !try)
   (if (null bs)
@@ -987,19 +1396,28 @@
 (def- extra-reps ((cfg any) (st any) (rep i64)) -> any (!io !fs-ro !exec !actors !try)
   (if (fx> rep (get cfg "reps"))
     st
-    (let* ((ct (compile-tasks cfg rep))
+    (let* ((cfgr (put cfg "compiles" (rep-compiles (get cfg "compiles") nil)))
+           (ct (compile-tasks cfgr rep))
            (rc (run-waves cfg ct))
            (r1 (merge-map (run-waves cfg (run-tasks cfg rep)) rc (map-keys rc)))
-           (st1 (absorb-compiles cfg st r1 (compile-ids (get cfg "compiles")) rep))
+           (st1 (absorb-compiles cfg st r1 (compile-ids (get cfgr "compiles")) rep))
            (st2 (absorb-leaf cfg (absorb-runs cfg st1 r1 (run-ids (get cfg "runs")) rep) r1 rep)))
       (extra-reps cfg st2 (fx+ rep 1)))))
 
+;; The compiles that repeat after repetition 1 (every tier except full1).
+(def- rep-compiles ((cs (list any)) (acc (list any))) -> (list any)
+  (cond
+    ((null cs) (reverse acc))
+    ((equal (at (car cs) 1) "full1") (rep-compiles (cdr cs) acc))
+    (t (rep-compiles (cdr cs) (cons (car cs) acc)))))
+
 ;; Full measurement: builds plus repetition-1 compiles in one wave set, link, runs, more reps, then sizes.
 (def- measure ((cfg0 any)) -> (vec any) (!io !fs-ro !exec !actors !try)
-  (let* ((st0 (map "samples" (make-map) "errors" nil "skips" nil))
+  (let* ((st0 (map "samples" (make-map) "errors" nil "skips" nil "notes" nil))
          (ct (append (compile-tasks cfg0 1) (if (get cfg0 "stage2") (list (stage2-task cfg0 1)) nil)))
-         (res1 (run-waves cfg0 (append ct (build-tasks cfg0 (get cfg0 "builds") nil))))
-         (st1 (absorb-compiles cfg0 (check-builds cfg0 st0 res1 (get cfg0 "builds")) res1
+         (res1 (run-waves cfg0 (append ct (append (build-tasks cfg0 (get cfg0 "builds") nil)
+                                                 (if (get cfg0 "aot") (list (aot-task cfg0)) nil)))))
+         (st1 (absorb-compiles cfg0 (check-aot cfg0 (check-builds cfg0 st0 res1 (get cfg0 "builds")) res1) res1
                                (append (compile-ids (get cfg0 "compiles"))
                                        (if (get cfg0 "stage2") (list "stage2_self") nil)) 1))
          (lk (link-leaf cfg0 st1))
@@ -1014,14 +1432,59 @@
 ;; ===========================================================================
 
 ;; Metric ids this run must produce: per compile insns (with perf) and wall_us, per program insns (with perf) and
-;; median_us, the leaf pair when the driver was linked, the Stage-2 pair in --full, and the size metrics.
+;; median_us (wall_us for startup programs), the leaf pair when the driver was linked, the Stage-2 pair in --heavy,
+;; the size, segment, gzip, memory and invariant metrics of what ran (tool-dependent ones only when the tool exists).
 (def- expected-metrics ((cfg any)) -> (list str)
   (let* ((perf (get cfg "perf"))
-         (cs (expect-pairs (compile-ids (get cfg "compiles")) "compile." ".wall_us" perf nil))
+         (cids (compile-ids (get cfg "compiles")))
+         (cs (expect-pairs cids "compile." ".wall_us" perf nil))
          (c2 (if (get cfg "stage2") (expect-pairs (list "stage2_self") "compile." ".wall_us" perf cs) cs))
-         (rs (expect-pairs (run-ids (get cfg "runs")) "runtime." ".median_us" perf c2))
+         (rs (expect-runs (get cfg "runs") perf c2))
          (lf (if (get cfg "leaf-bin") (expect-pairs (list "leaf_cabi") "runtime." ".ps_per_call" perf rs) rs)))
-    (append (list "size.compiler.bytes" "size.src.loc") (expect-sizes (get cfg "compiles") lf))))
+    (append (static-expected cfg cids) (expect-sizes (get cfg "compiles") lf))))
+
+;; Expected metrics of the selected runtime entries (with their GC metrics).
+(def- expect-runs ((rs (list any)) (perf bool) (acc (list str))) -> (list str)
+  (if (null rs)
+    acc
+    (let* ((id (at (car rs) 0))
+           (base (run-base id))
+           (a1 (cons (cat base (if (equal (run-mode (car rs)) "plain") ".wall_us" ".median_us")) acc))
+           (a2 (if perf (cons (cat base ".insns") a1) a1))
+           (a3 (if (member-str id (gc-runs))
+                 (append (list (cat "mem." id ".alloc_bytes") (cat "mem." id ".gc_count") (cat "mem." id ".peak_live_bytes")) a2)
+                 a2)))
+      (expect-runs (cdr rs) perf a3))))
+
+;; Expected size, segment, gzip, RSS and invariant metrics.
+(def- static-expected ((cfg any) (cids (list str))) -> (list str)
+  (let* ((base (list "size.compiler.bytes" "size.src.loc" "size.compiler.text" "size.compiler.data" "size.compiler.bss"
+                     "invariant.elf_wx_segments" "invariant.elf_exec_stack" "invariant.elf_dynamic"
+                     "invariant.elf_unreadable" "invariant.src_files_over_cap"))
+         (segs (seg-ids (keep-strs (segment-outputs) cids nil) nil))
+         (gz (if (stringp (get cfg "gzip-bin")) (suffix-ids (keep-strs (gz-outputs) cids nil) ".gz9" nil) nil))
+         (rss (if (stringp (get cfg "rss-bin"))
+                (rss-ids (keep-strs (rss-compiles) (if (get cfg "stage2") (cons "stage2_self" cids) cids) nil) nil)
+                nil))
+         (dis (if (and (stringp (get cfg "objdump-bin")) (pairp (keep-strs (disasm-outputs) cids nil))) (list "invariant.disasm_bad") nil))
+         (brw (if (member-str "browser_web_wasm32" cids) (list "invariant.browser_web_over_1mib") nil))
+         (fp (if (get cfg "stage2") (list "invariant.stage2_fixed_point") nil))
+         (aot (if (get cfg "aot") (list "size.alienpic_a64_aot.bytes") nil)))
+    (append base (append segs (append gz (append rss (append dis (append brw (append fp aot)))))))))
+
+;; size.<id>.text/.data/.bss ids.
+(def- seg-ids ((ids (list str)) (acc (list str))) -> (list str)
+  (if (null ids)
+    acc
+    (seg-ids (cdr ids) (append (list (cat "size." (car ids) ".text") (cat "size." (car ids) ".data") (cat "size." (car ids) ".bss")) acc))))
+
+;; size.<id><suffix> ids.
+(def- suffix-ids ((ids (list str)) (sfx str) (acc (list str))) -> (list str)
+  (if (null ids) acc (suffix-ids (cdr ids) sfx (cons (cat "size." (car ids) sfx) acc))))
+
+;; mem.<id>.max_rss_kb ids.
+(def- rss-ids ((ids (list str)) (acc (list str))) -> (list str)
+  (if (null ids) acc (rss-ids (cdr ids) (cons (cat "mem." (car ids) ".max_rss_kb") acc))))
 
 ;; Adds prefix.id.insns (when perf) and prefix.id<wall-suffix> for each id.
 (def- expect-pairs ((ids (list str)) (pfx str) (wall str) (perf bool) (acc (list str))) -> (list str)
@@ -1059,7 +1522,8 @@
 ;; catalog entry cannot silently drop its budget.
 (def- check-orphans ((cfg any) (o any) (b any) (st any)) -> any
   (if (or (not (equal (get cfg "mode") "full")) (not (equal (get o "only") "")) (not (get cfg "perf"))
-          (null (get cfg "leaf-bin")))
+          (null (get cfg "leaf-bin")) (not (get cfg "stage2")) (not (stringp (get cfg "rss-bin")))
+          (not (stringp (get cfg "gzip-bin"))) (not (stringp (get cfg "objdump-bin"))))
     st
     (orphan-loop st (append (map-keys (js/jget-map b "sizes" (make-map)))
                             (if (mapp (get cfg "prof")) (map-keys (get cfg "prof")) nil)))))
@@ -1080,10 +1544,12 @@
   (let* ((c (metric-cat id))
          (v (median samples))
          (bud (budget-of b prof id)))
-    (if (fixnump bud)
+    (cond
+      ((equal c "info") (vec id c v -1 -1 "INFO" 0 (len samples)))
+      ((fixnump bud)
       (vec id c v bud (limit-of bud (tol-of b c)) (verdict c v bud (tol-of b c) (floor-of b c) perf-ok (len samples))
-           (delta-bp v bud) (len samples))
-      (vec id c v -1 -1 "NEW" 0 (len samples)))))
+           (delta-bp v bud) (len samples)))
+      (t (vec id c v -1 -1 "NEW" 0 (len samples))))))
 
 ;; Rows for every sampled metric, sorted by id.
 (def- build-rows ((b any) (prof any) (sm any) (perf-ok bool)) -> (list any)
@@ -1113,13 +1579,21 @@
     ((s/ends-with id ".insns") " insns")
     ((s/ends-with id "_us") " us")
     ((s/ends-with id ".ps_per_call") " ps/call")
-    ((s/ends-with id ".loc") " lines")
+    ((or (s/ends-with id ".loc") (s/ends-with id "_loc")) " lines")
+    ((s/ends-with id "_kb") " KiB")
+    ((or (s/ends-with id ".gc_count") (s/starts-with id "invariant.")) "")
     (t " B")))
+
+;; True for wall ids of compiles that run once per --full run (the Stage-2 self-compile and the full1 tier).
+(def- once-wall-p ((id str)) -> bool
+  (and (s/starts-with id "compile.") (s/ends-with id ".wall_us")
+       (let ((c (sub id 8 (fx- (len id) 8))))
+         (or (equal c "stage2_self") (let ((e (find-build (compile-catalog) c))) (and e (equal (at e 1) "full1")))))))
 
 ;; Explains how a NEW row gets a budget: wall rows need a 3-sample median, and the Stage-2 wall is measured once.
 (def- new-note ((id str) (n i64)) -> str
   (cond
-    ((equal id "compile.stage2_self.wall_us") " (measured once per --full run, so it is never seeded and only ever warns)")
+    ((once-wall-p id) " (measured once per run, so it is never seeded and only ever warns)")
     ((and (equal (metric-cat id) "wall") (fx< n 3)) " (no budget yet; a 3-sample --full --ratchet records it)")
     (t " (no budget yet; --ratchet records it)")))
 
@@ -1128,10 +1602,12 @@
   (let* ((id (at r 0))
          (g (if (and (mapp goals) (fixnump (get goals id))) (get goals id) -1))
          (gtxt (if (fx> g 0) (cat " (goal " (s/fmt-commas g) ", " (str (fx/ (at r 2) (if (fx> g 0) g 1))) "x over)") "")))
-    (if (equal (at r 5) "NEW")
-      (cat "[NEW]      " id " = " (s/fmt-commas (at r 2)) (unit-of id) (new-note id (at r 7)) gtxt)
+    (cond
+      ((equal (at r 5) "INFO") (cat "[INFO]     " id " = " (s/fmt-commas (at r 2)) (unit-of id) " (tracked, not budgeted)"))
+      ((equal (at r 5) "NEW") (cat "[NEW]      " id " = " (s/fmt-commas (at r 2)) (unit-of id) (new-note id (at r 7)) gtxt))
+      (t
       (cat (s/pad-right (cat "[" (at r 5) "]") 11 " ") id " = " (s/fmt-commas (at r 2)) (unit-of id)
-           " vs budget " (s/fmt-commas (at r 3)) " (" (fmt-bp (at r 6)) ", limit " (s/fmt-commas (at r 4)) ")" gtxt))))
+           " vs budget " (s/fmt-commas (at r 3)) " (" (fmt-bp (at r 6)) ", limit " (s/fmt-commas (at r 4)) ")" gtxt)))))
 
 ;; Prints all rows.
 (def- print-rows ((rows (list any)) (goals any)) -> i64 !io
@@ -1165,17 +1641,19 @@
          (b2 (put (put b "sizes" (at r 0)) "profiles" (list-to-vec (set-profile (vec-to-list (js/jget-vec b "profiles" (vec))) hid (at r 1) nil)))))
     (vec b2 (reverse (at r 2)))))
 
-;; Loop of ratchet: returns #(sizes profile changes). Wall budgets are only set or moved on a 3-or-more-sample median.
+;; Loop of ratchet: returns #(sizes profile changes). Wall budgets are only set or moved on a 3-or-more-sample median;
+;; invariant budgets are always 0 (a violation is never recorded as acceptable); info rows are never budgeted.
 (def- ratchet-loop ((b any) (rows (list any)) (sizes any) (prof any) (reps i64) (ch (list str))) -> (vec any)
-  (if (null rows)
-    (vec sizes prof ch)
-    (let* ((r (car rows))
+  (cond
+    ((null rows) (vec sizes prof ch))
+    ((equal (at (car rows) 1) "info") (ratchet-loop b (cdr rows) sizes prof reps ch))
+    (t (let* ((r (car rows))
            (id (at r 0))
            (c (at r 1))
            (cur (if (host-metric-p id) (get prof id) (get sizes id)))
            (old (if (fixnump cur) cur nil))
            (skip (and (equal c "wall") (fx< (at r 7) 3)))
-           (nv (if skip old (ratchet-value old (at r 2) (floor-of b c))))
+           (nv (cond ((equal c "invariant") 0) (skip old) (t (ratchet-value old (at r 2) (floor-of b c)))))
            (note (cond ((not (fixnump nv)) "")
                        ((not (fixnump old)) (cat "add " id " = " (str nv)))
                        ((fx< nv old) (cat "tighten " id ": " (str old) " -> " (str nv)))
@@ -1183,7 +1661,7 @@
       (ratchet-loop b (cdr rows)
                     (if (or (host-metric-p id) (not (fixnump nv))) sizes (put sizes id nv))
                     (if (and (host-metric-p id) (fixnump nv)) (put prof id nv) prof)
-                    reps (if (equal note "") ch (cons note ch))))))
+                    reps (if (equal note "") ch (cons note ch)))))))
 
 ;; Replaces (or appends) the profile for hid.
 (def- set-profile ((ps (list any)) (hid str) (metrics any) (acc (list any))) -> (list any)
@@ -1288,7 +1766,7 @@
 
 ;; Budgets round trip: emit, decode, re-emit is byte identical; ratchet on rows tightens, adds and never raises.
 (def- self-test-budgets ((f i64)) -> i64 !io
-  (let* ((b0 (map "schema" "alien-perf-guard/v1" "notes" (vec "n") "tolerance_bp" (map "size" 200)
+  (let* ((b0 (map "schema" "alien-perf-guard/v2" "notes" (vec "n") "tolerance_bp" (map "size" 200)
                   "ratchet_floor_bp" (make-map) "goals" (make-map) "sizes" (map "size.a.bytes" 100)
                   "profiles" (vec (map "host" "h1" "metrics" (map "compile.x.insns" 1000 "compile.x.wall_us" 50)))))
          (t1 (emit-budgets b0))
@@ -1314,15 +1792,15 @@
          (st (map "samples" (map "compile.hello_o1_x64.insns" (list 1) "size.src.loc" (list 1)) "errors" nil))
          (st2 (check-coverage st ex)))
     (->> f
-      (st-check (and (fx= (len ex) 9) (member-str "runtime.leaf_cabi.insns" ex) (member-str "size.hello_o1_x64.bytes" ex))
+      (st-check (and (fx= (len ex) 20) (member-str "runtime.leaf_cabi.insns" ex) (member-str "size.hello_o1_x64.bytes" ex))
         "expected metrics: compile, runtime, leaf and size ids")
-      (st-check (fx= (len (get st2 "errors")) 7) "missing samples are errors")
+      (st-check (fx= (len (get st2 "errors")) 18) "missing samples are errors")
       (st-check (not (member-str "compile.hello_o1_x64.insns" (expected-metrics (put cfg "perf" nil))))
         "no instruction metrics expected without perf"))))
 
 ;; Budget validation: malformed values, unknown ids, out-of-range floors and duplicate hosts are configuration errors.
 (def- self-test-validate ((f i64)) -> i64 !io
-  (let ((ok (map "schema" "alien-perf-guard/v1" "sizes" (map "size.hello_o1_x64.bytes" 1) "tolerance_bp" (map "size" 200)
+  (let ((ok (map "schema" "alien-perf-guard/v2" "sizes" (map "size.hello_o1_x64.bytes" 1) "tolerance_bp" (map "size" 200)
                  "profiles" (vec (map "host" "h" "metrics" (map "compile.hello_o1_x64.insns" 5))))))
     (->> f
       (st-check (null (validate-budgets ok)) "valid budgets pass validation")
@@ -1336,9 +1814,56 @@
       (st-check (pairp (validate-budgets (put ok "profiles" (vec (map "host" "h" "metrics" (map)) (map "host" "h" "metrics" (map))))))
         "duplicate host profile rejected"))))
 
+;; Appends n little-endian bytes of v to strbuf b.
+(def- st-le ((b !strbuf) (v i64) (n i64)) -> !strbuf
+  (if (fx<= n 0) b (st-le (strbuf-push-byte! b (fxand v 255)) (fxshr v 8) (fx- n 1))))
+
+;; A synthetic ELF64 image: header plus program headers #(type flags filesz memsz).
+(def- st-elf ((phs (list any))) -> str
+  (strbuf-to-str
+    (st-phdrs (st-le (st-le (st-le (st-le (st-le (st-le (st-le (st-le (st-le (strbuf-push-str! (strbuf-push-byte! (strbuf-new 256) 127) "ELF") 2 1) 1 1) 0 26)
+                                                        64 8) 0 14) 56 2) (len phs) 2) 0 6) 0 0)
+              phs)))
+
+;; Appends 56-byte program headers.
+(def- st-phdrs ((b !strbuf) (phs (list any))) -> !strbuf
+  (if (null phs)
+    b
+    (let ((p (car phs)))
+      (st-phdrs (st-le (st-le (st-le (st-le (st-le (st-le b (at p 0) 4) (at p 1) 4) 0 24) (at p 2) 8) (at p 3) 8) 0 8) (cdr phs)))))
+
+;; v2 checks: ELF segment parsing and hygiene counts, GC field parsing, once-measured walls, invariant ratchet.
+(def- self-test-v2 ((f i64)) -> i64 !io
+  (let* ((ok (st-elf (list (vec 1 5 1000 1000) (vec 1 6 200 900) (vec 1685382481 6 0 0))))
+         (bad (st-elf (list (vec 1 7 10 10) (vec 1685382481 7 0 0) (vec 3 4 0 0))))
+         (so (elf-segments ok))
+         (sb (elf-segments bad))
+         (rows (list (vec "invariant.elf_dynamic" "invariant" 2 -1 -1 "NEW" 0 1)
+                     (vec "info.lib.loc" "info" 9 -1 -1 "INFO" 0 1)))
+         (rr (ratchet (map "schema" "alien-perf-guard/v2" "profiles" (vec)) "h" rows 1)))
+    (->> f
+      (st-check (and (fx= (len so) 3) (fx= (seg-sum so 1 0 0) 1000) (fx= (seg-sum so 2 1 0) 200) (fx= (seg-sum so 2 2 0) 700))
+        "ELF segments: text, data and bss")
+      (st-check (and (fx= (seg-violations so 1 0) 0) (fx= (seg-violations so 2 0) 0) (fx= (seg-violations so 3 0) 0))
+        "clean ELF has no hygiene violations")
+      (st-check (and (fx= (seg-violations sb 1 0) 1) (fx= (seg-violations sb 2 0) 1) (fx= (seg-violations sb 3 0) 1))
+        "W+X load, executable stack and PT_INTERP are counted")
+      (st-check (and (null (elf-segments "not an elf")) (null (elf-segments (sub ok 0 70)))) "truncated or non-ELF input is rejected")
+      (st-check (and (fx= (gc-field "RESULT x verify=OK\nGC_COLLECTIONS=9 PEAK_LIVE=280 ALLOC_BYTES=28042760" "ALLOC_BYTES") 28042760)
+                     (fx= (gc-field "X_ALLOC_BYTES=5" "ALLOC_BYTES") -1))
+        "GC statistics fields")
+      (st-check (and (once-wall-p "compile.stage2_self.wall_us") (once-wall-p "compile.media_os_a64.wall_us")
+                     (not (once-wall-p "compile.hello_o1_x64.wall_us")) (not (once-wall-p "compile.media_os_a64.insns")))
+        "once-measured walls")
+      (st-check (and (fx= (budget-of (at rr 0) nil "invariant.elf_dynamic") 0) (null (budget-of (at rr 0) nil "info.lib.loc")))
+        "ratchet records invariants as 0 and never budgets info")
+      (st-check (and (equal (metric-cat "mem.x.alloc_bytes") "mem") (equal (metric-cat "startup.eval.insns") "runtime_insns")
+                     (not (host-metric-p "invariant.disasm_bad")) (host-metric-p "mem.x.max_rss_kb"))
+        "v2 metric categories"))))
+
 ;; Runs every self-test group; returns the failure count.
 (def- self-test () -> i64 !io
-  (let ((f (self-test-validate (self-test-coverage (self-test-budgets (self-test-verdicts (self-test-parse 0)))))))
+  (let ((f (self-test-v2 (self-test-validate (self-test-coverage (self-test-budgets (self-test-verdicts (self-test-parse 0))))))))
     (print (if (fx= f 0) "check_perf_guard self-test: ALL PASSED" (cat "check_perf_guard self-test: " (str f) " FAILED")))
     f))
 
@@ -1349,7 +1874,7 @@
 ;; Default options.
 (def- default-opts () -> any
   (map "mode" "quick" "budgets" "bench/perf_guard/budgets.json" "ratchet" nil "json-out" "" "cpus" "" "jobs" 0
-       "only" "" "no-perf" nil "keep" nil "self-test" nil "require-profile" nil "error" ""))
+       "only" "" "no-perf" nil "keep" nil "self-test" nil "require-profile" nil "heavy" nil "error" ""))
 
 ;; Parses argv into an options map ("error" set on a bad argument).
 (def- parse-args ((as (list str)) (o any)) -> any
@@ -1362,6 +1887,7 @@
     ((equal (car as) "--keep-work") (parse-args (cdr as) (put o "keep" t)))
     ((equal (car as) "--self-test") (parse-args (cdr as) (put o "self-test" t)))
     ((equal (car as) "--require-profile") (parse-args (cdr as) (put o "require-profile" t)))
+    ((equal (car as) "--heavy") (parse-args (cdr as) (put o "heavy" t)))
     ((and (equal (car as) "--jobs") (pairp (cdr as)) (not (cpu-part-ok-n (car (cdr as)))))
      (put o "error" (cat "--jobs needs an integer in 1..16, got " (car (cdr as)))))
     ((and (member-str (car as) (list "--budgets" "--json-out" "--cpus" "--only")) (pairp (cdr as))
@@ -1427,9 +1953,22 @@
     (map "root" root "work" work "mode" mode "perf" perf "perf-bin" perf-bin "taskset-bin" (sh/which "taskset") "cpus" cpus "quiet" (at pc 1) "jobs" (if (pairp cpus) (len cpus) jobs)
          "host" hid "prof" (profile-metrics b hid) "alien" (cat root "/build/alien") "compiler" (cat root "/build/alien-compiler")
          "cc" (let ((e (sh/getenv "CC"))) (if (and (stringp e) (not (equal e ""))) e (or (sh/which "cc") (sh/which "gcc") (sh/which "clang"))))
-         "reps" (if (equal mode "full") 3 1) "stage2" (and (equal mode "full") (only-p (get o "only") "stage2_self"))
+         "reps" (if (equal mode "full") 3 1)
+         "stage2" (and (equal mode "full") (get o "heavy") (only-p (get o "only") "stage2_self"))
+         "aot" (and (equal mode "full") (only-p (get o "only") "alienpic_a64_aot"))
+         "gzip-bin" (sh/which "gzip") "objdump-bin" (sh/which "objdump")
+         "rss-bin" (build-rss-helper root work (let ((e (sh/getenv "CC"))) (if (and (stringp e) (not (equal e ""))) e (or (sh/which "cc") (sh/which "gcc") (sh/which "clang")))))
          "compiles" compiles "reuse-ids" (compile-ids compiles) "runs" runs
          "builds" (needed-builds runs (get o "only") (compile-ids compiles) (runtime-builds) nil) "leaf-bin" nil)))
+
+;; Builds bench/perf_guard/maxrss.c into the work directory with the host C compiler; returns its path, or nil when
+;; there is no C compiler or the build fails (the mem.*.max_rss_kb metrics are then skipped).
+(def- build-rss-helper ((root str) (work str) (cc any)) -> any (!io !fs-ro !exec !try)
+  (if (not (stringp cc))
+    nil
+    (let* ((bin (cat work "/maxrss"))
+           (r (sh/exec-cmd (append (s/split-ws cc) (list "-O2" "-o" bin (cat root "/bench/perf_guard/maxrss.c"))) "")))
+      (if (and (fx= (at r 0) 0) (sh/exec-p bin)) bin nil))))
 
 ;; True when wall budgets only warn in this run: perf counts are available (they are the enforced signal), or the
 ;; pinned cores were not quiet (a loaded core cannot give an honest wall verdict, even on a 3-run median).
@@ -1483,6 +2022,7 @@
     (progn
       (print-rows rows (js/jget-map b "goals" (make-map)))
       (print-msgs "[SKIP] " (get st "skips"))
+      (print-msgs "[INFO] " (get st "notes"))
       (print-msgs "[ERROR] " (reverse errs))
       (cond
         ((get cfg "perf") 0)
@@ -1523,7 +2063,7 @@
          (exists (sh/exists-p path))
          (regular (sh/file-p path))
          (text (if regular (read-file path) ""))
-         (b0 (if regular (budgets-from-text path text) (map "schema" "alien-perf-guard/v1" "profiles" (vec)))))
+         (b0 (if regular (budgets-from-text path text) (map "schema" "alien-perf-guard/v2" "profiles" (vec)))))
     (cond
       ((and exists (not regular)) (progn (print (cat "[RATCHET] ERROR: " path " is not a regular file")) 2))
       ((fx<= tries 0) (progn (print "[RATCHET] ERROR: budgets kept changing under concurrent ratchets") 2))
@@ -1580,7 +2120,7 @@
        (progn (print "check_perf_guard: --json-out must not be a budgets file, a .lock file or a ratchet temp file") 2))
       ((nothing-selected-p o) (progn (print (cat "check_perf_guard: --only " (get o "only") " matches no workload")) 2))
       (t
-       (let* ((b1 (if (has b "error") (map "schema" "alien-perf-guard/v1" "profiles" (vec)) b))
+       (let* ((b1 (if (has b "error") (map "schema" "alien-perf-guard/v2" "profiles" (vec)) b))
               (cfg0 (make-cfg o b1))
               (_p (print (cat "PERF GUARD (" (get cfg0 "mode") "): host \"" (get cfg0 "host") "\", perf "
                               (if (get cfg0 "perf") "on" "off") ", " (str (len (get cfg0 "cpus")))
@@ -1615,11 +2155,12 @@
 (def- strict-perf ((o any) (st any)) -> any
   (if (or (get o "no-perf") (get o "perf-ok")) st (add-err st "--require-profile: perf instructions:u unavailable")))
 
-;; Errors for NEW rows. The Stage-2 wall is exempt: it is measured once by design, so it can never be seeded or fail.
+;; Errors for NEW rows. Walls measured once by design (Stage-2 and the full1 compiles) are exempt: they can never be
+;; seeded or fail.
 (def- strict-new ((rows (list any)) (st any)) -> any
   (cond
     ((null rows) st)
-    ((and (equal (at (car rows) 5) "NEW") (not (equal (at (car rows) 0) "compile.stage2_self.wall_us")))
+    ((and (equal (at (car rows) 5) "NEW") (not (once-wall-p (at (car rows) 0))))
      (strict-new (cdr rows) (add-err st (cat "--require-profile: no budget for " (at (car rows) 0)))))
     (t (strict-new (cdr rows) st))))
 
@@ -1671,4 +2212,5 @@
          (null (select (compile-catalog) mode only nil))
          (null (select (runtime-catalog) mode only nil))
          (not (only-p only "leaf_cabi"))
-         (not (and (equal mode "full") (only-p only "stage2_self"))))))
+         (not (and (equal mode "full") (only-p only "alienpic_a64_aot")))
+         (not (and (equal mode "full") (get o "heavy") (only-p only "stage2_self"))))))

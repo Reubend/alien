@@ -6,6 +6,7 @@
  * in "c" mode. Prints "RESULT leaf mode=<m> calls=<n> add1_ps=<ps per call> mix_ps=<ps per call> verify=OK".
  * The guard subtracts the "c" run's instructions from the "alien" run's, so the loop, the indirect call and library
  * init cancel and the metric is the export overhead alone, independent of which C compiler (or flags) built this file. */
+#define _POSIX_C_SOURCE 199309L
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>

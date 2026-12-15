@@ -1,0 +1,154 @@
+#!/usr/bin/env alien-run
+;;; bench/perf_guard/domain.aln -- Fixed domain hot-path workloads for the perf guard (tools/scripts/check_perf_guard.aln).
+;;; Usage: domain <fft|html5|png|jpeg> [outer] [inner]
+;;; Covers kernels the scalar AWFY set misses: an f64 FFT (vectorizable numeric code), HTML5 parse plus serialize, and
+;;; PNG and JPEG encode plus decode round trips (the mobile media codecs). Each workload runs 2 warmup rounds plus
+;;; `outer` measured rounds of `inner` iterations, checks every round against the warmup and (at the default inner
+;;; count) against a known value, and prints `RESULT <name> median_us=<us> min_us=<us> check=<n> verify=OK|FAIL`.
+;;; The workloads are frozen: changing one changes its budgets, so edit them only together with
+;;; bench/perf_guard/budgets.json.
+
+(import fft :as fft)
+(import html5 :as h5)
+(import png :as png)
+(import jpeg :as jpg)
+(import jpeg_enc :as jenc)
+(import image :as img)
+(import result :as r)
+
+;; A 4096-sample real signal: two integer-frequency tones plus a slow ramp, built from exact integer arithmetic.
+(def- fft-input ((i i64) (n i64) (v !f64-vec)) -> !f64-vec
+  (if (fx>= i n)
+    v
+    (fft-input (fx+ i 1) n (f64-vec-set v i (f64 (fx+ (fxmod (fx* i 37) 101) (fxmod (fx* i 11) 7)))))))
+
+;; One FFT iteration: forward transform of the fixed signal; returns the rounded magnitude sum of 16 bins or -1.
+(def- fft-once ((x f64-vec)) -> i64
+  (match (fft/fft-real x)
+    ((r/Err _e) -1)
+    ((r/Ok cv) (fft-bins (fft/complexvec-re cv) (fft/complexvec-im cv) 0 16 0.0))))
+
+;; Sum of |re| + |im| over the first k bins, rounded to an integer.
+(def- fft-bins ((re f64-vec) (im f64-vec) (i i64) (k i64) (acc f64)) -> i64
+  (if (fx>= i k)
+    (int (f64+ acc 0.5))
+    (fft-bins re im (fx+ i 1) k (f64+ acc (f64+ (fabs64 (f64-vec-ref re i)) (fabs64 (f64-vec-ref im i)))))))
+
+;; Absolute value of an f64.
+(def- fabs64 ((x f64)) -> f64
+  (if (f64< x 0.0) (f64- 0.0 x) x))
+
+;; Runs n FFT iterations, keeping the last check value (-1 when any iteration fails).
+(def- fft-loop ((x f64-vec) (n i64) (last i64)) -> i64
+  (if (fx<= n 0) last (let ((c (fft-once x))) (fft-loop x (fx- n 1) (if (fx< c 0) -1000000000 c)))))
+
+;; A fixed HTML5 document: nested lists, a table, entities, attributes and inline formatting.
+(def- html-doc () -> str
+  (cat "<!DOCTYPE html><html><head><title>perf guard</title><style>p{color:#333}</style></head><body>"
+       "<h1 class=\"t\">Alien &amp; HTML5</h1><p>The <b>quick</b> <i>brown</i> fox &lt;jumps&gt; over the lazy dog.</p>"
+       "<ul><li>alpha<li>beta<ul><li>gamma<li>delta</ul><li>epsilon</ul>"
+       "<table><tr><th>k<th>v<tr><td>1<td>one<tr><td>2<td>two<tr><td>3<td>three</table>"
+       "<form action=\"/s\"><input name=q value=\"x&quot;y\"><select><option>a<option selected>b</select></form>"
+       "<p>tail &copy; 2026 <a href=\"https://example.com/a?b=1&amp;c=2\">link</a></p></body></html>"))
+
+;; One HTML5 iteration: parse and serialize; returns the serialized length or -1.
+(def- html-once ((src str)) -> i64
+  (match (h5/html-parse src)
+    ((r/Err _e) -1)
+    ((r/Ok doc) (match (h5/html-serialize doc) ((r/Err _e) -1) ((r/Ok out) (len out))))))
+
+;; Runs n HTML5 iterations, summing serialized lengths (a failure poisons the sum).
+(def- html-loop ((src str) (n i64) (acc i64)) -> i64
+  (if (fx<= n 0) acc (let ((k (html-once src))) (html-loop src (fx- n 1) (if (fx< k 0) -1000000000 (fx+ acc k))))))
+
+;; A deterministic w x h image with ch channels (a gradient with a checker pattern), as raw bytes.
+(def- pixels ((i i64) (n i64) (w i64) (ch i64) (v !u8-vec)) -> !u8-vec
+  (if (fx>= i n)
+    v
+    (let* ((p (fx/ i ch))
+           (x (fxmod p w))
+           (y (fx/ p w))
+           (c (fxmod i ch))
+           (b (fxand (fx+ (fx+ (fx* x (fx+ 3 c)) (fx* y 5)) (if (fx= (fxand (fx+ (fx/ x 8) (fx/ y 8)) 1) 0) 64 0)) 255)))
+      (pixels (fx+ i 1) n w ch (u8-vec-set v i b)))))
+
+;; The fixed test image, or nil when construction fails.
+(def- test-image ((w i64) (h i64) (ch i64)) -> any
+  (match (img/image-make w h ch 8 (pixels 0 (fx* (fx* w h) ch) w ch (u8-vec-make (fx* (fx* w h) ch) 0)))
+    ((r/Err _e) nil)
+    ((r/Ok im) im)))
+
+;; One PNG iteration: encode the image and decode it again; returns encoded length plus decoded width, or -1.
+(def- png-once ((im any)) -> i64
+  (match (png/png-encode im)
+    ((r/Err _e) -1)
+    ((r/Ok data) (match (png/png-decode-image data)
+                   ((r/Err _e) -1)
+                   ((r/Ok d) (if (img/image-equal? d im) (fx+ (len data) (img/image-width d)) -1))))))
+
+;; One JPEG iteration: encode at quality 85 and decode; returns encoded length plus decoded width, or -1.
+(def- jpeg-once ((im any)) -> i64
+  (match (jenc/jpeg-encode im 85)
+    ((r/Err _e) -1)
+    ((r/Ok data) (match (jpg/jpeg-decode-image data)
+                   ((r/Err _e) -1)
+                   ((r/Ok d) (fx+ (len data) (img/image-width d)))))))
+
+;; Runs n iterations of codec f on im, summing check values (a failure poisons the sum).
+(def- codec-loop ((f (fn (any) i64)) (im any) (n i64) (acc i64)) -> i64
+  (if (fx<= n 0) acc (let ((k (funcall f im))) (codec-loop f im (fx- n 1) (if (fx< k 0) -1000000000 (fx+ acc k))))))
+
+;; Runs one round of workload wk with inner iterations; returns its check value (negative on failure).
+(def- run-round ((wk str) (inner i64)) -> i64
+  (cond
+    ((equal wk "fft") (fft-loop (fft-input 0 4096 (f64-vec-make 4096 0.0)) inner 0))
+    ((equal wk "html5") (html-loop (html-doc) inner 0))
+    ((equal wk "png") (let ((im (test-image 96 96 4))) (if (null im) -1 (codec-loop png-once im inner 0))))
+    ((equal wk "jpeg") (let ((im (test-image 96 96 3))) (if (null im) -1 (codec-loop jpeg-once im inner 0))))
+    (t -1)))
+
+;; Default inner iteration count per workload (each round takes a few milliseconds).
+(def- default-inner ((wk str)) -> i64
+  (cond ((equal wk "fft") 40) ((equal wk "html5") 300) ((equal wk "png") 20) (t 20)))
+
+;; Known check value of workload wk at its default inner count (-1 when unknown).
+(def- expected-check ((wk str)) -> i64
+  (cond ((equal wk "fft") 218030) ((equal wk "html5") 196200) ((equal wk "png") 30500)
+        ((equal wk "jpeg") 79100) (t -1)))
+
+;; Times `outer` rounds, storing microseconds per round; returns the timings and whether every check agreed.
+(def- measure ((wk str) (i i64) (outer i64) (inner i64) (ts i64-vec) (want i64) (ok bool)) -> (values i64-vec bool) !io
+  (if (fx>= i outer)
+    (values ts ok)
+    (let* ((t0 (sys-time-ns))
+           (c (run-round wk inner))
+           (t1 (sys-time-ns)))
+      (measure wk (fx+ i 1) outer inner (i64-vec-set ts i (fx/ (fx- t1 t0) 1000)) want (and ok (fx= c want))))))
+
+;; Insertion sort of an i64-vec prefix, used for the median.
+(def- sort-vec ((v i64-vec) (i i64) (n i64)) -> i64-vec
+  (if (fx>= i n) v (sort-vec (insert-at v (fx- i 1) (i64-vec-ref v i)) (fx+ i 1) n)))
+
+;; Shifts larger elements right and places key, one insertion step.
+(def- insert-at ((v i64-vec) (j i64) (key i64)) -> i64-vec
+  (if (and (fx>= j 0) (fx> (i64-vec-ref v j) key))
+    (insert-at (i64-vec-set v (fx+ j 1) (i64-vec-ref v j)) (fx- j 1) key)
+    (i64-vec-set v (fx+ j 1) key)))
+
+;; Entry point: runs the selected workload and prints one RESULT line; exit status 0 only when verified.
+(def xa-cli-main () -> i64 !io
+  (let* ((args (sys-argv))
+         (wk (if (fx> (len args) 1) (at args 1) "fft"))
+         (outer (if (fx> (len args) 2) (int (at args 2)) 5))
+         (inner (if (fx> (len args) 3) (int (at args 3)) (default-inner wk)))
+         (w1 (run-round wk inner))
+         (w2 (run-round wk inner)))
+    (bind (ts ok) (measure wk 0 outer inner (i64-vec-make outer 0) w1
+                           (and (fx>= w1 0) (fx= w1 w2)
+                                (or (not (fx= inner (default-inner wk))) (fx= w1 (expected-check wk)))))
+      (let* ((sv (sort-vec ts 1 outer))
+             (med (i64-vec-ref sv (fx/ outer 2)))
+             (mn (i64-vec-ref sv 0)))
+        (print (cat "RESULT " wk " median_us=" (str med) " min_us=" (str mn) " check=" (str w1)
+                    " verify=" (if ok "OK" "FAIL")))
+        (if ok 0 1)))))
