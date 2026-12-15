@@ -171,12 +171,33 @@
       acc
       (count-delta-only-terms idx (cdr ks) (if (fx< (fts-lookup-tid idx (car ks)) 0) (fx+ acc 1) acc))))
 
+  ;; O(1) structural guard for FtsIndex preventing OOB crashes and infinite probes on forged make-ftsindex values.
+  (def- fts-index-ok? ((idx FtsIndex)) -> bool
+    (let* ((nd (ftsindex-n-docs idx))
+           (live (ftsindex-live-docs idx))
+           (nt (ftsindex-n-terms idx))
+           (mask (ftsindex-ht-mask idx))
+           (hcap (fx+ mask 1)))
+      (and (fx>= nd 0) (fx<= nd 16777216) (fx>= live 0) (fx<= live nd)
+           (fx>= (i32-vec-len (ftsindex-doc-lens idx)) nd)
+           (fx>= (f64-vec-len (ftsindex-doc-norm idx)) nd)
+           (fx>= (u8-vec-len (ftsindex-deleted idx)) nd)
+           (fx>= (len (ftsindex-docs idx)) nd)
+           (fx>= nt 0)
+           (or (fx= nt 0)
+               (and (fx> mask 0) (fx= (fxand hcap mask) 0)
+                    (fx>= (i64-vec-len (ftsindex-ht-hash idx)) hcap)
+                    (fx>= (i32-vec-len (ftsindex-ht-tid idx)) hcap)
+                    (fx> (i32-vec-len (ftsindex-term-off idx)) nt)
+                    (fx> (i32-vec-len (ftsindex-post-off idx)) nt))))))
+
   ;; Number of distinct indexed terms in the compacted slab (plus any delta-only terms).
   (def fts-term-count ((idx FtsIndex)) -> i64
-    (let ((dm (ftsindex-delta-terms idx)))
-      (if (fx= (len dm) 0)
-        (ftsindex-n-terms idx)
-        (fx+ (ftsindex-n-terms idx) (count-delta-only-terms idx (map-keys dm) 0)))))
+    (if (not (fts-index-ok? idx)) 0
+      (let ((dm (ftsindex-delta-terms idx)))
+        (if (fx= (len dm) 0)
+          (ftsindex-n-terms idx)
+          (fx+ (ftsindex-n-terms idx) (count-delta-only-terms idx (map-keys dm) 0))))))
 
   ;; Average live document length in tokens.
   (def fts-avgdl ((idx FtsIndex)) -> f64
@@ -187,29 +208,33 @@
   (def- clamp-k ((idx FtsIndex) (k i64)) -> i64
     (imin k (imin (ftsindex-live-docs idx) 16777216)))
 
-  ;; Probe the compacted open-addressing hash table for lowercased term s; returns tid or -1.
+  ;; Probe the compacted open-addressing hash table for lowercased term s (bounded by rem steps); returns tid or -1.
   (def- ht-lookup-loop ((ht-h i64-vec) (ht-t i32-vec) (mask i64)
-                        (tb str) (toff i32-vec) (s str) (slen i64) (h i64) (slot i64)) -> i64
-    (let ((sh (i64-vec-ref ht-h slot)))
-      (cond
-        ((fx= sh 0) -1)
-        ((fx= sh h)
-         (let* ((tid (i32-vec-ref ht-t slot))
-                (t0 (i32-vec-ref toff tid))
-                (t1 (i32-vec-ref toff (fx+ tid 1))))
-           (if (and (fx= (fx- t1 t0) slen) (string-eq-at tb t0 s))
-             tid
-             (ht-lookup-loop ht-h ht-t mask tb toff s slen h (fxand (fx+ slot 1) mask)))))
-        (t (ht-lookup-loop ht-h ht-t mask tb toff s slen h (fxand (fx+ slot 1) mask))))))
+                        (tb str) (toff i32-vec) (nt i64) (s str) (slen i64) (h i64) (slot i64) (rem i64)) -> i64
+    (if (fx<= rem 0) -1
+      (let ((sh (i64-vec-ref ht-h slot)))
+        (cond
+          ((fx= sh 0) -1)
+          ((fx= sh h)
+           (let* ((tid (i32-vec-ref ht-t slot)))
+             (if (and (fx>= tid 0) (fx< tid nt))
+               (let* ((t0 (i32-vec-ref toff tid))
+                      (t1 (i32-vec-ref toff (fx+ tid 1))))
+                 (if (and (fx>= t0 0) (fx<= t1 (len tb)) (fx= (fx- t1 t0) slen) (string-eq-at tb t0 s))
+                   tid
+                   (ht-lookup-loop ht-h ht-t mask tb toff nt s slen h (fxand (fx+ slot 1) mask) (fx- rem 1))))
+               (ht-lookup-loop ht-h ht-t mask tb toff nt s slen h (fxand (fx+ slot 1) mask) (fx- rem 1)))))
+          (t (ht-lookup-loop ht-h ht-t mask tb toff nt s slen h (fxand (fx+ slot 1) mask) (fx- rem 1)))))))
 
   ;; Look up an already-normalized term string in idx's base dictionary; returns tid or -1.
   (def- fts-lookup-tid ((idx FtsIndex) (term str)) -> i64
-    (if (fx= (ftsindex-n-terms idx) 0)
-      -1
-      (let* ((h (codec/hash-str term))
-             (mask (ftsindex-ht-mask idx)))
-        (ht-lookup-loop (ftsindex-ht-hash idx) (ftsindex-ht-tid idx) mask
-          (ftsindex-term-blob idx) (ftsindex-term-off idx) term (len term) h (fxand h mask)))))
+    (let ((nt (ftsindex-n-terms idx)))
+      (if (or (fx<= nt 0) (not (fts-index-ok? idx)))
+        -1
+        (let* ((h (codec/hash-str term))
+               (mask (ftsindex-ht-mask idx)))
+          (ht-lookup-loop (ftsindex-ht-hash idx) (ftsindex-ht-tid idx) mask
+            (ftsindex-term-blob idx) (ftsindex-term-off idx) nt term (len term) h (fxand h mask) (fx+ mask 1))))))
 
   ;; Compute BM25 denominator norm k1 * (1 - b + b * dl / avgdl) for every document.
   (def- fill-doc-norm ((dl i32-vec) (i i64) (n i64) (inv-avgdl f64) (out !f64-vec)) -> !f64-vec
@@ -529,32 +554,33 @@
     (let ((n (len v)))
       (vec-copy-str-into v (vec-make (fx+ n 1) s) 0 n)))
 
-  ;; Incrementally add a document to idx, returning (new-idx . assigned-doc-id).
+  ;; Incrementally add a document to idx, returning (new-idx . assigned-doc-id), or (idx . -1) on forged idx.
   (def fts-add-doc ((idx FtsIndex) (text str)) -> (pair FtsIndex i64)
-    (let* ((cfg (ftsindex-cfg idx))
-           (doc-id (ftsindex-n-docs idx))
-           (n1 (fx+ doc-id 1))
-           (toks (fts-tokenize cfg text))
-           (dlen (len toks))
-           (tfs (count-tfs toks (make-map)))
-           (dm1 (merge-delta-terms (map-keys tfs) tfs doc-id (ftsindex-delta-terms idx)))
-           (dl1 (i32-vec-set (i32-grow (ftsindex-doc-lens idx) doc-id n1 0) doc-id dlen))
-           (del1 (u8-copy (ftsindex-deleted idx) 0 doc-id (u8-vec-make n1 0)))
-           (live1 (fx+ (ftsindex-live-docs idx) 1))
-           (tot1 (fx+ (ftsindex-total-tokens idx) dlen))
-           (avg1 (if (fx> live1 0) (f64/ (f64 tot1) (f64 live1)) 0.0))
-           (dn1 (compute-doc-norms dl1 n1 avg1))
-           (docs1 (vec-append-str (ftsindex-docs idx) text)))
-      (cons (make-ftsindex cfg n1 live1 tot1 avg1 dl1 dn1 del1 (ftsindex-has-deleted? idx) docs1
-              (ftsindex-n-terms idx) (ftsindex-term-blob idx) (ftsindex-term-off idx)
-              (ftsindex-ht-hash idx) (ftsindex-ht-tid idx) (ftsindex-ht-mask idx)
-              (ftsindex-post-off idx) (ftsindex-postings idx) dm1)
-            doc-id)))
+    (if (not (fts-index-ok? idx)) (cons idx -1)
+      (let* ((cfg (ftsindex-cfg idx))
+             (doc-id (ftsindex-n-docs idx))
+             (n1 (fx+ doc-id 1))
+             (toks (fts-tokenize cfg text))
+             (dlen (len toks))
+             (tfs (count-tfs toks (make-map)))
+             (dm1 (merge-delta-terms (map-keys tfs) tfs doc-id (ftsindex-delta-terms idx)))
+             (dl1 (i32-vec-set (i32-grow (ftsindex-doc-lens idx) doc-id n1 0) doc-id dlen))
+             (del1 (u8-copy (ftsindex-deleted idx) 0 doc-id (u8-vec-make n1 0)))
+             (live1 (fx+ (ftsindex-live-docs idx) 1))
+             (tot1 (fx+ (ftsindex-total-tokens idx) dlen))
+             (avg1 (if (fx> live1 0) (f64/ (f64 tot1) (f64 live1)) 0.0))
+             (dn1 (compute-doc-norms dl1 n1 avg1))
+             (docs1 (vec-append-str (ftsindex-docs idx) text)))
+        (cons (make-ftsindex cfg n1 live1 tot1 avg1 dl1 dn1 del1 (ftsindex-has-deleted? idx) docs1
+                (ftsindex-n-terms idx) (ftsindex-term-blob idx) (ftsindex-term-off idx)
+                (ftsindex-ht-hash idx) (ftsindex-ht-tid idx) (ftsindex-ht-mask idx)
+                (ftsindex-post-off idx) (ftsindex-postings idx) dm1)
+              doc-id))))
 
-  ;; Tombstone-delete doc-id (O(n): copies the tombstones, recomputes norms); idempotent if deleted or out of range.
+  ;; Tombstone-delete doc-id (O(n): copies the tombstones, recomputes norms); idempotent if deleted, forged, or out of range.
   (def fts-delete-doc ((idx FtsIndex) (doc-id i64)) -> FtsIndex
     (let ((n (ftsindex-n-docs idx)))
-      (if (or (fx< doc-id 0) (fx>= doc-id n) (fx= (u8-vec-ref (ftsindex-deleted idx) doc-id) 1))
+      (if (or (not (fts-index-ok? idx)) (fx< doc-id 0) (fx>= doc-id n) (fx= (u8-vec-ref (ftsindex-deleted idx) doc-id) 1))
         idx
         (let* ((del1 (u8-vec-set (u8-copy (ftsindex-deleted idx) 0 n (u8-vec-make n 0)) doc-id 1))
                (dlen (i32-vec-ref (ftsindex-doc-lens idx) doc-id))
@@ -570,11 +596,12 @@
 
   ;; Rebuild compacted slab preserving live documents and clearing delta-terms overlay.
   (def fts-compact ((idx FtsIndex)) -> FtsIndex
-    (let* ((n (ftsindex-n-docs idx))
-           (base (fts-build (ftsindex-cfg idx) (ftsindex-docs idx))))
-      (if (not (ftsindex-has-deleted? idx))
-        base
-        (reapply-deletes base (ftsindex-deleted idx) 0 n 0 0))))
+    (if (not (fts-index-ok? idx)) idx
+      (let* ((n (ftsindex-n-docs idx))
+             (base (fts-build (ftsindex-cfg idx) (ftsindex-docs idx))))
+        (if (not (ftsindex-has-deleted? idx))
+          base
+          (reapply-deletes base (ftsindex-deleted idx) 0 n 0 0)))))
 
   ;; Re-apply all tombstones in one pass (live count, live tokens, then doc norms once): deleting them one by
   ;; one copied the tombstone vector and recomputed every norm per delete, O(n * deleted).
@@ -1036,7 +1063,8 @@
 
   ;; Multi-term AND BM25 search: document must contain every term in terms.
   (def fts-search-and ((idx FtsIndex) (raw-terms (list str)) (k i64)) -> (list (pair i64 f64))
-    (fts-search-and-norm idx (norm-term-list (ftsindex-cfg idx) raw-terms nil) (clamp-k idx k)))
+    (if (not (fts-index-ok? idx)) nil
+      (fts-search-and-norm idx (norm-term-list (ftsindex-cfg idx) raw-terms nil) (clamp-k idx k))))
 
   ;; Multi-term OR BM25 search over already-normalized terms (no re-normalization/re-stemming).
   (def- fts-search-or-norm ((idx FtsIndex) (norm-terms (list str)) (k i64)) -> (list (pair i64 f64))
@@ -1073,7 +1101,8 @@
 
   ;; Multi-term OR BM25 search: document matches if it contains any term in terms.
   (def fts-search-or ((idx FtsIndex) (raw-terms (list str)) (k i64)) -> (list (pair i64 f64))
-    (fts-search-or-norm idx (norm-term-list (ftsindex-cfg idx) raw-terms nil) (clamp-k idx k)))
+    (if (not (fts-index-ok? idx)) nil
+      (fts-search-or-norm idx (norm-term-list (ftsindex-cfg idx) raw-terms nil) (clamp-k idx k))))
 
   ;; ---------------------------------------------------------------------------
   ;; 7. Prefix Search, Exact Phrase Search & Unified Query Parser (fts-search-bm25)
@@ -1104,7 +1133,7 @@
   (def fts-search-prefix ((idx FtsIndex) (prefix str) (k i64)) -> (list (pair i64 f64))
     (let* ((pref (bytes-ascii-downcase prefix))
            (plen (len pref)))
-      (if (or (fx= plen 0) (fx<= k 0))
+      (if (or (not (fts-index-ok? idx)) (fx= plen 0) (fx<= k 0))
         nil
         (let* ((b (scan-prefix-base (ftsindex-term-blob idx) (ftsindex-term-off idx)
                     0 (ftsindex-n-terms idx) pref plen nil))
@@ -1193,14 +1222,15 @@
   ;; Exact phrase search. Postings carry no positions, so every document holding all phrase terms is a
   ;; candidate: they are verified in score order until k match (a bounded pool dropped real matches).
   (def fts-search-phrase ((idx FtsIndex) (phrase str) (k i64)) -> (list (pair i64 f64))
-    (let ((ptoks (fts-tokenize (ftsindex-cfg idx) phrase))
-          (kk (clamp-k idx k)))
-      (cond
-        ((or (null ptoks) (fx<= kk 0)) nil)
-        ((null (cdr ptoks)) (search-single idx (car ptoks) kk))
-        (t
-         (let ((cands (fts-search-and-norm idx ptoks (clamp-k idx (ftsindex-live-docs idx)))))
-           (filter-phrase-cands idx (list (compile-phrase ptoks)) cands kk nil))))))
+    (if (not (fts-index-ok? idx)) nil
+      (let ((ptoks (fts-tokenize (ftsindex-cfg idx) phrase))
+            (kk (clamp-k idx k)))
+        (cond
+          ((or (null ptoks) (fx<= kk 0)) nil)
+          ((null (cdr ptoks)) (search-single idx (car ptoks) kk))
+          (t
+           (let ((cands (fts-search-and-norm idx ptoks (clamp-k idx (ftsindex-live-docs idx)))))
+             (filter-phrase-cands idx (list (compile-phrase ptoks)) cands kk nil)))))))
 
   ;; Add optional-term BM25 boost only to docs already matching all req-m required terms.
   (def- accum-opt-slice ((posts i64-vec) (i i64) (end i64) (w f64) (dnorm f64-vec)
@@ -1256,7 +1286,7 @@
 
   ;; Unified BM25 search supporting OR, AND (+term), exact phrases ("..."), and prefixes (term*).
   (def fts-search-bm25 ((idx FtsIndex) (query str) (k i64)) -> (list (pair i64 f64))
-    (if (or (fx<= k 0) (fx= (ftsindex-live-docs idx) 0) (fx= (len query) 0))
+    (if (or (not (fts-index-ok? idx)) (fx<= k 0) (fx= (ftsindex-live-docs idx) 0) (fx= (len query) 0))
       nil
       (let* ((pq (codec/parse-query-loop query 0 (len query) nil nil nil nil))
              (req (at pq 0))
@@ -1317,15 +1347,16 @@
       (reverse acc)
       (take-k (cdr xs) (fx- k 1) (cons (car xs) acc))))
 
-  ;; Compact any posting overlay before serializing the base slab as AFTS v1.
+  ;; Compact any posting overlay before serializing the base slab as AFTS v1 (empty u8-vec on forged index).
   (def fts-encode ((idx FtsIndex)) -> u8-vec
-    (let* ((base (if (fx= (len (ftsindex-delta-terms idx)) 0) idx (fts-compact idx)))
-           (cfg (ftsindex-cfg base)))
-      (codec/encode (ftsconfig-stem? cfg) (ftsconfig-stopwords? cfg)
-        (ftsindex-n-docs base) (ftsindex-live-docs base) (ftsindex-n-terms base)
-        (ftsindex-total-tokens base) (ftsindex-doc-lens base) (ftsindex-deleted base)
-        (ftsindex-docs base) (ftsindex-term-blob base) (ftsindex-term-off base)
-        (ftsindex-post-off base) (ftsindex-postings base))))
+    (if (not (fts-index-ok? idx)) (u8-vec-make 0 0)
+      (let* ((base (if (fx= (len (ftsindex-delta-terms idx)) 0) idx (fts-compact idx)))
+             (cfg (ftsindex-cfg base)))
+        (codec/encode (ftsconfig-stem? cfg) (ftsconfig-stopwords? cfg)
+          (ftsindex-n-docs base) (ftsindex-live-docs base) (ftsindex-n-terms base)
+          (ftsindex-total-tokens base) (ftsindex-doc-lens base) (ftsindex-deleted base)
+          (ftsindex-docs base) (ftsindex-term-blob base) (ftsindex-term-off base)
+          (ftsindex-post-off base) (ftsindex-postings base)))))
 
   ;; Validate AFTS v1 bytes and rebuild the ranking state from document lengths.
   (def fts-decode ((data u8-vec)) -> (res/Result FtsIndex dbt/DbErr)

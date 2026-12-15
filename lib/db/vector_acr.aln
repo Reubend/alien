@@ -602,12 +602,12 @@
   (def- bases-of ((n i64) (ns i64) (s i64) (d !i64-vec)) -> i64-vec
     (if (fx>= s ns) d (bases-of n ns (fx+ s 1) (i64-vec-set d s (chunk-lo n ns s)))))
 
-  ;; Build ns (>= 1) HNSW shards of data concurrently, one builder actor per shard. A vector whose length is not dim
-  ;; raises here, in the caller (as vec/hnsw-build-batch does), instead of killing a builder actor whose reply the
-  ;; collector would then wait for forever.
+  ;; Build ns (>= 1) HNSW shards of data concurrently, one builder actor per shard. A non-positive dimension or a vector
+  ;; whose length is not dim raises here, in the caller, instead of killing a builder actor whose reply the collector waits for.
   (def hnsw-build-parallel ((metric vec/VecDist) (dim i64) (m i64) (ef-con i64) (data (vec f32-vec)) (ns i64))
       -> HnswShards !actors
-    (let* ((_ (if (qs-dim-ok data dim 0) t (error "hnsw-build-parallel: vector length differs from the index dimension")))
+    (let* ((_ (if (and (fx>= dim 1) (qs-dim-ok data dim 0)) t
+                (error "hnsw-build-parallel: invalid dimension or vector length differs from the index dimension")))
            (n (imax 1 (_cu/imin ns (imax 1 (len data)))))
            (_ (spawn-builders data (metric-code metric) dim m ef-con n 0))
            (empty (vec/hnsw-new metric dim m ef-con)))
@@ -650,11 +650,18 @@
     (if (fx>= i (i64-vec-len out)) out
       (top-ids top (fx+ i 1) (i64-vec-set out i (f64->int (f64-vec-ref top (fx+ 1 (fx* 2 i))))))))
 
+  ;; Overflow-safe lane count for nq x k shard merge buffers (top-init uses 2*n lanes; cap at 16,777,216 so 2*n <= 33,554,432).
+  (def- shard-batch-lanes ((nq i64) (k i64)) -> i64
+    (if (and (fx> nq 0) (fx> k (fx/ 16777216 nq))) 33554433 (fx* nq k)))
+
   ;; Sequential search of every shard with exact-distance merge: nq*k global slot ids (row-major, -1 padded).
   (def hnsw-shards-search-batch ((sh HnswShards) (qs (vec f32-vec)) (k i64) (ef i64)) -> i64-vec
     (let* ((kk (imax 0 k))
-           (n (fx* (len qs) kk)))
-      (top-ids (shards-loop sh qs kk ef 0 (top-init n 0 (f64-vec-make (fx* 2 n) 0.0))) 0 (i64-vec-make n -1))))
+           (n (shard-batch-lanes (len qs) kk))
+           ((out !i64-vec) (i64-vec-make n -1)))
+      (if (or (fx= n 0) (fx< (i64-vec-len (hnswshards-bases sh)) (len (hnswshards-shards sh))))
+        out
+        (top-ids (shards-loop sh qs kk ef 0 (top-init n 0 (f64-vec-make (fx* 2 n) 0.0))) 0 out))))
 
   ;; Merge shards s.. into the running top-k.
   (def- shards-loop ((sh HnswShards) (qs (vec f32-vec)) (k i64) (ef i64) (s i64) (top !f64-vec)) -> !f64-vec
@@ -693,9 +700,10 @@
   ;; Parallel shard search: every shard worker searches the whole batch; nq*k global slot ids (row-major, -1 padded).
   (def vec-acr-shard-pool-search ((p VecAcrPool) (qs (vec f32-vec)) (k i64) (ef i64)) -> i64-vec !actors
     (let* ((kk (imax 0 k))
-           (n (fx* (len qs) kk)))
-      (if (fx= kk 0) (i64-vec-make 0 -1)
+           (n (shard-batch-lanes (len qs) kk))
+           ((out !i64-vec) (i64-vec-make n -1)))
+      (if (fx= n 0) out
         (let ((_ (send-all p qs kk ef 0)))
           (top-ids (collect-dist p (top-init n 0 (f64-vec-make (fx* 2 n) 0.0)) n
                      (u8-vec-make (imax 1 (len (vecacrpool-workers p))) 0) (len (vecacrpool-workers p)) kk) 0
-            (i64-vec-make n -1)))))))
+            out))))))

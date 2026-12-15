@@ -33,12 +33,27 @@
   ;; True when c is an ASCII decimal digit 0..9.
   (def- digit? ((c i64)) -> bool (and (fx>= c 48) (fx<= c 57)))
 
-  ;; Sanitizes bytes s[i..end) to printable ASCII (replacing controls and non-ASCII with '?') into sb.
-  (def sanitize-err-loop ((s str) (i i64) (end i64) (sb !strbuf)) -> str
+  ;; Inner loop sanitizing bytes s[i..end) to printable ASCII into sb.
+  (def- sanitize-err-go ((s str) (i i64) (end i64) (sb !strbuf)) -> str
     (if (fx>= i end)
       (strbuf-to-str sb)
       (let ((c (byte s i)))
-        (sanitize-err-loop s (fx+ i 1) end (strbuf-push-byte! sb (if (and (fx>= c 32) (fx<= c 126)) c 63))))))
+        (sanitize-err-go s (fx+ i 1) end (strbuf-push-byte! sb (if (and (fx>= c 32) (fx<= c 126)) c 63))))))
+
+  ;; Sanitizes bytes s[i..end) to printable ASCII (replacing controls and non-ASCII with '?') into sb.
+  (def sanitize-err-loop ((s str) (i i64) (end i64) (sb !strbuf)) -> str
+    (let* ((n (len s))
+           (lo
+             (cond
+               ((fx< i 0) 0)
+               ((fx> i n) n)
+               (t i)))
+           (hi
+             (cond
+               ((fx< end lo) lo)
+               ((fx> end n) n)
+               (t end))))
+      (sanitize-err-go s lo hi sb)))
 
   ;; Truncates a user-supplied name to at most 64 printable ASCII bytes plus "..." for safe error messages.
   (def trunc-name ((s str)) -> str
@@ -71,8 +86,8 @@
           ((fx>= (strbuf-len lbl) 63) (values "label exceeds 63 bytes" i ""))
           (t (parse-label-esc s (fx+ i 1) n (strbuf-push-byte! lbl c)))))))
 
-  ;; Scan the plain label span without slicing it; only escaped labels need a temporary byte string.
-  (def parse-label-fast ((s str) (start i64) (i i64) (n i64)) -> (values str i64 (? str) i64)
+  ;; Inner loop scanning one plain label span from validated bounds.
+  (def- parse-label-fast-go ((s str) (start i64) (i i64) (n i64)) -> (values str i64 (? str) i64)
     (let ((ll (fx- i start)))
       (cond
         ((fx>= i n) (values "" i nil ll))
@@ -84,7 +99,13 @@
                       (parse-label-esc s i n (strbuf-push-slice! (strbuf-new 64) s start i))
                   (values err next lbl (string-length lbl))))
                ((fx>= ll 63) (values "label exceeds 63 bytes" i nil 0))
-               (else (parse-label-fast s start (fx+ i 1) n))))))))
+               (else (parse-label-fast-go s start (fx+ i 1) n))))))))
+
+  ;; Scan the plain label span without slicing it; only escaped labels need a temporary byte string.
+  (def parse-label-fast ((s str) (start i64) (i i64) (n i64)) -> (values str i64 (? str) i64)
+    (if (or (fx< start 0) (fx< i start) (fx> n (len s)))
+      (values "invalid label bounds" i nil 0)
+      (parse-label-fast-go s start i n)))
 
   ;; Pushes a 3-digit zero-padded decimal escape \DDD for octet b into sb.
   (def- push-dec3 ((sb !strbuf) (b i64)) -> !strbuf
@@ -103,12 +124,15 @@
           ((or (fx<= c 32) (fx>= c 127)) (fmt-label-bytes w (fx+ i 1) end (push-dec3 sb c)))
           (t (fmt-label-bytes w (fx+ i 1) end (strbuf-push-byte! sb c)))))))
 
-  ;; Formats all labels of validated wire string w starting at i into sb with trailing dots.
+  ;; Formats all labels of wire string w starting at i into sb with trailing dots (guards invalid/truncated wire).
   (def fmt-wire-labels ((w str) (i i64) (sb !strbuf)) -> !strbuf
-    (let ((ll (byte w i)))
-      (if (fx= ll 0) sb
-        (let ((end (fx+ (fx+ i 1) ll)))
-          (fmt-wire-labels w end (strbuf-push-byte! (fmt-label-bytes w (fx+ i 1) end sb) 46))))))
+    (let ((wn (len w)))
+      (if (or (fx< i 0) (fx>= i wn)) sb
+        (let ((ll (byte w i)))
+          (if (or (fx= ll 0) (fx> ll 63)) sb
+            (let ((end (fx+ (fx+ i 1) ll)))
+              (if (fx> end wn) sb
+                (fmt-wire-labels w end (strbuf-push-byte! (fmt-label-bytes w (fx+ i 1) end sb) 46)))))))))
 
   ;; Compares two raw label byte strings case-insensitively per RFC 4034 Section 6.1, returning -1, 0, or 1.
   (def- cmp-label-ci ((a str) (b str) (i i64) (na i64) (nb i64)) -> i64
@@ -263,8 +287,8 @@
     (cond ((and (fx>= c 65) (fx<= c 90)) (fx- c 65)) ((and (fx>= c 97) (fx<= c 122)) (fx- c 71))
           ((and (fx>= c 48) (fx<= c 57)) (fx+ c 4)) ((fx= c 45) 62) ((fx= c 95) 63) (t -1)))
 
-  ;; Encodes bytes s[i..n) to unpadded base64url into sb using u32 stores per 3-byte block.
-  (def b64u-enc-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+  ;; Inner base64url encoder over validated slice s[i..n).
+  (def- b64u-enc-go ((s str) (i i64) (n i64) (sb !strbuf)) -> str
     (let ((rem (fx- n i)))
       (cond
         ((fx= rem 0) (strbuf-to-str sb))
@@ -275,10 +299,14 @@
         (t (let* ((b0 (byte s i)) (b1 (byte s (fx+ i 1))) (b2 (byte s (fx+ i 2)))
                   (w (fxor (fxor (b64u-ch (fxshr b0 2)) (fxshl (b64u-ch (fxor (fxshl (fxand b0 3) 4) (fxshr b1 4))) 8))
                            (fxor (fxshl (b64u-ch (fxor (fxshl (fxand b1 15) 2) (fxshr b2 6))) 16) (fxshl (b64u-ch (fxand b2 63)) 24)))))
-             (b64u-enc-loop s (fx+ i 3) n (strbuf-push-u32! sb w)))))))
+             (b64u-enc-go s (fx+ i 3) n (strbuf-push-u32! sb w)))))))
 
-  ;; Decodes strict unpadded base64url s[i..n) into sb, rejecting non-zero trailing bits.
-  (def b64u-dec-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> (res/Result str str)
+  ;; Encodes bytes s[i..n) to unpadded base64url into sb using u32 stores per 3-byte block.
+  (def b64u-enc-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> str
+    (if (or (fx< i 0) (fx< n i) (fx> n (len s))) (strbuf-to-str sb) (b64u-enc-go s i n sb)))
+
+  ;; Inner strict unpadded base64url decoder over validated slice s[i..n).
+  (def- b64u-dec-go ((s str) (i i64) (n i64) (sb !strbuf)) -> (res/Result str str)
     (let ((rem (fx- n i)))
       (cond
         ((fx= rem 0) (res/Ok (strbuf-to-str sb)))
@@ -295,7 +323,13 @@
                  (v2 (b64u-val (byte s (fx+ i 2)))) (v3 (b64u-val (byte s (fx+ i 3)))))
              (if (or (fx< v0 0) (fx< v1 0) (fx< v2 0) (fx< v3 0)) (res/Err "dns: invalid DoH base64url character")
                (let (((s1 !strbuf) (strbuf-push-u16! sb (fxor (fxor (fxshl v0 2) (fxshr v1 4)) (fxshl (fxor (fxshl (fxand v1 15) 4) (fxshr v2 2)) 8)))))
-                 (b64u-dec-loop s (fx+ i 4) n (strbuf-push-byte! s1 (fxor (fxshl (fxand v2 3) 6) v3))))))))))
+                 (b64u-dec-go s (fx+ i 4) n (strbuf-push-byte! s1 (fxor (fxshl (fxand v2 3) 6) v3))))))))))
+
+  ;; Decodes strict unpadded base64url s[i..n) into sb, rejecting non-zero trailing bits and invalid bounds.
+  (def b64u-dec-loop ((s str) (i i64) (n i64) (sb !strbuf)) -> (res/Result str str)
+    (if (or (fx< i 0) (fx< n i) (fx> n (len s)))
+      (res/Err "dns: invalid DoH base64url length")
+      (b64u-dec-go s i n sb)))
 
   ;; Mnemonic for a validated DNS RR type code (0..65535), or "TYPEn" per RFC 3597.
   (def- dns-type-name-fast ((v i64)) -> str
@@ -326,7 +360,7 @@
               (t nil)))))
   ;; Non-recursive frameless 5-label RFC 1035 wire-name validator (handles 1..5 labels inline, incl. 5-label SRV targets).
   (def valid-wire-labels-fast? ((w str) (i i64) (n i64)) -> bool
-    (if (fx>= i n) nil
+    (if (or (fx< i 0) (fx> n (len w)) (fx>= i n)) nil
       (let ((b0 (byte w i)))
         (cond
           ((fx= b0 0) (fx= (fx+ i 1) n))
@@ -368,9 +402,13 @@
   ;; True when c is ASCII alphanumeric.
   (def- alnum-fast? ((c i64)) -> bool (or (and (fx>= c 48) (fx<= c 57)) (and (fx>= c 65) (fx<= c 90)) (and (fx>= c 97) (fx<= c 122))))
 
+  ;; Inner loop validating CAA tag bytes s[i..n) as ASCII alphanumeric.
+  (def- caa-tag-valid-go? ((s str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) t) ((alnum-fast? (byte s i)) (caa-tag-valid-go? s (fx+ i 1) n)) (t nil)))
+
   ;; True when every byte of tag s[i..n) is ASCII alphanumeric (RFC 8659 Section 4.1.1).
   (def caa-tag-valid? ((s str) (i i64) (n i64)) -> bool
-    (cond ((fx>= i n) t) ((alnum-fast? (byte s i)) (caa-tag-valid? s (fx+ i 1) n)) (t nil)))
+    (and (fx>= i 0) (fx<= n (len s)) (caa-tag-valid-go? s i n)))
 
   ;; Packs DNS header ID and flag bits into big-endian wire word 0.
   (def pack-hdr-w0 ((idv i64) (qr bool) (opv i64) (aa bool) (tc bool) (rd bool)
@@ -418,15 +456,22 @@
                  ((fx> (fx+ (strbuf-len out) (fx+ 1 ll)) 254) (res/Err "dns: domain name exceeds 255 wire bytes"))
                  (t (labels-to-wire-str (pair-tl xs) (strbuf-push-str! (strbuf-push-byte! out ll) lbl))))))))))
 
-  ;; Extracts wire labels starting at offset i in reverse order.
+  ;; Extracts wire labels starting at offset i in reverse order (guards truncated/forged wire strings).
   (def wire-labels-rev ((w str) (i i64) (acc (list str))) -> (list str)
-    (let ((ll (byte w i)))
-      (if (fx= ll 0) acc
-        (let ((end (fx+ (fx+ i 1) ll))) (wire-labels-rev w end (cons (sub w (fx+ i 1) end) acc))))))
+    (let ((wn (len w)))
+      (if (or (fx< i 0) (fx>= i wn)) acc
+        (let ((ll (byte w i)))
+          (if (or (fx= ll 0) (fx> ll 63)) acc
+            (let ((end (fx+ (fx+ i 1) ll)))
+              (if (fx> end wn) acc (wire-labels-rev w end (cons (sub w (fx+ i 1) end) acc)))))))))
+
+  ;; Inner byte-by-byte RFC 4343 case-insensitive comparison over validated bounds.
+  (def- wire-ci-eq-go? ((a str) (b str) (i i64) (n i64)) -> bool
+    (cond ((fx>= i n) t) ((fx= (ascii-lower (byte a i)) (ascii-lower (byte b i))) (wire-ci-eq-go? a b (fx+ i 1) n)) (t nil)))
 
   ;; Byte-by-byte RFC 4343 case-insensitive comparison of two equal-length wire strings.
   (def wire-ci-eq? ((a str) (b str) (i i64) (n i64)) -> bool
-    (cond ((fx>= i n) t) ((fx= (ascii-lower (byte a i)) (ascii-lower (byte b i))) (wire-ci-eq? a b (fx+ i 1) n)) (t nil)))
+    (and (fx>= i 0) (fx<= n (len a)) (fx<= n (len b)) (wire-ci-eq-go? a b i n)))
 
   ;; Decodes one or more length-prefixed TXT character-strings across wire[pos..rend).
   (def- dec-txt-loop ((wire str) (pos i64) (rend i64) (acc (list str))) -> (values (list str) str)
@@ -437,15 +482,18 @@
 
   ;; Fast 1- or 2-string TXT decoder avoiding reverse allocation on the common 1..2 string case.
   (def dec-txt-fast ((wire str) (pos i64) (rend i64)) -> (values (list str) str)
-    (let* ((sl1 (byte wire pos)) (n1 (fx+ (fx+ pos 1) sl1)))
-      (cond
-        ((fx> n1 rend) (values nil "dns: truncated TXT character-string"))
-        ((fx= n1 rend) (values (cons (sub wire (fx+ pos 1) n1) nil) ""))
-        (t (let* ((sl2 (byte wire n1)) (n2 (fx+ (fx+ n1 1) sl2)))
-             (cond
-               ((fx> n2 rend) (values nil "dns: truncated TXT character-string"))
-               ((fx= n2 rend) (values (cons (sub wire (fx+ pos 1) n1) (cons (sub wire (fx+ n1 1) n2) nil)) ""))
-               (t (dec-txt-loop wire n2 rend (cons (sub wire (fx+ n1 1) n2) (cons (sub wire (fx+ pos 1) n1) nil))))))))))
+    (cond
+      ((or (fx< pos 0) (fx< rend pos) (fx> rend (len wire))) (values nil "dns: truncated TXT character-string"))
+      ((fx= pos rend) (values nil ""))
+      (t (let* ((sl1 (byte wire pos)) (n1 (fx+ (fx+ pos 1) sl1)))
+           (cond
+             ((fx> n1 rend) (values nil "dns: truncated TXT character-string"))
+             ((fx= n1 rend) (values (cons (sub wire (fx+ pos 1) n1) nil) ""))
+             (t (let* ((sl2 (byte wire n1)) (n2 (fx+ (fx+ n1 1) sl2)))
+                  (cond
+                    ((fx> n2 rend) (values nil "dns: truncated TXT character-string"))
+                    ((fx= n2 rend) (values (cons (sub wire (fx+ pos 1) n1) (cons (sub wire (fx+ n1 1) n2) nil)) ""))
+                    (t (dec-txt-loop wire n2 rend (cons (sub wire (fx+ n1 1) n2) (cons (sub wire (fx+ pos 1) n1) nil))))))))))))
 
   ;; Sums wire length of an already-validated TXT string list.
   (def txt-list-len ((xs (list str)) (tot i64)) -> i64
@@ -503,15 +551,17 @@
       (b64u-enc-loop wire 0 n (strbuf-new out-len))))
 
   ;; Validates and decodes an unpadded RFC 8484 base64url ?dns= parameter capped to max-b wire bytes.
+  ;; Clamps max-b into [0, 67108864] so extreme caller caps never wrap 61-bit fixnum arithmetic in max-enc.
   (def (b64u-decode-wire a) ((b64url a) (max-b i64)) -> (res/Result str str)
     (if (not (stringp b64url)) (res/Err "dns: DoH parameter must be a string")
       (let* ((s (str b64url)) (n (len s))
-             (r (fx- max-b (fx* (fx/ max-b 3) 3)))
-             (max-enc (fx+ (fx* (fx/ max-b 3) 4) (if (fx= r 0) 0 (fx+ r 1)))))
+             (cap-b (cond ((fx< max-b 0) 0) ((fx> max-b 67108864) 67108864) (t max-b)))
+             (r (fx- cap-b (fx* (fx/ cap-b 3) 3)))
+             (max-enc (fx+ (fx* (fx/ cap-b 3) 4) (if (fx= r 0) 0 (fx+ r 1)))))
         (cond
           ((fx> n max-enc) (res/Err "dns: DoH parameter exceeds max-bytes"))
           ((fx= (fxand n 3) 1) (res/Err "dns: invalid DoH base64url length"))
-          (t (b64u-dec-loop s 0 n (strbuf-new (fx/ (fx* n 3) 4))))))))
+          (t (b64u-dec-go s 0 n (strbuf-new (fx/ (fx* n 3) 4))))))))
 
   ;; Maps negative encoder validation sentinel codes to canonical error strings.
   (def enc-code-err ((code i64)) -> str
@@ -607,12 +657,29 @@
       (comp-record-map ct w pos stop-pos base-off wlen hops)))
   ;; Emits a previously planned name (prefix pre + pointer hit, or full wire w when hit < 0) into sb.
   (def emit-planned-name ((sb !strbuf) (w str) (pre i64) (hit i64)) -> !strbuf
-    (if (fx>= hit 0)
+    (if (and (fx>= hit 0) (fx>= pre 0) (fx<= pre (len w)))
       (put-be16 (if (fx> pre 0) (strbuf-push-slice! sb w 0 pre) sb) (fxor 49152 hit))
       (strbuf-push-str! sb w)))
   ;; Plans name compression against ct (root '.' never compresses), returning (values prefix-len hit-off hops).
   (def comp-plan-wire ((ct CompTab) (w str) (wlen i64)) -> (values i64 i64 i64)
-    (if (fx= wlen 1) (values 1 -1 0) (comp-plan ct w 0 wlen)))
+    (if (or (fx<= wlen 1) (fx> wlen (len w)))
+      (values
+        (cond
+          ((fx< wlen 0) 0)
+          ((fx> wlen (len w)) (len w))
+          (t wlen))
+        -1
+        0)
+      (comp-plan ct w 0 wlen)))
   ;; Records newly emitted uncompressed label prefixes of w at base-off into ct, each needing hops pointer hops.
   (def comp-record-wire ((ct CompTab) (w str) (wlen i64) (pre i64) (hit i64) (hops i64) (base-off i64)) -> CompTab
-    (if (fx= wlen 1) ct (comp-record ct w 0 (if (fx>= hit 0) pre (fx- wlen 1)) base-off wlen hops))))
+    (if (or (fx<= wlen 1) (fx> wlen (len w)))
+      ct
+      (let ((stop
+              (if (fx>= hit 0)
+                (cond
+                  ((fx< pre 0) 0)
+                  ((fx> pre wlen) wlen)
+                  (t pre))
+                (fx- wlen 1))))
+        (comp-record ct w 0 stop base-off wlen hops)))))

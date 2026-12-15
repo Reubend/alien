@@ -10,6 +10,7 @@
 ;;;        --run main [iterations [seed [bound-ms [max-rss-mib]]]]   (default 150,000 mutants, 50 ms, 768 MiB)
 (import tsdb :as db)
 (import tsdb_gorilla :as g)
+(import tsdb_bits :as tb)
 (import tsdb_index :as ix)
 (import archive_crc :as crc)
 (import result :as r)
@@ -401,12 +402,24 @@
   (let ((ms (fx/ (fx- (sys-time-ns) t0) 1000000)))
     (if (fx> ms limit-ms) (progn (print (cat "SLOW " name " " (str ms) " ms")) nil) ok)))
 
+;; Verifies direct tsdb_bits O(1) entry guards reject bad cursors, short buffers, forged safe-lim, and bad win without OOB.
+(def- bits-entry-guards? () -> bool
+  (let* ((e1 (tb/gorilla-enc-raw-fx (strbuf-new 8) (i64-vec-make 0 0) "" 1 5 0 0 0 0 -1))
+         (e2 (tb/gorilla-enc-vec-fx (strbuf-new 8) (i64-vec-make 2 0) (f64-vec-make 1 0.0) 1 5 0 0 0 0 -1))
+         (e3 (tb/gorilla-enc-vec-fx (strbuf-new 8) (i64-vec-make 2 0) (f64-vec-make 2 0.0) 0 2 0 60 0 0 -1)))
+    (bind ((s1 i64) (_t1 i64-vec) (_v1 f64-vec))
+          (tb/gorilla-dec-fast (f64-vec-make 1 0.0) (i64-vec-make 1 0) "" 999999 4 0 0 0 0 -1)
+      (bind ((s2 i64) (_t2 i64-vec) (_v2 f64-vec))
+            (tb/gorilla-dec-fast (f64-vec-make 4 0.0) (i64-vec-make 4 0) (bytes-u64 0) 999999 4 1 0 0 0 4095)
+        (and (equal e1 "") (equal e2 "") (equal e3 "") (fx= s1 -1) (fx= s2 -1))))))
+
 ;; Runs every crafted case and the mutation harness (args: iterations, seed, bound in ms, RSS cap in MiB).
 (def main () -> str (!io !fs-ro !try)
   (let* ((args (cli-args)) (n (arg-int args 0 150000)) (seed (arg-int args 1 20261206)) (bound (arg-int args 2 50))
          (rss-cap (arg-int args 3 768)) (cs (seed-chunks 0 nil)) (ss (seed-snapshots)) (is (seed-ints)))
     (cond
       ((not (fx= (length ss) 2)) "FAIL: seed snapshots")
+      ((not (bits-entry-guards?)) "FAIL: tsdb_bits entry guards")
       ((not (timed "huge counts" (huge-counts?) (sys-time-ns) 500)) "FAIL: huge counts")
       ((not (timed "codes" (codes?) (sys-time-ns) 500)) "FAIL: value codes and escapes")
       ((not (timed "truncations" (truncations? cs) (sys-time-ns) 30000)) "FAIL: truncation sweep")

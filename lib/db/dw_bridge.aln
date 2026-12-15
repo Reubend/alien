@@ -122,32 +122,37 @@
               (res/Ok (make-stripe-from-colchunks sbbf-t schema n (pvec-push (pvec-empty) c0) n-bloom-blocks))))))
         ((fx= ncols 2)
          (let* ((pk-cols (dws/dwschema-pk-cols schema))
-                (pk-idx (if (fx> (pvec-len pk-cols) 0) (pvec-ref pk-cols 0) 0))
-                (val-idx (if (fx= pk-idx 0) 1 0))
-                (ty-pk (dws/dwcoldef-type (pvec-ref (dws/dwschema-cols schema) pk-idx)))
-                (ty-val (dws/dwcoldef-type (pvec-ref (dws/dwschema-cols schema) val-idx)))
-                (bm (colseg-valid->dw-bitmap valv n)))
-           (match (wrap-colseg-chunk ty-pk pks nil)
-             ((res/Err e) (res/Err e))
-             ((res/Ok c-pk)
-              (match (wrap-colseg-chunk ty-val vals bm)
-                ((res/Err e) (res/Err e))
-                ((res/Ok c-val)
-                 (let ((cols (if (fx= pk-idx 0)
-                               (pvec-push (pvec-push (pvec-empty) c-pk) c-val)
-                               (pvec-push (pvec-push (pvec-empty) c-val) c-pk))))
-                   (res/Ok (make-stripe-from-colchunks sbbf-t schema n cols n-bloom-blocks)))))))))
+                (pk-idx (if (fx> (pvec-len pk-cols) 0) (pvec-ref pk-cols 0) 0)))
+           (if (or (fx< pk-idx 0) (fx>= pk-idx 2))
+             (res/Err (dws/DwErrInvalidArg "ColSegment schema pk-cols index out of range"))
+             (let* ((val-idx (if (fx= pk-idx 0) 1 0))
+                    (ty-pk (dws/dwcoldef-type (pvec-ref (dws/dwschema-cols schema) pk-idx)))
+                    (ty-val (dws/dwcoldef-type (pvec-ref (dws/dwschema-cols schema) val-idx)))
+                    (bm (colseg-valid->dw-bitmap valv n)))
+               (match (wrap-colseg-chunk ty-pk pks nil)
+                 ((res/Err e) (res/Err e))
+                 ((res/Ok c-pk)
+                  (match (wrap-colseg-chunk ty-val vals bm)
+                    ((res/Err e) (res/Err e))
+                    ((res/Ok c-val)
+                     (let ((cols (if (fx= pk-idx 0)
+                                   (pvec-push (pvec-push (pvec-empty) c-pk) c-val)
+                                   (pvec-push (pvec-push (pvec-empty) c-val) c-pk))))
+                       (res/Ok (make-stripe-from-colchunks sbbf-t schema n cols n-bloom-blocks)))))))))))
         (t (res/Err (dws/DwErrInvalidArg "db-colseg->dw-stripe requires a 1- or 2-column DwSchema"))))))
 
   ;; Zero-copy wrap of an AlienDB ColSegment into a DwStripe with zone maps (zero row unboxing).
   (def db-colseg->dw-stripe ((schema dws/DwSchema) (colseg dbst/ColSegment)) -> (res/Result dwc/DwStripe dws/DwErr)
     (db-colseg->dw-stripe-opts nil schema colseg 0))
 
-  ;; Verify that a cached ColSegment belongs to the exact (db-uuid, table-id, snap-tx) snapshot.
+  ;; Verify that a cached ColSegment belongs to the exact (db-uuid, table-id, snap-tx) snapshot and has consistent lengths.
   (def- colseg-matches-snap-p ((seg dbst/ColSegment) (snap dbst/DbSnap) (tid i64)) -> bool
-    (and (fx= (dbst/colsegment-table-id seg) tid)
-         (fx= (dbst/colsegment-snap-tx seg) (dbst/dbsnap-tx-id snap))
-         (equal (dbst/colsegment-db-uuid seg) (dbst/dbsnap-db-uuid snap))))
+    (let ((n (i64-vec-len (dbst/colsegment-pks seg))))
+      (and (fx= (dbst/colsegment-table-id seg) tid)
+           (fx= (dbst/colsegment-snap-tx seg) (dbst/dbsnap-tx-id snap))
+           (equal (dbst/colsegment-db-uuid seg) (dbst/dbsnap-db-uuid snap))
+           (fx= (i64-vec-len (dbst/colsegment-i64s seg)) n)
+           (fx= (i64-vec-len (dbst/colsegment-valid seg)) n))))
 
   ;; Find the first snapshot-fresh ColSegment in table col-segs to reuse its packed PK vector.
   (def- find-fresh-colseg ((csegs (map i64 dbst/ColSegment)) (ks (list i64)) (snap dbst/DbSnap) (tid i64))
@@ -228,9 +233,9 @@
            (match sv ((dwc/ChunkStrView o b _ _) (dwc/ChunkBytes o b bm)) (_ sv))))
         (_ (dwc/ChunkI64 (i64-vec-make n 0) bm)))))
 
-  ;; Check whether all columns [c..ncols) are satisfied by fresh ColSegments (plus PK vector).
+  ;; Check whether all columns [c..ncols) are satisfied by fresh ColSegments (plus PK vector) of matching length nrows.
   (def- all-cols-covered-p ((sc dws/DwSchema) (csegs (map i64 dbst/ColSegment)) (pk-idx i64)
-                            (snap dbst/DbSnap) (tid i64) (c i64) (ncols i64)) -> bool
+                            (snap dbst/DbSnap) (tid i64) (nrows i64) (c i64) (ncols i64)) -> bool
     (if (fx>= c ncols)
       t
       (let* ((ty (dws/dwcoldef-type (pvec-ref (dws/dwschema-cols sc) c)))
@@ -238,9 +243,10 @@
              (ok-pk (and (fx= c pk-idx) (match ty (dws/DwI64 t) (_ nil))))
              (ok-seg (and (not (null seg))
                           (colseg-matches-snap-p seg snap tid)
+                          (fx= (i64-vec-len (dbst/colsegment-pks seg)) nrows)
                           (match ty (dws/DwI64 t) (dws/DwTsUs t) ((dws/DwDec64 _) t) (_ nil)))))
         (if (or ok-pk ok-seg)
-          (all-cols-covered-p sc csegs pk-idx snap tid (fx+ c 1) ncols)
+          (all-cols-covered-p sc csegs pk-idx snap tid nrows (fx+ c 1) ncols)
           nil))))
 
   ;; Build all DwColChunks [c..ncols) using zero-copy ColSegments wherever available.
@@ -258,6 +264,7 @@
                  ((and (fx= c pk-idx) (match ty (dws/DwI64 t) (_ nil)))
                   (dwc/ChunkI64 (dbst/colsegment-pks any-seg) nil))
                  ((and (not (null seg)) (colseg-matches-snap-p seg snap tid)
+                       (fx= (i64-vec-len (dbst/colsegment-pks seg)) nrows)
                        (match ty (dws/DwI64 t) (dws/DwTsUs t) ((dws/DwDec64 _) t) (_ nil)))
                   (let ((bm (colseg-valid->dw-bitmap (dbst/colsegment-valid seg) nrows)))
                     (dwc/ChunkI64 (dbst/colsegment-i64s seg) bm)))
@@ -275,7 +282,7 @@
        (let* ((db-sc (dbst/tabledata-schema td))
               (csegs (dbst/tabledata-col-segs td))
               (any-seg (find-fresh-colseg csegs (map-keys csegs) snap table-id)))
-         (if (null any-seg)
+         (if (or (null any-seg) (not (fx= (i64-vec-len (dbst/colsegment-pks any-seg)) (len (dbst/tabledata-rows td)))))
            (match (dwb/dw-db-ingest-snap (dws/dw-sbbf-make-table) snap (dbt/tableschema-name db-sc))
              ((res/Err e) (res/Err e))
              ((res/Ok pr) (res/Ok (car pr))))
@@ -288,7 +295,7 @@
                   (let* ((pk-cols (dws/dwschema-pk-cols dw-sc))
                          (pk-idx (if (fx> (pvec-len pk-cols) 0) (pvec-ref pk-cols 0) 0))
                          (ncols (dws/dw-schema-col-count dw-sc))
-                         (covered (all-cols-covered-p dw-sc csegs pk-idx snap table-id 0 ncols))
+                         (covered (all-cols-covered-p dw-sc csegs pk-idx snap table-id nrows 0 ncols))
                          (rows-opt (if covered nil (dbst/db-snap-all-rows snap table-id)))
                          (cols (build-fast-cols-loop dw-sc csegs any-seg pk-idx snap table-id nrows
                                                      rows-opt 0 ncols (pvec-empty)))

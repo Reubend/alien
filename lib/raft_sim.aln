@@ -680,8 +680,10 @@
                   ((r/Err e) (values sq q rng sent1 dropped duped e))
                   ((r/Ok rpc2)
                    (let* ((r2 (rng-next r1))
-                          (lo (netconfig-min-latency net))
-                          (hi (netconfig-max-latency net))
+                          (lo0 (netconfig-min-latency net))
+                          (lo (cond ((fx< lo0 0) 0) ((fx> lo0 1000000) 1000000) (t lo0)))
+                          (hi0 (netconfig-max-latency net))
+                          (hi (cond ((fx< hi0 lo) lo) ((fx> hi0 1000000) 1000000) (t hi0)))
                           (lat (fx+ lo (rng-pick r2 (fx+ (fx- hi lo) 1))))
                           (q1 (heap-push q (fx+ now lat) sq (EvDeliverRpc rpc2)))
                           (r3 (rng-next r2))
@@ -896,11 +898,14 @@
   ;; Randomized Jepsen-style chaos campaign driver
   ;; ---------------------------------------------------------------------------
 
-  ;; Split ids into two groups using bitmask mask (ensuring both sides non-empty).
+  ;; Split ids into two groups using bitmask mask (ensuring both sides non-empty when >= 2 ids).
   (def- split-mask ((ids (list i64)) (mask i64) (a (list i64)) (b (list i64))) -> (pair (list i64) (list i64))
     (cond
       ((null ids)
-       (if (or (null a) (null b)) (cons (list (car (append a b))) (cdr (append a b))) (cons (reverse a) (reverse b))))
+       (if (or (null a) (null b))
+         (let ((all (append a b)))
+           (if (null all) (cons nil nil) (cons (list (car all)) (cdr all))))
+         (cons (reverse a) (reverse b))))
       ((fx= (fxand mask 1) 1)
        (split-mask (cdr ids) (fxshr mask 1) (cons (car ids) a) b))
       (t (split-mask (cdr ids) (fxshr mask 1) a (cons (car ids) b)))))
@@ -938,26 +943,29 @@
            (ids (simcluster-node-ids sim))
            (n (len ids))
            (r2 (rng-next r1)))
-      (cond
-        ((fx< kind 25)
-         (let* ((pr (split-mask ids (fx+ 1 (rng-pick r2 (fx- (fxshl 1 n) 1))) nil nil)))
-           (values (sim-partition-symmetric (sim-heal-all sim) (car pr) (cdr pr)) r2)))
-        ((fx< kind 45)
-         (let* ((pr (split-mask ids (fx+ 1 (rng-pick r2 (fx- (fxshl 1 n) 1))) nil nil)))
-           (values (sim-partition-asymmetric (sim-heal-all sim) (car pr) (cdr pr)) r2)))
-        ((fx< kind 65)
-         (let ((victim (nth (rng-pick r2 n) ids)))
-           (values (sim-isolate-node (sim-heal-all sim) victim) r2)))
-        ((fx< kind 82)
-         (let ((crashed (first-crashed sim ids)))
-           (cond
-             ((and (fx> crashed 0) (fx= (fxand (rng-pick r2 2) 1) 0))
-              (values (sim-restart-node sim crashed) r2))
-             ((fx> (count-alive sim ids 0) 1)
-              (values (sim-crash-node sim (nth (rng-pick r2 n) ids)) r2))
-             (t (values (restart-all sim ids) r2)))))
-        (t
-         (values (restart-all (sim-heal-all sim) ids) r2)))))
+      (if (fx<= n 0)
+        (values sim r2)
+        (let ((mbits (if (fx> n 58) 58 n)))
+          (cond
+            ((and (fx< kind 25) (fx>= n 2))
+             (let* ((pr (split-mask ids (fx+ 1 (rng-pick r2 (fx- (fxshl 1 mbits) 1))) nil nil)))
+               (values (sim-partition-symmetric (sim-heal-all sim) (car pr) (cdr pr)) r2)))
+            ((and (fx< kind 45) (fx>= n 2))
+             (let* ((pr (split-mask ids (fx+ 1 (rng-pick r2 (fx- (fxshl 1 mbits) 1))) nil nil)))
+               (values (sim-partition-asymmetric (sim-heal-all sim) (car pr) (cdr pr)) r2)))
+            ((fx< kind 65)
+             (let ((victim (nth (rng-pick r2 n) ids)))
+               (values (sim-isolate-node (sim-heal-all sim) victim) r2)))
+            ((fx< kind 82)
+             (let ((crashed (first-crashed sim ids)))
+               (cond
+                 ((and (fx> crashed 0) (fx= (fxand (rng-pick r2 2) 1) 0))
+                  (values (sim-restart-node sim crashed) r2))
+                 ((fx> (count-alive sim ids 0) 1)
+                  (values (sim-crash-node sim (nth (rng-pick r2 n) ids)) r2))
+                 (t (values (restart-all sim ids) r2)))))
+            (t
+             (values (restart-all (sim-heal-all sim) ids) r2)))))))
 
   ;; Add spare nodes [lo, hi] initialized with peers so AddNode membership changes have ready targets.
   (def- add-spare-nodes ((sim SimCluster) (lo i64) (hi i64) (peers (list i64))) -> SimCluster

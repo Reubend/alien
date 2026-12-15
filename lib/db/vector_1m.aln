@@ -75,9 +75,13 @@
   (def- mode-of ((mc i64)) -> CompactMode
     (cond ((fx= mc 0) (CompactBq1)) ((fx= mc 1) (CompactSq8)) (t (CompactSq2))))
 
-  ;; Code bytes per vector for mode and dim (BQ1: ceil(dim/8), SQ8: dim, SQ2: ceil(dim/4)).
+  ;; Code bytes per vector for mode and dim (BQ1: ceil(dim/8), SQ8: dim, SQ2: ceil(dim/4); 0 on non-positive dim).
   (def compact-code-bytes ((mode-c i64) (dim i64)) -> i64
-    (cond ((fx= mode-c 0) (fxshr (fx+ dim 7) 3)) ((fx= mode-c 1) dim) (t (fxshr (fx+ dim 3) 2))))
+    (cond
+      ((fx<= dim 0) 0)
+      ((fx= mode-c 0) (fx+ (fxshr dim 3) (if (fx= (fxand dim 7) 0) 0 1)))
+      ((fx= mode-c 1) dim)
+      (t (fx+ (fxshr dim 2) (if (fx= (fxand dim 3) 0) 0 1)))))
 
   ;; Norm weight in fused distance (only L2 uses ||x||^2).
   (def- metric-ns ((mc i64)) -> f64 (if (fx= mc 0) 1.0 0.0))
@@ -104,8 +108,11 @@
         ((fx= mc 1) (f64- 1.0 dot))
         (t (f64- 0.0 dot)))))
 
-  ;; Augmented row width padded to 8-lane SIMD blocks.
-  (def compact-row-width ((dim i64)) -> i64 (fxand (fx+ dim 8) -8))
+  ;; Augmented row width padded to 8-lane SIMD blocks (0 on non-positive dim, overflow-safe near 2^60).
+  (def compact-row-width ((dim i64)) -> i64
+    (cond ((fx<= dim 0) 0)
+          ((fx> dim 1152921504606846967) 1152921504606846968)
+          (t (fxand (fx+ dim 8) -8))))
 
   ;; Zero bytes for n f32 lanes.
   (def- pad-bytes ((n i64)) -> str (bytes-from-tvec (f32-vec-make (_cu/imax n 0) 0.0) 0 (_cu/imax n 0)))
@@ -116,9 +123,9 @@
                         (bytes-from-tvec (f32-vec-make 1 (f64* (metric-ns mc) (f32-vec-dot v v))) 0 1)
                         (pad-bytes (fx- rw (fx+ dim 1))))))
 
-  ;; Fresh zeroed n-lane affine f64-vec.
+  ;; Fresh zeroed n-lane affine f64-vec (empty on negative or > 33,554,432 lane counts).
   (def compact-f64-zeros ((n i64)) -> !f64-vec
-    (f64-vec-scale (bytes-to-f64-vec (bytes-from-tvec (i64-vec-make n 0) 0 n) 0 n) 1.0))
+    (f64-vec-make (if (or (fx< n 0) (fx> n 33554432)) 0 n) 0.0))
 
   ;; Fill reusable augmented query form dst in-place for vector q under metric mc.
   (def- qform-loop ((q f32-vec) (dim i64) (rw i64) (ns f64) (mds f64) (i i64) (dst !f32-vec)) -> !f32-vec
@@ -128,9 +135,11 @@
       ((fx= i dim) (qform-loop q dim rw ns mds (fx+ i 1) (f32-vec-set dst i ns)))
       (t (qform-loop q dim rw ns mds (fx+ i 1) (f32-vec-set dst i 0.0)))))
 
-  ;; Augmented query form of prepared vector q under metric mc.
+  ;; Augmented query form of prepared vector q under metric mc (empty on invalid dim/rw or short q).
   (def compact-qform-vec ((mc i64) (q f32-vec) (dim i64) (rw i64)) -> f32-vec
-    (qform-loop q dim rw (metric-ns mc) (f64- 0.0 (metric-ds mc)) 0 (f32-vec-make rw 0.0)))
+    (if (or (fx< dim 0) (fx< rw (fx+ dim 1)) (fx> rw 33554432) (fx< (f32-vec-len q) dim))
+      (f32-vec-make 0 0.0)
+      (qform-loop q dim rw (metric-ns mc) (f64- 0.0 (metric-ds mc)) 0 (f32-vec-make rw 0.0))))
 
   ;; True when every lane of v is finite.
   (def- finite-vec-p ((v f32-vec)) -> bool
@@ -494,29 +503,54 @@
               (fx+ (fx* 4 (fx+ (f32-vec-len (compactvecindex-sq-lo ix)) (f32-vec-len (compactvecindex-sq-step ix))))
                 (u8-vec-len (compactvecindex-deleted ix)))))))))
 
+  ;; O(1) structural guard for CompactVecIndex preventing OOB crashes on forged make-compactvecindex values.
+  (def- compact-index-ok? ((ix CompactVecIndex)) -> bool
+    (let* ((mc (compactvecindex-mc ix)) (mode-c (compactvecindex-mode-code ix))
+           (dim (compactvecindex-dim ix)) (cb (compactvecindex-cb ix))
+           (n (compactvecindex-n ix)) (nl (compactvecindex-nlist ix))
+           (np (compactvecindex-nprobe ix)) (rw (compactvecindex-rw ix))
+           (nd (compactvecindex-ndel ix)))
+      (and (fx>= mc 0) (fx<= mc 2) (fx>= mode-c 0) (fx<= mode-c 2)
+           (fx>= dim 1) (fx<= dim 65536) (fx>= n 0) (fx<= n 16777216)
+           (fx>= nl 1) (fx<= nl 4096) (fx>= np 1) (fx<= np nl)
+           (fx>= nd 0) (fx<= nd n)
+           (fx= cb (compact-code-bytes mode-c dim))
+           (fx= rw (compact-row-width dim))
+           (fx>= (f32-vec-len (compactvecindex-cents ix)) (fx* nl rw))
+           (fx> (i64-vec-len (compactvecindex-offs ix)) nl)
+           (fx>= (i64-vec-len (compactvecindex-ids ix)) n)
+           (fx>= (i32-vec-len (compactvecindex-disk-rows ix)) n)
+           (fx>= (u8-vec-len (compactvecindex-codes ix)) (fx* n cb))
+           (or (fx= mode-c 0)
+               (and (fx>= (f32-vec-len (compactvecindex-sq-lo ix)) dim)
+                    (fx>= (f32-vec-len (compactvecindex-sq-step ix)) dim)))
+           (or (fx= nd 0) (fx>= (u8-vec-len (compactvecindex-deleted ix)) n)))))
+
   ;; Find position p of external id ext-id, or -1 if absent.
   (def- find-ext-pos ((ids i64-vec) (ext-id i64) (p i64) (n i64)) -> i64
     (cond ((fx>= p n) -1) ((fx= (i64-vec-ref ids p) ext-id) p) (t (find-ext-pos ids ext-id (fx+ p 1) n))))
 
   ;; True when external id ext-id is tombstoned (or absent).
   (def compact-deleted-p ((ix CompactVecIndex) (ext-id i64)) -> bool
-    (let* ((p (find-ext-pos (compactvecindex-ids ix) ext-id 0 (compactvecindex-n ix))))
-      (or (fx< p 0) (and (fx> (compactvecindex-ndel ix) 0) (not (fx= (u8-vec-ref (compactvecindex-deleted ix) p) 0))))))
+    (if (not (compact-index-ok? ix)) t
+      (let* ((p (find-ext-pos (compactvecindex-ids ix) ext-id 0 (compactvecindex-n ix))))
+        (or (fx< p 0) (and (fx> (compactvecindex-ndel ix) 0) (not (fx= (u8-vec-ref (compactvecindex-deleted ix) p) 0)))))))
 
-  ;; Tombstone external id ext-id (persistent; idempotent if already deleted or absent).
+  ;; Tombstone external id ext-id (persistent; idempotent if already deleted, absent, or forged).
   (def compact-delete ((ix CompactVecIndex) (ext-id i64)) -> CompactVecIndex
-    (let* ((n (compactvecindex-n ix))
-           (p (find-ext-pos (compactvecindex-ids ix) ext-id 0 n)))
-      (if (fx< p 0) ix
-        (let* ((nd (compactvecindex-ndel ix))
-               (del0 (if (fx= nd 0) (u8-vec-make n 0) (compactvecindex-deleted ix))))
-          (if (not (fx= (u8-vec-ref del0 p) 0)) ix
-            (make-compactvecindex (compactvecindex-metric ix) (compactvecindex-mc ix) (compactvecindex-mode ix)
-              (compactvecindex-mode-code ix) (compactvecindex-dim ix) (compactvecindex-cb ix) n
-              (compactvecindex-nlist ix) (compactvecindex-nprobe ix) (compactvecindex-rerank-k ix)
-              (compactvecindex-rw ix) (compactvecindex-cents ix) (compactvecindex-offs ix) (compactvecindex-ids ix)
-              (compactvecindex-disk-rows ix) (compactvecindex-codes ix) (compactvecindex-sq-lo ix)
-              (compactvecindex-sq-step ix) (fx+ nd 1) (u8-vec-set del0 p 1)))))))
+    (if (not (compact-index-ok? ix)) ix
+      (let* ((n (compactvecindex-n ix))
+             (p (find-ext-pos (compactvecindex-ids ix) ext-id 0 n)))
+        (if (fx< p 0) ix
+          (let* ((nd (compactvecindex-ndel ix))
+                 (del0 (if (fx= nd 0) (u8-vec-make n 0) (compactvecindex-deleted ix))))
+            (if (not (fx= (u8-vec-ref del0 p) 0)) ix
+              (make-compactvecindex (compactvecindex-metric ix) (compactvecindex-mc ix) (compactvecindex-mode ix)
+                (compactvecindex-mode-code ix) (compactvecindex-dim ix) (compactvecindex-cb ix) n
+                (compactvecindex-nlist ix) (compactvecindex-nprobe ix) (compactvecindex-rerank-k ix)
+                (compactvecindex-rw ix) (compactvecindex-cents ix) (compactvecindex-offs ix) (compactvecindex-ids ix)
+                (compactvecindex-disk-rows ix) (compactvecindex-codes ix) (compactvecindex-sq-lo ix)
+                (compactvecindex-sq-step ix) (fx+ nd 1) (u8-vec-set del0 p 1))))))))
 
   ;; ---------------------------------------------------------------------------
   ;; 4. Pure quantized search (BQ1 Hamming, SQ2 & SQ8 ADC lookup tables; all 3 metrics)
@@ -679,7 +713,9 @@
 
   ;; Pure quantized search (--caps none): top-k (external id . quantized distance) ascending, skipping tombstones.
   (def compact-search ((ix CompactVecIndex) (query f32-vec) (k i64)) -> (list (pair i64 f64))
-    (if (or (fx<= k 0) (fx= (compact-count ix) 0) (not (compact-query-ok query (compactvecindex-dim ix)))) nil
+    (if (or (not (compact-index-ok? ix)) (fx<= k 0) (fx= (compact-count ix) 0)
+            (not (compact-query-ok query (compactvecindex-dim ix))))
+      nil
       (let* ((q (compact-prep (compactvecindex-mc ix) query))
              (kk (_cu/imin k (compact-count ix)))
              (nl (compactvecindex-nlist ix))
@@ -699,8 +735,8 @@
 
   ;; Pure single-query coarse candidate scan (--caps none): returns r list positions (-1 padded).
   (def compact-coarse-one ((ix CompactVecIndex) (query f32-vec) (r i64)) -> i32-vec
-    (let* ((r0 (_cu/imax 0 r))
-           (live-n (compact-count ix)))
+    (let* ((r0 (_cu/imin 33554432 (_cu/imax 0 r)))
+           (live-n (if (compact-index-ok? ix) (compact-count ix) 0)))
       (if (or (fx= r0 0) (fx= live-n 0) (not (compact-query-ok query (compactvecindex-dim ix))))
         (i32-vec-make r0 -1)
         (let* ((rr (_cu/imin r0 live-n))
@@ -746,7 +782,7 @@
     (let* ((kk0 (_cu/imax 0 k))
            (nq (len qs))
            (lanes (compact-batch-lanes nq kk0))
-           (live-n (compact-count ix)))
+           (live-n (if (compact-index-ok? ix) (compact-count ix) 0)))
       (if (or (fx= kk0 0) (fx= nq 0) (fx= live-n 0)) (i64-vec-make lanes -1)
         (let* ((kk (_cu/imin kk0 live-n))
                (nl (compactvecindex-nlist ix))
@@ -783,7 +819,7 @@
     (let* ((r0 (_cu/imax 0 r))
            (nq (len qs))
            (lanes (compact-batch-lanes nq r0))
-           (live-n (compact-count ix)))
+           (live-n (if (compact-index-ok? ix) (compact-count ix) 0)))
       (if (or (fx= r0 0) (fx= nq 0) (fx= live-n 0)) (i32-vec-make lanes -1)
         (let* ((rr (_cu/imin r0 live-n))
                (nl (compactvecindex-nlist ix))
@@ -803,20 +839,21 @@
   ;; Seal a body with its CRC32C trailer.
   (def- seal ((body str)) -> str (cat body (dbt/enc-u32 (bytes-crc32c body 0 (len body)))))
 
-  ;; Encode a CompactVecIndex into an AV1M v1 CRC32C-sealed binary blob.
+  ;; Encode a CompactVecIndex into an AV1M v1 CRC32C-sealed binary blob ("" on forged index).
   (def compact-encode ((ix CompactVecIndex)) -> str
-    (seal (bytes-concat
-            (list "AV1M" (u64b 1) (u64b (compactvecindex-mc ix)) (u64b (compactvecindex-mode-code ix))
-                  (u64b (compactvecindex-dim ix)) (u64b (compactvecindex-n ix)) (u64b (compactvecindex-nlist ix))
-                  (u64b (compactvecindex-nprobe ix)) (u64b (compactvecindex-rerank-k ix)) (u64b (compactvecindex-ndel ix))
-                  (bytes-from-tvec (compactvecindex-cents ix) 0 (f32-vec-len (compactvecindex-cents ix)))
-                  (bytes-from-tvec (compactvecindex-offs ix) 0 (i64-vec-len (compactvecindex-offs ix)))
-                  (bytes-from-tvec (compactvecindex-ids ix) 0 (compactvecindex-n ix))
-                  (bytes-from-tvec (compactvecindex-disk-rows ix) 0 (compactvecindex-n ix))
-                  (bytes-from-tvec (compactvecindex-codes ix) 0 (u8-vec-len (compactvecindex-codes ix)))
-                  (bytes-from-tvec (compactvecindex-sq-lo ix) 0 (f32-vec-len (compactvecindex-sq-lo ix)))
-                  (bytes-from-tvec (compactvecindex-sq-step ix) 0 (f32-vec-len (compactvecindex-sq-step ix)))
-                  (bytes-from-tvec (compactvecindex-deleted ix) 0 (u8-vec-len (compactvecindex-deleted ix)))))))
+    (if (not (compact-index-ok? ix)) ""
+      (seal (bytes-concat
+              (list "AV1M" (u64b 1) (u64b (compactvecindex-mc ix)) (u64b (compactvecindex-mode-code ix))
+                    (u64b (compactvecindex-dim ix)) (u64b (compactvecindex-n ix)) (u64b (compactvecindex-nlist ix))
+                    (u64b (compactvecindex-nprobe ix)) (u64b (compactvecindex-rerank-k ix)) (u64b (compactvecindex-ndel ix))
+                    (bytes-from-tvec (compactvecindex-cents ix) 0 (f32-vec-len (compactvecindex-cents ix)))
+                    (bytes-from-tvec (compactvecindex-offs ix) 0 (i64-vec-len (compactvecindex-offs ix)))
+                    (bytes-from-tvec (compactvecindex-ids ix) 0 (compactvecindex-n ix))
+                    (bytes-from-tvec (compactvecindex-disk-rows ix) 0 (compactvecindex-n ix))
+                    (bytes-from-tvec (compactvecindex-codes ix) 0 (u8-vec-len (compactvecindex-codes ix)))
+                    (bytes-from-tvec (compactvecindex-sq-lo ix) 0 (f32-vec-len (compactvecindex-sq-lo ix)))
+                    (bytes-from-tvec (compactvecindex-sq-step ix) 0 (f32-vec-len (compactvecindex-sq-step ix)))
+                    (bytes-from-tvec (compactvecindex-deleted ix) 0 (u8-vec-len (compactvecindex-deleted ix))))))))
 
   ;; Signed 8-byte header field at off, or -1 if outside 61-bit fixnum range.
   (def- field-at ((b str) (off i64)) -> i64

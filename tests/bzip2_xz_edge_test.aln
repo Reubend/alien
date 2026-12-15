@@ -1,6 +1,7 @@
 ;;; Pure hostile-wire and deterministic mutation tests for the Bzip2/LZMA/XZ codecs.
 (import bzip2 :as bz)
 (import bzip2_bits :as bb)
+(import bzip2_huffman :as bzh)
 (import bzip2_bwt :as bwt)
 (import bzip2_rle :as brle)
 (import bzip2_decode :as bzd)
@@ -528,6 +529,28 @@
                        (fx< (lzm/literal-base bad-props 7 255) (i32-vec-len m)))))
     (and rle-neg rle-enc-bad bwt-inv-bad bwt-rle-bad lzma-ok)))
 
+;; Direct boundary tests for bzip2_bits/crc32* and bzip2_huffman/fit entry guards.
+(def- bzip-crc-huff-guards () -> bool
+  (let* ((short-tab (i32-vec-make 4 0))
+         (good-tab (bb/crc-table 4))
+         (u (u8-vec-make 4 65))
+         (crc-ok (and (fx= (bb/crc32 "abcd" 0 4 short-tab) 0)
+                      (fx= (bb/crc32 "abcd" 3 1 good-tab) 0)
+                      (fx= (bb/crc32 "abcd" -1 2 good-tab) 0)
+                      (fx= (bb/crc32 "abcd" 0 99 good-tab) 0)
+                      (fx= (bb/crc32-u8vec u 0 4 short-tab) 0)
+                      (fx= (bb/crc32-u8vec u 3 1 good-tab) 0)
+                      (fx= (bb/combine 4294967296 4294967297) 1)))
+         (m1 (bzh/fit (i32-vec-make 0 0) -1 4))
+         (m2 (bzh/fit (i32-vec-make 4 0) 2 0))
+         (m3 (bzh/fit (i32-vec-make 4 0) 2 300))
+         (m4 (bzh/fit (i32-vec-from-list (list 0 99 0)) 2 4))
+         (huff-ok (and (fx= (bzh/model-groups m1) 0)
+                       (fx= (bzh/model-groups m2) 0)
+                       (fx= (bzh/model-groups m3) 0)
+                       (fx= (bzh/model-groups m4) 0))))
+    (and crc-ok huff-ok)))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -538,6 +561,7 @@
         ((not (chunk-edges)) "LZMA2 chunk edge failure")
         ((not (limit-edges)) "codec limit edge failure")
         ((not (bzip-edges)) "Bzip2 Huffman or CRC edge failure")
+        ((not (bzip-crc-huff-guards)) "Bzip2 crc32/huffman fit entry-guard regression")
         ((not (bzip-o1-stack)) "Bzip2 multi-member O(1)-stack regression")
         ((not (bzip-bits-wrap)) "Bzip2 read-bits 61-bit wraparound regression")
         ((not (lzma-range-wrap)) "LZMA range 61-bit wraparound regression")

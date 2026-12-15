@@ -138,14 +138,26 @@
          (s1 (ok-snap (db/db-snap-put s0 1 (dt/make-dbrow 1 (vec-make 4097 (dt/DbInt 1))))))
          ((wide !i64-vec) (dense/dense-from-snap s1 1))
          ((huge1 !i64-vec) (dense/dense-new 0 67108865 1))
-         ((huge2 !i64-vec) (dense/dense-new 0 100000 1000)))
+         ((huge2 !i64-vec) (dense/dense-new 0 100000 1000))
+         ((huge3 !i64-vec) (dense/dense-new 0 40000000 1))
+         ((huge4 !i64-vec) (dense/dense-new 0 33554429 1))
+         (forged-short (i64-vec-from-list (list 2)))
+         (forged-hdr (i64-vec-from-list (list 2 0 100 0)))
+         (fb (dense/dense-set-batch (i64-vec-from-list (list 2 0 100 0)) 0 (i64-vec-from-list (list 50 7))))
+         (set-traps (eq (at (xa-try (lambda () -> i64-vec (dense/dense-set (i64-vec-from-list (list 2 0 100 0)) 50 0 7))) 0) 'err)))
     (and (chk "dense-new rejects key range past DB-I61-MAX" (fx= (dense/dense-ncols ov) 0))
          (chk "dense-new accepts exact DB-I61-MAX upper edge" (fx= (dense/dense-ncols ok-edge) 2))
          (chk "negative lo does not wrap DB-I61-MAX into range"
               (and neg-has-min (not neg-has-max) (fx= neg-ver 0)))
          (chk "dense-from-snap rejects >4096 cols without OOB crash" (fx= (dense/dense-ncols wide) 0))
          (chk "dense-new rejects >67108864 total words (1-col)" (fx= (dense/dense-ncols huge1) 0))
-         (chk "dense-new rejects >67108864 total words (multi-col)" (fx= (dense/dense-ncols huge2) 0)))))
+         (chk "dense-new rejects >67108864 total words (multi-col)" (fx= (dense/dense-ncols huge2) 0))
+         (chk "dense-new rejects 40M words exceeding 33,554,432 i64-vec ceiling" (fx= (dense/dense-ncols huge3) 0))
+         (chk "dense-new rejects 33,554,429 data words (+4 header > 33,554,432)" (fx= (dense/dense-ncols huge4) 0))
+         (chk "dense-export-rows fails closed on short/forged tables"
+              (and (null (dense/dense-export-rows forged-short)) (null (dense/dense-export-rows forged-hdr))))
+         (chk "dense-set-batch ignores forged table without OOB" (fx= (len fb) 4))
+         (chk "dense-set fails cleanly on forged table" set-traps))))
 
 ;; Run every group and print one summary line.
 (def main () -> i64 (!io !try)

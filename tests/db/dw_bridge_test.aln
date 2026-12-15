@@ -570,12 +570,26 @@
               (match cnt-res ((res/Ok c) (fx= c 10)) ((res/Err _) nil)))
          (chk "r64-htap-stop-ok" stop-ok))))
 
+;; Verify forged 2-column DwSchema pk-cols index fails closed in db-colseg->dw-stripe-opts without OOB.
+(def- test-forged-colseg-pk-idx () -> bool !io
+  (let* ((cols (pvec-push (pvec-push (pvec-empty) (dws/make-dwcoldef "id" (dws/DwI64) nil))
+                          (dws/make-dwcoldef "v" (dws/DwI64) nil)))
+         (bad-sc1 (dws/make-dwschema "bad1" cols (pvec-push (pvec-empty) 5) 0))
+         (bad-sc2 (dws/make-dwschema "bad2" cols (pvec-push (pvec-empty) -1) 0))
+         (seg (dbst/make-colsegment "uuid" 1 1 1 (i64-vec-from-list (list 1)) (i64-vec-from-list (list 10))
+                (i64-vec-from-list (list 1))))
+         (r1 (br/db-colseg->dw-stripe-opts nil bad-sc1 seg 0))
+         (r2 (br/db-colseg->dw-stripe-opts nil bad-sc2 seg 0)))
+    (and (chk "forged-pk-idx-high-err" (match r1 ((res/Err _) t) ((res/Ok _) nil)))
+         (chk "forged-pk-idx-neg-err" (match r2 ((res/Err _) t) ((res/Ok _) nil))))))
+
 ;; Run all AlienDB <-> AlienDW bridge and live ACR HTAP tests.
 (def main () -> i64 (!io !actors)
   (let ((ok (and (test-fast-columnar-handoff)
                  (test-cdc-stream-and-htap-queries)
                  (test-dense-group-sum-parity)
                  (test-acr-htap-actor)
-                 (test-acr-htap-stale-reply-isolation))))
+                 (test-acr-htap-stale-reply-isolation)
+                 (test-forged-colseg-pk-idx))))
     (tk/finish! ok "[PASS] dw_bridge_test: all AlienDB <-> AlienDW & ACR HTAP checks passed" "dw_bridge_test"))
 )

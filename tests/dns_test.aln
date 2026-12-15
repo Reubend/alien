@@ -2,6 +2,7 @@
 ;;; Runs under `--strict-types --caps none` across -O1, -O2, GC64K, and AArch64 (qemu-aarch64).
 
 (import dns :as dns)
+(import dns_fast :as df)
 (import result :as res)
 
 ;; Repeats s k times by doubling.
@@ -808,6 +809,29 @@
                 (err-has? (dns/dns-encode-opts m-full cap-short1) "max-bytes")
                 (err-has? (dns/dns-encode-opts m-full cap-short25) "max-bytes"))))))
 
+;; Verifies direct dns_fast O(1) entry guards and 61-bit max-b wrap fix in b64u-decode-wire.
+(def- test-dns-fast-entry-guards ((fails (list str))) -> (list str)
+  (let* ((huge-cap-res (df/b64u-decode-wire "AAAA" 900000000000000000))
+         (neg-cap-res (df/b64u-decode-wire "AAAA" -5))
+         (fmt-empty (strbuf-to-str (df/fmt-wire-labels "" 0 (strbuf-new 8))))
+         (fmt-trunc (strbuf-to-str (df/fmt-wire-labels (cat (bytes-byte 10) "abc") 0 (strbuf-new 8))))
+         (rev-empty (df/wire-labels-rev "" 0 nil))
+         (rev-trunc (df/wire-labels-rev (cat (bytes-byte 10) "abc") 0 nil))
+         (san-bad (df/sanitize-err-loop "abc" -5 99 (strbuf-new 8)))
+         (v-bad (df/valid-wire-labels-fast? "a" -1 99))
+         (caa-bad (df/caa-tag-valid? "issue" -1 99))
+         (ci-bad (df/wire-ci-eq? "ab" "ab" -1 99))
+         (txt-ok (bind ((_ts (list str)) (err str)) (df/dec-txt-fast "" 5 2) (fx> (len err) 0)))
+         (b64-bad (match (df/b64u-dec-loop "AAAA" -1 99 (strbuf-new 8)) ((res/Err _) t) ((res/Ok _) nil))))
+    (->> fails
+      (chk "dns_fast: b64u-decode-wire huge max-b does not wrap 61-bit max-enc" (is-ok? huge-cap-res))
+      (chk "dns_fast: b64u-decode-wire negative max-b rejects non-empty input" (not (is-ok? neg-cap-res)))
+      (chk "dns_fast: fmt-wire-labels guards empty and truncated wire" (and (equal fmt-empty "") (equal fmt-trunc "")))
+      (chk "dns_fast: wire-labels-rev guards empty and truncated wire" (and (null rev-empty) (null rev-trunc)))
+      (chk "dns_fast: sanitize-err-loop clamps out-of-range bounds" (equal san-bad "abc"))
+      (chk "dns_fast: valid-wire/caa/ci/txt/b64u guards reject bad bounds"
+           (and (not v-bad) (not caa-bad) (not ci-bad) txt-ok b64-bad)))))
+
 ;; Runs all pure DNS conformance, security, RFC 3597, EDNS0, TCP, DoH, and M2/M3 regression tests.
 (def main () -> str
   (let ((fails (->> nil
@@ -821,7 +845,8 @@
                  (test-m2-raw-and-m3-forged)
                  (test-ptr-loops-maxname-and-seal)
                  (test-mutated-messages-and-limits)
-                 (test-fastpath-boundaries-and-forged))))
+                 (test-fastpath-boundaries-and-forged)
+                 (test-dns-fast-entry-guards))))
     (if (null fails)
       "ALL_TESTS_PASSED"
       (error (cat "dns_test failed: " (car fails))))))
