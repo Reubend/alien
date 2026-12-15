@@ -906,7 +906,10 @@
          (lut (weh/log2-mant-lut))
          (h4 (i32-vec-make 4 1))
          (t1 (i32-vec-make 1 999))
-         ((hc !i32-vec) (i32-vec-make 4 1)))
+         ((hc !i32-vec) (i32-vec-make 4 1))
+         (bw31 (weh/bitw-put (weh/bitw-put (weh/bitw-new 16) 1431655765 31) 2147483647 31))
+         (bw31-neg (weh/bitw-put (weh/bitw-put (weh/bitw-new 16) 1431655765 31) -1 31))
+         (want31 (cat (bytes-u32 3579139413) (bytes-u32 1073741823))))
     (and
       (fx= (u8-vec-len (vy/vp8-yuv-to-rgba z4 z1 z1 z0 2 2 576460752303423488 1)) 0)
       (fx= (u8-vec-len (vy/vp8-yuv-to-rgba z16 z4 z4 z0 4 4 4 576460752303423488)) 0)
@@ -920,7 +923,14 @@
       (fx= (weh/hcost-q8-sparse lut h4 t1 5 4) 0)
       (fx= (i32-vec-len (weh/hcost-q8-sparse-clear! lut hc t1 1 4 99)) 4)
       (fx= (strbuf-len (weh/bitw-to-strbuf (weh/bitw-new 16) -1)) 0)
-      (fx= (weh/bitw-written (weh/bitw-put (weh/bitw-new 16) 1 30)) -1))))
+      (fx= (weh/bitw-written (weh/bitw-put (weh/bitw-new 16) 1 32)) -1)
+      (fx= (weh/bitw-written (weh/bitw-put (weh/bitw-new 16) 1 60)) -1)
+      (fx= (weh/bitw-written bw31) 4)
+      (fx= (weh/bitw-nb bw31) 30)
+      (fx= (weh/bitw-bb bw31) 1073741823)
+      (equal (weh/bitw-finish bw31) want31)
+      (equal (weh/bitw-finish bw31-neg) want31)
+      (fx= (weh/bitw-written (weh/bitw-put (weh/bitw-put (weh/bitw-new 3) 1431655765 31) 2147483647 31)) -1))))
 
 ;; Runs 15,000 inputs per format (60,000 total) after checking all explicit malformed cases.
 (def main () -> str
