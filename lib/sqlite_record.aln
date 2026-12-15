@@ -355,12 +355,14 @@
   (struct SqliteCursor (dec Dec) (sh Shape) (src str) (hp i64) (hend i64) (bp i64) (bend i64) (nfields i64) (rowid (? int)))
 
   ;; Cursor over the record payload [p, p+plen) (validated once, so column reads cannot fail), or nil when
-  ;; the record is corrupt.
+  ;; the record is corrupt or the shape metadata is malformed.
   (def cursor-of ((d Dec) (sh Shape) (s str) (p i64) (plen i64) (rid (? int))) -> (? SqliteCursor)
-    (bind ((hp i64) (hend i64)) (header-span s p plen)
-      (if (fx< hp 0) nil
-        (let ((k (check-fields s hp hend hend (fx+ p plen) 0 (dc-maxn d) (dc-enc d))))
-          (if (fx< k 0) nil (make-sqlitecursor d sh s hp hend hend (fx+ p plen) k rid))))))
+    (if (not (shape-valid? sh))
+      nil
+      (bind ((hp i64) (hend i64)) (header-span s p plen)
+        (if (fx< hp 0) nil
+          (let ((k (check-fields s hp hend hend (fx+ p plen) 0 (dc-maxn d) (dc-enc d))))
+            (if (fx< k 0) nil (make-sqlitecursor d sh s hp hend hend (fx+ p plen) k rid)))))))
 
   ;; Number of columns of the cursor's row.
   (def cursor-count ((cu SqliteCursor)) -> i64

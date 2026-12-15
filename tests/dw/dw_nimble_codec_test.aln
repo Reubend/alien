@@ -693,6 +693,42 @@
       (assert-true (fx= (length specs) 1) "m4: valid offs yields 1 stream spec"))
     t))
 
+;; Build a pvec repeating string s n times (tail-recursive).
+(def- rep-str-pvec ((s str) (rem i64) (acc (pvec str))) -> (pvec str)
+  (if (fx<= rem 0) acc (rep-str-pvec s (fx- rem 1) (pvec-push acc s))))
+
+;; Verify 64-bit BigInt elements in i64-vec and forged NimbleStream metadata fail closed cleanly.
+(def- test-bigint-and-forged-meta-guards () -> bool
+  (let* ((big (* 2 1152921504606846976))
+         (bv (i64-vec-from-list (list 1 big 3)))
+         (boffs0 (i64-vec-from-list (list big 0)))
+         (boffs1 (i64-vec-from-list (list 0 big)))
+         (s-triv (nb/make-nimblestreamspec 0 (nb/RoleFlat) (nb/EncTrivial) (nb/CompNone) (nb/NsI64 bv nil)))
+         (s-rle (nb/make-nimblestreamspec 0 (nb/RoleFlat) (nb/EncRle) (nb/CompNone) (nb/NsI64 bv nil)))
+         (s-del (nb/make-nimblestreamspec 0 (nb/RoleFlat) (nb/EncDelta) (nb/CompNone) (nb/NsI64 bv nil)))
+         (s-bp (nb/make-nimblestreamspec 0 (nb/RoleFlat) (nb/EncBitPack 8) (nb/CompNone) (nb/NsI64 bv nil)))
+         (s-dict (nb/make-nimblestreamspec 0 (nb/RoleFlat) (nb/EncDict) (nb/CompNone) (nb/NsI64 bv nil)))
+         (jl0 (nb/make-nimblejaggedlist boffs0 (i64-vec-make 0 0) nil))
+         (jl1 (nb/make-nimblejaggedlist boffs1 (i64-vec-make 0 0) nil))
+         (wm0 (nb/make-nimbleweightedmap boffs0 (i32-vec-make 0 0) (f32-vec-make 0 0.0) nil))
+         (wm1 (nb/make-nimbleweightedmap boffs1 (i32-vec-make 0 0) (f32-vec-make 0 0.0) nil))
+         (big64k (bytes-from-tvec (u8-vec-make 65536 65) 0 65536))
+         (vs260 (rep-str-pvec big64k 260 (pvec-empty)))
+         (forged-ent (nb/make-nimbledirentry 0 6 0 0 nil (nb/RoleFlat) 0 260 0 10 10))
+         (forged-st (nb/make-nimblestream forged-ent (nb/NsStr vs260 nil))))
+    (assert-err (nb/dw-nimble-bitpack-encode bv 8) "bigint bitpack rejected")
+    (assert-err (nb/dw-nimble-encode-stripe 3 (pvec-push (pvec-empty) s-triv)) "bigint trivial rejected")
+    (assert-err (nb/dw-nimble-encode-stripe 3 (pvec-push (pvec-empty) s-rle)) "bigint rle rejected")
+    (assert-err (nb/dw-nimble-encode-stripe 3 (pvec-push (pvec-empty) s-del)) "bigint delta rejected")
+    (assert-err (nb/dw-nimble-encode-stripe 3 (pvec-push (pvec-empty) s-bp)) "bigint bitpack stripe rejected")
+    (assert-err (nb/dw-nimble-encode-stripe 3 (pvec-push (pvec-empty) s-dict)) "bigint dict rejected")
+    (assert-err (nb/dw-nimble-jagged-list-streams 0 jl0 (nb/EncTrivial) (nb/EncTrivial) (nb/CompNone)) "bigint jl offs0 rejected")
+    (assert-err (nb/dw-nimble-jagged-list-streams 0 jl1 (nb/EncTrivial) (nb/EncTrivial) (nb/CompNone)) "bigint jl offs1 rejected")
+    (assert-err (nb/dw-nimble-weighted-map-streams 0 wm0 (nb/EncTrivial) (nb/EncTrivial) (nb/EncTrivial) (nb/CompNone)) "bigint wm offs0 rejected")
+    (assert-err (nb/dw-nimble-weighted-map-streams 0 wm1 (nb/EncTrivial) (nb/EncTrivial) (nb/EncTrivial) (nb/CompNone)) "bigint wm offs1 rejected")
+    (assert-err (nb/dw-nimble-to-dw-col-chunk forged-st) "forged trivial meta >16MiB str rejected")
+    t))
+
 ;; Entry point returning pass marker when all round-trip, projection, jagged, and 500 fuzz tests pass.
 (def main () -> str
   (test-all-encodings)
@@ -703,6 +739,7 @@
   (test-memory-bomb-r3)
   (test-string-memory-guards)
   (test-malformed-str-view-offsets)
+  (test-bigint-and-forged-meta-guards)
   (let* ((b-rle (check-single-rt 60 (nb/NsI64 (mk-rle-i64 0 60 (i64-vec-make 60 0)) nil) (nb/EncRle) (nb/CompNone) "corp-rle"))
          (b-dict (check-single-rt 60 (nb/NsStr (mk-str-sample 0 60 (pvec-empty)) nil) (nb/EncDict) (nb/CompNone) "corp-dict"))
          (b-bp (check-single-rt 60 (nb/NsI64 (mk-bp-i64 0 60 255 (i64-vec-make 60 0)) nil) (nb/EncBitPack 8) (nb/CompNone) "corp-bp"))

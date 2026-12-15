@@ -105,7 +105,7 @@
         (cond
           ((fx<= step-ver cur-ver)
            (apply-plan-loop eng (cdr steps) free-bytes applied frames))
-          ((not (fx= step-ver (fx+ cur-ver nops)))
+          ((or (fx> nops (fx- (dbt/DB-U60-MAX) cur-ver)) (not (fx= step-ver (fx+ cur-ver nops))))
            (res/Err (MigBadPlan)))
           (t
            (match (apply-step-ops eng (migrationstep-ops st) free-bytes frames)

@@ -189,15 +189,17 @@
 
   ;; Decode canonical signed 61-bit two's-complement integer at off; returns (values val ok?).
   (def read-i61 ((raw str) (off i64)) -> (values i64 bool)
-    (let* ((lo (bytes-u32-at raw off))
-           (hi (bytes-u32-at raw (fx+ off 4)))
-           (top4 (fxand hi 4026531840)))
-      (cond
-        ((fx= top4 0) (values (fxor lo (fxshl hi 32)) t))
-        ((fx= top4 4026531840)
-         (let ((low60 (fxor lo (fxshl (fxand hi 268435455) 32))))
-           (values (fx+ (dbt/DB-I61-MIN) low60) t)))
-        (t (values 0 nil)))))
+    (if (or (fx< off 0) (fx> 8 (fx- (len raw) off)))
+      (values 0 nil)
+      (let* ((lo (bytes-u32-at raw off))
+             (hi (bytes-u32-at raw (fx+ off 4)))
+             (top4 (fxand hi 4026531840)))
+        (cond
+          ((fx= top4 0) (values (fxor lo (fxshl hi 32)) t))
+          ((fx= top4 4026531840)
+           (let ((low60 (fxor lo (fxshl (fxand hi 268435455) 32))))
+             (values (fx+ (dbt/DB-I61-MIN) low60) t)))
+          (t (values 0 nil))))))
 
   ;; Push u16-prefixed string into sb.
   (def- push-u16-str! ((sb !strbuf) (s str)) -> !strbuf

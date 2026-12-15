@@ -40,29 +40,31 @@
     (perm i64-vec)
     (n-parts i64))
 
-  ;; Scan min/max of part-keys[0..n) for adaptive O(N) dense counting-scatter eligibility.
-  (def- part-minmax-loop ((pk i64-vec) (i i64) (n i64) (mn i64) (mx i64)) -> (pair i64 i64)
+  ;; Scan min/max of part-keys[0..n) for adaptive O(N) dense counting-scatter eligibility (ok-fx nil on any BigInt).
+  (def- part-minmax-loop ((pk i64-vec) (i i64) (n i64) (mn i64) (mx i64)) -> (tuple bool i64 i64)
     (if (fx>= i n)
-      (cons mn mx)
+      (vec t mn mx)
       (let ((v (i64-vec-ref pk i)))
-        (part-minmax-loop pk (fx+ i 1) n (if (fx< v mn) v mn) (if (fx> v mx) v mx)))))
+        (if (not (fixnump v))
+          (vec nil 0 0)
+          (part-minmax-loop pk (fx+ i 1) n (if (fx< v mn) v mn) (if (fx> v mx) v mx))))))
 
-  ;; Compare two row indices (ia, ib) strictly by `ord` key (ascending if not desc-p, tie-broken by row index).
+  ;; Compare two row indices (ia, ib) strictly by `ord` key (ascending if not desc-p, tie-broken by row index; 64-bit safe).
   (def- ord-lt-p ((ord i64-vec) (ia i64) (ib i64) (desc-p bool)) -> bool
     (let ((va (i64-vec-ref ord ia))
           (vb (i64-vec-ref ord ib)))
       (cond
-        ((fx= va vb) (fx< ia ib))
-        (desc-p (fx> va vb))
-        (t (fx< va vb)))))
+        ((= va vb) (fx< ia ib))
+        (desc-p (> va vb))
+        (t (< va vb)))))
 
-  ;; Compare two row indices by `(part-key ASC, ord-key ASC/DESC, row-idx ASC)` for sparse fallback.
+  ;; Compare two row indices by `(part-key ASC, ord-key ASC/DESC, row-idx ASC)` for sparse fallback (64-bit safe).
   (def- part-ord-lt-p ((pk i64-vec) (ord i64-vec) (ia i64) (ib i64) (desc-p bool)) -> bool
     (let ((pa (i64-vec-ref pk ia))
           (pb (i64-vec-ref pk ib)))
-      (if (fx= pa pb)
+      (if (= pa pb)
         (ord-lt-p ord ia ib desc-p)
-        (fx< pa pb))))
+        (< pa pb))))
 
   ;; In-place insertion sort inner shift for perm[lo..hi) by `ord`.
   (def- ins-shift-ord ((perm !i64-vec) (ord i64-vec) (lo i64) (j i64) (key-idx i64) (desc-p bool)) -> !i64-vec
@@ -203,13 +205,13 @@
             (hi (i64-vec-ref starts (fx+ p 1))))
         (sort-all-parts (sort-slice-ord perm ord lo hi desc-p) starts ord (fx+ p 1) np desc-p))))
 
-  ;; Scan sorted sparse `perm` to collect partition boundary starts into `starts`.
+  ;; Scan sorted sparse `perm` to collect partition boundary starts into `starts` (64-bit safe).
   (def- sparse-bounds-loop ((pk i64-vec) (perm i64-vec) (starts !i64-vec) (i i64) (n i64)
-                            (prev-p i64) (np i64)) -> (pair i64-vec i64)
+                            (prev-p int) (np i64)) -> (pair i64-vec i64)
     (if (fx>= i n)
       (cons (i64-vec-set starts np n) np)
       (let ((cur-p (i64-vec-ref pk (i64-vec-ref perm i))))
-        (if (or (fx= i 0) (not (fx= cur-p prev-p)))
+        (if (or (fx= i 0) (not (= cur-p prev-p)))
           (sparse-bounds-loop pk perm (i64-vec-set starts np i) (fx+ i 1) n cur-p (fx+ np 1))
           (sparse-bounds-loop pk perm starts (fx+ i 1) n prev-p np)))))
 
@@ -223,10 +225,12 @@
         ((fx= n 0)
          (res/Ok (make-dwwinlayout (i64-vec-make 1 0) (i64-vec-make 0 0) 0)))
         (t
-         (let* ((mm (part-minmax-loop pk 1 n (i64-vec-ref pk 0) (i64-vec-ref pk 0)))
-                (mn (car mm))
-                (mx (cdr mm))
-                (dense-ok (and (fx>= mx mn)
+         (let* ((v0 (i64-vec-ref pk 0))
+                (mm (if (fixnump v0) (part-minmax-loop pk 1 n v0 v0) (vec nil 0 0)))
+                (ok-fx (vec-ref mm 0))
+                (mn (vec-ref mm 1))
+                (mx (vec-ref mm 2))
+                (dense-ok (and ok-fx (fx>= mx mn)
                                (fx<= (fx/ mx 2) (fx+ (fx/ mn 2) 131072))
                                (fx<= (fx- mx mn) 262143))))
            (if dense-ok
@@ -272,16 +276,16 @@
     (let ((perm (dwwinlayout-perm lay)))
       (rn-parts-loop (dwwinlayout-starts lay) perm (i64-vec-make (i64-vec-len perm) 0) 0 (dwwinlayout-n-parts lay))))
 
-  ;; Fill RANK() or DENSE_RANK() inside one partition slice perm[lo..hi).
+  ;; Fill RANK() or DENSE_RANK() inside one partition slice perm[lo..hi) (64-bit safe).
   (def- rank-slice-loop ((perm i64-vec) (ord i64-vec) (out !i64-vec) (lo i64) (i i64) (hi i64)
-                         (prev-ord i64) (cur-rank i64) (dense-p bool)) -> !i64-vec
+                         (prev-ord int) (cur-rank i64) (dense-p bool)) -> !i64-vec
     (if (fx>= i hi)
       out
       (let* ((ridx (i64-vec-ref perm i))
              (ov (i64-vec-ref ord ridx))
              (rk (cond
                    ((fx= i lo) 1)
-                   ((fx= ov prev-ord) cur-rank)
+                   ((= ov prev-ord) cur-rank)
                    (dense-p (fx+ cur-rank 1))
                    (t (fx+ (fx- i lo) 1)))))
         (rank-slice-loop perm ord (i64-vec-set out ridx rk) lo (fx+ i 1) hi ov rk dense-p))))
@@ -500,13 +504,21 @@
                     (let ((b4 (fxand w 255)))
                       (if (not (fx= b4 0)) (fx+ 32 (u8-vec-ref lut b4)) 41)))))))))))
 
+  ;; Fold any full 64-bit integer from i64-vec deterministically into a 61-bit fixnum for SplitMix hashing.
+  (def- key-to-fx ((raw int)) -> i64
+    (if (fixnump raw)
+      raw
+      (let* ((u (u64 raw))
+             (f (u64-xor (u64-and u 1152921504606846975) (u64-shr u 60))))
+        (if (fixnump f) f 0))))
+
   ;; Zero-copy range loop updating L1-resident `u8-vec` HLL registers for keys[i..hi).
   ;; Uses a full 61-bit bijective SplitMix finalizer (avoids high-bit truncation & low-bit collapse) + 256B LUT fast path.
   (def- hll-fast-loop ((keys i64-vec) (i i64) (hi i64) (p i64) (sh-top i64) (mask i64) (hmask i64)
                        (seed i64) (lut u8-vec) (regs !u8-vec)) -> u8-vec
     (if (fx>= i hi)
       regs
-      (let* ((z0 (fx+ (fx+ (i64-vec-ref keys i) seed) 713576298739424705))
+      (let* ((z0 (fx+ (fx+ (key-to-fx (i64-vec-ref keys i)) seed) 713576298739424705))
              (z1 (fx* (fxxor z0 (fxand (fxshr z0 30) 2147483647)) 569049704352757941))
              (z2 (fx* (fxxor z1 (fxand (fxshr z1 27) 17179869183)) 415805975177315693))
              (h (fxand (fxxor z2 (fxand (fxshr z2 31) 1073741823)) hmask))
@@ -700,23 +712,29 @@
        (res/Ok (make-dwbitsetfilter 0 0 (u8-vec-make 0 0))))
       (t
        (let* ((n (i64-vec-len keys))
-              (mm (part-minmax-loop keys 1 n (i64-vec-ref keys 0) (i64-vec-ref keys 0)))
-              (mn (car mm))
-              (mx (cdr mm)))
-         (if (or (fx< mx mn) (fx> (fx/ mx 2) (fx+ (fx/ mn 2) (fx/ max-span 2)))
-                 (fx>= (fx- mx mn) max-span))
-           (res/Err (s/DwErrInvalidArg "dw-bitset-build-i64: key span exceeds max-span"))
-           (let* ((span (fx+ (fx- mx mn) 1))
-                  (bits (bitset-fill-loop keys (u8-vec-make span 0) mn 0 n)))
-             (res/Ok (make-dwbitsetfilter mn span bits))))))))
+              (v0 (i64-vec-ref keys 0))
+              (mm (if (fixnump v0) (part-minmax-loop keys 1 n v0 v0) (vec nil 0 0)))
+              (ok-fx (vec-ref mm 0))
+              (mn (vec-ref mm 1))
+              (mx (vec-ref mm 2)))
+         (cond
+           ((not ok-fx)
+            (res/Err (s/DwErrInvalidArg "dw-bitset-build-i64: key outside 61-bit fixnum domain")))
+           ((or (fx< mx mn) (fx> (fx/ mx 2) (fx+ (fx/ mn 2) (fx/ max-span 2)))
+                (fx>= (fx- mx mn) max-span))
+            (res/Err (s/DwErrInvalidArg "dw-bitset-build-i64: key span exceeds max-span")))
+           (t
+            (let* ((span (fx+ (fx- mx mn) 1))
+                   (bits (bitset-fill-loop keys (u8-vec-make span 0) mn 0 n)))
+              (res/Ok (make-dwbitsetfilter mn span bits)))))))))
 
-  ;; Tight inner probe loop returning surviving row indices from DwBitsetFilter (signed wrap-safe!).
+  ;; Tight inner probe loop returning surviving row indices from DwBitsetFilter (signed wrap- and 64-bit-safe!).
   (def- bitset-probe-loop ((base i64) (max-key i64) (bits u8-vec) (keys i64-vec) (out !i32-vec)
                            (i i64) (n i64) (cnt i64)) -> (pair i32-vec i64)
     (if (fx>= i n)
       (cons out cnt)
       (let ((k (i64-vec-ref keys i)))
-        (if (and (fx>= k base) (fx<= k max-key) (not (fx= (u8-vec-ref bits (fx- k base)) 0)))
+        (if (and (fixnump k) (fx>= k base) (fx<= k max-key) (not (fx= (u8-vec-ref bits (fx- k base)) 0)))
           (bitset-probe-loop base max-key bits keys (i32-vec-set out cnt i) (fx+ i 1) n (fx+ cnt 1))
           (bitset-probe-loop base max-key bits keys out (fx+ i 1) n cnt)))))
 
