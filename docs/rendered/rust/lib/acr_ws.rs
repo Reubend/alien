@@ -2756,11 +2756,17 @@ pub mod acr_ws {
                 let rself: Pid<WsReaderCmd> = self_();
                 let pump: Pid<WssPumpCmd> = spawn(
                     (|| {
-                        sup::link(rself);
-                        wss_pump_loop(rx, rself, writer, 0)
+                        let __xar_msg = recv(); // recv-match
+                        match __xar_msg {
+                            acr_ws::WssPumpCmd::WssPumpCredit(n) => {
+                                wss_pump_loop(rx, rself, writer, n)
+                            }
+                        }
                     }),
                     None
                 );
+                let _lp = sup::link(pump);
+                let _sp = send(pump, acr_ws::WssPumpCmd::WssPumpCredit(0));
                 wss_reader_loop(wss_rd_init(leftover), is_client, max_fb, writer, pump, owner)
             }),
             None

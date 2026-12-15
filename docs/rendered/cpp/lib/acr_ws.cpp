@@ -4284,9 +4284,15 @@ template <typename R = AlVal>
     }
     const AlPid<WsReaderCmd> rself = al_self();
     const AlPid<WssPumpCmd> pump = al_spawn([=]() -> AlVal {
-      (void)(sup::link(rself));
-      return wss_pump_loop(rx, rself, writer, int64_t{0});
+      const auto xar_msg = al_recv(); // recv-match
+      if (const auto* xar_v = al_get_if<WssPumpCredit>(xar_msg)) {
+        const auto n = xar_v->n;
+        return wss_pump_loop(rx, rself, writer, n);
+      }
+      return nullptr;
     }, nullptr);
+    [[maybe_unused]] const auto _lp = sup::link(pump);
+    [[maybe_unused]] const auto _sp = al_send(pump, WssPumpCredit{int64_t{0}});
     return wss_reader_loop(wss_rd_init(leftover), is_client, max_fb, writer, pump, owner);
   }, nullptr);
   return make_wsconn(fd, is_client, max_fb, rd_tmo, writer, reader, path, headers);

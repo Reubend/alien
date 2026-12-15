@@ -3485,11 +3485,18 @@ func wssStartOwned(tx tls.Tlsconnection, rx tls.Tlsconnection, isClient bool, op
 			var rself AlPid[WsReaderCmd] = self()
 			var pump AlPid[WssPumpCmd] = spawn(
 				func() any {
-					sup.link(rself)
-					return wssPumpLoop(rx, rself, writer, 0)
+					__xar_msg := alRecv() // recv-match
+					if __xar_v, ok := __xar_msg.(WssPumpCredit); ok {
+						n := __xar_v.N
+						_ = n
+						return wssPumpLoop(rx, rself, writer, n)
+					}
+					return nil
 				},
 				nil,
 			)
+			_lp := sup.link(pump)
+			_sp := send(pump, WssPumpCredit{N: 0})
 			return wssReaderLoop(wssRdInit(leftover), isClient, maxFb, writer, pump, owner)
 		},
 		nil,

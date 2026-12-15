@@ -2603,11 +2603,16 @@ enum AcrWs {
                 let rself: Any /* pid<WsReaderCmd> */ = `self`()
                 let pump: Any /* pid<WssPumpCmd> */ = spawn(
                     {
-                        Sup.link(rself)
-                        return wssPumpLoop(rx, rself, writer, 0)
+                        let __msg = alRecv() // recv-match
+                        switch __msg {
+                        case .wsspumpcredit(let n):
+                            return wssPumpLoop(rx, rself, writer, n)
+                        }
                     },
                     nil
                 )
+                let _lp = Sup.link(pump)
+                let _sp = send(pump, WssPumpCmd.wsspumpcredit(0))
                 return wssReaderLoop(wssRdInit(leftover), isClient, maxFb, writer, pump, owner)
             },
             nil

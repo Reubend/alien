@@ -2926,11 +2926,17 @@ function acr_ws__wssStartOwned(tx, rx, isClient, opts, leftover, path, headers, 
       const rself = self();
       const pump = spawn(
         (() => {
-          sup.link(rself);
-          return acr_ws__wssPumpLoop(rx, rself, writer, 0n);
+          const __xar_msg = recv(); // recv-match
+          if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "AcrWs__WssPumpCredit")) {
+            const n = __xar_msg.n;
+            return acr_ws__wssPumpLoop(rx, rself, writer, n);
+          }
+          return null;
         }),
         null
       );
+      const _lp = sup.link(pump);
+      const _sp = send(pump, AcrWs__WssPumpCredit(0n));
       return acr_ws__wssReaderLoop(acr_ws__wssRdInit(leftover), isClient, maxFb, writer, pump, owner);
     }),
     null

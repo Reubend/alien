@@ -2682,8 +2682,11 @@ wss_start_owned(Tx, Rx, IsClient, Opts, Leftover, Path, Headers, Owner) ->
         false -> nil
     end,
     Rself = self(),
-    Pump = spawn(fun() -> al_apply(fun() -> acr_supervisor:link(Rself),
-    wss_pump_loop(Rx, Rself, Writer, 0) end, nil) end),
+    Pump = spawn(fun() -> al_apply(fun() -> receive
+        {wsspumpcredit, N} -> wss_pump_loop(Rx, Rself, Writer, N)
+    end end, nil) end),
+    _Lp = acr_supervisor:link(Pump),
+    _Sp = (Pump ! {wsspumpcredit, 0}),
     wss_reader_loop(wss_rd_init(Leftover), IsClient, MaxFb, Writer, Pump, Owner) end, nil) end),
     make_wsconn(Fd, IsClient, MaxFb, RdTmo, Writer, Reader, Path, Headers).
 

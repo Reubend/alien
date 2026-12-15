@@ -2802,11 +2802,17 @@ export namespace acr_ws {
         const rself: Pid<WsReaderCmd> = self();
         const pump: Pid<WssPumpCmd> = spawn(
           (() => {
-            sup.link(rself);
-            return wssPumpLoop(rx, rself, writer, 0n);
+            const __xar_msg = recv(); // recv-match
+            if ((__xar_msg !== null && typeof __xar_msg === "object" && __xar_msg.tag === "WssPumpCredit")) {
+              const n = __xar_msg.n;
+              return wssPumpLoop(rx, rself, writer, n);
+            }
+            return null;
           }),
           null
         );
+        const _lp = sup.link(pump);
+        const _sp = send(pump, WssPumpCredit(0n));
         return wssReaderLoop(wssRdInit(leftover), isClient, maxFb, writer, pump, owner);
       }),
       null

@@ -2380,8 +2380,24 @@ def acr_ws__wss_start_owned(tx: tls.Tlsconnection, rx: tls.Tlsconnection, is_cli
             lambda rself:
                 (
                     lambda pump:
-                        acr_ws__wss_reader_loop(acr_ws__wss_rd_init(leftover), is_client, max_fb, writer, pump, owner)
-                )(spawn((lambda : (sup.link(rself), acr_ws__wss_pump_loop(rx, rself, writer, 0))[-1]), None))
+                        (
+                            lambda _lp:
+                                (
+                                    lambda _sp:
+                                        acr_ws__wss_reader_loop(acr_ws__wss_rd_init(leftover), is_client, max_fb, writer, pump, owner)
+                                )(send(pump, AcrWs__WssPumpCredit(0)))
+                        )(sup.link(pump))
+                )(spawn(
+                        (lambda : (
+                            lambda __xar_m:
+                                (
+                                    (lambda n: acr_ws__wss_pump_loop(rx, rself, writer, n))(__xar_m.n)
+                                    if isinstance(__xar_m, AcrWs__WssPumpCredit)
+                                    else None
+                                )
+                        )(recv())),
+                        None
+                    ))
         )(self()))[-1]),
         None
     )

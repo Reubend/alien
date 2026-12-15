@@ -2951,11 +2951,18 @@ object AcrWs {
                 val rself: Any? /* pid<WsReaderCmd> */ = self()
                 val pump: Any? /* pid<WssPumpCmd> */ = spawn(
                     {
-                        Sup.link(rself)
-                        wssPumpLoop(rx, rself, writer, 0L)
+                        val __msg = alRecv() // recv-match
+                        when (__msg) {
+                            is WssPumpCmd.Wsspumpcredit -> {
+                                val n = __msg.n
+                                wssPumpLoop(rx, rself, writer, n)
+                            }
+                        }
                     },
                     null
                 )
+                val _lp = Sup.link(pump)
+                val _sp = send(pump, WssPumpCmd.Wsspumpcredit(0L))
                 wssReaderLoop(wssRdInit(leftover), isClient, maxFb, writer, pump, owner)
             },
             null
