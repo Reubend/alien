@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 31 fns, 0 structs | 27 effectful]
+// [Alien pure view (cpp) | 32 fns, 0 structs | 28 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2261,6 +2261,145 @@ inline AlVal al_print_err(const AlVal&) { return nullptr; }
   );
 }
 
+/// Runs regression checks for cyclic heap reification/equality/list ops, forged header caps, and strict data parsing.
+// local
+// effects: (!io !try)
+[[nodiscard]] XaaeStList xaire_tests_25_harden(XaaeStList acc) {
+  const auto m_cdr = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (ret c))))";
+  const auto m_car = "(air-module m (func main () -> (val) (block entry () (= n (h.const nil)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) n) (ret c))))";
+  const auto m_vec = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 1)) (= (v val) (l.tag p (i 5))) (l.store val p (i 16) v) (ret v))))";
+  const auto m_vhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 999999999)) (= (v val) (l.tag p (i 5))) (ret v))))";
+  const auto m_rhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 25600000120))) (= (v val) (l.tag p (i 5))) (ret v))))";
+  const auto m_big = "(air-module m (data d bigint \"not_an_int\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))";
+  const auto m_f64 = "(air-module m (data d f64 \"not_a_float\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))";
+  const auto m_ceq = "(air-module m (func main () -> (val) (block entry () (= one (h.const 1)) (= (p1 ptr) (l.alloc (i 24) (i 2056))) (= (c1 val) (l.tag p1 (i 1))) (l.store val p1 (i 8) one) (l.store val p1 (i 16) c1) (= (p2 ptr) (l.alloc (i 24) (i 2056))) (= (c2 val) (l.tag p2 (i 1))) (l.store val p2 (i 8) one) (l.store val p2 (i 16) c2) (= r (h.equal c1 c2)) (ret r))))";
+  const auto m_cln = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_length c)) (ret r))))";
+  const auto m_crv = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_reverse c)) (ret r))))";
+  const auto m_cnt = "(air-module m (func main () -> (val) (block entry () (= k (h.const 999999)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_nth k c)) (ret r))))";
+  [[maybe_unused]] const auto _x_th_1 = acc;
+  [[maybe_unused]] const auto _x_th_2 = xaire_st_check(
+    "70a.reify_cdr_cycle",
+    m_cdr,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("done"),
+    "(#<href 0x10000001> . #<href 0x10000001>)",
+    _x_th_1
+  );
+  [[maybe_unused]] const auto _x_th_3 = xaire_st_check(
+    "70b.reify_car_cycle",
+    m_car,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("done"),
+    "(#<href 0x10000001>)",
+    _x_th_2
+  );
+  [[maybe_unused]] const auto _x_th_4 = xaire_st_check(
+    "70c.reify_vec_cycle",
+    m_vec,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("done"),
+    "#(#<href 0x10000005>)",
+    _x_th_3
+  );
+  [[maybe_unused]] const auto _x_th_5 = xaire_st_check(
+    "70d.reify_forged_vlen",
+    m_vhg,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("done"),
+    "#<href 0x10000005>",
+    _x_th_4
+  );
+  [[maybe_unused]] const auto _x_th_6 = xaire_st_check(
+    "70e.reify_forged_raw_totb",
+    m_rhg,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("done"),
+    "#<href 0x10000005>",
+    _x_th_5
+  );
+  [[maybe_unused]] const auto _x_th_7 = xaire_st_check(
+    "70f.data_bad_bigint_trap",
+    m_big,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "parse",
+    _x_th_6
+  );
+  [[maybe_unused]] const auto _x_th_8 = xaire_st_check(
+    "70g.data_bad_f64_trap",
+    m_f64,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "parse",
+    _x_th_7
+  );
+  [[maybe_unused]] const auto _x_th_9 = xaire_st_check(
+    "70h.cyclic_equal_trap",
+    m_ceq,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "fuel",
+    _x_th_8
+  );
+  [[maybe_unused]] const auto _x_th_10 = xaire_st_check(
+    "70i.cyclic_length_trap",
+    m_cln,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "fuel",
+    _x_th_9
+  );
+  [[maybe_unused]] const auto _x_th_11 = xaire_st_check(
+    "70j.cyclic_reverse_trap",
+    m_crv,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "fuel",
+    _x_th_10
+  );
+  return xaire_st_check(
+    "70k.cyclic_nth_trap",
+    m_cnt,
+    "main",
+    nullptr,
+    int64_t{500},
+    false,
+    al_sym("trap"),
+    "fuel",
+    _x_th_11
+  );
+}
+
 /// Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
 /// fact-check, and privileged-op regression suite.
 // effects: (!io !try)
@@ -2290,7 +2429,8 @@ inline AlVal al_print_err(const AlVal&) { return nullptr; }
   [[maybe_unused]] const auto _x_th_23 = xaire_tests_22_audit(_x_th_22);
   [[maybe_unused]] const auto _x_th_24 = xaire_tests_23_vred(_x_th_23);
   [[maybe_unused]] const auto _x_th_25 = xaire_tests_24_word_rt(_x_th_24);
-  return al_reverse(_x_th_25);
+  [[maybe_unused]] const auto _x_th_26 = xaire_tests_25_harden(_x_th_25);
+  return al_reverse(_x_th_26);
 }
 
 /// Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations.

@@ -457,7 +457,6 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-[[nodiscard]] AlVal xao_add_expr(auto expr, auto eg, auto impure_fns, auto shadow);
 [[nodiscard]] std::vector<XaoSymIntMap> xao_ematch_pat(auto pat, int64_t cid, XaoSymIntMap env, std::vector<AlVal> eg);
 [[nodiscard]] AlVal xao_rhs_resolve(auto repl, XaoSymIntMap env, std::vector<AlVal> eg);
 [[nodiscard]] bool xao_all_match_literals_p(std::vector<AlVal> keys, XaoHconsMap hc);
@@ -852,40 +851,69 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Recursively intern a list of argument expressions into the e-graph.
-[[nodiscard]] std::tuple<AlVal, AlVal> xao_add_expr_list(auto args, auto eg, auto impure_fns, auto shadow, auto acc) {
-  if (al_is_null(args)) {
-    return std::make_tuple(al_reverse(acc), eg);
+/// Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+/// When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+// local
+[[nodiscard]] std::tuple<int64_t, std::vector<AlVal>> xao_add_expr_work(bool ret_p, auto val, std::vector<std::vector<AlVal>> stk, std::vector<AlVal> eg, auto impure_fns, XaoShadowSet shadow) {
+  if (ret_p) {
+    if (al_list_empty(stk)) {
+      return std::make_tuple(al_narrow<int64_t>(val), eg);
+    } else {
+      const auto fr = al_head(stk);
+      const auto rest = al_tail(stk);
+      const auto op = al_at_c<0>(fr);
+      const auto rem = al_at_c<1>(fr);
+      const auto acc = al_cons(val, al_at_c<2>(fr));
+      if (al_is_null(rem)) {
+        const auto [nid, eg1] = xao_intern_raw(al_list(al_sym("app"), op, al_reverse(acc)), eg, impure_fns, shadow);
+        return xao_add_expr_work(true, nid, rest, eg1, impure_fns, shadow);
+      } else {
+        return xao_add_expr_work(
+          false,
+          al_head(rem),
+          al_cons(std::vector<AlVal>{op, al_tail(rem), acc}, rest),
+          eg,
+          impure_fns,
+          shadow
+        );
+      }
+    }
+  } else if ((!al_is_pair(val)) ||
+    (!al_is_sym(al_head(val))) ||
+    (!al_truthy(xao_proper_list_p(val))) ||
+    al_truthy(xao_special_opaque_head_p(al_head(val))) ||
+    al_has(shadow, al_head(val))) {
+    const auto [nid, eg1] = xao_intern_raw(al_cons(al_sym("leaf"), val), eg, impure_fns, shadow);
+    return xao_add_expr_work(true, nid, stk, eg1, impure_fns, shadow);
   } else {
-    const auto [cid, eg1] = xao_add_expr(al_head(args), eg, impure_fns, shadow);
-    return xao_add_expr_list(al_tail(args), eg1, impure_fns, shadow, al_cons(cid, acc));
+    const auto op = al_head(val);
+    const auto args = al_tail(val);
+    if (al_is_null(args)) {
+      const auto [nid, eg1] = xao_intern_raw(al_list(al_sym("app"), op, nullptr), eg, impure_fns, shadow);
+      return xao_add_expr_work(true, nid, stk, eg1, impure_fns, shadow);
+    } else {
+      return xao_add_expr_work(
+        false,
+        al_head(args),
+        al_cons(std::vector<AlVal>{op, al_tail(args), nullptr}, stk),
+        eg,
+        impure_fns,
+        shadow
+      );
+    }
   }
 }
 
-/// Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+/// Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 [[nodiscard]] AlVal xao_add_expr(auto expr, auto eg, auto impure_fns, auto shadow) {
-  if ((!al_is_pair(expr)) ||
-    (!al_is_sym(al_head(expr))) ||
-    (!al_truthy(xao_proper_list_p(expr))) ||
-    al_truthy(xao_special_opaque_head_p(al_head(expr))) ||
-    al_has(shadow, al_head(expr))) {
-    return xao_intern_raw(
-      al_cons(al_sym("leaf"), expr),
-      al_narrow<std::vector<AlVal>>(eg),
-      impure_fns,
-      al_narrow<XaoShadowSet>(shadow)
-    );
-  } else {
-    const auto op = al_head(expr);
-    const auto args = al_tail(expr);
-    const auto [cids, eg1] = xao_add_expr_list(args, eg, impure_fns, shadow, nullptr);
-    return xao_intern_raw(
-      al_list(al_sym("app"), op, cids),
-      eg1,
-      impure_fns,
-      al_narrow<XaoShadowSet>(shadow)
-    );
-  }
+  return xao_add_expr_work(
+    false,
+    expr,
+    {},
+    al_narrow<std::vector<AlVal>>(eg),
+    impure_fns,
+    al_narrow<XaoShadowSet>(shadow)
+  );
 }
 
 /// Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.

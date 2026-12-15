@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 39 fns, 0 structs | 8 effectful]
+# [Alien pure view (python) | 42 fns, 0 structs | 8 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -653,33 +653,82 @@ def xao_mg_scan_toplevel(forms: list[Any], strict: bool, m: XaoSymSet) -> tuple[
         else:
             return xao_mg_scan_toplevel(tail(forms), True, xao_mg_add_atoms([f], m))
 
+# Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+# local
+def xao_mod_depth_work(stk: list[tuple[list[Any], int]], max_d: int) -> bool:
+    if (stk is None):
+        return None
+    else:
+        it = head(stk)
+        forms = head(it)
+        d = tail(it)
+        rest = tail(stk)
+        if (not pairp(forms)):
+            return xao_mod_depth_work(rest, max_d)
+        else:
+            f = head(forms)
+            tail_2 = tail(forms)
+            if (pairp(f) and
+                al_eq(head(f), sym("module")) and
+                pairp(tail(f)) and
+                al_truthy(xao_proper_list_p(f))):
+                if (d >= max_d):
+                    return True
+                else:
+                    return xao_mod_depth_work(cons(
+                        cons(tail(tail(f)), al_wrap((d + 1))),
+                        (cons(cons(tail_2, d), rest) if pairp(tail_2) else rest)
+                    ), max_d)
+            else:
+                return xao_mod_depth_work((cons(cons(tail_2, d), rest) if pairp(tail_2) else rest), max_d)
+
+# True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+def xao_mod_depth_exceeded_p(forms: list[Any]) -> bool:
+    return xao_mod_depth_work([cons(forms, 0)], 16)
+
+# Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+# local
+def xao_count_defuns_work(stk: list[list[Any]], acc: int) -> int:
+    if (stk is None):
+        return acc
+    else:
+        forms = head(stk)
+        rest = tail(stk)
+        if (not pairp(forms)):
+            return xao_count_defuns_work(rest, acc)
+        else:
+            f = head(forms)
+            tail_2 = tail(forms)
+            r1 = (cons(tail_2, rest) if pairp(tail_2) else rest)
+            if (pairp(f) and
+                al_eq(head(f), sym("module")) and
+                (xao_proper_list_len(f) >= 2) and
+                symbolp(head(tail(f)))):
+                return xao_count_defuns_work(cons(tail(tail(f)), r1), acc)
+            elif al_truthy(xao_opt_impl_form_p(f)):
+                return xao_count_defuns_work(cons(tail(tail(f)), r1), acc)
+            elif al_truthy(xao_opt_param_impl_form_p(f)):
+                return xao_count_defuns_work(cons(tail(tail(tail(f))), r1), acc)
+            elif al_truthy(xao_opt_defun_form_p(f)):
+                return xao_count_defuns_work(r1, al_wrap((acc + 1)))
+            else:
+                return xao_count_defuns_work(r1, acc)
+
 # Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
 # stats when imports are unresolved).
 def xao_count_defuns(forms: list[Any], acc: int) -> int:
-    if (forms is None):
-        return acc
-    else:
-        f = head(forms)
-        if (pairp(f) and
-            al_eq(head(f), sym("module")) and
-            (xao_proper_list_len(f) >= 2) and
-            symbolp(head(tail(f)))):
-            return xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(f)), acc))
-        elif al_truthy(xao_opt_impl_form_p(f)):
-            return xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(f)), acc))
-        elif al_truthy(xao_opt_param_impl_form_p(f)):
-            return xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(tail(f))), acc))
-        elif al_truthy(xao_opt_defun_form_p(f)):
-            return xao_count_defuns(tail(forms), al_wrap((acc + 1)))
-        else:
-            return xao_count_defuns(tail(forms), acc)
+    return xao_count_defuns_work([forms], acc)
 
 # Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 # #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+# Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 # !caps: (!fs-ro !try)
 def xao_mg_resolve(forms: list[Any], dir: str, lib_dirs: XaoStrList) -> list[Any]:
-    m0 = xao_mg_collect(forms, None, None, {})
-    me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, {}))
-    m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc = xao_mg_import_loop_t(xao_mg_imports(forms, None), forms, cons(dir, lib_dirs), m0, None, me0, {}, None, {}, {}, {})
-    return [m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls]
+    if al_truthy(xao_mod_depth_exceeded_p(forms)):
+        return [{}, True, {}, {}, True, {}]
+    else:
+        m0 = xao_mg_collect(forms, None, None, {})
+        me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, {}))
+        m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc = xao_mg_import_loop_t(xao_mg_imports(forms, None), forms, cons(dir, lib_dirs), m0, None, me0, {}, None, {}, {}, {})
+        return [m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls]
 

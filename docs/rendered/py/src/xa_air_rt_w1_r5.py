@@ -6119,23 +6119,40 @@ def xa_air_rt_w1r5_jpeg_dec_ext_routine():
                         ],
                         [sym("sb"), sym("i64"), [sym("tc-load"), sym("sandbox")]]
                     ],
+                    [sym("if"), [sym("u>"), sym("mode"), 3], [sym("tailcall"), "rt_prim_oob_val"]],
                     [
-                        sym("if"),
+                        sym("let*"),
                         [
-                            sym("or"),
-                            [sym("!="), sym("mode"), 0],
-                            [sym("<"), sym("pw"), 16],
-                            [sym(">"), sym("pw"), 1048576],
-                            [sym("!="), [sym("and"), sym("pw"), 15], 0],
-                            [sym("<"), sym("nmcu"), 0],
-                            [sym("u>"), sym("nmcu"), [sym("shr"), sym("pw"), 4]],
-                            [sym("u>"), sym("send"), sym("rlen")],
-                            [sym("u>"), sym("st_off"), sym("dlen")],
-                            [sym("u<"), [sym("-"), sym("dlen"), sym("st_off")], 64],
-                            [sym("<"), sym("st_off"), [sym("*"), sym("pw"), 24]],
-                            [sym("<"), sym("plen"), 19456]
+                            [sym("sh"), sym("i64"), [sym("-"), 4, sym("mode")]],
+                            [sym("ms"), sym("i64"), [sym("shl"), 1, sym("sh")]],
+                            [
+                                sym("min_st"),
+                                sym("i64"),
+                                [
+                                    sym("if"),
+                                    [sym("=="), sym("mode"), 0],
+                                    [sym("*"), sym("pw"), 24],
+                                    [sym("*"), sym("pw"), [sym("*"), 3, sym("ms")]]
+                                ]
+                            ]
                         ],
-                        [sym("tailcall"), "rt_prim_oob_val"]
+                        [
+                            sym("if"),
+                            [
+                                sym("or"),
+                                [sym("<"), sym("pw"), sym("ms")],
+                                [sym(">"), sym("pw"), 1048576],
+                                [sym("!="), [sym("and"), sym("pw"), [sym("-"), sym("ms"), 1]], 0],
+                                [sym("<"), sym("nmcu"), 0],
+                                [sym("u>"), sym("nmcu"), [sym("shr"), sym("pw"), sym("sh")]],
+                                [sym("u>"), sym("send"), sym("rlen")],
+                                [sym("u>"), sym("st_off"), sym("dlen")],
+                                [sym("u<"), [sym("-"), sym("dlen"), sym("st_off")], 64],
+                                [sym("<"), sym("st_off"), sym("min_st")],
+                                [sym("<"), sym("plen"), 19456]
+                            ],
+                            [sym("tailcall"), "rt_prim_oob_val"]
+                        ]
                     ],
                     [
                         sym("if"),
@@ -6255,7 +6272,15 @@ def xa_air_rt_w1r5_jpeg_dec_ext_routine():
                                                         [
                                                             sym("or"),
                                                             15,
-                                                            [sym("or"), 32, [sym("or"), [sym("shl"), sym("pw"), 16], [sym("shl"), sym("nmcu"), 40]]]
+                                                            [
+                                                                sym("or"),
+                                                                32,
+                                                                [
+                                                                    sym("or"),
+                                                                    [sym("shl"), sym("mode"), 12],
+                                                                    [sym("or"), [sym("shl"), sym("pw"), 16], [sym("shl"), sym("nmcu"), 40]]
+                                                                ]
+                                                            ]
                                                         ]
                                                     ]
                                                 ],
@@ -6284,7 +6309,15 @@ def xa_air_rt_w1r5_jpeg_dec_ext_routine():
                                                             [
                                                                 sym("or"),
                                                                 15,
-                                                                [sym("or"), 32, [sym("or"), [sym("shl"), sym("pw"), 16], [sym("shl"), sym("nmcu"), 40]]]
+                                                                [
+                                                                    sym("or"),
+                                                                    32,
+                                                                    [
+                                                                        sym("or"),
+                                                                        [sym("shl"), sym("mode"), 12],
+                                                                        [sym("or"), [sym("shl"), sym("pw"), 16], [sym("shl"), sym("nmcu"), 40]]
+                                                                    ]
+                                                                ]
                                                             ]
                                                         ]
                                                     ],

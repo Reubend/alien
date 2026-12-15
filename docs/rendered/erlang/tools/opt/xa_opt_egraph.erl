@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 113 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr_list/5, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_reqs_ctx/6, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_nonfix_typed_ctx_p/6, xao_match_type_ok_ctx_p/8, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_matches_loop_ctx/9, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
+-export([xao_eg_empty/0, xao_eg_next/1, xao_eg_uf/1, xao_eg_raw/1, xao_eg_hcons/1, xao_eg_classes/1, xao_eg_pedges/1, xao_eg_reduced/1, xao_eg_opnids/1, xao_nd_enode/1, xao_nd_expr/1, xao_nd_size/1, xao_nd_pure/1, xao_find/2, xao_list_len_eq_fast/2, xao_canon_args_same_p/2, xao_canon_args_loop/3, xao_canon_enode/2, xao_build_expr_args/5, xao_enode_to_ndata/4, xao_add_opnid/3, xao_add_opnid_lin/3, xao_intern_fresh/5, xao_intern_existing/5, xao_intern_raw/4, xao_special_opaque_head_p/1, xao_add_expr/4, xao_union_roots/4, xao_union/4, xao_flatten_uf_loop/3, xao_maybe_queue_merge/4, xao_rebuild_scan_loop/6, xao_apply_cong_merges/2, xao_build_classes_loop/5, xao_rebuild/1, xao_ematch_pvar/3, xao_ematch_plit/4, xao_ematch_arg_envs/5, xao_ematch_args/4, xao_ematch_app_nids/7, xao_ematch_pat/4, xao_rhs_resolve_args/4, xao_rhs_resolve/3, xao_queue_envs/11, xao_ematch_root_nids/13, xao_ematch_rule_dir/4, xao_comm_swap_p/2, xao_rule_tier/3, xao_dir_literal_keys/2, xao_all_match_literals_p/2, xao_make_dir_rule/9, xao_index_add_dr/4, xao_reverse_map_lists/3, xao_add_cf_ops/1, xao_build_law_index_loop/6, xao_build_law_index/1, xao_ensure_law_index/1, xao_merge_two_dr/3, xao_merge_dr_lists/2, xao_collect_active_dr_lists/4, xao_match_active_drs/7, xao_collect_matches_indexed/3, xao_nd_size_eval/1, xao_scan_min_nid/4, xao_pick_min_nid/2, xao_concretize_env_loop/4, xao_check_cenv_pure_ctx/6, xao_check_cenv_reqs_ctx/6, xao_cenv_exprs/4, xao_cenv_has_non_int_ctx_p/6, xao_cenv_has_nonfix_typed_ctx_p/6, xao_match_type_ok_ctx_p/8, xao_intern_subst_list/6, xao_intern_subst/5, xao_mark_reduced/2, xao_apply_one_match_ctx/8, xao_apply_matches_loop_ctx/9, xao_find_num_nid/2, xao_try_fold_nid/6, xao_try_fold_nid_g/7, xao_fold_op_nids/7, xao_const_fold_ops_loop/6, xao_const_fold_pass/4, xao_root_fold_pass/5, xao_root_fold_ops/7, xao_root_fold_nids/8, xao_root_const_opt_loop/3, xao_root_optimal_p/2, xao_sat_loop_ctx/11, xao_op_cost/1, xao_compute_costs/1, xao_cost_best_nid/2, xao_extract_args_loop/7, xao_extract_best/6, xao_flip_dir/1, xao_add_adj_lin/5, xao_build_adj_loop/2, xao_trace_bfs/3, xao_bfs_step/8, xao_bfs_path/3, xao_exprs_of_nids/3, xao_lift_arg_steps/5, xao_expand_cong_args/8, xao_expand_one_edge/5, xao_expand_path/5, xao_explain_nodes/5, xao_prune_steps/2, xao_explain/3, al_toplevel/0]).
 
 %% Construct an empty 8-slot HAMT-backed e-graph state vector.
 xao_eg_empty() ->
@@ -339,29 +339,64 @@ xao_special_opaque_head_p(Sym) ->
         _ -> nil
     end.
 
-%% Recursively intern a list of argument expressions into the e-graph.
-xao_add_expr_list(Args, Eg, ImpureFns, Shadow, Acc) ->
-    case (Args =:= nil orelse Args =:= []) of
-        true -> {values, lists:reverse(Acc), Eg};
-        false ->
-            {values, Cid, Eg1} = xao_add_expr(al_car(Args), Eg, ImpureFns, Shadow),
-            xao_add_expr_list(al_cdr(Args), Eg1, ImpureFns, Shadow, al_cons(Cid, Acc))
+%% Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+%% When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+% local
+% -spec xao_add_expr_work(boolean(), any(), list(list()), list(), any(), xao_shadow_set()) -> {integer(), list()}.
+xao_add_expr_work(RetP, Val, Stk, Eg, ImpureFns, Shadow) ->
+    case al_truthy(RetP) of
+        true -> case (Stk =:= nil orelse Stk =:= []) of
+            true -> {values, Val, Eg};
+            false ->
+                Fr = al_car(Stk),
+                Rest = al_cdr(Stk),
+                Op = al_at(Fr, 0),
+                Rem = al_at(Fr, 1),
+                Acc = al_cons(Val, al_at(Fr, 2)),
+                case (Rem =:= nil orelse Rem =:= []) of
+                    true ->
+                        {values, Nid, Eg1} = xao_intern_raw([app, Op, lists:reverse(Acc)], Eg, ImpureFns, Shadow),
+                        xao_add_expr_work(true, Nid, Rest, Eg1, ImpureFns, Shadow);
+                    false ->
+                        xao_add_expr_work(
+                            nil,
+                            al_car(Rem),
+                            al_cons(al_vec([Op, al_cdr(Rem), Acc]), Rest),
+                            Eg,
+                            ImpureFns,
+                            Shadow
+                        )
+                end
+        end;
+        false -> case ((not (is_list(Val) andalso Val =/= [])) orelse
+            (not is_atom(al_car(Val))) orelse
+            (not al_truthy(xao_proper_list_p(Val))) orelse
+            al_truthy(xao_special_opaque_head_p(al_car(Val))) orelse
+            maps:is_key(al_car(Val), Shadow)) of
+            true -> {values, Nid_1, Eg1_1} = xao_intern_raw(al_cons(leaf, Val), Eg, ImpureFns, Shadow),
+            xao_add_expr_work(true, Nid_1, Stk, Eg1_1, ImpureFns, Shadow);
+            false -> Op_1 = al_car(Val),
+            Args = al_cdr(Val),
+            case (Args =:= nil orelse Args =:= []) of
+                true ->
+                    {values, Nid_2, Eg1_2} = xao_intern_raw([app, Op_1, nil], Eg, ImpureFns, Shadow),
+                    xao_add_expr_work(true, Nid_2, Stk, Eg1_2, ImpureFns, Shadow);
+                false ->
+                    xao_add_expr_work(
+                        nil,
+                        al_car(Args),
+                        al_cons(al_vec([Op_1, al_cdr(Args), nil]), Stk),
+                        Eg,
+                        ImpureFns,
+                        Shadow
+                    )
+            end
+        end
     end.
 
-%% Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+%% Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 xao_add_expr(Expr, Eg, ImpureFns, Shadow) ->
-    case ((not (is_list(Expr) andalso Expr =/= [])) orelse
-        (not is_atom(al_car(Expr))) orelse
-        (not al_truthy(xao_proper_list_p(Expr))) orelse
-        al_truthy(xao_special_opaque_head_p(al_car(Expr))) orelse
-        maps:is_key(al_car(Expr), Shadow)) of
-        true -> xao_intern_raw(al_cons(leaf, Expr), Eg, ImpureFns, Shadow);
-        false ->
-            Op = al_car(Expr),
-            Args = al_cdr(Expr),
-            {values, Cids, Eg1} = xao_add_expr_list(Args, Eg, ImpureFns, Shadow, nil),
-            xao_intern_raw([app, Op, Cids], Eg1, ImpureFns, Shadow)
-    end.
+    xao_add_expr_work(nil, Expr, nil, Eg, ImpureFns, Shadow).
 
 %% Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.
 % -spec xao_union_roots(integer(), integer(), any(), list()) -> list().

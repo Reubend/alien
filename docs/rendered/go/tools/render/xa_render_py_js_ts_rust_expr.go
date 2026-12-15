@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 178 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -677,23 +677,24 @@ func xarRenderAndorCollect(hn any, args any, env any, stbl any, lang any, idx in
 
 // Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 func xarRenderAndor(hn any, args any, env any, stbl any, lang any) any {
-	if (!pairp(args)) {
+	fargs := xarFlattenAndorArgs(hn, args, env)
+	if (!pairp(fargs)) {
 		if alEqual(hn, "and") {
 			return xarLitTrue(lang)
 		} else {
 			return xarLitNil(lang)
 		}
-	} else if (!pairp(alTail(args))) {
-		return xarRenderExpr(alHead(args), env, stbl, lang)
+	} else if (!pairp(alTail(fargs))) {
+		return xarRenderExpr(alHead(fargs), env, stbl, lang)
 	} else {
 		return xarRenderAndorCollect(
 			hn,
-			args,
+			fargs,
 			env,
 			stbl,
 			lang,
 			0,
-			xarAndorBoolTailStart(args, env, 0, -1),
+			xarAndorBoolTailStart(fargs, env, 0, -1),
 			nil,
 		)
 	}
@@ -977,9 +978,9 @@ func xarFoldConsPair(ritems any, tailStr any) any {
 	}
 }
 
-// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-// dotted pair) into host syntax.
-func xarRenderQuote(q any, lang any) any {
+// Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+// local
+func xarRenderQuoteAtom(q any, lang any) string {
 	if (q == nil) {
 		return xarLitNil(lang)
 	} else if alEq(q, true) {
@@ -992,17 +993,27 @@ func xarRenderQuote(q any, lang any) any {
 		return xarEscapeStr(q)
 	} else if symbolp(q) {
 		return alCat("sym(", xarEscapeStr(alStr(q)), ")")
-	} else if vecp(q) {
-		return xarRenderQuoteList(xarVecToList(q), lang, nil)
-	} else if pairp(q) {
-		if (symbolp(alHead(q)) && alEq(alHead(q), alSym("__xa_vec_lit"))) {
-			return xarRenderQuoteList(alTail(q), lang, nil)
-		} else {
-			return xarRenderQuoteList(q, lang, nil)
-		}
 	} else {
 		return xarEscapeStr(formatSexp(q))
 	}
+}
+
+// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+// dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+func xarRenderQuote(q any, lang any) any {
+	opn := func() any { if alEqual(lang, "rust") { return "vec![" }; return "[" }()
+	u := xarLangUnit(lang)
+	cfg := []any{opn, "]", opn, "]", alCat(opn, "]"), alSym("cons"), "cons(", ", ", ")"}
+	return xarRenderQuoteIter(
+		q,
+		func(a any) any {
+			return xarRenderQuoteAtom(a, lang)
+		},
+		func(items any, _isVec any) any {
+			return xarFmtDelim(opn, "]", items, u, nil, 100)
+		},
+		cfg,
+	)
 }
 
 // Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
@@ -2466,11 +2477,34 @@ func xarRenderBuiltinExpr(expr any, env any, stbl any, lang any) any {
 	} else if alEqual(hn, "->>") {
 		return xarRenderExpr(xarDesugarThread(args, env), env, stbl, lang)
 	} else if alEqual(hn, "__xa_vec_lit") {
-		inner := stringJoin(xarRenderExprList(args, env, stbl, lang, nil), ", ")
-		if alEqual(lang, "rust") {
-			return alCat("vec![", inner, "]")
+		cnt, inner := xarPeelSingletonVec(expr, 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap(
+				func() any { if alEqual(lang, "rust") { return "vec![" }; return "[" }(),
+				"]",
+				cnt,
+				xarRenderExpr(inner, env, stbl, lang),
+			)
 		} else {
-			return alCat("[", inner, "]")
+			innerS := stringJoin(xarRenderExprList(args, env, stbl, lang, nil), ", ")
+			if alEqual(lang, "rust") {
+				return alCat("vec![", innerS, "]")
+			} else {
+				return alCat("[", innerS, "]")
+			}
+		}
+	} else if (alEqual(hn, "cons") && (n == 2) && (alGet(xarEnvRmap(env), "cons") == nil)) {
+		cnt, hs, tail := xarPeelConsChain(expr, env, nil, 0)
+		if (cnt >= 16) {
+			return xarWrapConsChain(
+				"cons(",
+				", ",
+				")",
+				xarRenderExprList(hs, env, stbl, lang, nil),
+				xarRenderExpr(tail, env, stbl, lang),
+			)
+		} else {
+			return xarRenderPrimitiveCall(expr, hd, hn, args, n, env, stbl, lang)
 		}
 	} else if alTruthy(xarStrEq2(hn, "and", "or")) {
 		return xarRenderAndor(hn, args, env, stbl, lang)
@@ -2779,15 +2813,25 @@ func xarRenderExpr(expr any, env any, stbl any, lang any) any {
 			return xarEnvLookupIn(alStr(expr), env, stbl, lang)
 		}
 	} else if vecp(expr) {
-		vals := xarRenderExprList(xarVecToList(expr), env, stbl, lang, nil)
-		return xarFmtDelim(
-			func() any { if alEqual(lang, "rust") { return "vec![" }; return "[" }(),
-			"]",
-			vals,
-			xarLangUnit(lang),
-			nil,
-			100,
-		)
+		cnt, inner := xarPeelSingletonVec(expr, 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap(
+				func() any { if alEqual(lang, "rust") { return "vec![" }; return "[" }(),
+				"]",
+				cnt,
+				xarRenderExpr(inner, env, stbl, lang),
+			)
+		} else {
+			vals := xarRenderExprList(xarVecToList(expr), env, stbl, lang, nil)
+			return xarFmtDelim(
+				func() any { if alEqual(lang, "rust") { return "vec![" }; return "[" }(),
+				"]",
+				vals,
+				xarLangUnit(lang),
+				nil,
+				100,
+			)
+		}
 	} else if pairp(expr) {
 		hd := alHead(expr)
 		if symbolp(hd) {

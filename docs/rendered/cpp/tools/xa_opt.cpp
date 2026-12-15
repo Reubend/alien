@@ -493,6 +493,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
 [[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xao_optimize_program_guarded_res_lg(std::vector<AlVal> forms, auto laws, int64_t max_iters, int64_t node_cap, bool require_lean_cert, std::vector<AlVal> res, bool litget) {
   if (al_truthy(al_at_c<1>(res)) ||
     al_truthy(al_at_c<4>(res)) ||
+    al_truthy(xao_mod_depth_exceeded_p(forms)) ||
     al_truthy(xao_t15_unsafe_forms_p(forms))) {
     return xao_guard_keep_all(forms);
   } else {

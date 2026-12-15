@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 31 fns, 0 structs | 27 effectful]
+// [Alien pure view (js) | 32 fns, 0 structs | 28 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -537,6 +537,35 @@ function xaireTests24WordRt(acc) {
   return xaireStCheck("69c.u8_vec_2d_and_sha256_slice", m69b, "xa_main", null, 10000n, null, sym("done"), "(values 111 99 32 99)", __th_3);
 }
 
+/** Runs regression checks for cyclic heap reification/equality/list ops, forged header caps, and strict data parsing. */
+// local
+/** @param {XaaeStList} acc @caps (!io !try) @returns {XaaeStList} */
+function xaireTests25Harden(acc) {
+  const mCdr = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (ret c))))";
+  const mCar = "(air-module m (func main () -> (val) (block entry () (= n (h.const nil)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) n) (ret c))))";
+  const mVec = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 1)) (= (v val) (l.tag p (i 5))) (l.store val p (i 16) v) (ret v))))";
+  const mVhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 999999999)) (= (v val) (l.tag p (i 5))) (ret v))))";
+  const mRhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 25600000120))) (= (v val) (l.tag p (i 5))) (ret v))))";
+  const mBig = "(air-module m (data d bigint \"not_an_int\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))";
+  const mF64 = "(air-module m (data d f64 \"not_a_float\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))";
+  const mCeq = "(air-module m (func main () -> (val) (block entry () (= one (h.const 1)) (= (p1 ptr) (l.alloc (i 24) (i 2056))) (= (c1 val) (l.tag p1 (i 1))) (l.store val p1 (i 8) one) (l.store val p1 (i 16) c1) (= (p2 ptr) (l.alloc (i 24) (i 2056))) (= (c2 val) (l.tag p2 (i 1))) (l.store val p2 (i 8) one) (l.store val p2 (i 16) c2) (= r (h.equal c1 c2)) (ret r))))";
+  const mCln = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_length c)) (ret r))))";
+  const mCrv = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_reverse c)) (ret r))))";
+  const mCnt = "(air-module m (func main () -> (val) (block entry () (= k (h.const 999999)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_nth k c)) (ret r))))";
+  const __th_1 = acc;
+  const __th_2 = xaireStCheck("70a.reify_cdr_cycle", mCdr, "main", null, 500n, null, sym("done"), "(#<href 0x10000001> . #<href 0x10000001>)", __th_1);
+  const __th_3 = xaireStCheck("70b.reify_car_cycle", mCar, "main", null, 500n, null, sym("done"), "(#<href 0x10000001>)", __th_2);
+  const __th_4 = xaireStCheck("70c.reify_vec_cycle", mVec, "main", null, 500n, null, sym("done"), "#(#<href 0x10000005>)", __th_3);
+  const __th_5 = xaireStCheck("70d.reify_forged_vlen", mVhg, "main", null, 500n, null, sym("done"), "#<href 0x10000005>", __th_4);
+  const __th_6 = xaireStCheck("70e.reify_forged_raw_totb", mRhg, "main", null, 500n, null, sym("done"), "#<href 0x10000005>", __th_5);
+  const __th_7 = xaireStCheck("70f.data_bad_bigint_trap", mBig, "main", null, 500n, null, sym("trap"), "parse", __th_6);
+  const __th_8 = xaireStCheck("70g.data_bad_f64_trap", mF64, "main", null, 500n, null, sym("trap"), "parse", __th_7);
+  const __th_9 = xaireStCheck("70h.cyclic_equal_trap", mCeq, "main", null, 500n, null, sym("trap"), "fuel", __th_8);
+  const __th_10 = xaireStCheck("70i.cyclic_length_trap", mCln, "main", null, 500n, null, sym("trap"), "fuel", __th_9);
+  const __th_11 = xaireStCheck("70j.cyclic_reverse_trap", mCrv, "main", null, 500n, null, sym("trap"), "fuel", __th_10);
+  return xaireStCheck("70k.cyclic_nth_trap", mCnt, "main", null, 500n, null, sym("trap"), "fuel", __th_11);
+}
+
 /**
  * Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
  * fact-check, and privileged-op regression suite.
@@ -568,7 +597,8 @@ function xaireRunAllSelfTests() {
   const __th_23 = xaireTests22Audit(__th_22);
   const __th_24 = xaireTests23Vred(__th_23);
   const __th_25 = xaireTests24WordRt(__th_24);
-  return reverse(__th_25);
+  const __th_26 = xaireTests25Harden(__th_25);
+  return reverse(__th_26);
 }
 
 /** Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations. */

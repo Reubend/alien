@@ -4735,12 +4735,32 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto langs = sexp("py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl");
   const auto s_if = al_cat("(def f (x) ", xar_st_nest_src("(if x ", int64_t{4000}, "1", " 0)", nullptr, nullptr), ")\n");
   const auto s_cd = al_cat("(def f (x) ", xar_st_nest_src("(cond (x ", int64_t{1500}, "1", ") (t 0))", nullptr, nullptr), ")\n");
+  const auto s_qt = al_cat("(def f () ", xar_st_nest_src("'", int64_t{2000}, "x", "", nullptr, nullptr), ")\n");
+  const auto s_vc = al_cat("(def f () ", xar_st_nest_src("#(", int64_t{4000}, "1", ")", nullptr, nullptr), ")\n");
+  const auto s_cs = al_cat("(def f () ", xar_st_nest_src("(cons 1 ", int64_t{2000}, "nil", ")", nullptr, nullptr), ")\n");
+  const auto s_an = al_cat("(def f (x) ", xar_st_nest_src("(and x ", int64_t{1200}, "x", ")", nullptr, nullptr), ")\n");
+  const auto s_or = al_cat("(def f (x) ", xar_st_nest_src("(or x ", int64_t{1200}, "x", ")", nullptr, nullptr), ")\n");
   const auto p_if = xar_parse_lisp(s_if);
   const auto p_cd = xar_parse_lisp(s_cd);
+  const auto p_qt = xar_parse_lisp(s_qt);
+  const auto p_vc = xar_parse_lisp(s_vc);
+  const auto p_cs = xar_parse_lisp(s_cs);
+  const auto p_an = xar_parse_lisp(s_an);
+  const auto p_or = xar_parse_lisp(s_or);
   return (al_truthy(al_head(p_if)) &&
     al_truthy(al_head(p_cd)) &&
+    al_truthy(al_head(p_qt)) &&
+    al_truthy(al_head(p_vc)) &&
+    al_truthy(al_head(p_cs)) &&
+    al_truthy(al_head(p_an)) &&
+    al_truthy(al_head(p_or)) &&
     xar_st_deep_all_langs_ok(s_if, al_tail(p_if), langs) &&
-    xar_st_deep_all_langs_ok(s_cd, al_tail(p_cd), langs));
+    xar_st_deep_all_langs_ok(s_cd, al_tail(p_cd), langs) &&
+    xar_st_deep_all_langs_ok(s_qt, al_tail(p_qt), langs) &&
+    xar_st_deep_all_langs_ok(s_vc, al_tail(p_vc), langs) &&
+    xar_st_deep_all_langs_ok(s_cs, al_tail(p_cs), langs) &&
+    xar_st_deep_all_langs_ok(s_an, al_tail(p_an), langs) &&
+    xar_st_deep_all_langs_ok(s_or, al_tail(p_or), langs));
 }
 
 /// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).

@@ -20,7 +20,10 @@ fun xaoOptimizeProgramGuardedRes(forms: List<Any?>, laws: Any?, maxIters: Long, 
 // macro-generating macro (here or in an imported file) may define, or shadow, any built-in; otherwise defs that call
 // known macros are kept verbatim and restored by position. `litget` switches the literal-get law.
 fun xaoOptimizeProgramGuardedResLg(forms: List<Any?>, laws: Any?, maxIters: Long, nodeCap: Long, requireLeanCert: Boolean, res: List<Any?>, litget: Boolean): Any? {
-    if (res[1] != null || res[4] != null || xaoT15UnsafeFormsP(forms) != null) {
+    if (res[1] != null ||
+        res[4] != null ||
+        xaoModDepthExceededP(forms) != null ||
+        xaoT15UnsafeFormsP(forms) != null) {
         return xaoGuardKeepAll(forms)
     } else {
         val sc = xaoMgScanToplevel(forms, null, res[0])

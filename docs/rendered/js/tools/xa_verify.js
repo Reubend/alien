@@ -87,6 +87,7 @@ function xanRunSelfTest() {
   const pt18c = xanStT18cBorrows();
   const pt21 = xanStT21DynRefines();
   const pt21a = xanStT21aNewtypes();
+  const pdeep = xanStDeepVcScaling();
   const pfs = (
     al_bool((!al_truthy(xanRegularFileP("/dev/null")))) &&
     al_bool((!al_truthy(xanRegularFileP("/nonexistent_xan_reg_probe"))))
@@ -151,7 +152,11 @@ function xanRunSelfTest() {
                                                                                                                     al_truthy(p29)
                                                                                                                       ? (
                                                                                                                         al_truthy(p30)
-                                                                                                                          ? (al_truthy(pt18c) ? (al_truthy(pt21) ? (al_truthy(pt21a) ? pfs : null) : null) : null)
+                                                                                                                          ? (
+                                                                                                                            al_truthy(pt18c)
+                                                                                                                              ? (al_truthy(pt21) ? (al_truthy(pt21a) ? (al_truthy(pdeep) ? pfs : null) : null) : null)
+                                                                                                                              : null
+                                                                                                                          )
                                                                                                                           : null
                                                                                                                       )
                                                                                                                       : null

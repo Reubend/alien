@@ -452,30 +452,50 @@ export function xaoSpecialOpaqueHeadP(sym_2: unknown): unknown {
   }
 }
 
-/** Recursively intern a list of argument expressions into the e-graph. */
-export function xaoAddExprList(args: unknown, eg: unknown, impureFns: unknown, shadow: unknown, acc: unknown): unknown {
-  if ((args === null)) {
-    return [reverse(acc), eg];
+/**
+ * Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+ * When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+ */
+// local
+function xaoAddExprWork(retP: boolean, val: unknown, stk: readonly (readonly unknown[])[], eg: readonly unknown[], impureFns: unknown, shadow: XaoShadowSet): [bigint, readonly unknown[]] {
+  if (al_truthy(retP)) {
+    if ((stk === null)) {
+      return [val, eg];
+    } else {
+      const fr = head(stk);
+      const rest = tail(stk);
+      const op = al_at(fr, 0n);
+      const rem = al_at(fr, 1n);
+      const acc = cons(val, al_at(fr, 2n));
+      if ((rem === null)) {
+        const [nid, eg1] = xaoInternRaw([sym("app"), op, reverse(acc)], eg, impureFns, shadow);
+        return xaoAddExprWork(true, nid, rest, eg1, impureFns, shadow);
+      } else {
+        return xaoAddExprWork(null, head(rem), cons([op, tail(rem), acc], rest), eg, impureFns, shadow);
+      }
+    }
+  } else if (((!pairp(val)) ||
+    (!symbolp(head(val))) ||
+    (!al_truthy(xaoProperListP(val))) ||
+    al_truthy(xaoSpecialOpaqueHeadP(head(val))) ||
+    shadow.has(head(val)))) {
+    const [nid, eg1] = xaoInternRaw(cons(sym("leaf"), val), eg, impureFns, shadow);
+    return xaoAddExprWork(true, nid, stk, eg1, impureFns, shadow);
   } else {
-    const [cid, eg1] = xaoAddExpr(head(args), eg, impureFns, shadow);
-    return xaoAddExprList(tail(args), eg1, impureFns, shadow, cons(cid, acc));
+    const op = head(val);
+    const args = tail(val);
+    if ((args === null)) {
+      const [nid, eg1] = xaoInternRaw([sym("app"), op, null], eg, impureFns, shadow);
+      return xaoAddExprWork(true, nid, stk, eg1, impureFns, shadow);
+    } else {
+      return xaoAddExprWork(null, head(args), cons([op, tail(args), null], stk), eg, impureFns, shadow);
+    }
   }
 }
 
-/** Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads. */
+/** Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads. */
 export function xaoAddExpr(expr: unknown, eg: unknown, impureFns: unknown, shadow: unknown): unknown {
-  if (((!pairp(expr)) ||
-    (!symbolp(head(expr))) ||
-    (!al_truthy(xaoProperListP(expr))) ||
-    al_truthy(xaoSpecialOpaqueHeadP(head(expr))) ||
-    shadow.has(head(expr)))) {
-    return xaoInternRaw(cons(sym("leaf"), expr), eg, impureFns, shadow);
-  } else {
-    const op = head(expr);
-    const args = tail(expr);
-    const [cids, eg1] = xaoAddExprList(args, eg, impureFns, shadow, null);
-    return xaoInternRaw([sym("app"), op, cids], eg1, impureFns, shadow);
-  }
+  return xaoAddExprWork(null, expr, null, eg, impureFns, shadow);
 }
 
 /** Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID. */

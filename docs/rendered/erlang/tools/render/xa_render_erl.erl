@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 145 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 146 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_erl_kw/0, xar_erl_bifs/0, xar_erl_helper_names/0, xar_erl_is_lower/1, xar_erl_is_upper/1, xar_erl_is_digit/1, xar_erl_low_cc/1, xar_erl_hex_esc/1, xar_erl_escape_quoted_loop/6, xar_erl_escape_str/1, xar_erl_escape_atom_q/1, xar_erl_bare_atom_chars_p/3, xar_erl_bare_atom_p/2, xar_fnv1a_loop/4, xar_hash_hex8/1, xar_erl_atom_utf8_len/4, xar_erl_atom_utf8_cut/5, xar_erl_cap_atom/2, xar_erl_atom_lit/2, xar_erl_san_atom_loop/4, xar_erl_fix_atom_head/2, xar_erl_san_atom_base/2, xar_erl_mod_segs_loop/3, xar_erl_mod_atom/2, xar_erl_mangle_bases_and_map/4, xar_erl_mangle_assign2/8, xar_erl_mark_bifs/2, xar_erl_collect_all_udefs/2, xar_erl_build_mangle/2, xar_erl_atom_ident/2, xar_erl_var_loop/5, xar_erl_var_base/1, xar_erl_env_make/8, xar_erl_env_rmap/1, xar_erl_env_used/1, xar_erl_env_kw/1, xar_erl_env_curmod/1, xar_erl_env_aliases/1, xar_erl_env_unqual/1, xar_erl_env_funs/1, xar_erl_env_vars/1, xar_erl_env_with_used/2, xar_erl_env_with_mod/4, xar_erl_alloc_var/2, xar_erl_fresh_tmp/2, xar_erl_find_char_loop/4, xar_erl_fix_float_str/1, xar_erl_f64_lit/1, xar_erl_annotate_line/1, xar_erl_detect_single_mod_loop/2, xar_erl_single_mod/1, xar_erl_is_single_mod_p/2, xar_erl_flat_fn_name/4, xar_erl_count_params_loop/3, xar_fn_fixed_arity/3, xar_erl_bind_params_ex/8, xar_erl_render_type_list/5, xar_erl_resolve_type_atom/3, xar_erl_tvar_name/1, xar_erl_render_type/4, xar_erl_collect_funs_loop/9, xar_erl_add_seen_list/2, xar_erl_resolve_call_target/3, xar_erl_lookup_fun_entry/3, xar_erl_lookup_var_macro/3, xar_erl_pack_var_args/3, xar_erl_pack_rest_args/2, xar_erl_lookup_var_def/2, xar_erl_adt_tag/2, xar_erl_struct_rec_name/3, xar_erl_quote_list/3, xar_erl_render_quote/2, xar_erl_qq_list_has_splice_p/1, xar_erl_qq_plain_list/5, xar_erl_qq_splice_parts/5, xar_erl_render_qq_depth/4, xar_erl_render_qq/3, xar_erl_static_bool_p/2, xar_erl_all_static_bool_p/2, xar_erl_guard_args_safe_in_p/3, xar_erl_guard_safe_in_p/3, xar_erl_guard_safe_p/2, xar_erl_cond_list/4, xar_erl_cond/3, xar_erl_guard_expr_list/4, xar_erl_guard_expr/3, xar_erl_pat_expand_list/2, xar_erl_pat_expand_list_alts/4, xar_erl_expand_or_list/2, xar_erl_expand_or_pat/1, xar_erl_prepend_head/3, xar_erl_pat_list/6, xar_erl_pat_struct_fields/8, xar_erl_render_pat/5, xar_erl_expr_list/4, xar_erl_fold_bin/3, xar_erl_fold_cmp/3, xar_erl_infix_op/1, xar_erl_cmp_op/1, xar_erl_render_seq_items/5, xar_erl_render_body/5, xar_erl_let_prep/6, xar_erl_render_let/7, xar_erl_letstar_loop/5, xar_erl_render_letstar/6, xar_erl_bind_vars_loop/3, xar_erl_render_mvlet/7, xar_erl_fmt_branch/4, xar_erl_render_if/6, xar_erl_render_cond_loop/4, xar_erl_fmt_delim/5, xar_erl_render_andor/5, xar_erl_case_guard_list/4, xar_erl_render_case_clauses/6, xar_erl_render_case/5, xar_erl_pat_is_wild_p/4, xar_erl_render_match_alts/10, xar_erl_render_match_clauses/7, xar_erl_render_match_on_var/6, xar_erl_render_match/5, xar_erl_find_wild_clause/4, xar_erl_render_recv_alts/10, xar_erl_render_recv_clauses/7, xar_erl_render_recv_match/4, xar_erl_map_pairs/2, xar_erl_render_spawn/3, xar_erl_expr/5, xar_erl_call_expr/5, xar_erl_render_asserts/5]).
 
@@ -1522,8 +1522,10 @@ xar_erl_quote_list(Xs, Kw, Acc) ->
         end
     end.
 
-%% Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-xar_erl_render_quote(Q, Kw) ->
+%% Render a scalar quoted Alien datum into Erlang syntax.
+% local
+% -spec xar_erl_render_quote_atom(any(), any()) -> string().
+xar_erl_render_quote_atom(Q, Kw) ->
     case (Q =:= nil orelse Q =:= []) of
         true -> "nil";
         false -> case (Q =:= true) of
@@ -1536,22 +1538,27 @@ xar_erl_render_quote(Q, Kw) ->
                         true -> xar_erl_escape_str(Q);
                         false -> case is_atom(Q) of
                             true -> xar_erl_atom_lit(al_str(Q), Kw);
-                            false -> case (is_tuple(Q) andalso element(1, Q) =:= al_vec) of
-                                true -> ("{al_vec, " ++ xar_erl_quote_list(xar_vec_to_list(Q), Kw, nil) ++ "}");
-                                false -> case (is_list(Q) andalso Q =/= []) of
-                                    true -> case (is_atom(al_car(Q)) andalso (al_car(Q) =:= '__xa_vec_lit')) of
-                                        true -> ("{al_vec, " ++ xar_erl_quote_list(al_cdr(Q), Kw, nil) ++ "}");
-                                        false -> xar_erl_quote_list(Q, Kw, nil)
-                                    end;
-                                    false -> xar_erl_escape_str(format_sexp(Q))
-                                end
-                            end
+                            false -> xar_erl_escape_str(format_sexp(Q))
                         end
                     end
                 end
             end
         end
     end.
+
+%% Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+xar_erl_render_quote(Q, Kw) ->
+    Cfg = al_vec(["[", "]", "{al_vec, [", "]}", "[]", 'erl-bar', "[", " | ", "]"]),
+    xar_render_quote_iter(
+        Q,
+        fun(A) -> xar_erl_render_quote_atom(A, Kw) end,
+        fun(Items, IsVec) -> S = xar_fmt_delim("[", "]", Items, "    ", nil, 100),
+            case al_truthy(IsVec) of
+                true -> ("{al_vec, " ++ S ++ "}");
+                false -> S
+            end end,
+        Cfg
+    ).
 
 %% Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
 xar_erl_qq_list_has_splice_p(Xs) ->
@@ -2743,8 +2750,9 @@ xar_erl_andor_fwd(Hn, Args, Env, Stbl, Lvl, Idx, BtStart, Frames) ->
 
 %% and / or in value position (preserves Alien deciding-operand semantics)
 xar_erl_render_andor(Hn, Args, Env, Stbl, Lvl) ->
-    BtStart = xar_erl_bool_tail_start(Args, Env, 0, -1),
-    xar_erl_andor_fwd(Hn, Args, Env, Stbl, Lvl, 0, BtStart, nil).
+    Fargs = xar_flatten_andor_args(Hn, Args, Env),
+    BtStart = xar_erl_bool_tail_start(Fargs, Env, 0, -1),
+    xar_erl_andor_fwd(Hn, Fargs, Env, Stbl, Lvl, 0, BtStart, nil).
 
 %% case (Alien multi-key equality dispatch)
 xar_erl_case_guard_list(Vnm, Keys, Kw, Acc) ->
@@ -3473,22 +3481,38 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
         N,
         xar_erl_m_call(Args, Env, Stbl),
         (((Hn =:= "cons") andalso (N =:= 2)))(begin
-            {values, H, U1} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
-            TlAst = al_car(al_cdr(Args)),
-            case ((TlAst =:= nil orelse TlAst =:= []) orelse
-                ((is_list(TlAst) andalso TlAst =/= []) andalso
-                    is_atom(al_car(TlAst)) andalso
-                    (al_car(TlAst) =:= quote) andalso
-                    al_null(al_car(al_cdr(TlAst))))) of
-                true -> {values, ("[" ++ H ++ "]"), U1};
-                false -> case ((is_list(TlAst) andalso TlAst =/= []) andalso
-                    is_atom(al_car(TlAst)) andalso
-                    al_truthy(xar_str_eq2(al_str(al_car(TlAst)), "list", "cons"))) of
-                    true -> {values, Tl, U2} = xar_erl_expr(TlAst, xar_erl_env_with_used(Env, U1), Stbl, nil, 0),
-                    {values, ("[" ++ H ++ " | " ++ Tl ++ "]"), U2};
-                    false -> {values, Tl_1, U2_1} = xar_erl_expr(TlAst, xar_erl_env_with_used(Env, U1), Stbl, nil, 0),
-                    {values, ("al_cons(" ++ H ++ ", " ++ Tl_1 ++ ")"), U2_1}
-                end
+            {values, Cnt, Hs, Tail} = xar_peel_cons_chain(al_cons(cons, Args), Env, nil, 0),
+            case (Cnt >= 16) of
+                true ->
+                    {values, Hstrs, U1} = xar_erl_expr_list(Hs, Env, Stbl, nil),
+                    case ((Tail =:= nil orelse Tail =:= []) orelse
+                        ((is_list(Tail) andalso Tail =/= []) andalso
+                            is_atom(al_car(Tail)) andalso
+                            (al_car(Tail) =:= quote) andalso
+                            al_null(al_car(al_cdr(Tail))))) of
+                        true -> {values, ("[" ++ string_join(Hstrs, ", ") ++ "]"), U1};
+                        false ->
+                            {values, Tl, U2} = xar_erl_expr(Tail, xar_erl_env_with_used(Env, U1), Stbl, nil, 0),
+                            {values, xar_wrap_cons_chain("al_cons(", ", ", ")", Hstrs, Tl), U2}
+                    end;
+                false ->
+                    {values, H, U1_1} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
+                    TlAst = al_car(al_cdr(Args)),
+                    case ((TlAst =:= nil orelse TlAst =:= []) orelse
+                        ((is_list(TlAst) andalso TlAst =/= []) andalso
+                            is_atom(al_car(TlAst)) andalso
+                            (al_car(TlAst) =:= quote) andalso
+                            al_null(al_car(al_cdr(TlAst))))) of
+                        true -> {values, ("[" ++ H ++ "]"), U1_1};
+                        false -> case ((is_list(TlAst) andalso TlAst =/= []) andalso
+                            is_atom(al_car(TlAst)) andalso
+                            al_truthy(xar_str_eq2(al_str(al_car(TlAst)), "list", "cons"))) of
+                            true -> {values, Tl_1, U2_1} = xar_erl_expr(TlAst, xar_erl_env_with_used(Env, U1_1), Stbl, nil, 0),
+                            {values, ("[" ++ H ++ " | " ++ Tl_1 ++ "]"), U2_1};
+                            false -> {values, Tl_2, U2_2} = xar_erl_expr(TlAst, xar_erl_env_with_used(Env, U1_1), Stbl, nil, 0),
+                            {values, ("al_cons(" ++ H ++ ", " ++ Tl_2 ++ ")"), U2_2}
+                        end
+                    end
             end
         end),
         ("al_car")(1, "car"),
@@ -3496,31 +3520,31 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
         (("al_car(al_cdr(")("))"))(1, "cadr"),
         (("al_cdr(al_cdr(")("))"))(1, "cddr"),
         ((Hn =:= "list"))(begin
-            {values, Avals, U1_1} = xar_erl_expr_list(Args, Env, Stbl, nil),
-            {values, xar_erl_fmt_delim("[", "]", Avals, Lvl, 100), U1_1}
+            {values, Avals, U1_2} = xar_erl_expr_list(Args, Env, Stbl, nil),
+            {values, xar_erl_fmt_delim("[", "]", Avals, Lvl, 100), U1_2}
         end),
         ((Hn =:= "vec"))(begin
-            {values, Avals_1, U1_2} = xar_erl_expr_list(Args, Env, Stbl, nil),
-            {values, xar_erl_fmt_delim("al_vec([", "])", Avals_1, Lvl, 100), U1_2}
+            {values, Avals_1, U1_3} = xar_erl_expr_list(Args, Env, Stbl, nil),
+            {values, xar_erl_fmt_delim("al_vec([", "])", Avals_1, Lvl, 100), U1_3}
         end),
         ("al_nth")(2, "nth"),
         ("lists:reverse")(1, "reverse"),
         (((Hn =:= "append") andalso (N =:= 2)))(begin
-            {values, A, U1_3} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
-            {values, B, U2_2} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_3), Stbl, nil, 0),
-            {values, ("(" ++ A ++ " ++ " ++ B ++ ")"), U2_2}
+            {values, A, U1_4} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
+            {values, B, U2_3} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_4), Stbl, nil, 0),
+            {values, ("(" ++ A ++ " ++ " ++ B ++ ")"), U2_3}
         end),
         (((Hn =:= "make-map") andalso (N =:= 0)))({values, "#{}", U}),
         ((Hn =:= "map"))(case (Args =:= nil orelse Args =:= []) of
             true -> {values, "#{}", U};
             false ->
-                {values, Avals_2, U1_4} = xar_erl_expr_list(Args, Env, Stbl, nil),
-                {values, ("#{" ++ string_join(xar_erl_map_pairs(Avals_2, nil), ", ") ++ "}"), U1_4}
+                {values, Avals_2, U1_5} = xar_erl_expr_list(Args, Env, Stbl, nil),
+                {values, ("#{" ++ string_join(xar_erl_map_pairs(Avals_2, nil), ", ") ++ "}"), U1_5}
         end),
         (case al_truthy(xar_str_eq2(Hn, "map-get", "get")) of true -> (N =:= 2); false -> nil end)(begin
-            {values, M, U1_5} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
-            {values, K, U2_3} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_5), Stbl, nil, 0),
-            {values, ("maps:get(" ++ K ++ ", " ++ M ++ ", nil)"), U2_3}
+            {values, M, U1_6} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
+            {values, K, U2_4} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_6), Stbl, nil, 0),
+            {values, ("maps:get(" ++ K ++ ", " ++ M ++ ", nil)"), U2_4}
         end),
         ("al_map_get_or")(3, "map-get-or", "get-or"),
         ("al_map_fold")(3, "map-fold"),
@@ -3528,28 +3552,28 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
         ("al_list_head_or")(2, "list-head-or"),
         ("al_try_parse_lisp")(1, "try-parse-lisp"),
         (case al_truthy(xar_str_eq2(Hn, "map-has", "has")) of true -> (N =:= 2); false -> nil end)(begin
-            {values, M_1, U1_6} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
-            {values, K_1, U2_4} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_6), Stbl, nil, 0),
-            {values, ("maps:is_key(" ++ K_1 ++ ", " ++ M_1 ++ ")"), U2_4}
+            {values, M_1, U1_7} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
+            {values, K_1, U2_5} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_7), Stbl, nil, 0),
+            {values, ("maps:is_key(" ++ K_1 ++ ", " ++ M_1 ++ ")"), U2_5}
         end),
         (((Hn =:= "map-put") andalso (N =:= 3)))(begin
-            {values, Avals_3, U1_7} = xar_erl_expr_list(Args, Env, Stbl, nil),
-            {values, ("maps:put(" ++ al_car(al_cdr(Avals_3)) ++ ", " ++ al_car(al_cdr(al_cdr(Avals_3))) ++ ", " ++ al_car(Avals_3) ++ ")"), U1_7}
+            {values, Avals_3, U1_8} = xar_erl_expr_list(Args, Env, Stbl, nil),
+            {values, ("maps:put(" ++ al_car(al_cdr(Avals_3)) ++ ", " ++ al_car(al_cdr(al_cdr(Avals_3))) ++ ", " ++ al_car(Avals_3) ++ ")"), U1_8}
         end),
         ("al_put")(3, "put"),
         (case al_truthy(xar_str_eq2(Hn, "map-del", "del")) of true -> (N =:= 2); false -> nil end)(begin
-            {values, M_2, U1_8} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
-            {values, K_2, U2_5} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_8), Stbl, nil, 0),
-            {values, ("maps:remove(" ++ K_2 ++ ", " ++ M_2 ++ ")"), U2_5}
+            {values, M_2, U1_9} = xar_erl_expr(al_car(Args), Env, Stbl, nil, 0),
+            {values, K_2, U2_6} = xar_erl_expr(al_car(al_cdr(Args)), xar_erl_env_with_used(Env, U1_9), Stbl, nil, 0),
+            {values, ("maps:remove(" ++ K_2 ++ ", " ++ M_2 ++ ")"), U2_6}
         end),
         ("maps:keys")(1, "map-keys"),
         (xar_str_eq2(Hn, "string-append", "cat"))(begin
-            {values, Avals_4, U1_9} = xar_erl_expr_list(Args, Env, Stbl, nil),
+            {values, Avals_4, U1_10} = xar_erl_expr_list(Args, Env, Stbl, nil),
             case (Avals_4 =:= nil orelse Avals_4 =:= []) of
-                true -> {values, "\"\"", U1_9};
+                true -> {values, "\"\"", U1_10};
                 false -> case al_null(al_cdr(Avals_4)) of
-                    true -> {values, al_car(Avals_4), U1_9};
-                    false -> {values, ("(" ++ string_join(Avals_4, " ++ ") ++ ")"), U1_9}
+                    true -> {values, al_car(Avals_4), U1_10};
+                    false -> {values, ("(" ++ string_join(Avals_4, " ++ ") ++ ")"), U1_10}
                 end
             end
         end),
@@ -3562,8 +3586,8 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
                 (A0Ast =< 9223372036854775807)) of
                 true -> {values, (al_str(A0Ast) ++ ".0"), U};
                 false ->
-                    {values, A0, U1_10} = xar_erl_expr(A0Ast, Env, Stbl, nil, 0),
-                    {values, ("al_f64(" ++ A0 ++ ")"), U1_10}
+                    {values, A0, U1_11} = xar_erl_expr(A0Ast, Env, Stbl, nil, 0),
+                    {values, ("al_f64(" ++ A0 ++ ")"), U1_11}
             end
         end),
         ("trunc")(1, "f64->int"),
@@ -3582,23 +3606,23 @@ xar_erl_render_collection_call(Hn, Args, N, Env, Stbl, Lvl, Kw, U) ->
         (xar_t21a_erl_call_p(Hn, Env, Stbl))(xar_t21a_erl_call(Hn, Args, Env, Stbl)),
         (xar_adt_ctor_head_p(Hn, Env, Stbl))(begin
             {values, _Ak, _Bk, Vmem, _Tm} = xar_resolve_adt_var(Hn, Env, Stbl),
-            {values, Avals_5, U1_11} = xar_erl_expr_list(Args, Env, Stbl, nil),
+            {values, Avals_5, U1_12} = xar_erl_expr_list(Args, Env, Stbl, nil),
             Tag = xar_erl_adt_tag(Vmem, Kw),
             case (Avals_5 =:= nil orelse Avals_5 =:= []) of
-                true -> {values, ("{" ++ Tag ++ "}"), U1_11};
-                false -> {values, ("{" ++ Tag ++ ", " ++ string_join(Avals_5, ", ") ++ "}"), U1_11}
+                true -> {values, ("{" ++ Tag ++ "}"), U1_12};
+                false -> {values, ("{" ++ Tag ++ ", " ++ string_join(Avals_5, ", ") ++ "}"), U1_12}
             end
         end),
         t(
             begin
                 Target = xar_erl_resolve_call_target(Hn, Env, Stbl),
                 Vk = xar_erl_lookup_var_macro(Hn, Env, Stbl),
-                {values, Avals_6, U1_12} = xar_erl_expr_list(Args, Env, Stbl, nil),
+                {values, Avals_6, U1_13} = xar_erl_expr_list(Args, Env, Stbl, nil),
                 Fvals = case (Vk =:= nil orelse Vk =:= []) of
                     true -> Avals_6;
                     false -> xar_erl_pack_var_args(Avals_6, Vk, nil)
                 end,
-                {values, xar_erl_fmt_delim((Target ++ "("), ")", Fvals, Lvl, 100), U1_12}
+                {values, xar_erl_fmt_delim((Target ++ "("), ")", Fvals, Lvl, 100), U1_13}
             end
         )
     ).
@@ -3635,8 +3659,15 @@ xar_erl_call_expr(Expr, Env, Stbl, InSeq, Lvl) ->
             false -> {values, "nil", U}
         end),
         ((Hn =:= "__xa_vec_lit"))(begin
-            {values, Avals_1, U1_1} = xar_erl_expr_list(Args, Env, Stbl, nil),
-            {values, xar_erl_fmt_delim("al_vec([", "])", Avals_1, Lvl, 100), U1_1}
+            {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+            case (Cnt >= 2) of
+                true ->
+                    {values, Is, U1_1} = xar_erl_expr(Inner, Env, Stbl, nil, 0),
+                    {values, xar_repeat_wrap("al_vec([", "])", Cnt, Is), U1_1};
+                false ->
+                    {values, Avals_1, U1_2} = xar_erl_expr_list(Args, Env, Stbl, nil),
+                    {values, xar_erl_fmt_delim("al_vec([", "])", Avals_1, Lvl, 100), U1_2}
+            end
         end),
         ((Hn =:= "->>"))(xar_erl_expr(xar_desugar_thread(Args, Env), Env, Stbl, InSeq, Lvl)),
         ((Hn =:= "if"))(case (N < 2) of
@@ -3657,8 +3688,8 @@ xar_erl_call_expr(Expr, Env, Stbl, InSeq, Lvl) ->
         ((Hn =:= "cond"))(xar_erl_render_cond_loop(Args, Env, Stbl, Lvl)),
         (xar_str_eq2(Hn, "and", "or"))(xar_erl_render_andor(Hn, Args, Env, Stbl, Lvl)),
         (((Hn =:= "not") andalso (N =:= 1)))(begin
-            {values, S, U1_2} = xar_erl_cond(al_car(Args), Env, Stbl),
-            {values, ("(not " ++ S ++ ")"), U1_2}
+            {values, S, U1_3} = xar_erl_cond(al_car(Args), Env, Stbl),
+            {values, ("(not " ++ S ++ ")"), U1_3}
         end),
         (xar_str_eq2(Hn, "let", "par-let"))(case (not (is_list(Args) andalso Args =/= [])) of
             true -> {values, "nil", U};
@@ -3713,10 +3744,10 @@ xar_erl_call_expr(Expr, Env, Stbl, InSeq, Lvl) ->
                 true -> Lvl;
                 false -> al_wrap((Lvl + 1))
             end,
-            {values, Bstr, U1_3} = xar_erl_render_body(Args, Env, Stbl, true, Ilvl),
+            {values, Bstr, U1_4} = xar_erl_render_body(Args, Env, Stbl, true, Ilvl),
             case al_truthy(InSeq) of
-                true -> {values, ("% with-arena\n" ++ xar_indent(Ilvl) ++ Bstr), U1_3};
-                false -> {values, ("begin\n" ++ xar_indent(Ilvl) ++ "% with-arena\n" ++ xar_indent(Ilvl) ++ Bstr ++ "\n" ++ xar_indent(Lvl) ++ "end"), U1_3}
+                true -> {values, ("% with-arena\n" ++ xar_indent(Ilvl) ++ Bstr), U1_4};
+                false -> {values, ("begin\n" ++ xar_indent(Ilvl) ++ "% with-arena\n" ++ xar_indent(Ilvl) ++ Bstr ++ "\n" ++ xar_indent(Lvl) ++ "end"), U1_4}
             end
         end),
         ((Hn =:= "case"))(case (not (is_list(Args) andalso Args =/= [])) of

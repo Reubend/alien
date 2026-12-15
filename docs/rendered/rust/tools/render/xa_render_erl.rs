@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 146 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -1372,8 +1372,9 @@ pub fn xar_erl_quote_list(xs: Val, kw: Val, acc: Val) -> Val {
     }
 }
 
-/// Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-pub fn xar_erl_render_quote(q: Val, kw: Val) -> Val {
+/// Render a scalar quoted Alien datum into Erlang syntax.
+// local
+fn xar_erl_render_quote_atom(q: Val, kw: Val) -> String {
     if q.is_none() {
         "nil"
     } else if al_eq(q, true) {
@@ -1386,17 +1387,29 @@ pub fn xar_erl_render_quote(q: Val, kw: Val) -> Val {
         xar_erl_escape_str(q)
     } else if symbolp(q) {
         xar_erl_atom_lit(q.to_string(), kw)
-    } else if vecp(q) {
-        concat("{al_vec, ", xar_erl_quote_list(xar_vec_to_list(q), kw, None), "}")
-    } else if pairp(q) {
-        if (symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit"))) {
-            concat("{al_vec, ", xar_erl_quote_list(tail(q), kw, None), "}")
-        } else {
-            xar_erl_quote_list(q, kw, None)
-        }
     } else {
         xar_erl_escape_str(format_sexp(q))
     }
+}
+
+/// Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+pub fn xar_erl_render_quote(q: Val, kw: Val) -> Val {
+    let cfg = vec!["[", "]", "{al_vec, [", "]}", "[]", sym("erl-bar"), "[", " | ", "]"];
+    xar_render_quote_iter(
+        q,
+        (|a| {
+            xar_erl_render_quote_atom(a, kw)
+        }),
+        (|items, is_vec| {
+            let s = xar_fmt_delim("[", "]", items, "    ", None, 100);
+            if al_truthy(&(is_vec)) {
+                concat("{al_vec, ", s, "}")
+            } else {
+                s
+            }
+        }),
+        cfg
+    )
 }
 
 /// Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
@@ -2515,8 +2528,9 @@ fn xar_erl_andor_fwd(hn: String, args: Val, env: Val, stbl: Val, lvl: i64, idx: 
 
 /// and / or in value position (preserves Alien deciding-operand semantics)
 pub fn xar_erl_render_andor(hn: Val, args: Val, env: Val, stbl: Val, lvl: Val) -> Val {
-    let bt_start = xar_erl_bool_tail_start(args, env, 0, -1);
-    xar_erl_andor_fwd(hn, args, env, stbl, lvl, 0, bt_start, None)
+    let fargs = xar_flatten_andor_args(hn, args, env);
+    let bt_start = xar_erl_bool_tail_start(fargs, env, 0, -1);
+    xar_erl_andor_fwd(hn, fargs, env, stbl, lvl, 0, bt_start, None)
 }
 
 /// case (Alien multi-key equality dispatch)
@@ -3132,22 +3146,37 @@ fn xar_erl_render_collection_call(hn: String, args: Val, n: i64, env: Val, stbl:
         xar_erl_m_call(args, env, stbl),
         ((hn == "cons") && (n == 2))(
             {
-                let (h, u1) = xar_erl_expr(head(args), env, stbl, None, 0);
-                let tl_ast = head(tail(args));
-                if (tl_ast.is_none() ||
-                    (pairp(tl_ast) &&
-                        symbolp(head(tl_ast)) &&
-                        al_eq(head(tl_ast), sym("quote")) &&
-                        head(tail(tl_ast)).is_none())) {
-                    (concat("[", h, "]"), u1)
-                } else if (pairp(tl_ast) &&
-                    symbolp(head(tl_ast)) &&
-                    al_truthy(&(xar_str_eq2(head(tl_ast).to_string(), "list", "cons")))) {
-                    let (tl, u2) = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0);
-                    (concat("[", h, " | ", tl, "]"), u2)
+                let (cnt, hs, tail_2) = xar_peel_cons_chain(cons(sym("cons"), args), env, None, 0);
+                if (cnt >= 16) {
+                    let (hstrs, u1) = xar_erl_expr_list(hs, env, stbl, None);
+                    if (tail_2.is_none() ||
+                        (pairp(tail_2) &&
+                            symbolp(head(tail_2)) &&
+                            al_eq(head(tail_2), sym("quote")) &&
+                            head(tail(tail_2)).is_none())) {
+                        (concat("[", string_join(hstrs, ", "), "]"), u1)
+                    } else {
+                        let (tl, u2) = xar_erl_expr(tail_2, xar_erl_env_with_used(env, u1), stbl, None, 0);
+                        (xar_wrap_cons_chain("al_cons(", ", ", ")", hstrs, tl), u2)
+                    }
                 } else {
-                    let (tl, u2) = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0);
-                    (concat("al_cons(", h, ", ", tl, ")"), u2)
+                    let (h, u1) = xar_erl_expr(head(args), env, stbl, None, 0);
+                    let tl_ast = head(tail(args));
+                    if (tl_ast.is_none() ||
+                        (pairp(tl_ast) &&
+                            symbolp(head(tl_ast)) &&
+                            al_eq(head(tl_ast), sym("quote")) &&
+                            head(tail(tl_ast)).is_none())) {
+                        (concat("[", h, "]"), u1)
+                    } else if (pairp(tl_ast) &&
+                        symbolp(head(tl_ast)) &&
+                        al_truthy(&(xar_str_eq2(head(tl_ast).to_string(), "list", "cons")))) {
+                        let (tl, u2) = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0);
+                        (concat("[", h, " | ", tl, "]"), u2)
+                    } else {
+                        let (tl, u2) = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0);
+                        (concat("al_cons(", h, ", ", tl, ")"), u2)
+                    }
                 }
             }
         ),
@@ -3360,8 +3389,14 @@ pub fn xar_erl_call_expr(expr: Val, env: Val, stbl: Val, in_seq: Val, lvl: Val) 
         (hn == "quasiquote")((if pairp(args) { xar_erl_render_qq(head(args), env, stbl) } else { ("nil", u) })),
         (hn == "__xa_vec_lit")(
             {
-                let (avals, u1) = xar_erl_expr_list(args, env, stbl, None);
-                (xar_erl_fmt_delim("al_vec([", "])", avals, lvl, 100), u1)
+                let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+                if (cnt >= 2) {
+                    let (is, u1) = xar_erl_expr(inner, env, stbl, None, 0);
+                    (xar_repeat_wrap("al_vec([", "])", cnt, is), u1)
+                } else {
+                    let (avals, u1) = xar_erl_expr_list(args, env, stbl, None);
+                    (xar_erl_fmt_delim("al_vec([", "])", avals, lvl, 100), u1)
+                }
             }
         ),
         (hn == "->>")(xar_erl_expr(xar_desugar_thread(args, env), env, stbl, in_seq, lvl)),

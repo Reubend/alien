@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 66 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1288,8 +1288,9 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-/// Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-[[nodiscard]] std::string xar_kt_render_quote(auto q) {
+/// Render a scalar quoted Alien datum into Kotlin syntax.
+// local
+[[nodiscard]] std::string xar_kt_render_quote_atom(auto q) {
   if (al_is_null(q)) {
     return "null";
   } else if (al_eq(q, true)) {
@@ -1302,17 +1303,36 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     return xar_kt_escape_str(al_narrow<std::string>(q));
   } else if (al_is_sym(q)) {
     return xar_kt_escape_str(al_str(q));
-  } else if (al_is_vec(q)) {
-    return xar_kt_render_quote_list(xar_vec_to_list(q), nullptr);
-  } else if (al_is_pair(q)) {
-    if (al_is_sym(al_head(q)) && al_eq(al_head(q), al_sym("__xa_vec_lit"))) {
-      return xar_kt_render_quote_list(al_tail(q), nullptr);
-    } else {
-      return xar_kt_render_quote_list(q, nullptr);
-    }
   } else {
     return xar_kt_escape_str(al_format_sexp(q));
   }
+}
+
+/// Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+[[nodiscard]] std::string xar_kt_render_quote(auto q) {
+  const auto cfg = std::vector<AlVal>{
+    "listOf(",
+    ")",
+    "listOf(",
+    ")",
+    "emptyList()",
+    al_sym("cons"),
+    "Pair(",
+    ", ",
+    ")",
+  };
+  return xar_render_quote_iter(
+    q,
+    xar_kt_render_quote_atom,
+    [=](auto items, [[maybe_unused]] auto _is_vec) -> AlVal {
+      if (al_is_null(items)) {
+        return "emptyList()";
+      } else {
+        return xar_fmt_delim_packed("listOf(", ")", items, "    ", nullptr, int64_t{96});
+      }
+    },
+    cfg
+  );
 }
 
 /// Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
@@ -1516,7 +1536,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     }
   } else if ((!al_truthy(local)) && al_truthy(xar_str_eq2(hn, "and", "or")) && (n >= int64_t{2})) {
     return xar_fmt_bin_chain(
-      xar_kt_render_cond_list(args, env, stbl, nullptr),
+      xar_kt_render_cond_list(xar_flatten_andor_args(hn, args, env), env, stbl, nullptr),
       (al_equal(hn, "and") ? "&&" : "||"),
       "    ",
       int64_t{96}
@@ -1893,17 +1913,18 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 // local
 [[nodiscard]] AlVal xar_kt_render_std_builtin(std::string hn, auto args, int64_t n, auto env, auto stbl) {
   if (al_truthy(xar_str_eq2(hn, "and", "or"))) {
-    if (!al_is_pair(args)) {
+    const auto fargs = xar_flatten_andor_args(hn, args, env);
+    if (!al_is_pair(fargs)) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if ((n == int64_t{1}) || (!al_is_pair(al_tail(args)))) {
-      return xar_kt_render_expr(al_head(args), env, stbl);
+    } else if (!al_is_pair(al_tail(fargs))) {
+      return xar_kt_render_expr(al_head(fargs), env, stbl);
     } else {
       return xar_fmt_bin_chain(
-        xar_kt_render_cond_list(args, env, stbl, nullptr),
+        xar_kt_render_cond_list(fargs, env, stbl, nullptr),
         (al_equal(hn, "and") ? "&&" : "||"),
         "    ",
         int64_t{96}
@@ -1937,7 +1958,18 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if (al_equal(hn, "f64-trunc") && (n == int64_t{1})) {
     return al_cat("kotlin.math.truncate(", xar_kt_render_expr(al_head(args), env, stbl), ")");
   } else if (al_equal(hn, "cons") && (n == int64_t{2})) {
-    return al_cat("Pair(", xar_kt_render_expr(al_head(args), env, stbl), ", ", xar_kt_render_expr(al_head(al_tail(args)), env, stbl), ")");
+    const auto [cnt, hs, tail] = xar_peel_cons_chain(al_cons(al_sym("cons"), args), env, nullptr, int64_t{0});
+    if (cnt >= int64_t{16}) {
+      return xar_wrap_cons_chain(
+        "Pair(",
+        ", ",
+        ")",
+        xar_kt_render_expr_list(hs, env, stbl, nullptr),
+        xar_kt_render_expr(tail, env, stbl)
+      );
+    } else {
+      return al_cat("Pair(", xar_kt_render_expr(al_head(args), env, stbl), ", ", xar_kt_render_expr(al_head(al_tail(args)), env, stbl), ")");
+    }
   } else if (al_equal(hn, "car") && (n == int64_t{1})) {
     return al_cat(xar_kt_wrap_recv(xar_kt_render_expr(al_head(args), env, stbl)), ".first");
   } else if (al_equal(hn, "cdr") && (n == int64_t{1})) {
@@ -1945,7 +1977,21 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   } else if ((al_equal(hn, "list") || al_equal(hn, "vec") || al_equal(hn, "__xa_vec_lit")) &&
     (n == int64_t{0})) {
     return "emptyList()";
-  } else if (al_equal(hn, "list") || al_equal(hn, "vec") || al_equal(hn, "__xa_vec_lit")) {
+  } else if (al_equal(hn, "__xa_vec_lit")) {
+    const auto [cnt, inner] = xar_peel_singleton_vec(al_cons(al_sym("__xa_vec_lit"), args), int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl));
+    } else {
+      return xar_fmt_delim_packed(
+        "listOf(",
+        ")",
+        xar_kt_render_expr_list(args, env, stbl, nullptr),
+        "    ",
+        nullptr,
+        int64_t{96}
+      );
+    }
+  } else if (al_equal(hn, "list") || al_equal(hn, "vec")) {
     return xar_fmt_delim_packed(
       "listOf(",
       ")",
@@ -2184,11 +2230,16 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return xar_kt_env_lookup(raw, env, stbl);
     }
   } else if (al_is_vec(expr)) {
-    const auto vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr);
-    if (al_is_null(vals)) {
-      return "emptyList()";
+    const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl));
     } else {
-      return xar_fmt_delim_packed("listOf(", ")", vals, "    ", nullptr, int64_t{96});
+      const auto vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr);
+      if (al_is_null(vals)) {
+        return "emptyList()";
+      } else {
+        return xar_fmt_delim_packed("listOf(", ")", vals, "    ", nullptr, int64_t{96});
+      }
     }
   } else if (al_is_pair(expr)) {
     if (al_is_sym(al_head(expr))) {

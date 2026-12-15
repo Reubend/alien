@@ -2105,9 +2105,11 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 [[maybe_unused]] static const int xar_init_59 = []() -> int {
   (void)(xar_cge_m_twin(
-    def(
-      xar_l_render_quote,
+    def_(
+      xar_l_render_quote_atom,
       q(),
+      _to_,
+      str,
       [&]() -> AlVal {
         if (al_is_null(q)) {
           return xar_l_pick("nil", "nullptr");
@@ -2121,17 +2123,45 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
           return xar_l_escape_str(q);
         } else if (al_is_sym(q)) {
           return al_cat(xar_l_pick("alSym(", "al_sym("), xar_l_escape_str(al_str(q)), ")");
-        } else if (al_is_vec(q)) {
-          return xar_l_render_quote_list(xar_vec_to_list(q), nullptr);
-        } else if (al_is_pair(q)) {
-          if (al_is_sym(al_head(q)) && al_eq(al_head(q), al_sym("__xa_vec_lit"))) {
-            return xar_l_render_quote_list(al_tail(q), nullptr);
-          } else {
-            return xar_l_render_quote_list(q, nullptr);
-          }
         } else {
           return xar_l_escape_str(al_format_sexp(q));
         }
+      }()
+    )
+  ));
+  return 0;
+}();
+
+[[maybe_unused]] static const int xar_init_60 = []() -> int {
+  (void)(xar_cge_m_twin(
+    def(
+      xar_l_render_quote,
+      q(),
+      [&]() -> AlVal {
+        const auto opn = xar_l_pick("[]any{", "sexp(");
+        const auto cls = xar_l_pick("}", ")");
+        const auto u = xar_l_pick("\t", "  ");
+        const auto tr = xar_l_pick(true, nullptr);
+        const auto lim = xar_l_pick(int64_t{96}, int64_t{88});
+        const auto cfg = std::vector<AlVal>{
+          opn,
+          cls,
+          opn,
+          cls,
+          al_cat(opn, cls),
+          al_sym("cons"),
+          xar_l_pick("alCons(", "al_cons("),
+          ", ",
+          ")",
+        };
+        return xar_render_quote_iter(
+          q,
+          xar_l_render_quote_atom,
+          [=](auto items, [[maybe_unused]] auto _is_vec) -> AlVal {
+            return xar_fmt_delim(opn, cls, items, u, tr, lim);
+          },
+          cfg
+        );
       }()
     )
   ));
@@ -2155,7 +2185,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_61 = []() -> int {
+[[maybe_unused]] static const int xar_init_62 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_qq,
@@ -2227,7 +2257,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_63 = []() -> int {
+[[maybe_unused]] static const int xar_init_64 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_cond_list,
@@ -2351,23 +2381,24 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
 
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 [[nodiscard]] AlVal xar_go_render_andor(auto hn, auto args, auto env, auto stbl) {
-  if (!al_is_pair(args)) {
+  const auto fargs = xar_flatten_andor_args(hn, args, env);
+  if (!al_is_pair(fargs)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if (!al_is_pair(al_tail(args))) {
-    return xar_go_render_expr(al_head(args), env, stbl);
+  } else if (!al_is_pair(al_tail(fargs))) {
+    return xar_go_render_expr(al_head(fargs), env, stbl);
   } else {
     return xar_go_andor_collect(
       hn,
       (al_equal(hn, "and") ? al_str("alAnd") : al_str("alOr")),
-      args,
+      fargs,
       env,
       stbl,
       int64_t{0},
-      xar_andor_bool_tail_start(args, env, int64_t{0}, int64_t{-1}),
+      xar_andor_bool_tail_start(fargs, env, int64_t{0}, int64_t{-1}),
       nullptr
     );
   }
@@ -2417,7 +2448,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     al_equal(op, "=="));
 }
 
-[[maybe_unused]] static const int xar_init_72 = []() -> int {
+[[maybe_unused]] static const int xar_init_73 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_cmp_chain,
@@ -2487,7 +2518,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_75 = []() -> int {
+[[maybe_unused]] static const int xar_init_76 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_expr_list,
@@ -2549,7 +2580,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_79 = []() -> int {
+[[maybe_unused]] static const int xar_init_80 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_adt_vname,
@@ -2604,7 +2635,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_81 = []() -> int {
+[[maybe_unused]] static const int xar_init_82 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_render_adt_lit,
@@ -2657,7 +2688,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_83 = []() -> int {
+[[maybe_unused]] static const int xar_init_84 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_special_head_p,
@@ -2818,7 +2849,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   return xar_fmt_delim(al_cat(fn, "("), ")", vals, "\t", true, int64_t{96});
 }
 
-[[maybe_unused]] static const int xar_init_88 = []() -> int {
+[[maybe_unused]] static const int xar_init_89 = []() -> int {
   (void)(xar_cge_m_twin(
     def_(
       xar_l_m_call,
@@ -2851,14 +2882,21 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     "alUnquote"(int64_t{1}, "unquote"),
     "alUnquoteSplice"(int64_t{1}, "unquote-splicing"),
     (al_equal(hn, "->>"))(xar_go_render_expr(xar_desugar_thread(args, env), env, stbl)),
-    (al_equal(hn, "__xa_vec_lit"))(xar_fmt_delim(
-      "[]any{",
-      "}",
-      xar_go_render_expr_list(args, env, stbl, nullptr),
-      "\t",
-      true,
-      int64_t{96}
-    )),
+    (al_equal(hn, "__xa_vec_lit"))([&]() -> AlVal {
+      const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+      if (cnt >= int64_t{2}) {
+        return xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl));
+      } else {
+        return xar_fmt_delim(
+          "[]any{",
+          "}",
+          xar_go_render_expr_list(args, env, stbl, nullptr),
+          "\t",
+          true,
+          int64_t{96}
+        );
+      }
+    }()),
     (xar_str_eq2(hn, "and", "or"))(xar_go_render_andor(hn, args, env, stbl)),
     "alEq"(int64_t{2}, "eq"),
     "alEqual"(int64_t{2}, "equal"),
@@ -2922,7 +2960,20 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
     "alStr"(int64_t{1}, "str", "number-to-string", "symbol-to-string", "f64->str"),
     "alSym"(int64_t{1}, "string-to-symbol", "sym"),
     "alInt"(int64_t{1}, "int", "string-to-number", "f64->int"),
-    "alCons"(int64_t{2}, "cons"),
+    (al_equal(hn, "cons") && (n == int64_t{2}))([&]() -> AlVal {
+      const auto [cnt, hs, tail] = xar_peel_cons_chain(expr, env, nullptr, int64_t{0});
+      if (cnt >= int64_t{16}) {
+        return xar_wrap_cons_chain(
+          "alCons(",
+          ", ",
+          ")",
+          xar_go_render_expr_list(hs, env, stbl, nullptr),
+          xar_go_render_expr(tail, env, stbl)
+        );
+      } else {
+        return xar_go_m_call("alCons(", ")", args, env, stbl);
+      }
+    }()),
     (al_equal(hn, "car") && (n == int64_t{1}))([&]() -> AlVal {
       const auto pacc = xar_t15_go_pair_field_access(hn, al_head(args), env, stbl);
       if (!al_is_null(pacc)) {
@@ -3054,14 +3105,19 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
       return xar_go_env_lookup(al_str(expr), env, stbl);
     }
   } else if (al_is_vec(expr)) {
-    return xar_fmt_delim(
-      "[]any{",
-      "}",
-      xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr),
-      "\t",
-      true,
-      int64_t{96}
-    );
+    const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl));
+    } else {
+      return xar_fmt_delim(
+        "[]any{",
+        "}",
+        xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr),
+        "\t",
+        true,
+        int64_t{96}
+      );
+    }
   } else if (al_is_pair(expr)) {
     const auto hd = al_head(expr);
     if (al_is_sym(hd)) {
@@ -3076,7 +3132,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_91 = []() -> int {
+[[maybe_unused]] static const int xar_init_92 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_or,
@@ -3138,7 +3194,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_94 = []() -> int {
+[[maybe_unused]] static const int xar_init_95 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_scrut_is_struct_p,
@@ -3208,7 +3264,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_96 = []() -> int {
+[[maybe_unused]] static const int xar_init_97 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_struct_name,
@@ -3337,7 +3393,7 @@ inline int64_t al_bytes_find_byte(const std::string& s, int64_t start, int64_t b
   }
 }
 
-[[maybe_unused]] static const int xar_init_100 = []() -> int {
+[[maybe_unused]] static const int xar_init_101 = []() -> int {
   (void)(xar_cge_m_twin(
     def(
       xar_l_pat_collect_list_binds,

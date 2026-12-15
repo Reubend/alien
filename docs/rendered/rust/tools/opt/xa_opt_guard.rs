@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 39 fns, 0 structs | 8 effectful]
+// [Alien pure view (rust) | 42 fns, 0 structs | 8 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -753,37 +753,95 @@ pub fn xao_mg_scan_toplevel(forms: Vec<Val>, strict: bool, m: XaoSymSet) -> (boo
     }
 }
 
-/// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
-/// stats when imports are unresolved).
-pub fn xao_count_defuns(forms: Vec<Val>, acc: i64) -> i64 {
-    if forms.is_none() {
-        acc
+/// Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+// local
+fn xao_mod_depth_work(stk: Vec<(Vec<Val>, i64)>, max_d: i64) -> bool {
+    if stk.is_none() {
+        None
     } else {
-        let f = head(forms);
-        if (pairp(f) &&
-            al_eq(head(f), sym("module")) &&
-            (xao_proper_list_len(f) >= 2) &&
-            symbolp(head(tail(f)))) {
-            xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(f)), acc))
-        } else if al_truthy(&(xao_opt_impl_form_p(f))) {
-            xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(f)), acc))
-        } else if al_truthy(&(xao_opt_param_impl_form_p(f))) {
-            xao_count_defuns(tail(forms), xao_count_defuns(tail(tail(tail(f))), acc))
-        } else if al_truthy(&(xao_opt_defun_form_p(f))) {
-            xao_count_defuns(tail(forms), al_wrap((acc + 1)))
+        let it = head(stk);
+        let forms = head(it);
+        let d = tail(it);
+        let rest = tail(stk);
+        if (!pairp(forms)) {
+            xao_mod_depth_work(rest, max_d)
         } else {
-            xao_count_defuns(tail(forms), acc)
+            let f = head(forms);
+            let tail_2 = tail(forms);
+            if (pairp(f) &&
+                al_eq(head(f), sym("module")) &&
+                pairp(tail(f)) &&
+                al_truthy(&(xao_proper_list_p(f)))) {
+                if (d >= max_d) {
+                    true
+                } else {
+                    xao_mod_depth_work(cons(
+                        cons(tail(tail(f)), al_wrap((d + 1))),
+                        (if pairp(tail_2) { cons(cons(tail_2, d), rest) } else { rest })
+                    ), max_d)
+                }
+            } else {
+                xao_mod_depth_work((if pairp(tail_2) { cons(cons(tail_2, d), rest) } else { rest }), max_d)
+            }
         }
     }
 }
 
+/// True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+pub fn xao_mod_depth_exceeded_p(forms: Vec<Val>) -> bool {
+    xao_mod_depth_work(vec![cons(forms, 0)], 16)
+}
+
+/// Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+// local
+fn xao_count_defuns_work(stk: Vec<Vec<Val>>, acc: i64) -> i64 {
+    if stk.is_none() {
+        acc
+    } else {
+        let forms = head(stk);
+        let rest = tail(stk);
+        if (!pairp(forms)) {
+            xao_count_defuns_work(rest, acc)
+        } else {
+            let f = head(forms);
+            let tail_2 = tail(forms);
+            let r1 = (if pairp(tail_2) { cons(tail_2, rest) } else { rest });
+            if (pairp(f) &&
+                al_eq(head(f), sym("module")) &&
+                (xao_proper_list_len(f) >= 2) &&
+                symbolp(head(tail(f)))) {
+                xao_count_defuns_work(cons(tail(tail(f)), r1), acc)
+            } else if al_truthy(&(xao_opt_impl_form_p(f))) {
+                xao_count_defuns_work(cons(tail(tail(f)), r1), acc)
+            } else if al_truthy(&(xao_opt_param_impl_form_p(f))) {
+                xao_count_defuns_work(cons(tail(tail(tail(f))), r1), acc)
+            } else if al_truthy(&(xao_opt_defun_form_p(f))) {
+                xao_count_defuns_work(r1, al_wrap((acc + 1)))
+            } else {
+                xao_count_defuns_work(r1, acc)
+            }
+        }
+    }
+}
+
+/// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
+/// stats when imports are unresolved).
+pub fn xao_count_defuns(forms: Vec<Val>, acc: i64) -> i64 {
+    xao_count_defuns_work(vec![forms], acc)
+}
+
 /// Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 /// #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+/// Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 // !caps: (!fs-ro !try)
 pub fn xao_mg_resolve(forms: Vec<Val>, dir: String, lib_dirs: XaoStrList) -> Vec<Val> {
-    let m0 = xao_mg_collect(forms, None, None, HashMap::new());
-    let me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, HashMap::new()));
-    let (m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc) = xao_mg_import_loop_t(xao_mg_imports(forms, None), forms, cons(dir, lib_dirs), m0, None, me0, HashMap::new(), None, HashMap::new(), HashMap::new(), HashMap::new());
-    vec![m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls]
+    if al_truthy(&(xao_mod_depth_exceeded_p(forms))) {
+        vec![HashMap::new(), true, HashMap::new(), HashMap::new(), true, HashMap::new()]
+    } else {
+        let m0 = xao_mg_collect(forms, None, None, HashMap::new());
+        let me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, HashMap::new()));
+        let (m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc) = xao_mg_import_loop_t(xao_mg_imports(forms, None), forms, cons(dir, lib_dirs), m0, None, me0, HashMap::new(), None, HashMap::new(), HashMap::new(), HashMap::new());
+        vec![m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls]
+    }
 }
 

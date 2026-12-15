@@ -3910,15 +3910,65 @@ xar_st_deep_ifcond_ok() ->
     Langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"],
     SIf = ("(def f (x) " ++ xar_st_nest_src("(if x ", 4000, "1", " 0)", nil, nil) ++ ")\n"),
     SCd = ("(def f (x) " ++ xar_st_nest_src("(cond (x ", 1500, "1", ") (t 0))", nil, nil) ++ ")\n"),
+    SQt = ("(def f () " ++ xar_st_nest_src("'", 2000, "x", "", nil, nil) ++ ")\n"),
+    SVc = ("(def f () " ++ xar_st_nest_src("#(", 4000, "1", ")", nil, nil) ++ ")\n"),
+    SCs = ("(def f () " ++ xar_st_nest_src("(cons 1 ", 2000, "nil", ")", nil, nil) ++ ")\n"),
+    SAn = ("(def f (x) " ++ xar_st_nest_src("(and x ", 1200, "x", ")", nil, nil) ++ ")\n"),
+    SOr = ("(def f (x) " ++ xar_st_nest_src("(or x ", 1200, "x", ")", nil, nil) ++ ")\n"),
     PIf = xar_parse_lisp(SIf),
     PCd = xar_parse_lisp(SCd),
+    PQt = xar_parse_lisp(SQt),
+    PVc = xar_parse_lisp(SVc),
+    PCs = xar_parse_lisp(SCs),
+    PAn = xar_parse_lisp(SAn),
+    POr = xar_parse_lisp(SOr),
     case al_truthy(al_car(PIf)) of
         true ->
             case al_truthy(al_car(PCd)) of
                 true ->
-                    case al_truthy(xar_st_deep_all_langs_ok(SIf, al_cdr(PIf), Langs)) of
+                    case al_truthy(al_car(PQt)) of
                         true ->
-                            xar_st_deep_all_langs_ok(SCd, al_cdr(PCd), Langs);
+                            case al_truthy(al_car(PVc)) of
+                                true ->
+                                    case al_truthy(al_car(PCs)) of
+                                        true ->
+                                            case al_truthy(al_car(PAn)) of
+                                                true ->
+                                                    case al_truthy(al_car(POr)) of
+                                                        true ->
+                                                            case al_truthy(xar_st_deep_all_langs_ok(SIf, al_cdr(PIf), Langs)) of
+                                                                true ->
+                                                                    case al_truthy(xar_st_deep_all_langs_ok(SCd, al_cdr(PCd), Langs)) of
+                                                                        true ->
+                                                                            case al_truthy(xar_st_deep_all_langs_ok(SQt, al_cdr(PQt), Langs)) of
+                                                                                true ->
+                                                                                    case al_truthy(xar_st_deep_all_langs_ok(SVc, al_cdr(PVc), Langs)) of
+                                                                                        true ->
+                                                                                            case al_truthy(xar_st_deep_all_langs_ok(SCs, al_cdr(PCs), Langs)) of
+                                                                                                true ->
+                                                                                                    case al_truthy(xar_st_deep_all_langs_ok(SAn, al_cdr(PAn), Langs)) of
+                                                                                                        true ->
+                                                                                                            xar_st_deep_all_langs_ok(SOr, al_cdr(POr), Langs);
+                                                                                                        false -> nil
+                                                                                                    end;
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
                         false -> nil
                     end;
                 false -> nil

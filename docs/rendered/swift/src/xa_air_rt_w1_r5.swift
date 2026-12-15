@@ -4343,23 +4343,31 @@ private func xaAirRtW1r5JpegDecExtRoutine() -> Any? {
                         ],
                         ["sb", "i64", ["tc-load", "sandbox"]]
                     ],
+                    ["if", ["u>", "mode", 3], ["tailcall", "rt_prim_oob_val"]],
                     [
-                        "if",
+                        "let*",
                         [
-                            "or",
-                            ["!=", "mode", 0],
-                            ["<", "pw", 16],
-                            [">", "pw", 1048576],
-                            ["!=", ["and", "pw", 15], 0],
-                            ["<", "nmcu", 0],
-                            ["u>", "nmcu", ["shr", "pw", 4]],
-                            ["u>", "send", "rlen"],
-                            ["u>", "st_off", "dlen"],
-                            ["u<", ["-", "dlen", "st_off"], 64],
-                            ["<", "st_off", ["*", "pw", 24]],
-                            ["<", "plen", 19456]
+                            ["sh", "i64", ["-", 4, "mode"]],
+                            ["ms", "i64", ["shl", 1, "sh"]],
+                            ["min_st", "i64", ["if", ["==", "mode", 0], ["*", "pw", 24], ["*", "pw", ["*", 3, "ms"]]]]
                         ],
-                        ["tailcall", "rt_prim_oob_val"]
+                        [
+                            "if",
+                            [
+                                "or",
+                                ["<", "pw", "ms"],
+                                [">", "pw", 1048576],
+                                ["!=", ["and", "pw", ["-", "ms", 1]], 0],
+                                ["<", "nmcu", 0],
+                                ["u>", "nmcu", ["shr", "pw", "sh"]],
+                                ["u>", "send", "rlen"],
+                                ["u>", "st_off", "dlen"],
+                                ["u<", ["-", "dlen", "st_off"], 64],
+                                ["<", "st_off", "min_st"],
+                                ["<", "plen", 19456]
+                            ],
+                            ["tailcall", "rt_prim_oob_val"]
+                        ]
                     ],
                     ["if", ["==", "sb", 2], ["call-void", "rt_w1d_sb_charge", ["+", 1, ["*", "nmcu", 12]]]],
                     [
@@ -4442,7 +4450,17 @@ private func xaAirRtW1r5JpegDecExtRoutine() -> Any? {
                                             ["store", "i64", ["i64->ptr", "dp"], ["+", "st_off", 56], "send"],
                                             [
                                                 "let",
-                                                [["fbm", "i64", ["or", 15, ["or", 32, ["or", ["shl", "pw", 16], ["shl", "nmcu", 40]]]]]],
+                                                [
+                                                    [
+                                                        "fbm",
+                                                        "i64",
+                                                        [
+                                                            "or",
+                                                            15,
+                                                            ["or", 32, ["or", ["shl", "mode", 12], ["or", ["shl", "pw", 16], ["shl", "nmcu", 40]]]]
+                                                        ]
+                                                    ]
+                                                ],
                                                 ["call-void", "rt_r5_jdec_hw", "fbm", "dp", "rp", "pp", "st_off"]
                                             ]
                                         ]
@@ -4461,7 +4479,17 @@ private func xaAirRtW1r5JpegDecExtRoutine() -> Any? {
                                                 ["store", "i64", ["i64->ptr", "dp"], ["+", "st_off", 56], "send"],
                                                 [
                                                     "let",
-                                                    [["fbm", "i64", ["or", 15, ["or", 32, ["or", ["shl", "pw", 16], ["shl", "nmcu", 40]]]]]],
+                                                    [
+                                                        [
+                                                            "fbm",
+                                                            "i64",
+                                                            [
+                                                                "or",
+                                                                15,
+                                                                ["or", 32, ["or", ["shl", "mode", 12], ["or", ["shl", "pw", 16], ["shl", "nmcu", 40]]]]
+                                                            ]
+                                                        ]
+                                                    ],
                                                     ["call-void", "rt_r5_png_unfilter_hw", "fbm", "dp", "rp", "pp", "st_off"]
                                                 ]
                                             ]

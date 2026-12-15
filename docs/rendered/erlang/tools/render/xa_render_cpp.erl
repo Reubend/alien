@@ -2511,16 +2511,17 @@ xar_cpp_andor_collect(Hn, Fn, Args, Env, Stbl, Idx, BtStart, Frames) ->
 
 %% Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 xar_cpp_render_andor(Hn, Args, Env, Stbl) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
+    Fargs = xar_flatten_andor_args(Hn, Args, Env),
+    case (not (is_list(Fargs) andalso Fargs =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nullptr"
         end;
-        false -> case (not al_pairp(al_cdr(Args))) of
-            true -> xar_cpp_render_expr(al_car(Args), Env, Stbl);
+        false -> case (not al_pairp(al_cdr(Fargs))) of
+            true -> xar_cpp_render_expr(al_car(Fargs), Env, Stbl);
             false -> StblIn = xar_cpp_stbl_in_fn(Stbl),
-            BtIn = xar_cpp_andor_bt_start(al_cdr(Args), Env, StblIn, 1, 0),
-            BtStart = case ((BtIn =:= 1) andalso al_truthy(xar_cpp_static_bool_p(al_car(Args), Env, Stbl))) of
+            BtIn = xar_cpp_andor_bt_start(al_cdr(Fargs), Env, StblIn, 1, 0),
+            BtStart = case ((BtIn =:= 1) andalso al_truthy(xar_cpp_static_bool_p(al_car(Fargs), Env, Stbl))) of
                 true -> 0;
                 false -> BtIn
             end,
@@ -2530,7 +2531,7 @@ xar_cpp_render_andor(Hn, Args, Env, Stbl) ->
                     true -> "al_and";
                     false -> "al_or"
                 end,
-                Args,
+                Fargs,
                 Env,
                 Stbl,
                 0,
@@ -3909,7 +3910,20 @@ xar_cpp_render_compound_call(Expr, Hn, Args, N, Env, Stbl) ->
         Hn,
         N,
         xar_cpp_m_call(Args, Env, Stbl),
-        ("al_cons")(2, "cons"),
+        (((Hn =:= "cons") andalso (N =:= 2)))(begin
+            {values, Cnt, Hs, Tail} = xar_peel_cons_chain(Expr, Env, nil, 0),
+            case (Cnt >= 16) of
+                true ->
+                    xar_wrap_cons_chain(
+                        "al_cons(",
+                        ", ",
+                        ")",
+                        xar_cpp_render_expr_list(Hs, Env, Stbl, nil),
+                        xar_cpp_render_expr(Tail, Env, Stbl)
+                    );
+                false -> xar_cpp_m_call("al_cons(", ")", Args, Env, Stbl)
+            end
+        end),
         ("al_head")(1, "car"),
         ("al_tail")(1, "cdr"),
         (("al_head(al_tail(")("))"))(1, "cadr"),
@@ -4090,14 +4104,21 @@ xar_cpp_render_builtin_expr(Expr, Env, Stbl) ->
         ("al_unquote")(1, "unquote"),
         ("al_unquote_splice")(1, "unquote-splicing"),
         ((Hn =:= "->>"))(xar_cpp_render_expr(xar_desugar_thread(Args, Env), Env, Stbl)),
-        ((Hn =:= "__xa_vec_lit"))(xar_fmt_delim(
-            "std::vector<AlVal>{",
-            "}",
-            xar_cpp_render_expr_list(Args, Env, Stbl, nil),
-            "  ",
-            true,
-            88
-        )),
+        ((Hn =:= "__xa_vec_lit"))(begin
+            {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+            case (Cnt >= 2) of
+                true -> xar_repeat_wrap("std::vector<AlVal>{", "}", Cnt, xar_cpp_render_expr(Inner, Env, Stbl));
+                false ->
+                    xar_fmt_delim(
+                        "std::vector<AlVal>{",
+                        "}",
+                        xar_cpp_render_expr_list(Args, Env, Stbl, nil),
+                        "  ",
+                        true,
+                        88
+                    )
+            end
+        end),
         (xar_str_eq2(Hn, "and", "or"))(xar_cpp_render_andor(Hn, Args, Env, Stbl)),
         ("al_eq")(2, "eq"),
         ("al_equal")(2, "equal"),
@@ -4164,14 +4185,19 @@ xar_cpp_render_expr(Expr, Env, Stbl) ->
                                     end
                                 end;
                                 false -> case (is_tuple(Expr) andalso element(1, Expr) =:= al_vec) of
-                                    true -> xar_fmt_delim(
-                                        "std::vector<AlVal>{",
-                                        "}",
-                                        xar_cpp_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
-                                        "  ",
-                                        true,
-                                        88
-                                    );
+                                    true -> {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+                                    case (Cnt >= 2) of
+                                        true -> xar_repeat_wrap("std::vector<AlVal>{", "}", Cnt, xar_cpp_render_expr(Inner, Env, Stbl));
+                                        false ->
+                                            xar_fmt_delim(
+                                                "std::vector<AlVal>{",
+                                                "}",
+                                                xar_cpp_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
+                                                "  ",
+                                                true,
+                                                88
+                                            )
+                                    end;
                                     false -> case (is_list(Expr) andalso Expr =/= []) of
                                         true -> Hd = al_car(Expr),
                                         case is_atom(Hd) of

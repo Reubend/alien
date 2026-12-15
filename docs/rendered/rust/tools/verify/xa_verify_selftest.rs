@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 39 fns, 0 structs | 12 effectful]
+// [Alien pure view (rust) | 41 fns, 0 structs | 13 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1736,5 +1736,33 @@ fn xan_st_t11_bad_redteam(ptr: Val, pim: Val) -> Val {
         concat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
         concat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))", " (def g ((p (list i64))) -> i64 (shw p))")
     ]
+}
+
+/// Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times.
+// local
+fn xan_st_nest_src(pre: String, n: i64, core: String, suf: String, ps: Vec<String>, ss: Vec<String>) -> String {
+    if (n <= 0) {
+        bytes_concat(xan_append_fast(ps, cons(core, ss)))
+    } else {
+        xan_st_nest_src(pre, al_wrap((n - 1)), core, suf, cons(pre, ps), cons(suf, ss))
+    }
+}
+
+/// Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup.
+// !caps: !io
+pub fn xan_st_deep_vc_scaling() -> bool {
+    let s_cons = concat("(def f () -> (list i64) ", xan_st_nest_src("(cons 1 ", 300, "nil", ")", None, None), ")");
+    let s_and = concat("(def f ((x i64)) -> bool (requires (fx> x 0)) ", xan_st_nest_src("(and (fx> x 0) ", 600, "t", ")", None, None), ")");
+    let s_if = concat("(def f ((x i64)) -> i64 (requires (fx>= x 0)) ", xan_st_nest_src("(if (fx> x 0) 1 ", 600, "0", ")", None, None), ")");
+    let r_cons = xan_verify_source(s_cons);
+    let r_and = xan_verify_source(s_and);
+    let r_if = xan_verify_source(s_if);
+    let ok = if al_truthy(&(head(r_cons))) {
+        (if al_truthy(&(head(r_and))) { head(r_if) } else { None })
+    } else {
+        None
+    };
+    print(concat((if al_truthy(&(ok)) { "[PASS] " } else { "[FAIL] " }), "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok"));
+    ok
 }
 

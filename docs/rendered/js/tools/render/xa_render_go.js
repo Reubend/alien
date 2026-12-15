@@ -1442,14 +1442,33 @@ function xarGoRenderQuoteList(xs, acc) {
   }
 }
 
+xarCgeMTwin(def(
+  xarLRenderQuoteAtom,
+  q(),
+  to,
+  str,
+  ((q === null) ? xarLPick("nil", "nullptr") : (al_eq(q, true) ? "true" : (numberp(q) ? xarLIntLit(q) : (f64p(q) ? xarLF64Lit(q) : (stringp(q) ? xarLEscapeStr(q) : (symbolp(q) ? (xarLPick("alSym(", "al_sym(") + xarLEscapeStr(al_str(q)) + ")") : xarLEscapeStr(formatSexp(q))))))))
+));
+
 xarCgeMTwin(def_2(
   xarLRenderQuote,
   q(),
-  ((q === null) ? xarLPick("nil", "nullptr") : (al_eq(q, true) ? "true" : (numberp(q) ? xarLIntLit(q) : (f64p(q) ? xarLF64Lit(q) : (stringp(q) ? xarLEscapeStr(q) : (symbolp(q) ? (xarLPick("alSym(", "al_sym(") + xarLEscapeStr(al_str(q)) + ")") : (vecp(q) ? xarLRenderQuoteList(xarVecToList(q), null) : (pairp(q) ? (
-    (symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit")))
-      ? xarLRenderQuoteList(tail(q), null)
-      : xarLRenderQuoteList(q, null)
-  ) : xarLEscapeStr(formatSexp(q))))))))))
+  (() => {
+    const opn = xarLPick("[]any{", "sexp(");
+    const cls = xarLPick("}", ")");
+    const u = xarLPick("\t", "  ");
+    const tr = xarLPick(true, null);
+    const lim = xarLPick(96n, 88n);
+    const cfg = [opn, cls, opn, cls, (opn + cls), sym("cons"), xarLPick("alCons(", "al_cons("), ", ", ")"];
+    return xarRenderQuoteIter(
+      q,
+      xarLRenderQuoteAtom,
+      ((items, _isVec) => {
+        return xarFmtDelim(opn, cls, items, u, tr, lim);
+      }),
+      cfg
+    );
+  })()
 ));
 
 /** Render a quasiquoted list via `alList(...)` or `alCons` chains while threading quasiquote nesting depth. */
@@ -1593,16 +1612,17 @@ function xarGoAndorCollect(hn, fn, args, env, stbl, idx, btStart, frames) {
 
 /** Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise. */
 function xarGoRenderAndor(hn, args, env, stbl) {
-  if ((!pairp(args))) {
+  const fargs = xarFlattenAndorArgs(hn, args, env);
+  if ((!pairp(fargs))) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nil";
     }
-  } else if ((!pairp(tail(args)))) {
-    return xarGoRenderExpr(head(args), env, stbl);
+  } else if ((!pairp(tail(fargs)))) {
+    return xarGoRenderExpr(head(fargs), env, stbl);
   } else {
-    return xarGoAndorCollect(hn, (al_equal(hn, "and") ? "alAnd" : "alOr"), args, env, stbl, 0n, xarAndorBoolTailStart(args, env, 0n, -1n), null);
+    return xarGoAndorCollect(hn, (al_equal(hn, "and") ? "alAnd" : "alOr"), fargs, env, stbl, 0n, xarAndorBoolTailStart(fargs, env, 0n, -1n), null);
   }
 }
 
@@ -2024,7 +2044,16 @@ function xarGoRenderBuiltinExpr(expr, env, stbl) {
   return xarCgeMCond(hn, n, xarGoMCall(args, env, stbl), (al_equal(hn, "__xar_t15_call"))(xarT15GoRenderCall(args, env, stbl)), (al_equal(hn, "__xar_t15_generic"))(xarT15GoRenderGeneric(args, env, stbl)), (al_equal(hn, "__xar_t18b_dyn_pack"))(xarT18bGoDynPack(args, env, stbl)), (al_equal(hn, "__xar_t18b_dyn_call"))(xarT18bGoDynCall(args, env, stbl)), (al_equal(hn, "__xar_t21_vecop"))(xarT21RenderGo(args, env, stbl)), (
     al_bool((!al_truthy(xarGoSpecialHeadP(hn)))) &&
     al_bool((!((xarEnvRmap(env).get(hn) ?? null) === null)))
-  )(xarGoRenderUserCall(hn, args, env, stbl)), xarFpxBuiltinP(hn)(xarGoMCall((xarFpxHelper(hn, n, "go") + "("), ")", args, env, stbl)), (al_equal(hn, "quote"))((pairp(args) ? xarGoRenderQuote(head(args)) : "nil")), (al_equal(hn, "quasiquote"))((pairp(args) ? ("alQuasiquote(" + xarGoRenderQq(head(args), env, stbl, 1n) + ")") : "nil")), "alUnquote"(1n, "unquote"), "alUnquoteSplice"(1n, "unquote-splicing"), (al_equal(hn, "->>"))(xarGoRenderExpr(xarDesugarThread(args, env), env, stbl)), (al_equal(hn, "__xa_vec_lit"))(xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, null), "\t", true, 96n)), (xarStrEq2(hn, "and", "or"))(xarGoRenderAndor(hn, args, env, stbl)), "alEq"(2n, "eq"), "alEqual"(2n, "equal"), (al_truthy(xarStrEq2(hn, "/", "fx/")) ? al_bool((n >= 2n)) : null)(
+  )(xarGoRenderUserCall(hn, args, env, stbl)), xarFpxBuiltinP(hn)(xarGoMCall((xarFpxHelper(hn, n, "go") + "("), ")", args, env, stbl)), (al_equal(hn, "quote"))((pairp(args) ? xarGoRenderQuote(head(args)) : "nil")), (al_equal(hn, "quasiquote"))((pairp(args) ? ("alQuasiquote(" + xarGoRenderQq(head(args), env, stbl, 1n) + ")") : "nil")), "alUnquote"(1n, "unquote"), "alUnquoteSplice"(1n, "unquote-splicing"), (al_equal(hn, "->>"))(xarGoRenderExpr(xarDesugarThread(args, env), env, stbl)), (al_equal(hn, "__xa_vec_lit"))(
+    (() => {
+      const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+      if ((cnt >= 2n)) {
+        return xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl));
+      } else {
+        return xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, null), "\t", true, 96n);
+      }
+    })()
+  ), (xarStrEq2(hn, "and", "or"))(xarGoRenderAndor(hn, args, env, stbl)), "alEq"(2n, "eq"), "alEqual"(2n, "equal"), (al_truthy(xarStrEq2(hn, "/", "fx/")) ? al_bool((n >= 2n)) : null)(
     (() => {
       const vals = xarGoRenderExprList(args, env, stbl, null);
       const folded = xarRenderHelperFold("alDiv", tail(vals), head(vals));
@@ -2083,7 +2112,22 @@ function xarGoRenderBuiltinExpr(expr, env, stbl) {
         return ("alCat(" + stringJoin(vals, ", ") + ")");
       }
     })()
-  ), "alStr"(1n, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1n, "string-to-symbol", "sym"), "alInt"(1n, "int", "string-to-number", "f64->int"), "alCons"(2n, "cons"), (al_equal(hn, "car") && al_bool((n === 1n)))(
+  ), "alStr"(1n, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1n, "string-to-symbol", "sym"), "alInt"(1n, "int", "string-to-number", "f64->int"), (al_equal(hn, "cons") && al_bool((n === 2n)))(
+    (() => {
+      const [cnt, hs, tail_2] = xarPeelConsChain(expr, env, null, 0n);
+      if ((cnt >= 16n)) {
+        return xarWrapConsChain(
+          "alCons(",
+          ", ",
+          ")",
+          xarGoRenderExprList(hs, env, stbl, null),
+          xarGoRenderExpr(tail_2, env, stbl)
+        );
+      } else {
+        return xarGoMCall("alCons(", ")", args, env, stbl);
+      }
+    })()
+  ), (al_equal(hn, "car") && al_bool((n === 1n)))(
     (() => {
       const pacc = xarT15GoPairFieldAccess(hn, head(args), env, stbl);
       if ((!(pacc === null))) {
@@ -2215,14 +2259,19 @@ function xarGoRenderExpr(expr, env, stbl) {
       return xarGoEnvLookup(al_str(expr), env, stbl);
     }
   } else if (vecp(expr)) {
-    return xarFmtDelim(
-      "[]any{",
-      "}",
-      xarGoRenderExprList(xarVecToList(expr), env, stbl, null),
-      "\t",
-      true,
-      96n
-    );
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl));
+    } else {
+      return xarFmtDelim(
+        "[]any{",
+        "}",
+        xarGoRenderExprList(xarVecToList(expr), env, stbl, null),
+        "\t",
+        true,
+        96n
+      );
+    }
   } else if (pairp(expr)) {
     const hd = head(expr);
     if (symbolp(hd)) {

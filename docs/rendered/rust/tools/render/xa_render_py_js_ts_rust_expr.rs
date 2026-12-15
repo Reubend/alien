@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 178 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -401,16 +401,17 @@ fn xar_render_andor_collect(hn: Val, args: Val, env: Val, stbl: Val, lang: Val, 
 
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 pub fn xar_render_andor(hn: Val, args: Val, env: Val, stbl: Val, lang: Val) -> Val {
-    if (!pairp(args)) {
+    let fargs = xar_flatten_andor_args(hn, args, env);
+    if (!pairp(fargs)) {
         if (hn == "and") {
             xar_lit_true(lang)
         } else {
             xar_lit_nil(lang)
         }
-    } else if (!pairp(tail(args))) {
-        xar_render_expr(head(args), env, stbl, lang)
+    } else if (!pairp(tail(fargs))) {
+        xar_render_expr(head(fargs), env, stbl, lang)
     } else {
-        xar_render_andor_collect(hn, args, env, stbl, lang, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
+        xar_render_andor_collect(hn, fargs, env, stbl, lang, 0, xar_andor_bool_tail_start(fargs, env, 0, -1), None)
     }
 }
 
@@ -761,9 +762,9 @@ pub fn xar_fold_cons_pair(ritems: Val, tail_str: Val) -> Val {
     }
 }
 
-/// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-/// dotted pair) into host syntax.
-pub fn xar_render_quote(q: Val, lang: Val) -> Val {
+/// Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+// local
+fn xar_render_quote_atom(q: Val, lang: Val) -> String {
     if q.is_none() {
         xar_lit_nil(lang)
     } else if al_eq(q, true) {
@@ -776,17 +777,27 @@ pub fn xar_render_quote(q: Val, lang: Val) -> Val {
         xar_escape_str(q)
     } else if symbolp(q) {
         concat("sym(", xar_escape_str(q.to_string()), ")")
-    } else if vecp(q) {
-        xar_render_quote_list(xar_vec_to_list(q), lang, None)
-    } else if pairp(q) {
-        if (symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit"))) {
-            xar_render_quote_list(tail(q), lang, None)
-        } else {
-            xar_render_quote_list(q, lang, None)
-        }
     } else {
         xar_escape_str(format_sexp(q))
     }
+}
+
+/// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+/// dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+pub fn xar_render_quote(q: Val, lang: Val) -> Val {
+    let opn = (if (lang == "rust") { "vec![" } else { "[" });
+    let u = xar_lang_unit(lang);
+    let cfg = vec![opn, "]", opn, "]", concat(opn, "]"), sym("cons"), "cons(", ", ", ")"];
+    xar_render_quote_iter(
+        q,
+        (|a| {
+            xar_render_quote_atom(a, lang)
+        }),
+        (|items, _is_vec| {
+            xar_fmt_delim(opn, "]", items, u, None, 100)
+        }),
+        cfg
+    )
 }
 
 /// Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
@@ -2107,11 +2118,34 @@ pub fn xar_render_builtin_expr(expr: Val, env: Val, stbl: Val, lang: Val) -> Val
     } else if (hn == "->>") {
         xar_render_expr(xar_desugar_thread(args, env), env, stbl, lang)
     } else if (hn == "__xa_vec_lit") {
-        let inner = string_join(xar_render_expr_list(args, env, stbl, lang, None), ", ");
-        if (lang == "rust") {
-            concat("vec![", inner, "]")
+        let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+        if (cnt >= 2) {
+            xar_repeat_wrap(
+                (if (lang == "rust") { "vec![" } else { "[" }),
+                "]",
+                cnt,
+                xar_render_expr(inner, env, stbl, lang)
+            )
         } else {
-            concat("[", inner, "]")
+            let inner_s = string_join(xar_render_expr_list(args, env, stbl, lang, None), ", ");
+            if (lang == "rust") {
+                concat("vec![", inner_s, "]")
+            } else {
+                concat("[", inner_s, "]")
+            }
+        }
+    } else if ((hn == "cons") && (n == 2) && xar_env_rmap(env).get("cons").is_none()) {
+        let (cnt, hs, tail_2) = xar_peel_cons_chain(expr, env, None, 0);
+        if (cnt >= 16) {
+            xar_wrap_cons_chain(
+                "cons(",
+                ", ",
+                ")",
+                xar_render_expr_list(hs, env, stbl, lang, None),
+                xar_render_expr(tail_2, env, stbl, lang)
+            )
+        } else {
+            xar_render_primitive_call(expr, hd, hn, args, n, env, stbl, lang)
         }
     } else if al_truthy(&(xar_str_eq2(hn, "and", "or"))) {
         xar_render_andor(hn, args, env, stbl, lang)
@@ -2435,15 +2469,25 @@ pub fn xar_render_expr(expr: Val, env: Val, stbl: Val, lang: Val) -> Val {
             xar_env_lookup_in(expr.to_string(), env, stbl, lang)
         }
     } else if vecp(expr) {
-        let vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, None);
-        xar_fmt_delim(
-            (if (lang == "rust") { "vec![" } else { "[" }),
-            "]",
-            vals,
-            xar_lang_unit(lang),
-            None,
-            100
-        )
+        let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+        if (cnt >= 2) {
+            xar_repeat_wrap(
+                (if (lang == "rust") { "vec![" } else { "[" }),
+                "]",
+                cnt,
+                xar_render_expr(inner, env, stbl, lang)
+            )
+        } else {
+            let vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, None);
+            xar_fmt_delim(
+                (if (lang == "rust") { "vec![" } else { "[" }),
+                "]",
+                vals,
+                xar_lang_unit(lang),
+                None,
+                100
+            )
+        }
     } else if pairp(expr) {
         let hd = head(expr);
         if symbolp(hd) {

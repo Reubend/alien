@@ -2939,15 +2939,18 @@ def xan_s_collect_tids_loop(n: int, acc: XanIntlist) -> XanIntlist:
         i = al_wrap((n - 1))
         return xan_s_collect_tids_loop(i, cons(i, acc))
 
-# Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
+# Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
 # local
-def xan_s_quick_opposite(hyps: list[Any], idx: int, cs: list[Any], threshold: Any) -> int | None:
-    if ((hyps is None) or (idx > 32)):
+def xan_s_quick_opposite(hyps: list[Any], idx: int, v0: int, cs: list[Any], threshold: Any) -> int | None:
+    if (hyps is None):
         return None
-    elif ((caar(hyps) > threshold) and al_equal(cdar(hyps), cs)):
-        return idx
     else:
-        return xan_s_quick_opposite(tail(hyps), al_wrap((idx + 1)), cs, threshold)
+        h = head(hyps)
+        hcs = tail(h)
+        if (pairp(hcs) and al_num_eq(caar(hcs), v0) and (head(h) > threshold) and al_equal(hcs, cs)):
+            return idx
+        else:
+            return xan_s_quick_opposite(tail(hyps), al_wrap((idx + 1)), v0, cs, threshold)
 
 # Build a plain CG certificate for a constant contradiction or two exact opposing inequalities.
 # Bank indices are in input order; the unmodified kernel replays all arithmetic and checks the conclusion.
@@ -2965,7 +2968,8 @@ def xan_s_quick_cg(hyps: list[Any]) -> Any:
         elif (tail(hyps) is None):
             return None
         else:
-            idx = xan_s_quick_opposite(tail(hyps), 1, xan_lin_neg_coeffs(tail(h), None), (0 - head(h)))
+            ncs = xan_lin_neg_coeffs(tail(h), None)
+            idx = xan_s_quick_opposite(tail(hyps), 1, caar(ncs), ncs, (0 - head(h)))
             if (idx is None):
                 return None
             else:

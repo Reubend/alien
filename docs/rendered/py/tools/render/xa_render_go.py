@@ -1259,14 +1259,41 @@ def xar_go_render_quote_list(xs, acc):
     else:
         return xar_go_fold_cons(acc, xar_go_render_quote(xs))
 
+xar_cge_m_twin(def_(
+    xar_l_render_quote_atom,
+    q(),
+    _to_,
+    str,
+    (xar_l_pick("nil", "nullptr") if (q is None) else ("true" if al_eq(q, True) else (xar_l_int_lit(q) if numberp(q) else (xar_l_f64_lit(q) if f64p(q) else (xar_l_escape_str(q) if stringp(q) else ((xar_l_pick("alSym(", "al_sym(") + xar_l_escape_str(str(q)) + ")") if symbolp(q) else xar_l_escape_str(format_sexp(q))))))))
+))
+
 xar_cge_m_twin(def__2(
     xar_l_render_quote,
     q(),
-    (xar_l_pick("nil", "nullptr") if (q is None) else ("true" if al_eq(q, True) else (xar_l_int_lit(q) if numberp(q) else (xar_l_f64_lit(q) if f64p(q) else (xar_l_escape_str(q) if stringp(q) else ((xar_l_pick("alSym(", "al_sym(") + xar_l_escape_str(str(q)) + ")") if symbolp(q) else (xar_l_render_quote_list(xar_vec_to_list(q), None) if vecp(q) else ((
-        xar_l_render_quote_list(tail(q), None)
-        if (symbolp(head(q)) and al_eq(head(q), sym("__xa_vec_lit")))
-        else xar_l_render_quote_list(q, None)
-    ) if pairp(q) else xar_l_escape_str(format_sexp(q))))))))))
+    (
+        lambda opn:
+            (
+                lambda cls:
+                    (
+                        lambda u:
+                            (
+                                lambda tr:
+                                    (
+                                        lambda lim:
+                                            (
+                                                lambda cfg:
+                                                    xar_render_quote_iter(
+                                                        q,
+                                                        xar_l_render_quote_atom,
+                                                        (lambda items, _is_vec: xar_fmt_delim(opn, cls, items, u, tr, lim)),
+                                                        cfg
+                                                    )
+                                            )([opn, cls, opn, cls, (opn + cls), sym("cons"), xar_l_pick("alCons(", "al_cons("), ", ", ")"])
+                                    )(xar_l_pick(96, 88))
+                            )(xar_l_pick(True, None))
+                    )(xar_l_pick("\t", "  "))
+            )(xar_l_pick("}", ")"))
+    )(xar_l_pick("[]any{", "sexp("))
 ))
 
 # Render a quasiquoted list via `alList(...)` or `alCons` chains while threading quasiquote nesting depth.
@@ -1390,15 +1417,16 @@ def xar_go_andor_collect(hn, fn: str, args, env, stbl, idx: int, bt_start: int, 
 
 # Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 def xar_go_render_andor(hn, args, env, stbl):
-    if (not pairp(args)):
+    fargs = xar_flatten_andor_args(hn, args, env)
+    if (not pairp(fargs)):
         if al_equal(hn, "and"):
             return "true"
         else:
             return "nil"
-    elif (not pairp(tail(args))):
-        return xar_go_render_expr(head(args), env, stbl)
+    elif (not pairp(tail(fargs))):
+        return xar_go_render_expr(head(fargs), env, stbl)
     else:
-        return xar_go_andor_collect(hn, ("alAnd" if al_equal(hn, "and") else "alOr"), args, env, stbl, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
+        return xar_go_andor_collect(hn, ("alAnd" if al_equal(hn, "and") else "alOr"), fargs, env, stbl, 0, xar_andor_bool_tail_start(fargs, env, 0, -1), None)
 
 # Map Alien arithmetic, bitwise, and comparison primitives to their corresponding Go infix operator tokens.
 def xar_go_infix_op(hn):
@@ -1784,7 +1812,16 @@ def xar_go_render_builtin_expr(expr, env, stbl):
     return xar_cge_m_cond(hn, n, xar_go_m_call(args, env, stbl), (al_equal(hn, "__xar_t15_call"))(xar_t15_go_render_call(args, env, stbl)), (al_equal(hn, "__xar_t15_generic"))(xar_t15_go_render_generic(args, env, stbl)), (al_equal(hn, "__xar_t18b_dyn_pack"))(xar_t18b_go_dyn_pack(args, env, stbl)), (al_equal(hn, "__xar_t18b_dyn_call"))(xar_t18b_go_dyn_call(args, env, stbl)), (al_equal(hn, "__xar_t21_vecop"))(xar_t21_render_go(args, env, stbl)), (
         al_bool((not al_truthy(xar_go_special_head_p(hn)))) and
         al_bool((not (xar_env_rmap(env).get(hn) is None)))
-    )(xar_go_render_user_call(hn, args, env, stbl)), xar_fpx_builtin_p(hn)(xar_go_m_call((xar_fpx_helper(hn, n, "go") + "("), ")", args, env, stbl)), (al_equal(hn, "quote"))((xar_go_render_quote(head(args)) if pairp(args) else "nil")), (al_equal(hn, "quasiquote"))((("alQuasiquote(" + xar_go_render_qq(head(args), env, stbl, 1) + ")") if pairp(args) else "nil")), "alUnquote"(1, "unquote"), "alUnquoteSplice"(1, "unquote-splicing"), (al_equal(hn, "->>"))(xar_go_render_expr(xar_desugar_thread(args, env), env, stbl)), (al_equal(hn, "__xa_vec_lit"))(xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(args, env, stbl, None), "\t", True, 96)), (xar_str_eq2(hn, "and", "or"))(xar_go_render_andor(hn, args, env, stbl)), "alEq"(2, "eq"), "alEqual"(2, "equal"), (al_bool((n >= 2)) if al_truthy(xar_str_eq2(hn, "/", "fx/")) else None)(
+    )(xar_go_render_user_call(hn, args, env, stbl)), xar_fpx_builtin_p(hn)(xar_go_m_call((xar_fpx_helper(hn, n, "go") + "("), ")", args, env, stbl)), (al_equal(hn, "quote"))((xar_go_render_quote(head(args)) if pairp(args) else "nil")), (al_equal(hn, "quasiquote"))((("alQuasiquote(" + xar_go_render_qq(head(args), env, stbl, 1) + ")") if pairp(args) else "nil")), "alUnquote"(1, "unquote"), "alUnquoteSplice"(1, "unquote-splicing"), (al_equal(hn, "->>"))(xar_go_render_expr(xar_desugar_thread(args, env), env, stbl)), (al_equal(hn, "__xa_vec_lit"))(
+        (
+            lambda cnt, inner:
+                (
+                    xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl))
+                    if (cnt >= 2)
+                    else xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(args, env, stbl, None), "\t", True, 96)
+                )
+        )(*(xar_peel_singleton_vec(expr, 0)))
+    ), (xar_str_eq2(hn, "and", "or"))(xar_go_render_andor(hn, args, env, stbl)), "alEq"(2, "eq"), "alEqual"(2, "equal"), (al_bool((n >= 2)) if al_truthy(xar_str_eq2(hn, "/", "fx/")) else None)(
         (
             lambda vals:
                 (
@@ -1833,7 +1870,22 @@ def xar_go_render_builtin_expr(expr, env, stbl):
             lambda vals:
                 ("\"\"" if (vals is None) else (head(vals) if (tail(vals) is None) else ("alCat(" + string_join(vals, ", ") + ")")))
         )(xar_go_render_expr_list(args, env, stbl, None))
-    ), "alStr"(1, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1, "string-to-symbol", "sym"), "alInt"(1, "int", "string-to-number", "f64->int"), "alCons"(2, "cons"), (al_equal(hn, "car") and al_bool(al_num_eq(n, 1)))(
+    ), "alStr"(1, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1, "string-to-symbol", "sym"), "alInt"(1, "int", "string-to-number", "f64->int"), (al_equal(hn, "cons") and al_bool(al_num_eq(n, 2)))(
+        (
+            lambda cnt, hs, tail_2:
+                (
+                    xar_wrap_cons_chain(
+                        "alCons(",
+                        ", ",
+                        ")",
+                        xar_go_render_expr_list(hs, env, stbl, None),
+                        xar_go_render_expr(tail_2, env, stbl)
+                    )
+                    if (cnt >= 16)
+                    else xar_go_m_call("alCons(", ")", args, env, stbl)
+                )
+        )(*(xar_peel_cons_chain(expr, env, None, 0)))
+    ), (al_equal(hn, "car") and al_bool(al_num_eq(n, 1)))(
         (
             lambda pacc:
                 (
@@ -1957,14 +2009,18 @@ def xar_go_render_expr(expr, env, stbl):
         else:
             return xar_go_env_lookup(str(expr), env, stbl)
     elif vecp(expr):
-        return xar_fmt_delim(
-            "[]any{",
-            "}",
-            xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
-            "\t",
-            True,
-            96
-        )
+        cnt, inner = xar_peel_singleton_vec(expr, 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl))
+        else:
+            return xar_fmt_delim(
+                "[]any{",
+                "}",
+                xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
+                "\t",
+                True,
+                96
+            )
     elif pairp(expr):
         hd = head(expr)
         if symbolp(hd):

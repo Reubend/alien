@@ -2230,19 +2230,20 @@ function xarCppAndorCollect(hn: unknown, fn: string, args: unknown, env: unknown
 
 /** Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise. */
 export function xarCppRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown): unknown {
-  if ((!pairp(args))) {
+  const fargs = xarFlattenAndorArgs(hn, args, env);
+  if ((!pairp(fargs))) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if ((!pairp(tail(args)))) {
-    return xarCppRenderExpr(head(args), env, stbl);
+  } else if ((!pairp(tail(fargs)))) {
+    return xarCppRenderExpr(head(fargs), env, stbl);
   } else {
     const stblIn = xarCppStblInFn(stbl);
-    const btIn = xarCppAndorBtStart(tail(args), env, stblIn, 1n, 0n);
-    const btStart = (((btIn === 1n) && al_truthy(xarCppStaticBoolP(head(args), env, stbl))) ? 0n : btIn);
-    return xarCppAndorCollect(hn, (al_equal(hn, "and") ? "al_and" : "al_or"), args, env, stbl, 0n, btStart, null);
+    const btIn = xarCppAndorBtStart(tail(fargs), env, stblIn, 1n, 0n);
+    const btStart = (((btIn === 1n) && al_truthy(xarCppStaticBoolP(head(fargs), env, stbl))) ? 0n : btIn);
+    return xarCppAndorCollect(hn, (al_equal(hn, "and") ? "al_and" : "al_or"), fargs, env, stbl, 0n, btStart, null);
   }
 }
 
@@ -3521,7 +3522,22 @@ function xarCppRenderCompoundCall(expr: unknown, hn: string, args: unknown, n: b
     hn,
     n,
     xarCppMCall(args, env, stbl),
-    "al_cons"(2n, "cons"),
+    (al_equal(hn, "cons") && al_bool((n === 2n)))(
+      (() => {
+        const [cnt, hs, tail_2] = xarPeelConsChain(expr, env, null, 0n);
+        if ((cnt >= 16n)) {
+          return xarWrapConsChain(
+            "al_cons(",
+            ", ",
+            ")",
+            xarCppRenderExprList(hs, env, stbl, null),
+            xarCppRenderExpr(tail_2, env, stbl)
+          );
+        } else {
+          return xarCppMCall("al_cons(", ")", args, env, stbl);
+        }
+      })()
+    ),
     "al_head"(1n, "car"),
     "al_tail"(1n, "cdr"),
     "al_head(al_tail("("))")(1n, "cadr"),
@@ -3707,14 +3723,21 @@ export function xarCppRenderBuiltinExpr(expr: unknown, env: unknown, stbl: unkno
     "al_unquote_splice"(1n, "unquote-splicing"),
     (al_equal(hn, "->>"))(xarCppRenderExpr(xarDesugarThread(args, env), env, stbl)),
     (al_equal(hn, "__xa_vec_lit"))(
-      xarFmtDelim(
-        "std::vector<AlVal>{",
-        "}",
-        xarCppRenderExprList(args, env, stbl, null),
-        "  ",
-        true,
-        88n
-      )
+      (() => {
+        const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+        if ((cnt >= 2n)) {
+          return xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl));
+        } else {
+          return xarFmtDelim(
+            "std::vector<AlVal>{",
+            "}",
+            xarCppRenderExprList(args, env, stbl, null),
+            "  ",
+            true,
+            88n
+          );
+        }
+      })()
     ),
     (xarStrEq2(hn, "and", "or"))(xarCppRenderAndor(hn, args, env, stbl)),
     "al_eq"(2n, "eq"),
@@ -3778,14 +3801,19 @@ export function xarCppRenderExpr(expr: unknown, env: unknown, stbl: unknown): un
       return xarCppEnvLookup(raw, env, stbl);
     }
   } else if (vecp(expr)) {
-    return xarFmtDelim(
-      "std::vector<AlVal>{",
-      "}",
-      xarCppRenderExprList(xarVecToList(expr), env, stbl, null),
-      "  ",
-      true,
-      88n
-    );
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl));
+    } else {
+      return xarFmtDelim(
+        "std::vector<AlVal>{",
+        "}",
+        xarCppRenderExprList(xarVecToList(expr), env, stbl, null),
+        "  ",
+        true,
+        88n
+      );
+    }
   } else if (pairp(expr)) {
     const hd = head(expr);
     if (symbolp(hd)) {

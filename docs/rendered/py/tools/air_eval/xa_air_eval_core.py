@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 182 fns, 0 structs | 2 effectful]
+# [Alien pure view (python) | 188 fns, 0 structs | 2 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1345,6 +1345,41 @@ def xaire_href_raw_struct_fields(mem: XaaeMemMap, addr: Any, off: int, totb: int
         )
         return xaire_href_raw_struct_fields(mem, addr, (off + 8), totb, is_f64, cons(el, acc))
 
+# Validates a kind-104 heap vector length against a safe cap (65536) and header totb when present.
+# local
+def xaire_href_vec_len_ok_p(addr: Any, vlen: Any, mem: XaaeMemMap) -> bool:
+    return (
+        (
+            (
+                (
+                    (
+                        lambda tb:
+                            (al_bool(al_num_eq(tb, 0)) or al_bool(((16 + (vlen * 8)) <= tb)))
+                    )(xaire_href_totb(addr, mem))
+                    if (vlen <= 65536)
+                    else None
+                )
+                if (vlen >= 0)
+                else None
+            )
+            if (not f64p(vlen))
+            else None
+        )
+        if numberp(vlen)
+        else None
+    )
+
+# Validates a kind-120/152 raw-struct header byte count (8-byte aligned within [16, 524288]).
+# local
+def xaire_href_raw_totb_ok_p(totb: Any) -> bool:
+    return (
+        numberp(totb) and
+        (
+            al_bool((not f64p(totb))) and
+            (al_bool((totb >= 16)) and (al_bool((totb <= 524288)) and al_bool(al_num_eq((totb % 8), 0))))
+        )
+    )
+
 # Dereferences arena wrappers and reifies single-level heap hrefs (pairs, vecs, boxed f64, BigInt) from virtual memory.
 def xaire_deref_mem(v: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap) -> tuple[bool, Any]:
     if (not pairp(v)):
@@ -1362,7 +1397,10 @@ def xaire_deref_mem(v: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap) -> tuple[boo
                 hk = xaire_href_hdr_kind(addr, mem)
                 if (numberp(hk) and al_num_eq(hk, 104)):
                     vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + 8), "i64"))
-                    return (True, xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, 0, vlen, None)))
+                    if al_truthy(xaire_href_vec_len_ok_p(addr, vlen, mem)):
+                        return (True, xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, 0, vlen, None)))
+                    else:
+                        return (True, dv)
                 elif (numberp(hk) and al_num_eq(hk, 216)):
                     return (True, xaire_unwrap_f64(xaire_mem_load(mem, (addr + 8), "f64")))
                 else:
@@ -1378,119 +1416,145 @@ def xaire_deref_mem(v: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap) -> tuple[boo
         else:
             return (True, dv)
 
-# Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) for top-level result reification.
-def xaire_reify_mem_collect_spine(cur: Any, mem: XaaeMemMap, rev_acc: XaaeAnyList):
-    if al_truthy(xaire_tag_head_p(cur, sym("xaire-aobj"))):
-        return xaire_reify_mem_collect_spine(nth(2, cur), mem, rev_acc)
+# Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) with cycle detection and node budget.
+def xaire_reify_mem_collect_spine(cur: Any, mem: XaaeMemMap, rev_acc: XaaeAnyList, vis: XaaeGenSet, sp_vis: XaaeGenSet, budget: int):
+    if (budget <= 0):
+        return (reverse(rev_acc), cur, 0)
+    elif al_truthy(xaire_tag_head_p(cur, sym("xaire-aobj"))):
+        return xaire_reify_mem_collect_spine(nth(2, cur), mem, rev_acc, vis, sp_vis, al_wrap((budget - 1)))
     elif (cur is None):
-        return (reverse(rev_acc), None)
+        return (reverse(rev_acc), None, budget)
     elif (al_truthy(xaire_tag_head_p(cur, sym("xaire-href"))) and
         al_num_eq(nth(2, cur), 1) and
         (not (mem is None))):
         addr = nth(1, cur)
-        return xaire_reify_mem_collect_spine(xaire_mem_load(mem, (addr + 16), "val"), mem, cons(xaire_mem_load(mem, (addr + 8), "val"), rev_acc))
+        if ((addr in vis) or (addr in sp_vis)):
+            return (reverse(rev_acc), cur, budget)
+        else:
+            return xaire_reify_mem_collect_spine(xaire_mem_load(mem, (addr + 16), "val"), mem, cons(xaire_mem_load(mem, (addr + 8), "val"), rev_acc), vis, map_put(sp_vis, addr, True), al_wrap((budget - 1)))
     elif (pairp(cur) and (not al_truthy(xaire_raw_p(cur))) and (not al_truthy(xaire_special_val_p(cur)))):
-        return xaire_reify_mem_collect_spine(tail(cur), mem, cons(head(cur), rev_acc))
+        return xaire_reify_mem_collect_spine(tail(cur), mem, cons(head(cur), rev_acc), vis, sp_vis, al_wrap((budget - 1)))
     else:
-        return (reverse(rev_acc), cur)
+        return (reverse(rev_acc), cur, budget)
 
-# Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers at arbitrary nesting depth.
-def xaire_reify_mem_loop(mode: str, v: Any, stk: XaaeAnyList, mem: XaaeMemMap):
-    if al_eq(mode, sym("enter")):
-        if al_truthy(xaire_tag_head_p(v, sym("xaire-aobj"))):
-            return xaire_reify_mem_loop(sym("enter"), nth(2, v), stk, mem)
-        elif (al_truthy(xaire_tag_head_p(v, sym("xaire-href"))) and (not (mem is None))):
-            addr = nth(1, v)
-            htag = nth(2, v)
-            if al_num_eq(htag, 1):
-                elems, tail_2 = xaire_reify_mem_collect_spine(v, mem, None)
-                return xaire_reify_mem_loop(sym("enter"), head(elems), cons([sym("list-elems"), tail(elems), None, al_bool((not (tail_2 is None))), tail_2], stk), mem)
-            elif al_num_eq(htag, 5):
-                hk = xaire_href_hdr_kind(addr, mem)
-                if (numberp(hk) and al_num_eq(hk, 104)):
-                    vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + 8), "i64"))
-                    if (numberp(vlen) and (vlen >= 0)):
-                        items = xaire_href_vec_to_list(mem, addr, 0, vlen, None)
-                        if (items is None):
-                            return xaire_reify_mem_loop(sym("ret"), [], stk, mem)
-                        else:
-                            return xaire_reify_mem_loop(sym("enter"), head(items), cons([sym("vec-items"), tail(items), None], stk), mem)
-                    else:
-                        return xaire_reify_mem_loop(sym("ret"), v, stk, mem)
-                elif (numberp(hk) and (al_num_eq(hk, 120) or al_num_eq(hk, 152))):
-                    totb = xaire_href_totb(addr, mem)
-                    if (totb >= 16):
-                        fs = xaire_href_raw_struct_fields(mem, addr, 16, totb, al_bool(al_num_eq(hk, 120)), None)
-                        return xaire_reify_mem_loop(sym("enter"), xaire_mem_load(mem, (addr + 8), "val"), cons([sym("raw-struct"), fs], stk), mem)
-                    else:
-                        return xaire_reify_mem_loop(sym("ret"), v, stk, mem)
-                elif (numberp(hk) and al_num_eq(hk, 216)):
-                    return xaire_reify_mem_loop(sym("ret"), xaire_unwrap_f64(xaire_mem_load(mem, (addr + 8), "f64")), stk, mem)
-                else:
-                    return xaire_reify_mem_loop(sym("ret"), v, stk, mem)
-            elif al_num_eq(htag, 6):
-                iv = xaire_href_bigint_val(addr, mem)
-                return xaire_reify_mem_loop(sym("ret"), (iv if numberp(iv) else v), stk, mem)
+# Enters an AIR-L heap href during iterative reification, bounding cycles, DAG expansion, and forged header sizes.
+# local
+def xaire_reify_enter_href(v: Any, stk: XaaeAnyList, mem: XaaeMemMap, vis: XaaeGenSet, budget: int):
+    addr = nth(1, v)
+    htag = nth(2, v)
+    if ((budget <= 0) or (addr in vis)):
+        return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, budget)
+    else:
+        vis1 = map_put(vis, addr, True)
+        stk1 = cons([sym("leave-href"), addr], stk)
+        b1 = al_wrap((budget - 1))
+        if al_num_eq(htag, 1):
+            elems, tail_2, b2 = xaire_reify_mem_collect_spine(v, mem, None, vis, {}, b1)
+            if (elems is None):
+                return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b2)
             else:
-                return xaire_reify_mem_loop(sym("ret"), v, stk, mem)
+                return xaire_reify_mem_loop(sym("enter"), head(elems), cons([sym("list-elems"), tail(elems), None, al_bool((not (tail_2 is None))), tail_2], stk1), mem, vis1, b2)
+        elif al_num_eq(htag, 5):
+            hk = xaire_href_hdr_kind(addr, mem)
+            if (numberp(hk) and al_num_eq(hk, 104)):
+                vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + 8), "i64"))
+                if (al_truthy(xaire_href_vec_len_ok_p(addr, vlen, mem)) and (vlen <= b1)):
+                    items = xaire_href_vec_to_list(mem, addr, 0, vlen, None)
+                    if (items is None):
+                        return xaire_reify_mem_loop(sym("ret"), [], stk, mem, vis, b1)
+                    else:
+                        return xaire_reify_mem_loop(sym("enter"), head(items), cons([sym("vec-items"), tail(items), None], stk1), mem, vis1, al_wrap((b1 - vlen)))
+                else:
+                    return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b1)
+            elif (numberp(hk) and (al_num_eq(hk, 120) or al_num_eq(hk, 152))):
+                totb = xaire_href_totb(addr, mem)
+                if (al_truthy(xaire_href_raw_totb_ok_p(totb)) and (al_div((totb - 16), 8) <= b1)):
+                    fs = xaire_href_raw_struct_fields(mem, addr, 16, totb, al_bool(al_num_eq(hk, 120)), None)
+                    return xaire_reify_mem_loop(sym("enter"), xaire_mem_load(mem, (addr + 8), "val"), cons([sym("raw-struct"), fs], stk1), mem, vis1, al_wrap((b1 - al_div((totb - 16), 8))))
+                else:
+                    return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b1)
+            elif (numberp(hk) and al_num_eq(hk, 216)):
+                return xaire_reify_mem_loop(sym("ret"), xaire_unwrap_f64(xaire_mem_load(mem, (addr + 8), "f64")), stk, mem, vis, b1)
+            else:
+                return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b1)
+        elif al_num_eq(htag, 6):
+            iv = xaire_href_bigint_val(addr, mem)
+            return xaire_reify_mem_loop(sym("ret"), (iv if numberp(iv) else v), stk, mem, vis, b1)
+        else:
+            return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b1)
+
+# Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers with cycle and work-budget bounds.
+def xaire_reify_mem_loop(mode: str, v: Any, stk: XaaeAnyList, mem: XaaeMemMap, vis: XaaeGenSet, budget: int):
+    if al_eq(mode, sym("enter")):
+        if (budget <= 0):
+            return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, 0)
+        elif al_truthy(xaire_tag_head_p(v, sym("xaire-aobj"))):
+            return xaire_reify_mem_loop(sym("enter"), nth(2, v), stk, mem, vis, al_wrap((budget - 1)))
+        elif (al_truthy(xaire_tag_head_p(v, sym("xaire-href"))) and (not (mem is None))):
+            return xaire_reify_enter_href(v, stk, mem, vis, budget)
         elif (pairp(v) and (not al_truthy(xaire_raw_p(v))) and (not al_truthy(xaire_special_val_p(v)))):
-            elems, tail_2 = xaire_reify_mem_collect_spine(v, mem, None)
-            return xaire_reify_mem_loop(sym("enter"), head(elems), cons([sym("list-elems"), tail(elems), None, al_bool((not (tail_2 is None))), tail_2], stk), mem)
+            elems, tail_2, b2 = xaire_reify_mem_collect_spine(v, mem, None, vis, {}, budget)
+            if (elems is None):
+                return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, b2)
+            else:
+                return xaire_reify_mem_loop(sym("enter"), head(elems), cons([sym("list-elems"), tail(elems), None, al_bool((not (tail_2 is None))), tail_2], stk), mem, vis, b2)
         elif vecp(v):
             items = xaire_vec_to_list(v)
             if (items is None):
-                return xaire_reify_mem_loop(sym("ret"), [], stk, mem)
+                return xaire_reify_mem_loop(sym("ret"), [], stk, mem, vis, al_wrap((budget - 1)))
             else:
-                return xaire_reify_mem_loop(sym("enter"), head(items), cons([sym("vec-items"), tail(items), None], stk), mem)
+                return xaire_reify_mem_loop(sym("enter"), head(items), cons([sym("vec-items"), tail(items), None], stk), mem, vis, al_wrap((budget - 1)))
         elif mapp(v):
             kvs = xaire_map_plain_pairs(v)
             if (kvs is None):
-                return xaire_reify_mem_loop(sym("ret"), {}, stk, mem)
+                return xaire_reify_mem_loop(sym("ret"), {}, stk, mem, vis, al_wrap((budget - 1)))
             else:
-                return xaire_reify_mem_loop(sym("enter"), head(head(kvs)), cons([sym("map-kvs"), tail(kvs), None, sym("key"), tail(head(kvs)), None], stk), mem)
+                return xaire_reify_mem_loop(sym("enter"), head(head(kvs)), cons([sym("map-kvs"), tail(kvs), None, sym("key"), tail(head(kvs)), None], stk), mem, vis, al_wrap((budget - 1)))
         else:
-            return xaire_reify_mem_loop(sym("ret"), v, stk, mem)
+            return xaire_reify_mem_loop(sym("ret"), v, stk, mem, vis, al_wrap((budget - 1)))
     elif (stk is None):
         return v
     else:
         fr = head(stk)
         rest = tail(stk)
         ftag = head(fr)
-        if al_eq(ftag, sym("vec-items")):
+        if al_eq(ftag, sym("leave-href")):
+            return xaire_reify_mem_loop(sym("ret"), v, rest, mem, map_del(vis, nth(1, fr)), budget)
+        elif al_eq(ftag, sym("vec-items")):
             rem = nth(1, fr)
             ndone = cons(v, nth(2, fr))
             if (rem is None):
-                return xaire_reify_mem_loop(sym("ret"), xaire_list_to_vec(reverse(ndone)), rest, mem)
+                return xaire_reify_mem_loop(sym("ret"), xaire_list_to_vec(reverse(ndone)), rest, mem, vis, budget)
             else:
-                return xaire_reify_mem_loop(sym("enter"), head(rem), cons([sym("vec-items"), tail(rem), ndone], rest), mem)
+                return xaire_reify_mem_loop(sym("enter"), head(rem), cons([sym("vec-items"), tail(rem), ndone], rest), mem, vis, budget)
         elif al_eq(ftag, sym("raw-struct")):
-            return xaire_reify_mem_loop(sym("ret"), xaire_list_to_vec(cons(v, nth(1, fr))), rest, mem)
+            return xaire_reify_mem_loop(sym("ret"), xaire_list_to_vec(cons(v, nth(1, fr))), rest, mem, vis, budget)
         elif al_eq(ftag, sym("list-elems")):
             rem = nth(1, fr)
             ndone = cons(v, nth(2, fr))
             has_tail = nth(3, fr)
             raw_tail = nth(4, fr)
             if (not (rem is None)):
-                return xaire_reify_mem_loop(sym("enter"), head(rem), cons([sym("list-elems"), tail(rem), ndone, has_tail, raw_tail], rest), mem)
+                return xaire_reify_mem_loop(sym("enter"), head(rem), cons([sym("list-elems"), tail(rem), ndone, has_tail, raw_tail], rest), mem, vis, budget)
             elif al_truthy(has_tail):
-                return xaire_reify_mem_loop(sym("enter"), raw_tail, cons([sym("list-tail"), ndone], rest), mem)
+                return xaire_reify_mem_loop(sym("enter"), raw_tail, cons([sym("list-tail"), ndone], rest), mem, vis, budget)
             else:
-                return xaire_reify_mem_loop(sym("ret"), reverse(ndone), rest, mem)
+                return xaire_reify_mem_loop(sym("ret"), reverse(ndone), rest, mem, vis, budget)
         elif al_eq(ftag, sym("list-tail")):
-            return xaire_reify_mem_loop(sym("ret"), xaire_rt_append_prefix(nth(1, fr), v), rest, mem)
+            return xaire_reify_mem_loop(sym("ret"), xaire_rt_append_prefix(nth(1, fr), v), rest, mem, vis, budget)
         else:
             rem_kvs = nth(1, fr)
             phase = nth(3, fr)
             slot = nth(4, fr)
             rpairs = nth(5, fr)
             if al_eq(phase, sym("key")):
-                return xaire_reify_mem_loop(sym("enter"), slot, cons([sym("map-kvs"), rem_kvs, None, sym("val"), v, rpairs], rest), mem)
+                return xaire_reify_mem_loop(sym("enter"), slot, cons([sym("map-kvs"), rem_kvs, None, sym("val"), v, rpairs], rest), mem, vis, budget)
             else:
                 np = cons(cons(slot, v), rpairs)
                 if (rem_kvs is None):
-                    return xaire_reify_mem_loop(sym("ret"), xaire_map_from_reified(np, {}), rest, mem)
+                    return xaire_reify_mem_loop(sym("ret"), xaire_map_from_reified(np, {}), rest, mem, vis, budget)
                 else:
-                    return xaire_reify_mem_loop(sym("enter"), head(head(rem_kvs)), cons([sym("map-kvs"), tail(rem_kvs), None, sym("key"), tail(head(rem_kvs)), np], rest), mem)
+                    return xaire_reify_mem_loop(sym("enter"), head(head(rem_kvs)), cons([sym("map-kvs"), tail(rem_kvs), None, sym("key"), tail(head(rem_kvs)), np], rest), mem, vis, budget)
 
 # Host map of reified (key . value) entries; a key containing NaN gets its own entry with its value kept in the map's
 # registry (as xaire-map-put-key does), so displaying the reified map still shows it.
@@ -1508,7 +1572,7 @@ def xaire_map_from_reified(ps: XaaePairList[Any, Any], m: XaaeAnyMap) -> XaaeAny
 
 # Converts AIR-L heap hrefs (pairs, vecs, raw structs, boxed f64, BigInt) and arena wrappers into host values iteratively.
 def xaire_reify_mem_val(v: Any, mem: XaaeMemMap):
-    return xaire_reify_mem_loop(sym("enter"), v, None, mem)
+    return xaire_reify_mem_loop(sym("enter"), v, None, mem, {}, 65536)
 
 # Worklist walk: true when a (dereferenced) map key is an AIR-L heap href, or reaches an href, arena wrapper, or
 # internal map-entry box (xaire-mkv / nanreg) through pairs, vectors, structs or maps; such keys need a canonical form
@@ -1805,13 +1869,17 @@ def xaire_href_raw_vs_vec_eq(a1: Any, v2: XaaeAnyVec, i: int, k: int, is_f64: bo
             else:
                 return (True, None)
 
-# Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
-def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: XaaeMemMap):
+# Tail-recursive structural equality across host values and heap hrefs with cycle/step budget and forged-header caps.
+# local
+def xaire_deep_equal_wl_step(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: XaaeMemMap, budget: int):
     if (wl is None):
         return (True, True)
+    elif (budget <= 0):
+        return (None, [sym("trap"), "fuel", "equal step or cycle limit exceeded"])
     else:
         pr = head(wl)
         rem = tail(wl)
+        b1 = al_wrap((budget - 1))
         ok1, dx = xaire_deref_mem(head(pr), dead_gens, mem)
         if (ok1 is None):
             return (None, dx)
@@ -1822,7 +1890,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
             elif (al_truthy(xaire_tag_head_p(dx, sym("xaire-clo"))) and
                 al_truthy(xaire_tag_head_p(dy, sym("xaire-clo")))):
                 if al_eq(dx, dy):
-                    return xaire_deep_equal_wl(rem, dead_gens, mem)
+                    return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1)
                 else:
                     return (True, None)
             elif (al_truthy(xaire_tag_head_p(dx, sym("xaire-clo"))) or
@@ -1831,7 +1899,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
             elif (al_truthy(xaire_tag_head_p(dx, sym("xaire-fut"))) and
                 al_truthy(xaire_tag_head_p(dy, sym("xaire-fut")))):
                 if al_eq(dx, dy):
-                    return xaire_deep_equal_wl(rem, dead_gens, mem)
+                    return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1)
                 else:
                     return (True, None)
             elif (al_truthy(xaire_tag_head_p(dx, sym("xaire-fut"))) or
@@ -1844,7 +1912,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                     (not (al_num_eq(nth(2, dx), 5) and
                         (not (mem is None)) and
                         al_equal(xaire_href_hdr_kind(nth(1, dx), mem), 120)))):
-                    return xaire_deep_equal_wl(rem, dead_gens, mem)
+                    return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1)
                 elif (al_num_eq(nth(2, dx), 5) and al_num_eq(nth(2, dy), 5) and (not (mem is None))):
                     a1 = nth(1, dx)
                     a2 = nth(1, dy)
@@ -1857,18 +1925,20 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                         al_num_eq(hk1, hk2) and
                         (al_num_eq(hk1, 120) or al_num_eq(hk1, 152)) and
                         al_num_eq(tb1, tb2) and
-                        (tb1 >= 16)):
+                        al_truthy(xaire_href_raw_totb_ok_p(tb1))):
                         if al_truthy(xaire_href_raw_payload_eq(a1, a2, 16, tb1, al_bool(al_num_eq(hk1, 120)), mem)):
                             t1 = xaire_mem_load(mem, (a1 + 8), "val")
                             t2 = xaire_mem_load(mem, (a2 + 8), "val")
-                            return xaire_deep_equal_wl(cons(cons(t1, t2), rem), dead_gens, mem)
+                            return xaire_deep_equal_wl_step(cons(cons(t1, t2), rem), dead_gens, mem, b1)
                         else:
                             return (True, None)
                     elif (numberp(hk1) and numberp(hk2) and al_num_eq(hk1, 104) and al_num_eq(hk2, 104)):
                         n1 = xaire_unwrap_int(xaire_mem_load(mem, (a1 + 8), "i64"))
                         n2 = xaire_unwrap_int(xaire_mem_load(mem, (a2 + 8), "i64"))
-                        if (numberp(n1) and numberp(n2) and al_num_eq(n1, n2)):
-                            return xaire_deep_equal_wl(xaire_href_vec_push_wl(a1, a2, 0, n1, rem, mem), dead_gens, mem)
+                        if (al_truthy(xaire_href_vec_len_ok_p(a1, n1, mem)) and
+                            al_truthy(xaire_href_vec_len_ok_p(a2, n2, mem)) and
+                            al_num_eq(n1, n2)):
+                            return xaire_deep_equal_wl_step(xaire_href_vec_push_wl(a1, a2, 0, n1, rem, mem), dead_gens, mem, b1)
                         else:
                             return (True, None)
                     else:
@@ -1885,7 +1955,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                 tb = xaire_href_totb(a1, mem)
                 if (numberp(hk) and
                     (al_num_eq(hk, 120) or al_num_eq(hk, 152)) and
-                    (tb >= 16) and
+                    al_truthy(xaire_href_raw_totb_ok_p(tb)) and
                     al_num_eq(al_len(vv), al_div((tb - 8), 8))):
                     k = al_div((tb - 16), 8)
                     okc, eqp = xaire_href_raw_vs_vec_eq(a1, vv, 1, k, al_bool(al_num_eq(hk, 120)), dead_gens, mem)
@@ -1895,7 +1965,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                         return (True, None)
                     else:
                         t1 = xaire_mem_load(mem, (a1 + 8), "val")
-                        return xaire_deep_equal_wl(cons(cons(t1, vv[0]), rem), dead_gens, mem)
+                        return xaire_deep_equal_wl_step(cons(cons(t1, vv[0]), rem), dead_gens, mem, b1)
                 else:
                     return (True, None)
             elif (al_truthy(xaire_tag_head_p(dx, sym("xaire-struct"))) and
@@ -1903,7 +1973,7 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                 fx = nth(2, dx)
                 fy = nth(2, dy)
                 if (al_equal(nth(1, dx), nth(1, dy)) and al_num_eq(xaire_list_len(fx), xaire_list_len(fy))):
-                    return xaire_deep_equal_wl(xaire_push_zip_wl(fx, fy, rem), dead_gens, mem)
+                    return xaire_deep_equal_wl_step(xaire_push_zip_wl(fx, fy, rem), dead_gens, mem, b1)
                 else:
                     return (True, None)
             elif (pairp(dx) and
@@ -1912,10 +1982,10 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                 pairp(dy) and
                 (not al_truthy(xaire_raw_p(dy))) and
                 (not al_truthy(xaire_special_val_p(dy)))):
-                return xaire_deep_equal_wl(cons(cons(head(dx), head(dy)), cons(cons(tail(dx), tail(dy)), rem)), dead_gens, mem)
+                return xaire_deep_equal_wl_step(cons(cons(head(dx), head(dy)), cons(cons(tail(dx), tail(dy)), rem)), dead_gens, mem, b1)
             elif (vecp(dx) and vecp(dy)):
                 if al_num_eq(al_len(dx), al_len(dy)):
-                    return xaire_deep_equal_wl(xaire_push_zip_wl(xaire_vec_to_list(dx), xaire_vec_to_list(dy), rem), dead_gens, mem)
+                    return xaire_deep_equal_wl_step(xaire_push_zip_wl(xaire_vec_to_list(dx), xaire_vec_to_list(dy), rem), dead_gens, mem, b1)
                 else:
                     return (True, None)
             elif (mapp(dx) and mapp(dy)):
@@ -1926,11 +1996,15 @@ def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: 
                     if (okm is None):
                         return (True, None)
                     else:
-                        return xaire_deep_equal_wl(nwl, dead_gens, mem)
+                        return xaire_deep_equal_wl_step(nwl, dead_gens, mem, b1)
             elif al_equal(dx, dy):
-                return xaire_deep_equal_wl(rem, dead_gens, mem)
+                return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1)
             else:
                 return (True, None)
+
+# Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
+def xaire_deep_equal_wl(wl: XaaePairList[Any, Any], dead_gens: XaaeGenSet, mem: XaaeMemMap):
+    return xaire_deep_equal_wl_step(wl, dead_gens, mem, 262144)
 
 # Computes proper-list length while dereferencing each cons link against dead-arena generations.
 def xaire_list_len_deref(xs: Any, dead_gens: XaaeGenSet, n: int):
@@ -1944,29 +2018,51 @@ def xaire_list_len_deref(xs: Any, dead_gens: XaaeGenSet, n: int):
     else:
         return (True, None)
 
-# Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
-def xaire_rt_list_length(xs: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap, n: int):
+# Cycle-guarded helper computing runtime list length across host pairs and tag-1 heap pair hrefs.
+# local
+def xaire_rt_list_length_vis(xs: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap, n: int, vis: XaaeGenSet):
     ok, dv = xaire_deref(xs, dead_gens)
     if (ok is None):
         return (None, dv)
     elif (al_truthy(xaire_tag_head_p(dv, sym("xaire-href"))) and al_num_eq(nth(2, dv), 1)):
-        return xaire_rt_list_length(xaire_mem_load(mem, (nth(1, dv) + 16), "val"), dead_gens, mem, al_wrap((n + 1)))
+        addr = nth(1, dv)
+        if (addr in vis):
+            return (None, [sym("trap"), "fuel", "cyclic heap list in length"])
+        else:
+            return xaire_rt_list_length_vis(xaire_mem_load(mem, (addr + 16), "val"), dead_gens, mem, al_wrap((n + 1)), map_put(vis, addr, True))
     elif (pairp(dv) and (not al_truthy(xaire_raw_p(dv))) and (not al_truthy(xaire_special_val_p(dv)))):
-        return xaire_rt_list_length(tail(dv), dead_gens, mem, al_wrap((n + 1)))
+        return xaire_rt_list_length_vis(tail(dv), dead_gens, mem, al_wrap((n + 1)), vis)
     else:
         return (True, [n])
 
-# Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
-def xaire_rev_append_deref(xs: Any, tail_2: XaaeAnyList, dead_gens: XaaeGenSet, mem: XaaeMemMap):
-    ok, dv = xaire_deref_mem(xs, dead_gens, mem)
-    if (ok is None):
-        return (None, dv)
-    elif (dv is None):
+# Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
+def xaire_rt_list_length(xs: Any, dead_gens: XaaeGenSet, mem: XaaeMemMap, n: int):
+    return xaire_rt_list_length_vis(xs, dead_gens, mem, n, {})
+
+# Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness.
+# local
+def xaire_rev_append_deref_vis(xs: Any, tail_2: XaaeAnyList, dead_gens: XaaeGenSet, mem: XaaeMemMap, vis: XaaeGenSet):
+    ok0, dv0 = xaire_deref(xs, dead_gens)
+    if (ok0 is None):
+        return (None, dv0)
+    elif (al_truthy(xaire_tag_head_p(dv0, sym("xaire-href"))) and
+        al_num_eq(nth(2, dv0), 1) and
+        (not (mem is None))):
+        addr = nth(1, dv0)
+        if (addr in vis):
+            return (None, [sym("trap"), "fuel", "cyclic heap list in h.rev.reuse"])
+        else:
+            return xaire_rev_append_deref_vis(xaire_mem_load(mem, (addr + 16), "val"), cons(xaire_mem_load(mem, (addr + 8), "val"), tail_2), dead_gens, mem, map_put(vis, addr, True))
+    elif (dv0 is None):
         return (True, tail_2)
-    elif (pairp(dv) and (not al_truthy(xaire_raw_p(dv))) and (not al_truthy(xaire_special_val_p(dv)))):
-        return xaire_rev_append_deref(tail(dv), cons(head(dv), tail_2), dead_gens, mem)
+    elif (pairp(dv0) and (not al_truthy(xaire_raw_p(dv0))) and (not al_truthy(xaire_special_val_p(dv0)))):
+        return xaire_rev_append_deref_vis(tail(dv0), cons(head(dv0), tail_2), dead_gens, mem, vis)
     else:
         return (None, [sym("trap"), "type", "h.rev.reuse expects proper list"])
+
+# Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
+def xaire_rev_append_deref(xs: Any, tail_2: XaaeAnyList, dead_gens: XaaeGenSet, mem: XaaeMemMap):
+    return xaire_rev_append_deref_vis(xs, tail_2, dead_gens, mem, {})
 
 # Marks every 8-byte aligned word of a heap allocation with its owning arena generation for UAF checks.
 def xaire_record_alloc_gen(agen: XaaeIntMap, base: Any, off: int, limit: int, gen: int) -> XaaeIntMap:

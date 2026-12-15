@@ -1401,9 +1401,11 @@ fun xarGoRenderQuoteList(xs: Any?, acc: Any?): Any? {
 
 private fun alInit59() {
     xarCgeMTwin(
-        def_2(
-            xarLRenderQuote,
+        def(
+            xarLRenderQuoteAtom,
             q(),
+            to,
+            str,
             run {
                 when {
                     q == null -> {
@@ -1424,20 +1426,33 @@ private fun alInit59() {
                     symbolp(q) -> {
                         xarLPick("alSym(", "al_sym(") + xarLEscapeStr(q.toString()) + ")"
                     }
-                    vecp(q) -> {
-                        xarLRenderQuoteList(xarVecToList(q), null)
-                    }
-                    pairp(q) -> {
-                        if (symbolp(q.first) && q.first == "__xa_vec_lit") {
-                            xarLRenderQuoteList(q.second, null)
-                        } else {
-                            xarLRenderQuoteList(q, null)
-                        }
-                    }
                     else -> {
                         xarLEscapeStr(formatSexp(q))
                     }
                 }
+            }
+        )
+    )
+}
+
+private fun alInit60() {
+    xarCgeMTwin(
+        def_2(
+            xarLRenderQuote,
+            q(),
+            run {
+                val opn = xarLPick("[]any{", "sexp(")
+                val cls = xarLPick("}", ")")
+                val u = xarLPick("\t", "  ")
+                val tr = xarLPick(true, null)
+                val lim = xarLPick(96L, 88L)
+                val cfg = listOf(opn, cls, opn, cls, opn + cls, "cons", xarLPick("alCons(", "al_cons("), ", ", ")")
+                xarRenderQuoteIter(
+                    q,
+                    xarLRenderQuoteAtom,
+                    { items, _isVec -> xarFmtDelim(opn, cls, items, u, tr, lim) },
+                    cfg
+                )
             }
         )
     )
@@ -1464,7 +1479,7 @@ fun xarGoRenderQqList(xs: Any?, env: Any?, stbl: Any?, depth: Any?, acc: Any?): 
     }
 }
 
-private fun alInit61() {
+private fun alInit62() {
     xarCgeMTwin(
         def_2(
             xarLRenderQq,
@@ -1546,7 +1561,7 @@ fun xarGoWrapRecv(s: Any?): Any? {
     }
 }
 
-private fun alInit63() {
+private fun alInit64() {
     xarCgeMTwin(
         def_2(
             xarLRenderCondList,
@@ -1645,26 +1660,27 @@ private fun xarGoAndorCollect(hn: Any?, fn: String, args: Any?, env: Any?, stbl:
 
 // Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 fun xarGoRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
+    val fargs = xarFlattenAndorArgs(hn, args, env)
     when {
-        !pairp(args) -> {
+        !pairp(fargs) -> {
             if (hn == "and") {
                 return "true"
             } else {
                 return "nil"
             }
         }
-        !pairp(args.second) -> {
-            return xarGoRenderExpr(args.first, env, stbl)
+        !pairp(fargs.second) -> {
+            return xarGoRenderExpr(fargs.first, env, stbl)
         }
         else -> {
             return xarGoAndorCollect(
                 hn,
                 if (hn == "and") "alAnd" else "alOr",
-                args,
+                fargs,
                 env,
                 stbl,
                 0L,
-                xarAndorBoolTailStart(args, env, 0L, -1L),
+                xarAndorBoolTailStart(fargs, env, 0L, -1L),
                 null
             )
         }
@@ -1727,7 +1743,7 @@ fun xarGoCmpOpP(op: Any?): Any? {
     return (op == "<" || op == "<=" || op == ">" || op == ">=" || op == "==")
 }
 
-private fun alInit72() {
+private fun alInit73() {
     xarCgeMTwin(
         def_2(
             xarLRenderCmpChain,
@@ -1805,7 +1821,7 @@ fun xarGoRenderInfix(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
     }
 }
 
-private fun alInit75() {
+private fun alInit76() {
     xarCgeMTwin(
         def_2(
             xarLRenderExprList,
@@ -1860,7 +1876,7 @@ fun xarGoStructLitFields(fnames: Any?, vals: Any?, kw: Any?, acc: Any?): Any? {
     }
 }
 
-private fun alInit79() {
+private fun alInit80() {
     xarCgeMTwin(
         def_2(
             xarLAdtVname,
@@ -1918,7 +1934,7 @@ fun xarGoRenderAdtLitTy(hn: Any?, args: Any?, env: Any?, stbl: Any?, expTy: Any?
     }
 }
 
-private fun alInit81() {
+private fun alInit82() {
     xarCgeMTwin(def_2(xarLRenderAdtLit, hn(args, env, stbl), xarLRenderAdtLitTy(hn, args, env, stbl, null)))
 }
 
@@ -1972,7 +1988,7 @@ fun xarGoRenderCallArgs(xs: Any?, ptys: Any?, env: Any?, stbl: Any?, acc: Any?):
     }
 }
 
-private fun alInit83() {
+private fun alInit84() {
     xarCgeMTwin(
         def_2(
             xarLSpecialHeadP,
@@ -2119,7 +2135,7 @@ fun xarGoRenderUserCall(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
     return xarFmtDelim(fn + "(", ")", vals, "\t", true, 96L)
 }
 
-private fun alInit88() {
+private fun alInit89() {
     xarCgeMTwin(
         def(
             xarLMCall,
@@ -2151,7 +2167,16 @@ fun xarGoRenderBuiltinExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
         "alUnquote"(1L, "unquote"),
         "alUnquoteSplice"(1L, "unquote-splicing"),
         (hn == "->>")(xarGoRenderExpr(xarDesugarThread(args, env), env, stbl)),
-        (hn == "__xa_vec_lit")(xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, null), "\t", true, 96L)),
+        (hn == "__xa_vec_lit")(
+            run {
+                val (cnt, inner) = xarPeelSingletonVec(expr, 0L)
+                if (cnt >= 2L) {
+                    xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl))
+                } else {
+                    xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, null), "\t", true, 96L)
+                }
+            }
+        ),
         (xarStrEq2(hn, "and", "or"))(xarGoRenderAndor(hn, args, env, stbl)),
         "alEq"(2L, "eq"),
         "alEqual"(2L, "equal"),
@@ -2232,7 +2257,22 @@ fun xarGoRenderBuiltinExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
         "alStr"(1L, "str", "number-to-string", "symbol-to-string", "f64->str"),
         "alSym"(1L, "string-to-symbol", "sym"),
         "alInt"(1L, "int", "string-to-number", "f64->int"),
-        "alCons"(2L, "cons"),
+        (hn == "cons" && n == 2L)(
+            run {
+                val (cnt, hs, tail) = xarPeelConsChain(expr, env, null, 0L)
+                if (cnt >= 16L) {
+                    xarWrapConsChain(
+                        "alCons(",
+                        ", ",
+                        ")",
+                        xarGoRenderExprList(hs, env, stbl, null),
+                        xarGoRenderExpr(tail, env, stbl)
+                    )
+                } else {
+                    xarGoMCall("alCons(", ")", args, env, stbl)
+                }
+            }
+        ),
         (hn == "car" && n == 1L)(
             run {
                 val pacc = xarT15GoPairFieldAccess(hn, args.first, env, stbl)
@@ -2388,14 +2428,19 @@ fun xarGoRenderExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
             }
         }
         vecp(expr) -> {
-            return xarFmtDelim(
-                "[]any{",
-                "}",
-                xarGoRenderExprList(xarVecToList(expr), env, stbl, null),
-                "\t",
-                true,
-                96L
-            )
+            val (cnt, inner) = xarPeelSingletonVec(expr, 0L)
+            if (cnt >= 2L) {
+                return xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl))
+            } else {
+                return xarFmtDelim(
+                    "[]any{",
+                    "}",
+                    xarGoRenderExprList(xarVecToList(expr), env, stbl, null),
+                    "\t",
+                    true,
+                    96L
+                )
+            }
         }
         pairp(expr) -> {
             val hd = expr.first
@@ -2413,7 +2458,7 @@ fun xarGoRenderExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
     }
 }
 
-private fun alInit91() {
+private fun alInit92() {
     xarCgeMTwin(
         def_2(
             xarLPatOr,
@@ -2453,7 +2498,7 @@ fun xarGoPatVec(pats: Any?, idx: Any?, n: Any?, scrut: Any?, env: Any?, stbl: An
     }
 }
 
-private fun alInit94() {
+private fun alInit95() {
     xarCgeMTwin(
         def_2(
             xarLScrutIsStructP,
@@ -2515,7 +2560,7 @@ fun xarGoPatStructFields(sname: Any?, direct: Any?, wrapAny: Any?, fields: Any?,
     }
 }
 
-private fun alInit96() {
+private fun alInit97() {
     xarCgeMTwin(
         def_2(
             xarLPatStructName,
@@ -2670,7 +2715,7 @@ fun xarGoPatCond(pat: Any?, scrut: Any?, env: Any?, stbl: Any?): Any? {
     }
 }
 
-private fun alInit100() {
+private fun alInit101() {
     xarCgeMTwin(
         def_2(
             xarLPatCollectListBinds,

@@ -66,7 +66,10 @@ export function xaoOptimizeProgramGuardedRes(forms: readonly unknown[], laws: un
  * known macros are kept verbatim and restored by position. `litget` switches the literal-get law.
  */
 export function xaoOptimizeProgramGuardedResLg(forms: readonly unknown[], laws: unknown, maxIters: bigint, nodeCap: bigint, requireLeanCert: boolean, res: readonly unknown[], litget: boolean): unknown {
-  if ((al_truthy(al_at(res, 1n)) || al_truthy(al_at(res, 4n)) || al_truthy(xaoT15UnsafeFormsP(forms)))) {
+  if ((al_truthy(al_at(res, 1n)) ||
+    al_truthy(al_at(res, 4n)) ||
+    al_truthy(xaoModDepthExceededP(forms)) ||
+    al_truthy(xaoT15UnsafeFormsP(forms)))) {
     return xaoGuardKeepAll(forms);
   } else {
     const sc = xaoMgScanToplevel(forms, null, al_at(res, 0n));

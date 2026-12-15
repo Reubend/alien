@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 39 fns, 0 structs | 12 effectful]
+# [Alien pure view (python) | 41 fns, 0 structs | 13 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1696,4 +1696,25 @@ def xan_st_t11_bad_redteam(ptr, pim):
         ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" + " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
         ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" + " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))" + " (def g ((p (list i64))) -> i64 (shw p))")
     ]
+
+# Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times.
+# local
+def xan_st_nest_src(pre: str, n: int, core: str, suf: str, ps: list[str], ss: list[str]) -> str:
+    if (n <= 0):
+        return bytes_concat(xan_append_fast(ps, cons(core, ss)))
+    else:
+        return xan_st_nest_src(pre, al_wrap((n - 1)), core, suf, cons(pre, ps), cons(suf, ss))
+
+# Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup.
+# !caps: !io
+def xan_st_deep_vc_scaling() -> bool:
+    s_cons = ("(def f () -> (list i64) " + xan_st_nest_src("(cons 1 ", 300, "nil", ")", None, None) + ")")
+    s_and = ("(def f ((x i64)) -> bool (requires (fx> x 0)) " + xan_st_nest_src("(and (fx> x 0) ", 600, "t", ")", None, None) + ")")
+    s_if = ("(def f ((x i64)) -> i64 (requires (fx>= x 0)) " + xan_st_nest_src("(if (fx> x 0) 1 ", 600, "0", ")", None, None) + ")")
+    r_cons = xan_verify_source(s_cons)
+    r_and = xan_verify_source(s_and)
+    r_if = xan_verify_source(s_if)
+    ok = ((head(r_if) if al_truthy(head(r_and)) else None) if al_truthy(head(r_cons)) else None)
+    print((("[PASS] " if al_truthy(ok) else "[FAIL] ") + "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok"))
+    return ok
 

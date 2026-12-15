@@ -78,6 +78,7 @@ def xan_run_self_test():
     pt18c = xan_st_t18c_borrows()
     pt21 = xan_st_t21_dyn_refines()
     pt21a = xan_st_t21a_newtypes()
+    pdeep = xan_st_deep_vc_scaling()
     pfs = (
         al_bool((not al_truthy(xan_regular_file_p("/dev/null")))) and
         al_bool((not al_truthy(xan_regular_file_p("/nonexistent_xan_reg_probe"))))
@@ -113,7 +114,11 @@ def xan_run_self_test():
                                                                                                                     (
                                                                                                                         (
                                                                                                                             (
-                                                                                                                                ((pfs if al_truthy(pt21a) else None) if al_truthy(pt21) else None)
+                                                                                                                                (
+                                                                                                                                    ((pfs if al_truthy(pdeep) else None) if al_truthy(pt21a) else None)
+                                                                                                                                    if al_truthy(pt21)
+                                                                                                                                    else None
+                                                                                                                                )
                                                                                                                                 if al_truthy(pt18c)
                                                                                                                                 else None
                                                                                                                             )

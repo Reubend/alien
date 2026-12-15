@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 110 fns, 0 structs | 11 effectful]
+% [Alien pure view (erlang) | 108 fns, 0 structs | 11 effectful]
 -module(alien_mod).
--export([xao_write_stdout/1, xao_write_stderr/1, xao_err/1, xao_rev_append/2, xao_append_fast/2, xao_proper_list_all_p/2, xao_proper_list_len_loop/2, xao_proper_list_len/1, xao_non_nil_sym_p/1, xao_all_symbols_p/1, xao_eparam_sym_p/1, xao_trait_name_p/1, xao_fn_hdr_constraint_p/1, xao_fn_hdr_param_binder/1, xao_fn_hdr_params_valid_loop/2, xao_fn_hdr_filter_params_loop/3, xao_fn_hdr_valid_p/1, xao_fn_hdr_name/1, xao_fn_hdr_tparams/1, xao_fn_hdr_eparams/1, xao_add_uniq_elem/2, xao_add_uniq_sym/2, xao_fixnum_fits/1, xao_ms_since/1, xao_format_ms/1, xao_parse_uint_loop/4, xao_parse_uint/1, xao_last_slash/2, xao_dirname/1, xao_path_join/2, xao_regular_file_p/1, xao_try_stat/1, xao_mod_file_probe/1, xao_mod_file_p/1, xao_dir_p/1, xao_has_bad_path_ctrl_loop/3, xao_has_bad_path_ctrl_p/1, xao_validate_lib_dirs/1, xao_executable_p/1, xao_push_vec_elems/3, xao_ast_size_spine/3, xao_ast_size_loop/2, xao_ast_size/1, xao_prog_ast_size_loop/2, xao_prog_ast_size/1, xao_fl_enc/1, xao_fl_form_p/1, xao_f64_pfx_p/2, xao_str_has_f64_pfx_loop/3, xao_str_has_f64_pfx_p/1, xao_esc_sym/1, xao_unesc_sym/1, xao_fl_lit/2, xao_needs_dec_vec_p/3, xao_needs_dec_loop/2, xao_fl_dec_list/3, xao_fl_dec_vec/4, xao_fl_dec_m_core/2, xao_fl_dec_m/2, xao_fl_dec/1, xao_tok_delim_p/1, xao_skip_comment/3, xao_tok_end/3, xao_str_end/3, xao_bar_end/3, xao_rewrite_atom/1, xao_fixup_flush/5, xao_fixup_loop/5, xao_format_out/1, xao_needs_enc_vec_p/3, xao_needs_enc_loop/2, xao_enc_list/2, xao_enc_vec/3, xao_enc_core/1, xao_enc_with_hint/2, xao_proper_list_p/1, xao_improper_push/3, xao_improper_push_vec/4, xao_code_spine_ok_p/1, xao_macro_params_ok_p/1, xao_improper_push_clauses/3, xao_improper_qq/4, xao_improper_loop/2, xao_improper_walk/4, xao_improper_code_m/2, xao_improper_code/1, xao_lc_first/1, xao_parse_lisp/1, xao_thread_bad_head_p/1, xao_check_thread_list/2, xao_check_thread_qq_vec/5, xao_check_thread_qq_list/3, xao_check_thread_qq/3, xao_check_thread_steps/2, xao_check_thread_bnds/2, xao_check_thread_cond/2, xao_check_thread_case/2, xao_check_thread_match/2, xao_check_thread_recv/2, xao_check_thread_expr/2, xao_check_thread_params/2, xao_check_thread_def_rest_with_eff/4, xao_check_thread_top/2, xao_improper_msg/1, xao_reader_macro_p/2, xao_parse_program_raw/1, xao_macro_reserved_p/1, xao_check_res/3, xao_parse_program/1]).
+-export([xao_write_stdout/1, xao_write_stderr/1, xao_err/1, xao_rev_append/2, xao_append_fast/2, xao_proper_list_all_p/2, xao_proper_list_len_loop/2, xao_proper_list_len/1, xao_non_nil_sym_p/1, xao_all_symbols_p/1, xao_eparam_sym_p/1, xao_trait_name_p/1, xao_fn_hdr_constraint_p/1, xao_fn_hdr_param_binder/1, xao_fn_hdr_params_valid_loop/2, xao_fn_hdr_filter_params_loop/3, xao_fn_hdr_valid_p/1, xao_fn_hdr_name/1, xao_fn_hdr_tparams/1, xao_fn_hdr_eparams/1, xao_add_uniq_elem/2, xao_add_uniq_sym/2, xao_fixnum_fits/1, xao_ms_since/1, xao_format_ms/1, xao_parse_uint_loop/4, xao_parse_uint/1, xao_last_slash/2, xao_dirname/1, xao_path_join/2, xao_regular_file_p/1, xao_try_stat/1, xao_mod_file_probe/1, xao_mod_file_p/1, xao_dir_p/1, xao_has_bad_path_ctrl_loop/3, xao_has_bad_path_ctrl_p/1, xao_validate_lib_dirs/1, xao_executable_p/1, xao_push_vec_elems/3, xao_ast_size_spine/3, xao_ast_size_loop/2, xao_ast_size/1, xao_prog_ast_size_loop/2, xao_prog_ast_size/1, xao_fl_enc/1, xao_fl_form_p/1, xao_f64_pfx_p/2, xao_str_has_f64_pfx_loop/3, xao_str_has_f64_pfx_p/1, xao_esc_sym/1, xao_unesc_sym/1, xao_fl_lit/2, xao_needs_dec_vec_p/3, xao_needs_dec_loop/2, xao_fl_dec_m_core/2, xao_fl_dec_m/2, xao_fl_dec/1, xao_tok_delim_p/1, xao_skip_comment/3, xao_tok_end/3, xao_str_end/3, xao_bar_end/3, xao_rewrite_atom/1, xao_fixup_flush/5, xao_fixup_loop/5, xao_format_out/1, xao_needs_enc_vec_p/3, xao_needs_enc_loop/2, xao_enc_core/1, xao_enc_with_hint/2, xao_proper_list_p/1, xao_improper_push/3, xao_improper_push_vec/4, xao_code_spine_ok_p/1, xao_macro_params_ok_p/1, xao_improper_push_clauses/3, xao_improper_qq/4, xao_improper_loop/2, xao_improper_walk/4, xao_improper_code_m/2, xao_improper_code/1, xao_lc_first/1, xao_parse_lisp/1, xao_thread_bad_head_p/1, xao_check_thread_list/2, xao_check_thread_qq_vec/5, xao_check_thread_qq_list/3, xao_check_thread_qq/3, xao_check_thread_steps/2, xao_check_thread_bnds/2, xao_check_thread_cond/2, xao_check_thread_case/2, xao_check_thread_match/2, xao_check_thread_recv/2, xao_check_thread_expr/2, xao_check_thread_params/2, xao_check_thread_def_rest_with_eff/4, xao_check_thread_top/2, xao_improper_msg/1, xao_reader_macro_p/2, xao_parse_program_raw/1, xao_macro_reserved_p/1, xao_check_res/3, xao_parse_program/1]).
 -export_type([xao_str_list/0, xao_sym_list/0, xao_int_list/0, xao_req_list/0, xao_str_set/0, xao_uniq_str_set/0, xao_sym_set/0, xao_uniq_sym_set/0, xao_shadow_set/0, xao_uniq_shadow_set/0, xao_int_set/0, xao_uniq_int_set/0, xao_int_map/0, xao_uniq_int_map/0, xao_sym_int_map/0, xao_uniq_sym_int_map/0, xao_sym_str_map/0, xao_sym_any_map/0, xao_law_map/0, xao_uniq_law_map/0, xao_raw_table/0, xao_hcons_map/0, xao_uniq_hcons_map/0, xao_class_map/0, xao_uniq_class_map/0, xao_opnids_map/0, xao_uniq_opnids_map/0, xao_op_rules_map/0, xao_sparse_costs/0, xao_uniq_sparse_costs/0, xao_adj_map/0, xao_uniq_adj_map/0, xao_bfs_par_map/0, xao_uniq_bfs_par_map/0, xao_mod_exports/0, xao_opts_map/0]).
 
 %% List of strings.
@@ -825,38 +825,71 @@ xao_needs_dec_loop(Stk, Mode) ->
             end
     end.
 
-%% Decode (%f64 ...) wrappers and escaped symbols across a proper or dotted list.
-xao_fl_dec_list(X, Acc, Mode) ->
-    case al_truthy(xao_fl_form_p(X)) of
-        true -> xao_rev_append(Acc, xao_fl_lit(al_car(al_cdr(X)), Mode));
-        false -> case (is_list(X) andalso X =/= []) of
-            true -> xao_fl_dec_list(al_cdr(X), al_cons(xao_fl_dec_m_core(al_car(X), Mode), Acc), Mode);
-            false -> xao_rev_append(Acc, xao_fl_dec_m_core(X, Mode))
-        end
-    end.
-
-%% Decode (%f64 ...) wrappers and escaped symbols across every element of a vector literal.
-xao_fl_dec_vec(V, I, Acc, Mode) ->
-    case (I < 0) of
-        true -> al_apply(vec, Acc);
-        false -> xao_fl_dec_vec(V, al_wrap((I - 1)), al_cons(xao_fl_dec_m_core(al_at(V, I), Mode), Acc), Mode)
-    end.
-
-%% Recursively decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in compare mode.
-xao_fl_dec_m_core(X, Mode) ->
-    case al_truthy(xao_fl_form_p(X)) of
-        true -> xao_fl_lit(al_car(al_cdr(X)), Mode);
-        false -> case (is_list(X) andalso X =/= []) of
-            true -> xao_fl_dec_list(X, nil, Mode);
-            false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-                true -> xao_fl_dec_vec(X, al_wrap((al_len(X) - 1)), nil, Mode);
-                false -> case ((Mode =:= 1) andalso is_atom(X)) of
-                    true -> xao_unesc_sym(X);
-                    false -> X
+%% Self-tail-recursive O(1)-stack float-wrapper decoder over explicit list/vector continuation frames.
+%% Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+% local
+% -spec xao_fl_dec_work(boolean(), any(), list(list()), integer()) -> any().
+xao_fl_dec_work(RetP, Val, Stk, Mode) ->
+    case al_truthy(RetP) of
+        true -> case (Stk =:= nil orelse Stk =:= []) of
+            true -> Val;
+            false ->
+                Fr = al_car(Stk),
+                Rest = al_cdr(Stk),
+                K = al_at(Fr, 0),
+                case (K =:= 0) of
+                    true -> Tail = al_at(Fr, 1),
+                    Acc = al_cons(Val, al_at(Fr, 2)),
+                    case al_truthy(xao_fl_form_p(Tail)) of
+                        true -> xao_fl_dec_work(true, xao_rev_append(Acc, xao_fl_lit(al_car(al_cdr(Tail)), Mode)), Rest, Mode);
+                        false -> case (is_list(Tail) andalso Tail =/= []) of
+                            true -> xao_fl_dec_work(nil, al_car(Tail), al_cons(al_vec([0, al_cdr(Tail), Acc]), Rest), Mode);
+                            false -> case (Tail =:= nil orelse Tail =:= []) of
+                                true -> xao_fl_dec_work(true, lists:reverse(Acc), Rest, Mode);
+                                false -> xao_fl_dec_work(nil, Tail, al_cons(al_vec([1, Acc]), Rest), Mode)
+                            end
+                        end
+                    end;
+                    false -> case (K =:= 1) of
+                        true -> xao_fl_dec_work(true, xao_rev_append(al_at(Fr, 1), Val), Rest, Mode);
+                        false -> V = al_at(Fr, 1),
+                        I = al_at(Fr, 2),
+                        Acc_1 = al_cons(Val, al_at(Fr, 3)),
+                        case (I < 0) of
+                            true -> xao_fl_dec_work(true, al_apply(vec, Acc_1), Rest, Mode);
+                            false -> xao_fl_dec_work(nil, al_at(V, I), al_cons(al_vec([2, V, al_wrap((I - 1)), Acc_1]), Rest), Mode)
+                        end
+                    end
+                end
+        end;
+        false -> case al_truthy(xao_fl_form_p(Val)) of
+            true -> xao_fl_dec_work(true, xao_fl_lit(al_car(al_cdr(Val)), Mode), Stk, Mode);
+            false -> case (is_list(Val) andalso Val =/= []) of
+                true -> xao_fl_dec_work(nil, al_car(Val), al_cons(al_vec([0, al_cdr(Val), nil]), Stk), Mode);
+                false -> case (is_tuple(Val) andalso element(1, Val) =:= al_vec) of
+                    true -> N = al_len(Val),
+                    case (N =:= 0) of
+                        true -> xao_fl_dec_work(true, Val, Stk, Mode);
+                        false ->
+                            xao_fl_dec_work(
+                                nil,
+                                al_at(Val, al_wrap((N - 1))),
+                                al_cons(al_vec([2, Val, al_wrap((N - 2)), nil]), Stk),
+                                Mode
+                            )
+                    end;
+                    false -> case ((Mode =:= 1) andalso is_atom(Val)) of
+                        true -> xao_fl_dec_work(true, xao_unesc_sym(Val), Stk, Mode);
+                        false -> xao_fl_dec_work(true, Val, Stk, Mode)
+                    end
                 end
             end
         end
     end.
+
+%% Decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in O(1) stack.
+xao_fl_dec_m_core(X, Mode) ->
+    xao_fl_dec_work(nil, X, nil, Mode).
 
 %% Recursively decode internal float wrappers and symbol escapes in compare (1) or print (0) mode.
 xao_fl_dec_m(X, Mode) ->
@@ -1048,42 +1081,70 @@ xao_needs_enc_loop(Stk, CheckSym) ->
             end
     end.
 
-%% Encode raw f64 atoms and %f64-prefixed symbols across proper and dotted lists after parsing.
-xao_enc_list(X, Acc) ->
-    case (is_list(X) andalso X =/= []) of
-        true -> xao_enc_list(al_cdr(X), al_cons(xao_enc_core(al_car(X)), Acc));
-        false ->
-            xao_rev_append(
-                Acc,
-                case is_float(X) of
-                    true -> xao_fl_enc(X);
-                    false -> xao_enc_core(X)
+%% Self-tail-recursive O(1)-stack float-wrapper encoder over explicit list/vector continuation frames.
+%% Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+% local
+% -spec xao_enc_work(boolean(), any(), list(list())) -> any().
+xao_enc_work(RetP, Val, Stk) ->
+    case al_truthy(RetP) of
+        true -> case (Stk =:= nil orelse Stk =:= []) of
+            true -> Val;
+            false ->
+                Fr = al_car(Stk),
+                Rest = al_cdr(Stk),
+                K = al_at(Fr, 0),
+                case (K =:= 0) of
+                    true -> Tail = al_at(Fr, 1),
+                    Acc = al_cons(Val, al_at(Fr, 2)),
+                    case (is_list(Tail) andalso Tail =/= []) of
+                        true -> xao_enc_work(nil, al_car(Tail), al_cons(al_vec([0, al_cdr(Tail), Acc]), Rest));
+                        false -> case (Tail =:= nil orelse Tail =:= []) of
+                            true -> xao_enc_work(true, lists:reverse(Acc), Rest);
+                            false -> case is_float(Tail) of
+                                true -> xao_enc_work(true, xao_rev_append(Acc, xao_fl_enc(Tail)), Rest);
+                                false -> xao_enc_work(nil, Tail, al_cons(al_vec([1, Acc]), Rest))
+                            end
+                        end
+                    end;
+                    false -> case (K =:= 1) of
+                        true -> xao_enc_work(true, xao_rev_append(al_at(Fr, 1), Val), Rest);
+                        false -> V = al_at(Fr, 1),
+                        I = al_at(Fr, 2),
+                        Acc_1 = al_cons(Val, al_at(Fr, 3)),
+                        case (I < 0) of
+                            true -> xao_enc_work(true, al_apply(vec, Acc_1), Rest);
+                            false -> xao_enc_work(nil, al_at(V, I), al_cons(al_vec([2, V, al_wrap((I - 1)), Acc_1]), Rest))
+                        end
+                    end
                 end
-            )
-    end.
-
-%% Encode raw f64 atoms and %f64-prefixed symbols across every element of a parsed vector.
-xao_enc_vec(V, I, Acc) ->
-    case (I < 0) of
-        true -> al_apply(vec, Acc);
-        false -> xao_enc_vec(V, al_wrap((I - 1)), al_cons(xao_enc_core(al_at(V, I)), Acc))
-    end.
-
-%% Recursively wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols so floats stay exact and unforgeable in the e-graph.
-xao_enc_core(X) ->
-    case (is_list(X) andalso X =/= []) of
-        true -> xao_enc_list(X, nil);
-        false -> case (is_tuple(X) andalso element(1, X) =:= al_vec) of
-            true -> xao_enc_vec(X, al_wrap((al_len(X) - 1)), nil);
-            false -> case is_float(X) of
-                true -> ['%f64', al_str(X)];
-                false -> case is_atom(X) of
-                    true -> xao_esc_sym(X);
-                    false -> X
+        end;
+        false -> case (is_list(Val) andalso Val =/= []) of
+            true -> xao_enc_work(nil, al_car(Val), al_cons(al_vec([0, al_cdr(Val), nil]), Stk));
+            false -> case (is_tuple(Val) andalso element(1, Val) =:= al_vec) of
+                true -> N = al_len(Val),
+                case (N =:= 0) of
+                    true -> xao_enc_work(true, Val, Stk);
+                    false ->
+                        xao_enc_work(
+                            nil,
+                            al_at(Val, al_wrap((N - 1))),
+                            al_cons(al_vec([2, Val, al_wrap((N - 2)), nil]), Stk)
+                        )
+                end;
+                false -> case is_float(Val) of
+                    true -> xao_enc_work(true, ['%f64', al_str(Val)], Stk);
+                    false -> case is_atom(Val) of
+                        true -> xao_enc_work(true, xao_esc_sym(Val), Stk);
+                        false -> xao_enc_work(true, Val, Stk)
+                    end
                 end
             end
         end
     end.
+
+%% Wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols in O(1) call stack.
+xao_enc_core(X) ->
+    xao_enc_work(nil, X, nil).
 
 %% Encode an AST for e-graph rewriting only when a fast pre-scan finds floats or (if `check-sym`) `%f64`-prefixed symbols.
 xao_enc_with_hint(X, CheckSym) ->

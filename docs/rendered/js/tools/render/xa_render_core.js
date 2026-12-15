@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 181 fns, 0 structs | 7 effectful]
+// [Alien pure view (js) | 198 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -695,6 +695,19 @@ function xarFmtDelimItemsLoop(items, unit, trail, acc) {
   }
 }
 
+/** Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees). */
+// local
+/** @param {XarStrList} items @param {bigint} cap @returns {boolean} */
+function xarAnyItemOverP(items, cap) {
+  if ((items === null)) {
+    return null;
+  } else if ((al_len(head(items)) > cap)) {
+    return true;
+  } else {
+    return xarAnyItemOverP(tail(items), cap);
+  }
+}
+
 /** Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long. */
 /** @param {string} open @param {string} close @param {XarStrList} items @param {string} unit @param {boolean} trail @param {bigint} limit @returns {string} */
 function xarFmtDelim(open, close, items, unit, trail, limit) {
@@ -702,6 +715,8 @@ function xarFmtDelim(open, close, items, unit, trail, limit) {
     return (open + close);
   } else if (((tail(items) === null) && (stringFind(head(items), "\n", 0n) < 0n))) {
     return (open + head(items) + close);
+  } else if (al_truthy(xarAnyItemOverP(items, 8192n))) {
+    return (open + stringJoin(items, ", ") + close);
   } else if (al_truthy(xarListNeedsWrapP(items, al_wrap((al_len(open) + al_len(close))), limit))) {
     return (open + "\n" + xarFmtDelimItemsLoop(items, unit, trail, null) + close);
   } else {
@@ -793,6 +808,8 @@ function xarFmtDelimPacked(open, close, items, unit, trail, limit) {
     return (open + close);
   } else if (((tail(items) === null) && (stringFind(head(items), "\n", 0n) < 0n))) {
     return (open + head(items) + close);
+  } else if (al_truthy(xarAnyItemOverP(items, 8192n))) {
+    return (open + stringJoin(items, ", ") + close);
   } else if ((!(al_truthy(xarListNeedsWrapP(items, al_wrap((al_len(open) + al_len(close))), limit))))) {
     return (open + stringJoin(items, ", ") + close);
   } else if (((xarProperListLen(items) >= 4n) && al_truthy(xarAllSimpleScalarAtomsP(items)))) {
@@ -3236,5 +3253,297 @@ function xarBalancedWrapP(s, open, close) {
       )
       : null
   );
+}
+
+/** Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`). */
+// local
+function xarQuoteSplitList(xs, acc) {
+  if ((xs === null)) {
+    return [reverse(acc), null, null];
+  } else if ((pairp(xs) && (!(symbolp(head(xs)) && al_eq(head(xs), sym("__xa_vec_lit")))))) {
+    return xarQuoteSplitList(tail(xs), cons(head(xs), acc));
+  } else {
+    return [reverse(acc), true, xs];
+  }
+}
+
+/** Push `n` copies of `item` onto `ops` in O(n) tail-recursively. */
+// local
+/** @param {bigint} n */
+function xarPushRepeat(n, item, ops) {
+  if ((n <= 0n)) {
+    return ops;
+  } else {
+    return xarPushRepeat(al_wrap((n - 1n)), item, cons(item, ops));
+  }
+}
+
+/** Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`. */
+// local
+/** @param {string} sep @param {boolean} first */
+function xarQuotePushSeq(relems, sep, tailOps, first) {
+  if ((relems === null)) {
+    return tailOps;
+  } else {
+    const op1 = cons(sym("val"), head(relems));
+    const ops1 = (al_truthy(first) ? cons(op1, tailOps) : cons(op1, cons(cons(sym("lit"), sep), tailOps)));
+    return xarQuotePushSeq(tail(relems), sep, ops1, null);
+  }
+}
+
+/** Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`. */
+// local
+/** @param {string} dopen @param {string} dsep */
+function xarQuotePushConsOps(relems, dopen, dsep, tailOps) {
+  if ((relems === null)) {
+    return tailOps;
+  } else {
+    return xarQuotePushConsOps(tail(relems), dopen, dsep, cons(
+      cons(sym("lit"), dopen),
+      cons(cons(sym("val"), head(relems)), cons(cons(sym("lit"), dsep), tailOps))
+    ));
+  }
+}
+
+/**
+ * Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+ * cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+ */
+// local
+/** @param {XarStrList} revFrags @returns {string} */
+function xarQuoteStreamLoop(ops, atomFn, cfg, revFrags) {
+  if ((ops === null)) {
+    return bytesConcat(reverse(revFrags));
+  } else {
+    const op = head(ops);
+    const rem = tail(ops);
+    const tag = head(op);
+    const val = tail(op);
+    if (al_eq(tag, sym("lit"))) {
+      return xarQuoteStreamLoop(rem, atomFn, cfg, cons(val, revFrags));
+    } else if (vecp(val)) {
+      return xarQuoteStreamLoop(cons(cons(sym("lst"), cons(true, xarVecToList(val))), rem), atomFn, cfg, revFrags);
+    } else if ((al_eq(tag, sym("val")) && pairp(val))) {
+      const isVec = (symbolp(head(val)) && al_eq(head(val), sym("__xa_vec_lit")));
+      return xarQuoteStreamLoop(cons(cons(sym("lst"), cons(isVec, (al_truthy(isVec) ? tail(val) : val))), rem), atomFn, cfg, revFrags);
+    } else if (al_eq(tag, sym("val"))) {
+      return xarQuoteStreamLoop(rem, atomFn, cfg, cons(atomFn(val), revFrags));
+    } else {
+      const isVec = head(val);
+      const xs = tail(val);
+      const [elems, imp, tail_2] = xarQuoteSplitList(xs, null);
+      if (((!al_truthy(imp)) && (elems === null))) {
+        const s = (al_truthy(isVec) ? (al_at(cfg, 2n) + al_at(cfg, 3n)) : al_at(cfg, 4n));
+        return xarQuoteStreamLoop(rem, atomFn, cfg, cons(s, revFrags));
+      } else if ((!al_truthy(imp))) {
+        const opn = (al_truthy(isVec) ? al_at(cfg, 2n) : al_at(cfg, 0n));
+        const cls = (al_truthy(isVec) ? al_at(cfg, 3n) : al_at(cfg, 1n));
+        const ops1 = xarQuotePushSeq(reverse(elems), ", ", cons(cons(sym("lit"), cls), rem), true);
+        return xarQuoteStreamLoop(cons(cons(sym("lit"), opn), ops1), atomFn, cfg, revFrags);
+      } else if (al_eq(al_at(cfg, 5n), sym("erl-bar"))) {
+        const ops0 = (al_truthy(isVec) ? cons(cons(sym("lit"), "}"), rem) : rem);
+        const ops1 = cons(cons(sym("lit"), al_at(cfg, 8n)), ops0);
+        const ops2 = cons(cons(sym("lit"), al_at(cfg, 7n)), cons(cons(sym("val"), tail_2), ops1));
+        const ops3 = xarQuotePushSeq(reverse(elems), ", ", ops2, true);
+        const ops4 = cons(cons(sym("lit"), al_at(cfg, 6n)), ops3);
+        const ops5 = (al_truthy(isVec) ? cons(cons(sym("lit"), "{al_vec, "), ops4) : ops4);
+        return xarQuoteStreamLoop(ops5, atomFn, cfg, revFrags);
+      } else {
+        const n = xarProperListLen(elems);
+        const ops1 = xarPushRepeat(n, cons(sym("lit"), al_at(cfg, 8n)), rem);
+        const ops2 = cons(cons(sym("val"), tail_2), ops1);
+        const ops3 = xarQuotePushConsOps(reverse(elems), al_at(cfg, 6n), al_at(cfg, 7n), ops2);
+        return xarQuoteStreamLoop(ops3, atomFn, cfg, revFrags);
+      }
+    }
+  }
+}
+
+/** Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`. */
+// local
+/** @param {boolean} isVec @param {XarStrList} racc @param {string} tailS @returns {string} */
+function xarQuoteFoldDot(cfg, isVec, racc, tailS) {
+  if (al_eq(al_at(cfg, 5n), sym("erl-bar"))) {
+    const inner = (al_at(cfg, 6n) + stringJoin(reverse(racc), ", ") + al_at(cfg, 7n) + tailS + al_at(cfg, 8n));
+    if (al_truthy(isVec)) {
+      return ("{al_vec, " + inner + "}");
+    } else {
+      return inner;
+    }
+  } else {
+    return xarWrapConsChain(al_at(cfg, 6n), al_at(cfg, 7n), al_at(cfg, 8n), reverse(racc), tailS);
+  }
+}
+
+/** Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16. */
+// local
+/** @param {string} mode @param {bigint} depth @returns {string} */
+function xarRenderQuoteLoop(mode, cur, stk, depth, atomFn, fmtListFn, cfg) {
+  if (al_eq(mode, sym("enter"))) {
+    if ((depth >= 16n)) {
+      return xarRenderQuoteLoop(sym("ret"), xarQuoteStreamLoop([cons(sym("val"), cur)], atomFn, cfg, null), stk, depth, atomFn, fmtListFn, cfg);
+    } else if (vecp(cur)) {
+      const elems = xarVecToList(cur);
+      if ((elems === null)) {
+        return xarRenderQuoteLoop(sym("ret"), fmtListFn(null, true), stk, depth, atomFn, fmtListFn, cfg);
+      } else {
+        return xarRenderQuoteLoop(sym("enter"), head(elems), cons([sym("qlist"), true, null, tail(elems), null, null], stk), al_wrap((depth + 1n)), atomFn, fmtListFn, cfg);
+      }
+    } else if (pairp(cur)) {
+      const isVec = (symbolp(head(cur)) && al_eq(head(cur), sym("__xa_vec_lit")));
+      const xs = (al_truthy(isVec) ? tail(cur) : cur);
+      const [elems, imp, tail_2] = xarQuoteSplitList(xs, null);
+      if (((!al_truthy(imp)) && (elems === null))) {
+        return xarRenderQuoteLoop(sym("ret"), fmtListFn(null, isVec), stk, depth, atomFn, fmtListFn, cfg);
+      } else if ((elems === null)) {
+        return xarRenderQuoteLoop(sym("enter"), tail_2, stk, depth, atomFn, fmtListFn, cfg);
+      } else {
+        return xarRenderQuoteLoop(sym("enter"), head(elems), cons([sym("qlist"), isVec, imp, tail(elems), tail_2, null], stk), al_wrap((depth + 1n)), atomFn, fmtListFn, cfg);
+      }
+    } else {
+      return xarRenderQuoteLoop(sym("ret"), atomFn(cur), stk, depth, atomFn, fmtListFn, cfg);
+    }
+  } else if ((stk === null)) {
+    return cur;
+  } else {
+    const fr = head(stk);
+    const rest = tail(stk);
+    const tag = al_at(fr, 0n);
+    if (al_eq(tag, sym("qtail"))) {
+      return xarRenderQuoteLoop(sym("ret"), xarQuoteFoldDot(cfg, al_at(fr, 1n), al_at(fr, 2n), cur), rest, al_wrap((depth - 1n)), atomFn, fmtListFn, cfg);
+    } else {
+      const isVec = al_at(fr, 1n);
+      const imp = al_at(fr, 2n);
+      const rem = al_at(fr, 3n);
+      const tail_2 = al_at(fr, 4n);
+      const nacc = cons(cur, al_at(fr, 5n));
+      if ((!(rem === null))) {
+        return xarRenderQuoteLoop(sym("enter"), head(rem), cons([sym("qlist"), isVec, imp, tail(rem), tail_2, nacc], rest), depth, atomFn, fmtListFn, cfg);
+      } else if (al_truthy(imp)) {
+        return xarRenderQuoteLoop(sym("enter"), tail_2, cons([sym("qtail"), isVec, nacc], rest), depth, atomFn, fmtListFn, cfg);
+      } else {
+        return xarRenderQuoteLoop(sym("ret"), fmtListFn(reverse(nacc), isVec), rest, al_wrap((depth - 1n)), atomFn, fmtListFn, cfg);
+      }
+    }
+  }
+}
+
+/** Entry point for O(N) stack-safe quoted-datum rendering across all target languages. */
+/** @returns {string} */
+function xarRenderQuoteIter(q, atomFn, fmtListFn, cfg) {
+  return xarRenderQuoteLoop(sym("enter"), q, null, 0n, atomFn, fmtListFn, cfg);
+}
+
+/** Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack. */
+/** @param {bigint} count */
+function xarPeelSingletonVec(expr, count) {
+  if ((vecp(expr) && (al_len(expr) === 1n))) {
+    return xarPeelSingletonVec(al_vec_ref(expr, 0n), al_wrap((count + 1n)));
+  } else if ((pairp(expr) &&
+    symbolp(head(expr)) &&
+    al_eq(head(expr), sym("__xa_vec_lit")) &&
+    pairp(tail(expr)) &&
+    (tail(tail(expr)) === null))) {
+    return xarPeelSingletonVec(head(tail(expr)), al_wrap((count + 1n)));
+  } else {
+    return [count, expr];
+  }
+}
+
+/** Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`. */
+/** @param {string} open @param {string} close @param {bigint} count @param {string} inner @returns {string} */
+function xarRepeatWrap(open, close, count, inner) {
+  const sfxs = xarPushRepeat(count, close, null);
+  const parts = xarPushRepeat(count, open, cons(inner, sfxs));
+  return bytesConcat(parts);
+}
+
+/** Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack. */
+/** @param {bigint} count */
+function xarPeelConsChain(expr, env, headsRev, count) {
+  if ((pairp(expr) &&
+    symbolp(head(expr)) &&
+    al_equal(al_str(head(expr)), "cons") &&
+    ((xarEnvRmap(env).get("cons") ?? null) === null) &&
+    (xarProperListLen(tail(expr)) === 2n))) {
+    return xarPeelConsChain(head(tail(tail(expr))), env, cons(head(tail(expr)), headsRev), al_wrap((count + 1n)));
+  } else {
+    return [count, reverse(headsRev), expr];
+  }
+}
+
+/** Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`. */
+// local
+/** @param {string} open @param {string} sep @param {string} close @param {XarStrList} hs @param {XarStrList} revPfxs @param {XarStrList} sfxs @param {string} tailS @returns {string} */
+function xarWrapConsLoop(open, sep, close, hs, revPfxs, sfxs, tailS) {
+  if ((hs === null)) {
+    return bytesConcat(xarChainRevAppend(revPfxs, cons(tailS, sfxs)));
+  } else {
+    return xarWrapConsLoop(open, sep, close, tail(hs), cons(sep, cons(head(hs), cons(open, revPfxs))), cons(close, sfxs), tailS);
+  }
+}
+
+/** Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`. */
+/** @param {string} open @param {string} sep @param {string} close @param {XarStrList} heads @param {string} tailS @returns {string} */
+function xarWrapConsChain(open, sep, close, heads, tailS) {
+  return xarWrapConsLoop(open, sep, close, heads, null, null, tailS);
+}
+
+/** Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep. */
+// local
+/** @param {string} hn @param {bigint} limit @returns {boolean} */
+function xarAndorDeepLoop(hn, xs, limit) {
+  if ((limit <= 0n)) {
+    return true;
+  } else if ((!pairp(xs))) {
+    return null;
+  } else {
+    const lastE = xarListLast(xs);
+    const firstE = head(xs);
+    if ((pairp(lastE) &&
+      symbolp(head(lastE)) &&
+      al_equal(al_str(head(lastE)), hn) &&
+      pairp(tail(lastE)))) {
+      return xarAndorDeepLoop(hn, tail(lastE), al_wrap((limit - 1n)));
+    } else if ((pairp(firstE) &&
+      symbolp(head(firstE)) &&
+      al_equal(al_str(head(firstE)), hn) &&
+      pairp(tail(firstE)))) {
+      return xarAndorDeepLoop(hn, tail(firstE), al_wrap((limit - 1n)));
+    } else {
+      return null;
+    }
+  }
+}
+
+/** Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack. */
+// local
+/** @param {string} hn */
+function xarFlattenAndorWl(hn, wl, acc) {
+  if ((wl === null)) {
+    return reverse(acc);
+  } else {
+    const cur = head(wl);
+    const rem = tail(wl);
+    if ((pairp(cur) &&
+      symbolp(head(cur)) &&
+      al_equal(al_str(head(cur)), hn) &&
+      pairp(tail(cur)) &&
+      al_truthy(xarProperListP(tail(cur))))) {
+      return xarFlattenAndorWl(hn, xarAppendFast(tail(cur), rem), acc);
+    } else {
+      return xarFlattenAndorWl(hn, rem, cons(cur, acc));
+    }
+  }
+}
+
+/** Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS. */
+/** @param {string} hn */
+function xarFlattenAndorArgs(hn, args, env) {
+  if ((((xarEnvRmap(env).get(hn) ?? null) === null) && al_truthy(xarAndorDeepLoop(hn, args, 8n)))) {
+    return xarFlattenAndorWl(hn, args, null);
+  } else {
+    return args;
+  }
 }
 

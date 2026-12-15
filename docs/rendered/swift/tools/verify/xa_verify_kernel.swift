@@ -3299,14 +3299,18 @@ private func xanSCollectTidsLoop(_ n: Int64, _ acc: XanIntlist) -> XanIntlist {
     }
 }
 
-/// Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
-private func xanSQuickOpposite(_ hyps: [Any], _ idx: Int64, _ cs: [Any], _ threshold: Any) -> Int64? {
-    if (hyps == nil || idx > 32) {
+/// Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
+private func xanSQuickOpposite(_ hyps: [Any], _ idx: Int64, _ v0: Int64, _ cs: [Any], _ threshold: Any) -> Int64? {
+    if hyps == nil {
         return nil
-    } else if (caar(hyps) > threshold && cdar(hyps) == cs) {
-        return idx
     } else {
-        return xanSQuickOpposite(hyps.1, idx + 1, cs, threshold)
+        let h = hyps.0
+        let hcs = h.1
+        if (pairp(hcs) && caar(hcs) == v0 && h.0 > threshold && hcs == cs) {
+            return idx
+        } else {
+            return xanSQuickOpposite(hyps.1, idx + 1, v0, cs, threshold)
+        }
     }
 }
 
@@ -3326,7 +3330,8 @@ private func xanSQuickCg(_ hyps: [Any]) -> Any {
         } else if hyps.1 == nil {
             return nil
         } else {
-            let idx = xanSQuickOpposite(hyps.1, 1, xanLinNegCoeffs(h.1, nil), 0 - h.0)
+            let ncs = xanLinNegCoeffs(h.1, nil)
+            let idx = xanSQuickOpposite(hyps.1, 1, caar(ncs), ncs, 0 - h.0)
             if idx == nil {
                 return nil
             } else {

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 39 fns, 0 structs | 8 effectful]
+// [Alien pure view (cpp) | 42 fns, 0 structs | 8 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1264,49 +1264,113 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
-/// stats when imports are unresolved).
-[[nodiscard]] int64_t xao_count_defuns(std::vector<AlVal> forms, int64_t acc) {
-  if (al_list_empty(forms)) {
-    return acc;
+/// Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+// local
+[[nodiscard]] bool xao_mod_depth_work(std::vector<std::pair<std::vector<AlVal>, int64_t>> stk, int64_t max_d) {
+  if (al_list_empty(stk)) {
+    return false;
   } else {
-    const auto f = al_head(forms);
-    if (al_is_pair(f) &&
-      al_eq(al_head(f), al_sym("module")) &&
-      (xao_proper_list_len(f) >= int64_t{2}) &&
-      al_is_sym(al_head(al_tail(f)))) {
-      return xao_count_defuns(al_tail(forms), xao_count_defuns(al_tail(al_tail(f)), acc));
-    } else if (xao_opt_impl_form_p(f)) {
-      return xao_count_defuns(al_tail(forms), xao_count_defuns(al_tail(al_tail(f)), acc));
-    } else if (xao_opt_param_impl_form_p(f)) {
-      return xao_count_defuns(al_tail(forms), xao_count_defuns(al_tail(al_tail(al_tail(f))), acc));
-    } else if (xao_opt_defun_form_p(f)) {
-      return xao_count_defuns(al_tail(forms), al_fx_add(acc, int64_t{1}));
+    const auto it = al_head(stk);
+    const auto forms = al_head(it);
+    const auto d = al_tail(it);
+    const auto rest = al_tail(stk);
+    if (!al_is_pair(forms)) {
+      return xao_mod_depth_work(rest, max_d);
     } else {
-      return xao_count_defuns(al_tail(forms), acc);
+      const auto f = al_head(forms);
+      const auto tail = al_tail(forms);
+      if (al_is_pair(f) &&
+        al_eq(al_head(f), al_sym("module")) &&
+        al_is_pair(al_tail(f)) &&
+        al_truthy(xao_proper_list_p(f))) {
+        if (d >= max_d) {
+          return true;
+        } else {
+          return xao_mod_depth_work(
+            al_cons(al_cons(al_tail(al_tail(f)), al_fx_add(d, int64_t{1})), al_if(al_is_pair(tail), [&]() { return al_cons(al_cons(tail, d), rest); }, [&]() { return rest; })),
+            max_d
+          );
+        }
+      } else {
+        return xao_mod_depth_work(
+          al_if(al_is_pair(tail), [&]() { return al_cons(al_cons(tail, d), rest); }, [&]() { return rest; }),
+          max_d
+        );
+      }
     }
   }
 }
 
+/// True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+[[nodiscard]] bool xao_mod_depth_exceeded_p(std::vector<AlVal> forms) {
+  return xao_mod_depth_work(
+    std::vector<std::pair<std::vector<AlVal>, int64_t>>{al_cons(forms, int64_t{0})},
+    int64_t{16}
+  );
+}
+
+/// Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+// local
+[[nodiscard]] int64_t xao_count_defuns_work(std::vector<std::vector<AlVal>> stk, int64_t acc) {
+  if (al_list_empty(stk)) {
+    return acc;
+  } else {
+    const auto forms = al_head(stk);
+    const auto rest = al_tail(stk);
+    if (!al_is_pair(forms)) {
+      return xao_count_defuns_work(rest, acc);
+    } else {
+      const auto f = al_head(forms);
+      const auto tail = al_tail(forms);
+      const auto r1 = al_if(al_is_pair(tail), [&]() { return al_cons(tail, rest); }, [&]() { return rest; });
+      if (al_is_pair(f) &&
+        al_eq(al_head(f), al_sym("module")) &&
+        (xao_proper_list_len(f) >= int64_t{2}) &&
+        al_is_sym(al_head(al_tail(f)))) {
+        return xao_count_defuns_work(al_cons(al_tail(al_tail(f)), r1), acc);
+      } else if (xao_opt_impl_form_p(f)) {
+        return xao_count_defuns_work(al_cons(al_tail(al_tail(f)), r1), acc);
+      } else if (xao_opt_param_impl_form_p(f)) {
+        return xao_count_defuns_work(al_cons(al_tail(al_tail(al_tail(f))), r1), acc);
+      } else if (xao_opt_defun_form_p(f)) {
+        return xao_count_defuns_work(r1, al_fx_add(acc, int64_t{1}));
+      } else {
+        return xao_count_defuns_work(r1, acc);
+      }
+    }
+  }
+}
+
+/// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
+/// stats when imports are unresolved).
+[[nodiscard]] int64_t xao_count_defuns(std::vector<AlVal> forms, int64_t acc) {
+  return xao_count_defuns_work(std::vector<std::vector<AlVal>>{forms}, acc);
+}
+
 /// Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 /// #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+/// Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 // effects: (!fs-ro !try)
 [[nodiscard]] std::vector<AlVal> xao_mg_resolve(std::vector<AlVal> forms, std::string dir, XaoStrList lib_dirs) {
-  const auto m0 = xao_mg_collect(forms, nullptr, nullptr, AlMap{});
-  const auto me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, AlMap{}));
-  const auto [m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc] = xao_mg_import_loop_t(
-    xao_mg_imports(forms, {}),
-    forms,
-    al_cons(dir, lib_dirs),
-    m0,
-    false,
-    me0,
-    AlMap{},
-    false,
-    AlMap{},
-    AlMap{},
-    AlMap{}
-  );
-  return std::vector<AlVal>{m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls};
+  if (xao_mod_depth_exceeded_p(forms)) {
+    return std::vector<AlVal>{AlMap{}, true, AlMap{}, AlMap{}, true, AlMap{}};
+  } else {
+    const auto m0 = xao_mg_collect(forms, nullptr, nullptr, AlMap{});
+    const auto me0 = xao_collect_mod_exports_with_imps(forms, xao_collect_mod_exports(forms, AlMap{}));
+    const auto [m1, unres, mod_exps, ext_top, ext_strict, _vis, mod_tdecls, _pc] = xao_mg_import_loop_t(
+      xao_mg_imports(forms, {}),
+      forms,
+      al_cons(dir, lib_dirs),
+      m0,
+      false,
+      me0,
+      AlMap{},
+      false,
+      AlMap{},
+      AlMap{},
+      AlMap{}
+    );
+    return std::vector<AlVal>{m1, unres, mod_exps, ext_top, ext_strict, mod_tdecls};
+  }
 }
 

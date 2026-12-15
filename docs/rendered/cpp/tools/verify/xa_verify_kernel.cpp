@@ -4799,15 +4799,22 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
+/// Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
 // local
-[[nodiscard]] std::optional<int64_t> xan_s_quick_opposite(std::vector<AlVal> hyps, int64_t idx, std::vector<AlVal> cs, AlVal threshold) {
-  if (al_list_empty(hyps) || (idx > int64_t{32})) {
+[[nodiscard]] std::optional<int64_t> xan_s_quick_opposite(std::vector<AlVal> hyps, int64_t idx, int64_t v0, std::vector<AlVal> cs, AlVal threshold) {
+  if (al_list_empty(hyps)) {
     return std::nullopt;
-  } else if ((al_head(al_head(hyps)) > threshold) && al_equal(al_tail(al_head(hyps)), cs)) {
-    return idx;
   } else {
-    return xan_s_quick_opposite(al_tail(hyps), al_fx_add(idx, int64_t{1}), cs, threshold);
+    const auto h = al_head(hyps);
+    const auto hcs = al_tail(h);
+    if (al_is_pair(hcs) &&
+      (al_head(al_head(hcs)) == v0) &&
+      (al_head(h) > threshold) &&
+      al_equal(hcs, cs)) {
+      return idx;
+    } else {
+      return xan_s_quick_opposite(al_tail(hyps), al_fx_add(idx, int64_t{1}), v0, cs, threshold);
+    }
   }
 }
 
@@ -4828,10 +4835,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
     } else if (al_list_empty(al_tail(hyps))) {
       return nullptr;
     } else {
+      const auto ncs = xan_lin_neg_coeffs(al_tail(h), nullptr);
       const auto idx = xan_s_quick_opposite(
         al_tail(hyps),
         int64_t{1},
-        xan_lin_neg_coeffs(al_tail(h), nullptr),
+        al_head(al_head(ncs)),
+        ncs,
         (int64_t{0} - al_head(h))
       );
       if (al_is_null(idx)) {

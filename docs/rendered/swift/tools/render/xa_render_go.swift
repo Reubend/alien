@@ -1294,9 +1294,11 @@ func xarGoRenderQuoteList(_ xs: Any?, _ acc: Any?) -> Any? {
 }
 
 xarCgeMTwin(
-    def_2(
-        xarLRenderQuote,
+    def(
+        xarLRenderQuoteAtom,
         q(),
+        to,
+        str,
         ({
             if q == nil {
                 return xarLPick("nil", "nullptr")
@@ -1310,17 +1312,29 @@ xarCgeMTwin(
                 return xarLEscapeStr(q)
             } else if symbolp(q) {
                 return xarLPick("alSym(", "al_sym(") + xarLEscapeStr(String(q)) + ")"
-            } else if vecp(q) {
-                return xarLRenderQuoteList(xarVecToList(q), nil)
-            } else if pairp(q) {
-                if (symbolp(q.0) && q.0 == "__xa_vec_lit") {
-                    return xarLRenderQuoteList(q.1, nil)
-                } else {
-                    return xarLRenderQuoteList(q, nil)
-                }
             } else {
                 return xarLEscapeStr(formatSexp(q))
             }
+        }())
+    )
+)
+xarCgeMTwin(
+    def_2(
+        xarLRenderQuote,
+        q(),
+        ({
+            let opn = xarLPick("[]any{", "sexp(")
+            let cls = xarLPick("}", ")")
+            let u = xarLPick("\t", "  ")
+            let tr = xarLPick(true, nil)
+            let lim = xarLPick(96, 88)
+            let cfg = [opn, cls, opn, cls, opn + cls, "cons", xarLPick("alCons(", "al_cons("), ", ", ")"]
+            return xarRenderQuoteIter(
+                q,
+                xarLRenderQuoteAtom,
+                { (items, _isVec) in xarFmtDelim(opn, cls, items, u, tr, lim) },
+                cfg
+            )
         }())
     )
 )
@@ -1480,23 +1494,24 @@ private func xarGoAndorCollect(_ hn: Any?, _ fn: String, _ args: Any?, _ env: An
 
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 func xarGoRenderAndor(_ hn: Any?, _ args: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
-    if !pairp(args) {
+    let fargs = xarFlattenAndorArgs(hn, args, env)
+    if !pairp(fargs) {
         if hn == "and" {
             return "true"
         } else {
             return "nil"
         }
-    } else if !pairp(args.1) {
-        return xarGoRenderExpr(args.0, env, stbl)
+    } else if !pairp(fargs.1) {
+        return xarGoRenderExpr(fargs.0, env, stbl)
     } else {
         return xarGoAndorCollect(
             hn,
             (hn == "and" ? "alAnd" : "alOr"),
-            args,
+            fargs,
             env,
             stbl,
             0,
-            xarAndorBoolTailStart(args, env, 0, -1),
+            xarAndorBoolTailStart(fargs, env, 0, -1),
             nil
         )
     }
@@ -1883,7 +1898,16 @@ func xarGoRenderBuiltinExpr(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
         "alUnquote"(1, "unquote"),
         "alUnquoteSplice"(1, "unquote-splicing"),
         (hn == "->>")(xarGoRenderExpr(xarDesugarThread(args, env), env, stbl)),
-        (hn == "__xa_vec_lit")(xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, nil), "\t", true, 96)),
+        (hn == "__xa_vec_lit")(
+            ({
+                let (cnt, inner) = xarPeelSingletonVec(expr, 0)
+                if cnt >= 2 {
+                    return xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl))
+                } else {
+                    return xarFmtDelim("[]any{", "}", xarGoRenderExprList(args, env, stbl, nil), "\t", true, 96)
+                }
+            }())
+        ),
         (xarStrEq2(hn, "and", "or"))(xarGoRenderAndor(hn, args, env, stbl)),
         "alEq"(2, "eq"),
         "alEqual"(2, "equal"),
@@ -1978,7 +2002,22 @@ func xarGoRenderBuiltinExpr(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
         "alStr"(1, "str", "number-to-string", "symbol-to-string", "f64->str"),
         "alSym"(1, "string-to-symbol", "sym"),
         "alInt"(1, "int", "string-to-number", "f64->int"),
-        "alCons"(2, "cons"),
+        (hn == "cons" && n == 2)(
+            ({
+                let (cnt, hs, tail) = xarPeelConsChain(expr, env, nil, 0)
+                if cnt >= 16 {
+                    return xarWrapConsChain(
+                        "alCons(",
+                        ", ",
+                        ")",
+                        xarGoRenderExprList(hs, env, stbl, nil),
+                        xarGoRenderExpr(tail, env, stbl)
+                    )
+                } else {
+                    return xarGoMCall("alCons(", ")", args, env, stbl)
+                }
+            }())
+        ),
         (hn == "car" && n == 1)(
             ({
                 let pacc = xarT15GoPairFieldAccess(hn, args.0, env, stbl)
@@ -2117,14 +2156,19 @@ func xarGoRenderExpr(_ expr: Any?, _ env: Any?, _ stbl: Any?) -> Any? {
             return xarGoEnvLookup(String(expr), env, stbl)
         }
     } else if vecp(expr) {
-        return xarFmtDelim(
-            "[]any{",
-            "}",
-            xarGoRenderExprList(xarVecToList(expr), env, stbl, nil),
-            "\t",
-            true,
-            96
-        )
+        let (cnt, inner) = xarPeelSingletonVec(expr, 0)
+        if cnt >= 2 {
+            return xarRepeatWrap("[]any{", "}", cnt, xarGoRenderExpr(inner, env, stbl))
+        } else {
+            return xarFmtDelim(
+                "[]any{",
+                "}",
+                xarGoRenderExprList(xarVecToList(expr), env, stbl, nil),
+                "\t",
+                true,
+                96
+            )
+        }
     } else if pairp(expr) {
         let hd = expr.0
         if symbolp(hd) {

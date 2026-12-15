@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 195 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -612,20 +612,37 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
+/// Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+// local
+[[nodiscard]] bool xan_le_recent_p(std::vector<AlVal> hs, AlVal lin, int64_t k) {
+  if (al_list_empty(hs) || (k <= int64_t{0})) {
+    return false;
+  } else if (al_equal(al_head(hs), lin)) {
+    return true;
+  } else {
+    return xan_le_recent_p(al_tail(hs), lin, al_fx_sub(k, int64_t{1}));
+  }
+}
+
 /// Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 [[nodiscard]] AlVal xan_st_add_le(auto st, auto lin) {
-  return std::vector<AlVal>{
-    al_at_c<0>(st),
-    al_at_c<1>(st),
-    al_at_c<2>(st),
-    al_cons(lin, al_at_c<3>(st)),
-    al_at_c<4>(st),
-    al_at_c<5>(st),
-    al_at_c<6>(st),
-    al_at_c<7>(st),
-    xan_st_evs(st),
-    xan_st_mode(st),
-  };
+  const auto hs = al_at_c<3>(st);
+  if (xan_le_recent_p(hs, lin, int64_t{8})) {
+    return st;
+  } else {
+    return std::vector<AlVal>{
+      al_at_c<0>(st),
+      al_at_c<1>(st),
+      al_at_c<2>(st),
+      al_cons(lin, hs),
+      al_at_c<4>(st),
+      al_at_c<5>(st),
+      al_at_c<6>(st),
+      al_at_c<7>(st),
+      xan_st_evs(st),
+      xan_st_mode(st),
+    };
+  }
 }
 
 /// Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0.

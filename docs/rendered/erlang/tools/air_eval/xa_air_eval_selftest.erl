@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 31 fns, 0 structs | 27 effectful]
+% [Alien pure view (erlang) | 32 fns, 0 structs | 28 effectful]
 -module(alien_mod).
 -export([xaire_res_ok_str/1, xaire_run_all_self_tests/0, xaire_repeat_wrap/2, xaire_repeat_wrap_loop/3, xaire_str_word/5, xaire_report_self_tests/3]).
 
@@ -1292,6 +1292,85 @@ xaire_tests_24_word_rt(Acc) ->
         _Th3
     ).
 
+%% Runs regression checks for cyclic heap reification/equality/list ops, forged header caps, and strict data parsing.
+% local
+% !caps: (!io !try)
+% -spec xaire_tests_25_harden(xaae_st_list()) -> xaae_st_list().
+xaire_tests_25_harden(Acc) ->
+    MCdr = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (ret c))))",
+    MCar = "(air-module m (func main () -> (val) (block entry () (= n (h.const nil)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) n) (ret c))))",
+    MVec = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 1)) (= (v val) (l.tag p (i 5))) (l.store val p (i 16) v) (ret v))))",
+    MVhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 104))) (l.store i64 p (i 8) (i 999999999)) (= (v val) (l.tag p (i 5))) (ret v))))",
+    MRhg = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 25600000120))) (= (v val) (l.tag p (i 5))) (ret v))))",
+    MBig = "(air-module m (data d bigint \"not_an_int\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))",
+    MF64 = "(air-module m (data d f64 \"not_a_float\") (func main () -> (val) (block entry () (= v (h.const (data d))) (ret v))))",
+    MCeq = "(air-module m (func main () -> (val) (block entry () (= one (h.const 1)) (= (p1 ptr) (l.alloc (i 24) (i 2056))) (= (c1 val) (l.tag p1 (i 1))) (l.store val p1 (i 8) one) (l.store val p1 (i 16) c1) (= (p2 ptr) (l.alloc (i 24) (i 2056))) (= (c2 val) (l.tag p2 (i 1))) (l.store val p2 (i 8) one) (l.store val p2 (i 16) c2) (= r (h.equal c1 c2)) (ret r))))",
+    MCln = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_length c)) (ret r))))",
+    MCrv = "(air-module m (func main () -> (val) (block entry () (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_reverse c)) (ret r))))",
+    MCnt = "(air-module m (func main () -> (val) (block entry () (= k (h.const 999999)) (= (p ptr) (l.alloc (i 24) (i 2056))) (= (c val) (l.tag p (i 1))) (l.store val p (i 8) c) (l.store val p (i 16) c) (= r (call.rt rt_b_nth k c)) (ret r))))",
+    _Th1 = Acc,
+    _Th2 = xaire_st_check(
+        "70a.reify_cdr_cycle",
+        MCdr,
+        "main",
+        nil,
+        500,
+        nil,
+        done,
+        "(#<href 0x10000001> . #<href 0x10000001>)",
+        _Th1
+    ),
+    _Th3 = xaire_st_check(
+        "70b.reify_car_cycle",
+        MCar,
+        "main",
+        nil,
+        500,
+        nil,
+        done,
+        "(#<href 0x10000001>)",
+        _Th2
+    ),
+    _Th4 = xaire_st_check(
+        "70c.reify_vec_cycle",
+        MVec,
+        "main",
+        nil,
+        500,
+        nil,
+        done,
+        "#(#<href 0x10000005>)",
+        _Th3
+    ),
+    _Th5 = xaire_st_check(
+        "70d.reify_forged_vlen",
+        MVhg,
+        "main",
+        nil,
+        500,
+        nil,
+        done,
+        "#<href 0x10000005>",
+        _Th4
+    ),
+    _Th6 = xaire_st_check(
+        "70e.reify_forged_raw_totb",
+        MRhg,
+        "main",
+        nil,
+        500,
+        nil,
+        done,
+        "#<href 0x10000005>",
+        _Th5
+    ),
+    _Th7 = xaire_st_check("70f.data_bad_bigint_trap", MBig, "main", nil, 500, nil, trap, "parse", _Th6),
+    _Th8 = xaire_st_check("70g.data_bad_f64_trap", MF64, "main", nil, 500, nil, trap, "parse", _Th7),
+    _Th9 = xaire_st_check("70h.cyclic_equal_trap", MCeq, "main", nil, 500, nil, trap, "fuel", _Th8),
+    _Th10 = xaire_st_check("70i.cyclic_length_trap", MCln, "main", nil, 500, nil, trap, "fuel", _Th9),
+    _Th11 = xaire_st_check("70j.cyclic_reverse_trap", MCrv, "main", nil, 500, nil, trap, "fuel", _Th10),
+    xaire_st_check("70k.cyclic_nth_trap", MCnt, "main", nil, 500, nil, trap, "fuel", _Th11).
+
 %% Runs the built-in AIR-H, AIR-L, TCO, arena, catch-ret, IEEE-754/FMA, SIMD, atomic,
 %% fact-check, and privileged-op regression suite.
 % !caps: (!io !try)
@@ -1322,7 +1401,8 @@ xaire_run_all_self_tests() ->
     _Th23 = xaire_tests_22_audit(_Th22),
     _Th24 = xaire_tests_23_vred(_Th23),
     _Th25 = xaire_tests_24_word_rt(_Th24),
-    lists:reverse(_Th25).
+    _Th26 = xaire_tests_25_harden(_Th25),
+    lists:reverse(_Th26).
 
 %% Wraps `inner` in `n` nested parenthesis pairs for deep-reification self-test expectations.
 % -spec xaire_repeat_wrap(integer(), string()) -> string().

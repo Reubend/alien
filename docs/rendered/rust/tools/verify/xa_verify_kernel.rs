@@ -3334,15 +3334,19 @@ fn xan_s_collect_tids_loop(n: i64, acc: XanIntlist) -> XanIntlist {
     }
 }
 
-/// Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
+/// Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
 // local
-fn xan_s_quick_opposite(hyps: Vec<Val>, idx: i64, cs: Vec<Val>, threshold: Val) -> Option<i64> {
-    if (hyps.is_none() || (idx > 32)) {
+fn xan_s_quick_opposite(hyps: Vec<Val>, idx: i64, v0: i64, cs: Vec<Val>, threshold: Val) -> Option<i64> {
+    if hyps.is_none() {
         None
-    } else if ((caar(hyps) > threshold) && (cdar(hyps) == cs)) {
-        idx
     } else {
-        xan_s_quick_opposite(tail(hyps), al_wrap((idx + 1)), cs, threshold)
+        let h = head(hyps);
+        let hcs = tail(h);
+        if (pairp(hcs) && (caar(hcs) == v0) && (head(h) > threshold) && (hcs == cs)) {
+            idx
+        } else {
+            xan_s_quick_opposite(tail(hyps), al_wrap((idx + 1)), v0, cs, threshold)
+        }
     }
 }
 
@@ -3363,7 +3367,8 @@ fn xan_s_quick_cg(hyps: Vec<Val>) -> Val {
         } else if tail(hyps).is_none() {
             None
         } else {
-            let idx = xan_s_quick_opposite(tail(hyps), 1, xan_lin_neg_coeffs(tail(h), None), (0 - head(h)));
+            let ncs = xan_lin_neg_coeffs(tail(h), None);
+            let idx = xan_s_quick_opposite(tail(hyps), 1, caar(ncs), ncs, (0 - head(h)));
             if idx.is_none() {
                 None
             } else {

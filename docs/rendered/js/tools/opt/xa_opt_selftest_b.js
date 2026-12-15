@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 60 fns, 0 structs | 54 effectful]
+// [Alien pure view (js) | 63 fns, 0 structs | 55 effectful]
 // effects: sys-exec=20, spawn=2
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
@@ -5504,6 +5504,69 @@ function xaoStTestR29Soundness(laws, tmpDir) {
   );
 }
 
+/** Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively. */
+// local
+/** @param {bigint} d @param {bigint} i @param {readonly string[]} open @param {readonly string[]} close @returns {string} */
+function xaoStNestedModSrc(d, i, open, close) {
+  if ((i >= d)) {
+    return (stringJoin(open, "") + "(def f (x) x)" + stringJoin(close, ""));
+  } else {
+    return xaoStNestedModSrc(d, al_wrap((i + 1n)), cons("(module m ", open), cons(")", close));
+  }
+}
+
+/** Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification. */
+// local
+/** @param {bigint} d @param {unknown} acc */
+function xaoStDeepFloatExpr(d, acc) {
+  if ((d <= 0n)) {
+    return acc;
+  } else {
+    return xaoStDeepFloatExpr(al_wrap((d - 1n)), [sym("+"), acc, [sym("%f64"), "0.0"]]);
+  }
+}
+
+/** Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions. */
+// local
+/** @caps (!io !fs-ro !try) @returns {boolean} */
+function xaoStNestedModAndDeepAdd(laws, tmpDir) {
+  const msrc = xaoStNestedModSrc(1000n, 0n, null, null);
+  const mpr = xaoParseProgramRaw(msrc);
+  const mforms = (al_truthy(head(mpr)) ? tail(mpr) : null);
+  const t0 = sysTimeNs();
+  const mres = xaoMgResolve(mforms, tmpDir, null);
+  const mok = (
+    al_truthy(head(mpr))
+      ? (
+        al_truthy(xaoModDepthExceededP(mforms))
+          ? (
+            al_truthy(al_at(mres, 1n))
+              ? (() => {
+                const [of_, sv, _cr] = xaoOptimizeProgramGuardedRes(mforms, laws, 4n, 250n, null, mres);
+                return (
+                  al_bool((al_at(sv, 0n) === 1n)) &&
+                  (al_bool((al_at(sv, 1n) === 0n)) && al_bool((!(of_ === null))))
+                );
+              })()
+              : null
+          )
+          : null
+      )
+      : null
+  );
+  const mMs = xaoMsSince(t0);
+  const dexpr = xaoStDeepFloatExpr(50000n, sym("x"));
+  const dec = xaoFlDecM(dexpr, 0n);
+  const enc = xaoEncCore(dec);
+  const dok = (() => {
+    const [rn, eg] = xaoAddExpr(dexpr, xaoEgEmpty(), new Map(), new Map());
+    return (al_bool((rn >= 0n)) && (al_bool((xaoEgNext(eg) > 50000n)) && pairp(enc)));
+  })();
+  const ok = (al_truthy(mok) ? ((mMs < 2000n) ? dok : null) : null);
+  print(("  [" + (al_truthy(ok) ? "PASS" : "FAIL") + "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=" + al_str(mMs) + ")"));
+  return ok;
+}
+
 /**
  * Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
  * (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
@@ -5810,6 +5873,7 @@ function xaoRunSelfTestIn(tmpDir) {
     xaoStTestT21(laws),
     xaoStTestT21a(laws),
     xaoStDeepAndWideAst(laws),
+    xaoStNestedModAndDeepAdd(laws, tmpDir),
     (() => {
       const symTgt = (tmpDir + "/opt_sym_tgt.txt");
       const symOut = (tmpDir + "/opt_sym.out");

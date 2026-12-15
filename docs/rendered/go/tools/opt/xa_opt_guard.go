@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 39 fns, 0 structs | 8 effectful]
+// [Alien pure view (go) | 42 fns, 0 structs | 8 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -984,37 +984,97 @@ func xaoMgScanToplevel(forms []any, strict bool, m XaoSymSet) struct{ Head bool;
 	}
 }
 
-// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
-// stats when imports are unresolved).
-func xaoCountDefuns(forms []any, acc int64) int64 {
-	if (forms == nil) {
-		return acc
+// Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+// local
+func xaoModDepthWork(stk []struct{ Head []any; Tail int64 }, maxD int64) bool {
+	if (stk == nil) {
+		return nil
 	} else {
-		f := alHead(forms)
-		if (pairp(f) &&
-			alEq(alHead(f), alSym("module")) &&
-			(xaoProperListLen(f) >= 2) &&
-			symbolp(alHead(alTail(f)))) {
-			return xaoCountDefuns(alTail(forms), xaoCountDefuns(alTail(alTail(f)), acc))
-		} else if alTruthy(xaoOptImplFormP(f)) {
-			return xaoCountDefuns(alTail(forms), xaoCountDefuns(alTail(alTail(f)), acc))
-		} else if alTruthy(xaoOptParamImplFormP(f)) {
-			return xaoCountDefuns(alTail(forms), xaoCountDefuns(alTail(alTail(alTail(f))), acc))
-		} else if alTruthy(xaoOptDefunFormP(f)) {
-			return xaoCountDefuns(alTail(forms), alWrap((acc + 1)))
+		it := alHead(stk)
+		forms := alHead(it)
+		d := alTail(it)
+		rest := alTail(stk)
+		if (!pairp(forms)) {
+			return xaoModDepthWork(rest, maxD)
 		} else {
-			return xaoCountDefuns(alTail(forms), acc)
+			f := alHead(forms)
+			tail := alTail(forms)
+			if (pairp(f) &&
+				alEq(alHead(f), alSym("module")) &&
+				pairp(alTail(f)) &&
+				alTruthy(xaoProperListP(f))) {
+				if (d >= maxD) {
+					return true
+				} else {
+					return xaoModDepthWork(
+						alCons(alCons(alTail(alTail(f)), alWrap((d + 1))), func() any { if pairp(tail) { return alCons(alCons(tail, d), rest) }; return rest }()),
+						maxD,
+					)
+				}
+			} else {
+				return xaoModDepthWork(
+					func() any { if pairp(tail) { return alCons(alCons(tail, d), rest) }; return rest }(),
+					maxD,
+				)
+			}
 		}
 	}
 }
 
+// True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+func xaoModDepthExceededP(forms []any) bool {
+	return xaoModDepthWork([]any{alCons(forms, 0)}, 16)
+}
+
+// Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+// local
+func xaoCountDefunsWork(stk [][]any, acc int64) int64 {
+	if (stk == nil) {
+		return acc
+	} else {
+		forms := alHead(stk)
+		rest := alTail(stk)
+		if (!pairp(forms)) {
+			return xaoCountDefunsWork(rest, acc)
+		} else {
+			f := alHead(forms)
+			tail := alTail(forms)
+			r1 := func() any { if pairp(tail) { return alCons(tail, rest) }; return rest }()
+			if (pairp(f) &&
+				alEq(alHead(f), alSym("module")) &&
+				(xaoProperListLen(f) >= 2) &&
+				symbolp(alHead(alTail(f)))) {
+				return xaoCountDefunsWork(alCons(alTail(alTail(f)), r1), acc)
+			} else if alTruthy(xaoOptImplFormP(f)) {
+				return xaoCountDefunsWork(alCons(alTail(alTail(f)), r1), acc)
+			} else if alTruthy(xaoOptParamImplFormP(f)) {
+				return xaoCountDefunsWork(alCons(alTail(alTail(alTail(f))), r1), acc)
+			} else if alTruthy(xaoOptDefunFormP(f)) {
+				return xaoCountDefunsWork(r1, alWrap((acc + 1)))
+			} else {
+				return xaoCountDefunsWork(r1, acc)
+			}
+		}
+	}
+}
+
+// Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
+// stats when imports are unresolved).
+func xaoCountDefuns(forms []any, acc int64) int64 {
+	return xaoCountDefunsWork([]any{forms}, acc)
+}
+
 // Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 // #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+// Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 // !caps: (!fs-ro !try)
 func xaoMgResolve(forms []any, dir string, libDirs XaoStrList) []any {
-	m0 := xaoMgCollect(forms, nil, nil, map[any]any{})
-	me0 := xaoCollectModExportsWithImps(forms, xaoCollectModExports(forms, map[any]any{}))
-	m1, unres, modExps, extTop, extStrict, _, modTdecls, _ := xaoMgImportLoopT(
+	if alTruthy(xaoModDepthExceededP(forms)) {
+		return []any{map[any]any{}, true, map[any]any{}, map[any]any{}, true, map[any]any{}}
+	} else {
+		m0 := xaoMgCollect(forms, nil, nil, map[any]any{})
+		me0 := xaoCollectModExportsWithImps(forms, xaoCollectModExports(forms, map[any]any{}))
+		m1, unres, modExps, extTop, extStrict, _, modTdecls, _ := xaoMgImportLoopT(
 	xaoMgImports(forms, nil),
 	forms,
 	alCons(dir, libDirs),
@@ -1027,6 +1087,7 @@ func xaoMgResolve(forms []any, dir string, libDirs XaoStrList) []any {
 	map[any]any{},
 	map[any]any{},
 )
-	return []any{m1, unres, modExps, extTop, extStrict, modTdecls}
+		return []any{m1, unres, modExps, extTop, extStrict, modTdecls}
+	}
 }
 

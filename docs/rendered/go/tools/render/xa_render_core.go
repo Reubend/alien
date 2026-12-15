@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 181 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 198 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -812,12 +812,26 @@ func xarFmtDelimItemsLoop(items XarStrList, unit string, trail bool, acc XarStrL
 	}
 }
 
+// Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees).
+// local
+func xarAnyItemOverP(items XarStrList, cap_2 int64) bool {
+	if (items == nil) {
+		return nil
+	} else if (alLen(alHead(items)) > cap_2) {
+		return true
+	} else {
+		return xarAnyItemOverP(alTail(items), cap_2)
+	}
+}
+
 // Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long.
 func xarFmtDelim(open string, close_2 string, items XarStrList, unit string, trail bool, limit int64) string {
 	if (items == nil) {
 		return alCat(open, close_2)
 	} else if ((alTail(items) == nil) && (stringFind(alHead(items), "\n", 0) < 0)) {
 		return alCat(open, alHead(items), close_2)
+	} else if alTruthy(xarAnyItemOverP(items, 8192)) {
+		return alCat(open, stringJoin(items, ", "), close_2)
 	} else if alTruthy(xarListNeedsWrapP(items, alWrap((alLen(open) + alLen(close_2))), limit)) {
 		return alCat(open, "\n", xarFmtDelimItemsLoop(items, unit, trail, nil), close_2)
 	} else {
@@ -922,6 +936,8 @@ func xarFmtDelimPacked(open string, close_2 string, items XarStrList, unit strin
 		return alCat(open, close_2)
 	} else if ((alTail(items) == nil) && (stringFind(alHead(items), "\n", 0) < 0)) {
 		return alCat(open, alHead(items), close_2)
+	} else if alTruthy(xarAnyItemOverP(items, 8192)) {
+		return alCat(open, stringJoin(items, ", "), close_2)
 	} else if (!(alTruthy(xarListNeedsWrapP(items, alWrap((alLen(open) + alLen(close_2))), limit)))) {
 		return alCat(open, stringJoin(items, ", "), close_2)
 	} else if ((xarProperListLen(items) >= 4) && alTruthy(xarAllSimpleScalarAtomsP(items))) {
@@ -3268,5 +3284,361 @@ func xarBalancedWrapP(s any, open int64, close_2 int64) bool {
 		(alAt(s, 0) == open) &&
 		(alAt(s, alWrap((n - 1))) == close_2) &&
 		alTruthy(xarBalancedWrapLoop(s, 1, alWrap((n - 1)), 1, open, close_2, nil, nil)))
+}
+
+// Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`).
+// local
+func xarQuoteSplitList(xs any, acc any) any {
+	if (xs == nil) {
+		return alValues(reverse(acc), nil, nil)
+	} else if (pairp(xs) && (!(symbolp(alHead(xs)) && alEq(alHead(xs), alSym("__xa_vec_lit"))))) {
+		return xarQuoteSplitList(alTail(xs), alCons(alHead(xs), acc))
+	} else {
+		return alValues(reverse(acc), true, xs)
+	}
+}
+
+// Push `n` copies of `item` onto `ops` in O(n) tail-recursively.
+// local
+func xarPushRepeat(n int64, item any, ops any) any {
+	if (n <= 0) {
+		return ops
+	} else {
+		return xarPushRepeat(alWrap((n - 1)), item, alCons(item, ops))
+	}
+}
+
+// Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`.
+// local
+func xarQuotePushSeq(relems any, sep string, tailOps any, first bool) any {
+	if (relems == nil) {
+		return tailOps
+	} else {
+		op1 := alCons(alSym("val"), alHead(relems))
+		ops1 := func() any { if alTruthy(first) { return alCons(op1, tailOps) }; return alCons(op1, alCons(alCons(alSym("lit"), sep), tailOps)) }()
+		return xarQuotePushSeq(alTail(relems), sep, ops1, nil)
+	}
+}
+
+// Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`.
+// local
+func xarQuotePushConsOps(relems any, dopen string, dsep string, tailOps any) any {
+	if (relems == nil) {
+		return tailOps
+	} else {
+		return xarQuotePushConsOps(
+			alTail(relems),
+			dopen,
+			dsep,
+			alCons(alCons(alSym("lit"), dopen), alCons(alCons(alSym("val"), alHead(relems)), alCons(alCons(alSym("lit"), dsep), tailOps))),
+		)
+	}
+}
+
+// Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+// cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+// local
+func xarQuoteStreamLoop(ops any, atomFn any, cfg any, revFrags XarStrList) string {
+	if (ops == nil) {
+		return bytesConcat(reverse(revFrags))
+	} else {
+		op := alHead(ops)
+		rem := alTail(ops)
+		tag := alHead(op)
+		val := alTail(op)
+		if alEq(tag, alSym("lit")) {
+			return xarQuoteStreamLoop(rem, atomFn, cfg, alCons(val, revFrags))
+		} else if vecp(val) {
+			return xarQuoteStreamLoop(
+				alCons(alCons(alSym("lst"), alCons(true, xarVecToList(val))), rem),
+				atomFn,
+				cfg,
+				revFrags,
+			)
+		} else if (alEq(tag, alSym("val")) && pairp(val)) {
+			isVec := (symbolp(alHead(val)) && alEq(alHead(val), alSym("__xa_vec_lit")))
+			return xarQuoteStreamLoop(
+				alCons(alCons(alSym("lst"), alCons(isVec, func() any { if alTruthy(isVec) { return alTail(val) }; return val }())), rem),
+				atomFn,
+				cfg,
+				revFrags,
+			)
+		} else if alEq(tag, alSym("val")) {
+			return xarQuoteStreamLoop(rem, atomFn, cfg, alCons(atomFn(val), revFrags))
+		} else {
+			isVec := alHead(val)
+			xs := alTail(val)
+			elems, imp, tail := xarQuoteSplitList(xs, nil)
+			if ((!alTruthy(imp)) && (elems == nil)) {
+				s := func() any { if alTruthy(isVec) { return alCat(alAt(cfg, 2), alAt(cfg, 3)) }; return alAt(cfg, 4) }()
+				return xarQuoteStreamLoop(rem, atomFn, cfg, alCons(s, revFrags))
+			} else if (!alTruthy(imp)) {
+				opn := func() any { if alTruthy(isVec) { return alAt(cfg, 2) }; return alAt(cfg, 0) }()
+				cls := func() any { if alTruthy(isVec) { return alAt(cfg, 3) }; return alAt(cfg, 1) }()
+				ops1 := xarQuotePushSeq(reverse(elems), ", ", alCons(alCons(alSym("lit"), cls), rem), true)
+				return xarQuoteStreamLoop(alCons(alCons(alSym("lit"), opn), ops1), atomFn, cfg, revFrags)
+			} else if alEq(alAt(cfg, 5), alSym("erl-bar")) {
+				ops0 := func() any { if alTruthy(isVec) { return alCons(alCons(alSym("lit"), "}"), rem) }; return rem }()
+				ops1 := alCons(alCons(alSym("lit"), alAt(cfg, 8)), ops0)
+				ops2 := alCons(alCons(alSym("lit"), alAt(cfg, 7)), alCons(alCons(alSym("val"), tail), ops1))
+				ops3 := xarQuotePushSeq(reverse(elems), ", ", ops2, true)
+				ops4 := alCons(alCons(alSym("lit"), alAt(cfg, 6)), ops3)
+				ops5 := func() any { if alTruthy(isVec) { return alCons(alCons(alSym("lit"), "{al_vec, "), ops4) }; return ops4 }()
+				return xarQuoteStreamLoop(ops5, atomFn, cfg, revFrags)
+			} else {
+				n := xarProperListLen(elems)
+				ops1 := xarPushRepeat(n, alCons(alSym("lit"), alAt(cfg, 8)), rem)
+				ops2 := alCons(alCons(alSym("val"), tail), ops1)
+				ops3 := xarQuotePushConsOps(reverse(elems), alAt(cfg, 6), alAt(cfg, 7), ops2)
+				return xarQuoteStreamLoop(ops3, atomFn, cfg, revFrags)
+			}
+		}
+	}
+}
+
+// Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`.
+// local
+func xarQuoteFoldDot(cfg any, isVec bool, racc XarStrList, tailS string) string {
+	if alEq(alAt(cfg, 5), alSym("erl-bar")) {
+		inner := alCat(alAt(cfg, 6), stringJoin(reverse(racc), ", "), alAt(cfg, 7), tailS, alAt(cfg, 8))
+		if alTruthy(isVec) {
+			return alCat("{al_vec, ", inner, "}")
+		} else {
+			return inner
+		}
+	} else {
+		return xarWrapConsChain(alAt(cfg, 6), alAt(cfg, 7), alAt(cfg, 8), reverse(racc), tailS)
+	}
+}
+
+// Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16.
+// local
+func xarRenderQuoteLoop(mode AlSym, cur any, stk any, depth int64, atomFn any, fmtListFn any, cfg any) string {
+	if alEq(mode, alSym("enter")) {
+		if (depth >= 16) {
+			return xarRenderQuoteLoop(
+				alSym("ret"),
+				xarQuoteStreamLoop([]any{alCons(alSym("val"), cur)}, atomFn, cfg, nil),
+				stk,
+				depth,
+				atomFn,
+				fmtListFn,
+				cfg,
+			)
+		} else if vecp(cur) {
+			elems := xarVecToList(cur)
+			if (elems == nil) {
+				return xarRenderQuoteLoop(alSym("ret"), fmtListFn(nil, true), stk, depth, atomFn, fmtListFn, cfg)
+			} else {
+				return xarRenderQuoteLoop(
+					alSym("enter"),
+					alHead(elems),
+					alCons([]any{alSym("qlist"), true, nil, alTail(elems), nil, nil}, stk),
+					alWrap((depth + 1)),
+					atomFn,
+					fmtListFn,
+					cfg,
+				)
+			}
+		} else if pairp(cur) {
+			isVec := (symbolp(alHead(cur)) && alEq(alHead(cur), alSym("__xa_vec_lit")))
+			xs := func() any { if alTruthy(isVec) { return alTail(cur) }; return cur }()
+			elems, imp, tail := xarQuoteSplitList(xs, nil)
+			if ((!alTruthy(imp)) && (elems == nil)) {
+				return xarRenderQuoteLoop(alSym("ret"), fmtListFn(nil, isVec), stk, depth, atomFn, fmtListFn, cfg)
+			} else if (elems == nil) {
+				return xarRenderQuoteLoop(alSym("enter"), tail, stk, depth, atomFn, fmtListFn, cfg)
+			} else {
+				return xarRenderQuoteLoop(
+					alSym("enter"),
+					alHead(elems),
+					alCons([]any{alSym("qlist"), isVec, imp, alTail(elems), tail, nil}, stk),
+					alWrap((depth + 1)),
+					atomFn,
+					fmtListFn,
+					cfg,
+				)
+			}
+		} else {
+			return xarRenderQuoteLoop(alSym("ret"), atomFn(cur), stk, depth, atomFn, fmtListFn, cfg)
+		}
+	} else if (stk == nil) {
+		return cur
+	} else {
+		fr := alHead(stk)
+		rest := alTail(stk)
+		tag := alAt(fr, 0)
+		if alEq(tag, alSym("qtail")) {
+			return xarRenderQuoteLoop(
+				alSym("ret"),
+				xarQuoteFoldDot(cfg, alAt(fr, 1), alAt(fr, 2), cur),
+				rest,
+				alWrap((depth - 1)),
+				atomFn,
+				fmtListFn,
+				cfg,
+			)
+		} else {
+			isVec := alAt(fr, 1)
+			imp := alAt(fr, 2)
+			rem := alAt(fr, 3)
+			tail := alAt(fr, 4)
+			nacc := alCons(cur, alAt(fr, 5))
+			if (!(rem == nil)) {
+				return xarRenderQuoteLoop(
+					alSym("enter"),
+					alHead(rem),
+					alCons([]any{alSym("qlist"), isVec, imp, alTail(rem), tail, nacc}, rest),
+					depth,
+					atomFn,
+					fmtListFn,
+					cfg,
+				)
+			} else if alTruthy(imp) {
+				return xarRenderQuoteLoop(
+					alSym("enter"),
+					tail,
+					alCons([]any{alSym("qtail"), isVec, nacc}, rest),
+					depth,
+					atomFn,
+					fmtListFn,
+					cfg,
+				)
+			} else {
+				return xarRenderQuoteLoop(
+					alSym("ret"),
+					fmtListFn(reverse(nacc), isVec),
+					rest,
+					alWrap((depth - 1)),
+					atomFn,
+					fmtListFn,
+					cfg,
+				)
+			}
+		}
+	}
+}
+
+// Entry point for O(N) stack-safe quoted-datum rendering across all target languages.
+func xarRenderQuoteIter(q any, atomFn any, fmtListFn any, cfg any) string {
+	return xarRenderQuoteLoop(alSym("enter"), q, nil, 0, atomFn, fmtListFn, cfg)
+}
+
+// Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack.
+func xarPeelSingletonVec(expr any, count int64) any {
+	if (vecp(expr) && (alLen(expr) == 1)) {
+		return xarPeelSingletonVec(alVecRef(expr, 0), alWrap((count + 1)))
+	} else if (pairp(expr) &&
+		symbolp(alHead(expr)) &&
+		alEq(alHead(expr), alSym("__xa_vec_lit")) &&
+		pairp(alTail(expr)) &&
+		(alTail(alTail(expr)) == nil)) {
+		return xarPeelSingletonVec(alHead(alTail(expr)), alWrap((count + 1)))
+	} else {
+		return alValues(count, expr)
+	}
+}
+
+// Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`.
+func xarRepeatWrap(open string, close_2 string, count int64, inner string) string {
+	sfxs := xarPushRepeat(count, close_2, nil)
+	parts := xarPushRepeat(count, open, alCons(inner, sfxs))
+	return bytesConcat(parts)
+}
+
+// Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack.
+func xarPeelConsChain(expr any, env any, headsRev any, count int64) (any, any, any) {
+	if (pairp(expr) &&
+		symbolp(alHead(expr)) &&
+		alEqual(alStr(alHead(expr)), "cons") &&
+		(alGet(xarEnvRmap(env), "cons") == nil) &&
+		(xarProperListLen(alTail(expr)) == 2)) {
+		return xarPeelConsChain(
+			alHead(alTail(alTail(expr))),
+			env,
+			alCons(alHead(alTail(expr)), headsRev),
+			alWrap((count + 1)),
+		)
+	} else {
+		return count, reverse(headsRev), expr
+	}
+}
+
+// Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`.
+// local
+func xarWrapConsLoop(open string, sep string, close_2 string, hs XarStrList, revPfxs XarStrList, sfxs XarStrList, tailS string) string {
+	if (hs == nil) {
+		return bytesConcat(xarChainRevAppend(revPfxs, alCons(tailS, sfxs)))
+	} else {
+		return xarWrapConsLoop(
+			open,
+			sep,
+			close_2,
+			alTail(hs),
+			alCons(sep, alCons(alHead(hs), alCons(open, revPfxs))),
+			alCons(close_2, sfxs),
+			tailS,
+		)
+	}
+}
+
+// Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`.
+func xarWrapConsChain(open string, sep string, close_2 string, heads XarStrList, tailS string) string {
+	return xarWrapConsLoop(open, sep, close_2, heads, nil, nil, tailS)
+}
+
+// Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep.
+// local
+func xarAndorDeepLoop(hn string, xs any, limit int64) bool {
+	if (limit <= 0) {
+		return true
+	} else if (!pairp(xs)) {
+		return nil
+	} else {
+		lastE := xarListLast(xs)
+		firstE := alHead(xs)
+		if (pairp(lastE) &&
+			symbolp(alHead(lastE)) &&
+			alEqual(alStr(alHead(lastE)), hn) &&
+			pairp(alTail(lastE))) {
+			return xarAndorDeepLoop(hn, alTail(lastE), alWrap((limit - 1)))
+		} else if (pairp(firstE) &&
+			symbolp(alHead(firstE)) &&
+			alEqual(alStr(alHead(firstE)), hn) &&
+			pairp(alTail(firstE))) {
+			return xarAndorDeepLoop(hn, alTail(firstE), alWrap((limit - 1)))
+		} else {
+			return nil
+		}
+	}
+}
+
+// Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack.
+// local
+func xarFlattenAndorWl(hn string, wl any, acc any) any {
+	if (wl == nil) {
+		return reverse(acc)
+	} else {
+		cur := alHead(wl)
+		rem := alTail(wl)
+		if (pairp(cur) &&
+			symbolp(alHead(cur)) &&
+			alEqual(alStr(alHead(cur)), hn) &&
+			pairp(alTail(cur)) &&
+			alTruthy(xarProperListP(alTail(cur)))) {
+			return xarFlattenAndorWl(hn, xarAppendFast(alTail(cur), rem), acc)
+		} else {
+			return xarFlattenAndorWl(hn, rem, alCons(cur, acc))
+		}
+	}
+}
+
+// Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS.
+func xarFlattenAndorArgs(hn string, args any, env any) any {
+	if ((alGet(xarEnvRmap(env), hn) == nil) && alTruthy(xarAndorDeepLoop(hn, args, 8))) {
+		return xarFlattenAndorWl(hn, args, nil)
+	} else {
+		return args
+	}
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 146 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2060,8 +2060,9 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
   }
 }
 
-/// Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-[[nodiscard]] AlVal xar_erl_render_quote(auto q, auto kw) {
+/// Render a scalar quoted Alien datum into Erlang syntax.
+// local
+[[nodiscard]] std::string xar_erl_render_quote_atom(auto q, auto kw) {
   if (al_is_null(q)) {
     return "nil";
   } else if (al_eq(q, true)) {
@@ -2074,17 +2075,39 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     return xar_erl_escape_str(q);
   } else if (al_is_sym(q)) {
     return xar_erl_atom_lit(al_str(q), kw);
-  } else if (al_is_vec(q)) {
-    return al_cat("{al_vec, ", xar_erl_quote_list(xar_vec_to_list(q), kw, nullptr), "}");
-  } else if (al_is_pair(q)) {
-    if (al_is_sym(al_head(q)) && al_eq(al_head(q), al_sym("__xa_vec_lit"))) {
-      return al_cat("{al_vec, ", xar_erl_quote_list(al_tail(q), kw, nullptr), "}");
-    } else {
-      return xar_erl_quote_list(q, kw, nullptr);
-    }
   } else {
     return xar_erl_escape_str(al_format_sexp(q));
   }
+}
+
+/// Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+[[nodiscard]] AlVal xar_erl_render_quote(auto q, auto kw) {
+  const auto cfg = std::vector<AlVal>{
+    "[",
+    "]",
+    "{al_vec, [",
+    "]}",
+    "[]",
+    al_sym("erl-bar"),
+    "[",
+    " | ",
+    "]",
+  };
+  return xar_render_quote_iter(
+    q,
+    [=](auto a) -> AlVal {
+      return xar_erl_render_quote_atom(a, kw);
+    },
+    [=](auto items, auto is_vec) -> AlVal {
+      const auto s = xar_fmt_delim("[", "]", items, "    ", nullptr, int64_t{100});
+      if (al_truthy(is_vec)) {
+        return al_cat("{al_vec, ", s, "}");
+      } else {
+        return s;
+      }
+    },
+    cfg
+  );
 }
 
 /// Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
@@ -3383,10 +3406,11 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
 
 /// and / or in value position (preserves Alien deciding-operand semantics)
 [[nodiscard]] AlVal xar_erl_render_andor(auto hn, auto args, auto env, auto stbl, auto lvl) {
-  const auto bt_start = xar_erl_bool_tail_start(args, env, int64_t{0}, int64_t{-1});
+  const auto fargs = xar_flatten_andor_args(hn, args, env);
+  const auto bt_start = xar_erl_bool_tail_start(fargs, env, int64_t{0}, int64_t{-1});
   return xar_erl_andor_fwd(
     al_narrow<std::string>(hn),
-    args,
+    fargs,
     env,
     stbl,
     al_narrow<int64_t>(lvl),
@@ -4140,22 +4164,37 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     n,
     xar_erl_m_call(args, env, stbl),
     (al_equal(hn, "cons") && (n == int64_t{2}))([&]() -> AlVal {
-      const auto [h, u1] = xar_erl_expr(al_head(args), env, stbl, nullptr, int64_t{0});
-      const auto tl_ast = al_head(al_tail(args));
-      if (al_is_null(tl_ast) ||
-        (al_is_pair(tl_ast) &&
-          al_is_sym(al_head(tl_ast)) &&
-          al_eq(al_head(tl_ast), al_sym("quote")) &&
-          al_is_null(al_head(al_tail(tl_ast))))) {
-        return al_values(al_cat("[", h, "]"), u1);
-      } else if (al_is_pair(tl_ast) &&
-        al_is_sym(al_head(tl_ast)) &&
-        al_truthy(xar_str_eq2(al_str(al_head(tl_ast)), "list", "cons"))) {
-        const auto [tl, u2] = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, nullptr, int64_t{0});
-        return al_values(al_cat("[", h, " | ", tl, "]"), u2);
+      const auto [cnt, hs, tail] = xar_peel_cons_chain(al_cons(al_sym("cons"), args), env, nullptr, int64_t{0});
+      if (cnt >= int64_t{16}) {
+        const auto [hstrs, u1] = xar_erl_expr_list(hs, env, stbl, nullptr);
+        if (al_is_null(tail) ||
+          (al_is_pair(tail) &&
+            al_is_sym(al_head(tail)) &&
+            al_eq(al_head(tail), al_sym("quote")) &&
+            al_is_null(al_head(al_tail(tail))))) {
+          return al_values(al_cat("[", al_string_join(hstrs, ", "), "]"), u1);
+        } else {
+          const auto [tl, u2] = xar_erl_expr(tail, xar_erl_env_with_used(env, u1), stbl, nullptr, int64_t{0});
+          return al_values(xar_wrap_cons_chain("al_cons(", ", ", ")", hstrs, tl), u2);
+        }
       } else {
-        const auto [tl, u2] = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, nullptr, int64_t{0});
-        return al_values(al_cat("al_cons(", h, ", ", tl, ")"), u2);
+        const auto [h, u1] = xar_erl_expr(al_head(args), env, stbl, nullptr, int64_t{0});
+        const auto tl_ast = al_head(al_tail(args));
+        if (al_is_null(tl_ast) ||
+          (al_is_pair(tl_ast) &&
+            al_is_sym(al_head(tl_ast)) &&
+            al_eq(al_head(tl_ast), al_sym("quote")) &&
+            al_is_null(al_head(al_tail(tl_ast))))) {
+          return al_values(al_cat("[", h, "]"), u1);
+        } else if (al_is_pair(tl_ast) &&
+          al_is_sym(al_head(tl_ast)) &&
+          al_truthy(xar_str_eq2(al_str(al_head(tl_ast)), "list", "cons"))) {
+          const auto [tl, u2] = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, nullptr, int64_t{0});
+          return al_values(al_cat("[", h, " | ", tl, "]"), u2);
+        } else {
+          const auto [tl, u2] = xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, nullptr, int64_t{0});
+          return al_values(al_cat("al_cons(", h, ", ", tl, ")"), u2);
+        }
       }
     }()),
     "al_car"(int64_t{1}, "car"),
@@ -4321,8 +4360,14 @@ inline std::string al_bytes_byte(int64_t b) { return std::string(1, static_cast<
     (al_equal(hn, "quote"))(al_values(al_if(al_is_pair(args), [&]() { return xar_indent_cont(xar_erl_render_quote(al_head(args), kw), xar_indent(lvl)); }, [&]() { return "nil"; }), u)),
     (al_equal(hn, "quasiquote"))(al_if(al_is_pair(args), [&]() { return xar_erl_render_qq(al_head(args), env, stbl); }, [&]() { return al_values("nil", u); })),
     (al_equal(hn, "__xa_vec_lit"))([&]() -> AlVal {
-      const auto [avals, u1] = xar_erl_expr_list(args, env, stbl, nullptr);
-      return al_values(xar_erl_fmt_delim("al_vec([", "])", avals, al_narrow<int64_t>(lvl), int64_t{100}), u1);
+      const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+      if (cnt >= int64_t{2}) {
+        const auto [is, u1] = xar_erl_expr(inner, env, stbl, nullptr, int64_t{0});
+        return al_values(xar_repeat_wrap("al_vec([", "])", cnt, is), u1);
+      } else {
+        const auto [avals, u1] = xar_erl_expr_list(args, env, stbl, nullptr);
+        return al_values(xar_erl_fmt_delim("al_vec([", "])", avals, al_narrow<int64_t>(lvl), int64_t{100}), u1);
+      }
     }()),
     (al_equal(hn, "->>"))(xar_erl_expr(xar_desugar_thread(args, env), env, stbl, in_seq, lvl)),
     (al_equal(hn, "if"))([&]() -> AlVal {

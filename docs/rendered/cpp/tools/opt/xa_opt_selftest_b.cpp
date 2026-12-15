@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 60 fns, 0 structs | 54 effectful]
+// [Alien pure view (cpp) | 63 fns, 0 structs | 55 effectful]
 // effects: sys-exec=20, spawn=2
 
 #include <any>
@@ -249,6 +249,12 @@ template <typename F1, typename F2> inline auto al_if(bool c, F1&& a, F2&& b) {
   }
 }
 inline int64_t al_fx_wrap(uint64_t u) { return static_cast<int64_t>(u << 3) >> 3; }
+template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) + AlVal(b); }
+}
 template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
@@ -7831,6 +7837,80 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
   );
 }
 
+/// Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively.
+// local
+[[nodiscard]] std::string xao_st_nested_mod_src(int64_t d, int64_t i, std::vector<std::string> open, std::vector<std::string> close) {
+  if (i >= d) {
+    return al_cat(al_string_join(open, ""), "(def f (x) x)", al_string_join(close, ""));
+  } else {
+    return xao_st_nested_mod_src(
+      d,
+      al_fx_add(i, int64_t{1}),
+      al_cons("(module m ", open),
+      al_cons(")", close)
+    );
+  }
+}
+
+/// Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification.
+// local
+[[nodiscard]] AlVal xao_st_deep_float_expr(int64_t d, AlVal acc) {
+  if (d <= int64_t{0}) {
+    return acc;
+  } else {
+    return xao_st_deep_float_expr(
+      al_fx_sub(d, int64_t{1}),
+      al_list(al_sym("+"), acc, al_list(al_sym("%f64"), "0.0"))
+    );
+  }
+}
+
+/// Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions.
+// local
+// effects: (!io !fs-ro !try)
+[[nodiscard]] bool xao_st_nested_mod_and_deep_add(auto laws, auto tmp_dir) {
+  const auto msrc = xao_st_nested_mod_src(int64_t{1000}, int64_t{0}, {}, {});
+  const auto mpr = xao_parse_program_raw(msrc);
+  const auto mforms = al_if(al_truthy(al_head(mpr)), [&]() { return al_tail(mpr); }, [&]() { return nullptr; });
+  const auto t0 = al_sys_time_ns();
+  const auto mres = xao_mg_resolve(mforms, tmp_dir, nullptr);
+  const auto mok = al_and(
+    al_head(mpr),
+    [&]() -> AlVal {
+      return al_and(
+        xao_mod_depth_exceeded_p(mforms),
+        [&]() -> AlVal {
+          return al_and(
+            al_at_c<1>(mres),
+            [&]() -> AlVal {
+              return [&]() -> AlVal {
+                const auto [of, sv, _cr] = xao_optimize_program_guarded_res(mforms, laws, int64_t{4}, int64_t{250}, nullptr, mres);
+                return ((al_at_c<0>(sv) == int64_t{1}) && (al_at_c<1>(sv) == int64_t{0}) && (!al_is_null(of)));
+              }();
+            }
+          );
+        }
+      );
+    }
+  );
+  const auto m_ms = xao_ms_since(t0);
+  const auto dexpr = xao_st_deep_float_expr(int64_t{50000}, al_sym("x"));
+  const auto dec = xao_fl_dec_m(dexpr, int64_t{0});
+  const auto enc = xao_enc_core(dec);
+  const auto dok = [&]() -> AlVal {
+    const auto [rn, eg] = xao_add_expr(dexpr, xao_eg_empty(), AlMap{}, AlMap{});
+    return ((rn >= int64_t{0}) && (xao_eg_next(eg) > int64_t{50000}) && al_is_pair(enc));
+  }();
+  const auto ok = al_and(
+    mok,
+    [&]() -> AlVal {
+      return al_and((m_ms < int64_t{2000}), [&]() -> AlVal { return dok; });
+    }
+  );
+  (void)(al_print(al_cat("  [", (al_truthy(ok) ? "PASS" : "FAIL"), "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=", al_str(m_ms), ")")));
+  return al_truthy(ok);
+}
+
 /// Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
 /// (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
 /// in-process tests run, and its checks are reported after them.
@@ -8240,6 +8320,7 @@ inline AlVal al_monitor(const AlVal&) { return nullptr; }
     xao_st_test_t21(laws),
     xao_st_test_t21a(laws),
     xao_st_deep_and_wide_ast(laws),
+    xao_st_nested_mod_and_deep_add(laws, tmp_dir),
     [&]() -> AlVal {
       const auto sym_tgt = al_cat(tmp_dir, "/opt_sym_tgt.txt");
       const auto sym_out = al_cat(tmp_dir, "/opt_sym.out");

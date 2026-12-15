@@ -403,6 +403,7 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
   const auto pt18c = xan_st_t18c_borrows();
   const auto pt21 = xan_st_t21_dyn_refines();
   const auto pt21a = xan_st_t21a_newtypes();
+  const auto pdeep = xan_st_deep_vc_scaling();
   const auto pfs = ((!al_truthy(xan_regular_file_p("/dev/null"))) &&
     (!al_truthy(xan_regular_file_p("/nonexistent_xan_reg_probe"))));
   const auto ok = al_and(
@@ -498,7 +499,12 @@ inline std::vector<std::string> al_sys_argv() { return {}; }
                                                                                                                           return al_and(
                                                                                                                             pt18c,
                                                                                                                             [&]() -> AlVal {
-                                                                                                                              return al_and(pt21, [&]() -> AlVal { return al_and(pt21a, [&]() -> AlVal { return pfs; }); });
+                                                                                                                              return al_and(
+                                                                                                                                pt21,
+                                                                                                                                [&]() -> AlVal {
+                                                                                                                                  return al_and(pt21a, [&]() -> AlVal { return al_and(pdeep, [&]() -> AlVal { return pfs; }); });
+                                                                                                                                }
+                                                                                                                              );
                                                                                                                             }
                                                                                                                           );
                                                                                                                         }

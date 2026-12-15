@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 66 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -908,8 +908,9 @@ func xarKtRenderQuoteList(xs any, acc any) string {
 	}
 }
 
-// Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-func xarKtRenderQuote(q any) string {
+// Render a scalar quoted Alien datum into Kotlin syntax.
+// local
+func xarKtRenderQuoteAtom(q any) string {
 	if (q == nil) {
 		return "null"
 	} else if alEq(q, true) {
@@ -922,17 +923,26 @@ func xarKtRenderQuote(q any) string {
 		return xarKtEscapeStr(q)
 	} else if symbolp(q) {
 		return xarKtEscapeStr(alStr(q))
-	} else if vecp(q) {
-		return xarKtRenderQuoteList(xarVecToList(q), nil)
-	} else if pairp(q) {
-		if (symbolp(alHead(q)) && alEq(alHead(q), alSym("__xa_vec_lit"))) {
-			return xarKtRenderQuoteList(alTail(q), nil)
-		} else {
-			return xarKtRenderQuoteList(q, nil)
-		}
 	} else {
 		return xarKtEscapeStr(formatSexp(q))
 	}
+}
+
+// Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+func xarKtRenderQuote(q any) string {
+	cfg := []any{"listOf(", ")", "listOf(", ")", "emptyList()", alSym("cons"), "Pair(", ", ", ")"}
+	return xarRenderQuoteIter(
+		q,
+		xarKtRenderQuoteAtom,
+		func(items any, _isVec any) any {
+			if (items == nil) {
+				return "emptyList()"
+			} else {
+				return xarFmtDelimPacked("listOf(", ")", items, "    ", nil, 96)
+			}
+		},
+		cfg,
+	)
 }
 
 // Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
@@ -1123,7 +1133,7 @@ func xarKtRenderCond(expr any, env any, stbl any) string {
 		}
 	} else if ((!alTruthy(local)) && alTruthy(xarStrEq2(hn, "and", "or")) && (n >= 2)) {
 		return xarFmtBinChain(
-			xarKtRenderCondList(args, env, stbl, nil),
+			xarKtRenderCondList(xarFlattenAndorArgs(hn, args, env), env, stbl, nil),
 			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
 			"    ",
 			96,
@@ -1492,17 +1502,18 @@ func xarKtRenderQq(q any, env any, stbl any, depth int64) string {
 // local
 func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any {
 	if alTruthy(xarStrEq2(hn, "and", "or")) {
-		if (!pairp(args)) {
+		fargs := xarFlattenAndorArgs(hn, args, env)
+		if (!pairp(fargs)) {
 			if alEqual(hn, "and") {
 				return "true"
 			} else {
 				return "false"
 			}
-		} else if ((n == 1) || (!pairp(alTail(args)))) {
-			return xarKtRenderExpr(alHead(args), env, stbl)
+		} else if (!pairp(alTail(fargs))) {
+			return xarKtRenderExpr(alHead(fargs), env, stbl)
 		} else {
 			return xarFmtBinChain(
-				xarKtRenderCondList(args, env, stbl, nil),
+				xarKtRenderCondList(fargs, env, stbl, nil),
 				func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
 				"    ",
 				96,
@@ -1535,14 +1546,32 @@ func xarKtRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 	} else if (alEqual(hn, "f64-trunc") && (n == 1)) {
 		return alCat("kotlin.math.truncate(", xarKtRenderExpr(alHead(args), env, stbl), ")")
 	} else if (alEqual(hn, "cons") && (n == 2)) {
-		return alCat("Pair(", xarKtRenderExpr(alHead(args), env, stbl), ", ", xarKtRenderExpr(alHead(alTail(args)), env, stbl), ")")
+		cnt, hs, tail := xarPeelConsChain(alCons(alSym("cons"), args), env, nil, 0)
+		if (cnt >= 16) {
+			return xarWrapConsChain(
+				"Pair(",
+				", ",
+				")",
+				xarKtRenderExprList(hs, env, stbl, nil),
+				xarKtRenderExpr(tail, env, stbl),
+			)
+		} else {
+			return alCat("Pair(", xarKtRenderExpr(alHead(args), env, stbl), ", ", xarKtRenderExpr(alHead(alTail(args)), env, stbl), ")")
+		}
 	} else if (alEqual(hn, "car") && (n == 1)) {
 		return alCat(xarKtWrapRecv(xarKtRenderExpr(alHead(args), env, stbl)), ".first")
 	} else if (alEqual(hn, "cdr") && (n == 1)) {
 		return alCat(xarKtWrapRecv(xarKtRenderExpr(alHead(args), env, stbl)), ".second")
 	} else if ((alEqual(hn, "list") || alEqual(hn, "vec") || alEqual(hn, "__xa_vec_lit")) && (n == 0)) {
 		return "emptyList()"
-	} else if (alEqual(hn, "list") || alEqual(hn, "vec") || alEqual(hn, "__xa_vec_lit")) {
+	} else if alEqual(hn, "__xa_vec_lit") {
+		cnt, inner := xarPeelSingletonVec(alCons(alSym("__xa_vec_lit"), args), 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap("listOf(", ")", cnt, xarKtRenderExpr(inner, env, stbl))
+		} else {
+			return xarFmtDelimPacked("listOf(", ")", xarKtRenderExprList(args, env, stbl, nil), "    ", nil, 96)
+		}
+	} else if (alEqual(hn, "list") || alEqual(hn, "vec")) {
 		return xarFmtDelimPacked("listOf(", ")", xarKtRenderExprList(args, env, stbl, nil), "    ", nil, 96)
 	} else if (alEqual(hn, "make-map") && (n == 0)) {
 		return "emptyMap()"
@@ -1768,11 +1797,16 @@ func xarKtRenderExpr(expr any, env any, stbl any) string {
 			return xarKtEnvLookup(raw, env, stbl)
 		}
 	} else if vecp(expr) {
-		vals := xarKtRenderExprList(xarVecToList(expr), env, stbl, nil)
-		if (vals == nil) {
-			return "emptyList()"
+		cnt, inner := xarPeelSingletonVec(expr, 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap("listOf(", ")", cnt, xarKtRenderExpr(inner, env, stbl))
 		} else {
-			return xarFmtDelimPacked("listOf(", ")", vals, "    ", nil, 96)
+			vals := xarKtRenderExprList(xarVecToList(expr), env, stbl, nil)
+			if (vals == nil) {
+				return "emptyList()"
+			} else {
+				return xarFmtDelimPacked("listOf(", ")", vals, "    ", nil, 96)
+			}
 		}
 	} else if pairp(expr) {
 		if symbolp(alHead(expr)) {

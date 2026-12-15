@@ -2491,22 +2491,23 @@ func xarCppAndorCollect(hn any, fn string, args any, env any, stbl any, idx int6
 
 // Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 func xarCppRenderAndor(hn any, args any, env any, stbl any) any {
-	if (!pairp(args)) {
+	fargs := xarFlattenAndorArgs(hn, args, env)
+	if (!pairp(fargs)) {
 		if alEqual(hn, "and") {
 			return "true"
 		} else {
 			return "nullptr"
 		}
-	} else if (!pairp(alTail(args))) {
-		return xarCppRenderExpr(alHead(args), env, stbl)
+	} else if (!pairp(alTail(fargs))) {
+		return xarCppRenderExpr(alHead(fargs), env, stbl)
 	} else {
 		stblIn := xarCppStblInFn(stbl)
-		btIn := xarCppAndorBtStart(alTail(args), env, stblIn, 1, 0)
-		btStart := func() any { if ((btIn == 1) && alTruthy(xarCppStaticBoolP(alHead(args), env, stbl))) { return 0 }; return btIn }()
+		btIn := xarCppAndorBtStart(alTail(fargs), env, stblIn, 1, 0)
+		btStart := func() any { if ((btIn == 1) && alTruthy(xarCppStaticBoolP(alHead(fargs), env, stbl))) { return 0 }; return btIn }()
 		return xarCppAndorCollect(
 			hn,
 			func() any { if alEqual(hn, "and") { return "al_and" }; return "al_or" }(),
-			args,
+			fargs,
 			env,
 			stbl,
 			0,
@@ -3804,7 +3805,22 @@ func xarCppRenderCompoundCall(expr any, hn string, args any, n int64, env any, s
 		hn,
 		n,
 		xarCppMCall(args, env, stbl),
-		"al_cons"(2, "cons"),
+		(alEqual(hn, "cons") && (n == 2))(
+			func() any {
+				cnt, hs, tail := xarPeelConsChain(expr, env, nil, 0)
+				if (cnt >= 16) {
+					return xarWrapConsChain(
+						"al_cons(",
+						", ",
+						")",
+						xarCppRenderExprList(hs, env, stbl, nil),
+						xarCppRenderExpr(tail, env, stbl),
+					)
+				} else {
+					return xarCppMCall("al_cons(", ")", args, env, stbl)
+				}
+			}(),
+		),
 		"al_head"(1, "car"),
 		"al_tail"(1, "cdr"),
 		"al_head(al_tail("("))")(1, "cadr"),
@@ -3983,14 +3999,21 @@ func xarCppRenderBuiltinExpr(expr any, env any, stbl any) any {
 		"al_unquote_splice"(1, "unquote-splicing"),
 		(alEqual(hn, "->>"))(xarCppRenderExpr(xarDesugarThread(args, env), env, stbl)),
 		(alEqual(hn, "__xa_vec_lit"))(
-			xarFmtDelim(
-				"std::vector<AlVal>{",
-				"}",
-				xarCppRenderExprList(args, env, stbl, nil),
-				"  ",
-				true,
-				88,
-			),
+			func() any {
+				cnt, inner := xarPeelSingletonVec(expr, 0)
+				if (cnt >= 2) {
+					return xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl))
+				} else {
+					return xarFmtDelim(
+						"std::vector<AlVal>{",
+						"}",
+						xarCppRenderExprList(args, env, stbl, nil),
+						"  ",
+						true,
+						88,
+					)
+				}
+			}(),
 		),
 		(xarStrEq2(hn, "and", "or"))(xarCppRenderAndor(hn, args, env, stbl)),
 		"al_eq"(2, "eq"),
@@ -4053,14 +4076,19 @@ func xarCppRenderExpr(expr any, env any, stbl any) any {
 			return xarCppEnvLookup(raw, env, stbl)
 		}
 	} else if vecp(expr) {
-		return xarFmtDelim(
-			"std::vector<AlVal>{",
-			"}",
-			xarCppRenderExprList(xarVecToList(expr), env, stbl, nil),
-			"  ",
-			true,
-			88,
-		)
+		cnt, inner := xarPeelSingletonVec(expr, 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl))
+		} else {
+			return xarFmtDelim(
+				"std::vector<AlVal>{",
+				"}",
+				xarCppRenderExprList(xarVecToList(expr), env, stbl, nil),
+				"  ",
+				true,
+				88,
+			)
+		}
 	} else if pairp(expr) {
 		hd := alHead(expr)
 		if symbolp(hd) {

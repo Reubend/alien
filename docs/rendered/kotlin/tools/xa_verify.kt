@@ -45,6 +45,7 @@ fun xanRunSelfTest(): Any? {
     val pt18c = xanStT18cBorrows()
     val pt21 = xanStT21DynRefines()
     val pt21a = xanStT21aNewtypes()
+    val pdeep = xanStDeepVcScaling()
     val pfs = (!(xanRegularFileP("/dev/null") != null) &&
         !(xanRegularFileP("/nonexistent_xan_reg_probe") != null))
     val ok = (p1 != null &&
@@ -80,6 +81,7 @@ fun xanRunSelfTest(): Any? {
         pt18c != null &&
         pt21 != null &&
         pt21a != null &&
+        pdeep != null &&
         pfs != null)
     val ms = xanFormatMs(sysTimeNs() - t0)
     println((if (ok != null) "SELF-TEST ALL PASSED in " else "SELF-TEST FAILED in ") + ms + " ms")

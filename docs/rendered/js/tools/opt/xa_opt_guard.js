@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 39 fns, 0 structs | 8 effectful]
+// [Alien pure view (js) | 42 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -801,42 +801,97 @@ function xaoMgScanToplevel(forms, strict, m) {
   }
 }
 
+/** Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS). */
+// local
+/** @param {readonly [readonly unknown[], bigint][]} stk @param {bigint} maxD @returns {boolean} */
+function xaoModDepthWork(stk, maxD) {
+  if ((stk === null)) {
+    return null;
+  } else {
+    const it = head(stk);
+    const forms = head(it);
+    const d = tail(it);
+    const rest = tail(stk);
+    if ((!pairp(forms))) {
+      return xaoModDepthWork(rest, maxD);
+    } else {
+      const f = head(forms);
+      const tail_2 = tail(forms);
+      if ((pairp(f) && al_eq(head(f), sym("module")) && pairp(tail(f)) && al_truthy(xaoProperListP(f)))) {
+        if ((d >= maxD)) {
+          return true;
+        } else {
+          return xaoModDepthWork(cons(cons(tail(tail(f)), al_wrap((d + 1n))), (pairp(tail_2) ? cons(cons(tail_2, d), rest) : rest)), maxD);
+        }
+      } else {
+        return xaoModDepthWork((pairp(tail_2) ? cons(cons(tail_2, d), rest) : rest), maxD);
+      }
+    }
+  }
+}
+
+/** True when any `(module ...)` chain in `forms` nests deeper than 16 levels. */
+/** @param {readonly unknown[]} forms @returns {boolean} */
+function xaoModDepthExceededP(forms) {
+  return xaoModDepthWork([cons(forms, 0n)], 16n);
+}
+
+/** Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting). */
+// local
+/** @param {readonly (readonly unknown[])[]} stk @param {bigint} acc @returns {bigint} */
+function xaoCountDefunsWork(stk, acc) {
+  if ((stk === null)) {
+    return acc;
+  } else {
+    const forms = head(stk);
+    const rest = tail(stk);
+    if ((!pairp(forms))) {
+      return xaoCountDefunsWork(rest, acc);
+    } else {
+      const f = head(forms);
+      const tail_2 = tail(forms);
+      const r1 = (pairp(tail_2) ? cons(tail_2, rest) : rest);
+      if ((pairp(f) &&
+        al_eq(head(f), sym("module")) &&
+        (xaoProperListLen(f) >= 2n) &&
+        symbolp(head(tail(f))))) {
+        return xaoCountDefunsWork(cons(tail(tail(f)), r1), acc);
+      } else if (al_truthy(xaoOptImplFormP(f))) {
+        return xaoCountDefunsWork(cons(tail(tail(f)), r1), acc);
+      } else if (al_truthy(xaoOptParamImplFormP(f))) {
+        return xaoCountDefunsWork(cons(tail(tail(tail(f))), r1), acc);
+      } else if (al_truthy(xaoOptDefunFormP(f))) {
+        return xaoCountDefunsWork(r1, al_wrap((acc + 1n)));
+      } else {
+        return xaoCountDefunsWork(r1, acc);
+      }
+    }
+  }
+}
+
 /**
  * Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
  * stats when imports are unresolved).
  */
 /** @param {readonly unknown[]} forms @param {bigint} acc @returns {bigint} */
 function xaoCountDefuns(forms, acc) {
-  if ((forms === null)) {
-    return acc;
-  } else {
-    const f = head(forms);
-    if ((pairp(f) &&
-      al_eq(head(f), sym("module")) &&
-      (xaoProperListLen(f) >= 2n) &&
-      symbolp(head(tail(f))))) {
-      return xaoCountDefuns(tail(forms), xaoCountDefuns(tail(tail(f)), acc));
-    } else if (al_truthy(xaoOptImplFormP(f))) {
-      return xaoCountDefuns(tail(forms), xaoCountDefuns(tail(tail(f)), acc));
-    } else if (al_truthy(xaoOptParamImplFormP(f))) {
-      return xaoCountDefuns(tail(forms), xaoCountDefuns(tail(tail(tail(f))), acc));
-    } else if (al_truthy(xaoOptDefunFormP(f))) {
-      return xaoCountDefuns(tail(forms), al_wrap((acc + 1n)));
-    } else {
-      return xaoCountDefuns(tail(forms), acc);
-    }
-  }
+  return xaoCountDefunsWork([forms], acc);
 }
 
 /**
  * Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
  * #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+ * Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
  */
 /** @param {readonly unknown[]} forms @param {string} dir @param {XaoStrList} libDirs @caps (!fs-ro !try) @returns {readonly unknown[]} */
 function xaoMgResolve(forms, dir, libDirs) {
-  const m0 = xaoMgCollect(forms, null, null, new Map());
-  const me0 = xaoCollectModExportsWithImps(forms, xaoCollectModExports(forms, new Map()));
-  const [m1, unres, modExps, extTop, extStrict, _vis, modTdecls, _pc] = xaoMgImportLoopT(xaoMgImports(forms, null), forms, cons(dir, libDirs), m0, null, me0, new Map(), null, new Map(), new Map(), new Map());
-  return [m1, unres, modExps, extTop, extStrict, modTdecls];
+  if (al_truthy(xaoModDepthExceededP(forms))) {
+    return [new Map(), true, new Map(), new Map(), true, new Map()];
+  } else {
+    const m0 = xaoMgCollect(forms, null, null, new Map());
+    const me0 = xaoCollectModExportsWithImps(forms, xaoCollectModExports(forms, new Map()));
+    const [m1, unres, modExps, extTop, extStrict, _vis, modTdecls, _pc] = xaoMgImportLoopT(xaoMgImports(forms, null), forms, cons(dir, libDirs), m0, null, me0, new Map(), null, new Map(), new Map(), new Map());
+    return [m1, unres, modExps, extTop, extStrict, modTdecls];
+  }
 }
 

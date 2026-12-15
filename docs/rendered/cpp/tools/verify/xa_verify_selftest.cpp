@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 39 fns, 0 structs | 12 effectful]
+// [Alien pure view (cpp) | 41 fns, 0 structs | 13 effectful]
 
 #include <any>
 #include <cstddef>
@@ -209,6 +209,12 @@ template <typename A, typename B> inline auto al_fx_add(const A& a, const B& b) 
     return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) + static_cast<uint64_t>(static_cast<int64_t>(b)));
   } else { return AlVal(a) + AlVal(b); }
 }
+template <typename A, typename B> inline auto al_fx_sub(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) {
+    return al_fx_wrap(static_cast<uint64_t>(static_cast<int64_t>(a)) - static_cast<uint64_t>(static_cast<int64_t>(b)));
+  } else { return AlVal(a) - AlVal(b); }
+}
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
   if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
@@ -318,6 +324,12 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
   if (start < 0 || static_cast<std::size_t>(start) > s.size()) return -1;
   const auto pos = s.find(pat, static_cast<std::size_t>(start));
   return pos == std::string::npos ? -1 : static_cast<int64_t>(pos);
+}
+inline AlVal al_print(const AlVal&) { return nullptr; }
+template <typename C> inline std::string al_bytes_concat(const C& xs) {
+  if constexpr (requires { xs.begin(); xs.end(); } && !std::is_same_v<std::decay_t<C>, std::string>) {
+    std::string out; for (const auto& s : xs) out += al_str(s); return out;
+  } else { (void)xs; return {}; }
 }
 
 [[nodiscard]] XanRespair xan_st_all_rejected_with(XanStrlist srcs, std::string token, int64_t idx);
@@ -2066,5 +2078,41 @@ inline int64_t al_string_find(const std::string& s, const std::string& pat, int6
     al_cat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
     al_cat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))", " (def g ((p (list i64))) -> i64 (shw p))")
   );
+}
+
+/// Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times.
+// local
+[[nodiscard]] std::string xan_st_nest_src(std::string pre, int64_t n, std::string core, std::string suf, std::vector<std::string> ps, std::vector<std::string> ss) {
+  if (n <= int64_t{0}) {
+    return al_bytes_concat(xan_append_fast(ps, al_cons(core, ss)));
+  } else {
+    return xan_st_nest_src(
+      pre,
+      al_fx_sub(n, int64_t{1}),
+      core,
+      suf,
+      al_cons(pre, ps),
+      al_cons(suf, ss)
+    );
+  }
+}
+
+/// Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup.
+// effects: !io
+[[nodiscard]] bool xan_st_deep_vc_scaling() {
+  const auto s_cons = al_cat("(def f () -> (list i64) ", xan_st_nest_src("(cons 1 ", int64_t{300}, "nil", ")", {}, {}), ")");
+  const auto s_and = al_cat("(def f ((x i64)) -> bool (requires (fx> x 0)) ", xan_st_nest_src("(and (fx> x 0) ", int64_t{600}, "t", ")", {}, {}), ")");
+  const auto s_if = al_cat("(def f ((x i64)) -> i64 (requires (fx>= x 0)) ", xan_st_nest_src("(if (fx> x 0) 1 ", int64_t{600}, "0", ")", {}, {}), ")");
+  const auto r_cons = xan_verify_source(s_cons);
+  const auto r_and = xan_verify_source(s_and);
+  const auto r_if = xan_verify_source(s_if);
+  const auto ok = al_and(
+    al_head(r_cons),
+    [&]() -> AlVal {
+      return al_and(al_head(r_and), [&]() -> AlVal { return al_head(r_if); });
+    }
+  );
+  (void)(al_print(al_cat((al_truthy(ok) ? "[PASS] " : "[FAIL] "), "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok")));
+  return al_truthy(ok);
 }
 

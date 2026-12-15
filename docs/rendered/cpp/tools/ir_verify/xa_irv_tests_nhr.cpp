@@ -3371,26 +3371,212 @@ template <typename C> inline auto al_reverse(const C& xs) {
   const auto v = " R4 violation: call/trap ";
   const auto bh = " before the prologue push-i writes the frame header [rbp-8]";
   const auto ah = " after mov rsp, rbp freed the frame header [rbp-8] that rbp still names";
-  return xav_pol_both_tiers(std::vector<AlVal>{
-    al_list(
-      "s1-neg-fphdr-way-a-jmp-trap",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n125",
-        int64_t{0},
-        xav_pol_fphdr_plant_insts("xfn_s1n125", sexp(sexp(int64_t{7}, "rt_err_type")))
+  return xav_pol_both_tiers(
+    std::vector<AlVal>{
+      al_list(
+        "s1-neg-fphdr-way-a-jmp-trap",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n125",
+          int64_t{0},
+          xav_pol_fphdr_plant_insts("xfn_s1n125", sexp(sexp(int64_t{7}, "rt_err_type")))
+        ),
+        al_cat("xfn_s1n125@10:", v, "rt_err_type", bh)
       ),
-      al_cat("xfn_s1n125@10:", v, "rt_err_type", bh)
-    ),
-    al_list(
-      "s1-neg-fphdr-way-a-jcc-trap-gc",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n126",
-        int64_t{1},
-        xav_pol_fphdr_plant_insts(
+      al_list(
+        "s1-neg-fphdr-way-a-jcc-trap-gc",
+        nullptr,
+        xav_pol_dump(
           "xfn_s1n126",
+          int64_t{1},
+          xav_pol_fphdr_plant_insts(
+            "xfn_s1n126",
+            sexp(
+              sexp(int64_t{10}, int64_t{7}, int64_t{0}),
+              sexp(int64_t{5}, "ne", "rt_err_type"),
+              sexp(int64_t{20}, int64_t{1}),
+              sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+              sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+              sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+              sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+              sexp(int64_t{19}, int64_t{5}),
+              sexp(int64_t{21})
+            )
+          )
+        ),
+        al_cat("xfn_s1n126@11:", v, "rt_err_type", bh)
+      ),
+      al_list(
+        "s1-neg-fphdr-way-a-call-trapping-callee",
+        nullptr,
+        xav_pol_fns_dump(
+          al_list(
+            al_list(
+              "xfn_s1n128",
+              int64_t{0},
+              int64_t{80},
+              true,
+              xav_pol_fphdr_plant_insts(
+                "xfn_s1n128",
+                sexp(
+                  sexp(int64_t{9}, "xfn_s1n128_t"),
+                  sexp(int64_t{20}, int64_t{0}),
+                  sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+                  sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+                  sexp(int64_t{19}, int64_t{5}),
+                  sexp(int64_t{21})
+                )
+              )
+            ),
+            sexp(
+              "xfn_s1n128_t",
+              int64_t{0},
+              int64_t{80},
+              true,
+              sexp(sexp(int64_t{0}, "xfn_s1n128_t"), sexp(int64_t{7}, "rt_err_type"))
+            )
+          )
+        ),
+        al_cat("xfn_s1n128@10:", v, "xfn_s1n128_t", bh)
+      ),
+      al_list(
+        "s1-neg-fphdr-way-b-jmp-trap",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n129",
+          int64_t{0},
           sexp(
+            sexp(int64_t{0}, "xfn_s1n129"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{20}, int64_t{1515870755}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{11}, int64_t{4}, int64_t{24}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{7}, "rt_err_type")
+          )
+        ),
+        al_cat("xfn_s1n129@8:", v, "rt_err_type", bh)
+      ),
+      al_list(
+        "s1-neg-r387-compact-post-push-sguard",
+        nullptr,
+        xav_pol_dump(
+          "xfn_r387n1",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_r387n1"),
+            sexp(int64_t{18}, int64_t{12}),
+            sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+            sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+            sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+            sexp(int64_t{4}, int64_t{12}, int64_t{9}),
+            sexp(int64_t{1}, int64_t{0}, int64_t{12}),
+            sexp(int64_t{19}, int64_t{12}),
+            sexp(int64_t{21})
+          )
+        ),
+        "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+      ),
+      al_list(
+        "s1-neg-r387-compact-backedge-entry-sguard",
+        nullptr,
+        xav_pol_dump(
+          "xfn_r387n2",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_r387n2"),
+            sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+            sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+            sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+            sexp(int64_t{18}, int64_t{12}),
+            sexp(int64_t{4}, int64_t{12}, int64_t{9}),
+            sexp(int64_t{10}, int64_t{7}, int64_t{0}),
+            sexp(int64_t{5}, "ne", "xfn_r387n2"),
+            sexp(int64_t{1}, int64_t{0}, int64_t{12}),
+            sexp(int64_t{19}, int64_t{12}),
+            sexp(int64_t{21})
+          )
+        ),
+        "MIR stack depth mismatch at merge"
+      ),
+      al_list(
+        "s1-neg-r387-compact-calls-entry-sguard-callee",
+        nullptr,
+        xav_pol_fns_dump(
+          al_list(
+            al_list(
+              "xfn_r387n3",
+              int64_t{0},
+              int64_t{80},
+              true,
+              sexp(
+                sexp(int64_t{0}, "xfn_r387n3"),
+                sexp(int64_t{18}, int64_t{12}),
+                sexp(int64_t{4}, int64_t{12}, int64_t{9}),
+                sexp(int64_t{9}, "xfn_r387n3_c"),
+                sexp(int64_t{19}, int64_t{12}),
+                sexp(int64_t{21})
+              )
+            ),
+            al_list(
+              "xfn_r387n3_c",
+              int64_t{0},
+              int64_t{80},
+              true,
+              sexp(
+                sexp(int64_t{0}, "xfn_r387n3_c"),
+                sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+                sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+                sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+                sexp(int64_t{18}, int64_t{12}),
+                sexp(int64_t{4}, int64_t{12}, int64_t{9}),
+                sexp(int64_t{1}, int64_t{0}, int64_t{12}),
+                sexp(int64_t{19}, int64_t{12}),
+                sexp(int64_t{21})
+              )
+            )
+          )
+        ),
+        "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+      ),
+      al_list(
+        "s1-neg-r387-compact-selfrec-entry-sguard",
+        nullptr,
+        xav_pol_dump(
+          "xfn_r387n4",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_r387n4"),
+            sexp(int64_t{70}, int64_t{11}, int64_t{504}),
+            sexp(int64_t{22}, int64_t{4}, int64_t{11}),
+            sexp(int64_t{5}, "be", "rt_sb_stack_err"),
+            sexp(int64_t{18}, int64_t{12}),
+            sexp(int64_t{4}, int64_t{12}, int64_t{9}),
+            sexp(int64_t{9}, "xfn_r387n4"),
+            sexp(int64_t{1}, int64_t{0}, int64_t{12}),
+            sexp(int64_t{19}, int64_t{12}),
+            sexp(int64_t{21})
+          )
+        ),
+        "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+      ),
+      al_list(
+        "s1-neg-fphdr-way-b-jcc-trap-gc",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n130",
+          int64_t{1},
+          sexp(
+            sexp(int64_t{0}, "xfn_s1n130"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{20}, int64_t{1515870755}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{11}, int64_t{4}, int64_t{24}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
             sexp(int64_t{10}, int64_t{7}, int64_t{0}),
             sexp(int64_t{5}, "ne", "rt_err_type"),
             sexp(int64_t{20}, int64_t{1}),
@@ -3401,316 +3587,133 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(int64_t{19}, int64_t{5}),
             sexp(int64_t{21})
           )
-        )
+        ),
+        al_cat("xfn_s1n130@9:", v, "rt_err_type", bh)
       ),
-      al_cat("xfn_s1n126@11:", v, "rt_err_type", bh)
-    ),
-    al_list(
-      "s1-neg-fphdr-way-a-call-trapping-callee",
-      nullptr,
-      xav_pol_fns_dump(
-        al_list(
-          al_list(
-            "xfn_s1n128",
-            int64_t{0},
-            int64_t{80},
-            true,
-            xav_pol_fphdr_plant_insts(
-              "xfn_s1n128",
-              sexp(
-                sexp(int64_t{9}, "xfn_s1n128_t"),
-                sexp(int64_t{20}, int64_t{0}),
-                sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-                sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-                sexp(int64_t{19}, int64_t{5}),
-                sexp(int64_t{21})
-              )
-            )
-          ),
+      al_list(
+        "s1-neg-fphdr-epilogue-jmp-trap",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n132",
+          int64_t{0},
           sexp(
-            "xfn_s1n128_t",
-            int64_t{0},
-            int64_t{80},
-            true,
-            sexp(sexp(int64_t{0}, "xfn_s1n128_t"), sexp(int64_t{7}, "rt_err_type"))
+            sexp(int64_t{0}, "xfn_s1n132"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{20}, int64_t{0}),
+            sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+            sexp(int64_t{20}, int64_t{1515870755}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{7}, "rt_err_type")
           )
-        )
+        ),
+        al_cat("xfn_s1n132@9:", v, "rt_err_type", ah)
       ),
-      al_cat("xfn_s1n128@10:", v, "xfn_s1n128_t", bh)
-    ),
-    al_list(
-      "s1-neg-fphdr-way-b-jmp-trap",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n129",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n129"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{20}, int64_t{1515870755}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{11}, int64_t{4}, int64_t{24}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{7}, "rt_err_type")
-        )
-      ),
-      al_cat("xfn_s1n129@8:", v, "rt_err_type", bh)
-    ),
-    al_list(
-      "s1-neg-r387-compact-post-push-sguard",
-      nullptr,
-      xav_pol_dump(
-        "xfn_r387n1",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_r387n1"),
-          sexp(int64_t{18}, int64_t{12}),
-          sexp(int64_t{70}, int64_t{11}, int64_t{504}),
-          sexp(int64_t{22}, int64_t{4}, int64_t{11}),
-          sexp(int64_t{5}, "be", "rt_sb_stack_err"),
-          sexp(int64_t{4}, int64_t{12}, int64_t{9}),
-          sexp(int64_t{1}, int64_t{0}, int64_t{12}),
-          sexp(int64_t{19}, int64_t{12}),
-          sexp(int64_t{21})
-        )
-      ),
-      "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-    ),
-    al_list(
-      "s1-neg-r387-compact-backedge-entry-sguard",
-      nullptr,
-      xav_pol_dump(
-        "xfn_r387n2",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_r387n2"),
-          sexp(int64_t{70}, int64_t{11}, int64_t{504}),
-          sexp(int64_t{22}, int64_t{4}, int64_t{11}),
-          sexp(int64_t{5}, "be", "rt_sb_stack_err"),
-          sexp(int64_t{18}, int64_t{12}),
-          sexp(int64_t{4}, int64_t{12}, int64_t{9}),
-          sexp(int64_t{10}, int64_t{7}, int64_t{0}),
-          sexp(int64_t{5}, "ne", "xfn_r387n2"),
-          sexp(int64_t{1}, int64_t{0}, int64_t{12}),
-          sexp(int64_t{19}, int64_t{12}),
-          sexp(int64_t{21})
-        )
-      ),
-      "MIR stack depth mismatch at merge"
-    ),
-    al_list(
-      "s1-neg-r387-compact-calls-entry-sguard-callee",
-      nullptr,
-      xav_pol_fns_dump(
-        al_list(
-          al_list(
-            "xfn_r387n3",
-            int64_t{0},
-            int64_t{80},
-            true,
-            sexp(
-              sexp(int64_t{0}, "xfn_r387n3"),
-              sexp(int64_t{18}, int64_t{12}),
-              sexp(int64_t{4}, int64_t{12}, int64_t{9}),
-              sexp(int64_t{9}, "xfn_r387n3_c"),
-              sexp(int64_t{19}, int64_t{12}),
-              sexp(int64_t{21})
-            )
-          ),
-          al_list(
-            "xfn_r387n3_c",
-            int64_t{0},
-            int64_t{80},
-            true,
-            sexp(
-              sexp(int64_t{0}, "xfn_r387n3_c"),
-              sexp(int64_t{70}, int64_t{11}, int64_t{504}),
-              sexp(int64_t{22}, int64_t{4}, int64_t{11}),
-              sexp(int64_t{5}, "be", "rt_sb_stack_err"),
-              sexp(int64_t{18}, int64_t{12}),
-              sexp(int64_t{4}, int64_t{12}, int64_t{9}),
-              sexp(int64_t{1}, int64_t{0}, int64_t{12}),
-              sexp(int64_t{19}, int64_t{12}),
-              sexp(int64_t{21})
-            )
+      al_list(
+        "s1-neg-fphdr-epilogue-call-trap-gc",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n133",
+          int64_t{1},
+          sexp(
+            sexp(int64_t{0}, "xfn_s1n133"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{20}, int64_t{1}),
+            sexp(int64_t{12}, int64_t{4}, int64_t{8}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+            sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
+            sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+            sexp(int64_t{20}, int64_t{1515870755}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{9}, "rt_err_type")
           )
-        )
+        ),
+        al_cat("xfn_s1n133@12:", v, "rt_err_type", ah)
       ),
-      "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-    ),
-    al_list(
-      "s1-neg-r387-compact-selfrec-entry-sguard",
-      nullptr,
-      xav_pol_dump(
-        "xfn_r387n4",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_r387n4"),
-          sexp(int64_t{70}, int64_t{11}, int64_t{504}),
-          sexp(int64_t{22}, int64_t{4}, int64_t{11}),
-          sexp(int64_t{5}, "be", "rt_sb_stack_err"),
-          sexp(int64_t{18}, int64_t{12}),
-          sexp(int64_t{4}, int64_t{12}, int64_t{9}),
-          sexp(int64_t{9}, "xfn_r387n4"),
-          sexp(int64_t{1}, int64_t{0}, int64_t{12}),
-          sexp(int64_t{19}, int64_t{12}),
-          sexp(int64_t{21})
-        )
+      al_list(
+        "s1-neg-fphdr-epilogue-sub-store-jcc",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n134",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_s1n134"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{20}, int64_t{0}),
+            sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+            sexp(int64_t{12}, int64_t{4}, int64_t{24}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{1515870755}),
+            sexp(int64_t{3}, int64_t{4}, int64_t{16}, int64_t{0}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{3}, int64_t{4}, int64_t{8}, int64_t{0}),
+            sexp(int64_t{3}, int64_t{4}, int64_t{0}, int64_t{0}),
+            sexp(int64_t{10}, int64_t{7}, int64_t{0}),
+            sexp(int64_t{5}, "ne", "rt_err_type"),
+            sexp(int64_t{11}, int64_t{4}, int64_t{24}),
+            sexp(int64_t{19}, int64_t{5}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+            sexp(int64_t{21})
+          )
+        ),
+        al_cat("xfn_s1n134@12:", v, "rt_err_type", ah)
       ),
-      "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-    ),
-    al_list(
-      "s1-neg-fphdr-way-b-jcc-trap-gc",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n130",
-        int64_t{1},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n130"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{20}, int64_t{1515870755}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{11}, int64_t{4}, int64_t{24}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{10}, int64_t{7}, int64_t{0}),
-          sexp(int64_t{5}, "ne", "rt_err_type"),
-          sexp(int64_t{20}, int64_t{1}),
-          sexp(int64_t{12}, int64_t{4}, int64_t{8}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{19}, int64_t{5}),
-          sexp(int64_t{21})
-        )
+      al_list(
+        "s1-neg-fphdr-epilogue-reframe-trap",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n135",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_s1n135"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{20}, int64_t{0}),
+            sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+            sexp(int64_t{20}, int64_t{1515870755}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{18}, int64_t{0}),
+            sexp(int64_t{11}, int64_t{4}, int64_t{24}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{7}, "rt_err_type")
+          )
+        ),
+        al_cat("xfn_s1n135@11:", v, "rt_err_type", bh)
       ),
-      al_cat("xfn_s1n130@9:", v, "rt_err_type", bh)
-    ),
-    al_list(
-      "s1-neg-fphdr-epilogue-jmp-trap",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n132",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n132"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{20}, int64_t{0}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{20}, int64_t{1515870755}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{7}, "rt_err_type")
-        )
+      al_list(
+        "s1-neg-fphdr-epilogue-join-trap",
+        nullptr,
+        xav_pol_dump(
+          "xfn_s1n136",
+          int64_t{0},
+          sexp(
+            sexp(int64_t{0}, "xfn_s1n136"),
+            sexp(int64_t{18}, int64_t{5}),
+            sexp(int64_t{13}, int64_t{7}, int64_t{7}),
+            sexp(int64_t{5}, "ne", int64_t{96}),
+            sexp(int64_t{1}, int64_t{5}, int64_t{4}),
+            sexp(int64_t{20}, int64_t{0}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+            sexp(int64_t{1}, int64_t{4}, int64_t{5}),
+            sexp(int64_t{0}, int64_t{96}),
+            sexp(int64_t{13}, int64_t{6}, int64_t{7}),
+            sexp(int64_t{5}, "ne", "rt_err_type"),
+            sexp(int64_t{19}, int64_t{5}),
+            sexp(int64_t{4}, int64_t{0}, int64_t{7}),
+            sexp(int64_t{21})
+          )
+        ),
+        al_cat("xfn_s1n136@10:", v, "rt_err_type", ah)
       ),
-      al_cat("xfn_s1n132@9:", v, "rt_err_type", ah)
-    ),
-    al_list(
-      "s1-neg-fphdr-epilogue-call-trap-gc",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n133",
-        int64_t{1},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n133"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{20}, int64_t{1}),
-          sexp(int64_t{12}, int64_t{4}, int64_t{8}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{3}, int64_t{5}, int64_t{-16}, int64_t{0}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{20}, int64_t{1515870755}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{9}, "rt_err_type")
-        )
-      ),
-      al_cat("xfn_s1n133@12:", v, "rt_err_type", ah)
-    ),
-    al_list(
-      "s1-neg-fphdr-epilogue-sub-store-jcc",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n134",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n134"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{20}, int64_t{0}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{12}, int64_t{4}, int64_t{24}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{1515870755}),
-          sexp(int64_t{3}, int64_t{4}, int64_t{16}, int64_t{0}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{3}, int64_t{4}, int64_t{8}, int64_t{0}),
-          sexp(int64_t{3}, int64_t{4}, int64_t{0}, int64_t{0}),
-          sexp(int64_t{10}, int64_t{7}, int64_t{0}),
-          sexp(int64_t{5}, "ne", "rt_err_type"),
-          sexp(int64_t{11}, int64_t{4}, int64_t{24}),
-          sexp(int64_t{19}, int64_t{5}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{21})
-        )
-      ),
-      al_cat("xfn_s1n134@12:", v, "rt_err_type", ah)
-    ),
-    al_list(
-      "s1-neg-fphdr-epilogue-reframe-trap",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n135",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n135"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{20}, int64_t{0}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{20}, int64_t{1515870755}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{3735928559LL}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{18}, int64_t{0}),
-          sexp(int64_t{11}, int64_t{4}, int64_t{24}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{7}, "rt_err_type")
-        )
-      ),
-      al_cat("xfn_s1n135@11:", v, "rt_err_type", bh)
-    ),
-    al_list(
-      "s1-neg-fphdr-epilogue-join-trap",
-      nullptr,
-      xav_pol_dump(
-        "xfn_s1n136",
-        int64_t{0},
-        sexp(
-          sexp(int64_t{0}, "xfn_s1n136"),
-          sexp(int64_t{18}, int64_t{5}),
-          sexp(int64_t{13}, int64_t{7}, int64_t{7}),
-          sexp(int64_t{5}, "ne", int64_t{96}),
-          sexp(int64_t{1}, int64_t{5}, int64_t{4}),
-          sexp(int64_t{20}, int64_t{0}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{1}, int64_t{4}, int64_t{5}),
-          sexp(int64_t{0}, int64_t{96}),
-          sexp(int64_t{13}, int64_t{6}, int64_t{7}),
-          sexp(int64_t{5}, "ne", "rt_err_type"),
-          sexp(int64_t{19}, int64_t{5}),
-          sexp(int64_t{4}, int64_t{0}, int64_t{7}),
-          sexp(int64_t{21})
-        )
-      ),
-      al_cat("xfn_s1n136@10:", v, "rt_err_type", ah)
-    ),
-  }, {});
+    },
+    {}
+  );
 }
 
 /// Neon-Rev R225 HIGH-1 seals: a flag-only cmp/test (op 10, 13, 22, 28) of r12 or r13 in a mir-nhr function steps

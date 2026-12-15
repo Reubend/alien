@@ -35,6 +35,7 @@ pub fn xao_optimize_program_guarded_res(forms: Vec<Val>, laws: Val, max_iters: i
 pub fn xao_optimize_program_guarded_res_lg(forms: Vec<Val>, laws: Val, max_iters: i64, node_cap: i64, require_lean_cert: bool, res: Vec<Val>, litget: bool) -> Val {
     if (al_truthy(&(al_at(res, 1))) ||
         al_truthy(&(al_at(res, 4))) ||
+        al_truthy(&(xao_mod_depth_exceeded_p(forms))) ||
         al_truthy(&(xao_t15_unsafe_forms_p(forms)))) {
         xao_guard_keep_all(forms)
     } else {

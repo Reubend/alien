@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 66 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -762,9 +762,10 @@ function xarKtRenderQuoteList(xs, acc) {
   }
 }
 
-/** Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`). */
+/** Render a scalar quoted Alien datum into Kotlin syntax. */
+// local
 /** @returns {string} */
-function xarKtRenderQuote(q) {
+function xarKtRenderQuoteAtom(q) {
   if ((q === null)) {
     return "null";
   } else if (al_eq(q, true)) {
@@ -777,17 +778,27 @@ function xarKtRenderQuote(q) {
     return xarKtEscapeStr(q);
   } else if (symbolp(q)) {
     return xarKtEscapeStr(al_str(q));
-  } else if (vecp(q)) {
-    return xarKtRenderQuoteList(xarVecToList(q), null);
-  } else if (pairp(q)) {
-    if ((symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit")))) {
-      return xarKtRenderQuoteList(tail(q), null);
-    } else {
-      return xarKtRenderQuoteList(q, null);
-    }
   } else {
     return xarKtEscapeStr(formatSexp(q));
   }
+}
+
+/** Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup. */
+/** @returns {string} */
+function xarKtRenderQuote(q) {
+  const cfg = ["listOf(", ")", "listOf(", ")", "emptyList()", sym("cons"), "Pair(", ", ", ")"];
+  return xarRenderQuoteIter(
+    q,
+    xarKtRenderQuoteAtom,
+    ((items, _isVec) => {
+      if ((items === null)) {
+        return "emptyList()";
+      } else {
+        return xarFmtDelimPacked("listOf(", ")", items, "    ", null, 96n);
+      }
+    }),
+    cfg
+  );
 }
 
 /** Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence. */
@@ -1038,7 +1049,7 @@ function xarKtRenderCond(expr, env, stbl) {
     }
   } else if (((!al_truthy(local)) && al_truthy(xarStrEq2(hn, "and", "or")) && (n >= 2n))) {
     return xarFmtBinChain(
-      xarKtRenderCondList(args, env, stbl, null),
+      xarKtRenderCondList(xarFlattenAndorArgs(hn, args, env), env, stbl, null),
       (al_equal(hn, "and") ? "&&" : "||"),
       "    ",
       96n
@@ -1422,17 +1433,18 @@ function xarKtRenderQq(q, env, stbl, depth) {
 /** @param {string} hn @param {bigint} n */
 function xarKtRenderStdBuiltin(hn, args, n, env, stbl) {
   if (al_truthy(xarStrEq2(hn, "and", "or"))) {
-    if ((!pairp(args))) {
+    const fargs = xarFlattenAndorArgs(hn, args, env);
+    if ((!pairp(fargs))) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if (((n === 1n) || (!pairp(tail(args))))) {
-      return xarKtRenderExpr(head(args), env, stbl);
+    } else if ((!pairp(tail(fargs)))) {
+      return xarKtRenderExpr(head(fargs), env, stbl);
     } else {
       return xarFmtBinChain(
-        xarKtRenderCondList(args, env, stbl, null),
+        xarKtRenderCondList(fargs, env, stbl, null),
         (al_equal(hn, "and") ? "&&" : "||"),
         "    ",
         96n
@@ -1466,14 +1478,32 @@ function xarKtRenderStdBuiltin(hn, args, n, env, stbl) {
   } else if ((al_equal(hn, "f64-trunc") && (n === 1n))) {
     return ("kotlin.math.truncate(" + xarKtRenderExpr(head(args), env, stbl) + ")");
   } else if ((al_equal(hn, "cons") && (n === 2n))) {
-    return ("Pair(" + xarKtRenderExpr(head(args), env, stbl) + ", " + xarKtRenderExpr(head(tail(args)), env, stbl) + ")");
+    const [cnt, hs, tail_2] = xarPeelConsChain(cons(sym("cons"), args), env, null, 0n);
+    if ((cnt >= 16n)) {
+      return xarWrapConsChain(
+        "Pair(",
+        ", ",
+        ")",
+        xarKtRenderExprList(hs, env, stbl, null),
+        xarKtRenderExpr(tail_2, env, stbl)
+      );
+    } else {
+      return ("Pair(" + xarKtRenderExpr(head(args), env, stbl) + ", " + xarKtRenderExpr(head(tail(args)), env, stbl) + ")");
+    }
   } else if ((al_equal(hn, "car") && (n === 1n))) {
     return (xarKtWrapRecv(xarKtRenderExpr(head(args), env, stbl)) + ".first");
   } else if ((al_equal(hn, "cdr") && (n === 1n))) {
     return (xarKtWrapRecv(xarKtRenderExpr(head(args), env, stbl)) + ".second");
   } else if (((al_equal(hn, "list") || al_equal(hn, "vec") || al_equal(hn, "__xa_vec_lit")) && (n === 0n))) {
     return "emptyList()";
-  } else if ((al_equal(hn, "list") || al_equal(hn, "vec") || al_equal(hn, "__xa_vec_lit"))) {
+  } else if (al_equal(hn, "__xa_vec_lit")) {
+    const [cnt, inner] = xarPeelSingletonVec(cons(sym("__xa_vec_lit"), args), 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("listOf(", ")", cnt, xarKtRenderExpr(inner, env, stbl));
+    } else {
+      return xarFmtDelimPacked("listOf(", ")", xarKtRenderExprList(args, env, stbl, null), "    ", null, 96n);
+    }
+  } else if ((al_equal(hn, "list") || al_equal(hn, "vec"))) {
     return xarFmtDelimPacked("listOf(", ")", xarKtRenderExprList(args, env, stbl, null), "    ", null, 96n);
   } else if ((al_equal(hn, "make-map") && (n === 0n))) {
     return "emptyMap()";
@@ -1690,11 +1720,16 @@ function xarKtRenderExpr(expr, env, stbl) {
       return xarKtEnvLookup(raw, env, stbl);
     }
   } else if (vecp(expr)) {
-    const vals = xarKtRenderExprList(xarVecToList(expr), env, stbl, null);
-    if ((vals === null)) {
-      return "emptyList()";
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("listOf(", ")", cnt, xarKtRenderExpr(inner, env, stbl));
     } else {
-      return xarFmtDelimPacked("listOf(", ")", vals, "    ", null, 96n);
+      const vals = xarKtRenderExprList(xarVecToList(expr), env, stbl, null);
+      if ((vals === null)) {
+        return "emptyList()";
+      } else {
+        return xarFmtDelimPacked("listOf(", ")", vals, "    ", null, 96n);
+      }
     }
   } else if (pairp(expr)) {
     if (symbolp(head(expr))) {

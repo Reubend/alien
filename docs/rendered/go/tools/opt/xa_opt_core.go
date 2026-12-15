@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 110 fns, 0 structs | 11 effectful]
+// [Alien pure view (go) | 108 fns, 0 structs | 11 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1032,39 +1032,68 @@ func xaoNeedsDecLoop(stk any, mode any) any {
 	}
 }
 
-// Decode (%f64 ...) wrappers and escaped symbols across a proper or dotted list.
-func xaoFlDecList(x any, acc any, mode any) any {
-	if alTruthy(xaoFlFormP(x)) {
-		return xaoRevAppend(acc, xaoFlLit(alHead(alTail(x)), mode))
-	} else if pairp(x) {
-		return xaoFlDecList(alTail(x), alCons(xaoFlDecMCore(alHead(x), mode), acc), mode)
+// Self-tail-recursive O(1)-stack float-wrapper decoder over explicit list/vector continuation frames.
+// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+func xaoFlDecWork(retP bool, val any, stk [][]any, mode int64) any {
+	if alTruthy(retP) {
+		if (stk == nil) {
+			return val
+		} else {
+			fr := alHead(stk)
+			rest := alTail(stk)
+			k := alAt(fr, 0)
+			if (k == 0) {
+				tail := alAt(fr, 1)
+				acc := alCons(val, alAt(fr, 2))
+				if alTruthy(xaoFlFormP(tail)) {
+					return xaoFlDecWork(true, xaoRevAppend(acc, xaoFlLit(alHead(alTail(tail)), mode)), rest, mode)
+				} else if pairp(tail) {
+					return xaoFlDecWork(nil, alHead(tail), alCons([]any{0, alTail(tail), acc}, rest), mode)
+				} else if (tail == nil) {
+					return xaoFlDecWork(true, reverse(acc), rest, mode)
+				} else {
+					return xaoFlDecWork(nil, tail, alCons([]any{1, acc}, rest), mode)
+				}
+			} else if (k == 1) {
+				return xaoFlDecWork(true, xaoRevAppend(alAt(fr, 1), val), rest, mode)
+			} else {
+				v := alAt(fr, 1)
+				i := alAt(fr, 2)
+				acc := alCons(val, alAt(fr, 3))
+				if (i < 0) {
+					return xaoFlDecWork(true, alApply(vec, acc), rest, mode)
+				} else {
+					return xaoFlDecWork(nil, alAt(v, i), alCons([]any{2, v, alWrap((i - 1)), acc}, rest), mode)
+				}
+			}
+		}
+	} else if alTruthy(xaoFlFormP(val)) {
+		return xaoFlDecWork(true, xaoFlLit(alHead(alTail(val)), mode), stk, mode)
+	} else if pairp(val) {
+		return xaoFlDecWork(nil, alHead(val), alCons([]any{0, alTail(val), nil}, stk), mode)
+	} else if vecp(val) {
+		n := alLen(val)
+		if (n == 0) {
+			return xaoFlDecWork(true, val, stk, mode)
+		} else {
+			return xaoFlDecWork(
+				nil,
+				alAt(val, alWrap((n - 1))),
+				alCons([]any{2, val, alWrap((n - 2)), nil}, stk),
+				mode,
+			)
+		}
+	} else if ((mode == 1) && symbolp(val)) {
+		return xaoFlDecWork(true, xaoUnescSym(val), stk, mode)
 	} else {
-		return xaoRevAppend(acc, xaoFlDecMCore(x, mode))
+		return xaoFlDecWork(true, val, stk, mode)
 	}
 }
 
-// Decode (%f64 ...) wrappers and escaped symbols across every element of a vector literal.
-func xaoFlDecVec(v any, i any, acc any, mode any) any {
-	if (i < 0) {
-		return alApply(vec, acc)
-	} else {
-		return xaoFlDecVec(v, alWrap((i - 1)), alCons(xaoFlDecMCore(alAt(v, i), mode), acc), mode)
-	}
-}
-
-// Recursively decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in compare mode.
+// Decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in O(1) stack.
 func xaoFlDecMCore(x any, mode any) any {
-	if alTruthy(xaoFlFormP(x)) {
-		return xaoFlLit(alHead(alTail(x)), mode)
-	} else if pairp(x) {
-		return xaoFlDecList(x, nil, mode)
-	} else if vecp(x) {
-		return xaoFlDecVec(x, alWrap((alLen(x) - 1)), nil, mode)
-	} else if ((mode == 1) && symbolp(x)) {
-		return xaoUnescSym(x)
-	} else {
-		return x
-	}
+	return xaoFlDecWork(nil, x, nil, mode)
 }
 
 // Recursively decode internal float wrappers and symbol escapes in compare (1) or print (0) mode.
@@ -1260,37 +1289,63 @@ func xaoNeedsEncLoop(stk any, checkSym any) any {
 	}
 }
 
-// Encode raw f64 atoms and %f64-prefixed symbols across proper and dotted lists after parsing.
-func xaoEncList(x any, acc any) any {
-	if pairp(x) {
-		return xaoEncList(alTail(x), alCons(xaoEncCore(alHead(x)), acc))
+// Self-tail-recursive O(1)-stack float-wrapper encoder over explicit list/vector continuation frames.
+// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+func xaoEncWork(retP bool, val any, stk [][]any) any {
+	if alTruthy(retP) {
+		if (stk == nil) {
+			return val
+		} else {
+			fr := alHead(stk)
+			rest := alTail(stk)
+			k := alAt(fr, 0)
+			if (k == 0) {
+				tail := alAt(fr, 1)
+				acc := alCons(val, alAt(fr, 2))
+				if pairp(tail) {
+					return xaoEncWork(nil, alHead(tail), alCons([]any{0, alTail(tail), acc}, rest))
+				} else if (tail == nil) {
+					return xaoEncWork(true, reverse(acc), rest)
+				} else if f64p(tail) {
+					return xaoEncWork(true, xaoRevAppend(acc, xaoFlEnc(tail)), rest)
+				} else {
+					return xaoEncWork(nil, tail, alCons([]any{1, acc}, rest))
+				}
+			} else if (k == 1) {
+				return xaoEncWork(true, xaoRevAppend(alAt(fr, 1), val), rest)
+			} else {
+				v := alAt(fr, 1)
+				i := alAt(fr, 2)
+				acc := alCons(val, alAt(fr, 3))
+				if (i < 0) {
+					return xaoEncWork(true, alApply(vec, acc), rest)
+				} else {
+					return xaoEncWork(nil, alAt(v, i), alCons([]any{2, v, alWrap((i - 1)), acc}, rest))
+				}
+			}
+		}
+	} else if pairp(val) {
+		return xaoEncWork(nil, alHead(val), alCons([]any{0, alTail(val), nil}, stk))
+	} else if vecp(val) {
+		n := alLen(val)
+		if (n == 0) {
+			return xaoEncWork(true, val, stk)
+		} else {
+			return xaoEncWork(nil, alAt(val, alWrap((n - 1))), alCons([]any{2, val, alWrap((n - 2)), nil}, stk))
+		}
+	} else if f64p(val) {
+		return xaoEncWork(true, []any{alSym("%f64"), alStr(val)}, stk)
+	} else if symbolp(val) {
+		return xaoEncWork(true, xaoEscSym(val), stk)
 	} else {
-		return xaoRevAppend(acc, func() any { if f64p(x) { return xaoFlEnc(x) }; return xaoEncCore(x) }())
+		return xaoEncWork(true, val, stk)
 	}
 }
 
-// Encode raw f64 atoms and %f64-prefixed symbols across every element of a parsed vector.
-func xaoEncVec(v any, i any, acc any) any {
-	if (i < 0) {
-		return alApply(vec, acc)
-	} else {
-		return xaoEncVec(v, alWrap((i - 1)), alCons(xaoEncCore(alAt(v, i)), acc))
-	}
-}
-
-// Recursively wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols so floats stay exact and unforgeable in the e-graph.
+// Wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols in O(1) call stack.
 func xaoEncCore(x any) any {
-	if pairp(x) {
-		return xaoEncList(x, nil)
-	} else if vecp(x) {
-		return xaoEncVec(x, alWrap((alLen(x) - 1)), nil)
-	} else if f64p(x) {
-		return []any{alSym("%f64"), alStr(x)}
-	} else if symbolp(x) {
-		return xaoEscSym(x)
-	} else {
-		return x
-	}
+	return xaoEncWork(nil, x, nil)
 }
 
 // Encode an AST for e-graph rewriting only when a fast pre-scan finds floats or (if `check-sym`) `%f64`-prefixed symbols.

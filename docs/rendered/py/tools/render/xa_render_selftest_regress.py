@@ -4213,13 +4213,63 @@ def xar_st_deep_ifcond_ok() -> bool:
     langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"]
     s_if = ("(def f (x) " + xar_st_nest_src("(if x ", 4000, "1", " 0)", None, None) + ")\n")
     s_cd = ("(def f (x) " + xar_st_nest_src("(cond (x ", 1500, "1", ") (t 0))", None, None) + ")\n")
+    s_qt = ("(def f () " + xar_st_nest_src("'", 2000, "x", "", None, None) + ")\n")
+    s_vc = ("(def f () " + xar_st_nest_src("#(", 4000, "1", ")", None, None) + ")\n")
+    s_cs = ("(def f () " + xar_st_nest_src("(cons 1 ", 2000, "nil", ")", None, None) + ")\n")
+    s_an = ("(def f (x) " + xar_st_nest_src("(and x ", 1200, "x", ")", None, None) + ")\n")
+    s_or = ("(def f (x) " + xar_st_nest_src("(or x ", 1200, "x", ")", None, None) + ")\n")
     p_if = xar_parse_lisp(s_if)
     p_cd = xar_parse_lisp(s_cd)
+    p_qt = xar_parse_lisp(s_qt)
+    p_vc = xar_parse_lisp(s_vc)
+    p_cs = xar_parse_lisp(s_cs)
+    p_an = xar_parse_lisp(s_an)
+    p_or = xar_parse_lisp(s_or)
     return (
         (
             (
-                xar_st_deep_all_langs_ok(s_cd, tail(p_cd), langs)
-                if al_truthy(xar_st_deep_all_langs_ok(s_if, tail(p_if), langs))
+                (
+                    (
+                        (
+                            (
+                                (
+                                    (
+                                        (
+                                            (
+                                                (
+                                                    (
+                                                        xar_st_deep_all_langs_ok(s_or, tail(p_or), langs)
+                                                        if al_truthy(xar_st_deep_all_langs_ok(s_an, tail(p_an), langs))
+                                                        else None
+                                                    )
+                                                    if al_truthy(xar_st_deep_all_langs_ok(s_cs, tail(p_cs), langs))
+                                                    else None
+                                                )
+                                                if al_truthy(xar_st_deep_all_langs_ok(s_vc, tail(p_vc), langs))
+                                                else None
+                                            )
+                                            if al_truthy(xar_st_deep_all_langs_ok(s_qt, tail(p_qt), langs))
+                                            else None
+                                        )
+                                        if al_truthy(xar_st_deep_all_langs_ok(s_cd, tail(p_cd), langs))
+                                        else None
+                                    )
+                                    if al_truthy(xar_st_deep_all_langs_ok(s_if, tail(p_if), langs))
+                                    else None
+                                )
+                                if al_truthy(head(p_or))
+                                else None
+                            )
+                            if al_truthy(head(p_an))
+                            else None
+                        )
+                        if al_truthy(head(p_cs))
+                        else None
+                    )
+                    if al_truthy(head(p_vc))
+                    else None
+                )
+                if al_truthy(head(p_qt))
                 else None
             )
             if al_truthy(head(p_cd))

@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 39 fns, 0 structs | 12 effectful]
+// [Alien pure view (js) | 41 fns, 0 structs | 13 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1750,5 +1750,30 @@ function xanStT11BadRedteam(ptr, pim) {
     ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" + " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
     ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" + " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))" + " (def g ((p (list i64))) -> i64 (shw p))")
   ];
+}
+
+/** Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times. */
+// local
+/** @param {string} pre @param {bigint} n @param {string} core @param {string} suf @param {readonly string[]} ps @param {readonly string[]} ss @returns {string} */
+function xanStNestSrc(pre, n, core, suf, ps, ss) {
+  if ((n <= 0n)) {
+    return bytesConcat(xanAppendFast(ps, cons(core, ss)));
+  } else {
+    return xanStNestSrc(pre, al_wrap((n - 1n)), core, suf, cons(pre, ps), cons(suf, ss));
+  }
+}
+
+/** Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup. */
+/** @caps !io @returns {boolean} */
+function xanStDeepVcScaling() {
+  const sCons = ("(def f () -> (list i64) " + xanStNestSrc("(cons 1 ", 300n, "nil", ")", null, null) + ")");
+  const sAnd = ("(def f ((x i64)) -> bool (requires (fx> x 0)) " + xanStNestSrc("(and (fx> x 0) ", 600n, "t", ")", null, null) + ")");
+  const sIf = ("(def f ((x i64)) -> i64 (requires (fx>= x 0)) " + xanStNestSrc("(if (fx> x 0) 1 ", 600n, "0", ")", null, null) + ")");
+  const rCons = xanVerifySource(sCons);
+  const rAnd = xanVerifySource(sAnd);
+  const rIf = xanVerifySource(sIf);
+  const ok = (al_truthy(head(rCons)) ? (al_truthy(head(rAnd)) ? head(rIf) : null) : null);
+  print(((al_truthy(ok) ? "[PASS] " : "[FAIL] ") + "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok"));
+  return ok;
 }
 

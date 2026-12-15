@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 178 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1152,23 +1152,24 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
 
 /// Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 [[nodiscard]] AlVal xar_render_andor(auto hn, auto args, auto env, auto stbl, auto lang) {
-  if (!al_is_pair(args)) {
+  const auto fargs = xar_flatten_andor_args(hn, args, env);
+  if (!al_is_pair(fargs)) {
     if (al_equal(hn, "and")) {
       return xar_lit_true(lang);
     } else {
       return xar_lit_nil(lang);
     }
-  } else if (!al_is_pair(al_tail(args))) {
-    return xar_render_expr(al_head(args), env, stbl, lang);
+  } else if (!al_is_pair(al_tail(fargs))) {
+    return xar_render_expr(al_head(fargs), env, stbl, lang);
   } else {
     return xar_render_andor_collect(
       hn,
-      args,
+      fargs,
       env,
       stbl,
       lang,
       int64_t{0},
-      xar_andor_bool_tail_start(args, env, int64_t{0}, int64_t{-1}),
+      xar_andor_bool_tail_start(fargs, env, int64_t{0}, int64_t{-1}),
       nullptr
     );
   }
@@ -1460,9 +1461,9 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   }
 }
 
-/// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-/// dotted pair) into host syntax.
-[[nodiscard]] AlVal xar_render_quote(auto q, auto lang) {
+/// Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+// local
+[[nodiscard]] std::string xar_render_quote_atom(auto q, auto lang) {
   if (al_is_null(q)) {
     return xar_lit_nil(lang);
   } else if (al_eq(q, true)) {
@@ -1475,17 +1476,37 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
     return xar_escape_str(q);
   } else if (al_is_sym(q)) {
     return al_cat("sym(", xar_escape_str(al_str(q)), ")");
-  } else if (al_is_vec(q)) {
-    return xar_render_quote_list(xar_vec_to_list(q), lang, nullptr);
-  } else if (al_is_pair(q)) {
-    if (al_is_sym(al_head(q)) && al_eq(al_head(q), al_sym("__xa_vec_lit"))) {
-      return xar_render_quote_list(al_tail(q), lang, nullptr);
-    } else {
-      return xar_render_quote_list(q, lang, nullptr);
-    }
   } else {
     return xar_escape_str(al_format_sexp(q));
   }
+}
+
+/// Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+/// dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+[[nodiscard]] AlVal xar_render_quote(auto q, auto lang) {
+  const auto opn = (al_equal(lang, "rust") ? "vec![" : "[");
+  const auto u = xar_lang_unit(lang);
+  const auto cfg = std::vector<AlVal>{
+    opn,
+    "]",
+    opn,
+    "]",
+    al_cat(opn, "]"),
+    al_sym("cons"),
+    "cons(",
+    ", ",
+    ")",
+  };
+  return xar_render_quote_iter(
+    q,
+    [=](auto a) -> AlVal {
+      return xar_render_quote_atom(a, lang);
+    },
+    [=](auto items, [[maybe_unused]] auto _is_vec) -> AlVal {
+      return xar_fmt_delim(opn, "]", items, u, nullptr, int64_t{100});
+    },
+    cfg
+  );
 }
 
 /// Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
@@ -3078,11 +3099,43 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
   } else if (al_equal(hn, "->>")) {
     return xar_render_expr(xar_desugar_thread(args, env), env, stbl, lang);
   } else if (al_equal(hn, "__xa_vec_lit")) {
-    const auto inner = al_string_join(xar_render_expr_list(args, env, stbl, lang, nullptr), ", ");
-    if (al_equal(lang, "rust")) {
-      return al_cat("vec![", inner, "]");
+    const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap(
+        (al_equal(lang, "rust") ? "vec![" : "["),
+        "]",
+        cnt,
+        xar_render_expr(inner, env, stbl, lang)
+      );
     } else {
-      return al_cat("[", inner, "]");
+      const auto inner_s = al_string_join(xar_render_expr_list(args, env, stbl, lang, nullptr), ", ");
+      if (al_equal(lang, "rust")) {
+        return al_cat("vec![", inner_s, "]");
+      } else {
+        return al_cat("[", inner_s, "]");
+      }
+    }
+  } else if (al_equal(hn, "cons") && (n == int64_t{2}) && al_is_null(al_get(xar_env_rmap(env), "cons"))) {
+    const auto [cnt, hs, tail] = xar_peel_cons_chain(expr, env, nullptr, int64_t{0});
+    if (cnt >= int64_t{16}) {
+      return xar_wrap_cons_chain(
+        "cons(",
+        ", ",
+        ")",
+        xar_render_expr_list(hs, env, stbl, lang, nullptr),
+        xar_render_expr(tail, env, stbl, lang)
+      );
+    } else {
+      return xar_render_primitive_call(
+        expr,
+        hd,
+        hn,
+        args,
+        n,
+        env,
+        stbl,
+        al_narrow<std::string>(lang)
+      );
     }
   } else if (al_truthy(xar_str_eq2(hn, "and", "or"))) {
     return xar_render_andor(hn, args, env, stbl, lang);
@@ -3407,15 +3460,25 @@ template <typename C> inline std::string al_bytes_concat(const C& xs) {
       return xar_env_lookup_in(al_str(expr), env, stbl, lang);
     }
   } else if (al_is_vec(expr)) {
-    const auto vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, nullptr);
-    return xar_fmt_delim(
-      (al_equal(lang, "rust") ? "vec![" : "["),
-      "]",
-      vals,
-      xar_lang_unit(lang),
-      nullptr,
-      int64_t{100}
-    );
+    const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap(
+        (al_equal(lang, "rust") ? "vec![" : "["),
+        "]",
+        cnt,
+        xar_render_expr(inner, env, stbl, lang)
+      );
+    } else {
+      const auto vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, nullptr);
+      return xar_fmt_delim(
+        (al_equal(lang, "rust") ? "vec![" : "["),
+        "]",
+        vals,
+        xar_lang_unit(lang),
+        nullptr,
+        int64_t{100}
+      );
+    }
   } else if (al_is_pair(expr)) {
     const auto hd = al_head(expr);
     if (al_is_sym(hd)) {

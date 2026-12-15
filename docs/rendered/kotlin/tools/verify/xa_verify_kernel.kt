@@ -3696,17 +3696,17 @@ private fun xanSCollectTidsLoop(n: Long, acc: XanIntlist): XanIntlist {
     }
 }
 
-// Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
-private fun xanSQuickOpposite(hyps: List<Any?>, idx: Long, cs: List<Any?>, threshold: Any?): Long? {
-    when {
-        (hyps == null || idx > 32L) -> {
-            return null
-        }
-        (caar(hyps) > threshold && cdar(hyps) == cs) -> {
+// Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
+private fun xanSQuickOpposite(hyps: List<Any?>, idx: Long, v0: Long, cs: List<Any?>, threshold: Any?): Long? {
+    if (hyps == null) {
+        return null
+    } else {
+        val h = hyps.first
+        val hcs = h.second
+        if (pairp(hcs) && caar(hcs) == v0 && h.first > threshold && hcs == cs) {
             return idx
-        }
-        else -> {
-            return xanSQuickOpposite(hyps.second, idx + 1L, cs, threshold)
+        } else {
+            return xanSQuickOpposite(hyps.second, idx + 1L, v0, cs, threshold)
         }
     }
 }
@@ -3730,7 +3730,8 @@ private fun xanSQuickCg(hyps: List<Any?>): Any? {
                 return null
             }
             else -> {
-                val idx = xanSQuickOpposite(hyps.second, 1L, xanLinNegCoeffs(h.second, null), 0L - h.first)
+                val ncs = xanLinNegCoeffs(h.second, null)
+                val idx = xanSQuickOpposite(hyps.second, 1L, caar(ncs), ncs, 0L - h.first)
                 if (idx == null) {
                     return null
                 } else {

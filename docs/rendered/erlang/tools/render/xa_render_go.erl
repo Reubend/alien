@@ -1242,24 +1242,25 @@ xar_go_andor_collect(Hn, Fn, Args, Env, Stbl, Idx, BtStart, Frames) ->
 
 %% Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 xar_go_render_andor(Hn, Args, Env, Stbl) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
+    Fargs = xar_flatten_andor_args(Hn, Args, Env),
+    case (not (is_list(Fargs) andalso Fargs =/= [])) of
         true -> case (Hn =:= "and") of
             true -> "true";
             false -> "nil"
         end;
-        false -> case (not al_pairp(al_cdr(Args))) of
-            true -> xar_go_render_expr(al_car(Args), Env, Stbl);
+        false -> case (not al_pairp(al_cdr(Fargs))) of
+            true -> xar_go_render_expr(al_car(Fargs), Env, Stbl);
             false -> xar_go_andor_collect(
                 Hn,
                 case (Hn =:= "and") of
                     true -> "alAnd";
                     false -> "alOr"
                 end,
-                Args,
+                Fargs,
                 Env,
                 Stbl,
                 0,
-                xar_andor_bool_tail_start(Args, Env, 0, -1),
+                xar_andor_bool_tail_start(Fargs, Env, 0, -1),
                 nil
             )
         end
@@ -1614,7 +1615,13 @@ xar_go_render_builtin_expr(Expr, Env, Stbl) ->
         end), ((Hn =:= "quasiquote"))(case (is_list(Args) andalso Args =/= []) of
             true -> ("alQuasiquote(" ++ xar_go_render_qq(al_car(Args), Env, Stbl, 1) ++ ")");
             false -> "nil"
-        end), ("alUnquote")(1, "unquote"), ("alUnquoteSplice")(1, "unquote-splicing"), ((Hn =:= "->>"))(xar_go_render_expr(xar_desugar_thread(Args, Env), Env, Stbl)), ((Hn =:= "__xa_vec_lit"))(xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(Args, Env, Stbl, nil), "\t", true, 96)), (xar_str_eq2(Hn, "and", "or"))(xar_go_render_andor(Hn, Args, Env, Stbl)), ("alEq")(2, "eq"), ("alEqual")(2, "equal"), (case al_truthy(xar_str_eq2(Hn, "/", "fx/")) of true -> (N >= 2); false -> nil end)(begin
+        end), ("alUnquote")(1, "unquote"), ("alUnquoteSplice")(1, "unquote-splicing"), ((Hn =:= "->>"))(xar_go_render_expr(xar_desugar_thread(Args, Env), Env, Stbl)), ((Hn =:= "__xa_vec_lit"))(begin
+            {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+            case (Cnt >= 2) of
+                true -> xar_repeat_wrap("[]any{", "}", Cnt, xar_go_render_expr(Inner, Env, Stbl));
+                false -> xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(Args, Env, Stbl, nil), "\t", true, 96)
+            end
+        end), (xar_str_eq2(Hn, "and", "or"))(xar_go_render_andor(Hn, Args, Env, Stbl)), ("alEq")(2, "eq"), ("alEqual")(2, "equal"), (case al_truthy(xar_str_eq2(Hn, "/", "fx/")) of true -> (N >= 2); false -> nil end)(begin
             Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
             Folded = xar_render_helper_fold("alDiv", al_cdr(Vals), al_car(Vals)),
             case (Hn =:= "fx/") of
@@ -1646,7 +1653,20 @@ xar_go_render_builtin_expr(Expr, Env, Stbl) ->
                     false -> ("alCat(" ++ string_join(Vals_2, ", ") ++ ")")
                 end
             end
-        end), ("alStr")(1, "str", "number-to-string", "symbol-to-string", "f64->str"), ("alSym")(1, "string-to-symbol", "sym"), ("alInt")(1, "int", "string-to-number", "f64->int"), ("alCons")(2, "cons"), (((Hn =:= "car") andalso (N =:= 1)))(begin
+        end), ("alStr")(1, "str", "number-to-string", "symbol-to-string", "f64->str"), ("alSym")(1, "string-to-symbol", "sym"), ("alInt")(1, "int", "string-to-number", "f64->int"), (((Hn =:= "cons") andalso (N =:= 2)))(begin
+            {values, Cnt_1, Hs, Tail} = xar_peel_cons_chain(Expr, Env, nil, 0),
+            case (Cnt_1 >= 16) of
+                true ->
+                    xar_wrap_cons_chain(
+                        "alCons(",
+                        ", ",
+                        ")",
+                        xar_go_render_expr_list(Hs, Env, Stbl, nil),
+                        xar_go_render_expr(Tail, Env, Stbl)
+                    );
+                false -> xar_go_m_call("alCons(", ")", Args, Env, Stbl)
+            end
+        end), (((Hn =:= "car") andalso (N =:= 1)))(begin
             Pacc = xar_t15_go_pair_field_access(Hn, al_car(Args), Env, Stbl),
             case (not (Pacc =:= nil orelse Pacc =:= [])) of
                 true -> Pacc;
@@ -1764,14 +1784,19 @@ xar_go_render_expr(Expr, Env, Stbl) ->
                                     false -> xar_go_env_lookup(al_str(Expr), Env, Stbl)
                                 end;
                                 false -> case (is_tuple(Expr) andalso element(1, Expr) =:= al_vec) of
-                                    true -> xar_fmt_delim(
-                                        "[]any{",
-                                        "}",
-                                        xar_go_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
-                                        "\t",
-                                        true,
-                                        96
-                                    );
+                                    true -> {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+                                    case (Cnt >= 2) of
+                                        true -> xar_repeat_wrap("[]any{", "}", Cnt, xar_go_render_expr(Inner, Env, Stbl));
+                                        false ->
+                                            xar_fmt_delim(
+                                                "[]any{",
+                                                "}",
+                                                xar_go_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
+                                                "\t",
+                                                true,
+                                                96
+                                            )
+                                    end;
                                     false -> case (is_list(Expr) andalso Expr =/= []) of
                                         true -> Hd = al_car(Expr),
                                         case is_atom(Hd) of
@@ -3060,9 +3085,11 @@ al_toplevel() ->
         )]
     ),
     xar_cge_m_twin(
-        [def(
-            'xar-l-render-quote',
+        [def_(
+            'xar-l-render-quote-atom',
             q(),
+            '->',
+            str,
             case (q =:= nil orelse q =:= []) of
                 true -> xar_l_pick("nil", "nullptr");
                 false -> case (q =:= true) of
@@ -3075,21 +3102,32 @@ al_toplevel() ->
                                 true -> xar_l_escape_str(q);
                                 false -> case is_atom(q) of
                                     true -> (xar_l_pick("alSym(", "al_sym(") ++ xar_l_escape_str(al_str(q)) ++ ")");
-                                    false -> case (is_tuple(q) andalso element(1, q) =:= al_vec) of
-                                        true -> xar_l_render_quote_list(xar_vec_to_list(q), nil);
-                                        false -> case (is_list(q) andalso q =/= []) of
-                                            true -> case (is_atom(al_car(q)) andalso (al_car(q) =:= '__xa_vec_lit')) of
-                                                true -> xar_l_render_quote_list(al_cdr(q), nil);
-                                                false -> xar_l_render_quote_list(q, nil)
-                                            end;
-                                            false -> xar_l_escape_str(format_sexp(q))
-                                        end
-                                    end
+                                    false -> xar_l_escape_str(format_sexp(q))
                                 end
                             end
                         end
                     end
                 end
+            end
+        )]
+    ),
+    xar_cge_m_twin(
+        [def(
+            'xar-l-render-quote',
+            q(),
+            begin
+                Opn = xar_l_pick("[]any{", "sexp("),
+                Cls = xar_l_pick("}", ")"),
+                U = xar_l_pick("\t", "  "),
+                Tr = xar_l_pick(true, nil),
+                Lim = xar_l_pick(96, 88),
+                Cfg = al_vec([Opn, Cls, Opn, Cls, (Opn ++ Cls), cons, xar_l_pick("alCons(", "al_cons("), ", ", ")"]),
+                xar_render_quote_iter(
+                    q,
+                    'xar-l-render-quote-atom',
+                    fun(Items, _IsVec) -> xar_fmt_delim(Opn, Cls, Items, U, Tr, Lim) end,
+                    Cfg
+                )
             end
         )]
     ),

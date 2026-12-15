@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 182 fns, 0 structs | 2 effectful]
+// [Alien pure view (go) | 188 fns, 0 structs | 2 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -194,6 +194,13 @@ func alPut(m any, k, v any) any {
 	return m
 }
 func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
+func alDel(m any, k any) map[any]any {
+	mp, ok := m.(map[any]any)
+	if !ok { panic("map-del: expected map") }
+	out := make(map[any]any, len(mp))
+	for mk, mv := range mp { if mk != k { out[mk] = mv } }
+	return out
+}
 func alApply(fn any, args any) any { _ = args; return fn }
 func alBigInt(s string) any { panic("Alien integer literal " + s + " exceeds the Go view's 64-bit range") }
 func alQuasiquote(x any) any { return x }
@@ -1776,6 +1783,25 @@ func xaireHrefRawStructFields(mem XaaeMemMap, addr any, off int64, totb int64, i
 	}
 }
 
+// Validates a kind-104 heap vector length against a safe cap (65536) and header totb when present.
+// local
+func xaireHrefVecLenOkP(addr any, vlen any, mem XaaeMemMap) bool {
+	return (numberp(vlen) &&
+		(!f64p(vlen)) &&
+		(vlen >= 0) &&
+		(vlen <= 65536) &&
+		alTruthy(func() any {
+			tb := xaireHrefTotb(addr, mem)
+			return ((tb == 0) || ((16 + (vlen * 8)) <= tb))
+		}()))
+}
+
+// Validates a kind-120/152 raw-struct header byte count (8-byte aligned within [16, 524288]).
+// local
+func xaireHrefRawTotbOkP(totb any) bool {
+	return (numberp(totb) && (!f64p(totb)) && (totb >= 16) && (totb <= 524288) && (alMod(totb, 8) == 0))
+}
+
 // Dereferences arena wrappers and reifies single-level heap hrefs (pairs, vecs, boxed f64, BigInt) from virtual memory.
 func xaireDerefMem(v any, deadGens XaaeGenSet, mem XaaeMemMap) (bool, any) {
 	if (!pairp(v)) {
@@ -1793,7 +1819,11 @@ func xaireDerefMem(v any, deadGens XaaeGenSet, mem XaaeMemMap) (bool, any) {
 				hk := xaireHrefHdrKind(addr, mem)
 				if (numberp(hk) && (hk == 104)) {
 					vlen := xaireUnwrapInt(xaireMemLoad(mem, (addr + 8), "i64"))
-					return true, xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
+					if alTruthy(xaireHrefVecLenOkP(addr, vlen, mem)) {
+						return true, xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
+					} else {
+						return true, dv
+					}
 				} else if (numberp(hk) && (hk == 216)) {
 					return true, xaireUnwrapF64(xaireMemLoad(mem, (addr + 8), "f64"))
 				} else {
@@ -1815,124 +1845,184 @@ func xaireDerefMem(v any, deadGens XaaeGenSet, mem XaaeMemMap) (bool, any) {
 	}
 }
 
-// Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) for top-level result reification.
-func xaireReifyMemCollectSpine(cur any, mem XaaeMemMap, revAcc XaaeAnyList) any {
-	if alTruthy(xaireTagHeadP(cur, alSym("xaire-aobj"))) {
-		return xaireReifyMemCollectSpine(nth(2, cur), mem, revAcc)
+// Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) with cycle detection and node budget.
+func xaireReifyMemCollectSpine(cur any, mem XaaeMemMap, revAcc XaaeAnyList, vis XaaeGenSet, spVis XaaeGenSet, budget int64) any {
+	if (budget <= 0) {
+		return alValues(reverse(revAcc), cur, 0)
+	} else if alTruthy(xaireTagHeadP(cur, alSym("xaire-aobj"))) {
+		return xaireReifyMemCollectSpine(nth(2, cur), mem, revAcc, vis, spVis, alWrap((budget - 1)))
 	} else if (cur == nil) {
-		return alValues(reverse(revAcc), nil)
+		return alValues(reverse(revAcc), nil, budget)
 	} else if (alTruthy(xaireTagHeadP(cur, alSym("xaire-href"))) && (nth(2, cur) == 1) && (!(mem == nil))) {
 		addr := nth(1, cur)
-		return xaireReifyMemCollectSpine(
-			xaireMemLoad(mem, (addr + 16), "val"),
-			mem,
-			alCons(xaireMemLoad(mem, (addr + 8), "val"), revAcc),
-		)
+		if (alHas(vis, addr) || alHas(spVis, addr)) {
+			return alValues(reverse(revAcc), cur, budget)
+		} else {
+			return xaireReifyMemCollectSpine(
+				xaireMemLoad(mem, (addr + 16), "val"),
+				mem,
+				alCons(xaireMemLoad(mem, (addr + 8), "val"), revAcc),
+				vis,
+				alPut(spVis, addr, true),
+				alWrap((budget - 1)),
+			)
+		}
 	} else if (pairp(cur) && (!alTruthy(xaireRawP(cur))) && (!alTruthy(xaireSpecialValP(cur)))) {
-		return xaireReifyMemCollectSpine(alTail(cur), mem, alCons(alHead(cur), revAcc))
+		return xaireReifyMemCollectSpine(
+			alTail(cur),
+			mem,
+			alCons(alHead(cur), revAcc),
+			vis,
+			spVis,
+			alWrap((budget - 1)),
+		)
 	} else {
-		return alValues(reverse(revAcc), cur)
+		return alValues(reverse(revAcc), cur, budget)
 	}
 }
 
-// Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers at arbitrary nesting depth.
-func xaireReifyMemLoop(mode AlSym, v any, stk XaaeAnyList, mem XaaeMemMap) any {
+// Enters an AIR-L heap href during iterative reification, bounding cycles, DAG expansion, and forged header sizes.
+// local
+func xaireReifyEnterHref(v any, stk XaaeAnyList, mem XaaeMemMap, vis XaaeGenSet, budget int64) any {
+	addr := nth(1, v)
+	htag := nth(2, v)
+	if ((budget <= 0) || alHas(vis, addr)) {
+		return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, budget)
+	} else {
+		vis1 := alPut(vis, addr, true)
+		stk1 := alCons([]any{alSym("leave-href"), addr}, stk)
+		b1 := alWrap((budget - 1))
+		if (htag == 1) {
+			elems, tail, b2 := xaireReifyMemCollectSpine(v, mem, nil, vis, map[any]any{}, b1)
+			if (elems == nil) {
+				return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b2)
+			} else {
+				return xaireReifyMemLoop(
+					alSym("enter"),
+					alHead(elems),
+					alCons([]any{alSym("list-elems"), alTail(elems), nil, (!(tail == nil)), tail}, stk1),
+					mem,
+					vis1,
+					b2,
+				)
+			}
+		} else if (htag == 5) {
+			hk := xaireHrefHdrKind(addr, mem)
+			if (numberp(hk) && (hk == 104)) {
+				vlen := xaireUnwrapInt(xaireMemLoad(mem, (addr + 8), "i64"))
+				if (alTruthy(xaireHrefVecLenOkP(addr, vlen, mem)) && (vlen <= b1)) {
+					items := xaireHrefVecToList(mem, addr, 0, vlen, nil)
+					if (items == nil) {
+						return xaireReifyMemLoop(alSym("ret"), []any{}, stk, mem, vis, b1)
+					} else {
+						return xaireReifyMemLoop(
+							alSym("enter"),
+							alHead(items),
+							alCons([]any{alSym("vec-items"), alTail(items), nil}, stk1),
+							mem,
+							vis1,
+							alWrap((b1 - vlen)),
+						)
+					}
+				} else {
+					return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b1)
+				}
+			} else if (numberp(hk) && ((hk == 120) || (hk == 152))) {
+				totb := xaireHrefTotb(addr, mem)
+				if (alTruthy(xaireHrefRawTotbOkP(totb)) && (alDiv((totb - 16), 8) <= b1)) {
+					fs := xaireHrefRawStructFields(mem, addr, 16, totb, (hk == 120), nil)
+					return xaireReifyMemLoop(
+						alSym("enter"),
+						xaireMemLoad(mem, (addr + 8), "val"),
+						alCons([]any{alSym("raw-struct"), fs}, stk1),
+						mem,
+						vis1,
+						alWrap((b1 - alDiv((totb - 16), 8))),
+					)
+				} else {
+					return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b1)
+				}
+			} else if (numberp(hk) && (hk == 216)) {
+				return xaireReifyMemLoop(
+					alSym("ret"),
+					xaireUnwrapF64(xaireMemLoad(mem, (addr + 8), "f64")),
+					stk,
+					mem,
+					vis,
+					b1,
+				)
+			} else {
+				return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b1)
+			}
+		} else if (htag == 6) {
+			iv := xaireHrefBigintVal(addr, mem)
+			return xaireReifyMemLoop(
+				alSym("ret"),
+				func() any { if numberp(iv) { return iv }; return v }(),
+				stk,
+				mem,
+				vis,
+				b1,
+			)
+		} else {
+			return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b1)
+		}
+	}
+}
+
+// Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers with cycle and work-budget bounds.
+func xaireReifyMemLoop(mode AlSym, v any, stk XaaeAnyList, mem XaaeMemMap, vis XaaeGenSet, budget int64) any {
 	if alEq(mode, alSym("enter")) {
-		if alTruthy(xaireTagHeadP(v, alSym("xaire-aobj"))) {
-			return xaireReifyMemLoop(alSym("enter"), nth(2, v), stk, mem)
+		if (budget <= 0) {
+			return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, 0)
+		} else if alTruthy(xaireTagHeadP(v, alSym("xaire-aobj"))) {
+			return xaireReifyMemLoop(alSym("enter"), nth(2, v), stk, mem, vis, alWrap((budget - 1)))
 		} else if (alTruthy(xaireTagHeadP(v, alSym("xaire-href"))) && (!(mem == nil))) {
-			addr := nth(1, v)
-			htag := nth(2, v)
-			if (htag == 1) {
-				elems, tail := xaireReifyMemCollectSpine(v, mem, nil)
+			return xaireReifyEnterHref(v, stk, mem, vis, budget)
+		} else if (pairp(v) && (!alTruthy(xaireRawP(v))) && (!alTruthy(xaireSpecialValP(v)))) {
+			elems, tail, b2 := xaireReifyMemCollectSpine(v, mem, nil, vis, map[any]any{}, budget)
+			if (elems == nil) {
+				return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, b2)
+			} else {
 				return xaireReifyMemLoop(
 					alSym("enter"),
 					alHead(elems),
 					alCons([]any{alSym("list-elems"), alTail(elems), nil, (!(tail == nil)), tail}, stk),
 					mem,
+					vis,
+					b2,
 				)
-			} else if (htag == 5) {
-				hk := xaireHrefHdrKind(addr, mem)
-				if (numberp(hk) && (hk == 104)) {
-					vlen := xaireUnwrapInt(xaireMemLoad(mem, (addr + 8), "i64"))
-					if (numberp(vlen) && (vlen >= 0)) {
-						items := xaireHrefVecToList(mem, addr, 0, vlen, nil)
-						if (items == nil) {
-							return xaireReifyMemLoop(alSym("ret"), []any{}, stk, mem)
-						} else {
-							return xaireReifyMemLoop(
-								alSym("enter"),
-								alHead(items),
-								alCons([]any{alSym("vec-items"), alTail(items), nil}, stk),
-								mem,
-							)
-						}
-					} else {
-						return xaireReifyMemLoop(alSym("ret"), v, stk, mem)
-					}
-				} else if (numberp(hk) && ((hk == 120) || (hk == 152))) {
-					totb := xaireHrefTotb(addr, mem)
-					if (totb >= 16) {
-						fs := xaireHrefRawStructFields(mem, addr, 16, totb, (hk == 120), nil)
-						return xaireReifyMemLoop(
-							alSym("enter"),
-							xaireMemLoad(mem, (addr + 8), "val"),
-							alCons([]any{alSym("raw-struct"), fs}, stk),
-							mem,
-						)
-					} else {
-						return xaireReifyMemLoop(alSym("ret"), v, stk, mem)
-					}
-				} else if (numberp(hk) && (hk == 216)) {
-					return xaireReifyMemLoop(alSym("ret"), xaireUnwrapF64(xaireMemLoad(mem, (addr + 8), "f64")), stk, mem)
-				} else {
-					return xaireReifyMemLoop(alSym("ret"), v, stk, mem)
-				}
-			} else if (htag == 6) {
-				iv := xaireHrefBigintVal(addr, mem)
-				return xaireReifyMemLoop(
-					alSym("ret"),
-					func() any { if numberp(iv) { return iv }; return v }(),
-					stk,
-					mem,
-				)
-			} else {
-				return xaireReifyMemLoop(alSym("ret"), v, stk, mem)
 			}
-		} else if (pairp(v) && (!alTruthy(xaireRawP(v))) && (!alTruthy(xaireSpecialValP(v)))) {
-			elems, tail := xaireReifyMemCollectSpine(v, mem, nil)
-			return xaireReifyMemLoop(
-				alSym("enter"),
-				alHead(elems),
-				alCons([]any{alSym("list-elems"), alTail(elems), nil, (!(tail == nil)), tail}, stk),
-				mem,
-			)
 		} else if vecp(v) {
 			items := xaireVecToList(v)
 			if (items == nil) {
-				return xaireReifyMemLoop(alSym("ret"), []any{}, stk, mem)
+				return xaireReifyMemLoop(alSym("ret"), []any{}, stk, mem, vis, alWrap((budget - 1)))
 			} else {
 				return xaireReifyMemLoop(
 					alSym("enter"),
 					alHead(items),
 					alCons([]any{alSym("vec-items"), alTail(items), nil}, stk),
 					mem,
+					vis,
+					alWrap((budget - 1)),
 				)
 			}
 		} else if mapp(v) {
 			kvs := xaireMapPlainPairs(v)
 			if (kvs == nil) {
-				return xaireReifyMemLoop(alSym("ret"), map[any]any{}, stk, mem)
+				return xaireReifyMemLoop(alSym("ret"), map[any]any{}, stk, mem, vis, alWrap((budget - 1)))
 			} else {
 				return xaireReifyMemLoop(
 					alSym("enter"),
 					alHead(alHead(kvs)),
 					alCons([]any{alSym("map-kvs"), alTail(kvs), nil, alSym("key"), alTail(alHead(kvs)), nil}, stk),
 					mem,
+					vis,
+					alWrap((budget - 1)),
 				)
 			}
 		} else {
-			return xaireReifyMemLoop(alSym("ret"), v, stk, mem)
+			return xaireReifyMemLoop(alSym("ret"), v, stk, mem, vis, alWrap((budget - 1)))
 		}
 	} else if (stk == nil) {
 		return v
@@ -1940,21 +2030,25 @@ func xaireReifyMemLoop(mode AlSym, v any, stk XaaeAnyList, mem XaaeMemMap) any {
 		fr := alHead(stk)
 		rest := alTail(stk)
 		ftag := alHead(fr)
-		if alEq(ftag, alSym("vec-items")) {
+		if alEq(ftag, alSym("leave-href")) {
+			return xaireReifyMemLoop(alSym("ret"), v, rest, mem, alDel(vis, nth(1, fr)), budget)
+		} else if alEq(ftag, alSym("vec-items")) {
 			rem := nth(1, fr)
 			ndone := alCons(v, nth(2, fr))
 			if (rem == nil) {
-				return xaireReifyMemLoop(alSym("ret"), xaireListToVec(reverse(ndone)), rest, mem)
+				return xaireReifyMemLoop(alSym("ret"), xaireListToVec(reverse(ndone)), rest, mem, vis, budget)
 			} else {
 				return xaireReifyMemLoop(
 					alSym("enter"),
 					alHead(rem),
 					alCons([]any{alSym("vec-items"), alTail(rem), ndone}, rest),
 					mem,
+					vis,
+					budget,
 				)
 			}
 		} else if alEq(ftag, alSym("raw-struct")) {
-			return xaireReifyMemLoop(alSym("ret"), xaireListToVec(alCons(v, nth(1, fr))), rest, mem)
+			return xaireReifyMemLoop(alSym("ret"), xaireListToVec(alCons(v, nth(1, fr))), rest, mem, vis, budget)
 		} else if alEq(ftag, alSym("list-elems")) {
 			rem := nth(1, fr)
 			ndone := alCons(v, nth(2, fr))
@@ -1966,14 +2060,23 @@ func xaireReifyMemLoop(mode AlSym, v any, stk XaaeAnyList, mem XaaeMemMap) any {
 					alHead(rem),
 					alCons([]any{alSym("list-elems"), alTail(rem), ndone, hasTail, rawTail}, rest),
 					mem,
+					vis,
+					budget,
 				)
 			} else if alTruthy(hasTail) {
-				return xaireReifyMemLoop(alSym("enter"), rawTail, alCons([]any{alSym("list-tail"), ndone}, rest), mem)
+				return xaireReifyMemLoop(
+					alSym("enter"),
+					rawTail,
+					alCons([]any{alSym("list-tail"), ndone}, rest),
+					mem,
+					vis,
+					budget,
+				)
 			} else {
-				return xaireReifyMemLoop(alSym("ret"), reverse(ndone), rest, mem)
+				return xaireReifyMemLoop(alSym("ret"), reverse(ndone), rest, mem, vis, budget)
 			}
 		} else if alEq(ftag, alSym("list-tail")) {
-			return xaireReifyMemLoop(alSym("ret"), xaireRtAppendPrefix(nth(1, fr), v), rest, mem)
+			return xaireReifyMemLoop(alSym("ret"), xaireRtAppendPrefix(nth(1, fr), v), rest, mem, vis, budget)
 		} else {
 			remKvs := nth(1, fr)
 			phase := nth(3, fr)
@@ -1985,17 +2088,21 @@ func xaireReifyMemLoop(mode AlSym, v any, stk XaaeAnyList, mem XaaeMemMap) any {
 					slot,
 					alCons([]any{alSym("map-kvs"), remKvs, nil, alSym("val"), v, rpairs}, rest),
 					mem,
+					vis,
+					budget,
 				)
 			} else {
 				np := alCons(alCons(slot, v), rpairs)
 				if (remKvs == nil) {
-					return xaireReifyMemLoop(alSym("ret"), xaireMapFromReified(np, map[any]any{}), rest, mem)
+					return xaireReifyMemLoop(alSym("ret"), xaireMapFromReified(np, map[any]any{}), rest, mem, vis, budget)
 				} else {
 					return xaireReifyMemLoop(
 						alSym("enter"),
 						alHead(alHead(remKvs)),
 						alCons([]any{alSym("map-kvs"), alTail(remKvs), nil, alSym("key"), alTail(alHead(remKvs)), np}, rest),
 						mem,
+						vis,
+						budget,
 					)
 				}
 			}
@@ -2020,7 +2127,7 @@ func xaireMapFromReified(ps XaaePairList[any, any], m XaaeAnyMap) XaaeAnyMap {
 
 // Converts AIR-L heap hrefs (pairs, vecs, raw structs, boxed f64, BigInt) and arena wrappers into host values iteratively.
 func xaireReifyMemVal(v any, mem XaaeMemMap) any {
-	return xaireReifyMemLoop(alSym("enter"), v, nil, mem)
+	return xaireReifyMemLoop(alSym("enter"), v, nil, mem, map[any]any{}, 65536)
 }
 
 // Worklist walk: true when a (dereferenced) map key is an AIR-L heap href, or reaches an href, arena wrapper, or
@@ -2384,46 +2491,50 @@ func xaireHrefRawVsVecEq(a1 any, v2 XaaeAnyVec, i int64, k int64, isF64 bool, de
 	}
 }
 
-// Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
-func xaireDeepEqualWl(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMemMap) (any, any) {
+// Tail-recursive structural equality across host values and heap hrefs with cycle/step budget and forged-header caps.
+// local
+func xaireDeepEqualWlStep(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMemMap, budget int64) any {
 	if (wl == nil) {
-		return true, true
+		return alValues(true, true)
+	} else if (budget <= 0) {
+		return alValues(nil, []any{alSym("trap"), "fuel", "equal step or cycle limit exceeded"})
 	} else {
 		pr := alHead(wl)
 		rem := alTail(wl)
+		b1 := alWrap((budget - 1))
 		ok1, dx := xaireDerefMem(alHead(pr), deadGens, mem)
 		if (ok1 == nil) {
-			return nil, dx
+			return alValues(nil, dx)
 		} else {
 			ok2, dy := xaireDerefMem(alTail(pr), deadGens, mem)
 			if (ok2 == nil) {
-				return nil, dy
+				return alValues(nil, dy)
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-clo"))) &&
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-clo")))) {
 				if alEq(dx, dy) {
-					return xaireDeepEqualWl(rem, deadGens, mem)
+					return xaireDeepEqualWlStep(rem, deadGens, mem, b1)
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-clo"))) ||
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-clo")))) {
-				return true, nil
+				return alValues(true, nil)
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-fut"))) &&
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-fut")))) {
 				if alEq(dx, dy) {
-					return xaireDeepEqualWl(rem, deadGens, mem)
+					return xaireDeepEqualWlStep(rem, deadGens, mem, b1)
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-fut"))) ||
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-fut")))) {
-				return true, nil
+				return alValues(true, nil)
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-href"))) &&
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-href")))) {
 				if ((nth(1, dx) == nth(1, dy)) &&
 					(nth(2, dx) == nth(2, dy)) &&
 					(!((nth(2, dx) == 5) && (!(mem == nil)) && alEqual(xaireHrefHdrKind(nth(1, dx), mem), 120)))) {
-					return xaireDeepEqualWl(rem, deadGens, mem)
+					return xaireDeepEqualWlStep(rem, deadGens, mem, b1)
 				} else if ((nth(2, dx) == 5) && (nth(2, dy) == 5) && (!(mem == nil))) {
 					a1 := nth(1, dx)
 					a2 := nth(1, dy)
@@ -2436,27 +2547,29 @@ func xaireDeepEqualWl(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMe
 						(hk1 == hk2) &&
 						((hk1 == 120) || (hk1 == 152)) &&
 						(tb1 == tb2) &&
-						(tb1 >= 16)) {
+						alTruthy(xaireHrefRawTotbOkP(tb1))) {
 						if alTruthy(xaireHrefRawPayloadEq(a1, a2, 16, tb1, (hk1 == 120), mem)) {
 							t1 := xaireMemLoad(mem, (a1 + 8), "val")
 							t2 := xaireMemLoad(mem, (a2 + 8), "val")
-							return xaireDeepEqualWl(alCons(alCons(t1, t2), rem), deadGens, mem)
+							return xaireDeepEqualWlStep(alCons(alCons(t1, t2), rem), deadGens, mem, b1)
 						} else {
-							return true, nil
+							return alValues(true, nil)
 						}
 					} else if (numberp(hk1) && numberp(hk2) && (hk1 == 104) && (hk2 == 104)) {
 						n1 := xaireUnwrapInt(xaireMemLoad(mem, (a1 + 8), "i64"))
 						n2 := xaireUnwrapInt(xaireMemLoad(mem, (a2 + 8), "i64"))
-						if (numberp(n1) && numberp(n2) && (n1 == n2)) {
-							return xaireDeepEqualWl(xaireHrefVecPushWl(a1, a2, 0, n1, rem, mem), deadGens, mem)
+						if (alTruthy(xaireHrefVecLenOkP(a1, n1, mem)) &&
+							alTruthy(xaireHrefVecLenOkP(a2, n2, mem)) &&
+							(n1 == n2)) {
+							return xaireDeepEqualWlStep(xaireHrefVecPushWl(a1, a2, 0, n1, rem, mem), deadGens, mem, b1)
 						} else {
-							return true, nil
+							return alValues(true, nil)
 						}
 					} else {
-						return true, nil
+						return alValues(true, nil)
 					}
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (((alTruthy(xaireTagHeadP(dx, alSym("xaire-href"))) && (nth(2, dx) == 5) && vecp(dy)) ||
 					(alTruthy(xaireTagHeadP(dy, alSym("xaire-href"))) && (nth(2, dy) == 5) && vecp(dx))) &&
@@ -2466,28 +2579,31 @@ func xaireDeepEqualWl(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMe
 				a1 := nth(1, hv)
 				hk := xaireHrefHdrKind(a1, mem)
 				tb := xaireHrefTotb(a1, mem)
-				if (numberp(hk) && ((hk == 120) || (hk == 152)) && (tb >= 16) && (alLen(vv) == alDiv((tb - 8), 8))) {
+				if (numberp(hk) &&
+					((hk == 120) || (hk == 152)) &&
+					alTruthy(xaireHrefRawTotbOkP(tb)) &&
+					(alLen(vv) == alDiv((tb - 8), 8))) {
 					k := alDiv((tb - 16), 8)
 					okc, eqp := xaireHrefRawVsVecEq(a1, vv, 1, k, (hk == 120), deadGens, mem)
 					if (okc == nil) {
-						return nil, eqp
+						return alValues(nil, eqp)
 					} else if (eqp == nil) {
-						return true, nil
+						return alValues(true, nil)
 					} else {
 						t1 := xaireMemLoad(mem, (a1 + 8), "val")
-						return xaireDeepEqualWl(alCons(alCons(t1, alVecRef(vv, 0)), rem), deadGens, mem)
+						return xaireDeepEqualWlStep(alCons(alCons(t1, alVecRef(vv, 0)), rem), deadGens, mem, b1)
 					}
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (alTruthy(xaireTagHeadP(dx, alSym("xaire-struct"))) &&
 				alTruthy(xaireTagHeadP(dy, alSym("xaire-struct")))) {
 				fx_2 := nth(2, dx)
 				fy := nth(2, dy)
 				if (alEqual(nth(1, dx), nth(1, dy)) && (xaireListLen(fx_2) == xaireListLen(fy))) {
-					return xaireDeepEqualWl(xairePushZipWl(fx_2, fy, rem), deadGens, mem)
+					return xaireDeepEqualWlStep(xairePushZipWl(fx_2, fy, rem), deadGens, mem, b1)
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (pairp(dx) &&
 				(!alTruthy(xaireRawP(dx))) &&
@@ -2495,35 +2611,46 @@ func xaireDeepEqualWl(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMe
 				pairp(dy) &&
 				(!alTruthy(xaireRawP(dy))) &&
 				(!alTruthy(xaireSpecialValP(dy)))) {
-				return xaireDeepEqualWl(
+				return xaireDeepEqualWlStep(
 					alCons(alCons(alHead(dx), alHead(dy)), alCons(alCons(alTail(dx), alTail(dy)), rem)),
 					deadGens,
 					mem,
+					b1,
 				)
 			} else if (vecp(dx) && vecp(dy)) {
 				if (alLen(dx) == alLen(dy)) {
-					return xaireDeepEqualWl(xairePushZipWl(xaireVecToList(dx), xaireVecToList(dy), rem), deadGens, mem)
+					return xaireDeepEqualWlStep(
+						xairePushZipWl(xaireVecToList(dx), xaireVecToList(dy), rem),
+						deadGens,
+						mem,
+						b1,
+					)
 				} else {
-					return true, nil
+					return alValues(true, nil)
 				}
 			} else if (mapp(dx) && mapp(dy)) {
 				if (!(xaireMapCount(dx) == xaireMapCount(dy))) {
-					return true, nil
+					return alValues(true, nil)
 				} else {
 					okm, nwl := xairePushMapCmpWl(mapKeys(xaireMapPlain(dx)), xaireMapPlain(dx), xaireMapPlain(dy), rem)
 					if (okm == nil) {
-						return true, nil
+						return alValues(true, nil)
 					} else {
-						return xaireDeepEqualWl(nwl, deadGens, mem)
+						return xaireDeepEqualWlStep(nwl, deadGens, mem, b1)
 					}
 				}
 			} else if alEqual(dx, dy) {
-				return xaireDeepEqualWl(rem, deadGens, mem)
+				return xaireDeepEqualWlStep(rem, deadGens, mem, b1)
 			} else {
-				return true, nil
+				return alValues(true, nil)
 			}
 		}
 	}
+}
+
+// Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
+func xaireDeepEqualWl(wl XaaePairList[any, any], deadGens XaaeGenSet, mem XaaeMemMap) any {
+	return xaireDeepEqualWlStep(wl, deadGens, mem, 262144)
 }
 
 // Computes proper-list length while dereferencing each cons link against dead-arena generations.
@@ -2540,32 +2667,68 @@ func xaireListLenDeref(xs any, deadGens XaaeGenSet, n int64) any {
 	}
 }
 
-// Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
-func xaireRtListLength(xs any, deadGens XaaeGenSet, mem XaaeMemMap, n int64) any {
+// Cycle-guarded helper computing runtime list length across host pairs and tag-1 heap pair hrefs.
+// local
+func xaireRtListLengthVis(xs any, deadGens XaaeGenSet, mem XaaeMemMap, n int64, vis XaaeGenSet) any {
 	ok, dv := xaireDeref(xs, deadGens)
 	if (ok == nil) {
 		return alValues(nil, dv)
 	} else if (alTruthy(xaireTagHeadP(dv, alSym("xaire-href"))) && (nth(2, dv) == 1)) {
-		return xaireRtListLength(xaireMemLoad(mem, (nth(1, dv) + 16), "val"), deadGens, mem, alWrap((n + 1)))
+		addr := nth(1, dv)
+		if alHas(vis, addr) {
+			return alValues(nil, []any{alSym("trap"), "fuel", "cyclic heap list in length"})
+		} else {
+			return xaireRtListLengthVis(
+				xaireMemLoad(mem, (addr + 16), "val"),
+				deadGens,
+				mem,
+				alWrap((n + 1)),
+				alPut(vis, addr, true),
+			)
+		}
 	} else if (pairp(dv) && (!alTruthy(xaireRawP(dv))) && (!alTruthy(xaireSpecialValP(dv)))) {
-		return xaireRtListLength(alTail(dv), deadGens, mem, alWrap((n + 1)))
+		return xaireRtListLengthVis(alTail(dv), deadGens, mem, alWrap((n + 1)), vis)
 	} else {
 		return alValues(true, []any{n})
 	}
 }
 
-// Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
-func xaireRevAppendDeref(xs any, tail XaaeAnyList, deadGens XaaeGenSet, mem XaaeMemMap) any {
-	ok, dv := xaireDerefMem(xs, deadGens, mem)
-	if (ok == nil) {
-		return alValues(nil, dv)
-	} else if (dv == nil) {
+// Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
+func xaireRtListLength(xs any, deadGens XaaeGenSet, mem XaaeMemMap, n int64) any {
+	return xaireRtListLengthVis(xs, deadGens, mem, n, map[any]any{})
+}
+
+// Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness.
+// local
+func xaireRevAppendDerefVis(xs any, tail XaaeAnyList, deadGens XaaeGenSet, mem XaaeMemMap, vis XaaeGenSet) any {
+	ok0, dv0 := xaireDeref(xs, deadGens)
+	if (ok0 == nil) {
+		return alValues(nil, dv0)
+	} else if (alTruthy(xaireTagHeadP(dv0, alSym("xaire-href"))) && (nth(2, dv0) == 1) && (!(mem == nil))) {
+		addr := nth(1, dv0)
+		if alHas(vis, addr) {
+			return alValues(nil, []any{alSym("trap"), "fuel", "cyclic heap list in h.rev.reuse"})
+		} else {
+			return xaireRevAppendDerefVis(
+				xaireMemLoad(mem, (addr + 16), "val"),
+				alCons(xaireMemLoad(mem, (addr + 8), "val"), tail),
+				deadGens,
+				mem,
+				alPut(vis, addr, true),
+			)
+		}
+	} else if (dv0 == nil) {
 		return alValues(true, tail)
-	} else if (pairp(dv) && (!alTruthy(xaireRawP(dv))) && (!alTruthy(xaireSpecialValP(dv)))) {
-		return xaireRevAppendDeref(alTail(dv), alCons(alHead(dv), tail), deadGens, mem)
+	} else if (pairp(dv0) && (!alTruthy(xaireRawP(dv0))) && (!alTruthy(xaireSpecialValP(dv0)))) {
+		return xaireRevAppendDerefVis(alTail(dv0), alCons(alHead(dv0), tail), deadGens, mem, vis)
 	} else {
 		return alValues(nil, []any{alSym("trap"), "type", "h.rev.reuse expects proper list"})
 	}
+}
+
+// Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
+func xaireRevAppendDeref(xs any, tail XaaeAnyList, deadGens XaaeGenSet, mem XaaeMemMap) any {
+	return xaireRevAppendDerefVis(xs, tail, deadGens, mem, map[any]any{})
 }
 
 // Marks every 8-byte aligned word of a heap allocation with its owning arena generation for UAF checks.

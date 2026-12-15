@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 189 fns, 0 structs | 4 effectful]
+// [Alien pure view (go) | 191 fns, 0 structs | 4 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -2246,32 +2246,34 @@ func xaireResolveDataVal(kind string, payload any) any {
 	} else if alEqual(kind, "symbol") {
 		return alValues(true, func() any { if symbolp(payload) { return payload }; return alSym(alStr(payload)) }())
 	} else if alEqual(kind, "bigint") {
-		return alValues(true, func() any {
-			if numberp(payload) {
-				return payload
-			} else if stringp(payload) {
-				return alInt(payload)
+		if (numberp(payload) && (!f64p(payload))) {
+			return alValues(true, payload)
+		} else if stringp(payload) {
+			iv := xaireParseIntStr(payload)
+			if numberp(iv) {
+				return alValues(true, iv)
 			} else {
-				return alInt(alStr(payload))
+				return alValues(nil, alCat("invalid bigint payload: ", payload))
 			}
-		}())
+		} else {
+			return alValues(nil, "invalid bigint payload")
+		}
 	} else if alEqual(kind, "f64") {
-		return alValues(true, func() any {
-			if f64p(payload) {
-				return payload
-			} else if numberp(payload) {
-				return f64(payload)
-			} else if stringp(payload) {
-				fv := xaireParseF64Str(payload)
-				if f64p(fv) {
-					return fv
-				} else {
-					return f64(0)
-				}
+		if f64p(payload) {
+			return alValues(true, payload)
+		} else if numberp(payload) {
+			return alValues(true, f64(payload))
+		} else if (stringp(payload) || symbolp(payload)) {
+			s := func() any { if symbolp(payload) { return alStr(payload) }; return payload }()
+			fv := xaireParseF64Str(s)
+			if f64p(fv) {
+				return alValues(true, fv)
 			} else {
-				return f64(0)
+				return alValues(nil, alCat("invalid f64 payload: ", s))
 			}
-		}())
+		} else {
+			return alValues(nil, "invalid f64 payload")
+		}
 	} else if alEqual(kind, "vec") {
 		return alValues(true, func() any {
 			if vecp(payload) {
@@ -3209,32 +3211,66 @@ func xaireClampStrIdx(idx int64, slen int64) int64 {
 	}
 }
 
-// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
-func xaireRtNthLoop(i int64, xs any, dgen XaaeGenSet, mem XaaeMemMap) any {
-	ok, dv := xaireDerefMem(xs, dgen, mem)
-	if (ok == nil) {
-		return alValues(nil, dv)
-	} else if (pairp(dv) && (!alTruthy(xaireRawP(dv))) && (!alTruthy(xaireSpecialValP(dv)))) {
+// Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+// local
+func xaireRtNthVis(i int64, xs any, dgen XaaeGenSet, mem XaaeMemMap, vis XaaeGenSet) any {
+	ok0, dv0 := xaireDeref(xs, dgen)
+	if (ok0 == nil) {
+		return alValues(nil, dv0)
+	} else if (alTruthy(xaireTagHeadP(dv0, alSym("xaire-href"))) && (nth(2, dv0) == 1) && (!(mem == nil))) {
+		addr := nth(1, dv0)
 		if (i == 0) {
-			return alValues(true, []any{alHead(dv)})
+			return alValues(true, []any{xaireMemLoad(mem, (addr + 8), "val")})
+		} else if alHas(vis, addr) {
+			return alValues(nil, []any{alSym("trap"), "fuel", "cyclic heap list in nth"})
 		} else {
-			return xaireRtNthLoop((i - 1), alTail(dv), dgen, mem)
+			return xaireRtNthVis((i - 1), xaireMemLoad(mem, (addr + 16), "val"), dgen, mem, alPut(vis, addr, true))
+		}
+	} else if (pairp(dv0) && (!alTruthy(xaireRawP(dv0))) && (!alTruthy(xaireSpecialValP(dv0)))) {
+		if (i == 0) {
+			return alValues(true, []any{alHead(dv0)})
+		} else {
+			return xaireRtNthVis((i - 1), alTail(dv0), dgen, mem, vis)
 		}
 	} else {
 		return alValues(true, []any{nil})
 	}
 }
 
-// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
-func xaireRtReverseLoop(xs any, acc XaaeAnyList, dgen XaaeGenSet, mem XaaeMemMap) any {
-	ok, dv := xaireDerefMem(xs, dgen, mem)
-	if (ok == nil) {
-		return alValues(nil, dv)
-	} else if (pairp(dv) && (!alTruthy(xaireRawP(dv))) && (!alTruthy(xaireSpecialValP(dv)))) {
-		return xaireRtReverseLoop(alTail(dv), alCons(alHead(dv), acc), dgen, mem)
+// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+func xaireRtNthLoop(i int64, xs any, dgen XaaeGenSet, mem XaaeMemMap) any {
+	return xaireRtNthVis(i, xs, dgen, mem, map[any]any{})
+}
+
+// Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+// local
+func xaireRtReverseVis(xs any, acc XaaeAnyList, dgen XaaeGenSet, mem XaaeMemMap, vis XaaeGenSet) any {
+	ok0, dv0 := xaireDeref(xs, dgen)
+	if (ok0 == nil) {
+		return alValues(nil, dv0)
+	} else if (alTruthy(xaireTagHeadP(dv0, alSym("xaire-href"))) && (nth(2, dv0) == 1) && (!(mem == nil))) {
+		addr := nth(1, dv0)
+		if alHas(vis, addr) {
+			return alValues(nil, []any{alSym("trap"), "fuel", "cyclic heap list in reverse"})
+		} else {
+			return xaireRtReverseVis(
+				xaireMemLoad(mem, (addr + 16), "val"),
+				alCons(xaireMemLoad(mem, (addr + 8), "val"), acc),
+				dgen,
+				mem,
+				alPut(vis, addr, true),
+			)
+		}
+	} else if (pairp(dv0) && (!alTruthy(xaireRawP(dv0))) && (!alTruthy(xaireSpecialValP(dv0)))) {
+		return xaireRtReverseVis(alTail(dv0), alCons(alHead(dv0), acc), dgen, mem, vis)
 	} else {
 		return alValues(true, acc)
 	}
+}
+
+// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+func xaireRtReverseLoop(xs any, acc XaaeAnyList, dgen XaaeGenSet, mem XaaeMemMap) any {
+	return xaireRtReverseVis(xs, acc, dgen, mem, map[any]any{})
 }
 
 // Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.

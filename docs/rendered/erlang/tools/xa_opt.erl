@@ -30,6 +30,7 @@ xao_optimize_program_guarded_res(Forms, Laws, MaxIters, NodeCap, RequireLeanCert
 xao_optimize_program_guarded_res_lg(Forms, Laws, MaxIters, NodeCap, RequireLeanCert, Res, Litget) ->
     case (al_truthy(al_at(Res, 1)) orelse
         al_truthy(al_at(Res, 4)) orelse
+        al_truthy(xao_mod_depth_exceeded_p(Forms)) orelse
         al_truthy(xao_t15_unsafe_forms_p(Forms))) of
         true -> xao_guard_keep_all(Forms);
         false ->

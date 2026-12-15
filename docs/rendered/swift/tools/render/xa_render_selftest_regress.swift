@@ -3048,12 +3048,32 @@ private func xarStDeepIfcondOk() -> Bool {
     let langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"]
     let sIf = "(def f (x) " + xarStNestSrc("(if x ", 4000, "1", " 0)", nil, nil) + ")\n"
     let sCd = "(def f (x) " + xarStNestSrc("(cond (x ", 1500, "1", ") (t 0))", nil, nil) + ")\n"
+    let sQt = "(def f () " + xarStNestSrc("'", 2000, "x", "", nil, nil) + ")\n"
+    let sVc = "(def f () " + xarStNestSrc("#(", 4000, "1", ")", nil, nil) + ")\n"
+    let sCs = "(def f () " + xarStNestSrc("(cons 1 ", 2000, "nil", ")", nil, nil) + ")\n"
+    let sAn = "(def f (x) " + xarStNestSrc("(and x ", 1200, "x", ")", nil, nil) + ")\n"
+    let sOr = "(def f (x) " + xarStNestSrc("(or x ", 1200, "x", ")", nil, nil) + ")\n"
     let pIf = xarParseLisp(sIf)
     let pCd = xarParseLisp(sCd)
+    let pQt = xarParseLisp(sQt)
+    let pVc = xarParseLisp(sVc)
+    let pCs = xarParseLisp(sCs)
+    let pAn = xarParseLisp(sAn)
+    let pOr = xarParseLisp(sOr)
     return (pIf.0 != nil &&
         pCd.0 != nil &&
+        pQt.0 != nil &&
+        pVc.0 != nil &&
+        pCs.0 != nil &&
+        pAn.0 != nil &&
+        pOr.0 != nil &&
         xarStDeepAllLangsOk(sIf, pIf.1, langs) &&
-        xarStDeepAllLangsOk(sCd, pCd.1, langs))
+        xarStDeepAllLangsOk(sCd, pCd.1, langs) &&
+        xarStDeepAllLangsOk(sQt, pQt.1, langs) &&
+        xarStDeepAllLangsOk(sVc, pVc.1, langs) &&
+        xarStDeepAllLangsOk(sCs, pCs.1, langs) &&
+        xarStDeepAllLangsOk(sAn, pAn.1, langs) &&
+        xarStDeepAllLangsOk(sOr, pOr.1, langs))
 }
 
 /// Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).

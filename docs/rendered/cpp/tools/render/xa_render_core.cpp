@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 181 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 198 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -634,6 +634,7 @@ template <typename K = AlVal, typename V = AlVal>
 [[nodiscard]] std::unordered_map<K, V> xar_merge_keys(std::unordered_map<K, V> m, std::unordered_map<K, V> extra, std::vector<K> ks);
 [[nodiscard]] AlMap xar_stbl_kw(auto stbl, std::string lang);
 [[nodiscard]] bool xar_t18c_bor_head_p(auto s);
+[[nodiscard]] std::string xar_wrap_cons_chain(std::string open, std::string sep, std::string close, XarStrList heads, std::string tail_s);
 
 /// Hygienic 3-way language dispatch (evaluates lang once): py | js/ts | rust.
 // macro
@@ -1362,6 +1363,18 @@ template <typename A = AlVal>
   }
 }
 
+/// Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees).
+// local
+[[nodiscard]] bool xar_any_item_over_p(XarStrList items, int64_t cap) {
+  if (al_list_empty(items)) {
+    return false;
+  } else if (al_len(al_head(items)) > cap) {
+    return true;
+  } else {
+    return xar_any_item_over_p(al_tail(items), cap);
+  }
+}
+
 /// Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long.
 [[nodiscard]] std::string xar_fmt_delim(std::string open, std::string close, XarStrList items, std::string unit, bool trail, int64_t limit) {
   if (al_list_empty(items)) {
@@ -1369,6 +1382,8 @@ template <typename A = AlVal>
   } else if (al_list_empty(al_tail(items)) &&
     (al_string_find(al_head(items), "\n", int64_t{0}) < int64_t{0})) {
     return al_cat(open, al_head(items), close);
+  } else if (xar_any_item_over_p(items, int64_t{8192})) {
+    return al_cat(open, al_string_join(items, ", "), close);
   } else if (xar_list_needs_wrap_p(items, al_fx_add(al_len(open), al_len(close)), limit)) {
     return al_cat(open, "\n", xar_fmt_delim_items_loop(items, unit, trail, {}), close);
   } else {
@@ -1483,6 +1498,8 @@ template <typename A = AlVal>
   } else if (al_list_empty(al_tail(items)) &&
     (al_string_find(al_head(items), "\n", int64_t{0}) < int64_t{0})) {
     return al_cat(open, al_head(items), close);
+  } else if (xar_any_item_over_p(items, int64_t{8192})) {
+    return al_cat(open, al_string_join(items, ", "), close);
   } else if (!(xar_list_needs_wrap_p(items, al_fx_add(al_len(open), al_len(close)), limit))) {
     return al_cat(open, al_string_join(items, ", "), close);
   } else if ((xar_proper_list_len(items) >= int64_t{4}) && xar_all_simple_scalar_atoms_p(items)) {
@@ -4155,5 +4172,416 @@ template <typename K, typename V>
       nullptr,
       nullptr
     ));
+}
+
+/// Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`).
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_quote_split_list(auto xs, auto acc) {
+  if (al_is_null(xs)) {
+    return std::make_tuple(al_reverse(acc), nullptr, nullptr);
+  } else if (al_is_pair(xs) &&
+    (!(al_is_sym(al_head(xs)) && al_eq(al_head(xs), al_sym("__xa_vec_lit"))))) {
+    return xar_quote_split_list(al_tail(xs), al_cons(al_head(xs), acc));
+  } else {
+    return std::make_tuple(al_reverse(acc), true, xs);
+  }
+}
+
+/// Push `n` copies of `item` onto `ops` in O(n) tail-recursively.
+// local
+[[nodiscard]] AlVal xar_push_repeat(int64_t n, auto item, auto ops) {
+  if (n <= int64_t{0}) {
+    return ops;
+  } else {
+    return xar_push_repeat(al_fx_sub(n, int64_t{1}), item, al_cons(item, ops));
+  }
+}
+
+/// Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`.
+// local
+[[nodiscard]] AlVal xar_quote_push_seq(auto relems, std::string sep, auto tail_ops, bool first) {
+  if (al_is_null(relems)) {
+    return tail_ops;
+  } else {
+    const auto op1 = al_cons(al_sym("val"), al_head(relems));
+    const auto ops1 = al_if(first, [&]() { return al_cons(op1, tail_ops); }, [&]() { return al_cons(op1, al_cons(al_cons(al_sym("lit"), sep), tail_ops)); });
+    return xar_quote_push_seq(al_tail(relems), sep, ops1, false);
+  }
+}
+
+/// Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`.
+// local
+[[nodiscard]] AlVal xar_quote_push_cons_ops(auto relems, std::string dopen, std::string dsep, auto tail_ops) {
+  if (al_is_null(relems)) {
+    return tail_ops;
+  } else {
+    return xar_quote_push_cons_ops(
+      al_tail(relems),
+      dopen,
+      dsep,
+      al_cons(al_cons(al_sym("lit"), dopen), al_cons(al_cons(al_sym("val"), al_head(relems)), al_cons(al_cons(al_sym("lit"), dsep), tail_ops)))
+    );
+  }
+}
+
+/// Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+/// cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+// local
+[[nodiscard]] std::string xar_quote_stream_loop(auto ops, auto atom_fn, auto cfg, XarStrList rev_frags) {
+  if (al_is_null(ops)) {
+    return al_bytes_concat(al_reverse(rev_frags));
+  } else {
+    const auto op = al_head(ops);
+    const auto rem = al_tail(ops);
+    const auto tag = al_head(op);
+    const auto val = al_tail(op);
+    if (al_eq(tag, al_sym("lit"))) {
+      return xar_quote_stream_loop(rem, atom_fn, cfg, al_cons(val, rev_frags));
+    } else if (al_is_vec(val)) {
+      return xar_quote_stream_loop(
+        al_cons(al_cons(al_sym("lst"), al_cons(true, xar_vec_to_list(val))), rem),
+        atom_fn,
+        cfg,
+        rev_frags
+      );
+    } else if (al_eq(tag, al_sym("val")) && al_is_pair(val)) {
+      const auto is_vec = (al_is_sym(al_head(val)) && al_eq(al_head(val), al_sym("__xa_vec_lit")));
+      return xar_quote_stream_loop(
+        al_cons(al_cons(al_sym("lst"), al_cons(is_vec, al_if(al_truthy(is_vec), [&]() { return al_tail(val); }, [&]() { return val; }))), rem),
+        atom_fn,
+        cfg,
+        rev_frags
+      );
+    } else if (al_eq(tag, al_sym("val"))) {
+      return xar_quote_stream_loop(rem, atom_fn, cfg, al_cons(atom_fn(val), rev_frags));
+    } else {
+      const auto is_vec = al_head(val);
+      const auto xs = al_tail(val);
+      const auto [elems, imp, tail] = xar_quote_split_list(xs, nullptr);
+      if ((!al_truthy(imp)) && al_is_null(elems)) {
+        const auto s = al_if(al_truthy(is_vec), [&]() { return al_cat(al_at_c<2>(cfg), al_at_c<3>(cfg)); }, [&]() { return al_at_c<4>(cfg); });
+        return xar_quote_stream_loop(rem, atom_fn, cfg, al_cons(s, rev_frags));
+      } else if (!al_truthy(imp)) {
+        const auto opn = al_if(al_truthy(is_vec), [&]() { return al_at_c<2>(cfg); }, [&]() { return al_at_c<0>(cfg); });
+        const auto cls = al_if(al_truthy(is_vec), [&]() { return al_at_c<3>(cfg); }, [&]() { return al_at_c<1>(cfg); });
+        const auto ops1 = xar_quote_push_seq(
+          al_reverse(elems),
+          ", ",
+          al_cons(al_cons(al_sym("lit"), cls), rem),
+          true
+        );
+        return xar_quote_stream_loop(
+          al_cons(al_cons(al_sym("lit"), opn), ops1),
+          atom_fn,
+          cfg,
+          rev_frags
+        );
+      } else if (al_eq(al_at_c<5>(cfg), al_sym("erl-bar"))) {
+        const auto ops0 = al_if(al_truthy(is_vec), [&]() { return al_cons(al_cons(al_sym("lit"), "}"), rem); }, [&]() { return rem; });
+        const auto ops1 = al_cons(al_cons(al_sym("lit"), al_at_c<8>(cfg)), ops0);
+        const auto ops2 = al_cons(al_cons(al_sym("lit"), al_at_c<7>(cfg)), al_cons(al_cons(al_sym("val"), tail), ops1));
+        const auto ops3 = xar_quote_push_seq(al_reverse(elems), ", ", ops2, true);
+        const auto ops4 = al_cons(al_cons(al_sym("lit"), al_at_c<6>(cfg)), ops3);
+        const auto ops5 = al_if(al_truthy(is_vec), [&]() { return al_cons(al_cons(al_sym("lit"), "{al_vec, "), ops4); }, [&]() { return ops4; });
+        return xar_quote_stream_loop(ops5, atom_fn, cfg, rev_frags);
+      } else {
+        const auto n = xar_proper_list_len(elems);
+        const auto ops1 = xar_push_repeat(n, al_cons(al_sym("lit"), al_at_c<8>(cfg)), rem);
+        const auto ops2 = al_cons(al_cons(al_sym("val"), tail), ops1);
+        const auto ops3 = xar_quote_push_cons_ops(al_reverse(elems), al_at_c<6>(cfg), al_at_c<7>(cfg), ops2);
+        return xar_quote_stream_loop(ops3, atom_fn, cfg, rev_frags);
+      }
+    }
+  }
+}
+
+/// Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`.
+// local
+[[nodiscard]] std::string xar_quote_fold_dot(auto cfg, bool is_vec, XarStrList racc, std::string tail_s) {
+  if (al_eq(al_at_c<5>(cfg), al_sym("erl-bar"))) {
+    const auto inner = al_cat(al_at_c<6>(cfg), al_string_join(al_reverse(racc), ", "), al_at_c<7>(cfg), tail_s, al_at_c<8>(cfg));
+    if (is_vec) {
+      return al_cat("{al_vec, ", inner, "}");
+    } else {
+      return inner;
+    }
+  } else {
+    return xar_wrap_cons_chain(
+      al_at_c<6>(cfg),
+      al_at_c<7>(cfg),
+      al_at_c<8>(cfg),
+      al_reverse(racc),
+      tail_s
+    );
+  }
+}
+
+/// Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16.
+// local
+[[nodiscard]] std::string xar_render_quote_loop(AlSym mode, auto cur, auto stk, int64_t depth, auto atom_fn, auto fmt_list_fn, auto cfg) {
+  if (al_eq(mode, al_sym("enter"))) {
+    if (depth >= int64_t{16}) {
+      return xar_render_quote_loop(
+        al_sym("ret"),
+        xar_quote_stream_loop(al_list(al_cons(al_sym("val"), cur)), atom_fn, cfg, {}),
+        stk,
+        depth,
+        atom_fn,
+        fmt_list_fn,
+        cfg
+      );
+    } else if (al_is_vec(cur)) {
+      const auto elems = xar_vec_to_list(cur);
+      if (al_list_empty(elems)) {
+        return xar_render_quote_loop(
+          al_sym("ret"),
+          fmt_list_fn(nullptr, true),
+          stk,
+          depth,
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      } else {
+        return xar_render_quote_loop(
+          al_sym("enter"),
+          al_head(elems),
+          al_cons(std::vector<AlVal>{al_sym("qlist"), true, nullptr, al_tail(elems), nullptr, nullptr}, stk),
+          al_fx_add(depth, int64_t{1}),
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      }
+    } else if (al_is_pair(cur)) {
+      const auto is_vec = (al_is_sym(al_head(cur)) && al_eq(al_head(cur), al_sym("__xa_vec_lit")));
+      const auto xs = al_if(al_truthy(is_vec), [&]() { return al_tail(cur); }, [&]() { return cur; });
+      const auto [elems, imp, tail] = xar_quote_split_list(xs, nullptr);
+      if ((!al_truthy(imp)) && al_is_null(elems)) {
+        return xar_render_quote_loop(
+          al_sym("ret"),
+          fmt_list_fn(nullptr, is_vec),
+          stk,
+          depth,
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      } else if (al_is_null(elems)) {
+        return xar_render_quote_loop(al_sym("enter"), tail, stk, depth, atom_fn, fmt_list_fn, cfg);
+      } else {
+        return xar_render_quote_loop(
+          al_sym("enter"),
+          al_head(elems),
+          al_cons(std::vector<AlVal>{al_sym("qlist"), is_vec, imp, al_tail(elems), tail, nullptr}, stk),
+          al_fx_add(depth, int64_t{1}),
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      }
+    } else {
+      return xar_render_quote_loop(
+        al_sym("ret"),
+        atom_fn(cur),
+        stk,
+        depth,
+        atom_fn,
+        fmt_list_fn,
+        cfg
+      );
+    }
+  } else if (al_is_null(stk)) {
+    return al_narrow<std::string>(cur);
+  } else {
+    const auto fr = al_head(stk);
+    const auto rest = al_tail(stk);
+    const auto tag = al_at_c<0>(fr);
+    if (al_eq(tag, al_sym("qtail"))) {
+      return xar_render_quote_loop(
+        al_sym("ret"),
+        xar_quote_fold_dot(
+          cfg,
+          al_truthy(al_at_c<1>(fr)),
+          al_at_c<2>(fr),
+          al_narrow<std::string>(cur)
+        ),
+        rest,
+        al_fx_sub(depth, int64_t{1}),
+        atom_fn,
+        fmt_list_fn,
+        cfg
+      );
+    } else {
+      const auto is_vec = al_at_c<1>(fr);
+      const auto imp = al_at_c<2>(fr);
+      const auto rem = al_at_c<3>(fr);
+      const auto tail = al_at_c<4>(fr);
+      const auto nacc = al_cons(cur, al_at_c<5>(fr));
+      if (!al_is_null(rem)) {
+        return xar_render_quote_loop(
+          al_sym("enter"),
+          al_head(rem),
+          al_cons(std::vector<AlVal>{al_sym("qlist"), is_vec, imp, al_tail(rem), tail, nacc}, rest),
+          depth,
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      } else if (al_truthy(imp)) {
+        return xar_render_quote_loop(
+          al_sym("enter"),
+          tail,
+          al_cons(std::vector<AlVal>{al_sym("qtail"), is_vec, nacc}, rest),
+          depth,
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      } else {
+        return xar_render_quote_loop(
+          al_sym("ret"),
+          fmt_list_fn(al_reverse(nacc), is_vec),
+          rest,
+          al_fx_sub(depth, int64_t{1}),
+          atom_fn,
+          fmt_list_fn,
+          cfg
+        );
+      }
+    }
+  }
+}
+
+/// Entry point for O(N) stack-safe quoted-datum rendering across all target languages.
+[[nodiscard]] std::string xar_render_quote_iter(auto q, auto atom_fn, auto fmt_list_fn, auto cfg) {
+  return xar_render_quote_loop(
+    al_sym("enter"),
+    q,
+    nullptr,
+    int64_t{0},
+    atom_fn,
+    fmt_list_fn,
+    cfg
+  );
+}
+
+/// Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack.
+[[nodiscard]] std::tuple<AlVal, AlVal> xar_peel_singleton_vec(auto expr, int64_t count) {
+  if (al_is_vec(expr) && (al_len(expr) == int64_t{1})) {
+    return xar_peel_singleton_vec(al_at_c<0>(expr), al_fx_add(count, int64_t{1}));
+  } else if (al_is_pair(expr) &&
+    al_is_sym(al_head(expr)) &&
+    al_eq(al_head(expr), al_sym("__xa_vec_lit")) &&
+    al_is_pair(al_tail(expr)) &&
+    al_is_null(al_tail(al_tail(expr)))) {
+    return xar_peel_singleton_vec(al_head(al_tail(expr)), al_fx_add(count, int64_t{1}));
+  } else {
+    return std::make_tuple(count, expr);
+  }
+}
+
+/// Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`.
+[[nodiscard]] std::string xar_repeat_wrap(std::string open, std::string close, int64_t count, std::string inner) {
+  const auto sfxs = xar_push_repeat(count, close, nullptr);
+  const auto parts = xar_push_repeat(count, open, al_cons(inner, sfxs));
+  return al_bytes_concat(parts);
+}
+
+/// Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xar_peel_cons_chain(auto expr, auto env, auto heads_rev, int64_t count) {
+  if (al_is_pair(expr) &&
+    al_is_sym(al_head(expr)) &&
+    al_equal(al_str(al_head(expr)), "cons") &&
+    al_is_null(al_get(xar_env_rmap(al_narrow<std::vector<AlVal>>(env)), "cons")) &&
+    (xar_proper_list_len(al_tail(expr)) == int64_t{2})) {
+    return xar_peel_cons_chain(
+      al_head(al_tail(al_tail(expr))),
+      env,
+      al_cons(al_head(al_tail(expr)), heads_rev),
+      al_fx_add(count, int64_t{1})
+    );
+  } else {
+    return std::make_tuple(count, al_reverse(heads_rev), expr);
+  }
+}
+
+/// Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`.
+// local
+[[nodiscard]] std::string xar_wrap_cons_loop(std::string open, std::string sep, std::string close, XarStrList hs, XarStrList rev_pfxs, XarStrList sfxs, std::string tail_s) {
+  if (al_list_empty(hs)) {
+    return al_bytes_concat(xar_chain_rev_append(rev_pfxs, al_cons(tail_s, sfxs)));
+  } else {
+    return xar_wrap_cons_loop(
+      open,
+      sep,
+      close,
+      al_tail(hs),
+      al_cons(sep, al_cons(al_head(hs), al_cons(open, rev_pfxs))),
+      al_cons(close, sfxs),
+      tail_s
+    );
+  }
+}
+
+/// Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`.
+[[nodiscard]] std::string xar_wrap_cons_chain(std::string open, std::string sep, std::string close, XarStrList heads, std::string tail_s) {
+  return xar_wrap_cons_loop(open, sep, close, heads, {}, {}, tail_s);
+}
+
+/// Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep.
+// local
+[[nodiscard]] bool xar_andor_deep_loop(std::string hn, auto xs, int64_t limit) {
+  if (limit <= int64_t{0}) {
+    return true;
+  } else if (!al_is_pair(xs)) {
+    return false;
+  } else {
+    const auto last_e = xar_list_last(xs);
+    const auto first_e = al_head(xs);
+    if (al_is_pair(last_e) &&
+      al_is_sym(al_head(last_e)) &&
+      al_equal(al_str(al_head(last_e)), hn) &&
+      al_is_pair(al_tail(last_e))) {
+      return xar_andor_deep_loop(hn, al_tail(last_e), al_fx_sub(limit, int64_t{1}));
+    } else if (al_is_pair(first_e) &&
+      al_is_sym(al_head(first_e)) &&
+      al_equal(al_str(al_head(first_e)), hn) &&
+      al_is_pair(al_tail(first_e))) {
+      return xar_andor_deep_loop(hn, al_tail(first_e), al_fx_sub(limit, int64_t{1}));
+    } else {
+      return false;
+    }
+  }
+}
+
+/// Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack.
+// local
+[[nodiscard]] AlVal xar_flatten_andor_wl(std::string hn, auto wl, auto acc) {
+  if (al_is_null(wl)) {
+    return al_reverse(acc);
+  } else {
+    const auto cur = al_head(wl);
+    const auto rem = al_tail(wl);
+    if (al_is_pair(cur) &&
+      al_is_sym(al_head(cur)) &&
+      al_equal(al_str(al_head(cur)), hn) &&
+      al_is_pair(al_tail(cur)) &&
+      al_truthy(xar_proper_list_p(al_tail(cur)))) {
+      return xar_flatten_andor_wl(hn, xar_append_fast(al_tail(cur), rem), acc);
+    } else {
+      return xar_flatten_andor_wl(hn, rem, al_cons(cur, acc));
+    }
+  }
+}
+
+/// Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS.
+[[nodiscard]] AlVal xar_flatten_andor_args(std::string hn, auto args, auto env) {
+  if (al_is_null(al_get(xar_env_rmap(al_narrow<std::vector<AlVal>>(env)), hn)) &&
+    xar_andor_deep_loop(hn, args, int64_t{8})) {
+    return xar_flatten_andor_wl(hn, args, nullptr);
+  } else {
+    return args;
+  }
 }
 

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 195 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -126,20 +126,37 @@ export function xanStAllocCached(st: unknown, key: unknown, desc: unknown): unkn
   }
 }
 
+/** Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`. */
+// local
+function xanLeRecentP(hs: readonly unknown[], lin: unknown, k: bigint): boolean {
+  if (((hs === null) || (k <= 0n))) {
+    return null;
+  } else if (al_equal(head(hs), lin)) {
+    return true;
+  } else {
+    return xanLeRecentP(tail(hs), lin, al_wrap((k - 1n)));
+  }
+}
+
 /** Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state. */
 export function xanStAddLe(st: unknown, lin: unknown): unknown {
-  return [
-    al_at(st, 0n),
-    al_at(st, 1n),
-    al_at(st, 2n),
-    cons(lin, al_at(st, 3n)),
-    al_at(st, 4n),
-    al_at(st, 5n),
-    al_at(st, 6n),
-    al_at(st, 7n),
-    xanStEvs(st),
-    xanStMode(st)
-  ];
+  const hs = al_at(st, 3n);
+  if (al_truthy(xanLeRecentP(hs, lin, 8n))) {
+    return st;
+  } else {
+    return [
+      al_at(st, 0n),
+      al_at(st, 1n),
+      al_at(st, 2n),
+      cons(lin, hs),
+      al_at(st, 4n),
+      al_at(st, 5n),
+      al_at(st, 6n),
+      al_at(st, 7n),
+      xanStEvs(st),
+      xanStMode(st)
+    ];
+  }
 }
 
 /** Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0. */

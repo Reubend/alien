@@ -3089,12 +3089,32 @@ private fun xarStDeepIfcondOk(): Boolean {
     val langs = listOf("py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl")
     val sIf = "(def f (x) " + xarStNestSrc("(if x ", 4000L, "1", " 0)", null, null) + ")\n"
     val sCd = "(def f (x) " + xarStNestSrc("(cond (x ", 1500L, "1", ") (t 0))", null, null) + ")\n"
+    val sQt = "(def f () " + xarStNestSrc("'", 2000L, "x", "", null, null) + ")\n"
+    val sVc = "(def f () " + xarStNestSrc("#(", 4000L, "1", ")", null, null) + ")\n"
+    val sCs = "(def f () " + xarStNestSrc("(cons 1 ", 2000L, "nil", ")", null, null) + ")\n"
+    val sAn = "(def f (x) " + xarStNestSrc("(and x ", 1200L, "x", ")", null, null) + ")\n"
+    val sOr = "(def f (x) " + xarStNestSrc("(or x ", 1200L, "x", ")", null, null) + ")\n"
     val pIf = xarParseLisp(sIf)
     val pCd = xarParseLisp(sCd)
+    val pQt = xarParseLisp(sQt)
+    val pVc = xarParseLisp(sVc)
+    val pCs = xarParseLisp(sCs)
+    val pAn = xarParseLisp(sAn)
+    val pOr = xarParseLisp(sOr)
     return (pIf.first != null &&
         pCd.first != null &&
+        pQt.first != null &&
+        pVc.first != null &&
+        pCs.first != null &&
+        pAn.first != null &&
+        pOr.first != null &&
         xarStDeepAllLangsOk(sIf, pIf.second, langs) &&
-        xarStDeepAllLangsOk(sCd, pCd.second, langs))
+        xarStDeepAllLangsOk(sCd, pCd.second, langs) &&
+        xarStDeepAllLangsOk(sQt, pQt.second, langs) &&
+        xarStDeepAllLangsOk(sVc, pVc.second, langs) &&
+        xarStDeepAllLangsOk(sCs, pCs.second, langs) &&
+        xarStDeepAllLangsOk(sAn, pAn.second, langs) &&
+        xarStDeepAllLangsOk(sOr, pOr.second, langs))
 }
 
 // Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).

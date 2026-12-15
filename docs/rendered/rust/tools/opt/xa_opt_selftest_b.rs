@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 60 fns, 0 structs | 54 effectful]
+// [Alien pure view (rust) | 63 fns, 0 structs | 55 effectful]
 // effects: sys-exec=20, spawn=2
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
@@ -6032,6 +6032,64 @@ pub fn xao_st_test_r29_soundness(laws: Val, tmp_dir: Val) -> Val {
     }
 }
 
+/// Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively.
+// local
+fn xao_st_nested_mod_src(d: i64, i: i64, open: Vec<String>, close: Vec<String>) -> String {
+    if (i >= d) {
+        concat(string_join(open, ""), "(def f (x) x)", string_join(close, ""))
+    } else {
+        xao_st_nested_mod_src(d, al_wrap((i + 1)), cons("(module m ", open), cons(")", close))
+    }
+}
+
+/// Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification.
+// local
+fn xao_st_deep_float_expr(d: i64, acc: Val) -> Val {
+    if (d <= 0) {
+        acc
+    } else {
+        xao_st_deep_float_expr(al_wrap((d - 1)), vec![sym("+"), acc, vec![sym("%f64"), "0.0"]])
+    }
+}
+
+/// Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions.
+// local
+// !caps: (!io !fs-ro !try)
+fn xao_st_nested_mod_and_deep_add(laws: Val, tmp_dir: Val) -> bool {
+    let msrc = xao_st_nested_mod_src(1000, 0, None, None);
+    let mpr = xao_parse_program_raw(msrc);
+    let mforms = (if al_truthy(&(head(mpr))) { tail(mpr) } else { None });
+    let t0 = sys_time_ns();
+    let mres = xao_mg_resolve(mforms, tmp_dir, None);
+    let mok = if al_truthy(&(head(mpr))) {
+        if al_truthy(&(xao_mod_depth_exceeded_p(mforms))) {
+            if al_truthy(&(al_at(mres, 1))) {
+                {
+                    let (of, sv, _cr) = xao_optimize_program_guarded_res(mforms, laws, 4, 250, None, mres);
+                    ((al_at(sv, 0) == 1) && ((al_at(sv, 1) == 0) && (!of.is_none())))
+                }
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else {
+        None
+    };
+    let m_ms = xao_ms_since(t0);
+    let dexpr = xao_st_deep_float_expr(50000, sym("x"));
+    let dec = xao_fl_dec_m(dexpr, 0);
+    let enc = xao_enc_core(dec);
+    let dok = {
+        let (rn, eg) = xao_add_expr(dexpr, xao_eg_empty(), HashMap::new(), HashMap::new());
+        ((rn >= 0) && ((xao_eg_next(eg) > 50000) && pairp(enc)))
+    };
+    let ok = (if al_truthy(&(mok)) { (if (m_ms < 2000) { dok } else { None }) } else { None });
+    print(concat("  [", (if al_truthy(&(ok)) { "PASS" } else { "FAIL" }), "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=", m_ms.to_string(), ")"));
+    ok
+}
+
 /// Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
 /// (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
 /// in-process tests run, and its checks are reported after them.
@@ -6373,6 +6431,7 @@ pub fn xao_run_self_test_in(tmp_dir: Val) -> Val {
         xao_st_test_t21(laws),
         xao_st_test_t21a(laws),
         xao_st_deep_and_wide_ast(laws),
+        xao_st_nested_mod_and_deep_add(laws, tmp_dir),
         {
             let sym_tgt = concat(tmp_dir, "/opt_sym_tgt.txt");
             let sym_out = concat(tmp_dir, "/opt_sym.out");

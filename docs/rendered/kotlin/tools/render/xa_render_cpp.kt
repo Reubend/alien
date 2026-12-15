@@ -2079,25 +2079,26 @@ private fun xarCppAndorCollect(hn: Any?, fn: String, args: Any?, env: Any?, stbl
 
 // Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 fun xarCppRenderAndor(hn: Any?, args: Any?, env: Any?, stbl: Any?): Any? {
+    val fargs = xarFlattenAndorArgs(hn, args, env)
     when {
-        !pairp(args) -> {
+        !pairp(fargs) -> {
             if (hn == "and") {
                 return "true"
             } else {
                 return "nullptr"
             }
         }
-        !pairp(args.second) -> {
-            return xarCppRenderExpr(args.first, env, stbl)
+        !pairp(fargs.second) -> {
+            return xarCppRenderExpr(fargs.first, env, stbl)
         }
         else -> {
             val stblIn = xarCppStblInFn(stbl)
-            val btIn = xarCppAndorBtStart(args.second, env, stblIn, 1L, 0L)
-            val btStart = if (btIn == 1L && (xarCppStaticBoolP(args.first, env, stbl)) != null) 0L else btIn
+            val btIn = xarCppAndorBtStart(fargs.second, env, stblIn, 1L, 0L)
+            val btStart = if (btIn == 1L && (xarCppStaticBoolP(fargs.first, env, stbl)) != null) 0L else btIn
             return xarCppAndorCollect(
                 hn,
                 if (hn == "and") "al_and" else "al_or",
-                args,
+                fargs,
                 env,
                 stbl,
                 0L,
@@ -3347,7 +3348,22 @@ private fun xarCppRenderCompoundCall(expr: Any?, hn: String, args: Any?, n: Long
         hn,
         n,
         xarCppMCall(args, env, stbl),
-        "al_cons"(2L, "cons"),
+        (hn == "cons" && n == 2L)(
+            run {
+                val (cnt, hs, tail) = xarPeelConsChain(expr, env, null, 0L)
+                if (cnt >= 16L) {
+                    xarWrapConsChain(
+                        "al_cons(",
+                        ", ",
+                        ")",
+                        xarCppRenderExprList(hs, env, stbl, null),
+                        xarCppRenderExpr(tail, env, stbl)
+                    )
+                } else {
+                    xarCppMCall("al_cons(", ")", args, env, stbl)
+                }
+            }
+        ),
         "al_head"(1L, "car"),
         "al_tail"(1L, "cdr"),
         "al_head(al_tail("("))")(1L, "cadr"),
@@ -3517,14 +3533,21 @@ fun xarCppRenderBuiltinExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
         "al_unquote_splice"(1L, "unquote-splicing"),
         (hn == "->>")(xarCppRenderExpr(xarDesugarThread(args, env), env, stbl)),
         (hn == "__xa_vec_lit")(
-            xarFmtDelim(
-                "std::vector<AlVal>{",
-                "}",
-                xarCppRenderExprList(args, env, stbl, null),
-                "  ",
-                true,
-                88L
-            )
+            run {
+                val (cnt, inner) = xarPeelSingletonVec(expr, 0L)
+                if (cnt >= 2L) {
+                    xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl))
+                } else {
+                    xarFmtDelim(
+                        "std::vector<AlVal>{",
+                        "}",
+                        xarCppRenderExprList(args, env, stbl, null),
+                        "  ",
+                        true,
+                        88L
+                    )
+                }
+            }
         ),
         (xarStrEq2(hn, "and", "or"))(xarCppRenderAndor(hn, args, env, stbl)),
         "al_eq"(2L, "eq"),
@@ -3603,14 +3626,19 @@ fun xarCppRenderExpr(expr: Any?, env: Any?, stbl: Any?): Any? {
             }
         }
         vecp(expr) -> {
-            return xarFmtDelim(
-                "std::vector<AlVal>{",
-                "}",
-                xarCppRenderExprList(xarVecToList(expr), env, stbl, null),
-                "  ",
-                true,
-                88L
-            )
+            val (cnt, inner) = xarPeelSingletonVec(expr, 0L)
+            if (cnt >= 2L) {
+                return xarRepeatWrap("std::vector<AlVal>{", "}", cnt, xarCppRenderExpr(inner, env, stbl))
+            } else {
+                return xarFmtDelim(
+                    "std::vector<AlVal>{",
+                    "}",
+                    xarCppRenderExprList(xarVecToList(expr), env, stbl, null),
+                    "  ",
+                    true,
+                    88L
+                )
+            }
         }
         pairp(expr) -> {
             val hd = expr.first

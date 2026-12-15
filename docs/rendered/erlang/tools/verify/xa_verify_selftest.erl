@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 39 fns, 0 structs | 12 effectful]
+% [Alien pure view (erlang) | 41 fns, 0 structs | 13 effectful]
 -module(alien_mod).
--export([xan_st_r6_soundness_and_regressions/0, xan_st_typed_lets/0, xan_st_w8_bug_fixes/0, xan_st_t9a_unions_pid_rest/0, xan_st_t9b_eff_data_and_len_vecs/0, xan_st_t9c_traits_constrained_generics/0, xan_st_all_rejected_with/3, xan_st_eqv_rejected/3, xan_st_eqv_first_fail/2, xan_st_equiv_trap_model/0, xan_st_contract_guards/0, xan_st_rejected_why/1, xan_st_eqv_rejected_why/2, xan_st_r29_contract_mode/0, xan_st_values_slot_events/0, xan_st_r32_contract_equiv/0, xan_st_int_ok_readbacks/0, xan_st_values_forward_events/0, xan_st_r34_contract_equiv/0, xan_st_t11_int_num_modtraits_v2/0]).
+-export([xan_st_r6_soundness_and_regressions/0, xan_st_typed_lets/0, xan_st_w8_bug_fixes/0, xan_st_t9a_unions_pid_rest/0, xan_st_t9b_eff_data_and_len_vecs/0, xan_st_t9c_traits_constrained_generics/0, xan_st_all_rejected_with/3, xan_st_eqv_rejected/3, xan_st_eqv_first_fail/2, xan_st_equiv_trap_model/0, xan_st_contract_guards/0, xan_st_rejected_why/1, xan_st_eqv_rejected_why/2, xan_st_r29_contract_mode/0, xan_st_values_slot_events/0, xan_st_r32_contract_equiv/0, xan_st_int_ok_readbacks/0, xan_st_values_forward_events/0, xan_st_r34_contract_equiv/0, xan_st_t11_int_num_modtraits_v2/0, xan_st_deep_vc_scaling/0]).
 
 %% Round-6 soundness & regression suite: intra-clause `(or ...)` V-05 bypass rejection, exact impure op names
 %% (`Node` ADT variant), n-ary subtraction, `(pair A B)` cons, bidirectional `if` ADT inference, empty `case` keys,
@@ -1587,6 +1587,38 @@ xan_st_t11_bad_redteam(Ptr, Pim) ->
         ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" ++ " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
         ("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))" ++ " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))" ++ " (def g ((p (list i64))) -> i64 (shw p))")
     ].
+
+%% Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times.
+% local
+% -spec xan_st_nest_src(string(), integer(), string(), string(), list(string()), list(string())) -> string().
+xan_st_nest_src(Pre, N, Core, Suf, Ps, Ss) ->
+    case (N =< 0) of
+        true -> bytes_concat(xan_append_fast(Ps, al_cons(Core, Ss)));
+        false -> xan_st_nest_src(Pre, al_wrap((N - 1)), Core, Suf, al_cons(Pre, Ps), al_cons(Suf, Ss))
+    end.
+
+%% Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup.
+% !caps: !io
+% -spec xan_st_deep_vc_scaling() -> boolean().
+xan_st_deep_vc_scaling() ->
+    SCons = ("(def f () -> (list i64) " ++ xan_st_nest_src("(cons 1 ", 300, "nil", ")", nil, nil) ++ ")"),
+    SAnd = ("(def f ((x i64)) -> bool (requires (fx> x 0)) " ++ xan_st_nest_src("(and (fx> x 0) ", 600, "t", ")", nil, nil) ++ ")"),
+    SIf = ("(def f ((x i64)) -> i64 (requires (fx>= x 0)) " ++ xan_st_nest_src("(if (fx> x 0) 1 ", 600, "0", ")", nil, nil) ++ ")"),
+    RCons = xan_verify_source(SCons),
+    RAnd = xan_verify_source(SAnd),
+    RIf = xan_verify_source(SIf),
+    Ok = case al_truthy(al_car(RCons)) of
+        true ->
+            case al_truthy(al_car(RAnd)) of true -> al_car(RIf); false -> nil end;
+        false -> nil
+    end,
+    print(
+        (case al_truthy(Ok) of
+            true -> "[PASS] ";
+            false -> "[FAIL] "
+        end ++ "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok")
+    ),
+    Ok.
 
 %% Alien semantics helpers
 

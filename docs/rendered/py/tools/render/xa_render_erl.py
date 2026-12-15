@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 145 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 146 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -1205,8 +1205,9 @@ def xar_erl_quote_list(xs, kw, acc):
         tail_s = xar_erl_render_quote(xs, kw)
         return ("[" + string_join(reverse(acc), ", ") + " | " + tail_s + "]")
 
-# Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-def xar_erl_render_quote(q, kw):
+# Render a scalar quoted Alien datum into Erlang syntax.
+# local
+def xar_erl_render_quote_atom(q, kw) -> str:
     if (q is None):
         return "nil"
     elif al_eq(q, True):
@@ -1219,15 +1220,21 @@ def xar_erl_render_quote(q, kw):
         return xar_erl_escape_str(q)
     elif symbolp(q):
         return xar_erl_atom_lit(str(q), kw)
-    elif vecp(q):
-        return ("{al_vec, " + xar_erl_quote_list(xar_vec_to_list(q), kw, None) + "}")
-    elif pairp(q):
-        if (symbolp(head(q)) and al_eq(head(q), sym("__xa_vec_lit"))):
-            return ("{al_vec, " + xar_erl_quote_list(tail(q), kw, None) + "}")
-        else:
-            return xar_erl_quote_list(q, kw, None)
     else:
         return xar_erl_escape_str(format_sexp(q))
+
+# Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+def xar_erl_render_quote(q, kw):
+    cfg = ["[", "]", "{al_vec, [", "]}", "[]", sym("erl-bar"), "[", " | ", "]"]
+    return xar_render_quote_iter(
+        q,
+        (lambda a: xar_erl_render_quote_atom(a, kw)),
+        (lambda items, is_vec: (
+            lambda s:
+                (("{al_vec, " + s + "}") if al_truthy(is_vec) else s)
+        )(xar_fmt_delim("[", "]", items, "    ", None, 100))),
+        cfg
+    )
 
 # Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
 def xar_erl_qq_list_has_splice_p(xs):
@@ -2196,8 +2203,9 @@ def xar_erl_andor_fwd(hn: str, args, env, stbl, lvl: int, idx: int, bt_start: in
 
 # and / or in value position (preserves Alien deciding-operand semantics)
 def xar_erl_render_andor(hn, args, env, stbl, lvl):
-    bt_start = xar_erl_bool_tail_start(args, env, 0, -1)
-    return xar_erl_andor_fwd(hn, args, env, stbl, lvl, 0, bt_start, None)
+    fargs = xar_flatten_andor_args(hn, args, env)
+    bt_start = xar_erl_bool_tail_start(fargs, env, 0, -1)
+    return xar_erl_andor_fwd(hn, fargs, env, stbl, lvl, 0, bt_start, None)
 
 # case (Alien multi-key equality dispatch)
 def xar_erl_case_guard_list(vnm, keys, kw, acc):
@@ -2781,24 +2789,45 @@ def xar_erl_render_collection_call(hn: str, args, n: int, env, stbl, lvl: int, k
         xar_erl_m_call(args, env, stbl),
         (al_equal(hn, "cons") and al_bool(al_num_eq(n, 2)))(
             (
-                lambda h, u1:
+                lambda cnt, hs, tail_2:
                     (
-                        lambda tl_ast:
-                            ((("[" + h + "]"), u1) if ((tl_ast is None) or
-                                (pairp(tl_ast) and
-                                    symbolp(head(tl_ast)) and
-                                    al_eq(head(tl_ast), sym("quote")) and
-                                    (head(tail(tl_ast)) is None))) else ((
-                                lambda tl, u2:
-                                    (("[" + h + " | " + tl + "]"), u2)
-                            )(*(xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0))) if (pairp(tl_ast) and
-                                symbolp(head(tl_ast)) and
-                                al_truthy(xar_str_eq2(str(head(tl_ast)), "list", "cons"))) else (
-                                lambda tl, u2:
-                                    (("al_cons(" + h + ", " + tl + ")"), u2)
-                            )(*(xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0)))))
-                    )(head(tail(args)))
-            )(*(xar_erl_expr(head(args), env, stbl, None, 0)))
+                        (
+                            lambda hstrs, u1:
+                                (
+                                    (("[" + string_join(hstrs, ", ") + "]"), u1)
+                                    if ((tail_2 is None) or
+                                        (pairp(tail_2) and
+                                            symbolp(head(tail_2)) and
+                                            al_eq(head(tail_2), sym("quote")) and
+                                            (head(tail(tail_2)) is None)))
+                                    else (
+                                        lambda tl, u2:
+                                            (xar_wrap_cons_chain("al_cons(", ", ", ")", hstrs, tl), u2)
+                                    )(*(xar_erl_expr(tail_2, xar_erl_env_with_used(env, u1), stbl, None, 0)))
+                                )
+                        )(*(xar_erl_expr_list(hs, env, stbl, None)))
+                        if (cnt >= 16)
+                        else (
+                            lambda h, u1:
+                                (
+                                    lambda tl_ast:
+                                        ((("[" + h + "]"), u1) if ((tl_ast is None) or
+                                            (pairp(tl_ast) and
+                                                symbolp(head(tl_ast)) and
+                                                al_eq(head(tl_ast), sym("quote")) and
+                                                (head(tail(tl_ast)) is None))) else ((
+                                            lambda tl, u2:
+                                                (("[" + h + " | " + tl + "]"), u2)
+                                        )(*(xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0))) if (pairp(tl_ast) and
+                                            symbolp(head(tl_ast)) and
+                                            al_truthy(xar_str_eq2(str(head(tl_ast)), "list", "cons"))) else (
+                                            lambda tl, u2:
+                                                (("al_cons(" + h + ", " + tl + ")"), u2)
+                                        )(*(xar_erl_expr(tl_ast, xar_erl_env_with_used(env, u1), stbl, None, 0)))))
+                                )(head(tail(args)))
+                        )(*(xar_erl_expr(head(args), env, stbl, None, 0)))
+                    )
+            )(*(xar_peel_cons_chain(cons(sym("cons"), args), env, None, 0)))
         ),
         "al_car"(1, "car"),
         "al_cdr"(1, "cdr"),
@@ -3018,9 +3047,19 @@ def xar_erl_call_expr(expr, env, stbl, in_seq, lvl):
         (al_equal(hn, "quasiquote"))((xar_erl_render_qq(head(args), env, stbl) if pairp(args) else ("nil", u))),
         (al_equal(hn, "__xa_vec_lit"))(
             (
-                lambda avals, u1:
-                    (xar_erl_fmt_delim("al_vec([", "])", avals, lvl, 100), u1)
-            )(*(xar_erl_expr_list(args, env, stbl, None)))
+                lambda cnt, inner:
+                    (
+                        (
+                            lambda is_, u1:
+                                (xar_repeat_wrap("al_vec([", "])", cnt, is_), u1)
+                        )(*(xar_erl_expr(inner, env, stbl, None, 0)))
+                        if (cnt >= 2)
+                        else (
+                            lambda avals, u1:
+                                (xar_erl_fmt_delim("al_vec([", "])", avals, lvl, 100), u1)
+                        )(*(xar_erl_expr_list(args, env, stbl, None)))
+                    )
+            )(*(xar_peel_singleton_vec(expr, 0)))
         ),
         (al_equal(hn, "->>"))(xar_erl_expr(xar_desugar_thread(args, env), env, stbl, in_seq, lvl)),
         (al_equal(hn, "if"))(

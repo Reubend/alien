@@ -56,6 +56,7 @@ def xao_optimize_program_guarded_res(forms: list[Any], laws, max_iters: int, nod
 def xao_optimize_program_guarded_res_lg(forms: list[Any], laws, max_iters: int, node_cap: int, require_lean_cert: bool, res: list[Any], litget: bool):
     if (al_truthy(al_at(res, 1)) or
         al_truthy(al_at(res, 4)) or
+        al_truthy(xao_mod_depth_exceeded_p(forms)) or
         al_truthy(xao_t15_unsafe_forms_p(forms))):
         return xao_guard_keep_all(forms)
     else:

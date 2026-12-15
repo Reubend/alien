@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 177 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 178 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_lit_nil/1, xar_lit_true/1, xar_lit_false/1, xar_render_int_lit/2, xar_bool_head_p/1, xar_static_bool_p/2, xar_truthy_call/2, xar_not_str/2, xar_cond_op/2, xar_render_cond_list/5, xar_cmp_head_p/1, xar_wrap_al_bool/2, xar_raw_bool_call_p/2, xar_py_num_eq_chain/2, xar_render_raw_bool_call/6, xar_render_cond/4, xar_atom_expr_p/1, xar_all_static_bool_p/2, xar_fmt_cond_expr/4, xar_render_andor/5, xar_fx_wrap/1, xar_fx_wrap_op_p/1, xar_helper_names/0, xar_helpers_used_loop/3, xar_prelude_py/1, xar_prelude_js/2, xar_prelude_rust/1, xar_drop_name/2, xar_render_prelude/2, xar_wrap_recv/1, xar_f64_lit/2, xar_num_lit/2, xar_finite_f64_p/1, xar_render_quote_list/3, xar_fold_cons_pair/2, xar_render_quote/2, xar_render_qq_list/7, xar_render_qq/5, xar_render_expr_list/5, xar_infix_op/2, xar_render_infix/5, xar_render_helper_fold/3, xar_render_infix_raw/5, xar_render_cond_expr_loop/4, xar_render_progn_expr/4, xar_py_bind_unique/4, xar_py_let_expr_prep/6, xar_py_fmt_iife_lambda/3, xar_py_let_expr/4, xar_py_letstar_expr/4, xar_py_mvlet_expr/5, xar_case_default_p/1, xar_case_keys/1, xar_py_case_key_cond/3, xar_py_case_key_checks/4, xar_py_case_expr_loop/4, xar_fmt_untyped_params/4, xar_fmt_ts_lambda_params/4, xar_fmt_rust_lambda_params/4, xar_render_lambda_expr/5, xar_render_compound_expr/4, xar_render_map_pairs/3, xar_render_map_expr/4, xar_wrap_rust_box_args/3, xar_special_head_p/1, xar_thread_bad_head_p/1, xar_thread_step_ok_p/1, xar_thread_used_loop/2, xar_thread_fresh/3, xar_thread_apply_step/2, xar_desugar_thread_steps/6, xar_desugar_thread/2, xar_py_float_vals/3, xar_render_builtin_expr/4, xar_varfn_fixed_k/3, xar_rust_pack_args_loop/3, xar_rust_pack_args/2, xar_varfn_call_k/4, xar_resolve_adt_var_bare/3, xar_adt_var_qual_p/4, xar_resolve_adt_var/3, xar_adt_ctor_head_p/3, xar_adt_zero_field_in_p/3, xar_stbl_resolve_key/3, xar_stbl_has_in_p/3, xar_stbl_get_fields_in/3, xar_stbl_get_field_tys_in/3, xar_render_expr/4, xar_pjtr_m_pat_struct_in/7, xar_pat_expr_cond_in/4, xar_pat_collect_binds_in/6, xar_pat_collect_list_binds_in/6, xar_pat_collect_vec_binds_in/7, xar_pat_collect_struct_binds_in/7, xar_pat_bind_vars_in/4, xar_pats_bind_vars_in/4, xar_map_same_keys_loop/2, xar_map_same_keys_p/2, xar_or_same_vars_loop/4, xar_or_same_vars_in_p/3, xar_shared_add_vars/3, xar_pat_has_or_binds_in_p/3, xar_pats_has_or_binds_in_p/3, xar_pat_cart_prepend_one/3, xar_pat_cart_prepend/3, xar_pat_expand_args/3, xar_pat_wrap_head/3, xar_pat_expand_or_list/4, xar_pat_expand_ors_in/3, xar_or_plain_clauses/3, xar_negate_cond_list/3, xar_prepend_prev_negs/3, xar_split_match_clause/1, xar_split_recv_clauses/2, xar_pat_is_adt_in_p/3, xar_pats_any_adt_in_p/3, xar_match_adt_in_p/3, xar_py_wrap_pat_guard/4, xar_py_match_expr_or_alts/9, xar_py_match_expr_loop/5, xar_py_recv_match_expr/3, xar_py_wrap_pat_binds/4, xar_py_pat_binds_prep/4, xar_py_pat_is_var_in_p/3, xar_py_cons_flatten/4, xar_py_pat_can_match_in_p/4, xar_py_pats_can_match_in_p/4, xar_py_pats_can_match_or_in_p/4, xar_py_pats_no_quote_p/1, xar_py_match_all_ok_loop/4, xar_py_match_all_ok_in_p/3, xar_py_fresh_temp/2, xar_str_list_has_p/2, xar_py_star_norm_lines/3, xar_py_star_guard_args/2, xar_py_compile_pat_in/7, xar_py_compile_pat_list_in/8, xar_py_compile_pat/5, xar_render_py_match_clauses/7, xar_rust_and_parts/1, xar_rust_keep_nontrivial/2, xar_emit_pat_binds/5, xar_collect_guard_bind_parts/5, xar_render_guard_with_binds/5, xar_if_pat_cond/6, xar_render_if_match_or_guarded/14, xar_fmt_if_hdr/4, xar_render_js_ret_match_clauses/8, xar_render_if_match_clauses/10, xar_rust_pat_ok_in_p/4, xar_rust_pats_ok_in_p/4, xar_rust_match_all_ok_in_p/3, xar_rust_compile_pat_in/4, xar_rust_struct_pat_items/7, xar_rust_compile_struct_pat/7, xar_rust_compile_pat_list_in/5, xar_rust_compile_pat/3, xar_render_rust_match_clauses/8]).
 
@@ -426,21 +426,22 @@ xar_render_andor_collect(Hn, Args, Env, Stbl, Lang, Idx, BtStart, Frames) ->
 
 %% Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 xar_render_andor(Hn, Args, Env, Stbl, Lang) ->
-    case (not (is_list(Args) andalso Args =/= [])) of
+    Fargs = xar_flatten_andor_args(Hn, Args, Env),
+    case (not (is_list(Fargs) andalso Fargs =/= [])) of
         true -> case (Hn =:= "and") of
             true -> xar_lit_true(Lang);
             false -> xar_lit_nil(Lang)
         end;
-        false -> case (not al_pairp(al_cdr(Args))) of
-            true -> xar_render_expr(al_car(Args), Env, Stbl, Lang);
+        false -> case (not al_pairp(al_cdr(Fargs))) of
+            true -> xar_render_expr(al_car(Fargs), Env, Stbl, Lang);
             false -> xar_render_andor_collect(
                 Hn,
-                Args,
+                Fargs,
                 Env,
                 Stbl,
                 Lang,
                 0,
-                xar_andor_bool_tail_start(Args, Env, 0, -1),
+                xar_andor_bool_tail_start(Fargs, Env, 0, -1),
                 nil
             )
         end
@@ -805,9 +806,10 @@ xar_fold_cons_pair(Ritems, TailStr) ->
         false -> xar_fold_cons_pair(al_cdr(Ritems), ("cons(" ++ al_car(Ritems) ++ ", " ++ TailStr ++ ")"))
     end.
 
-%% Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-%% dotted pair) into host syntax.
-xar_render_quote(Q, Lang) ->
+%% Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+% local
+% -spec xar_render_quote_atom(any(), any()) -> string().
+xar_render_quote_atom(Q, Lang) ->
     case (Q =:= nil orelse Q =:= []) of
         true -> xar_lit_nil(Lang);
         false -> case (Q =:= true) of
@@ -820,22 +822,29 @@ xar_render_quote(Q, Lang) ->
                         true -> xar_escape_str(Q);
                         false -> case is_atom(Q) of
                             true -> ("sym(" ++ xar_escape_str(al_str(Q)) ++ ")");
-                            false -> case (is_tuple(Q) andalso element(1, Q) =:= al_vec) of
-                                true -> xar_render_quote_list(xar_vec_to_list(Q), Lang, nil);
-                                false -> case (is_list(Q) andalso Q =/= []) of
-                                    true -> case (is_atom(al_car(Q)) andalso (al_car(Q) =:= '__xa_vec_lit')) of
-                                        true -> xar_render_quote_list(al_cdr(Q), Lang, nil);
-                                        false -> xar_render_quote_list(Q, Lang, nil)
-                                    end;
-                                    false -> xar_escape_str(format_sexp(Q))
-                                end
-                            end
+                            false -> xar_escape_str(format_sexp(Q))
                         end
                     end
                 end
             end
         end
     end.
+
+%% Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+%% dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+xar_render_quote(Q, Lang) ->
+    Opn = case (Lang =:= "rust") of
+        true -> "vec![";
+        false -> "["
+    end,
+    U = xar_lang_unit(Lang),
+    Cfg = al_vec([Opn, "]", Opn, "]", (Opn ++ "]"), cons, "cons(", ", ", ")"]),
+    xar_render_quote_iter(
+        Q,
+        fun(A) -> xar_render_quote_atom(A, Lang) end,
+        fun(Items, _IsVec) -> xar_fmt_delim(Opn, "]", Items, U, nil, 100) end,
+        Cfg
+    ).
 
 %% Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
 %% in Py/JS/TS or `unquote_splicing(expr)` in Rust and improper tails via `cons(...)`.
@@ -2291,38 +2300,66 @@ xar_render_builtin_expr(Expr, Env, Stbl, Lang) ->
                                                     false -> case (Hn =:= "->>") of
                                                         true -> xar_render_expr(xar_desugar_thread(Args, Env), Env, Stbl, Lang);
                                                         false -> case (Hn =:= "__xa_vec_lit") of
-                                                            true -> Inner = string_join(xar_render_expr_list(Args, Env, Stbl, Lang, nil), ", "),
-                                                            case (Lang =:= "rust") of
-                                                                true -> ("vec![" ++ Inner ++ "]");
-                                                                false -> ("[" ++ Inner ++ "]")
+                                                            true -> {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+                                                            case (Cnt >= 2) of
+                                                                true ->
+                                                                    xar_repeat_wrap(
+                                                                        case (Lang =:= "rust") of
+                                                                            true -> "vec![";
+                                                                            false -> "["
+                                                                        end,
+                                                                        "]",
+                                                                        Cnt,
+                                                                        xar_render_expr(Inner, Env, Stbl, Lang)
+                                                                    );
+                                                                false ->
+                                                                    InnerS = string_join(xar_render_expr_list(Args, Env, Stbl, Lang, nil), ", "),
+                                                                    case (Lang =:= "rust") of
+                                                                        true -> ("vec![" ++ InnerS ++ "]");
+                                                                        false -> ("[" ++ InnerS ++ "]")
+                                                                    end
                                                             end;
-                                                            false -> case al_truthy(xar_str_eq2(Hn, "and", "or")) of
-                                                                true -> xar_render_andor(Hn, Args, Env, Stbl, Lang);
-                                                                false -> case ((Hn =:= "eq") andalso (N =:= 2)) of
-                                                                    true -> xar_pjtr_m_call_list("al_eq", Args, Env, Stbl, Lang);
-                                                                    false -> case ((Hn =:= "equal") andalso
-                                                                        (N =:= 2) andalso
-                                                                        ((Lang =:= "py") orelse al_truthy(xar_str_eq2(Lang, "js", "ts")))) of
-                                                                        true -> xar_pjtr_m_call_list("al_equal", Args, Env, Stbl, Lang);
-                                                                        false -> case ((Hn =:= "f64/") andalso (Lang =:= "py") andalso (N >= 2)) of
-                                                                            true -> Vals_1 = xar_py_float_vals(Args, xar_render_expr_list(Args, Env, Stbl, Lang, nil), nil),
-                                                                            xar_render_helper_fold("al_div", al_cdr(Vals_1), al_car(Vals_1));
-                                                                            false -> case ((Hn =:= "/") andalso (N >= 2)) of
-                                                                                true -> Vals_2 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
-                                                                                xar_render_helper_fold("al_div", al_cdr(Vals_2), al_car(Vals_2));
-                                                                                false -> case ((Hn =:= "fx/") andalso (N >= 2) andalso (not (Lang =:= "py"))) of
-                                                                                    true -> Vals_3 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
-                                                                                    xar_fx_wrap(xar_render_helper_fold("al_div", al_cdr(Vals_3), al_car(Vals_3)));
-                                                                                    false -> case (al_truthy(xar_str_eq2(Hn, "mod", "fxmod")) andalso (N >= 2) andalso (not (Lang =:= "py"))) of
-                                                                                        true -> Vals_4 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
-                                                                                        xar_render_helper_fold("al_mod", al_cdr(Vals_4), al_car(Vals_4));
-                                                                                        false -> case al_truthy(xar_raw_bool_call_p(Hn, N)) of
-                                                                                            true -> xar_wrap_al_bool(xar_render_raw_bool_call(Hn, Args, N, Env, Stbl, Lang), Lang);
-                                                                                            false -> case al_truthy(xar_infix_op(Hn, Lang)) of
-                                                                                                true -> xar_render_infix(Hn, Args, Env, Stbl, Lang);
-                                                                                                false -> case ((Hn =:= "if") andalso (N >= 2)) of
-                                                                                                    true -> xar_render_if_expr_chain(Args, Env, Stbl, Lang, nil);
-                                                                                                    false -> xar_render_primitive_call(Expr, Hd, Hn, Args, N, Env, Stbl, Lang)
+                                                            false -> case ((Hn =:= "cons") andalso (N =:= 2) andalso al_null(maps:get("cons", xar_env_rmap(Env), nil))) of
+                                                                true -> {values, Cnt_1, Hs, Tail} = xar_peel_cons_chain(Expr, Env, nil, 0),
+                                                                case (Cnt_1 >= 16) of
+                                                                    true ->
+                                                                        xar_wrap_cons_chain(
+                                                                            "cons(",
+                                                                            ", ",
+                                                                            ")",
+                                                                            xar_render_expr_list(Hs, Env, Stbl, Lang, nil),
+                                                                            xar_render_expr(Tail, Env, Stbl, Lang)
+                                                                        );
+                                                                    false -> xar_render_primitive_call(Expr, Hd, Hn, Args, N, Env, Stbl, Lang)
+                                                                end;
+                                                                false -> case al_truthy(xar_str_eq2(Hn, "and", "or")) of
+                                                                    true -> xar_render_andor(Hn, Args, Env, Stbl, Lang);
+                                                                    false -> case ((Hn =:= "eq") andalso (N =:= 2)) of
+                                                                        true -> xar_pjtr_m_call_list("al_eq", Args, Env, Stbl, Lang);
+                                                                        false -> case ((Hn =:= "equal") andalso
+                                                                            (N =:= 2) andalso
+                                                                            ((Lang =:= "py") orelse al_truthy(xar_str_eq2(Lang, "js", "ts")))) of
+                                                                            true -> xar_pjtr_m_call_list("al_equal", Args, Env, Stbl, Lang);
+                                                                            false -> case ((Hn =:= "f64/") andalso (Lang =:= "py") andalso (N >= 2)) of
+                                                                                true -> Vals_1 = xar_py_float_vals(Args, xar_render_expr_list(Args, Env, Stbl, Lang, nil), nil),
+                                                                                xar_render_helper_fold("al_div", al_cdr(Vals_1), al_car(Vals_1));
+                                                                                false -> case ((Hn =:= "/") andalso (N >= 2)) of
+                                                                                    true -> Vals_2 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
+                                                                                    xar_render_helper_fold("al_div", al_cdr(Vals_2), al_car(Vals_2));
+                                                                                    false -> case ((Hn =:= "fx/") andalso (N >= 2) andalso (not (Lang =:= "py"))) of
+                                                                                        true -> Vals_3 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
+                                                                                        xar_fx_wrap(xar_render_helper_fold("al_div", al_cdr(Vals_3), al_car(Vals_3)));
+                                                                                        false -> case (al_truthy(xar_str_eq2(Hn, "mod", "fxmod")) andalso (N >= 2) andalso (not (Lang =:= "py"))) of
+                                                                                            true -> Vals_4 = xar_render_expr_list(Args, Env, Stbl, Lang, nil),
+                                                                                            xar_render_helper_fold("al_mod", al_cdr(Vals_4), al_car(Vals_4));
+                                                                                            false -> case al_truthy(xar_raw_bool_call_p(Hn, N)) of
+                                                                                                true -> xar_wrap_al_bool(xar_render_raw_bool_call(Hn, Args, N, Env, Stbl, Lang), Lang);
+                                                                                                false -> case al_truthy(xar_infix_op(Hn, Lang)) of
+                                                                                                    true -> xar_render_infix(Hn, Args, Env, Stbl, Lang);
+                                                                                                    false -> case ((Hn =:= "if") andalso (N >= 2)) of
+                                                                                                        true -> xar_render_if_expr_chain(Args, Env, Stbl, Lang, nil);
+                                                                                                        false -> xar_render_primitive_call(Expr, Hd, Hn, Args, N, Env, Stbl, Lang)
+                                                                                                    end
                                                                                                 end
                                                                                             end
                                                                                         end
@@ -2680,18 +2717,32 @@ xar_render_expr(Expr, Env, Stbl, Lang) ->
                                     false -> xar_env_lookup_in(al_str(Expr), Env, Stbl, Lang)
                                 end;
                                 false -> case (is_tuple(Expr) andalso element(1, Expr) =:= al_vec) of
-                                    true -> Vals = xar_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, Lang, nil),
-                                    xar_fmt_delim(
-                                        case (Lang =:= "rust") of
-                                            true -> "vec![";
-                                            false -> "["
-                                        end,
-                                        "]",
-                                        Vals,
-                                        xar_lang_unit(Lang),
-                                        nil,
-                                        100
-                                    );
+                                    true -> {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+                                    case (Cnt >= 2) of
+                                        true ->
+                                            xar_repeat_wrap(
+                                                case (Lang =:= "rust") of
+                                                    true -> "vec![";
+                                                    false -> "["
+                                                end,
+                                                "]",
+                                                Cnt,
+                                                xar_render_expr(Inner, Env, Stbl, Lang)
+                                            );
+                                        false ->
+                                            Vals = xar_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, Lang, nil),
+                                            xar_fmt_delim(
+                                                case (Lang =:= "rust") of
+                                                    true -> "vec![";
+                                                    false -> "["
+                                                end,
+                                                "]",
+                                                Vals,
+                                                xar_lang_unit(Lang),
+                                                nil,
+                                                100
+                                            )
+                                    end;
                                     false -> case (is_list(Expr) andalso Expr =/= []) of
                                         true -> Hd = al_car(Expr),
                                         case is_atom(Hd) of

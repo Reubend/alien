@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 189 fns, 0 structs | 4 effectful]
+// [Alien pure view (cpp) | 191 fns, 0 structs | 4 effectful]
 
 #include <any>
 #include <cstddef>
@@ -2774,32 +2774,34 @@ template <typename A = AlVal>
   } else if (al_equal(kind, "symbol")) {
     return std::make_tuple(true, al_if(al_is_sym(payload), [&]() { return payload; }, [&]() { return al_sym(al_str(payload)); }));
   } else if (al_equal(kind, "bigint")) {
-    return std::make_tuple(true, [&]() -> AlVal {
-      if (al_is_int(payload)) {
-        return payload;
-      } else if (al_is_str(payload)) {
-        return al_int(payload);
+    if (al_is_int(payload) && (!al_is_f64(payload))) {
+      return std::make_tuple(true, payload);
+    } else if (al_is_str(payload)) {
+      const auto iv = xaire_parse_int_str(payload);
+      if (al_is_int(iv)) {
+        return std::make_tuple(true, iv);
       } else {
-        return al_int(al_str(payload));
+        return std::make_tuple(nullptr, al_cat("invalid bigint payload: ", payload));
       }
-    }());
+    } else {
+      return std::make_tuple(nullptr, "invalid bigint payload");
+    }
   } else if (al_equal(kind, "f64")) {
-    return std::make_tuple(true, [&]() -> AlVal {
-      if (al_is_f64(payload)) {
-        return payload;
-      } else if (al_is_int(payload)) {
-        return al_f64(payload);
-      } else if (al_is_str(payload)) {
-        const auto fv = xaire_parse_f64_str(payload);
-        if (al_is_f64(fv)) {
-          return fv;
-        } else {
-          return al_f64(int64_t{0});
-        }
+    if (al_is_f64(payload)) {
+      return std::make_tuple(true, payload);
+    } else if (al_is_int(payload)) {
+      return std::make_tuple(true, al_f64(payload));
+    } else if (al_is_str(payload) || al_is_sym(payload)) {
+      const auto s = al_if(al_is_sym(payload), [&]() { return al_str(payload); }, [&]() { return payload; });
+      const auto fv = xaire_parse_f64_str(s);
+      if (al_is_f64(fv)) {
+        return std::make_tuple(true, fv);
       } else {
-        return al_f64(int64_t{0});
+        return std::make_tuple(nullptr, al_cat("invalid f64 payload: ", s));
       }
-    }());
+    } else {
+      return std::make_tuple(nullptr, "invalid f64 payload");
+    }
   } else if (al_equal(kind, "vec")) {
     return std::make_tuple(true, [&]() -> AlVal {
       if (al_is_vec(payload)) {
@@ -3759,32 +3761,80 @@ template <typename A = AlVal>
   }
 }
 
-/// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_nth_loop(int64_t i, AlVal xs, XaaeGenSet dgen, XaaeMemMap mem) {
-  const auto [ok, dv] = xaire_deref_mem(xs, dgen, mem);
-  if (al_is_null(ok)) {
-    return std::make_tuple(nullptr, dv);
-  } else if (al_is_pair(dv) && (!al_truthy(xaire_raw_p(dv))) && (!al_truthy(xaire_special_val_p(dv)))) {
+/// Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_nth_vis(int64_t i, AlVal xs, XaaeGenSet dgen, XaaeMemMap mem, XaaeGenSet vis) {
+  const auto [ok0, dv0] = xaire_deref(xs, dgen);
+  if (al_is_null(ok0)) {
+    return std::make_tuple(nullptr, dv0);
+  } else if (al_truthy(xaire_tag_head_p(dv0, al_sym("xaire-href"))) &&
+    (al_nth(int64_t{2}, dv0) == int64_t{1}) &&
+    (!al_is_null(mem))) {
+    const auto addr = al_nth(int64_t{1}, dv0);
     if (i == int64_t{0}) {
-      return std::make_tuple(true, al_list(al_head(dv)));
+      return std::make_tuple(true, al_list(xaire_mem_load(mem, (addr + int64_t{8}), "val")));
+    } else if (al_has(vis, addr)) {
+      return std::make_tuple(nullptr, al_list(al_sym("trap"), "fuel", "cyclic heap list in nth"));
     } else {
-      return xaire_rt_nth_loop((i - int64_t{1}), al_tail(dv), dgen, mem);
+      return xaire_rt_nth_vis(
+        (i - int64_t{1}),
+        xaire_mem_load(mem, (addr + int64_t{16}), "val"),
+        dgen,
+        mem,
+        al_put(vis, addr, true)
+      );
+    }
+  } else if (al_is_pair(dv0) &&
+    (!al_truthy(xaire_raw_p(dv0))) &&
+    (!al_truthy(xaire_special_val_p(dv0)))) {
+    if (i == int64_t{0}) {
+      return std::make_tuple(true, al_list(al_head(dv0)));
+    } else {
+      return xaire_rt_nth_vis((i - int64_t{1}), al_tail(dv0), dgen, mem, vis);
     }
   } else {
     return std::make_tuple(true, al_list(nullptr));
   }
 }
 
-/// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_reverse_loop(AlVal xs, XaaeAnyList acc, XaaeGenSet dgen, XaaeMemMap mem) {
-  const auto [ok, dv] = xaire_deref_mem(xs, dgen, mem);
-  if (al_is_null(ok)) {
-    return std::make_tuple(nullptr, dv);
-  } else if (al_is_pair(dv) && (!al_truthy(xaire_raw_p(dv))) && (!al_truthy(xaire_special_val_p(dv)))) {
-    return xaire_rt_reverse_loop(al_tail(dv), al_cons(al_head(dv), acc), dgen, mem);
+/// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+[[nodiscard]] AlVal xaire_rt_nth_loop(int64_t i, AlVal xs, XaaeGenSet dgen, XaaeMemMap mem) {
+  return xaire_rt_nth_vis(i, xs, dgen, mem, AlMap{});
+}
+
+/// Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_reverse_vis(AlVal xs, XaaeAnyList acc, XaaeGenSet dgen, XaaeMemMap mem, XaaeGenSet vis) {
+  const auto [ok0, dv0] = xaire_deref(xs, dgen);
+  if (al_is_null(ok0)) {
+    return std::make_tuple(nullptr, dv0);
+  } else if (al_truthy(xaire_tag_head_p(dv0, al_sym("xaire-href"))) &&
+    (al_nth(int64_t{2}, dv0) == int64_t{1}) &&
+    (!al_is_null(mem))) {
+    const auto addr = al_nth(int64_t{1}, dv0);
+    if (al_has(vis, addr)) {
+      return std::make_tuple(nullptr, al_list(al_sym("trap"), "fuel", "cyclic heap list in reverse"));
+    } else {
+      return xaire_rt_reverse_vis(
+        xaire_mem_load(mem, (addr + int64_t{16}), "val"),
+        al_cons(xaire_mem_load(mem, (addr + int64_t{8}), "val"), acc),
+        dgen,
+        mem,
+        al_put(vis, addr, true)
+      );
+    }
+  } else if (al_is_pair(dv0) &&
+    (!al_truthy(xaire_raw_p(dv0))) &&
+    (!al_truthy(xaire_special_val_p(dv0)))) {
+    return xaire_rt_reverse_vis(al_tail(dv0), al_cons(al_head(dv0), acc), dgen, mem, vis);
   } else {
     return std::make_tuple(true, acc);
   }
+}
+
+/// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+[[nodiscard]] AlVal xaire_rt_reverse_loop(AlVal xs, XaaeAnyList acc, XaaeGenSet dgen, XaaeMemMap mem) {
+  return xaire_rt_reverse_vis(xs, acc, dgen, mem, AlMap{});
 }
 
 /// Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.

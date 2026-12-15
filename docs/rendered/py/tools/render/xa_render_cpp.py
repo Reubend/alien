@@ -1939,22 +1939,23 @@ def xar_cpp_andor_collect(hn, fn: str, args, env, stbl, idx: int, bt_start: int,
 
 # Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 def xar_cpp_render_andor(hn, args, env, stbl):
-    if (not pairp(args)):
+    fargs = xar_flatten_andor_args(hn, args, env)
+    if (not pairp(fargs)):
         if al_equal(hn, "and"):
             return "true"
         else:
             return "nullptr"
-    elif (not pairp(tail(args))):
-        return xar_cpp_render_expr(head(args), env, stbl)
+    elif (not pairp(tail(fargs))):
+        return xar_cpp_render_expr(head(fargs), env, stbl)
     else:
         stbl_in = xar_cpp_stbl_in_fn(stbl)
-        bt_in = xar_cpp_andor_bt_start(tail(args), env, stbl_in, 1, 0)
+        bt_in = xar_cpp_andor_bt_start(tail(fargs), env, stbl_in, 1, 0)
         bt_start = (
             0
-            if (al_num_eq(bt_in, 1) and al_truthy(xar_cpp_static_bool_p(head(args), env, stbl)))
+            if (al_num_eq(bt_in, 1) and al_truthy(xar_cpp_static_bool_p(head(fargs), env, stbl)))
             else bt_in
         )
-        return xar_cpp_andor_collect(hn, ("al_and" if al_equal(hn, "and") else "al_or"), args, env, stbl, 0, bt_start, None)
+        return xar_cpp_andor_collect(hn, ("al_and" if al_equal(hn, "and") else "al_or"), fargs, env, stbl, 0, bt_start, None)
 
 # Map Alien arithmetic, bitwise, and comparison primitives to their corresponding C++20 infix operator tokens.
 def xar_cpp_infix_op(hn):
@@ -3112,7 +3113,22 @@ def xar_cpp_render_compound_call(expr, hn: str, args, n: int, env, stbl) -> str:
         hn,
         n,
         xar_cpp_m_call(args, env, stbl),
-        "al_cons"(2, "cons"),
+        (al_equal(hn, "cons") and al_bool(al_num_eq(n, 2)))(
+            (
+                lambda cnt, hs, tail_2:
+                    (
+                        xar_wrap_cons_chain(
+                            "al_cons(",
+                            ", ",
+                            ")",
+                            xar_cpp_render_expr_list(hs, env, stbl, None),
+                            xar_cpp_render_expr(tail_2, env, stbl)
+                        )
+                        if (cnt >= 16)
+                        else xar_cpp_m_call("al_cons(", ")", args, env, stbl)
+                    )
+            )(*(xar_peel_cons_chain(expr, env, None, 0)))
+        ),
         "al_head"(1, "car"),
         "al_tail"(1, "cdr"),
         "al_head(al_tail("("))")(1, "cadr"),
@@ -3308,14 +3324,21 @@ def xar_cpp_render_builtin_expr(expr, env, stbl):
         "al_unquote_splice"(1, "unquote-splicing"),
         (al_equal(hn, "->>"))(xar_cpp_render_expr(xar_desugar_thread(args, env), env, stbl)),
         (al_equal(hn, "__xa_vec_lit"))(
-            xar_fmt_delim(
-                "std::vector<AlVal>{",
-                "}",
-                xar_cpp_render_expr_list(args, env, stbl, None),
-                "  ",
-                True,
-                88
-            )
+            (
+                lambda cnt, inner:
+                    (
+                        xar_repeat_wrap("std::vector<AlVal>{", "}", cnt, xar_cpp_render_expr(inner, env, stbl))
+                        if (cnt >= 2)
+                        else xar_fmt_delim(
+                            "std::vector<AlVal>{",
+                            "}",
+                            xar_cpp_render_expr_list(args, env, stbl, None),
+                            "  ",
+                            True,
+                            88
+                        )
+                    )
+            )(*(xar_peel_singleton_vec(expr, 0)))
         ),
         (xar_str_eq2(hn, "and", "or"))(xar_cpp_render_andor(hn, args, env, stbl)),
         "al_eq"(2, "eq"),
@@ -3380,14 +3403,18 @@ def xar_cpp_render_expr(expr, env, stbl):
         else:
             return xar_cpp_env_lookup(raw, env, stbl)
     elif vecp(expr):
-        return xar_fmt_delim(
-            "std::vector<AlVal>{",
-            "}",
-            xar_cpp_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
-            "  ",
-            True,
-            88
-        )
+        cnt, inner = xar_peel_singleton_vec(expr, 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap("std::vector<AlVal>{", "}", cnt, xar_cpp_render_expr(inner, env, stbl))
+        else:
+            return xar_fmt_delim(
+                "std::vector<AlVal>{",
+                "}",
+                xar_cpp_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
+                "  ",
+                True,
+                88
+            )
     elif pairp(expr):
         hd = head(expr)
         if symbolp(hd):

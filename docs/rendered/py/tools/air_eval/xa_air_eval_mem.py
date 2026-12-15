@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 189 fns, 0 structs | 4 effectful]
+# [Alien pure view (python) | 191 fns, 0 structs | 4 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -37,19 +37,6 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
-def al_int(x):  # int: integers unchanged, f64 truncated toward zero, strings parsed leniently (leading space/tab/CR/LF skipped; "12abc" -> 12, "abc" -> 0)
-    if type(x) is int: return x
-    if type(x) is float:
-        if x != x or x == float("inf") or x == float("-inf"): raise ValueError("int of a non-finite float")
-        return int(x)
-    if type(x) is str:
-        i, n = 0, len(x)
-        while i < n and x[i] in " \t\n\r": i += 1
-        j = i + 1 if i < n and x[i] in "+-" else i
-        k = j
-        while k < n and "0" <= x[k] <= "9": k += 1
-        return int(x[i:k]) if k > j else 0
-    raise TypeError("int: unsupported operand")
 def al_at(v, i):  # at: string -> byte code; negative i counts from the end (out of range raises as for vec; a list `at` yields nil)
     if v is None: return None
     return v.encode("utf-8", "surrogateescape")[i] if isinstance(v, str) else v[i]
@@ -1856,9 +1843,30 @@ def xaire_resolve_data_val(kind: str, payload: Any):
     elif al_equal(kind, "symbol"):
         return (True, (payload if symbolp(payload) else string_to_symbol(str(payload))))
     elif al_equal(kind, "bigint"):
-        return (True, (payload if numberp(payload) else (al_int(payload) if stringp(payload) else al_int(str(payload)))))
+        if (numberp(payload) and (not f64p(payload))):
+            return (True, payload)
+        elif stringp(payload):
+            iv = xaire_parse_int_str(payload)
+            if numberp(iv):
+                return (True, iv)
+            else:
+                return (None, ("invalid bigint payload: " + payload))
+        else:
+            return (None, "invalid bigint payload")
     elif al_equal(kind, "f64"):
-        return (True, (payload if f64p(payload) else (f64(payload) if numberp(payload) else ((lambda fv: (fv if f64p(fv) else f64(0)))(xaire_parse_f64_str(payload)) if stringp(payload) else f64(0)))))
+        if f64p(payload):
+            return (True, payload)
+        elif numberp(payload):
+            return (True, f64(payload))
+        elif (stringp(payload) or symbolp(payload)):
+            s = (symbol_to_string(payload) if symbolp(payload) else payload)
+            fv = xaire_parse_f64_str(s)
+            if f64p(fv):
+                return (True, fv)
+            else:
+                return (None, ("invalid f64 payload: " + s))
+        else:
+            return (None, "invalid f64 payload")
     elif al_equal(kind, "vec"):
         return (True, (payload if vecp(payload) else ([] if (payload is None) else (xaire_list_to_vec(payload) if al_truthy(xaire_proper_list_p(payload)) else [payload]))))
     elif al_equal(kind, "pair"):
@@ -2574,28 +2582,56 @@ def xaire_clamp_str_idx(idx: int, slen: int) -> int:
     else:
         return i1
 
-# Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
-def xaire_rt_nth_loop(i: int, xs: Any, dgen: XaaeGenSet, mem: XaaeMemMap):
-    ok, dv = xaire_deref_mem(xs, dgen, mem)
-    if (ok is None):
-        return (None, dv)
-    elif (pairp(dv) and (not al_truthy(xaire_raw_p(dv))) and (not al_truthy(xaire_special_val_p(dv)))):
+# Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+# local
+def xaire_rt_nth_vis(i: int, xs: Any, dgen: XaaeGenSet, mem: XaaeMemMap, vis: XaaeGenSet):
+    ok0, dv0 = xaire_deref(xs, dgen)
+    if (ok0 is None):
+        return (None, dv0)
+    elif (al_truthy(xaire_tag_head_p(dv0, sym("xaire-href"))) and
+        al_num_eq(nth(2, dv0), 1) and
+        (not (mem is None))):
+        addr = nth(1, dv0)
         if al_num_eq(i, 0):
-            return (True, [head(dv)])
+            return (True, [xaire_mem_load(mem, (addr + 8), "val")])
+        elif (addr in vis):
+            return (None, [sym("trap"), "fuel", "cyclic heap list in nth"])
         else:
-            return xaire_rt_nth_loop((i - 1), tail(dv), dgen, mem)
+            return xaire_rt_nth_vis((i - 1), xaire_mem_load(mem, (addr + 16), "val"), dgen, mem, map_put(vis, addr, True))
+    elif (pairp(dv0) and (not al_truthy(xaire_raw_p(dv0))) and (not al_truthy(xaire_special_val_p(dv0)))):
+        if al_num_eq(i, 0):
+            return (True, [head(dv0)])
+        else:
+            return xaire_rt_nth_vis((i - 1), tail(dv0), dgen, mem, vis)
     else:
         return (True, [None])
 
-# Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
-def xaire_rt_reverse_loop(xs: Any, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap):
-    ok, dv = xaire_deref_mem(xs, dgen, mem)
-    if (ok is None):
-        return (None, dv)
-    elif (pairp(dv) and (not al_truthy(xaire_raw_p(dv))) and (not al_truthy(xaire_special_val_p(dv)))):
-        return xaire_rt_reverse_loop(tail(dv), cons(head(dv), acc), dgen, mem)
+# Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+def xaire_rt_nth_loop(i: int, xs: Any, dgen: XaaeGenSet, mem: XaaeMemMap):
+    return xaire_rt_nth_vis(i, xs, dgen, mem, {})
+
+# Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+# local
+def xaire_rt_reverse_vis(xs: Any, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap, vis: XaaeGenSet):
+    ok0, dv0 = xaire_deref(xs, dgen)
+    if (ok0 is None):
+        return (None, dv0)
+    elif (al_truthy(xaire_tag_head_p(dv0, sym("xaire-href"))) and
+        al_num_eq(nth(2, dv0), 1) and
+        (not (mem is None))):
+        addr = nth(1, dv0)
+        if (addr in vis):
+            return (None, [sym("trap"), "fuel", "cyclic heap list in reverse"])
+        else:
+            return xaire_rt_reverse_vis(xaire_mem_load(mem, (addr + 16), "val"), cons(xaire_mem_load(mem, (addr + 8), "val"), acc), dgen, mem, map_put(vis, addr, True))
+    elif (pairp(dv0) and (not al_truthy(xaire_raw_p(dv0))) and (not al_truthy(xaire_special_val_p(dv0)))):
+        return xaire_rt_reverse_vis(tail(dv0), cons(head(dv0), acc), dgen, mem, vis)
     else:
         return (True, acc)
+
+# Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+def xaire_rt_reverse_loop(xs: Any, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap):
+    return xaire_rt_reverse_vis(xs, acc, dgen, mem, {})
 
 # Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.
 def xaire_rt_f64_to_int(fv: float, astk: XaaeArenaStack):

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 195 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -263,19 +263,36 @@ func xanStAllocCached(st any, key any, desc any) any {
 	}
 }
 
+// Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+// local
+func xanLeRecentP(hs []any, lin any, k int64) bool {
+	if ((hs == nil) || (k <= 0)) {
+		return nil
+	} else if alEqual(alHead(hs), lin) {
+		return true
+	} else {
+		return xanLeRecentP(alTail(hs), lin, alWrap((k - 1)))
+	}
+}
+
 // Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 func xanStAddLe(st any, lin any) any {
-	return []any{
-		alAt(st, 0),
-		alAt(st, 1),
-		alAt(st, 2),
-		alCons(lin, alAt(st, 3)),
-		alAt(st, 4),
-		alAt(st, 5),
-		alAt(st, 6),
-		alAt(st, 7),
-		xanStEvs(st),
-		xanStMode(st),
+	hs := alAt(st, 3)
+	if alTruthy(xanLeRecentP(hs, lin, 8)) {
+		return st
+	} else {
+		return []any{
+			alAt(st, 0),
+			alAt(st, 1),
+			alAt(st, 2),
+			alCons(lin, hs),
+			alAt(st, 4),
+			alAt(st, 5),
+			alAt(st, 6),
+			alAt(st, 7),
+			xanStEvs(st),
+			xanStMode(st),
+		}
 	}
 }
 

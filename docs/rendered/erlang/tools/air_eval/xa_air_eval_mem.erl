@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 189 fns, 0 structs | 4 effectful]
+% [Alien pure view (erlang) | 191 fns, 0 structs | 4 effectful]
 -module(alien_mod).
 -export([xaire_hp_init/0, xaire_tc_init/0, xaire_val_to_word64/1, xaire_word64_to_val/1, xaire_fix_word_to_val/1, xaire_word_as_u64/1, xaire_word_as_val/1, xaire_read_byte/2, xaire_write_byte/3, xaire_read_bytes_le_loop/5, xaire_write_bytes_le_loop/5, xaire_mem_load/3, xaire_mem_store/4, xaire_mem_store_safe/5, xaire_check_addr_live/3, xaire_base_addr/3, xaire_memcpy_words_loop/5, xaire_zero_mem_loop/4, xaire_memcpy_words_rev_loop/4, xaire_memcpy_loop/5, xaire_memcpy_rev_loop/4, xaire_memcpy/4, xaire_memset_loop/5, xaire_ok/1, xaire_err/1, xaire_err_p/1, xaire_parse_map_loop/3, xaire_safe_parse_lisp/1, xaire_scalar_type_p/1, xaire_vec_elem_p/1, xaire_parse_type/1, xaire_fact_valid_str_p/1, xaire_parse_fact/1, xaire_parse_len_lin/1, xaire_parse_len_lin_terms/2, xaire_parse_facts_loop/2, xaire_parse_param/1, xaire_parse_params_loop/2, xaire_parse_rets_loop/2, xaire_hex_imm_p/1, xaire_scan_digits/3, xaire_fl_lit_valid_p/1, xaire_parse_f64_str/1, xaire_parse_f_operand/1, xaire_parse_simple_op/1, xaire_parse_blk_ref_args/2, xaire_parse_blk_ref/1, xaire_parse_operand/1, xaire_parse_op_list/2, xaire_op_takes_type0_p/1, xaire_op_takes_sym0_p/1, xaire_type_form_p/1, xaire_parse_type_arg0/1, xaire_parse_sym_arg0/1, xaire_parse_kind_arg0/1, xaire_parse_fact_arg/1, xaire_parse_sw_key/1, xaire_sw_key_tag_list_p/1, xaire_parse_sw_key_group/3, xaire_parse_sw_arm/1, xaire_parse_sw_arms/2, xaire_all_sw_arms_p/1, xaire_grouped_sw_arms_p/1, xaire_default_clause_p/1, xaire_op_tag_hd_p/1, xaire_parse_hcase_flat/2, xaire_parse_hcase_tail/1, xaire_parse_typed0_rest/2, xaire_parse_sym0_rest/2, xaire_parse_op_args/2, xaire_clause_head_p/1, xaire_split_tail_clauses/2, xaire_parse_clauses/4, xaire_parse_dst_spec/1, xaire_parse_dsts_loop/2, xaire_single_typed_dst_p/1, xaire_parse_dsts/1, xaire_parse_inst/1, xaire_split_switch_flat/2, xaire_parse_term/1, xaire_parse_blk_body/2, xaire_parse_block/1, xaire_reg_params_types/2, xaire_reg_dsts_types/4, xaire_reg_insts_types/4, xaire_parse_blocks_loop/4, xaire_parse_func/1, xaire_byte_int_p/1, xaire_byte_list_ok_p/1, xaire_byte_vec_to_list/4, xaire_extract_byte_list/1, xaire_byte_list_to_str_loop/2, xaire_str_to_cbytes_loop/4, xaire_resolve_data_val/2, xaire_parse_mod_items/4, xaire_parse_module/1, xaire_req_int/2, xaire_req_f64/2, xaire_op_val_type/2, xaire_check_params_facts/5, xaire_bind_params_loop/7, xaire_jump_to_blk/4, xaire_drop_catches_for_frame/2, xaire_unwind_arenas_to/3, xaire_str_hash56_loop/4, xaire_str_hash56/1, xaire_boxed_f64_binop/4, xaire_boxed_f64_cmp/3, xaire_rt_fold_base/1, xaire_rt_num_binop/5, xaire_rt_num_cmp/4, xaire_check_str_range/5, xaire_href_totb/2, xaire_href_vec_to_list/5, xaire_rt_unbox_f64/3, xaire_req_fixnum/3, xaire_rt_string_find/2, xaire_clamp_str_idx/2, xaire_rt_nth_loop/4, xaire_rt_reverse_loop/4, xaire_rt_f64_to_int/2, xaire_packed_rt_spec/1, xaire_packed_deref/4, xaire_packed_list/5, xaire_packed_args/5, xaire_packed_apply/5, xaire_call_packed_rt/4, xaire_byte_op/1, xaire_byte_xxh/5, xaire_byte_concat/4, xaire_byte_indexed/7, xaire_call_byte_op/3, xaire_deref_live_href/3, xaire_rt_pair_p/1, xaire_rt_string_eq_at/3, xaire_rt_join_loop/7, xaire_rt_string_join/4, xaire_rt_sequence/5, xaire_rt_type_name/2, xaire_rt_pair_field/4, xaire_rt_accessor/4, xaire_rt_list_search/5, xaire_rt_append_prefix/2, xaire_rt_append_loop/6, xaire_rt_map_op/6, xaire_rt_map_pairs/6, xaire_fmt_fn_sentinel/1, xaire_fmt_raw_tag/1, xaire_href_opaque_sexp/3, xaire_reify_collect_spine/5, xaire_reify_sexp_loop/7, xaire_reify_sexp_val/4, xaire_collect_reified_pair/2, xaire_reify_proper_list_p/1, xaire_format_sexp_loop/2, xaire_format_sexp_reified/1, xaire_fresh_raw_prefix/2, xaire_str_replace_loop/5, xaire_apply_raw_subs/2, xaire_subst_raw_loop/6, xaire_format_program_reified/2, xaire_rt_text_op/6, xaire_rt_fx/3, xaire_rt_fx_name/1]).
 -export_type([xaae_state/0]).
@@ -2145,28 +2145,36 @@ end};
     false -> al_sym(al_str(Payload))
 end};
                     false -> case (Kind =:= "bigint") of
-                        true -> {values, true, case is_number(Payload) of
-    true -> Payload;
-    false -> case is_list(Payload) of
-        true -> al_int(Payload);
-        false -> al_int(al_str(Payload))
-    end
-end};
+                        true -> case (is_number(Payload) andalso (not is_float(Payload))) of
+                            true -> {values, true, Payload};
+                            false -> case is_list(Payload) of
+                                true -> Iv = xaire_parse_int_str(Payload),
+                                case is_number(Iv) of
+                                    true -> {values, true, Iv};
+                                    false -> {values, nil, ("invalid bigint payload: " ++ Payload)}
+                                end;
+                                false -> {values, nil, "invalid bigint payload"}
+                            end
+                        end;
                         false -> case (Kind =:= "f64") of
-                            true -> {values, true, case is_float(Payload) of
-    true -> Payload;
-    false -> case is_number(Payload) of
-        true -> al_f64(Payload);
-        false -> case is_list(Payload) of
-            true -> Fv = xaire_parse_f64_str(Payload),
-            case is_float(Fv) of
-                true -> Fv;
-                false -> 0.0
-            end;
-            false -> 0.0
-        end
-    end
-end};
+                            true -> case is_float(Payload) of
+                                true -> {values, true, Payload};
+                                false -> case is_number(Payload) of
+                                    true -> {values, true, al_f64(Payload)};
+                                    false -> case (is_list(Payload) orelse is_atom(Payload)) of
+                                        true -> S = case is_atom(Payload) of
+                                            true -> al_str(Payload);
+                                            false -> Payload
+                                        end,
+                                        Fv = xaire_parse_f64_str(S),
+                                        case is_float(Fv) of
+                                            true -> {values, true, Fv};
+                                            false -> {values, nil, ("invalid f64 payload: " ++ S)}
+                                        end;
+                                        false -> {values, nil, "invalid f64 payload"}
+                                    end
+                                end
+                            end;
                             false -> case (Kind =:= "vec") of
                                 true -> {values, true, case (is_tuple(Payload) andalso element(1, Payload) =:= al_vec) of
     true -> Payload;
@@ -3120,36 +3128,82 @@ xaire_clamp_str_idx(Idx, Slen) ->
         end
     end.
 
+%% Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+% local
+% -spec xaire_rt_nth_vis(integer(), any(), xaae_gen_set(), xaae_mem_map(), xaae_gen_set()) -> any().
+xaire_rt_nth_vis(I, Xs, Dgen, Mem, Vis) ->
+    {values, Ok0, Dv0} = xaire_deref(Xs, Dgen),
+    case (Ok0 =:= nil orelse Ok0 =:= []) of
+        true -> {values, nil, Dv0};
+        false -> case (al_truthy(xaire_tag_head_p(Dv0, 'xaire-href')) andalso
+            (al_nth(2, Dv0) == 1) andalso
+            (not (Mem =:= nil orelse Mem =:= []))) of
+            true -> Addr = al_nth(1, Dv0),
+            case (I == 0) of
+                true -> {values, true, [xaire_mem_load(Mem, (Addr + 8), "val")]};
+                false -> case maps:is_key(Addr, Vis) of
+                    true -> {values, nil, [trap, "fuel", "cyclic heap list in nth"]};
+                    false -> xaire_rt_nth_vis(
+                        (I - 1),
+                        xaire_mem_load(Mem, (Addr + 16), "val"),
+                        Dgen,
+                        Mem,
+                        al_put(Vis, Addr, true)
+                    )
+                end
+            end;
+            false -> case ((is_list(Dv0) andalso Dv0 =/= []) andalso
+                (not al_truthy(xaire_raw_p(Dv0))) andalso
+                (not al_truthy(xaire_special_val_p(Dv0)))) of
+                true -> case (I == 0) of
+                    true -> {values, true, [al_car(Dv0)]};
+                    false -> xaire_rt_nth_vis((I - 1), al_cdr(Dv0), Dgen, Mem, Vis)
+                end;
+                false -> {values, true, [nil]}
+            end
+        end
+    end.
+
 %% Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
 % -spec xaire_rt_nth_loop(integer(), any(), xaae_gen_set(), xaae_mem_map()) -> any().
 xaire_rt_nth_loop(I, Xs, Dgen, Mem) ->
-    {values, Ok, Dv} = xaire_deref_mem(Xs, Dgen, Mem),
-    case (Ok =:= nil orelse Ok =:= []) of
-        true -> {values, nil, Dv};
-        false -> case ((is_list(Dv) andalso Dv =/= []) andalso
-            (not al_truthy(xaire_raw_p(Dv))) andalso
-            (not al_truthy(xaire_special_val_p(Dv)))) of
-            true -> case (I == 0) of
-                true -> {values, true, [al_car(Dv)]};
-                false -> xaire_rt_nth_loop((I - 1), al_cdr(Dv), Dgen, Mem)
+    xaire_rt_nth_vis(I, Xs, Dgen, Mem, #{}).
+
+%% Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+% local
+% -spec xaire_rt_reverse_vis(any(), xaae_any_list(), xaae_gen_set(), xaae_mem_map(), xaae_gen_set()) -> any().
+xaire_rt_reverse_vis(Xs, Acc, Dgen, Mem, Vis) ->
+    {values, Ok0, Dv0} = xaire_deref(Xs, Dgen),
+    case (Ok0 =:= nil orelse Ok0 =:= []) of
+        true -> {values, nil, Dv0};
+        false -> case (al_truthy(xaire_tag_head_p(Dv0, 'xaire-href')) andalso
+            (al_nth(2, Dv0) == 1) andalso
+            (not (Mem =:= nil orelse Mem =:= []))) of
+            true -> Addr = al_nth(1, Dv0),
+            case maps:is_key(Addr, Vis) of
+                true -> {values, nil, [trap, "fuel", "cyclic heap list in reverse"]};
+                false ->
+                    xaire_rt_reverse_vis(
+                        xaire_mem_load(Mem, (Addr + 16), "val"),
+                        al_cons(xaire_mem_load(Mem, (Addr + 8), "val"), Acc),
+                        Dgen,
+                        Mem,
+                        al_put(Vis, Addr, true)
+                    )
             end;
-            false -> {values, true, [nil]}
+            false -> case ((is_list(Dv0) andalso Dv0 =/= []) andalso
+                (not al_truthy(xaire_raw_p(Dv0))) andalso
+                (not al_truthy(xaire_special_val_p(Dv0)))) of
+                true -> xaire_rt_reverse_vis(al_cdr(Dv0), al_cons(al_car(Dv0), Acc), Dgen, Mem, Vis);
+                false -> {values, true, Acc}
+            end
         end
     end.
 
 %% Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
 % -spec xaire_rt_reverse_loop(any(), xaae_any_list(), xaae_gen_set(), xaae_mem_map()) -> any().
 xaire_rt_reverse_loop(Xs, Acc, Dgen, Mem) ->
-    {values, Ok, Dv} = xaire_deref_mem(Xs, Dgen, Mem),
-    case (Ok =:= nil orelse Ok =:= []) of
-        true -> {values, nil, Dv};
-        false -> case ((is_list(Dv) andalso Dv =/= []) andalso
-            (not al_truthy(xaire_raw_p(Dv))) andalso
-            (not al_truthy(xaire_special_val_p(Dv)))) of
-            true -> xaire_rt_reverse_loop(al_cdr(Dv), al_cons(al_car(Dv), Acc), Dgen, Mem);
-            false -> {values, true, Acc}
-        end
-    end.
+    xaire_rt_reverse_vis(Xs, Acc, Dgen, Mem, #{}).
 
 %% Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.
 % -spec xaire_rt_f64_to_int(float(), xaae_arena_stack()) -> any().

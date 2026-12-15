@@ -45,6 +45,7 @@ func xanRunSelfTest() -> Any? {
     let pt18c = xanStT18cBorrows()
     let pt21 = xanStT21DynRefines()
     let pt21a = xanStT21aNewtypes()
+    let pdeep = xanStDeepVcScaling()
     let pfs = (!(xanRegularFileP("/dev/null") != nil) &&
         !(xanRegularFileP("/nonexistent_xan_reg_probe") != nil))
     let ok = (p1 != nil &&
@@ -80,6 +81,7 @@ func xanRunSelfTest() -> Any? {
         pt18c != nil &&
         pt21 != nil &&
         pt21a != nil &&
+        pdeep != nil &&
         pfs != nil)
     let ms = xanFormatMs(sysTimeNs() - t0)
     print(((ok != nil ? "SELF-TEST ALL PASSED in " : "SELF-TEST FAILED in ")) + ms + " ms")

@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 177 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 178 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -410,15 +410,16 @@ def xar_render_andor_collect(hn, args, env, stbl, lang, idx: int, bt_start: int,
 
 # Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls.
 def xar_render_andor(hn, args, env, stbl, lang):
-    if (not pairp(args)):
+    fargs = xar_flatten_andor_args(hn, args, env)
+    if (not pairp(fargs)):
         if al_equal(hn, "and"):
             return xar_lit_true(lang)
         else:
             return xar_lit_nil(lang)
-    elif (not pairp(tail(args))):
-        return xar_render_expr(head(args), env, stbl, lang)
+    elif (not pairp(tail(fargs))):
+        return xar_render_expr(head(fargs), env, stbl, lang)
     else:
-        return xar_render_andor_collect(hn, args, env, stbl, lang, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
+        return xar_render_andor_collect(hn, fargs, env, stbl, lang, 0, xar_andor_bool_tail_start(fargs, env, 0, -1), None)
 
 # Wrap a rendered integer expression to the 61-bit fixnum range.
 def xar_fx_wrap(s):
@@ -736,9 +737,9 @@ def xar_fold_cons_pair(ritems, tail_str):
     else:
         return xar_fold_cons_pair(tail(ritems), ("cons(" + head(ritems) + ", " + tail_str + ")"))
 
-# Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
-# dotted pair) into host syntax.
-def xar_render_quote(q, lang):
+# Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax.
+# local
+def xar_render_quote_atom(q, lang) -> str:
     if (q is None):
         return xar_lit_nil(lang)
     elif al_eq(q, True):
@@ -751,15 +752,21 @@ def xar_render_quote(q, lang):
         return xar_escape_str(q)
     elif symbolp(q):
         return ("sym(" + xar_escape_str(str(q)) + ")")
-    elif vecp(q):
-        return xar_render_quote_list(xar_vec_to_list(q), lang, None)
-    elif pairp(q):
-        if (symbolp(head(q)) and al_eq(head(q), sym("__xa_vec_lit"))):
-            return xar_render_quote_list(tail(q), lang, None)
-        else:
-            return xar_render_quote_list(q, lang, None)
     else:
         return xar_escape_str(format_sexp(q))
+
+# Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+# dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+def xar_render_quote(q, lang):
+    opn = ("vec![" if al_equal(lang, "rust") else "[")
+    u = xar_lang_unit(lang)
+    cfg = [opn, "]", opn, "]", (opn + "]"), sym("cons"), "cons(", ", ", ")"]
+    return xar_render_quote_iter(
+        q,
+        (lambda a: xar_render_quote_atom(a, lang)),
+        (lambda items, _is_vec: xar_fmt_delim(opn, "]", items, u, None, 100)),
+        cfg
+    )
 
 # Render a quasiquoted list into host list/vec syntax, expanding top-level splices as `*expr`/`...expr`
 # in Py/JS/TS or `unquote_splicing(expr)` in Rust and improper tails via `cons(...)`.
@@ -1950,11 +1957,32 @@ def xar_render_builtin_expr(expr, env, stbl, lang):
     elif al_equal(hn, "->>"):
         return xar_render_expr(xar_desugar_thread(args, env), env, stbl, lang)
     elif al_equal(hn, "__xa_vec_lit"):
-        inner = string_join(xar_render_expr_list(args, env, stbl, lang, None), ", ")
-        if al_equal(lang, "rust"):
-            return ("vec![" + inner + "]")
+        cnt, inner = xar_peel_singleton_vec(expr, 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap(
+                ("vec![" if al_equal(lang, "rust") else "["),
+                "]",
+                cnt,
+                xar_render_expr(inner, env, stbl, lang)
+            )
         else:
-            return ("[" + inner + "]")
+            inner_s = string_join(xar_render_expr_list(args, env, stbl, lang, None), ", ")
+            if al_equal(lang, "rust"):
+                return ("vec![" + inner_s + "]")
+            else:
+                return ("[" + inner_s + "]")
+    elif (al_equal(hn, "cons") and al_num_eq(n, 2) and (xar_env_rmap(env).get("cons") is None)):
+        cnt, hs, tail_2 = xar_peel_cons_chain(expr, env, None, 0)
+        if (cnt >= 16):
+            return xar_wrap_cons_chain(
+                "cons(",
+                ", ",
+                ")",
+                xar_render_expr_list(hs, env, stbl, lang, None),
+                xar_render_expr(tail_2, env, stbl, lang)
+            )
+        else:
+            return xar_render_primitive_call(expr, hd, hn, args, n, env, stbl, lang)
     elif al_truthy(xar_str_eq2(hn, "and", "or")):
         return xar_render_andor(hn, args, env, stbl, lang)
     elif (al_equal(hn, "eq") and al_num_eq(n, 2)):
@@ -2233,15 +2261,24 @@ def xar_render_expr(expr, env, stbl, lang):
         else:
             return xar_env_lookup_in(str(expr), env, stbl, lang)
     elif vecp(expr):
-        vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, None)
-        return xar_fmt_delim(
-            ("vec![" if al_equal(lang, "rust") else "["),
-            "]",
-            vals,
-            xar_lang_unit(lang),
-            None,
-            100
-        )
+        cnt, inner = xar_peel_singleton_vec(expr, 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap(
+                ("vec![" if al_equal(lang, "rust") else "["),
+                "]",
+                cnt,
+                xar_render_expr(inner, env, stbl, lang)
+            )
+        else:
+            vals = xar_render_expr_list(xar_vec_to_list(expr), env, stbl, lang, None)
+            return xar_fmt_delim(
+                ("vec![" if al_equal(lang, "rust") else "["),
+                "]",
+                vals,
+                xar_lang_unit(lang),
+                None,
+                100
+            )
     elif pairp(expr):
         hd = head(expr)
         if symbolp(hd):

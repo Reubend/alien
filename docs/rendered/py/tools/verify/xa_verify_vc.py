@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 194 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 195 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -109,20 +109,34 @@ def xan_st_alloc_cached(st, key, desc):
             ]
         )
 
+# Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+# local
+def xan_le_recent_p(hs: list[Any], lin: Any, k: int) -> bool:
+    if ((hs is None) or (k <= 0)):
+        return None
+    elif al_equal(head(hs), lin):
+        return True
+    else:
+        return xan_le_recent_p(tail(hs), lin, al_wrap((k - 1)))
+
 # Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 def xan_st_add_le(st, lin):
-    return [
-        al_at(st, 0),
-        al_at(st, 1),
-        al_at(st, 2),
-        cons(lin, al_at(st, 3)),
-        al_at(st, 4),
-        al_at(st, 5),
-        al_at(st, 6),
-        al_at(st, 7),
-        xan_st_evs(st),
-        xan_st_mode(st)
-    ]
+    hs = al_at(st, 3)
+    if al_truthy(xan_le_recent_p(hs, lin, 8)):
+        return st
+    else:
+        return [
+            al_at(st, 0),
+            al_at(st, 1),
+            al_at(st, 2),
+            cons(lin, hs),
+            al_at(st, 4),
+            al_at(st, 5),
+            al_at(st, 6),
+            al_at(st, 7),
+            xan_st_evs(st),
+            xan_st_mode(st)
+        ]
 
 # Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0.
 def xan_st_add_eq_int(st, lin):

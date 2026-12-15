@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 60 fns, 0 structs | 54 effectful]
+% [Alien pure view (erlang) | 63 fns, 0 structs | 55 effectful]
 % effects: sys-exec=20, spawn=2
 -module(alien_mod).
 -export([xao_st_test_r3_root/3, xao_st_probe_lean/0, xao_st_rules_file/0, xao_st_cert_worker/5, xao_st_lean_chain/3, xao_st_test_opt_e2e_lean/3, xao_st_e2e_pair/5, xao_st_e2e_pairs/4, xao_st_test_opt_e2e/2, xao_st_test_w8_fixes/2, xao_st_test_t9a/2, xao_st_t9a_type_validation/4, xao_st_t9a_ret_union/2, xao_st_t9a_params_purity/3, xao_st_t9a_law_guards/2, xao_st_t9a_round_trip/2, xao_st_t9a_adversarial/2, xao_st_t9a_round2/2, xao_st_test_t9b/3, xao_st_t9b_eparam_headers/4, xao_st_t9b_eparam_decls/5, xao_st_t9b_vec_lengths/5, xao_st_t9b_ret_split/4, xao_st_t9b_e2e/3, xao_st_t9b_adversarial/3, xao_st_t9b_f4_imported_types/3, xao_st_test_t9c/2, xao_st_t9c_generic_headers/3, xao_st_t9c_macro_guard_impl/2, xao_st_t9c_parallel_parity/2, xao_st_test_t11/2, xao_st_test_t11_types/1, xao_st_test_t11_laws/1, xao_st_test_t11_taint/1, xao_st_test_t11_decl_taint/1, xao_st_test_t11_traits/2, xao_st_test_r29_soundness/2, xao_run_self_test_in/1, xao_self_test_dir_ok_p/1, xao_run_self_test_in_guarded/1, xao_run_self_test/0]).
@@ -3769,6 +3769,74 @@ xao_st_test_r29_soundness(Laws, TmpDir) ->
         false -> nil
     end.
 
+%% Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively.
+% local
+% -spec xao_st_nested_mod_src(integer(), integer(), list(string()), list(string())) -> string().
+xao_st_nested_mod_src(D, I, Open, Close) ->
+    case (I >= D) of
+        true -> (string_join(Open, "") ++ "(def f (x) x)" ++ string_join(Close, ""));
+        false -> xao_st_nested_mod_src(D, al_wrap((I + 1)), al_cons("(module m ", Open), al_cons(")", Close))
+    end.
+
+%% Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification.
+% local
+% -spec xao_st_deep_float_expr(integer(), any()) -> any().
+xao_st_deep_float_expr(D, Acc) ->
+    case (D =< 0) of
+        true -> Acc;
+        false -> xao_st_deep_float_expr(al_wrap((D - 1)), ['+', Acc, ['%f64', "0.0"]])
+    end.
+
+%% Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions.
+% local
+% !caps: (!io !fs-ro !try)
+% -spec xao_st_nested_mod_and_deep_add(any(), any()) -> boolean().
+xao_st_nested_mod_and_deep_add(Laws, TmpDir) ->
+    Msrc = xao_st_nested_mod_src(1000, 0, nil, nil),
+    Mpr = xao_parse_program_raw(Msrc),
+    Mforms = case al_truthy(al_car(Mpr)) of
+        true -> al_cdr(Mpr);
+        false -> nil
+    end,
+    T0 = sys_time_ns(),
+    Mres = xao_mg_resolve(Mforms, TmpDir, nil),
+    Mok = case al_truthy(al_car(Mpr)) of
+        true ->
+            case al_truthy(xao_mod_depth_exceeded_p(Mforms)) of
+                true ->
+                    case al_truthy(al_at(Mres, 1)) of
+                        true ->
+                            begin
+                                {values, Of, Sv, _Cr} = xao_optimize_program_guarded_res(Mforms, Laws, 4, 250, nil, Mres),
+                                ((al_at(Sv, 0) =:= 1) andalso (al_at(Sv, 1) =:= 0) andalso (not (Of =:= nil orelse Of =:= [])))
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end,
+    MMs = xao_ms_since(T0),
+    Dexpr = xao_st_deep_float_expr(50000, x),
+    Dec = xao_fl_dec_m(Dexpr, 0),
+    Enc = xao_enc_core(Dec),
+    Dok = begin
+        {values, Rn, Eg} = xao_add_expr(Dexpr, xao_eg_empty(), #{}, #{}),
+        ((Rn >= 0) andalso (xao_eg_next(Eg) > 50000) andalso (is_list(Enc) andalso Enc =/= []))
+    end,
+    Ok = case al_truthy(Mok) of
+        true ->
+            case (MMs < 2000) of true -> Dok; false -> nil end;
+        false -> nil
+    end,
+    print(
+        ("  [" ++ case al_truthy(Ok) of
+            true -> "PASS";
+            false -> "FAIL"
+        end ++ "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=" ++ al_str(MMs) ++ ")")
+    ),
+    Ok.
+
 %% Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
 %% (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
 %% in-process tests run, and its checks are reported after them.
@@ -3951,6 +4019,7 @@ xao_run_self_test_in(TmpDir) ->
         xao_st_test_t21(Laws),
         xao_st_test_t21a(Laws),
         xao_st_deep_and_wide_ast(Laws),
+        xao_st_nested_mod_and_deep_add(Laws, TmpDir),
         begin
             SymTgt = (TmpDir ++ "/opt_sym_tgt.txt"),
             SymOut = (TmpDir ++ "/opt_sym.out"),

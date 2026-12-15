@@ -3770,16 +3770,22 @@ xan_s_collect_tids_loop(N, Acc) ->
             xan_s_collect_tids_loop(I, al_cons(I, Acc))
     end.
 
-%% Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search.
+%% Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id).
 % local
-% -spec xan_s_quick_opposite(list(any()), integer(), list(any()), any()) -> integer() | nil.
-xan_s_quick_opposite(Hyps, Idx, Cs, Threshold) ->
-    case ((Hyps =:= nil orelse Hyps =:= []) orelse (Idx > 32)) of
+% -spec xan_s_quick_opposite(list(any()), integer(), integer(), list(any()), any()) -> integer() | nil.
+xan_s_quick_opposite(Hyps, Idx, V0, Cs, Threshold) ->
+    case (Hyps =:= nil orelse Hyps =:= []) of
         true -> nil;
-        false -> case ((caar(Hyps) > Threshold) andalso (cdar(Hyps) =:= Cs)) of
-            true -> Idx;
-            false -> xan_s_quick_opposite(al_cdr(Hyps), al_wrap((Idx + 1)), Cs, Threshold)
-        end
+        false ->
+            H = al_car(Hyps),
+            Hcs = al_cdr(H),
+            case ((is_list(Hcs) andalso Hcs =/= []) andalso
+                (caar(Hcs) =:= V0) andalso
+                (al_car(H) > Threshold) andalso
+                (Hcs =:= Cs)) of
+                true -> Idx;
+                false -> xan_s_quick_opposite(al_cdr(Hyps), al_wrap((Idx + 1)), V0, Cs, Threshold)
+            end
     end.
 
 %% Build a plain CG certificate for a constant contradiction or two exact opposing inequalities.
@@ -3798,7 +3804,8 @@ xan_s_quick_cg(Hyps) ->
                 end;
                 false -> case al_null(al_cdr(Hyps)) of
                     true -> nil;
-                    false -> Idx = xan_s_quick_opposite(al_cdr(Hyps), 1, xan_lin_neg_coeffs(al_cdr(H), nil), (0 - al_car(H))),
+                    false -> Ncs = xan_lin_neg_coeffs(al_cdr(H), nil),
+                    Idx = xan_s_quick_opposite(al_cdr(Hyps), 1, caar(Ncs), Ncs, (0 - al_car(H))),
                     case (Idx =:= nil orelse Idx =:= []) of
                         true -> nil;
                         false -> [cg, [[comb, [al_cons(0, 1), al_cons(Idx, 1)]]], xan_proper_list_len(Hyps)]

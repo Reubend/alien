@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 39 fns, 0 structs | 12 effectful]
+// [Alien pure view (go) | 41 fns, 0 structs | 13 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1780,5 +1780,34 @@ func xanStT11BadRedteam(ptr any, pim any) any {
 		alCat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (def (pick (num Shw)) ((x num)) -> i64 (shw x)) (def g ((p i64)) -> i64 (pick p))"),
 		alCat("(trait (Shw a) (shw ((x a)) -> i64)) (impl (Shw i64) (def shw ((x i64)) -> i64 0))", " (impl ((num Shw)) (Shw (list num)) (def shw ((x (list num))) -> i64 1))", " (def g ((p (list i64))) -> i64 (shw p))"),
 	}
+}
+
+// Build a nested Alien source fragment `pre` repeated `n` times around `core` with `suf` repeated `n` times.
+// local
+func xanStNestSrc(pre string, n int64, core string, suf string, ps []string, ss []string) string {
+	if (n <= 0) {
+		return bytesConcat(xanAppendFast(ps, alCons(core, ss)))
+	} else {
+		return xanStNestSrc(pre, alWrap((n - 1)), core, suf, alCons(pre, ps), alCons(suf, ss))
+	}
+}
+
+// Verify deep `(cons 1 ...)`, `(and ...)`, and `(if ...)` chains discharge kernel-certified VCs without O(N^3) blowup.
+// !caps: !io
+func xanStDeepVcScaling() bool {
+	sCons := alCat("(def f () -> (list i64) ", xanStNestSrc("(cons 1 ", 300, "nil", ")", nil, nil), ")")
+	sAnd := alCat("(def f ((x i64)) -> bool (requires (fx> x 0)) ", xanStNestSrc("(and (fx> x 0) ", 600, "t", ")", nil, nil), ")")
+	sIf := alCat("(def f ((x i64)) -> i64 (requires (fx>= x 0)) ", xanStNestSrc("(if (fx> x 0) 1 ", 600, "0", ")", nil, nil), ")")
+	rCons := xanVerifySource(sCons)
+	rAnd := xanVerifySource(sAnd)
+	rIf := xanVerifySource(sIf)
+	ok := alAnd(
+		alHead(rCons),
+		func() any {
+			return alAnd(alHead(rAnd), func() any { return alHead(rIf) })
+		},
+	)
+	print(alCat(func() any { if alTruthy(ok) { return "[PASS] " }; return "[FAIL] " }(), "deep-vc-scaling -- cons=300 and=600 if=600 kernel-certified ok"))
+	return ok
 }
 

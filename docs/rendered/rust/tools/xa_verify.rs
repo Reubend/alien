@@ -58,6 +58,7 @@ pub fn xan_run_self_test() -> Val {
     let pt18c = xan_st_t18c_borrows();
     let pt21 = xan_st_t21_dyn_refines();
     let pt21a = xan_st_t21a_newtypes();
+    let pdeep = xan_st_deep_vc_scaling();
     let pfs = (
         (!al_truthy(&(xan_regular_file_p("/dev/null")))) &&
         (!al_truthy(&(xan_regular_file_p("/nonexistent_xan_reg_probe"))))
@@ -93,7 +94,11 @@ pub fn xan_run_self_test() -> Val {
                                                                                                                     if al_truthy(&(p29)) {
                                                                                                                         if al_truthy(&(p30)) {
                                                                                                                             if al_truthy(&(pt18c)) {
-                                                                                                                                (if al_truthy(&(pt21)) { (if al_truthy(&(pt21a)) { pfs } else { None }) } else { None })
+                                                                                                                                if al_truthy(&(pt21)) {
+                                                                                                                                    (if al_truthy(&(pt21a)) { (if al_truthy(&(pdeep)) { pfs } else { None }) } else { None })
+                                                                                                                                } else {
+                                                                                                                                    None
+                                                                                                                                }
                                                                                                                             } else {
                                                                                                                                 None
                                                                                                                             }

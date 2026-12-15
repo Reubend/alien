@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 110 fns, 0 structs | 11 effectful]
+// [Alien pure view (cpp) | 108 fns, 0 structs | 11 effectful]
 
 #include <any>
 #include <cstddef>
@@ -655,9 +655,7 @@ using XaoOptsMap = std::unordered_map<std::string, AlVal>;
 
 [[nodiscard]] int64_t xao_ast_size_loop(auto stk, int64_t acc);
 [[nodiscard]] AlVal xao_needs_dec_loop(auto stk, auto mode);
-[[nodiscard]] AlVal xao_fl_dec_m_core(auto x, auto mode);
 [[nodiscard]] AlVal xao_needs_enc_loop(auto stk, auto check_sym);
-[[nodiscard]] AlVal xao_enc_core(auto x);
 [[nodiscard]] AlVal xao_proper_list_p(auto l);
 [[nodiscard]] AlVal xao_improper_loop(auto stack, AlVal macros);
 [[nodiscard]] AlVal xao_improper_walk(auto l, auto rest, auto whole, AlVal macros);
@@ -1481,44 +1479,88 @@ template <typename A = AlVal>
   }
 }
 
-/// Decode (%f64 ...) wrappers and escaped symbols across a proper or dotted list.
-[[nodiscard]] AlVal xao_fl_dec_list(auto x, auto acc, auto mode) {
-  if (al_truthy(xao_fl_form_p(x))) {
-    return xao_rev_append(acc, xao_fl_lit(al_head(al_tail(x)), mode));
-  } else if (al_is_pair(x)) {
-    return xao_fl_dec_list(al_tail(x), al_cons(xao_fl_dec_m_core(al_head(x), mode), acc), mode);
-  } else {
-    return xao_rev_append(acc, xao_fl_dec_m_core(x, mode));
-  }
-}
-
-/// Decode (%f64 ...) wrappers and escaped symbols across every element of a vector literal.
-[[nodiscard]] AlVal xao_fl_dec_vec(auto v, auto i, auto acc, auto mode) {
-  if (i < int64_t{0}) {
-    return al_vec_from_list(acc);
-  } else {
-    return xao_fl_dec_vec(
-      v,
-      al_fx_sub(i, int64_t{1}),
-      al_cons(xao_fl_dec_m_core(al_at(v, i), mode), acc),
+/// Self-tail-recursive O(1)-stack float-wrapper decoder over explicit list/vector continuation frames.
+/// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+[[nodiscard]] AlVal xao_fl_dec_work(bool ret_p, auto val, std::vector<std::vector<AlVal>> stk, int64_t mode) {
+  if (ret_p) {
+    if (al_list_empty(stk)) {
+      return val;
+    } else {
+      const auto fr = al_head(stk);
+      const auto rest = al_tail(stk);
+      const auto k = al_at_c<0>(fr);
+      if (k == int64_t{0}) {
+        const auto tail = al_at_c<1>(fr);
+        const auto acc = al_cons(val, al_at_c<2>(fr));
+        if (al_truthy(xao_fl_form_p(tail))) {
+          return xao_fl_dec_work(
+            true,
+            xao_rev_append(acc, xao_fl_lit(al_head(al_tail(tail)), mode)),
+            rest,
+            mode
+          );
+        } else if (al_is_pair(tail)) {
+          return xao_fl_dec_work(
+            false,
+            al_head(tail),
+            al_cons(std::vector<AlVal>{int64_t{0}, al_tail(tail), acc}, rest),
+            mode
+          );
+        } else if (al_is_null(tail)) {
+          return xao_fl_dec_work(true, al_reverse(acc), rest, mode);
+        } else {
+          return xao_fl_dec_work(false, tail, al_cons(std::vector<AlVal>{int64_t{1}, acc}, rest), mode);
+        }
+      } else if (k == int64_t{1}) {
+        return xao_fl_dec_work(true, xao_rev_append(al_at_c<1>(fr), val), rest, mode);
+      } else {
+        const auto v = al_at_c<1>(fr);
+        const auto i = al_at_c<2>(fr);
+        const auto acc = al_cons(val, al_at_c<3>(fr));
+        if (i < int64_t{0}) {
+          return xao_fl_dec_work(true, al_vec_from_list(acc), rest, mode);
+        } else {
+          return xao_fl_dec_work(
+            false,
+            al_at(v, i),
+            al_cons(std::vector<AlVal>{int64_t{2}, v, al_fx_sub(i, int64_t{1}), acc}, rest),
+            mode
+          );
+        }
+      }
+    }
+  } else if (al_truthy(xao_fl_form_p(val))) {
+    return xao_fl_dec_work(true, xao_fl_lit(al_head(al_tail(val)), mode), stk, mode);
+  } else if (al_is_pair(val)) {
+    return xao_fl_dec_work(
+      false,
+      al_head(val),
+      al_cons(std::vector<AlVal>{int64_t{0}, al_tail(val), nullptr}, stk),
       mode
     );
+  } else if (al_is_vec(val)) {
+    const auto n = al_len(val);
+    if (n == int64_t{0}) {
+      return xao_fl_dec_work(true, val, stk, mode);
+    } else {
+      return xao_fl_dec_work(
+        false,
+        al_at(val, al_fx_sub(n, int64_t{1})),
+        al_cons(std::vector<AlVal>{int64_t{2}, val, al_fx_sub(n, int64_t{2}), nullptr}, stk),
+        mode
+      );
+    }
+  } else if ((mode == int64_t{1}) && al_is_sym(val)) {
+    return xao_fl_dec_work(true, xao_unesc_sym(val), stk, mode);
+  } else {
+    return xao_fl_dec_work(true, val, stk, mode);
   }
 }
 
-/// Recursively decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in compare mode.
+/// Decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in O(1) stack.
 [[nodiscard]] AlVal xao_fl_dec_m_core(auto x, auto mode) {
-  if (al_truthy(xao_fl_form_p(x))) {
-    return xao_fl_lit(al_head(al_tail(x)), mode);
-  } else if (al_is_pair(x)) {
-    return xao_fl_dec_list(x, nullptr, mode);
-  } else if (al_is_vec(x)) {
-    return xao_fl_dec_vec(x, al_fx_sub(al_len(x), int64_t{1}), nullptr, mode);
-  } else if ((mode == int64_t{1}) && al_is_sym(x)) {
-    return xao_unesc_sym(x);
-  } else {
-    return x;
-  }
+  return xao_fl_dec_work(false, x, {}, al_narrow<int64_t>(mode));
 }
 
 /// Recursively decode internal float wrappers and symbol escapes in compare (1) or print (0) mode.
@@ -1724,40 +1766,79 @@ template <typename A = AlVal>
   }
 }
 
-/// Encode raw f64 atoms and %f64-prefixed symbols across proper and dotted lists after parsing.
-[[nodiscard]] AlVal xao_enc_list(auto x, auto acc) {
-  if (al_is_pair(x)) {
-    return xao_enc_list(al_tail(x), al_cons(xao_enc_core(al_head(x)), acc));
-  } else {
-    return xao_rev_append(
-      acc,
-      al_if(al_is_f64(x), [&]() { return xao_fl_enc(x); }, [&]() { return xao_enc_core(x); })
+/// Self-tail-recursive O(1)-stack float-wrapper encoder over explicit list/vector continuation frames.
+/// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+[[nodiscard]] AlVal xao_enc_work(bool ret_p, auto val, std::vector<std::vector<AlVal>> stk) {
+  if (ret_p) {
+    if (al_list_empty(stk)) {
+      return val;
+    } else {
+      const auto fr = al_head(stk);
+      const auto rest = al_tail(stk);
+      const auto k = al_at_c<0>(fr);
+      if (k == int64_t{0}) {
+        const auto tail = al_at_c<1>(fr);
+        const auto acc = al_cons(val, al_at_c<2>(fr));
+        if (al_is_pair(tail)) {
+          return xao_enc_work(
+            false,
+            al_head(tail),
+            al_cons(std::vector<AlVal>{int64_t{0}, al_tail(tail), acc}, rest)
+          );
+        } else if (al_is_null(tail)) {
+          return xao_enc_work(true, al_reverse(acc), rest);
+        } else if (al_is_f64(tail)) {
+          return xao_enc_work(true, xao_rev_append(acc, xao_fl_enc(tail)), rest);
+        } else {
+          return xao_enc_work(false, tail, al_cons(std::vector<AlVal>{int64_t{1}, acc}, rest));
+        }
+      } else if (k == int64_t{1}) {
+        return xao_enc_work(true, xao_rev_append(al_at_c<1>(fr), val), rest);
+      } else {
+        const auto v = al_at_c<1>(fr);
+        const auto i = al_at_c<2>(fr);
+        const auto acc = al_cons(val, al_at_c<3>(fr));
+        if (i < int64_t{0}) {
+          return xao_enc_work(true, al_vec_from_list(acc), rest);
+        } else {
+          return xao_enc_work(
+            false,
+            al_at(v, i),
+            al_cons(std::vector<AlVal>{int64_t{2}, v, al_fx_sub(i, int64_t{1}), acc}, rest)
+          );
+        }
+      }
+    }
+  } else if (al_is_pair(val)) {
+    return xao_enc_work(
+      false,
+      al_head(val),
+      al_cons(std::vector<AlVal>{int64_t{0}, al_tail(val), nullptr}, stk)
     );
-  }
-}
-
-/// Encode raw f64 atoms and %f64-prefixed symbols across every element of a parsed vector.
-[[nodiscard]] AlVal xao_enc_vec(auto v, auto i, auto acc) {
-  if (i < int64_t{0}) {
-    return al_vec_from_list(acc);
+  } else if (al_is_vec(val)) {
+    const auto n = al_len(val);
+    if (n == int64_t{0}) {
+      return xao_enc_work(true, val, stk);
+    } else {
+      return xao_enc_work(
+        false,
+        al_at(val, al_fx_sub(n, int64_t{1})),
+        al_cons(std::vector<AlVal>{int64_t{2}, val, al_fx_sub(n, int64_t{2}), nullptr}, stk)
+      );
+    }
+  } else if (al_is_f64(val)) {
+    return xao_enc_work(true, al_list(al_sym("%f64"), al_str(val)), stk);
+  } else if (al_is_sym(val)) {
+    return xao_enc_work(true, xao_esc_sym(val), stk);
   } else {
-    return xao_enc_vec(v, al_fx_sub(i, int64_t{1}), al_cons(xao_enc_core(al_at(v, i)), acc));
+    return xao_enc_work(true, val, stk);
   }
 }
 
-/// Recursively wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols so floats stay exact and unforgeable in the e-graph.
+/// Wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols in O(1) call stack.
 [[nodiscard]] AlVal xao_enc_core(auto x) {
-  if (al_is_pair(x)) {
-    return xao_enc_list(x, nullptr);
-  } else if (al_is_vec(x)) {
-    return xao_enc_vec(x, al_fx_sub(al_len(x), int64_t{1}), nullptr);
-  } else if (al_is_f64(x)) {
-    return al_list(al_sym("%f64"), al_str(x));
-  } else if (al_is_sym(x)) {
-    return xao_esc_sym(x);
-  } else {
-    return x;
-  }
+  return xao_enc_work(false, x, {});
 }
 
 /// Encode an AST for e-graph rewriting only when a fast pre-scan finds floats or (if `check-sym`) `%f64`-prefixed symbols.

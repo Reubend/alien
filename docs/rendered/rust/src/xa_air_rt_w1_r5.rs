@@ -6914,23 +6914,40 @@ fn xa_air_rt_w1r5_jpeg_dec_ext_routine() -> Val {
                         ],
                         vec![sym("sb"), sym("i64"), vec![sym("tc-load"), sym("sandbox")]]
                     ],
+                    vec![sym("if"), vec![sym("u>"), sym("mode"), 3], vec![sym("tailcall"), "rt_prim_oob_val"]],
                     vec![
-                        sym("if"),
+                        sym("let*"),
                         vec![
-                            sym("or"),
-                            vec![sym("!="), sym("mode"), 0],
-                            vec![sym("<"), sym("pw"), 16],
-                            vec![sym(">"), sym("pw"), 1048576],
-                            vec![sym("!="), vec![sym("and"), sym("pw"), 15], 0],
-                            vec![sym("<"), sym("nmcu"), 0],
-                            vec![sym("u>"), sym("nmcu"), vec![sym("shr"), sym("pw"), 4]],
-                            vec![sym("u>"), sym("send"), sym("rlen")],
-                            vec![sym("u>"), sym("st_off"), sym("dlen")],
-                            vec![sym("u<"), vec![sym("-"), sym("dlen"), sym("st_off")], 64],
-                            vec![sym("<"), sym("st_off"), vec![sym("*"), sym("pw"), 24]],
-                            vec![sym("<"), sym("plen"), 19456]
+                            vec![sym("sh"), sym("i64"), vec![sym("-"), 4, sym("mode")]],
+                            vec![sym("ms"), sym("i64"), vec![sym("shl"), 1, sym("sh")]],
+                            vec![
+                                sym("min_st"),
+                                sym("i64"),
+                                vec![
+                                    sym("if"),
+                                    vec![sym("=="), sym("mode"), 0],
+                                    vec![sym("*"), sym("pw"), 24],
+                                    vec![sym("*"), sym("pw"), vec![sym("*"), 3, sym("ms")]]
+                                ]
+                            ]
                         ],
-                        vec![sym("tailcall"), "rt_prim_oob_val"]
+                        vec![
+                            sym("if"),
+                            vec![
+                                sym("or"),
+                                vec![sym("<"), sym("pw"), sym("ms")],
+                                vec![sym(">"), sym("pw"), 1048576],
+                                vec![sym("!="), vec![sym("and"), sym("pw"), vec![sym("-"), sym("ms"), 1]], 0],
+                                vec![sym("<"), sym("nmcu"), 0],
+                                vec![sym("u>"), sym("nmcu"), vec![sym("shr"), sym("pw"), sym("sh")]],
+                                vec![sym("u>"), sym("send"), sym("rlen")],
+                                vec![sym("u>"), sym("st_off"), sym("dlen")],
+                                vec![sym("u<"), vec![sym("-"), sym("dlen"), sym("st_off")], 64],
+                                vec![sym("<"), sym("st_off"), sym("min_st")],
+                                vec![sym("<"), sym("plen"), 19456]
+                            ],
+                            vec![sym("tailcall"), "rt_prim_oob_val"]
+                        ]
                     ],
                     vec![
                         sym("if"),
@@ -7079,7 +7096,11 @@ fn xa_air_rt_w1r5_jpeg_dec_ext_routine() -> Val {
                                                             vec![
                                                                 sym("or"),
                                                                 32,
-                                                                vec![sym("or"), vec![sym("shl"), sym("pw"), 16], vec![sym("shl"), sym("nmcu"), 40]]
+                                                                vec![
+                                                                    sym("or"),
+                                                                    vec![sym("shl"), sym("mode"), 12],
+                                                                    vec![sym("or"), vec![sym("shl"), sym("pw"), 16], vec![sym("shl"), sym("nmcu"), 40]]
+                                                                ]
                                                             ]
                                                         ]
                                                     ]
@@ -7118,7 +7139,11 @@ fn xa_air_rt_w1r5_jpeg_dec_ext_routine() -> Val {
                                                                 vec![
                                                                     sym("or"),
                                                                     32,
-                                                                    vec![sym("or"), vec![sym("shl"), sym("pw"), 16], vec![sym("shl"), sym("nmcu"), 40]]
+                                                                    vec![
+                                                                        sym("or"),
+                                                                        vec![sym("shl"), sym("mode"), 12],
+                                                                        vec![sym("or"), vec![sym("shl"), sym("pw"), 16], vec![sym("shl"), sym("nmcu"), 40]]
+                                                                    ]
                                                                 ]
                                                             ]
                                                         ]

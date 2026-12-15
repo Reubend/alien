@@ -69,7 +69,10 @@ function xaoOptimizeProgramGuardedRes(forms, laws, maxIters, nodeCap, requireLea
  */
 /** @param {readonly unknown[]} forms @param {bigint} maxIters @param {bigint} nodeCap @param {boolean} requireLeanCert @param {readonly unknown[]} res @param {boolean} litget */
 function xaoOptimizeProgramGuardedResLg(forms, laws, maxIters, nodeCap, requireLeanCert, res, litget) {
-  if ((al_truthy(al_at(res, 1n)) || al_truthy(al_at(res, 4n)) || al_truthy(xaoT15UnsafeFormsP(forms)))) {
+  if ((al_truthy(al_at(res, 1n)) ||
+    al_truthy(al_at(res, 4n)) ||
+    al_truthy(xaoModDepthExceededP(forms)) ||
+    al_truthy(xaoT15UnsafeFormsP(forms)))) {
     return xaoGuardKeepAll(forms);
   } else {
     const sc = xaoMgScanToplevel(forms, null, al_at(res, 0n));

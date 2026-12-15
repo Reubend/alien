@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 146 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 function mapPut(m: any, k: any, v: any): any { const out = new Map(m); out.set(k, v); return out; }
@@ -1408,8 +1408,9 @@ export function xarErlQuoteList(xs: unknown, kw: unknown, acc: unknown): unknown
   }
 }
 
-/** Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists). */
-export function xarErlRenderQuote(q: unknown, kw: unknown): unknown {
+/** Render a scalar quoted Alien datum into Erlang syntax. */
+// local
+function xarErlRenderQuoteAtom(q: unknown, kw: unknown): string {
   if ((q === null)) {
     return "nil";
   } else if (al_eq(q, true)) {
@@ -1422,17 +1423,29 @@ export function xarErlRenderQuote(q: unknown, kw: unknown): unknown {
     return xarErlEscapeStr(q);
   } else if (symbolp(q)) {
     return xarErlAtomLit(al_str(q), kw);
-  } else if (vecp(q)) {
-    return ("{al_vec, " + xarErlQuoteList(xarVecToList(q), kw, null) + "}");
-  } else if (pairp(q)) {
-    if ((symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit")))) {
-      return ("{al_vec, " + xarErlQuoteList(tail(q), kw, null) + "}");
-    } else {
-      return xarErlQuoteList(q, kw, null);
-    }
   } else {
     return xarErlEscapeStr(formatSexp(q));
   }
+}
+
+/** Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup. */
+export function xarErlRenderQuote(q: unknown, kw: unknown): unknown {
+  const cfg = ["[", "]", "{al_vec, [", "]}", "[]", sym("erl-bar"), "[", " | ", "]"];
+  return xarRenderQuoteIter(
+    q,
+    ((a) => {
+      return xarErlRenderQuoteAtom(a, kw);
+    }),
+    ((items, isVec) => {
+      const s = xarFmtDelim("[", "]", items, "    ", null, 100n);
+      if (al_truthy(isVec)) {
+        return ("{al_vec, " + s + "}");
+      } else {
+        return s;
+      }
+    }),
+    cfg
+  );
 }
 
 /** Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1. */
@@ -2573,8 +2586,9 @@ function xarErlAndorFwd(hn: string, args: unknown, env: unknown, stbl: unknown, 
 
 /** and / or in value position (preserves Alien deciding-operand semantics) */
 export function xarErlRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown, lvl: unknown): unknown {
-  const btStart = xarErlBoolTailStart(args, env, 0n, -1n);
-  return xarErlAndorFwd(hn, args, env, stbl, lvl, 0n, btStart, null);
+  const fargs = xarFlattenAndorArgs(hn, args, env);
+  const btStart = xarErlBoolTailStart(fargs, env, 0n, -1n);
+  return xarErlAndorFwd(hn, fargs, env, stbl, lvl, 0n, btStart, null);
 }
 
 /** case (Alien multi-key equality dispatch) */
@@ -3189,22 +3203,37 @@ function xarErlRenderCollectionCall(hn: string, args: unknown, n: bigint, env: u
     xarErlMCall(args, env, stbl),
     (al_equal(hn, "cons") && al_bool((n === 2n)))(
       (() => {
-        const [h, u1] = xarErlExpr(head(args), env, stbl, null, 0n);
-        const tlAst = head(tail(args));
-        if (((tlAst === null) ||
-          (pairp(tlAst) &&
-            symbolp(head(tlAst)) &&
-            al_eq(head(tlAst), sym("quote")) &&
-            (head(tail(tlAst)) === null)))) {
-          return [("[" + h + "]"), u1];
-        } else if ((pairp(tlAst) &&
-          symbolp(head(tlAst)) &&
-          al_truthy(xarStrEq2(al_str(head(tlAst)), "list", "cons")))) {
-          const [tl, u2] = xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, null, 0n);
-          return [("[" + h + " | " + tl + "]"), u2];
+        const [cnt, hs, tail_2] = xarPeelConsChain(cons(sym("cons"), args), env, null, 0n);
+        if ((cnt >= 16n)) {
+          const [hstrs, u1] = xarErlExprList(hs, env, stbl, null);
+          if (((tail_2 === null) ||
+            (pairp(tail_2) &&
+              symbolp(head(tail_2)) &&
+              al_eq(head(tail_2), sym("quote")) &&
+              (head(tail(tail_2)) === null)))) {
+            return [("[" + stringJoin(hstrs, ", ") + "]"), u1];
+          } else {
+            const [tl, u2] = xarErlExpr(tail_2, xarErlEnvWithUsed(env, u1), stbl, null, 0n);
+            return [xarWrapConsChain("al_cons(", ", ", ")", hstrs, tl), u2];
+          }
         } else {
-          const [tl, u2] = xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, null, 0n);
-          return [("al_cons(" + h + ", " + tl + ")"), u2];
+          const [h, u1] = xarErlExpr(head(args), env, stbl, null, 0n);
+          const tlAst = head(tail(args));
+          if (((tlAst === null) ||
+            (pairp(tlAst) &&
+              symbolp(head(tlAst)) &&
+              al_eq(head(tlAst), sym("quote")) &&
+              (head(tail(tlAst)) === null)))) {
+            return [("[" + h + "]"), u1];
+          } else if ((pairp(tlAst) &&
+            symbolp(head(tlAst)) &&
+            al_truthy(xarStrEq2(al_str(head(tlAst)), "list", "cons")))) {
+            const [tl, u2] = xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, null, 0n);
+            return [("[" + h + " | " + tl + "]"), u2];
+          } else {
+            const [tl, u2] = xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, null, 0n);
+            return [("al_cons(" + h + ", " + tl + ")"), u2];
+          }
         }
       })()
     ),
@@ -3411,8 +3440,14 @@ export function xarErlCallExpr(expr: unknown, env: unknown, stbl: unknown, inSeq
     (al_equal(hn, "quasiquote"))((pairp(args) ? xarErlRenderQq(head(args), env, stbl) : ["nil", u])),
     (al_equal(hn, "__xa_vec_lit"))(
       (() => {
-        const [avals, u1] = xarErlExprList(args, env, stbl, null);
-        return [xarErlFmtDelim("al_vec([", "])", avals, lvl, 100n), u1];
+        const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+        if ((cnt >= 2n)) {
+          const [is, u1] = xarErlExpr(inner, env, stbl, null, 0n);
+          return [xarRepeatWrap("al_vec([", "])", cnt, is), u1];
+        } else {
+          const [avals, u1] = xarErlExprList(args, env, stbl, null);
+          return [xarErlFmtDelim("al_vec([", "])", avals, lvl, 100n), u1];
+        }
       })()
     ),
     (al_equal(hn, "->>"))(xarErlExpr(xarDesugarThread(args, env), env, stbl, inSeq, lvl)),

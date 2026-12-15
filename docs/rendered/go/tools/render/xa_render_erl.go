@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 145 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 146 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1602,8 +1602,9 @@ func xarErlQuoteList(xs any, kw any, acc any) any {
 	}
 }
 
-// Render quoted Alien data into Erlang literals (`nil`, `true`, atoms, strings, `{al_vec, [...]}` tuples, or lists).
-func xarErlRenderQuote(q any, kw any) any {
+// Render a scalar quoted Alien datum into Erlang syntax.
+// local
+func xarErlRenderQuoteAtom(q any, kw any) string {
 	if (q == nil) {
 		return "nil"
 	} else if alEq(q, true) {
@@ -1616,17 +1617,29 @@ func xarErlRenderQuote(q any, kw any) any {
 		return xarErlEscapeStr(q)
 	} else if symbolp(q) {
 		return xarErlAtomLit(alStr(q), kw)
-	} else if vecp(q) {
-		return alCat("{al_vec, ", xarErlQuoteList(xarVecToList(q), kw, nil), "}")
-	} else if pairp(q) {
-		if (symbolp(alHead(q)) && alEq(alHead(q), alSym("__xa_vec_lit"))) {
-			return alCat("{al_vec, ", xarErlQuoteList(alTail(q), kw, nil), "}")
-		} else {
-			return xarErlQuoteList(q, kw, nil)
-		}
 	} else {
 		return xarErlEscapeStr(formatSexp(q))
 	}
+}
+
+// Render quoted Alien data into Erlang literals iteratively without stack overflow or O(D^3) indentation blowup.
+func xarErlRenderQuote(q any, kw any) any {
+	cfg := []any{"[", "]", "{al_vec, [", "]}", "[]", alSym("erl-bar"), "[", " | ", "]"}
+	return xarRenderQuoteIter(
+		q,
+		func(a any) any {
+			return xarErlRenderQuoteAtom(a, kw)
+		},
+		func(items any, isVec any) any {
+			s := xarFmtDelim("[", "]", items, "    ", nil, 100)
+			if alTruthy(isVec) {
+				return alCat("{al_vec, ", s, "}")
+			} else {
+				return s
+			}
+		},
+		cfg,
+	)
 }
 
 // Quasiquote renderer: tracks nesting depth so (unquote x) and (unquote-splicing xs) evaluate only at depth 1.
@@ -2742,8 +2755,9 @@ func xarErlAndorFwd(hn string, args any, env any, stbl any, lvl int64, idx int64
 
 // and / or in value position (preserves Alien deciding-operand semantics)
 func xarErlRenderAndor(hn any, args any, env any, stbl any, lvl any) any {
-	btStart := xarErlBoolTailStart(args, env, 0, -1)
-	return xarErlAndorFwd(hn, args, env, stbl, lvl, 0, btStart, nil)
+	fargs := xarFlattenAndorArgs(hn, args, env)
+	btStart := xarErlBoolTailStart(fargs, env, 0, -1)
+	return xarErlAndorFwd(hn, fargs, env, stbl, lvl, 0, btStart, nil)
 }
 
 // case (Alien multi-key equality dispatch)
@@ -3445,22 +3459,37 @@ func xarErlRenderCollectionCall(hn string, args any, n int64, env any, stbl any,
 		xarErlMCall(args, env, stbl),
 		(alEqual(hn, "cons") && (n == 2))(
 			func() any {
-				h, u1 := xarErlExpr(alHead(args), env, stbl, nil, 0)
-				tlAst := alHead(alTail(args))
-				if ((tlAst == nil) ||
-					(pairp(tlAst) &&
-						symbolp(alHead(tlAst)) &&
-						alEq(alHead(tlAst), alSym("quote")) &&
-						(alHead(alTail(tlAst)) == nil))) {
-					return alValues(alCat("[", h, "]"), u1)
-				} else if (pairp(tlAst) &&
-					symbolp(alHead(tlAst)) &&
-					alTruthy(xarStrEq2(alStr(alHead(tlAst)), "list", "cons"))) {
-					tl, u2 := xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, nil, 0)
-					return alValues(alCat("[", h, " | ", tl, "]"), u2)
+				cnt, hs, tail := xarPeelConsChain(alCons(alSym("cons"), args), env, nil, 0)
+				if (cnt >= 16) {
+					hstrs, u1 := xarErlExprList(hs, env, stbl, nil)
+					if ((tail == nil) ||
+						(pairp(tail) &&
+							symbolp(alHead(tail)) &&
+							alEq(alHead(tail), alSym("quote")) &&
+							(alHead(alTail(tail)) == nil))) {
+						return alValues(alCat("[", stringJoin(hstrs, ", "), "]"), u1)
+					} else {
+						tl, u2 := xarErlExpr(tail, xarErlEnvWithUsed(env, u1), stbl, nil, 0)
+						return alValues(xarWrapConsChain("al_cons(", ", ", ")", hstrs, tl), u2)
+					}
 				} else {
-					tl, u2 := xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, nil, 0)
-					return alValues(alCat("al_cons(", h, ", ", tl, ")"), u2)
+					h, u1 := xarErlExpr(alHead(args), env, stbl, nil, 0)
+					tlAst := alHead(alTail(args))
+					if ((tlAst == nil) ||
+						(pairp(tlAst) &&
+							symbolp(alHead(tlAst)) &&
+							alEq(alHead(tlAst), alSym("quote")) &&
+							(alHead(alTail(tlAst)) == nil))) {
+						return alValues(alCat("[", h, "]"), u1)
+					} else if (pairp(tlAst) &&
+						symbolp(alHead(tlAst)) &&
+						alTruthy(xarStrEq2(alStr(alHead(tlAst)), "list", "cons"))) {
+						tl, u2 := xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, nil, 0)
+						return alValues(alCat("[", h, " | ", tl, "]"), u2)
+					} else {
+						tl, u2 := xarErlExpr(tlAst, xarErlEnvWithUsed(env, u1), stbl, nil, 0)
+						return alValues(alCat("al_cons(", h, ", ", tl, ")"), u2)
+					}
 				}
 			}(),
 		),
@@ -3667,8 +3696,14 @@ func xarErlCallExpr(expr any, env any, stbl any, inSeq any, lvl any) any {
 		(alEqual(hn, "quasiquote"))(func() any { if pairp(args) { return xarErlRenderQq(alHead(args), env, stbl) }; return alValues("nil", u) }()),
 		(alEqual(hn, "__xa_vec_lit"))(
 			func() any {
-				avals, u1 := xarErlExprList(args, env, stbl, nil)
-				return alValues(xarErlFmtDelim("al_vec([", "])", avals, lvl, 100), u1)
+				cnt, inner := xarPeelSingletonVec(expr, 0)
+				if (cnt >= 2) {
+					is, u1 := xarErlExpr(inner, env, stbl, nil, 0)
+					return alValues(xarRepeatWrap("al_vec([", "])", cnt, is), u1)
+				} else {
+					avals, u1 := xarErlExprList(args, env, stbl, nil)
+					return alValues(xarErlFmtDelim("al_vec([", "])", avals, lvl, 100), u1)
+				}
 			}(),
 		),
 		(alEqual(hn, "->>"))(xarErlExpr(xarDesugarThread(args, env), env, stbl, inSeq, lvl)),

@@ -184,7 +184,10 @@ func xaoOptimizeProgramGuardedRes(forms []any, laws any, maxIters int64, nodeCap
 // macro-generating macro (here or in an imported file) may define, or shadow, any built-in; otherwise defs that call
 // known macros are kept verbatim and restored by position. `litget` switches the literal-get law.
 func xaoOptimizeProgramGuardedResLg(forms []any, laws any, maxIters int64, nodeCap int64, requireLeanCert bool, res []any, litget bool) (any, any, any) {
-	if (alTruthy(alAt(res, 1)) || alTruthy(alAt(res, 4)) || alTruthy(xaoT15UnsafeFormsP(forms))) {
+	if (alTruthy(alAt(res, 1)) ||
+		alTruthy(alAt(res, 4)) ||
+		alTruthy(xaoModDepthExceededP(forms)) ||
+		alTruthy(xaoT15UnsafeFormsP(forms))) {
 		return xaoGuardKeepAll(forms)
 	} else {
 		sc := xaoMgScanToplevel(forms, nil, alAt(res, 0))

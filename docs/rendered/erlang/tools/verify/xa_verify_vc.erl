@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 194 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 195 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xan_st_init/0, xan_st_true_id/0, xan_st_false_id/0, xan_st_evs/1, xan_st_mode/1, xan_st_alloc_fresh/2, xan_st_alloc_cached/3, xan_st_add_le/2, xan_st_add_eq_int/2, xan_st_add_teq/3, xan_st_add_tne/3, xan_st_bump_vc/3, xan_st_with_evs/3, xan_st_int_const/2, xan_st_lit/3, xan_st_assume_range/4, xan_st_vlen/2, xan_st_sizeof/2, xan_ids_key/2, xan_st_app/5, xan_st_check_dead/1, xan_vc_prove_le/3, xan_vc_prove_nz/3, xan_vc_prove_int_eq/4, xan_vc_prove_range/5, xan_vc_refute_all_states/4, xan_vc_prune_states/2, xan_ev_term_eq_p/3, xan_ev_terms_eq_p/3, xan_ev_logged_p/4, xan_st_add_ev_fact/3, xan_st_add_int_facts/3, xan_ev_id_in_p/2, xan_ev_int_seed/2, xan_ev_int_ok_ids/2, xan_ev_int_ok_rb_p/3, xan_ev_int_rb_seed/4, xan_ev_int_step/2, xan_ev_int_close/2, xan_ev_any_eq_p/3, xan_ev_int_known_p/2, xan_ev_int_rb_known_p/3, xan_ev_vacuous_p/3, xan_ev_fail/1, xan_ev_justify/3, xan_st_event/3, xan_st_ev_off/1, xan_st_ev_restore/2, xan_st_ev_restore_list/3, xan_st_ev_reset_ests/2, xan_ge_smap/1, xan_ge_dmap/1, xan_ge_vmap/1, xan_ge_fnmap/1, xan_ge_tsigs/1, xan_ge_cur_fn/1, xan_ge_cur_decs/1, xan_ge_cur_adts/1, xan_ge_idepth/1, xan_ge_sopmap/1, xan_ge_tctx/1, xan_ge_tparams/1, xan_ge_with_scope/3, xan_ge_with_inline/3, xan_ge_for_lambda/1, xan_st_assume_vlen/3, xan_st_assume_tuple_len/3, xan_vc_resolve_local_kind/4, xan_bind_tparams/3, xan_unify_one/4, xan_unify_list/4, xan_extract_field_types/2, xan_resolve_tp_args/3, xan_vc_eval_args_typed/5, xan_vc_eval_args_typed_loop/5, xan_vc_eval_args_step_k/6, xan_vc_expected_adt_arg_ks/3, xan_vc_expected_struct_arg_ks/3, xan_vc_eval_args/4, xan_vc_rev_arg_brs/2, xan_vc_append_arg_results/4, xan_vc_prove_pred/5, xan_vc_assume_pred_list/5, xan_vc_assume_preds/4, xan_vc_prove_preds_on_st/5, xan_vc_eval_cond/4, xan_vc_ests_states/2, xan_vc_cond_and_ests/4, xan_vc_cond_and/5, xan_vc_cond_or_ests/4, xan_vc_cond_or/5, xan_vc_cond_over_env_sts/5, xan_vc_cond_from_bool_brs/3, xan_int_operands_ok_p/3, xan_exint_ish_p/1, xan_arith_result_kind/3, xan_vc_cond_cmp_brs/5, xan_kind_list_decidable_eq_p/4, xan_data_variants_decidable_eq_p/5, xan_kind_decidable_eq_p/4, xan_kind_runtime_equal_p/1, xan_vc_cond_equal_brs/4, xan_vc_cond_eq_brs/3, xan_all_nonnull_validated_p/1, xan_nonnull_validated_kind_p/1, xan_type_pred_op_p/1, xan_narrow_pred_op_p/1, xan_fixnump_true_kind/1, xan_fixnump_int_src_p/1, xan_pred_kind_match/2, xan_kind_atomic_members/1, xan_filter_pred_members/4, xan_narrow_kind_by_pred/3, xan_pred_disjoint_tag/1, xan_kind_disjoint_tag/1, xan_st_assert_val_tag_eq/3, xan_st_assert_val_tag_ne/3, xan_vc_split_type_pred_one/4, xan_t15_rec_kind_p/1, xan_vc_cond_fixnump/3, xan_vc_cond_type_pred/4, xan_vc_cond_list_pred/4, xan_vc_eval_let_binds/5, xan_vc_eval_one_bind/8, xan_vc_check_let_kinds/3, xan_vc_declared_bind_kind/2, xan_vc_bind_results/5, xan_vc_eval_progn/5, xan_vc_eval_progn_rest/6, xan_vc_eval_over_ests/5, xan_vc_known_const/2, xan_vc_known_const_loop/4, xan_pow2_loop/2, xan_vc_guard_int_args/8, xan_vc_eval_arith_op/4, xan_vc_vec_cap_for/1, xan_vc_prove_vec_elem_range/4, xan_vc_vec_elem_kind/1, xan_all_kinds_equal_loop/2, xan_all_kinds_equal_p/1, xan_vc_vec_op_len_br/5, xan_vc_vec_op_ref_br/5, xan_vc_vec_op_typed_br/5, xan_vc_vec_op_arith_br/5, xan_vc_vec_op_br/5, xan_vc_eval_vec_op/3, xan_vc_eval_safe_stdlib/3, xan_vc_ctor_info_of/2, xan_vc_find_bound_ctor_loop/3, xan_vc_find_bound_ctor/2, xan_pat_wild_like_p/2, xan_pats_any_wild_like_p/2, xan_vc_match_pat/9, xan_vc_match_adt_ctor/8, xan_vc_tag_env/3, xan_vc_field_kinds/5, xan_vc_alloc_adt_fields/4, xan_vc_add_adt_sizeof_eq/4, xan_vc_sum_adt_sizes/4, xan_vc_match_subpats/7, xan_vc_match_subpat_one/8, xan_vc_match_or_alts/8, xan_vc_match_or_step/9, xan_vc_expand_adt_variants/7, xan_vc_expand_adt_sts/5, xan_pat_is_ctor_refut_p/3, xan_pats_any_ctor_refut_p/3, xan_prescan_nested_pat/4, xan_prescan_ctor_arg/5, xan_prescan_arg_or/5, xan_prescan_ctor_args/6, xan_prescan_top_pat/6, xan_prescan_top_or/6, xan_vc_prescan_match_utd/6, xan_vc_eval_match_clauses/9, xan_st_event_list/4, xan_ev_pat_shape/2, xan_ev_ctor_term_p/2, xan_ev_pat_flat_p/2, xan_ev_pats_flat_p/2, xan_ev_match_kind/3, xan_vc_retype_ctor_brs/4, xan_vc_eval_match_clauses_loop/9, xan_vc_match_arm_sts/10, xan_vc_eval_guard_ests/5, xan_vc_eval_measure_expr/4]).
 
@@ -61,20 +61,37 @@ xan_st_alloc_cached(St, Key, Desc) ->
 ]))
     end.
 
+%% Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+% local
+% -spec xan_le_recent_p(list(any()), any(), integer()) -> boolean().
+xan_le_recent_p(Hs, Lin, K) ->
+    case ((Hs =:= nil orelse Hs =:= []) orelse (K =< 0)) of
+        true -> nil;
+        false -> case (al_car(Hs) =:= Lin) of
+            true -> true;
+            false -> xan_le_recent_p(al_cdr(Hs), Lin, al_wrap((K - 1)))
+        end
+    end.
+
 %% Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 xan_st_add_le(St, Lin) ->
-    al_vec([
-        al_at(St, 0),
-        al_at(St, 1),
-        al_at(St, 2),
-        al_cons(Lin, al_at(St, 3)),
-        al_at(St, 4),
-        al_at(St, 5),
-        al_at(St, 6),
-        al_at(St, 7),
-        xan_st_evs(St),
-        xan_st_mode(St)
-    ]).
+    Hs = al_at(St, 3),
+    case al_truthy(xan_le_recent_p(Hs, Lin, 8)) of
+        true -> St;
+        false ->
+            al_vec([
+                al_at(St, 0),
+                al_at(St, 1),
+                al_at(St, 2),
+                al_cons(Lin, Hs),
+                al_at(St, 4),
+                al_at(St, 5),
+                al_at(St, 6),
+                al_at(St, 7),
+                xan_st_evs(St),
+                xan_st_mode(St)
+            ])
+    end.
 
 %% Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0.
 xan_st_add_eq_int(St, Lin) ->

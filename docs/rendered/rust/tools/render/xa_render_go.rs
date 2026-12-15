@@ -1207,16 +1207,17 @@ fn xar_go_andor_collect(hn: Val, fn_: String, args: Val, env: Val, stbl: Val, id
 
 /// Render value-producing `and`/`or` in Go, using native `&&`/`||` when statically boolean and lazy `alAnd`/`alOr` thunks otherwise.
 pub fn xar_go_render_andor(hn: Val, args: Val, env: Val, stbl: Val) -> Val {
-    if (!pairp(args)) {
+    let fargs = xar_flatten_andor_args(hn, args, env);
+    if (!pairp(fargs)) {
         if (hn == "and") {
             "true"
         } else {
             "nil"
         }
-    } else if (!pairp(tail(args))) {
-        xar_go_render_expr(head(args), env, stbl)
+    } else if (!pairp(tail(fargs))) {
+        xar_go_render_expr(head(fargs), env, stbl)
     } else {
-        xar_go_andor_collect(hn, (if (hn == "and") { "alAnd" } else { "alOr" }), args, env, stbl, 0, xar_andor_bool_tail_start(args, env, 0, -1), None)
+        xar_go_andor_collect(hn, (if (hn == "and") { "alAnd" } else { "alOr" }), fargs, env, stbl, 0, xar_andor_bool_tail_start(fargs, env, 0, -1), None)
     }
 }
 
@@ -1504,7 +1505,16 @@ pub fn xar_go_render_builtin_expr(expr: Val, env: Val, stbl: Val) -> Val {
         } else {
             "nil"
         }
-    ), "alUnquote"(1, "unquote"), "alUnquoteSplice"(1, "unquote-splicing"), (hn == "->>")(xar_go_render_expr(xar_desugar_thread(args, env), env, stbl)), (hn == "__xa_vec_lit")(xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(args, env, stbl, None), "\t", true, 96)), (xar_str_eq2(hn, "and", "or"))(xar_go_render_andor(hn, args, env, stbl)), "alEq"(2, "eq"), "alEqual"(2, "equal"), (if al_truthy(&(xar_str_eq2(hn, "/", "fx/"))) { (n >= 2) } else { None })(
+    ), "alUnquote"(1, "unquote"), "alUnquoteSplice"(1, "unquote-splicing"), (hn == "->>")(xar_go_render_expr(xar_desugar_thread(args, env), env, stbl)), (hn == "__xa_vec_lit")(
+        {
+            let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+            if (cnt >= 2) {
+                xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl))
+            } else {
+                xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(args, env, stbl, None), "\t", true, 96)
+            }
+        }
+    ), (xar_str_eq2(hn, "and", "or"))(xar_go_render_andor(hn, args, env, stbl)), "alEq"(2, "eq"), "alEqual"(2, "equal"), (if al_truthy(&(xar_str_eq2(hn, "/", "fx/"))) { (n >= 2) } else { None })(
         {
             let vals = xar_go_render_expr_list(args, env, stbl, None);
             let folded = xar_render_helper_fold("alDiv", tail(vals), head(vals));
@@ -1563,7 +1573,22 @@ pub fn xar_go_render_builtin_expr(expr: Val, env: Val, stbl: Val) -> Val {
                 concat("alCat(", string_join(vals, ", "), ")")
             }
         }
-    ), "alStr"(1, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1, "string-to-symbol", "sym"), "alInt"(1, "int", "string-to-number", "f64->int"), "alCons"(2, "cons"), ((hn == "car") && (n == 1))(
+    ), "alStr"(1, "str", "number-to-string", "symbol-to-string", "f64->str"), "alSym"(1, "string-to-symbol", "sym"), "alInt"(1, "int", "string-to-number", "f64->int"), ((hn == "cons") && (n == 2))(
+        {
+            let (cnt, hs, tail_2) = xar_peel_cons_chain(expr, env, None, 0);
+            if (cnt >= 16) {
+                xar_wrap_cons_chain(
+                    "alCons(",
+                    ", ",
+                    ")",
+                    xar_go_render_expr_list(hs, env, stbl, None),
+                    xar_go_render_expr(tail_2, env, stbl)
+                )
+            } else {
+                xar_go_m_call("alCons(", ")", args, env, stbl)
+            }
+        }
+    ), ((hn == "car") && (n == 1))(
         {
             let pacc = xar_t15_go_pair_field_access(hn, head(args), env, stbl);
             if (!pacc.is_none()) {
@@ -1700,14 +1725,19 @@ pub fn xar_go_render_expr(expr: Val, env: Val, stbl: Val) -> Val {
             xar_go_env_lookup(expr.to_string(), env, stbl)
         }
     } else if vecp(expr) {
-        xar_fmt_delim(
-            "[]any{",
-            "}",
-            xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
-            "\t",
-            true,
-            96
-        )
+        let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+        if (cnt >= 2) {
+            xar_repeat_wrap("[]any{", "}", cnt, xar_go_render_expr(inner, env, stbl))
+        } else {
+            xar_fmt_delim(
+                "[]any{",
+                "}",
+                xar_go_render_expr_list(xar_vec_to_list(expr), env, stbl, None),
+                "\t",
+                true,
+                96
+            )
+        }
     } else if pairp(expr) {
         let hd = head(expr);
         if symbolp(hd) {
@@ -2613,14 +2643,42 @@ pub fn al_toplevel() {
             )
         }
     ));
+    xar_cge_m_twin(def_(
+        xar_l_render_quote_atom,
+        q(),
+        _to_,
+        str,
+        (if q.is_none() { xar_l_pick("nil", "nullptr") } else { (if al_eq(q, true) { "true" } else { (if numberp(q) { xar_l_int_lit(q) } else { (if f64p(q) { xar_l_f64_lit(q) } else { (if stringp(q) { xar_l_escape_str(q) } else { (if symbolp(q) { concat(xar_l_pick("alSym(", "al_sym("), xar_l_escape_str(q.to_string()), ")") } else { xar_l_escape_str(format_sexp(q)) }) }) }) }) }) })
+    ));
     xar_cge_m_twin(def(
         xar_l_render_quote,
         q(),
-        (if q.is_none() { xar_l_pick("nil", "nullptr") } else { (if al_eq(q, true) { "true" } else { (if numberp(q) { xar_l_int_lit(q) } else { (if f64p(q) { xar_l_f64_lit(q) } else { (if stringp(q) { xar_l_escape_str(q) } else { (if symbolp(q) { concat(xar_l_pick("alSym(", "al_sym("), xar_l_escape_str(q.to_string()), ")") } else { (if vecp(q) { xar_l_render_quote_list(xar_vec_to_list(q), None) } else { (if pairp(q) { if (symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit"))) {
-            xar_l_render_quote_list(tail(q), None)
-        } else {
-            xar_l_render_quote_list(q, None)
-        } } else { xar_l_escape_str(format_sexp(q)) }) }) }) }) }) }) }) })
+        {
+            let opn = xar_l_pick("[]any{", "sexp(");
+            let cls = xar_l_pick("}", ")");
+            let u = xar_l_pick("\t", "  ");
+            let tr = xar_l_pick(true, None);
+            let lim = xar_l_pick(96, 88);
+            let cfg = vec![
+                opn,
+                cls,
+                opn,
+                cls,
+                concat(opn, cls),
+                sym("cons"),
+                xar_l_pick("alCons(", "al_cons("),
+                ", ",
+                ")"
+            ];
+            xar_render_quote_iter(
+                q,
+                xar_l_render_quote_atom,
+                (|items, _is_vec| {
+                    xar_fmt_delim(opn, cls, items, u, tr, lim)
+                }),
+                cfg
+            )
+        }
     ));
     xar_cge_m_twin(def(
         xar_l_render_qq,

@@ -324,30 +324,47 @@ func xaoSpecialOpaqueHeadP(_ sym: Any?) -> Any? {
     }
 }
 
-/// Recursively intern a list of argument expressions into the e-graph.
-func xaoAddExprList(_ args: Any?, _ eg: Any?, _ impureFns: Any?, _ shadow: Any?, _ acc: Any?) -> Any? {
-    if args == nil {
-        return (reverse(acc), eg)
+/// Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+/// When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+private func xaoAddExprWork(_ retP: Bool, _ val: Any?, _ stk: [[Any]], _ eg: [Any], _ impureFns: Any?, _ shadow: XaoShadowSet) -> (Int64, [Any]) {
+    if retP {
+        if stk == nil {
+            return (val, eg)
+        } else {
+            let fr = stk.0
+            let rest = stk.1
+            let op = fr[0]
+            let rem = fr[1]
+            let acc = (val, fr[2])
+            if rem == nil {
+                let (nid, eg1) = xaoInternRaw(["app", op, reverse(acc)], eg, impureFns, shadow)
+                return xaoAddExprWork(true, nid, rest, eg1, impureFns, shadow)
+            } else {
+                return xaoAddExprWork(nil, rem.0, ([op, rem.1, acc], rest), eg, impureFns, shadow)
+            }
+        }
+    } else if (!pairp(val) ||
+        !symbolp(val.0) ||
+        !(xaoProperListP(val) != nil) ||
+        xaoSpecialOpaqueHeadP(val.0) != nil ||
+        (shadow.index(forKey: val.0) != nil)) {
+        let (nid, eg1) = xaoInternRaw(("leaf", val), eg, impureFns, shadow)
+        return xaoAddExprWork(true, nid, stk, eg1, impureFns, shadow)
     } else {
-        let (cid, eg1) = xaoAddExpr(args.0, eg, impureFns, shadow)
-        return xaoAddExprList(args.1, eg1, impureFns, shadow, (cid, acc))
+        let op = val.0
+        let args = val.1
+        if args == nil {
+            let (nid, eg1) = xaoInternRaw(["app", op, nil], eg, impureFns, shadow)
+            return xaoAddExprWork(true, nid, stk, eg1, impureFns, shadow)
+        } else {
+            return xaoAddExprWork(nil, args.0, ([op, args.1, nil], stk), eg, impureFns, shadow)
+        }
     }
 }
 
-/// Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+/// Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 func xaoAddExpr(_ expr: Any?, _ eg: Any?, _ impureFns: Any?, _ shadow: Any?) -> Any? {
-    if (!pairp(expr) ||
-        !symbolp(expr.0) ||
-        !(xaoProperListP(expr) != nil) ||
-        xaoSpecialOpaqueHeadP(expr.0) != nil ||
-        (shadow.index(forKey: expr.0) != nil)) {
-        return xaoInternRaw(("leaf", expr), eg, impureFns, shadow)
-    } else {
-        let op = expr.0
-        let args = expr.1
-        let (cids, eg1) = xaoAddExprList(args, eg, impureFns, shadow, nil)
-        return xaoInternRaw(["app", op, cids], eg1, impureFns, shadow)
-    }
+    return xaoAddExprWork(nil, expr, nil, eg, impureFns, shadow)
 }
 
 /// Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.

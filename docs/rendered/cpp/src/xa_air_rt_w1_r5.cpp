@@ -9326,21 +9326,46 @@ template <typename C> inline auto al_reverse(const C& xs) {
           ),
           sexp(
             al_sym("if"),
-            sexp(
-              al_sym("or"),
-              sexp(al_sym("!="), al_sym("mode"), int64_t{0}),
-              sexp(al_sym("<"), al_sym("pw"), int64_t{16}),
-              sexp(al_sym(">"), al_sym("pw"), int64_t{1048576}),
-              sexp(al_sym("!="), sexp(al_sym("and"), al_sym("pw"), int64_t{15}), int64_t{0}),
-              sexp(al_sym("<"), al_sym("nmcu"), int64_t{0}),
-              sexp(al_sym("u>"), al_sym("nmcu"), sexp(al_sym("shr"), al_sym("pw"), int64_t{4})),
-              sexp(al_sym("u>"), al_sym("send"), al_sym("rlen")),
-              sexp(al_sym("u>"), al_sym("st_off"), al_sym("dlen")),
-              sexp(al_sym("u<"), sexp(al_sym("-"), al_sym("dlen"), al_sym("st_off")), int64_t{64}),
-              sexp(al_sym("<"), al_sym("st_off"), sexp(al_sym("*"), al_sym("pw"), int64_t{24})),
-              sexp(al_sym("<"), al_sym("plen"), int64_t{19456})
-            ),
+            sexp(al_sym("u>"), al_sym("mode"), int64_t{3}),
             sexp(al_sym("tailcall"), "rt_prim_oob_val")
+          ),
+          sexp(
+            al_sym("let*"),
+            sexp(
+              sexp(al_sym("sh"), al_sym("i64"), sexp(al_sym("-"), int64_t{4}, al_sym("mode"))),
+              sexp(al_sym("ms"), al_sym("i64"), sexp(al_sym("shl"), int64_t{1}, al_sym("sh"))),
+              sexp(
+                al_sym("min_st"),
+                al_sym("i64"),
+                sexp(
+                  al_sym("if"),
+                  sexp(al_sym("=="), al_sym("mode"), int64_t{0}),
+                  sexp(al_sym("*"), al_sym("pw"), int64_t{24}),
+                  sexp(al_sym("*"), al_sym("pw"), sexp(al_sym("*"), int64_t{3}, al_sym("ms")))
+                )
+              )
+            ),
+            sexp(
+              al_sym("if"),
+              sexp(
+                al_sym("or"),
+                sexp(al_sym("<"), al_sym("pw"), al_sym("ms")),
+                sexp(al_sym(">"), al_sym("pw"), int64_t{1048576}),
+                sexp(
+                  al_sym("!="),
+                  sexp(al_sym("and"), al_sym("pw"), sexp(al_sym("-"), al_sym("ms"), int64_t{1})),
+                  int64_t{0}
+                ),
+                sexp(al_sym("<"), al_sym("nmcu"), int64_t{0}),
+                sexp(al_sym("u>"), al_sym("nmcu"), sexp(al_sym("shr"), al_sym("pw"), al_sym("sh"))),
+                sexp(al_sym("u>"), al_sym("send"), al_sym("rlen")),
+                sexp(al_sym("u>"), al_sym("st_off"), al_sym("dlen")),
+                sexp(al_sym("u<"), sexp(al_sym("-"), al_sym("dlen"), al_sym("st_off")), int64_t{64}),
+                sexp(al_sym("<"), al_sym("st_off"), al_sym("min_st")),
+                sexp(al_sym("<"), al_sym("plen"), int64_t{19456})
+              ),
+              sexp(al_sym("tailcall"), "rt_prim_oob_val")
+            )
           ),
           sexp(
             al_sym("if"),
@@ -9534,8 +9559,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                 int64_t{32},
                                 sexp(
                                   al_sym("or"),
-                                  sexp(al_sym("shl"), al_sym("pw"), int64_t{16}),
-                                  sexp(al_sym("shl"), al_sym("nmcu"), int64_t{40})
+                                  sexp(al_sym("shl"), al_sym("mode"), int64_t{12}),
+                                  sexp(
+                                    al_sym("or"),
+                                    sexp(al_sym("shl"), al_sym("pw"), int64_t{16}),
+                                    sexp(al_sym("shl"), al_sym("nmcu"), int64_t{40})
+                                  )
                                 )
                               )
                             )
@@ -9585,8 +9614,12 @@ template <typename C> inline auto al_reverse(const C& xs) {
                                   int64_t{32},
                                   sexp(
                                     al_sym("or"),
-                                    sexp(al_sym("shl"), al_sym("pw"), int64_t{16}),
-                                    sexp(al_sym("shl"), al_sym("nmcu"), int64_t{40})
+                                    sexp(al_sym("shl"), al_sym("mode"), int64_t{12}),
+                                    sexp(
+                                      al_sym("or"),
+                                      sexp(al_sym("shl"), al_sym("pw"), int64_t{16}),
+                                      sexp(al_sym("shl"), al_sym("nmcu"), int64_t{40})
+                                    )
                                   )
                                 )
                               )

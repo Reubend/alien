@@ -3402,15 +3402,19 @@ function xanSCollectTidsLoop(n: bigint, acc: XanIntlist): XanIntlist {
   }
 }
 
-/** Find an exact opposing coefficient vector in a short hypothesis prefix. A miss still goes to full search. */
+/** Find an exact opposing coefficient vector across all hypotheses (fast-filtering on leading variable id). */
 // local
-function xanSQuickOpposite(hyps: readonly unknown[], idx: bigint, cs: readonly unknown[], threshold: unknown): bigint | null {
-  if (((hyps === null) || (idx > 32n))) {
+function xanSQuickOpposite(hyps: readonly unknown[], idx: bigint, v0: bigint, cs: readonly unknown[], threshold: unknown): bigint | null {
+  if ((hyps === null)) {
     return null;
-  } else if (((caar(hyps) > threshold) && al_equal(cdar(hyps), cs))) {
-    return idx;
   } else {
-    return xanSQuickOpposite(tail(hyps), al_wrap((idx + 1n)), cs, threshold);
+    const h = head(hyps);
+    const hcs = tail(h);
+    if ((pairp(hcs) && (caar(hcs) === v0) && (head(h) > threshold) && al_equal(hcs, cs))) {
+      return idx;
+    } else {
+      return xanSQuickOpposite(tail(hyps), al_wrap((idx + 1n)), v0, cs, threshold);
+    }
   }
 }
 
@@ -3433,7 +3437,8 @@ function xanSQuickCg(hyps: readonly unknown[]): unknown {
     } else if ((tail(hyps) === null)) {
       return null;
     } else {
-      const idx = xanSQuickOpposite(tail(hyps), 1n, xanLinNegCoeffs(tail(h), null), (0n - head(h)));
+      const ncs = xanLinNegCoeffs(tail(h), null);
+      const idx = xanSQuickOpposite(tail(hyps), 1n, caar(ncs), ncs, (0n - head(h)));
       if ((idx === null)) {
         return null;
       } else {

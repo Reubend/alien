@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 189 fns, 0 structs | 4 effectful]
+// [Alien pure view (rust) | 191 fns, 0 structs | 4 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -2060,16 +2060,34 @@ pub fn xaire_resolve_data_val(kind: String, payload: Val) -> Val {
     } else if (kind == "symbol") {
         (true, (if symbolp(payload) { payload } else { string_to_symbol(payload.to_string()) }))
     } else if (kind == "bigint") {
-        (true, (if numberp(payload) { payload } else { (if stringp(payload) { (payload as i64) } else { (payload.to_string() as i64) }) }))
-    } else if (kind == "f64") {
-        (true, (if f64p(payload) { payload } else { (if numberp(payload) { f64(payload) } else { (if stringp(payload) { {
-            let fv = xaire_parse_f64_str(payload);
-            if f64p(fv) {
-                fv
+        if (numberp(payload) && (!f64p(payload))) {
+            (true, payload)
+        } else if stringp(payload) {
+            let iv = xaire_parse_int_str(payload);
+            if numberp(iv) {
+                (true, iv)
             } else {
-                f64(0)
+                (None, concat("invalid bigint payload: ", payload))
             }
-        } } else { f64(0) }) }) }))
+        } else {
+            (None, "invalid bigint payload")
+        }
+    } else if (kind == "f64") {
+        if f64p(payload) {
+            (true, payload)
+        } else if numberp(payload) {
+            (true, f64(payload))
+        } else if (stringp(payload) || symbolp(payload)) {
+            let s = (if symbolp(payload) { symbol_to_string(payload) } else { payload });
+            let fv = xaire_parse_f64_str(s);
+            if f64p(fv) {
+                (true, fv)
+            } else {
+                (None, concat("invalid f64 payload: ", s))
+            }
+        } else {
+            (None, "invalid f64 payload")
+        }
     } else if (kind == "vec") {
         (true, (if vecp(payload) { payload } else { (if payload.is_none() { vec![] } else { (if al_truthy(&(xaire_proper_list_p(payload))) { xaire_list_to_vec(payload) } else { vec![payload] }) }) }))
     } else if (kind == "pair") {
@@ -2922,32 +2940,64 @@ pub fn xaire_clamp_str_idx(idx: i64, slen: i64) -> i64 {
     }
 }
 
-/// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
-pub fn xaire_rt_nth_loop(i: i64, xs: Val, dgen: XaaeGenSet, mem: XaaeMemMap) -> Val {
-    let (ok, dv) = xaire_deref_mem(xs, dgen, mem);
-    if ok.is_none() {
-        (None, dv)
-    } else if (pairp(dv) && (!al_truthy(&(xaire_raw_p(dv)))) && (!al_truthy(&(xaire_special_val_p(dv))))) {
+/// Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+// local
+fn xaire_rt_nth_vis(i: i64, xs: Val, dgen: XaaeGenSet, mem: XaaeMemMap, vis: XaaeGenSet) -> Val {
+    let (ok0, dv0) = xaire_deref(xs, dgen);
+    if ok0.is_none() {
+        (None, dv0)
+    } else if (al_truthy(&(xaire_tag_head_p(dv0, sym("xaire-href")))) &&
+        (nth(2, dv0) == 1) &&
+        (!mem.is_none())) {
+        let addr = nth(1, dv0);
         if (i == 0) {
-            (true, vec![head(dv)])
+            (true, vec![xaire_mem_load(mem, (addr + 8), "val")])
+        } else if vis.contains_key(addr) {
+            (None, vec![sym("trap"), "fuel", "cyclic heap list in nth"])
         } else {
-            xaire_rt_nth_loop((i - 1), tail(dv), dgen, mem)
+            xaire_rt_nth_vis((i - 1), xaire_mem_load(mem, (addr + 16), "val"), dgen, mem, map_put(vis, addr, true))
+        }
+    } else if (pairp(dv0) && (!al_truthy(&(xaire_raw_p(dv0)))) && (!al_truthy(&(xaire_special_val_p(dv0))))) {
+        if (i == 0) {
+            (true, vec![head(dv0)])
+        } else {
+            xaire_rt_nth_vis((i - 1), tail(dv0), dgen, mem, vis)
         }
     } else {
         (true, vec![None])
     }
 }
 
-/// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
-pub fn xaire_rt_reverse_loop(xs: Val, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap) -> Val {
-    let (ok, dv) = xaire_deref_mem(xs, dgen, mem);
-    if ok.is_none() {
-        (None, dv)
-    } else if (pairp(dv) && (!al_truthy(&(xaire_raw_p(dv)))) && (!al_truthy(&(xaire_special_val_p(dv))))) {
-        xaire_rt_reverse_loop(tail(dv), cons(head(dv), acc), dgen, mem)
+/// Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end.
+pub fn xaire_rt_nth_loop(i: i64, xs: Val, dgen: XaaeGenSet, mem: XaaeMemMap) -> Val {
+    xaire_rt_nth_vis(i, xs, dgen, mem, HashMap::new())
+}
+
+/// Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+// local
+fn xaire_rt_reverse_vis(xs: Val, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap, vis: XaaeGenSet) -> Val {
+    let (ok0, dv0) = xaire_deref(xs, dgen);
+    if ok0.is_none() {
+        (None, dv0)
+    } else if (al_truthy(&(xaire_tag_head_p(dv0, sym("xaire-href")))) &&
+        (nth(2, dv0) == 1) &&
+        (!mem.is_none())) {
+        let addr = nth(1, dv0);
+        if vis.contains_key(addr) {
+            (None, vec![sym("trap"), "fuel", "cyclic heap list in reverse"])
+        } else {
+            xaire_rt_reverse_vis(xaire_mem_load(mem, (addr + 16), "val"), cons(xaire_mem_load(mem, (addr + 8), "val"), acc), dgen, mem, map_put(vis, addr, true))
+        }
+    } else if (pairp(dv0) && (!al_truthy(&(xaire_raw_p(dv0)))) && (!al_truthy(&(xaire_special_val_p(dv0))))) {
+        xaire_rt_reverse_vis(tail(dv0), cons(head(dv0), acc), dgen, mem, vis)
     } else {
         (true, acc)
     }
+}
+
+/// Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`.
+pub fn xaire_rt_reverse_loop(xs: Val, acc: XaaeAnyList, dgen: XaaeGenSet, mem: XaaeMemMap) -> Val {
+    xaire_rt_reverse_vis(xs, acc, dgen, mem, HashMap::new())
 }
 
 /// Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`.

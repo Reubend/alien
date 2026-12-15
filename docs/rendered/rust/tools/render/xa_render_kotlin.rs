@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 65 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 66 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -707,8 +707,9 @@ fn xar_kt_render_quote_list(xs: Val, acc: Val) -> String {
     }
 }
 
-/// Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-pub fn xar_kt_render_quote(q: Val) -> String {
+/// Render a scalar quoted Alien datum into Kotlin syntax.
+// local
+fn xar_kt_render_quote_atom(q: Val) -> String {
     if q.is_none() {
         "null"
     } else if al_eq(q, true) {
@@ -721,17 +722,26 @@ pub fn xar_kt_render_quote(q: Val) -> String {
         xar_kt_escape_str(q)
     } else if symbolp(q) {
         xar_kt_escape_str(q.to_string())
-    } else if vecp(q) {
-        xar_kt_render_quote_list(xar_vec_to_list(q), None)
-    } else if pairp(q) {
-        if (symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit"))) {
-            xar_kt_render_quote_list(tail(q), None)
-        } else {
-            xar_kt_render_quote_list(q, None)
-        }
     } else {
         xar_kt_escape_str(format_sexp(q))
     }
+}
+
+/// Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+pub fn xar_kt_render_quote(q: Val) -> String {
+    let cfg = vec!["listOf(", ")", "listOf(", ")", "emptyList()", sym("cons"), "Pair(", ", ", ")"];
+    xar_render_quote_iter(
+        q,
+        xar_kt_render_quote_atom,
+        (|items, _is_vec| {
+            if items.is_none() {
+                "emptyList()"
+            } else {
+                xar_fmt_delim_packed("listOf(", ")", items, "    ", None, 96)
+            }
+        }),
+        cfg
+    )
 }
 
 /// Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
@@ -970,7 +980,7 @@ pub fn xar_kt_render_cond(expr: Val, env: Val, stbl: Val) -> String {
         }
     } else if ((!al_truthy(&(local))) && al_truthy(&(xar_str_eq2(hn, "and", "or"))) && (n >= 2)) {
         xar_fmt_bin_chain(
-            xar_kt_render_cond_list(args, env, stbl, None),
+            xar_kt_render_cond_list(xar_flatten_andor_args(hn, args, env), env, stbl, None),
             (if (hn == "and") { "&&" } else { "||" }),
             "    ",
             96
@@ -1335,17 +1345,18 @@ pub fn xar_kt_render_qq(q: Val, env: Val, stbl: Val, depth: i64) -> String {
 // local
 fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val) -> Val {
     if al_truthy(&(xar_str_eq2(hn, "and", "or"))) {
-        if (!pairp(args)) {
+        let fargs = xar_flatten_andor_args(hn, args, env);
+        if (!pairp(fargs)) {
             if (hn == "and") {
                 "true"
             } else {
                 "false"
             }
-        } else if ((n == 1) || (!pairp(tail(args)))) {
-            xar_kt_render_expr(head(args), env, stbl)
+        } else if (!pairp(tail(fargs))) {
+            xar_kt_render_expr(head(fargs), env, stbl)
         } else {
             xar_fmt_bin_chain(
-                xar_kt_render_cond_list(args, env, stbl, None),
+                xar_kt_render_cond_list(fargs, env, stbl, None),
                 (if (hn == "and") { "&&" } else { "||" }),
                 "    ",
                 96
@@ -1378,14 +1389,39 @@ fn xar_kt_render_std_builtin(hn: String, args: Val, n: i64, env: Val, stbl: Val)
     } else if ((hn == "f64-trunc") && (n == 1)) {
         concat("kotlin.math.truncate(", xar_kt_render_expr(head(args), env, stbl), ")")
     } else if ((hn == "cons") && (n == 2)) {
-        concat("Pair(", xar_kt_render_expr(head(args), env, stbl), ", ", xar_kt_render_expr(head(tail(args)), env, stbl), ")")
+        let (cnt, hs, tail_2) = xar_peel_cons_chain(cons(sym("cons"), args), env, None, 0);
+        if (cnt >= 16) {
+            xar_wrap_cons_chain(
+                "Pair(",
+                ", ",
+                ")",
+                xar_kt_render_expr_list(hs, env, stbl, None),
+                xar_kt_render_expr(tail_2, env, stbl)
+            )
+        } else {
+            concat("Pair(", xar_kt_render_expr(head(args), env, stbl), ", ", xar_kt_render_expr(head(tail(args)), env, stbl), ")")
+        }
     } else if ((hn == "car") && (n == 1)) {
         concat(xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)), ".first")
     } else if ((hn == "cdr") && (n == 1)) {
         concat(xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)), ".second")
     } else if (((hn == "list") || (hn == "vec") || (hn == "__xa_vec_lit")) && (n == 0)) {
         "emptyList()"
-    } else if ((hn == "list") || (hn == "vec") || (hn == "__xa_vec_lit")) {
+    } else if (hn == "__xa_vec_lit") {
+        let (cnt, inner) = xar_peel_singleton_vec(cons(sym("__xa_vec_lit"), args), 0);
+        if (cnt >= 2) {
+            xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl))
+        } else {
+            xar_fmt_delim_packed(
+                "listOf(",
+                ")",
+                xar_kt_render_expr_list(args, env, stbl, None),
+                "    ",
+                None,
+                96
+            )
+        }
+    } else if ((hn == "list") || (hn == "vec")) {
         xar_fmt_delim_packed(
             "listOf(",
             ")",
@@ -1607,11 +1643,16 @@ pub fn xar_kt_render_expr(expr: Val, env: Val, stbl: Val) -> String {
             xar_kt_env_lookup(raw, env, stbl)
         }
     } else if vecp(expr) {
-        let vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, None);
-        if vals.is_none() {
-            "emptyList()"
+        let (cnt, inner) = xar_peel_singleton_vec(expr, 0);
+        if (cnt >= 2) {
+            xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl))
         } else {
-            xar_fmt_delim_packed("listOf(", ")", vals, "    ", None, 96)
+            let vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, None);
+            if vals.is_none() {
+                "emptyList()"
+            } else {
+                xar_fmt_delim_packed("listOf(", ")", vals, "    ", None, 96)
+            }
         }
     } else if pairp(expr) {
         if symbolp(head(expr)) {

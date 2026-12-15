@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 77 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -1192,8 +1192,9 @@ func xarSwRenderQuoteList(xs any, acc any) string {
 	}
 }
 
-// Render quoted Alien data into idiomatic Swift literals (`nil`, `true`, numbers, strings, arrays).
-func xarSwRenderQuote(q any) string {
+// Render a scalar quoted Alien datum into Swift syntax.
+// local
+func xarSwRenderQuoteAtom(q any) string {
 	if (q == nil) {
 		return "nil"
 	} else if alEq(q, true) {
@@ -1206,17 +1207,22 @@ func xarSwRenderQuote(q any) string {
 		return xarSwEscapeStr(q)
 	} else if symbolp(q) {
 		return xarSwEscapeStr(alStr(q))
-	} else if vecp(q) {
-		return xarSwRenderQuoteList(xarVecToList(q), nil)
-	} else if pairp(q) {
-		if (symbolp(alHead(q)) && alEq(alHead(q), alSym("__xa_vec_lit"))) {
-			return xarSwRenderQuoteList(alTail(q), nil)
-		} else {
-			return xarSwRenderQuoteList(q, nil)
-		}
 	} else {
 		return xarSwEscapeStr(formatSexp(q))
 	}
+}
+
+// Render quoted Alien data into idiomatic Swift literals iteratively without stack overflow or O(D^3) blowup.
+func xarSwRenderQuote(q any) string {
+	cfg := []any{"[", "]", "[", "]", "[]", alSym("cons"), "(", ", ", ")"}
+	return xarRenderQuoteIter(
+		q,
+		xarSwRenderQuoteAtom,
+		func(items any, _isVec any) any {
+			return xarFmtDelim("[", "]", items, "    ", nil, 96)
+		},
+		cfg,
+	)
 }
 
 // Parenthesize a Swift subexpression when spaces or a leading unary minus could change operator precedence.
@@ -1323,7 +1329,7 @@ func xarSwRenderCond(expr any, env any, stbl any) string {
 		}
 	} else if ((!alTruthy(local)) && alTruthy(xarStrEq2(hn, "and", "or")) && (n >= 2)) {
 		return xarFmtBinChain(
-			xarSwRenderCondList(args, env, stbl, nil),
+			xarSwRenderCondList(xarFlattenAndorArgs(hn, args, env), env, stbl, nil),
 			func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
 			"    ",
 			96,
@@ -1755,17 +1761,18 @@ func xarSwRenderVecMake(hn string, cnt any, fill any, env any, stbl any) string 
 // local
 func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any {
 	if alTruthy(xarStrEq2(hn, "and", "or")) {
-		if (!pairp(args)) {
+		fargs := xarFlattenAndorArgs(hn, args, env)
+		if (!pairp(fargs)) {
 			if alEqual(hn, "and") {
 				return "true"
 			} else {
 				return "false"
 			}
-		} else if ((n == 1) || (!pairp(alTail(args)))) {
-			return xarSwRenderExpr(alHead(args), env, stbl)
+		} else if (!pairp(alTail(fargs))) {
+			return xarSwRenderExpr(alHead(fargs), env, stbl)
 		} else {
 			return xarFmtBinChain(
-				xarSwRenderCondList(args, env, stbl, nil),
+				xarSwRenderCondList(fargs, env, stbl, nil),
 				func() any { if alEqual(hn, "and") { return "&&" }; return "||" }(),
 				"    ",
 				96,
@@ -1798,14 +1805,32 @@ func xarSwRenderStdBuiltin(hn string, args any, n int64, env any, stbl any) any 
 	} else if (alEqual(hn, "f64-trunc") && (n == 1)) {
 		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".rounded(.towardZero)")
 	} else if (alEqual(hn, "cons") && (n == 2)) {
-		return alCat("(", xarSwRenderExpr(alHead(args), env, stbl), ", ", xarSwRenderExpr(alHead(alTail(args)), env, stbl), ")")
+		cnt, hs, tail := xarPeelConsChain(alCons(alSym("cons"), args), env, nil, 0)
+		if (cnt >= 16) {
+			return xarWrapConsChain(
+				"(",
+				", ",
+				")",
+				xarSwRenderExprList(hs, env, stbl, nil),
+				xarSwRenderExpr(tail, env, stbl),
+			)
+		} else {
+			return alCat("(", xarSwRenderExpr(alHead(args), env, stbl), ", ", xarSwRenderExpr(alHead(alTail(args)), env, stbl), ")")
+		}
 	} else if (alEqual(hn, "car") && (n == 1)) {
 		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".0")
 	} else if (alEqual(hn, "cdr") && (n == 1)) {
 		return alCat(xarSwWrapRecv(xarSwRenderExpr(alHead(args), env, stbl)), ".1")
 	} else if (alEqual(hn, "list") && (n == 0)) {
 		return "[]"
-	} else if (alEqual(hn, "list") || alEqual(hn, "vec") || alEqual(hn, "__xa_vec_lit")) {
+	} else if alEqual(hn, "__xa_vec_lit") {
+		cnt, inner := xarPeelSingletonVec(alCons(alSym("__xa_vec_lit"), args), 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap("[", "]", cnt, xarSwRenderExpr(inner, env, stbl))
+		} else {
+			return xarFmtDelim("[", "]", xarSwRenderExprList(args, env, stbl, nil), "    ", nil, 96)
+		}
+	} else if (alEqual(hn, "list") || alEqual(hn, "vec")) {
 		return xarFmtDelim("[", "]", xarSwRenderExprList(args, env, stbl, nil), "    ", nil, 96)
 	} else if (alEqual(hn, "make-map") && (n == 0)) {
 		return "[:]"
@@ -2029,7 +2054,12 @@ func xarSwRenderExpr(expr any, env any, stbl any) string {
 			return xarSwEnvLookup(raw, env, stbl)
 		}
 	} else if vecp(expr) {
-		return xarFmtDelim("[", "]", xarSwRenderExprList(xarVecToList(expr), env, stbl, nil), "    ", nil, 96)
+		cnt, inner := xarPeelSingletonVec(expr, 0)
+		if (cnt >= 2) {
+			return xarRepeatWrap("[", "]", cnt, xarSwRenderExpr(inner, env, stbl))
+		} else {
+			return xarFmtDelim("[", "]", xarSwRenderExprList(xarVecToList(expr), env, stbl, nil), "    ", nil, 96)
+		}
 	} else if pairp(expr) {
 		if symbolp(alHead(expr)) {
 			return xarSwRenderBuiltinExpr(expr, env, stbl)

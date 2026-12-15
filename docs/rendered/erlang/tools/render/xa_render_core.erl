@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 181 fns, 0 structs | 7 effectful]
+% [Alien pure view (erlang) | 198 fns, 0 structs | 7 effectful]
 -module(alien_mod).
--export([xar_write_stdout/1, xar_write_stderr/1, xar_err/1, xar_rev_append/2, xar_append_fast/2, xar_map_list_loop/3, xar_map_list/2, xar_all_p/2, xar_filter_loop/3, xar_filter/2, xar_proper_list_len_loop/2, xar_proper_list_len/1, xar_proper_list_p/1, xar_proper_prefix/1, xar_ms_since/1, xar_format_ms/1, xar_regular_file_p/1, xar_try_regular_file_p/1, xar_safe_unlink/1, xar_path_join/2, xar_count_lines_loop/4, xar_count_lines/1, xar_str_contains_p/2, xar_spaces_loop/2, xar_indent/1, xar_indent2/1, xar_lang_indent/2, xar_lang_unit/1, xar_indent_cont_loop/6, xar_indent_cont/2, xar_chain_rev_append/2, xar_chain_pad/3, xar_andor_chain/3, xar_py_iife_chain/2, xar_list_needs_wrap_p/3, xar_fmt_delim_items_loop/4, xar_fmt_delim/6, xar_simple_scalar_atom_p/1, xar_fmt_delim_packed/6, xar_fmt_bin_chain_loop/5, xar_fmt_bin_chain/4, xar_has_depth0_nl_loop/6, xar_wrap_py_cond/1, xar_hex_nibble/1, xar_escape_ctrl/1, xar_escape_str_loop/5, xar_escape_str/1, xar_cont_p/5, xar_utf8_seq_len/3, xar_bad_byte_esc/2, xar_ascii_scan4/3, xar_find_non_ascii/3, xar_find_non_ascii_tail/3, xar_fix_bytes/2, xar_list_to_set_loop/2, xar_list_to_set/1, xar_vec_to_list_loop/3, xar_vec_to_list/1, xar_compact_str_loop/6, xar_sanitize_comment_loop/6, xar_sanitize_comment/2, xar_annotate_line/2, xar_t11_synth_def_p/1, xar_t11_src_view/1, xar_skip_shebang/2, xar_skip_ws/3, xar_find_bs_before/3, xar_bar_end/3, xar_atom_end/4, xar_vl_list/2, xar_vl_vec/3, xar_vl/1, xar_lc_first/1, xar_has_vec_loop/1, xar_parse_lisp/1, xar_kw_py/0, xar_kw_js/0, xar_kw_rust/0, xar_kw_map/1, xar_is_alnum_or_under/1, xar_cap_cc/1, xar_is_camel/1, xar_san_special/3, xar_san_loop/7, xar_fix_ident_head/2, xar_last_slash_loop/4, xar_bare_head/1, xar_split_dot_loop/5, xar_fmt_mod_segs/4, xar_fmt_mod_path/3, xar_kw_lang_from_map/1, xar_sanitize_ident/3, xar_qual_prefix_ok/3, xar_top_slash_sym_p/2, xar_sanitize_ident_base/3, xar_pascal_loop/5, xar_pascal_ident/2, xar_mod_flat_segs_loop/4, xar_mod_pascal_segs_loop/3, xar_mod_flat_pfx/3, xar_mod_pascal_pfx/2, xar_inline_mod_p/2, xar_inline_mod_root_p/2, xar_ts_resolve_alias_pfx/3, xar_mod_has_def_p/3, xar_mod_has_type_p/3, xar_top_type_p/2, xar_resolve_mod_sym/4, xar_lookup_pascal_in/5, xar_lookup_pascal/3, xar_env_empty/1, xar_env_empty_s/2, xar_env_rmap/1, xar_env_used/1, xar_env_kw/1, xar_env_curmod/1, xar_env_aliases/1, xar_env_unqual/1, xar_env_with_mod/4, xar_env_with_used/2, xar_merge_used_loop/2, xar_env_fresh_loop/4, xar_env_alloc/4, xar_env_loc_marks_loop/2, xar_env_loc_marks/1, xar_env_alloc_wild/4, xar_env_lookup_in_opt/5, xar_env_lookup_in/4, xar_env_lookup/3, xar_env_lookup_str/3, xar_mangle_fresh/4, xar_mangle_reserved/1, xar_internal_names/0, xar_mangle_marks/2, xar_user_defs_loop/2, xar_qual_mods_loop/2, xar_mangle_marks_pfx/3, xar_mangle_bases_and_map/5, xar_mangle_assign2/10, xar_mark_internal/2, xar_top_slash_mark_one/3, xar_top_slash_field_marks/4, xar_top_slash_marks_loop/3, xar_top_slash_marks/2, xar_synth_ctor_names/3, xar_name_set/2, xar_build_mangle/3, xar_merge_map/2, xar_merge_keys/3, xar_stbl_kw/2, xar_pascal_key_p/1, xar_pascal_ulow/2, xar_pascal_collect/4, xar_pascal_fresh/4, xar_pascal_assign/4, xar_pascal_apply/3, xar_fix_pascal_collisions/1, xar_strip_bang/1, xar_t18c_bor_head_p/1, xar_balanced_wrap_loop/8, xar_balanced_wrap_p/3]).
+-export([xar_write_stdout/1, xar_write_stderr/1, xar_err/1, xar_rev_append/2, xar_append_fast/2, xar_map_list_loop/3, xar_map_list/2, xar_all_p/2, xar_filter_loop/3, xar_filter/2, xar_proper_list_len_loop/2, xar_proper_list_len/1, xar_proper_list_p/1, xar_proper_prefix/1, xar_ms_since/1, xar_format_ms/1, xar_regular_file_p/1, xar_try_regular_file_p/1, xar_safe_unlink/1, xar_path_join/2, xar_count_lines_loop/4, xar_count_lines/1, xar_str_contains_p/2, xar_spaces_loop/2, xar_indent/1, xar_indent2/1, xar_lang_indent/2, xar_lang_unit/1, xar_indent_cont_loop/6, xar_indent_cont/2, xar_chain_rev_append/2, xar_chain_pad/3, xar_andor_chain/3, xar_py_iife_chain/2, xar_list_needs_wrap_p/3, xar_fmt_delim_items_loop/4, xar_fmt_delim/6, xar_simple_scalar_atom_p/1, xar_fmt_delim_packed/6, xar_fmt_bin_chain_loop/5, xar_fmt_bin_chain/4, xar_has_depth0_nl_loop/6, xar_wrap_py_cond/1, xar_hex_nibble/1, xar_escape_ctrl/1, xar_escape_str_loop/5, xar_escape_str/1, xar_cont_p/5, xar_utf8_seq_len/3, xar_bad_byte_esc/2, xar_ascii_scan4/3, xar_find_non_ascii/3, xar_find_non_ascii_tail/3, xar_fix_bytes/2, xar_list_to_set_loop/2, xar_list_to_set/1, xar_vec_to_list_loop/3, xar_vec_to_list/1, xar_compact_str_loop/6, xar_sanitize_comment_loop/6, xar_sanitize_comment/2, xar_annotate_line/2, xar_t11_synth_def_p/1, xar_t11_src_view/1, xar_skip_shebang/2, xar_skip_ws/3, xar_find_bs_before/3, xar_bar_end/3, xar_atom_end/4, xar_vl_list/2, xar_vl_vec/3, xar_vl/1, xar_lc_first/1, xar_has_vec_loop/1, xar_parse_lisp/1, xar_kw_py/0, xar_kw_js/0, xar_kw_rust/0, xar_kw_map/1, xar_is_alnum_or_under/1, xar_cap_cc/1, xar_is_camel/1, xar_san_special/3, xar_san_loop/7, xar_fix_ident_head/2, xar_last_slash_loop/4, xar_bare_head/1, xar_split_dot_loop/5, xar_fmt_mod_segs/4, xar_fmt_mod_path/3, xar_kw_lang_from_map/1, xar_sanitize_ident/3, xar_qual_prefix_ok/3, xar_top_slash_sym_p/2, xar_sanitize_ident_base/3, xar_pascal_loop/5, xar_pascal_ident/2, xar_mod_flat_segs_loop/4, xar_mod_pascal_segs_loop/3, xar_mod_flat_pfx/3, xar_mod_pascal_pfx/2, xar_inline_mod_p/2, xar_inline_mod_root_p/2, xar_ts_resolve_alias_pfx/3, xar_mod_has_def_p/3, xar_mod_has_type_p/3, xar_top_type_p/2, xar_resolve_mod_sym/4, xar_lookup_pascal_in/5, xar_lookup_pascal/3, xar_env_empty/1, xar_env_empty_s/2, xar_env_rmap/1, xar_env_used/1, xar_env_kw/1, xar_env_curmod/1, xar_env_aliases/1, xar_env_unqual/1, xar_env_with_mod/4, xar_env_with_used/2, xar_merge_used_loop/2, xar_env_fresh_loop/4, xar_env_alloc/4, xar_env_loc_marks_loop/2, xar_env_loc_marks/1, xar_env_alloc_wild/4, xar_env_lookup_in_opt/5, xar_env_lookup_in/4, xar_env_lookup/3, xar_env_lookup_str/3, xar_mangle_fresh/4, xar_mangle_reserved/1, xar_internal_names/0, xar_mangle_marks/2, xar_user_defs_loop/2, xar_qual_mods_loop/2, xar_mangle_marks_pfx/3, xar_mangle_bases_and_map/5, xar_mangle_assign2/10, xar_mark_internal/2, xar_top_slash_mark_one/3, xar_top_slash_field_marks/4, xar_top_slash_marks_loop/3, xar_top_slash_marks/2, xar_synth_ctor_names/3, xar_name_set/2, xar_build_mangle/3, xar_merge_map/2, xar_merge_keys/3, xar_stbl_kw/2, xar_pascal_key_p/1, xar_pascal_ulow/2, xar_pascal_collect/4, xar_pascal_fresh/4, xar_pascal_assign/4, xar_pascal_apply/3, xar_fix_pascal_collisions/1, xar_strip_bang/1, xar_t18c_bor_head_p/1, xar_balanced_wrap_loop/8, xar_balanced_wrap_p/3, xar_render_quote_iter/4, xar_peel_singleton_vec/2, xar_repeat_wrap/4, xar_peel_cons_chain/4, xar_wrap_cons_chain/5, xar_flatten_andor_args/3]).
 -export_type([xar_strlist/0, xar_strset/0, xar_strmap/0, xar_parseres/0, xar_mapfn/2, xar_pred/1]).
 
 %% Shared type aliases for common renderer containers and pure higher-order callbacks.
@@ -569,6 +569,18 @@ xar_fmt_delim_items_loop(Items, Unit, Trail, Acc) ->
             xar_fmt_delim_items_loop(Rem, Unit, Trail, al_cons((Unit ++ It ++ EndS), Acc))
     end.
 
+%% Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees).
+% local
+% -spec xar_any_item_over_p(xar_strlist(), integer()) -> boolean().
+xar_any_item_over_p(Items, Cap) ->
+    case (Items =:= nil orelse Items =:= []) of
+        true -> nil;
+        false -> case (al_len(al_car(Items)) > Cap) of
+            true -> true;
+            false -> xar_any_item_over_p(al_cdr(Items), Cap)
+        end
+    end.
+
 %% Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long.
 % -spec xar_fmt_delim(string(), string(), xar_strlist(), string(), boolean(), integer()) -> string().
 xar_fmt_delim(Open, Close, Items, Unit, Trail, Limit) ->
@@ -576,9 +588,12 @@ xar_fmt_delim(Open, Close, Items, Unit, Trail, Limit) ->
         true -> (Open ++ Close);
         false -> case (al_null(al_cdr(Items)) andalso (string_find(al_car(Items), "\n", 0) < 0)) of
             true -> (Open ++ al_car(Items) ++ Close);
-            false -> case al_truthy(xar_list_needs_wrap_p(Items, al_wrap((al_len(Open) + al_len(Close))), Limit)) of
-                true -> (Open ++ "\n" ++ xar_fmt_delim_items_loop(Items, Unit, Trail, nil) ++ Close);
-                false -> (Open ++ string_join(Items, ", ") ++ Close)
+            false -> case al_truthy(xar_any_item_over_p(Items, 8192)) of
+                true -> (Open ++ string_join(Items, ", ") ++ Close);
+                false -> case al_truthy(xar_list_needs_wrap_p(Items, al_wrap((al_len(Open) + al_len(Close))), Limit)) of
+                    true -> (Open ++ "\n" ++ xar_fmt_delim_items_loop(Items, Unit, Trail, nil) ++ Close);
+                    false -> (Open ++ string_join(Items, ", ") ++ Close)
+                end
             end
         end
     end.
@@ -682,15 +697,18 @@ xar_fmt_delim_packed(Open, Close, Items, Unit, Trail, Limit) ->
         true -> (Open ++ Close);
         false -> case (al_null(al_cdr(Items)) andalso (string_find(al_car(Items), "\n", 0) < 0)) of
             true -> (Open ++ al_car(Items) ++ Close);
-            false -> case (not al_truthy(xar_list_needs_wrap_p(Items, al_wrap((al_len(Open) + al_len(Close))), Limit))) of
+            false -> case al_truthy(xar_any_item_over_p(Items, 8192)) of
                 true -> (Open ++ string_join(Items, ", ") ++ Close);
-                false -> case ((xar_proper_list_len(Items) >= 4) andalso al_truthy(xar_all_simple_scalar_atoms_p(Items))) of
-                    true -> Plim = case (Limit > 80) of
-                        true -> 80;
-                        false -> Limit
-                    end,
-                    (Open ++ "\n" ++ xar_fmt_delim_packed_loop(Items, Unit, Trail, Plim, al_len(Unit), nil, 0, nil) ++ Close);
-                    false -> (Open ++ "\n" ++ xar_fmt_delim_items_loop(Items, Unit, Trail, nil) ++ Close)
+                false -> case (not al_truthy(xar_list_needs_wrap_p(Items, al_wrap((al_len(Open) + al_len(Close))), Limit))) of
+                    true -> (Open ++ string_join(Items, ", ") ++ Close);
+                    false -> case ((xar_proper_list_len(Items) >= 4) andalso al_truthy(xar_all_simple_scalar_atoms_p(Items))) of
+                        true -> Plim = case (Limit > 80) of
+                            true -> 80;
+                            false -> Limit
+                        end,
+                        (Open ++ "\n" ++ xar_fmt_delim_packed_loop(Items, Unit, Trail, Plim, al_len(Unit), nil, 0, nil) ++ Close);
+                        false -> (Open ++ "\n" ++ xar_fmt_delim_items_loop(Items, Unit, Trail, nil) ++ Close)
+                    end
                 end
             end
         end
@@ -3087,6 +3105,388 @@ xar_balanced_wrap_p(S, Open, Close) ->
                 false -> nil
             end;
         false -> nil
+    end.
+
+%% Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`).
+% local
+xar_quote_split_list(Xs, Acc) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> {values, lists:reverse(Acc), nil, nil};
+        false -> case ((is_list(Xs) andalso Xs =/= []) andalso
+            (not (is_atom(al_car(Xs)) andalso (al_car(Xs) =:= '__xa_vec_lit')))) of
+            true -> xar_quote_split_list(al_cdr(Xs), al_cons(al_car(Xs), Acc));
+            false -> {values, lists:reverse(Acc), true, Xs}
+        end
+    end.
+
+%% Push `n` copies of `item` onto `ops` in O(n) tail-recursively.
+% local
+% -spec xar_push_repeat(integer(), any(), any()) -> any().
+xar_push_repeat(N, Item, Ops) ->
+    case (N =< 0) of
+        true -> Ops;
+        false -> xar_push_repeat(al_wrap((N - 1)), Item, al_cons(Item, Ops))
+    end.
+
+%% Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`.
+% local
+% -spec xar_quote_push_seq(any(), string(), any(), boolean()) -> any().
+xar_quote_push_seq(Relems, Sep, TailOps, First) ->
+    case (Relems =:= nil orelse Relems =:= []) of
+        true -> TailOps;
+        false ->
+            Op1 = al_cons(val, al_car(Relems)),
+            Ops1 = case al_truthy(First) of
+                true -> al_cons(Op1, TailOps);
+                false -> [Op1 | al_cons(al_cons(lit, Sep), TailOps)]
+            end,
+            xar_quote_push_seq(al_cdr(Relems), Sep, Ops1, nil)
+    end.
+
+%% Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`.
+% local
+% -spec xar_quote_push_cons_ops(any(), string(), string(), any()) -> any().
+xar_quote_push_cons_ops(Relems, Dopen, Dsep, TailOps) ->
+    case (Relems =:= nil orelse Relems =:= []) of
+        true -> TailOps;
+        false ->
+            xar_quote_push_cons_ops(
+                al_cdr(Relems),
+                Dopen,
+                Dsep,
+                [al_cons(lit, Dopen) | [al_cons(val, al_car(Relems)) | al_cons(al_cons(lit, Dsep), TailOps)]]
+            )
+    end.
+
+%% Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+%% cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+% local
+% -spec xar_quote_stream_loop(any(), any(), any(), xar_strlist()) -> string().
+xar_quote_stream_loop(Ops, AtomFn, Cfg, RevFrags) ->
+    case (Ops =:= nil orelse Ops =:= []) of
+        true -> bytes_concat(lists:reverse(RevFrags));
+        false ->
+            Op = al_car(Ops),
+            Rem = al_cdr(Ops),
+            Tag = al_car(Op),
+            Val = al_cdr(Op),
+            case (Tag =:= lit) of
+                true -> xar_quote_stream_loop(Rem, AtomFn, Cfg, al_cons(Val, RevFrags));
+                false -> case (is_tuple(Val) andalso element(1, Val) =:= al_vec) of
+                    true -> xar_quote_stream_loop(
+                        al_cons([lst | al_cons(true, xar_vec_to_list(Val))], Rem),
+                        AtomFn,
+                        Cfg,
+                        RevFrags
+                    );
+                    false -> case ((Tag =:= val) andalso (is_list(Val) andalso Val =/= [])) of
+                        true -> IsVec = (is_atom(al_car(Val)) andalso (al_car(Val) =:= '__xa_vec_lit')),
+                        xar_quote_stream_loop(
+                            al_cons([lst | al_cons(IsVec, case al_truthy(IsVec) of
+                                true -> al_cdr(Val);
+                                false -> Val
+                            end)], Rem),
+                            AtomFn,
+                            Cfg,
+                            RevFrags
+                        );
+                        false -> case (Tag =:= val) of
+                            true -> xar_quote_stream_loop(Rem, AtomFn, Cfg, al_cons(AtomFn(Val), RevFrags));
+                            false -> IsVec_1 = al_car(Val),
+                            Xs = al_cdr(Val),
+                            {values, Elems, Imp, Tail} = xar_quote_split_list(Xs, nil),
+                            case ((not al_truthy(Imp)) andalso (Elems =:= nil orelse Elems =:= [])) of
+                                true -> S = case al_truthy(IsVec_1) of
+                                    true -> (al_at(Cfg, 2) ++ al_at(Cfg, 3));
+                                    false -> al_at(Cfg, 4)
+                                end,
+                                xar_quote_stream_loop(Rem, AtomFn, Cfg, al_cons(S, RevFrags));
+                                false -> case (not al_truthy(Imp)) of
+                                    true -> Opn = case al_truthy(IsVec_1) of
+                                        true -> al_at(Cfg, 2);
+                                        false -> al_at(Cfg, 0)
+                                    end,
+                                    Cls = case al_truthy(IsVec_1) of
+                                        true -> al_at(Cfg, 3);
+                                        false -> al_at(Cfg, 1)
+                                    end,
+                                    Ops1 = xar_quote_push_seq(lists:reverse(Elems), ", ", al_cons(al_cons(lit, Cls), Rem), true),
+                                    xar_quote_stream_loop(al_cons(al_cons(lit, Opn), Ops1), AtomFn, Cfg, RevFrags);
+                                    false -> case (al_at(Cfg, 5) =:= 'erl-bar') of
+                                        true -> Ops0 = case al_truthy(IsVec_1) of
+                                            true -> al_cons(al_cons(lit, "}"), Rem);
+                                            false -> Rem
+                                        end,
+                                        Ops1_1 = al_cons(al_cons(lit, al_at(Cfg, 8)), Ops0),
+                                        Ops2 = [al_cons(lit, al_at(Cfg, 7)) | al_cons(al_cons(val, Tail), Ops1_1)],
+                                        Ops3 = xar_quote_push_seq(lists:reverse(Elems), ", ", Ops2, true),
+                                        Ops4 = al_cons(al_cons(lit, al_at(Cfg, 6)), Ops3),
+                                        Ops5 = case al_truthy(IsVec_1) of
+                                            true -> al_cons(al_cons(lit, "{al_vec, "), Ops4);
+                                            false -> Ops4
+                                        end,
+                                        xar_quote_stream_loop(Ops5, AtomFn, Cfg, RevFrags);
+                                        false -> N = xar_proper_list_len(Elems),
+                                        Ops1_2 = xar_push_repeat(N, al_cons(lit, al_at(Cfg, 8)), Rem),
+                                        Ops2_1 = al_cons(al_cons(val, Tail), Ops1_2),
+                                        Ops3_1 = xar_quote_push_cons_ops(lists:reverse(Elems), al_at(Cfg, 6), al_at(Cfg, 7), Ops2_1),
+                                        xar_quote_stream_loop(Ops3_1, AtomFn, Cfg, RevFrags)
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+    end.
+
+%% Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`.
+% local
+% -spec xar_quote_fold_dot(any(), boolean(), xar_strlist(), string()) -> string().
+xar_quote_fold_dot(Cfg, IsVec, Racc, TailS) ->
+    case (al_at(Cfg, 5) =:= 'erl-bar') of
+        true ->
+            Inner = (al_at(Cfg, 6) ++ string_join(lists:reverse(Racc), ", ") ++ al_at(Cfg, 7) ++ TailS ++ al_at(Cfg, 8)),
+            case al_truthy(IsVec) of
+                true -> ("{al_vec, " ++ Inner ++ "}");
+                false -> Inner
+            end;
+        false -> xar_wrap_cons_chain(al_at(Cfg, 6), al_at(Cfg, 7), al_at(Cfg, 8), lists:reverse(Racc), TailS)
+    end.
+
+%% Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16.
+% local
+% -spec xar_render_quote_loop(atom(), any(), any(), integer(), any(), any(), any()) -> string().
+xar_render_quote_loop(Mode, Cur, Stk, Depth, AtomFn, FmtListFn, Cfg) ->
+    case (Mode =:= enter) of
+        true -> case (Depth >= 16) of
+            true -> xar_render_quote_loop(
+                ret,
+                xar_quote_stream_loop([al_cons(val, Cur)], AtomFn, Cfg, nil),
+                Stk,
+                Depth,
+                AtomFn,
+                FmtListFn,
+                Cfg
+            );
+            false -> case (is_tuple(Cur) andalso element(1, Cur) =:= al_vec) of
+                true -> Elems = xar_vec_to_list(Cur),
+                case (Elems =:= nil orelse Elems =:= []) of
+                    true -> xar_render_quote_loop(ret, FmtListFn(nil, true), Stk, Depth, AtomFn, FmtListFn, Cfg);
+                    false ->
+                        xar_render_quote_loop(
+                            enter,
+                            al_car(Elems),
+                            al_cons(al_vec([qlist, true, nil, al_cdr(Elems), nil, nil]), Stk),
+                            al_wrap((Depth + 1)),
+                            AtomFn,
+                            FmtListFn,
+                            Cfg
+                        )
+                end;
+                false -> case (is_list(Cur) andalso Cur =/= []) of
+                    true -> IsVec = (is_atom(al_car(Cur)) andalso (al_car(Cur) =:= '__xa_vec_lit')),
+                    Xs = case al_truthy(IsVec) of
+                        true -> al_cdr(Cur);
+                        false -> Cur
+                    end,
+                    {values, Elems_1, Imp, Tail} = xar_quote_split_list(Xs, nil),
+                    case ((not al_truthy(Imp)) andalso (Elems_1 =:= nil orelse Elems_1 =:= [])) of
+                        true -> xar_render_quote_loop(ret, FmtListFn(nil, IsVec), Stk, Depth, AtomFn, FmtListFn, Cfg);
+                        false -> case (Elems_1 =:= nil orelse Elems_1 =:= []) of
+                            true -> xar_render_quote_loop(enter, Tail, Stk, Depth, AtomFn, FmtListFn, Cfg);
+                            false -> xar_render_quote_loop(
+                                enter,
+                                al_car(Elems_1),
+                                al_cons(al_vec([qlist, IsVec, Imp, al_cdr(Elems_1), Tail, nil]), Stk),
+                                al_wrap((Depth + 1)),
+                                AtomFn,
+                                FmtListFn,
+                                Cfg
+                            )
+                        end
+                    end;
+                    false -> xar_render_quote_loop(ret, AtomFn(Cur), Stk, Depth, AtomFn, FmtListFn, Cfg)
+                end
+            end
+        end;
+        false -> case (Stk =:= nil orelse Stk =:= []) of
+            true -> Cur;
+            false -> Fr = al_car(Stk),
+            Rest = al_cdr(Stk),
+            Tag = al_at(Fr, 0),
+            case (Tag =:= qtail) of
+                true ->
+                    xar_render_quote_loop(
+                        ret,
+                        xar_quote_fold_dot(Cfg, al_at(Fr, 1), al_at(Fr, 2), Cur),
+                        Rest,
+                        al_wrap((Depth - 1)),
+                        AtomFn,
+                        FmtListFn,
+                        Cfg
+                    );
+                false ->
+                    IsVec_1 = al_at(Fr, 1),
+                    Imp_1 = al_at(Fr, 2),
+                    Rem = al_at(Fr, 3),
+                    Tail_1 = al_at(Fr, 4),
+                    Nacc = al_cons(Cur, al_at(Fr, 5)),
+                    case (not (Rem =:= nil orelse Rem =:= [])) of
+                        true -> xar_render_quote_loop(
+                            enter,
+                            al_car(Rem),
+                            al_cons(al_vec([qlist, IsVec_1, Imp_1, al_cdr(Rem), Tail_1, Nacc]), Rest),
+                            Depth,
+                            AtomFn,
+                            FmtListFn,
+                            Cfg
+                        );
+                        false -> case al_truthy(Imp_1) of
+                            true -> xar_render_quote_loop(
+                                enter,
+                                Tail_1,
+                                al_cons(al_vec([qtail, IsVec_1, Nacc]), Rest),
+                                Depth,
+                                AtomFn,
+                                FmtListFn,
+                                Cfg
+                            );
+                            false -> xar_render_quote_loop(
+                                ret,
+                                FmtListFn(lists:reverse(Nacc), IsVec_1),
+                                Rest,
+                                al_wrap((Depth - 1)),
+                                AtomFn,
+                                FmtListFn,
+                                Cfg
+                            )
+                        end
+                    end
+            end
+        end
+    end.
+
+%% Entry point for O(N) stack-safe quoted-datum rendering across all target languages.
+% -spec xar_render_quote_iter(any(), any(), any(), any()) -> string().
+xar_render_quote_iter(Q, AtomFn, FmtListFn, Cfg) ->
+    xar_render_quote_loop(enter, Q, nil, 0, AtomFn, FmtListFn, Cfg).
+
+%% Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack.
+% -spec xar_peel_singleton_vec(any(), integer()) -> any().
+xar_peel_singleton_vec(Expr, Count) ->
+    case ((is_tuple(Expr) andalso element(1, Expr) =:= al_vec) andalso (al_len(Expr) =:= 1)) of
+        true -> xar_peel_singleton_vec(al_at(Expr, 0), al_wrap((Count + 1)));
+        false -> case ((is_list(Expr) andalso Expr =/= []) andalso
+            is_atom(al_car(Expr)) andalso
+            (al_car(Expr) =:= '__xa_vec_lit') andalso
+            al_pairp(al_cdr(Expr)) andalso
+            al_null(al_cdr(al_cdr(Expr)))) of
+            true -> xar_peel_singleton_vec(al_car(al_cdr(Expr)), al_wrap((Count + 1)));
+            false -> {values, Count, Expr}
+        end
+    end.
+
+%% Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`.
+% -spec xar_repeat_wrap(string(), string(), integer(), string()) -> string().
+xar_repeat_wrap(Open, Close, Count, Inner) ->
+    Sfxs = xar_push_repeat(Count, Close, nil),
+    Parts = xar_push_repeat(Count, Open, al_cons(Inner, Sfxs)),
+    bytes_concat(Parts).
+
+%% Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack.
+% -spec xar_peel_cons_chain(any(), any(), any(), integer()) -> any().
+xar_peel_cons_chain(Expr, Env, HeadsRev, Count) ->
+    case ((is_list(Expr) andalso Expr =/= []) andalso
+        is_atom(al_car(Expr)) andalso
+        (al_str(al_car(Expr)) =:= "cons") andalso
+        al_null(maps:get("cons", xar_env_rmap(Env), nil)) andalso
+        (xar_proper_list_len(al_cdr(Expr)) =:= 2)) of
+        true ->
+            xar_peel_cons_chain(
+                al_car(al_cdr(al_cdr(Expr))),
+                Env,
+                al_cons(al_car(al_cdr(Expr)), HeadsRev),
+                al_wrap((Count + 1))
+            );
+        false -> {values, Count, lists:reverse(HeadsRev), Expr}
+    end.
+
+%% Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`.
+% local
+% -spec xar_wrap_cons_loop(string(), string(), string(), xar_strlist(), xar_strlist(), xar_strlist(), string()) -> string().
+xar_wrap_cons_loop(Open, Sep, Close, Hs, RevPfxs, Sfxs, TailS) ->
+    case (Hs =:= nil orelse Hs =:= []) of
+        true -> bytes_concat(xar_chain_rev_append(RevPfxs, al_cons(TailS, Sfxs)));
+        false ->
+            xar_wrap_cons_loop(
+                Open,
+                Sep,
+                Close,
+                al_cdr(Hs),
+                [Sep | [al_car(Hs) | al_cons(Open, RevPfxs)]],
+                al_cons(Close, Sfxs),
+                TailS
+            )
+    end.
+
+%% Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`.
+% -spec xar_wrap_cons_chain(string(), string(), string(), xar_strlist(), string()) -> string().
+xar_wrap_cons_chain(Open, Sep, Close, Heads, TailS) ->
+    xar_wrap_cons_loop(Open, Sep, Close, Heads, nil, nil, TailS).
+
+%% Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep.
+% local
+% -spec xar_andor_deep_loop(string(), any(), integer()) -> boolean().
+xar_andor_deep_loop(Hn, Xs, Limit) ->
+    case (Limit =< 0) of
+        true -> true;
+        false -> case (not (is_list(Xs) andalso Xs =/= [])) of
+            true -> nil;
+            false -> LastE = xar_list_last(Xs),
+            FirstE = al_car(Xs),
+            case ((is_list(LastE) andalso LastE =/= []) andalso
+                is_atom(al_car(LastE)) andalso
+                (al_str(al_car(LastE)) =:= Hn) andalso
+                al_pairp(al_cdr(LastE))) of
+                true -> xar_andor_deep_loop(Hn, al_cdr(LastE), al_wrap((Limit - 1)));
+                false -> case ((is_list(FirstE) andalso FirstE =/= []) andalso
+                    is_atom(al_car(FirstE)) andalso
+                    (al_str(al_car(FirstE)) =:= Hn) andalso
+                    al_pairp(al_cdr(FirstE))) of
+                    true -> xar_andor_deep_loop(Hn, al_cdr(FirstE), al_wrap((Limit - 1)));
+                    false -> nil
+                end
+            end
+        end
+    end.
+
+%% Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack.
+% local
+% -spec xar_flatten_andor_wl(string(), any(), any()) -> any().
+xar_flatten_andor_wl(Hn, Wl, Acc) ->
+    case (Wl =:= nil orelse Wl =:= []) of
+        true -> lists:reverse(Acc);
+        false ->
+            Cur = al_car(Wl),
+            Rem = al_cdr(Wl),
+            case ((is_list(Cur) andalso Cur =/= []) andalso
+                is_atom(al_car(Cur)) andalso
+                (al_str(al_car(Cur)) =:= Hn) andalso
+                al_pairp(al_cdr(Cur)) andalso
+                al_truthy(xar_proper_list_p(al_cdr(Cur)))) of
+                true -> xar_flatten_andor_wl(Hn, xar_append_fast(al_cdr(Cur), Rem), Acc);
+                false -> xar_flatten_andor_wl(Hn, Rem, al_cons(Cur, Acc))
+            end
+    end.
+
+%% Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS.
+% -spec xar_flatten_andor_args(string(), any(), any()) -> any().
+xar_flatten_andor_args(Hn, Args, Env) ->
+    case (al_null(maps:get(Hn, xar_env_rmap(Env), nil)) andalso
+        al_truthy(xar_andor_deep_loop(Hn, Args, 8))) of
+        true -> xar_flatten_andor_wl(Hn, Args, nil);
+        false -> Args
     end.
 
 %% Alien semantics helpers

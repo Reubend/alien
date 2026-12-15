@@ -4025,15 +4025,65 @@ function xarStDeepIfcondOk() {
   const langs = ["py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"];
   const sIf = ("(def f (x) " + xarStNestSrc("(if x ", 4000n, "1", " 0)", null, null) + ")\n");
   const sCd = ("(def f (x) " + xarStNestSrc("(cond (x ", 1500n, "1", ") (t 0))", null, null) + ")\n");
+  const sQt = ("(def f () " + xarStNestSrc("'", 2000n, "x", "", null, null) + ")\n");
+  const sVc = ("(def f () " + xarStNestSrc("#(", 4000n, "1", ")", null, null) + ")\n");
+  const sCs = ("(def f () " + xarStNestSrc("(cons 1 ", 2000n, "nil", ")", null, null) + ")\n");
+  const sAn = ("(def f (x) " + xarStNestSrc("(and x ", 1200n, "x", ")", null, null) + ")\n");
+  const sOr = ("(def f (x) " + xarStNestSrc("(or x ", 1200n, "x", ")", null, null) + ")\n");
   const pIf = xarParseLisp(sIf);
   const pCd = xarParseLisp(sCd);
+  const pQt = xarParseLisp(sQt);
+  const pVc = xarParseLisp(sVc);
+  const pCs = xarParseLisp(sCs);
+  const pAn = xarParseLisp(sAn);
+  const pOr = xarParseLisp(sOr);
   return (
     al_truthy(head(pIf))
       ? (
         al_truthy(head(pCd))
           ? (
-            al_truthy(xarStDeepAllLangsOk(sIf, tail(pIf), langs))
-              ? xarStDeepAllLangsOk(sCd, tail(pCd), langs)
+            al_truthy(head(pQt))
+              ? (
+                al_truthy(head(pVc))
+                  ? (
+                    al_truthy(head(pCs))
+                      ? (
+                        al_truthy(head(pAn))
+                          ? (
+                            al_truthy(head(pOr))
+                              ? (
+                                al_truthy(xarStDeepAllLangsOk(sIf, tail(pIf), langs))
+                                  ? (
+                                    al_truthy(xarStDeepAllLangsOk(sCd, tail(pCd), langs))
+                                      ? (
+                                        al_truthy(xarStDeepAllLangsOk(sQt, tail(pQt), langs))
+                                          ? (
+                                            al_truthy(xarStDeepAllLangsOk(sVc, tail(pVc), langs))
+                                              ? (
+                                                al_truthy(xarStDeepAllLangsOk(sCs, tail(pCs), langs))
+                                                  ? (
+                                                    al_truthy(xarStDeepAllLangsOk(sAn, tail(pAn), langs))
+                                                      ? xarStDeepAllLangsOk(sOr, tail(pOr), langs)
+                                                      : null
+                                                  )
+                                                  : null
+                                              )
+                                              : null
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
               : null
           )
           : null

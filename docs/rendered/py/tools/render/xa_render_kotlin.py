@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 65 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 66 fns, 0 structs | 0 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -634,8 +634,9 @@ def xar_kt_render_quote_list(xs, acc) -> str:
     else:
         return xar_kt_fold_cons(acc, xar_kt_render_quote(xs))
 
-# Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-def xar_kt_render_quote(q) -> str:
+# Render a scalar quoted Alien datum into Kotlin syntax.
+# local
+def xar_kt_render_quote_atom(q) -> str:
     if (q is None):
         return "null"
     elif al_eq(q, True):
@@ -648,15 +649,22 @@ def xar_kt_render_quote(q) -> str:
         return xar_kt_escape_str(q)
     elif symbolp(q):
         return xar_kt_escape_str(str(q))
-    elif vecp(q):
-        return xar_kt_render_quote_list(xar_vec_to_list(q), None)
-    elif pairp(q):
-        if (symbolp(head(q)) and al_eq(head(q), sym("__xa_vec_lit"))):
-            return xar_kt_render_quote_list(tail(q), None)
-        else:
-            return xar_kt_render_quote_list(q, None)
     else:
         return xar_kt_escape_str(format_sexp(q))
+
+# Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+def xar_kt_render_quote(q) -> str:
+    cfg = ["listOf(", ")", "listOf(", ")", "emptyList()", sym("cons"), "Pair(", ", ", ")"]
+    return xar_render_quote_iter(
+        q,
+        xar_kt_render_quote_atom,
+        (lambda items, _is_vec: (
+            "emptyList()"
+            if (items is None)
+            else xar_fmt_delim_packed("listOf(", ")", items, "    ", None, 96)
+        )),
+        cfg
+    )
 
 # Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
 def xar_kt_wrap_recv(s: str) -> str:
@@ -884,7 +892,7 @@ def xar_kt_render_cond(expr, env, stbl) -> str:
             return ("!" + xar_kt_wrap_recv(xar_kt_render_cond(inner, env, stbl)))
     elif ((not al_truthy(local)) and al_truthy(xar_str_eq2(hn, "and", "or")) and (n >= 2)):
         return xar_fmt_bin_chain(
-            xar_kt_render_cond_list(args, env, stbl, None),
+            xar_kt_render_cond_list(xar_flatten_andor_args(hn, args, env), env, stbl, None),
             ("&&" if al_equal(hn, "and") else "||"),
             "    ",
             96
@@ -1212,16 +1220,17 @@ def xar_kt_render_qq(q, env, stbl, depth: int) -> str:
 # local
 def xar_kt_render_std_builtin(hn: str, args, n: int, env, stbl):
     if al_truthy(xar_str_eq2(hn, "and", "or")):
-        if (not pairp(args)):
+        fargs = xar_flatten_andor_args(hn, args, env)
+        if (not pairp(fargs)):
             if al_equal(hn, "and"):
                 return "true"
             else:
                 return "false"
-        elif (al_num_eq(n, 1) or (not pairp(tail(args)))):
-            return xar_kt_render_expr(head(args), env, stbl)
+        elif (not pairp(tail(fargs))):
+            return xar_kt_render_expr(head(fargs), env, stbl)
         else:
             return xar_fmt_bin_chain(
-                xar_kt_render_cond_list(args, env, stbl, None),
+                xar_kt_render_cond_list(fargs, env, stbl, None),
                 ("&&" if al_equal(hn, "and") else "||"),
                 "    ",
                 96
@@ -1253,7 +1262,17 @@ def xar_kt_render_std_builtin(hn: str, args, n: int, env, stbl):
     elif (al_equal(hn, "f64-trunc") and al_num_eq(n, 1)):
         return ("kotlin.math.truncate(" + xar_kt_render_expr(head(args), env, stbl) + ")")
     elif (al_equal(hn, "cons") and al_num_eq(n, 2)):
-        return ("Pair(" + xar_kt_render_expr(head(args), env, stbl) + ", " + xar_kt_render_expr(head(tail(args)), env, stbl) + ")")
+        cnt, hs, tail_2 = xar_peel_cons_chain(cons(sym("cons"), args), env, None, 0)
+        if (cnt >= 16):
+            return xar_wrap_cons_chain(
+                "Pair(",
+                ", ",
+                ")",
+                xar_kt_render_expr_list(hs, env, stbl, None),
+                xar_kt_render_expr(tail_2, env, stbl)
+            )
+        else:
+            return ("Pair(" + xar_kt_render_expr(head(args), env, stbl) + ", " + xar_kt_render_expr(head(tail(args)), env, stbl) + ")")
     elif (al_equal(hn, "car") and al_num_eq(n, 1)):
         return (xar_kt_wrap_recv(xar_kt_render_expr(head(args), env, stbl)) + ".first")
     elif (al_equal(hn, "cdr") and al_num_eq(n, 1)):
@@ -1261,7 +1280,20 @@ def xar_kt_render_std_builtin(hn: str, args, n: int, env, stbl):
     elif ((al_equal(hn, "list") or al_equal(hn, "vec") or al_equal(hn, "__xa_vec_lit")) and
         al_num_eq(n, 0)):
         return "emptyList()"
-    elif (al_equal(hn, "list") or al_equal(hn, "vec") or al_equal(hn, "__xa_vec_lit")):
+    elif al_equal(hn, "__xa_vec_lit"):
+        cnt, inner = xar_peel_singleton_vec(cons(sym("__xa_vec_lit"), args), 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl))
+        else:
+            return xar_fmt_delim_packed(
+                "listOf(",
+                ")",
+                xar_kt_render_expr_list(args, env, stbl, None),
+                "    ",
+                None,
+                96
+            )
+    elif (al_equal(hn, "list") or al_equal(hn, "vec")):
         return xar_fmt_delim_packed(
             "listOf(",
             ")",
@@ -1470,11 +1502,15 @@ def xar_kt_render_expr(expr, env, stbl) -> str:
         else:
             return xar_kt_env_lookup(raw, env, stbl)
     elif vecp(expr):
-        vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, None)
-        if (vals is None):
-            return "emptyList()"
+        cnt, inner = xar_peel_singleton_vec(expr, 0)
+        if (cnt >= 2):
+            return xar_repeat_wrap("listOf(", ")", cnt, xar_kt_render_expr(inner, env, stbl))
         else:
-            return xar_fmt_delim_packed("listOf(", ")", vals, "    ", None, 96)
+            vals = xar_kt_render_expr_list(xar_vec_to_list(expr), env, stbl, None)
+            if (vals is None):
+                return "emptyList()"
+            else:
+                return xar_fmt_delim_packed("listOf(", ")", vals, "    ", None, 96)
     elif pairp(expr):
         if symbolp(head(expr)):
             return xar_kt_render_builtin_expr(expr, env, stbl)

@@ -694,6 +694,36 @@
   (let ((s0 (ok (l/comp-strength 10.0 8.0 5.0 7.0 3.0 2.0))))
     (and (r/ok-p (l/comp-ply-failure s0 100.0 -50.0 20.0 -0.4)) (ulp-strength-loop s0 1 1))))
 
+;; True when a one-ply unit-thickness laminate's A block equals comp-qbar bit for bit (comp-ply and comp-qbar share one sin/cos kernel).
+(def- ply-qbar-same? ((m l/CompLamina) (lim l/CompLimits) (env f64-vec) (th f64)) -> bool
+  (let ((q (ok (l/comp-qbar m th)))
+        (a (ok (l/comp-abd-matrix (ok (l/comp-abd (list (ok (l/comp-ply m th 1.0 0.0 0.0 0.0 0.0))) env lim))))))
+    (and (f64= (f64-vec-ref q 0) (f64-vec-ref a 0)) (f64= (f64-vec-ref q 1) (f64-vec-ref a 7))
+         (f64= (f64-vec-ref q 2) (f64-vec-ref a 1)) (f64= (f64-vec-ref q 3) (f64-vec-ref a 14))
+         (f64= (f64-vec-ref q 4) (f64-vec-ref a 2)) (f64= (f64-vec-ref q 5) (f64-vec-ref a 8)))))
+
+;; A-block lanes [A11 A12 A16 A26 A66] of the shared-object palindrome [t0 t1 t2]s at 0.125 thickness.
+(def- pal-a-lanes ((m l/CompLamina) (lim l/CompLimits) (env f64-vec) (t0 f64) (t1 f64) (t2 f64)) -> f64-vec
+  (let* ((p0 (ok (l/comp-ply m t0 0.125 0.0 0.0 0.0 0.0))) (p1 (ok (l/comp-ply m t1 0.125 0.0 0.0 0.0 0.0)))
+         (p2 (ok (l/comp-ply m t2 0.125 0.0 0.0 0.0 0.0)))
+         (a (ok (l/comp-abd-matrix (ok (l/comp-abd (list p0 p1 p2 p2 p1 p0) env lim))))))
+    (f64-vec-from-list (list (f64-vec-ref a 0) (f64-vec-ref a 1) (f64-vec-ref a 2) (f64-vec-ref a 8) (f64-vec-ref a 14)))))
+
+;; True when every lane of v equals the pinned binary64 value (all pins are nonzero, so f64= is bit-exact here).
+(def- lanes-are? ((v f64-vec) (a f64) (b f64) (c f64) (d f64) (e f64)) -> bool
+  (and (f64= (f64-vec-ref v 0) a) (f64= (f64-vec-ref v 1) b) (f64= (f64-vec-ref v 2) c)
+       (f64= (f64-vec-ref v 3) d) (f64= (f64-vec-ref v 4) e)))
+
+;; Verifies swing-216 review findings: small-angle comp-ply keeps the math_pure kernel and palindrome A sums keep base order.
+(def- swing216-parity-ok? ((h Fixtures)) -> bool
+  (let ((m (ok (l/comp-lamina 140.0 10.0 5.0 0.3))) (lim (fixtures-lim h)) (env (fixtures-env h)))
+    (and (ply-qbar-same? m lim env 0.1) (ply-qbar-same? m lim env 0.15) (ply-qbar-same? m lim env 0.3)
+         (ply-qbar-same? m lim env -0.39269908169872414)
+         (lanes-are? (pal-a-lanes m lim env 0.5235987755982988 1.0471975511965976 1.2)
+           29.278912392794766 17.53941468947459 15.798472455791654 23.57675632187236 19.02485681744008)
+         (lanes-are? (pal-a-lanes m lim env 1.5707963267948966 0.7853981633974483 -0.7853981633974483)
+           24.64234363767074 17.881020848310566 4.523093408065799e-17 1.9576960738706207e-15 19.36646297627606))))
+
 ;; Completes only after every trial returned without raising or publishing a nonfinite success.
 (def main () -> str
   (let* ((lim (l/comp-default-limits)) (short (ok (l/comp-limits 1 1 1)))
@@ -707,6 +737,6 @@
              (pade-and-mono-regressions-ok? fx) (sym-pal-cancel-overflow-ok? fx) (sym-inv-and-scan-ok? fx)
              (fused-identity-regressions-ok? fx) (cofactor-and-hashin-hu-ok? fx) (forged-raw-f64-rejected? fx)
              (fast-trig-abd-scan-boundaries-ok? fx) (reciprocity-trig-subnormal-ok?) (low-hu-and-pal-forgery-ok? fx)
-             (swing203-forgery-regressions-ok? fx) (ulp-strength-forgeries-rejected?))
+             (swing203-forgery-regressions-ok? fx) (ulp-strength-forgeries-rejected?) (swing216-parity-ok? fx))
       "COMP_LAM_EDGE_OK trials=51200 finite=4800 rejected=46400 raises=0 nonfinite_ok=0 ALL_TESTS_PASSED"
       (error (cat "unexpected finite control count " (str n))))))

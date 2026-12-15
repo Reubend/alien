@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 65 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 66 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xar_kt_indent/1, xar_kt_escape_str/1, xar_kt_kw_map/0, xar_kt_mod_ns/2, xar_kt_sanitize_ident/2, xar_kt_pascal_ident/2, xar_kt_field_ident/2, xar_kt_build_mangle/2, xar_kt_stbl_kw/1, xar_kt_env_empty/1, xar_kt_env_alloc/2, xar_kt_env_alloc_wild/2, xar_kt_env_apply_import/3, xar_kt_env_seed_top_defs/3, xar_kt_lookup_pascal/4, xar_kt_env_lookup/3, xar_kt_render_type_list/6, xar_kt_render_type_tp/5, xar_kt_render_type/4, xar_kt_int_lit/1, xar_kt_f64_lit/1, xar_kt_render_quote/1, xar_kt_wrap_recv/1, xar_kt_render_expr_list/4, xar_kt_bool_expr_p/3, xar_kt_is_string_ty_p/1, xar_kt_str_expr_p/3, xar_kt_render_cond/3, xar_kt_qual_type/4, xar_kt_render_iife/3, xar_kt_render_values_expr/1, xar_kt_render_qq/4, xar_kt_render_expr/3]).
 
@@ -798,9 +798,10 @@ xar_kt_render_quote_list(Xs, Acc) ->
         end
     end.
 
-%% Render quoted Alien data into idiomatic Kotlin literals (`null`, `true`, numbers, strings, `listOf`).
-% -spec xar_kt_render_quote(any()) -> string().
-xar_kt_render_quote(Q) ->
+%% Render a scalar quoted Alien datum into Kotlin syntax.
+% local
+% -spec xar_kt_render_quote_atom(any()) -> string().
+xar_kt_render_quote_atom(Q) ->
     case (Q =:= nil orelse Q =:= []) of
         true -> "null";
         false -> case (Q =:= true) of
@@ -813,22 +814,27 @@ xar_kt_render_quote(Q) ->
                         true -> xar_kt_escape_str(Q);
                         false -> case is_atom(Q) of
                             true -> xar_kt_escape_str(al_str(Q));
-                            false -> case (is_tuple(Q) andalso element(1, Q) =:= al_vec) of
-                                true -> xar_kt_render_quote_list(xar_vec_to_list(Q), nil);
-                                false -> case (is_list(Q) andalso Q =/= []) of
-                                    true -> case (is_atom(al_car(Q)) andalso (al_car(Q) =:= '__xa_vec_lit')) of
-                                        true -> xar_kt_render_quote_list(al_cdr(Q), nil);
-                                        false -> xar_kt_render_quote_list(Q, nil)
-                                    end;
-                                    false -> xar_kt_escape_str(format_sexp(Q))
-                                end
-                            end
+                            false -> xar_kt_escape_str(format_sexp(Q))
                         end
                     end
                 end
             end
         end
     end.
+
+%% Render quoted Alien data into idiomatic Kotlin literals iteratively without stack overflow or O(D^3) blowup.
+% -spec xar_kt_render_quote(any()) -> string().
+xar_kt_render_quote(Q) ->
+    Cfg = al_vec(["listOf(", ")", "listOf(", ")", "emptyList()", cons, "Pair(", ", ", ")"]),
+    xar_render_quote_iter(
+        Q,
+        fun xar_kt_render_quote_atom/1,
+        fun(Items, _IsVec) -> case (Items =:= nil orelse Items =:= []) of
+                true -> "emptyList()";
+                false -> xar_fmt_delim_packed("listOf(", ")", Items, "    ", nil, 96)
+            end end,
+        Cfg
+    ).
 
 %% Parenthesize a Kotlin receiver expression when spaces or a leading unary minus could change precedence.
 % -spec xar_kt_wrap_recv(string()) -> string().
@@ -1086,7 +1092,7 @@ xar_kt_render_cond(Expr, Env, Stbl) ->
             end;
             false -> case ((not al_truthy(Local)) andalso al_truthy(xar_str_eq2(Hn, "and", "or")) andalso (N >= 2)) of
                 true -> xar_fmt_bin_chain(
-                    xar_kt_render_cond_list(Args, Env, Stbl, nil),
+                    xar_kt_render_cond_list(xar_flatten_andor_args(Hn, Args, Env), Env, Stbl, nil),
                     case (Hn =:= "and") of
                         true -> "&&";
                         false -> "||"
@@ -1520,15 +1526,16 @@ xar_kt_render_qq(Q, Env, Stbl, Depth) ->
 % -spec xar_kt_render_std_builtin(string(), any(), integer(), any(), any()) -> any().
 xar_kt_render_std_builtin(Hn, Args, N, Env, Stbl) ->
     case al_truthy(xar_str_eq2(Hn, "and", "or")) of
-        true -> case (not (is_list(Args) andalso Args =/= [])) of
+        true -> Fargs = xar_flatten_andor_args(Hn, Args, Env),
+        case (not (is_list(Fargs) andalso Fargs =/= [])) of
             true -> case (Hn =:= "and") of
                 true -> "true";
                 false -> "false"
             end;
-            false -> case ((N =:= 1) orelse (not al_pairp(al_cdr(Args)))) of
-                true -> xar_kt_render_expr(al_car(Args), Env, Stbl);
+            false -> case (not al_pairp(al_cdr(Fargs))) of
+                true -> xar_kt_render_expr(al_car(Fargs), Env, Stbl);
                 false -> xar_fmt_bin_chain(
-                    xar_kt_render_cond_list(Args, Env, Stbl, nil),
+                    xar_kt_render_cond_list(Fargs, Env, Stbl, nil),
                     case (Hn =:= "and") of
                         true -> "&&";
                         false -> "||"
@@ -1566,90 +1573,108 @@ xar_kt_render_std_builtin(Hn, Args, N, Env, Stbl) ->
                                             false -> case ((Hn =:= "f64-trunc") andalso (N =:= 1)) of
                                                 true -> ("kotlin.math.truncate(" ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ ")");
                                                 false -> case ((Hn =:= "cons") andalso (N =:= 2)) of
-                                                    true -> ("Pair(" ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ ", " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")");
+                                                    true -> {values, Cnt, Hs, Tail} = xar_peel_cons_chain(al_cons(cons, Args), Env, nil, 0),
+                                                    case (Cnt >= 16) of
+                                                        true ->
+                                                            xar_wrap_cons_chain(
+                                                                "Pair(",
+                                                                ", ",
+                                                                ")",
+                                                                xar_kt_render_expr_list(Hs, Env, Stbl, nil),
+                                                                xar_kt_render_expr(Tail, Env, Stbl)
+                                                            );
+                                                        false -> ("Pair(" ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ ", " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")")
+                                                    end;
                                                     false -> case ((Hn =:= "car") andalso (N =:= 1)) of
                                                         true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".first");
                                                         false -> case ((Hn =:= "cdr") andalso (N =:= 1)) of
                                                             true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".second");
                                                             false -> case (((Hn =:= "list") orelse (Hn =:= "vec") orelse (Hn =:= "__xa_vec_lit")) andalso (N =:= 0)) of
                                                                 true -> "emptyList()";
-                                                                false -> case ((Hn =:= "list") orelse (Hn =:= "vec") orelse (Hn =:= "__xa_vec_lit")) of
-                                                                    true -> xar_fmt_delim_packed("listOf(", ")", xar_kt_render_expr_list(Args, Env, Stbl, nil), "    ", nil, 96);
-                                                                    false -> case ((Hn =:= "make-map") andalso (N =:= 0)) of
-                                                                        true -> "emptyMap()";
-                                                                        false -> case (Hn =:= "map") of
-                                                                            true -> xar_kt_render_map_expr(Args, Env, Stbl);
-                                                                            false -> case (((Hn =:= "vec-make") orelse
-                                                                                    (Hn =:= "i64-vec-make") orelse
-                                                                                    (Hn =:= "f64-vec-make") orelse
-                                                                                    (Hn =:= "i32-vec-make") orelse
-                                                                                    (Hn =:= "f32-vec-make") orelse
-                                                                                    (Hn =:= "u8-vec-make")) andalso
-                                                                                (N =:= 2)) of
-                                                                                true -> xar_kt_render_vec_make(Hn, al_car(Args), al_car(al_cdr(Args)), Env, Stbl);
-                                                                                false -> case (((Hn =:= "vec-ref") orelse
-                                                                                        (Hn =:= "at") orelse
-                                                                                        (Hn =:= "i64-vec-ref") orelse
-                                                                                        (Hn =:= "f64-vec-ref") orelse
-                                                                                        (Hn =:= "i32-vec-ref") orelse
-                                                                                        (Hn =:= "f32-vec-ref") orelse
-                                                                                        (Hn =:= "u8-vec-ref")) andalso
+                                                                false -> case (Hn =:= "__xa_vec_lit") of
+                                                                    true -> {values, Cnt_1, Inner} = xar_peel_singleton_vec(al_cons('__xa_vec_lit', Args), 0),
+                                                                    case (Cnt_1 >= 2) of
+                                                                        true -> xar_repeat_wrap("listOf(", ")", Cnt_1, xar_kt_render_expr(Inner, Env, Stbl));
+                                                                        false -> xar_fmt_delim_packed("listOf(", ")", xar_kt_render_expr_list(Args, Env, Stbl, nil), "    ", nil, 96)
+                                                                    end;
+                                                                    false -> case ((Hn =:= "list") orelse (Hn =:= "vec")) of
+                                                                        true -> xar_fmt_delim_packed("listOf(", ")", xar_kt_render_expr_list(Args, Env, Stbl, nil), "    ", nil, 96);
+                                                                        false -> case ((Hn =:= "make-map") andalso (N =:= 0)) of
+                                                                            true -> "emptyMap()";
+                                                                            false -> case (Hn =:= "map") of
+                                                                                true -> xar_kt_render_map_expr(Args, Env, Stbl);
+                                                                                false -> case (((Hn =:= "vec-make") orelse
+                                                                                        (Hn =:= "i64-vec-make") orelse
+                                                                                        (Hn =:= "f64-vec-make") orelse
+                                                                                        (Hn =:= "i32-vec-make") orelse
+                                                                                        (Hn =:= "f32-vec-make") orelse
+                                                                                        (Hn =:= "u8-vec-make")) andalso
                                                                                     (N =:= 2)) of
-                                                                                    true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ "[" ++ xar_kt_render_idx_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "]");
-                                                                                    false -> case (((Hn =:= "map-get") orelse (Hn =:= "get")) andalso (N =:= 2)) of
-                                                                                        true -> case xar_t15_kt_record_get(al_car(Args), al_car(al_cdr(Args)), Env, Stbl) of
-                                                                                            AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                                                                            _ ->
-                                                                                                (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ "[" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "]")
-                                                                                        end;
-                                                                                        false -> case (((Hn =:= "map-get-or") orelse (Hn =:= "get-or")) andalso (N =:= 3)) of
-                                                                                            true -> case xar_t15_kt_record_get_or(
-                                                                                                al_car(Args),
-                                                                                                al_car(al_cdr(Args)),
-                                                                                                al_car(al_cdr(al_cdr(Args))),
-                                                                                                Env,
-                                                                                                Stbl
-                                                                                            ) of
-                                                                                                AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                                                                    true -> xar_kt_render_vec_make(Hn, al_car(Args), al_car(al_cdr(Args)), Env, Stbl);
+                                                                                    false -> case (((Hn =:= "vec-ref") orelse
+                                                                                            (Hn =:= "at") orelse
+                                                                                            (Hn =:= "i64-vec-ref") orelse
+                                                                                            (Hn =:= "f64-vec-ref") orelse
+                                                                                            (Hn =:= "i32-vec-ref") orelse
+                                                                                            (Hn =:= "f32-vec-ref") orelse
+                                                                                            (Hn =:= "u8-vec-ref")) andalso
+                                                                                        (N =:= 2)) of
+                                                                                        true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ "[" ++ xar_kt_render_idx_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "]");
+                                                                                        false -> case (((Hn =:= "map-get") orelse (Hn =:= "get")) andalso (N =:= 2)) of
+                                                                                            true -> case xar_t15_kt_record_get(al_car(Args), al_car(al_cdr(Args)), Env, Stbl) of
+                                                                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
                                                                                                 _ ->
-                                                                                                    (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".getOrDefault(" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ", " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ ")")
+                                                                                                    (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ "[" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "]")
                                                                                             end;
-                                                                                            false -> case (al_truthy(xar_str_eq2(Hn, "has", "map-has")) andalso (N =:= 2)) of
-                                                                                                true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".containsKey(" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")");
-                                                                                                false -> case (al_truthy(xar_str_eq2(Hn, "put", "map-put")) andalso (N =:= 3)) of
-                                                                                                    true -> ("(" ++ xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ " + (" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ " to " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ "))");
-                                                                                                    false -> case (al_truthy(xar_str_eq2(Hn, "del", "map-del")) andalso (N =:= 2)) of
-                                                                                                        true -> ("(" ++ xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ " - " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")");
-                                                                                                        false -> case ((Hn =:= "map-fold") andalso (N =:= 3)) of
-                                                                                                            true -> {values, FnNm, E1} = xar_kt_env_alloc(mf_fn, Env),
-                                                                                                            {values, InitNm, E2} = xar_kt_env_alloc(mf_init, E1),
-                                                                                                            {values, MapNm, E3} = xar_kt_env_alloc(mf_map, E2),
-                                                                                                            {values, AccNm, E4} = xar_kt_env_alloc(mf_acc, E3),
-                                                                                                            {values, KvNm, _E5} = xar_kt_env_alloc(mf_kv, E4),
-                                                                                                            ("run { val " ++ FnNm ++ " = " ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ "; val " ++ InitNm ++ " = " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "; val " ++ MapNm ++ " = " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ "; " ++ MapNm ++ ".entries.fold(" ++ InitNm ++ ") { " ++ AccNm ++ ", " ++ KvNm ++ " -> " ++ FnNm ++ "(" ++ AccNm ++ ", " ++ KvNm ++ ".key, " ++ KvNm ++ ".value) } }");
-                                                                                                            false -> case ((Hn =:= "string-length") andalso (N =:= 1)) of
-                                                                                                                true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".length");
-                                                                                                                false -> case ((Hn =:= "len") andalso (N =:= 1)) of
-                                                                                                                    true -> A0 = al_car(Args),
-                                                                                                                    (xar_kt_wrap_recv(xar_kt_render_expr(A0, Env, Stbl)) ++ case al_truthy(xar_kt_str_expr_p(A0, Env, Stbl)) of
+                                                                                            false -> case (((Hn =:= "map-get-or") orelse (Hn =:= "get-or")) andalso (N =:= 3)) of
+                                                                                                true -> case xar_t15_kt_record_get_or(
+                                                                                                    al_car(Args),
+                                                                                                    al_car(al_cdr(Args)),
+                                                                                                    al_car(al_cdr(al_cdr(Args))),
+                                                                                                    Env,
+                                                                                                    Stbl
+                                                                                                ) of
+                                                                                                    AlOr_2 when AlOr_2 =/= nil, AlOr_2 =/= false -> AlOr_2;
+                                                                                                    _ ->
+                                                                                                        (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".getOrDefault(" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ", " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ ")")
+                                                                                                end;
+                                                                                                false -> case (al_truthy(xar_str_eq2(Hn, "has", "map-has")) andalso (N =:= 2)) of
+                                                                                                    true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".containsKey(" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")");
+                                                                                                    false -> case (al_truthy(xar_str_eq2(Hn, "put", "map-put")) andalso (N =:= 3)) of
+                                                                                                        true -> ("(" ++ xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ " + (" ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ " to " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ "))");
+                                                                                                        false -> case (al_truthy(xar_str_eq2(Hn, "del", "map-del")) andalso (N =:= 2)) of
+                                                                                                            true -> ("(" ++ xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ " - " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ ")");
+                                                                                                            false -> case ((Hn =:= "map-fold") andalso (N =:= 3)) of
+                                                                                                                true -> {values, FnNm, E1} = xar_kt_env_alloc(mf_fn, Env),
+                                                                                                                {values, InitNm, E2} = xar_kt_env_alloc(mf_init, E1),
+                                                                                                                {values, MapNm, E3} = xar_kt_env_alloc(mf_map, E2),
+                                                                                                                {values, AccNm, E4} = xar_kt_env_alloc(mf_acc, E3),
+                                                                                                                {values, KvNm, _E5} = xar_kt_env_alloc(mf_kv, E4),
+                                                                                                                ("run { val " ++ FnNm ++ " = " ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ "; val " ++ InitNm ++ " = " ++ xar_kt_render_expr(al_car(al_cdr(Args)), Env, Stbl) ++ "; val " ++ MapNm ++ " = " ++ xar_kt_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl) ++ "; " ++ MapNm ++ ".entries.fold(" ++ InitNm ++ ") { " ++ AccNm ++ ", " ++ KvNm ++ " -> " ++ FnNm ++ "(" ++ AccNm ++ ", " ++ KvNm ++ ".key, " ++ KvNm ++ ".value) } }");
+                                                                                                                false -> case ((Hn =:= "string-length") andalso (N =:= 1)) of
+                                                                                                                    true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".length");
+                                                                                                                    false -> case ((Hn =:= "len") andalso (N =:= 1)) of
+                                                                                                                        true -> A0 = al_car(Args),
+                                                                                                                        (xar_kt_wrap_recv(xar_kt_render_expr(A0, Env, Stbl)) ++ case al_truthy(xar_kt_str_expr_p(A0, Env, Stbl)) of
     true -> ".length";
     false -> ".size"
 end);
-                                                                                                                    false -> case (((Hn =:= "vec-len") orelse
-                                                                                                                            (Hn =:= "map-len") orelse
-                                                                                                                            (Hn =:= "length") orelse
-                                                                                                                            (Hn =:= "i64-vec-len") orelse
-                                                                                                                            (Hn =:= "f64-vec-len") orelse
-                                                                                                                            (Hn =:= "i32-vec-len") orelse
-                                                                                                                            (Hn =:= "f32-vec-len") orelse
-                                                                                                                            (Hn =:= "u8-vec-len")) andalso
-                                                                                                                        (N =:= 1)) of
-                                                                                                                        true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".size");
-                                                                                                                        false -> case ((Hn =:= "print") andalso (N =:= 1)) of
-                                                                                                                            true -> ("println(" ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ ")");
-                                                                                                                            false -> case ((Hn =:= "print") andalso (N > 1)) of
-                                                                                                                                true -> ("println(listOf(" ++ string_join(xar_kt_render_expr_list(Args, Env, Stbl, nil), ", ") ++ ").joinToString(\" \"))");
-                                                                                                                                false -> nil
+                                                                                                                        false -> case (((Hn =:= "vec-len") orelse
+                                                                                                                                (Hn =:= "map-len") orelse
+                                                                                                                                (Hn =:= "length") orelse
+                                                                                                                                (Hn =:= "i64-vec-len") orelse
+                                                                                                                                (Hn =:= "f64-vec-len") orelse
+                                                                                                                                (Hn =:= "i32-vec-len") orelse
+                                                                                                                                (Hn =:= "f32-vec-len") orelse
+                                                                                                                                (Hn =:= "u8-vec-len")) andalso
+                                                                                                                            (N =:= 1)) of
+                                                                                                                            true -> (xar_kt_wrap_recv(xar_kt_render_expr(al_car(Args), Env, Stbl)) ++ ".size");
+                                                                                                                            false -> case ((Hn =:= "print") andalso (N =:= 1)) of
+                                                                                                                                true -> ("println(" ++ xar_kt_render_expr(al_car(Args), Env, Stbl) ++ ")");
+                                                                                                                                false -> case ((Hn =:= "print") andalso (N > 1)) of
+                                                                                                                                    true -> ("println(listOf(" ++ string_join(xar_kt_render_expr_list(Args, Env, Stbl, nil), ", ") ++ ").joinToString(\" \"))");
+                                                                                                                                    false -> nil
+                                                                                                                                end
                                                                                                                             end
                                                                                                                         end
                                                                                                                     end
@@ -1858,10 +1883,15 @@ xar_kt_render_expr(Expr, Env, Stbl) ->
                                     false -> xar_kt_env_lookup(Raw, Env, Stbl)
                                 end;
                                 false -> case (is_tuple(Expr) andalso element(1, Expr) =:= al_vec) of
-                                    true -> Vals = xar_kt_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
-                                    case (Vals =:= nil orelse Vals =:= []) of
-                                        true -> "emptyList()";
-                                        false -> xar_fmt_delim_packed("listOf(", ")", Vals, "    ", nil, 96)
+                                    true -> {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+                                    case (Cnt >= 2) of
+                                        true -> xar_repeat_wrap("listOf(", ")", Cnt, xar_kt_render_expr(Inner, Env, Stbl));
+                                        false ->
+                                            Vals = xar_kt_render_expr_list(xar_vec_to_list(Expr), Env, Stbl, nil),
+                                            case (Vals =:= nil orelse Vals =:= []) of
+                                                true -> "emptyList()";
+                                                false -> xar_fmt_delim_packed("listOf(", ")", Vals, "    ", nil, 96)
+                                            end
                                     end;
                                     false -> case (is_list(Expr) andalso Expr =/= []) of
                                         true -> case is_atom(al_car(Expr)) of

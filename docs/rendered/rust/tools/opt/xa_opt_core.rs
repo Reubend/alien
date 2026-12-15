@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 110 fns, 0 structs | 11 effectful]
+// [Alien pure view (rust) | 108 fns, 0 structs | 11 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -887,39 +887,63 @@ pub fn xao_needs_dec_loop(stk: Val, mode: Val) -> Val {
     }
 }
 
-/// Decode (%f64 ...) wrappers and escaped symbols across a proper or dotted list.
-pub fn xao_fl_dec_list(x: Val, acc: Val, mode: Val) -> Val {
-    if al_truthy(&(xao_fl_form_p(x))) {
-        xao_rev_append(acc, xao_fl_lit(head(tail(x)), mode))
-    } else if pairp(x) {
-        xao_fl_dec_list(tail(x), cons(xao_fl_dec_m_core(head(x), mode), acc), mode)
+/// Self-tail-recursive O(1)-stack float-wrapper decoder over explicit list/vector continuation frames.
+/// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+fn xao_fl_dec_work(ret_p: bool, val: Val, stk: Vec<Vec<Val>>, mode: i64) -> Val {
+    if al_truthy(&(ret_p)) {
+        if stk.is_none() {
+            val
+        } else {
+            let fr = head(stk);
+            let rest = tail(stk);
+            let k = al_at(fr, 0);
+            if (k == 0) {
+                let tail_2 = al_at(fr, 1);
+                let acc = cons(val, al_at(fr, 2));
+                if al_truthy(&(xao_fl_form_p(tail_2))) {
+                    xao_fl_dec_work(true, xao_rev_append(acc, xao_fl_lit(head(tail(tail_2)), mode)), rest, mode)
+                } else if pairp(tail_2) {
+                    xao_fl_dec_work(None, head(tail_2), cons(vec![0, tail(tail_2), acc], rest), mode)
+                } else if tail_2.is_none() {
+                    xao_fl_dec_work(true, reverse(acc), rest, mode)
+                } else {
+                    xao_fl_dec_work(None, tail_2, cons(vec![1, acc], rest), mode)
+                }
+            } else if (k == 1) {
+                xao_fl_dec_work(true, xao_rev_append(al_at(fr, 1), val), rest, mode)
+            } else {
+                let v = al_at(fr, 1);
+                let i = al_at(fr, 2);
+                let acc = cons(val, al_at(fr, 3));
+                if (i < 0) {
+                    xao_fl_dec_work(true, apply(vec, acc), rest, mode)
+                } else {
+                    xao_fl_dec_work(None, al_at(v, i), cons(vec![2, v, al_wrap((i - 1)), acc], rest), mode)
+                }
+            }
+        }
+    } else if al_truthy(&(xao_fl_form_p(val))) {
+        xao_fl_dec_work(true, xao_fl_lit(head(tail(val)), mode), stk, mode)
+    } else if pairp(val) {
+        xao_fl_dec_work(None, head(val), cons(vec![0, tail(val), None], stk), mode)
+    } else if vecp(val) {
+        let n = val.len();
+        if (n == 0) {
+            xao_fl_dec_work(true, val, stk, mode)
+        } else {
+            xao_fl_dec_work(None, al_at(val, al_wrap((n - 1))), cons(vec![2, val, al_wrap((n - 2)), None], stk), mode)
+        }
+    } else if ((mode == 1) && symbolp(val)) {
+        xao_fl_dec_work(true, xao_unesc_sym(val), stk, mode)
     } else {
-        xao_rev_append(acc, xao_fl_dec_m_core(x, mode))
+        xao_fl_dec_work(true, val, stk, mode)
     }
 }
 
-/// Decode (%f64 ...) wrappers and escaped symbols across every element of a vector literal.
-pub fn xao_fl_dec_vec(v: Val, i: Val, acc: Val, mode: Val) -> Val {
-    if (i < 0) {
-        apply(vec, acc)
-    } else {
-        xao_fl_dec_vec(v, al_wrap((i - 1)), cons(xao_fl_dec_m_core(al_at(v, i), mode), acc), mode)
-    }
-}
-
-/// Recursively decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in compare mode.
+/// Decode `(%f64 <text>)` wrappers back into `f64` literals (or print sentinels) and unescape `%f64~` symbols in O(1) stack.
 pub fn xao_fl_dec_m_core(x: Val, mode: Val) -> Val {
-    if al_truthy(&(xao_fl_form_p(x))) {
-        xao_fl_lit(head(tail(x)), mode)
-    } else if pairp(x) {
-        xao_fl_dec_list(x, None, mode)
-    } else if vecp(x) {
-        xao_fl_dec_vec(x, al_wrap((x.len() - 1)), None, mode)
-    } else if ((mode == 1) && symbolp(x)) {
-        xao_unesc_sym(x)
-    } else {
-        x
-    }
+    xao_fl_dec_work(None, x, None, mode)
 }
 
 /// Recursively decode internal float wrappers and symbol escapes in compare (1) or print (0) mode.
@@ -1128,37 +1152,63 @@ pub fn xao_needs_enc_loop(stk: Val, check_sym: Val) -> Val {
     }
 }
 
-/// Encode raw f64 atoms and %f64-prefixed symbols across proper and dotted lists after parsing.
-pub fn xao_enc_list(x: Val, acc: Val) -> Val {
-    if pairp(x) {
-        xao_enc_list(tail(x), cons(xao_enc_core(head(x)), acc))
+/// Self-tail-recursive O(1)-stack float-wrapper encoder over explicit list/vector continuation frames.
+/// Frame kinds: 0 list spine #(0 tail rev-acc), 1 dotted tail #(1 rev-acc), 2 vector #(2 vec idx rev-acc).
+// local
+fn xao_enc_work(ret_p: bool, val: Val, stk: Vec<Vec<Val>>) -> Val {
+    if al_truthy(&(ret_p)) {
+        if stk.is_none() {
+            val
+        } else {
+            let fr = head(stk);
+            let rest = tail(stk);
+            let k = al_at(fr, 0);
+            if (k == 0) {
+                let tail_2 = al_at(fr, 1);
+                let acc = cons(val, al_at(fr, 2));
+                if pairp(tail_2) {
+                    xao_enc_work(None, head(tail_2), cons(vec![0, tail(tail_2), acc], rest))
+                } else if tail_2.is_none() {
+                    xao_enc_work(true, reverse(acc), rest)
+                } else if f64p(tail_2) {
+                    xao_enc_work(true, xao_rev_append(acc, xao_fl_enc(tail_2)), rest)
+                } else {
+                    xao_enc_work(None, tail_2, cons(vec![1, acc], rest))
+                }
+            } else if (k == 1) {
+                xao_enc_work(true, xao_rev_append(al_at(fr, 1), val), rest)
+            } else {
+                let v = al_at(fr, 1);
+                let i = al_at(fr, 2);
+                let acc = cons(val, al_at(fr, 3));
+                if (i < 0) {
+                    xao_enc_work(true, apply(vec, acc), rest)
+                } else {
+                    xao_enc_work(None, al_at(v, i), cons(vec![2, v, al_wrap((i - 1)), acc], rest))
+                }
+            }
+        }
+    } else if pairp(val) {
+        xao_enc_work(None, head(val), cons(vec![0, tail(val), None], stk))
+    } else if vecp(val) {
+        let n = val.len();
+        if (n == 0) {
+            xao_enc_work(true, val, stk)
+        } else {
+            xao_enc_work(None, al_at(val, al_wrap((n - 1))), cons(vec![2, val, al_wrap((n - 2)), None], stk))
+        }
+    } else if f64p(val) {
+        xao_enc_work(true, vec![sym("%f64"), f64_to_str(val)], stk)
+    } else if symbolp(val) {
+        xao_enc_work(true, xao_esc_sym(val), stk)
     } else {
-        xao_rev_append(acc, (if f64p(x) { xao_fl_enc(x) } else { xao_enc_core(x) }))
+        xao_enc_work(true, val, stk)
     }
 }
 
-/// Encode raw f64 atoms and %f64-prefixed symbols across every element of a parsed vector.
-pub fn xao_enc_vec(v: Val, i: Val, acc: Val) -> Val {
-    if (i < 0) {
-        apply(vec, acc)
-    } else {
-        xao_enc_vec(v, al_wrap((i - 1)), cons(xao_enc_core(al_at(v, i)), acc))
-    }
-}
-
-/// Recursively wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols so floats stay exact and unforgeable in the e-graph.
+/// Wrap `f64` literals as `(%f64 <text>)` and escape `%f64`-prefixed user symbols in O(1) call stack.
 pub fn xao_enc_core(x: Val) -> Val {
-    if pairp(x) {
-        xao_enc_list(x, None)
-    } else if vecp(x) {
-        xao_enc_vec(x, al_wrap((x.len() - 1)), None)
-    } else if f64p(x) {
-        vec![sym("%f64"), f64_to_str(x)]
-    } else if symbolp(x) {
-        xao_esc_sym(x)
-    } else {
-        x
-    }
+    xao_enc_work(None, x, None)
 }
 
 /// Encode an AST for e-graph rewriting only when a fast pre-scan finds floats or (if `check-sym`) `%f64`-prefixed symbols.

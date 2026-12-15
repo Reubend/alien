@@ -46,6 +46,7 @@ xan_run_self_test() ->
     Pt18c = xan_st_t18c_borrows(),
     Pt21 = xan_st_t21_dyn_refines(),
     Pt21a = xan_st_t21a_newtypes(),
+    Pdeep = xan_st_deep_vc_scaling(),
     Pfs = ((not al_truthy(xan_regular_file_p("/dev/null"))) andalso
         (not al_truthy(xan_regular_file_p("/nonexistent_xan_reg_probe")))),
     Ok = case al_truthy(P1) of
@@ -112,7 +113,11 @@ xan_run_self_test() ->
                                                                                                                                                                                                                                                         true ->
                                                                                                                                                                                                                                                             case al_truthy(Pt21) of
                                                                                                                                                                                                                                                                 true ->
-                                                                                                                                                                                                                                                                    case al_truthy(Pt21a) of true -> Pfs; false -> nil end;
+                                                                                                                                                                                                                                                                    case al_truthy(Pt21a) of
+                                                                                                                                                                                                                                                                        true ->
+                                                                                                                                                                                                                                                                            case al_truthy(Pdeep) of true -> Pfs; false -> nil end;
+                                                                                                                                                                                                                                                                        false -> nil
+                                                                                                                                                                                                                                                                    end;
                                                                                                                                                                                                                                                                 false -> nil
                                                                                                                                                                                                                                                             end;
                                                                                                                                                                                                                                                         false -> nil

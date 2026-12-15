@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 60 fns, 0 structs | 54 effectful]
+// [Alien pure view (go) | 63 fns, 0 structs | 55 effectful]
 // effects: sys-exec=20, spawn=2
 package alien
 
@@ -6891,6 +6891,67 @@ func xaoStTestR29Soundness(laws any, tmpDir any) any {
 	)
 }
 
+// Builds d nested `(module m ... (def f (x) x) ...)` source text iteratively.
+// local
+func xaoStNestedModSrc(d int64, i int64, open []string, close_2 []string) string {
+	if (i >= d) {
+		return alCat(stringJoin(open, ""), "(def f (x) x)", stringJoin(close_2, ""))
+	} else {
+		return xaoStNestedModSrc(d, alWrap((i + 1)), alCons("(module m ", open), alCons(")", close_2))
+	}
+}
+
+// Builds a d-deep nested `(+ (+ ... x 0.0) ...)` expression iteratively for O(1)-stack e-graph/codec verification.
+// local
+func xaoStDeepFloatExpr(d int64, acc any) any {
+	if (d <= 0) {
+		return acc
+	} else {
+		return xaoStDeepFloatExpr(alWrap((d - 1)), []any{alSym("+"), acc, []any{alSym("%f64"), "0.0"}})
+	}
+}
+
+// Regressions for O(D^3) nested-module DoS guard and O(1)-stack xao-add-expr / float-wrapper codec on 50k-deep expressions.
+// local
+// !caps: (!io !fs-ro !try)
+func xaoStNestedModAndDeepAdd(laws any, tmpDir any) bool {
+	msrc := xaoStNestedModSrc(1000, 0, nil, nil)
+	mpr := xaoParseProgramRaw(msrc)
+	mforms := func() any { if alTruthy(alHead(mpr)) { return alTail(mpr) }; return nil }()
+	t0 := sysTimeNs()
+	mres := xaoMgResolve(mforms, tmpDir, nil)
+	mok := alAnd(
+		alHead(mpr),
+		func() any {
+			return alAnd(
+				xaoModDepthExceededP(mforms),
+				func() any {
+					return alAnd(
+						alAt(mres, 1),
+						func() any {
+							return func() any {
+								of, sv, _ := xaoOptimizeProgramGuardedRes(mforms, laws, 4, 250, nil, mres)
+								return ((alAt(sv, 0) == 1) && (alAt(sv, 1) == 0) && (!(of == nil)))
+							}()
+						},
+					)
+				},
+			)
+		},
+	)
+	mMs := xaoMsSince(t0)
+	dexpr := xaoStDeepFloatExpr(50000, alSym("x"))
+	dec := xaoFlDecM(dexpr, 0)
+	enc := xaoEncCore(dec)
+	dok := func() any {
+		rn, eg := xaoAddExpr(dexpr, xaoEgEmpty(), map[any]any{}, map[any]any{})
+		return ((rn >= 0) && (xaoEgNext(eg) > 50000) && pairp(enc))
+	}()
+	ok := alAnd(mok, func() any { return alAnd((mMs < 2000), func() any { return dok }) })
+	print(alCat("  [", func() any { if alTruthy(ok) { return "PASS" }; return "FAIL" }(), "] hostile-nested-module-1k-and-deep-50k-add-expr (mod_ms=", alStr(mMs), ")"))
+	return ok
+}
+
 // Execute the full internal optimizer self-test suite inside a pre-validated private scratch directory. The Lean chain
 // (rule module build plus the kernel checks of three precomputed certificates) runs in the background while the
 // in-process tests run, and its checks are reported after them.
@@ -7259,6 +7320,7 @@ func xaoRunSelfTestIn(tmpDir any) any {
 		xaoStTestT21(laws),
 		xaoStTestT21a(laws),
 		xaoStDeepAndWideAst(laws),
+		xaoStNestedModAndDeepAdd(laws, tmpDir),
 		func() any {
 			symTgt := alCat(tmpDir, "/opt_sym_tgt.txt")
 			symOut := alCat(tmpDir, "/opt_sym.out")

@@ -177,6 +177,7 @@ func xanRunSelfTest() any {
 	pt18c := xanStT18cBorrows()
 	pt21 := xanStT21DynRefines()
 	pt21a := xanStT21aNewtypes()
+	pdeep := xanStDeepVcScaling()
 	pfs := ((!alTruthy(xanRegularFileP("/dev/null"))) &&
 		(!alTruthy(xanRegularFileP("/nonexistent_xan_reg_probe"))))
 	ok := alAnd(
@@ -272,7 +273,12 @@ func xanRunSelfTest() any {
 																																																													return alAnd(
 																																																														pt18c,
 																																																														func() any {
-																																																															return alAnd(pt21, func() any { return alAnd(pt21a, func() any { return pfs }) })
+																																																															return alAnd(
+																																																																pt21,
+																																																																func() any {
+																																																																	return alAnd(pt21a, func() any { return alAnd(pdeep, func() any { return pfs }) })
+																																																																},
+																																																															)
 																																																														},
 																																																													)
 																																																												},

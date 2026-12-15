@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 189 fns, 0 structs | 4 effectful]
+// [Alien pure view (js) | 191 fns, 0 structs | 4 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -53,12 +53,6 @@ function al_vec_ref(v, i) { // negative i counts from the end; out of range is a
 function al_map_get_or(m, k, d) { // preserves nil values when key is present
   if (!(m instanceof Map)) throw new TypeError("map-get-or: expected map");
   return m.has(k) ? m.get(k) : d;
-}
-function al_int(x) { // int: integers unchanged, f64 truncated toward zero, strings parsed leniently (leading space/tab/CR/LF skipped; "12abc" -> 12, "abc" -> 0)
-  if (typeof x === "bigint") return x;
-  if (typeof x === "number") { if (!Number.isFinite(x)) throw new RangeError("int of a non-finite float"); return BigInt(Math.trunc(x)); }
-  if (typeof x === "string") { const m = /^[ \t\n\r]*([+-]?[0-9]+)/.exec(x); return m ? BigInt(m[1]) : 0n; }
-  throw new TypeError("int: unsupported operand");
 }
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -2242,16 +2236,34 @@ function xaireResolveDataVal(kind, payload) {
   } else if (al_equal(kind, "symbol")) {
     return [true, (symbolp(payload) ? payload : stringToSymbol(al_str(payload)))];
   } else if (al_equal(kind, "bigint")) {
-    return [true, (numberp(payload) ? payload : (stringp(payload) ? al_int(payload) : al_int(al_str(payload))))];
-  } else if (al_equal(kind, "f64")) {
-    return [true, (f64p(payload) ? payload : (numberp(payload) ? f64(payload) : (stringp(payload) ? (() => {
-      const fv = xaireParseF64Str(payload);
-      if (f64p(fv)) {
-        return fv;
+    if ((numberp(payload) && (!f64p(payload)))) {
+      return [true, payload];
+    } else if (stringp(payload)) {
+      const iv = xaireParseIntStr(payload);
+      if (numberp(iv)) {
+        return [true, iv];
       } else {
-        return f64(0n);
+        return [null, ("invalid bigint payload: " + payload)];
       }
-    })() : f64(0n))))];
+    } else {
+      return [null, "invalid bigint payload"];
+    }
+  } else if (al_equal(kind, "f64")) {
+    if (f64p(payload)) {
+      return [true, payload];
+    } else if (numberp(payload)) {
+      return [true, f64(payload)];
+    } else if ((stringp(payload) || symbolp(payload))) {
+      const s = (symbolp(payload) ? symbolToString(payload) : payload);
+      const fv = xaireParseF64Str(s);
+      if (f64p(fv)) {
+        return [true, fv];
+      } else {
+        return [null, ("invalid f64 payload: " + s)];
+      }
+    } else {
+      return [null, "invalid f64 payload"];
+    }
   } else if (al_equal(kind, "vec")) {
     return [true, (vecp(payload) ? payload : ((payload === null) ? [] : (al_truthy(xaireProperListP(payload)) ? xaireListToVec(payload) : [payload])))];
   } else if (al_equal(kind, "pair")) {
@@ -3167,34 +3179,64 @@ function xaireClampStrIdx(idx, slen) {
   }
 }
 
-/** Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end. */
-/** @param {bigint} i @param {unknown} xs @param {XaaeGenSet} dgen @param {XaaeMemMap} mem */
-function xaireRtNthLoop(i, xs, dgen, mem) {
-  const [ok, dv] = xaireDerefMem(xs, dgen, mem);
-  if ((ok === null)) {
-    return [null, dv];
-  } else if ((pairp(dv) && (!al_truthy(xaireRawP(dv))) && (!al_truthy(xaireSpecialValP(dv))))) {
+/** Cycle-guarded helper indexing a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end. */
+// local
+/** @param {bigint} i @param {unknown} xs @param {XaaeGenSet} dgen @param {XaaeMemMap} mem @param {XaaeGenSet} vis */
+function xaireRtNthVis(i, xs, dgen, mem, vis) {
+  const [ok0, dv0] = xaireDeref(xs, dgen);
+  if ((ok0 === null)) {
+    return [null, dv0];
+  } else if ((al_truthy(xaireTagHeadP(dv0, sym("xaire-href"))) && (nth(2n, dv0) === 1n) && (!(mem === null)))) {
+    const addr = nth(1n, dv0);
     if ((i === 0n)) {
-      return [true, [head(dv)]];
+      return [true, [xaireMemLoad(mem, (addr + 8n), "val")]];
+    } else if (vis.has(addr)) {
+      return [null, [sym("trap"), "fuel", "cyclic heap list in nth"]];
     } else {
-      return xaireRtNthLoop((i - 1n), tail(dv), dgen, mem);
+      return xaireRtNthVis((i - 1n), xaireMemLoad(mem, (addr + 16n), "val"), dgen, mem, mapPut(vis, addr, true));
+    }
+  } else if ((pairp(dv0) && (!al_truthy(xaireRawP(dv0))) && (!al_truthy(xaireSpecialValP(dv0))))) {
+    if ((i === 0n)) {
+      return [true, [head(dv0)]];
+    } else {
+      return xaireRtNthVis((i - 1n), tail(dv0), dgen, mem, vis);
     }
   } else {
     return [true, [null]];
   }
 }
 
-/** Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`. */
-/** @param {unknown} xs @param {XaaeAnyList} acc @param {XaaeGenSet} dgen @param {XaaeMemMap} mem */
-function xaireRtReverseLoop(xs, acc, dgen, mem) {
-  const [ok, dv] = xaireDerefMem(xs, dgen, mem);
-  if ((ok === null)) {
-    return [null, dv];
-  } else if ((pairp(dv) && (!al_truthy(xaireRawP(dv))) && (!al_truthy(xaireSpecialValP(dv))))) {
-    return xaireRtReverseLoop(tail(dv), cons(head(dv), acc), dgen, mem);
+/** Tail-recursively indexes a list (host pairs or tag-1 hrefs) for `rt_b_nth`, returning nil past the end. */
+/** @param {bigint} i @param {unknown} xs @param {XaaeGenSet} dgen @param {XaaeMemMap} mem */
+function xaireRtNthLoop(i, xs, dgen, mem) {
+  return xaireRtNthVis(i, xs, dgen, mem, new Map());
+}
+
+/** Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`. */
+// local
+/** @param {unknown} xs @param {XaaeAnyList} acc @param {XaaeGenSet} dgen @param {XaaeMemMap} mem @param {XaaeGenSet} vis */
+function xaireRtReverseVis(xs, acc, dgen, mem, vis) {
+  const [ok0, dv0] = xaireDeref(xs, dgen);
+  if ((ok0 === null)) {
+    return [null, dv0];
+  } else if ((al_truthy(xaireTagHeadP(dv0, sym("xaire-href"))) && (nth(2n, dv0) === 1n) && (!(mem === null)))) {
+    const addr = nth(1n, dv0);
+    if (vis.has(addr)) {
+      return [null, [sym("trap"), "fuel", "cyclic heap list in reverse"]];
+    } else {
+      return xaireRtReverseVis(xaireMemLoad(mem, (addr + 16n), "val"), cons(xaireMemLoad(mem, (addr + 8n), "val"), acc), dgen, mem, mapPut(vis, addr, true));
+    }
+  } else if ((pairp(dv0) && (!al_truthy(xaireRawP(dv0))) && (!al_truthy(xaireSpecialValP(dv0))))) {
+    return xaireRtReverseVis(tail(dv0), cons(head(dv0), acc), dgen, mem, vis);
   } else {
     return [true, acc];
   }
+}
+
+/** Tail-recursively reverses a list (host pairs or tag-1 hrefs) stopping at any non-pair, matching `rt_b_reverse`. */
+/** @param {unknown} xs @param {XaaeAnyList} acc @param {XaaeGenSet} dgen @param {XaaeMemMap} mem */
+function xaireRtReverseLoop(xs, acc, dgen, mem) {
+  return xaireRtReverseVis(xs, acc, dgen, mem, new Map());
 }
 
 /** Converts an f64 to a signed 64-bit integer with exact IEEE-754 range checks matching `rt_b_f64_to_int`. */

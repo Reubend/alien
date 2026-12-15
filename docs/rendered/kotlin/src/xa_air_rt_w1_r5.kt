@@ -5631,23 +5631,40 @@ private fun xaAirRtW1r5JpegDecExtRoutine(): Any? {
                         ),
                         listOf("sb", "i64", listOf("tc-load", "sandbox"))
                     ),
+                    listOf("if", listOf("u>", "mode", 3L), listOf("tailcall", "rt_prim_oob_val")),
                     listOf(
-                        "if",
+                        "let*",
                         listOf(
-                            "or",
-                            listOf("!=", "mode", 0L),
-                            listOf("<", "pw", 16L),
-                            listOf(">", "pw", 1048576L),
-                            listOf("!=", listOf("and", "pw", 15L), 0L),
-                            listOf("<", "nmcu", 0L),
-                            listOf("u>", "nmcu", listOf("shr", "pw", 4L)),
-                            listOf("u>", "send", "rlen"),
-                            listOf("u>", "st_off", "dlen"),
-                            listOf("u<", listOf("-", "dlen", "st_off"), 64L),
-                            listOf("<", "st_off", listOf("*", "pw", 24L)),
-                            listOf("<", "plen", 19456L)
+                            listOf("sh", "i64", listOf("-", 4L, "mode")),
+                            listOf("ms", "i64", listOf("shl", 1L, "sh")),
+                            listOf(
+                                "min_st",
+                                "i64",
+                                listOf(
+                                    "if",
+                                    listOf("==", "mode", 0L),
+                                    listOf("*", "pw", 24L),
+                                    listOf("*", "pw", listOf("*", 3L, "ms"))
+                                )
+                            )
                         ),
-                        listOf("tailcall", "rt_prim_oob_val")
+                        listOf(
+                            "if",
+                            listOf(
+                                "or",
+                                listOf("<", "pw", "ms"),
+                                listOf(">", "pw", 1048576L),
+                                listOf("!=", listOf("and", "pw", listOf("-", "ms", 1L)), 0L),
+                                listOf("<", "nmcu", 0L),
+                                listOf("u>", "nmcu", listOf("shr", "pw", "sh")),
+                                listOf("u>", "send", "rlen"),
+                                listOf("u>", "st_off", "dlen"),
+                                listOf("u<", listOf("-", "dlen", "st_off"), 64L),
+                                listOf("<", "st_off", "min_st"),
+                                listOf("<", "plen", 19456L)
+                            ),
+                            listOf("tailcall", "rt_prim_oob_val")
+                        )
                     ),
                     listOf(
                         "if",
@@ -5758,7 +5775,15 @@ private fun xaAirRtW1r5JpegDecExtRoutine(): Any? {
                                                         listOf(
                                                             "or",
                                                             15L,
-                                                            listOf("or", 32L, listOf("or", listOf("shl", "pw", 16L), listOf("shl", "nmcu", 40L)))
+                                                            listOf(
+                                                                "or",
+                                                                32L,
+                                                                listOf(
+                                                                    "or",
+                                                                    listOf("shl", "mode", 12L),
+                                                                    listOf("or", listOf("shl", "pw", 16L), listOf("shl", "nmcu", 40L))
+                                                                )
+                                                            )
                                                         )
                                                     )
                                                 ),
@@ -5787,7 +5812,15 @@ private fun xaAirRtW1r5JpegDecExtRoutine(): Any? {
                                                             listOf(
                                                                 "or",
                                                                 15L,
-                                                                listOf("or", 32L, listOf("or", listOf("shl", "pw", 16L), listOf("shl", "nmcu", 40L)))
+                                                                listOf(
+                                                                    "or",
+                                                                    32L,
+                                                                    listOf(
+                                                                        "or",
+                                                                        listOf("shl", "mode", 12L),
+                                                                        listOf("or", listOf("shl", "pw", 16L), listOf("shl", "nmcu", 40L))
+                                                                    )
+                                                                )
                                                             )
                                                         )
                                                     ),

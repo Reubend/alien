@@ -3056,22 +3056,23 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
 
 /// Render value-producing `and`/`or` in C++20, using native `&&`/`||` when statically boolean and lazy `al_and`/`al_or` otherwise.
 [[nodiscard]] AlVal xar_cpp_render_andor(auto hn, auto args, auto env, auto stbl) {
-  if (!al_is_pair(args)) {
+  const auto fargs = xar_flatten_andor_args(hn, args, env);
+  if (!al_is_pair(fargs)) {
     if (al_equal(hn, "and")) {
       return "true";
     } else {
       return "nullptr";
     }
-  } else if (!al_is_pair(al_tail(args))) {
-    return xar_cpp_render_expr(al_head(args), env, stbl);
+  } else if (!al_is_pair(al_tail(fargs))) {
+    return xar_cpp_render_expr(al_head(fargs), env, stbl);
   } else {
     const auto stbl_in = xar_cpp_stbl_in_fn(stbl);
-    const auto bt_in = xar_cpp_andor_bt_start(al_tail(args), env, stbl_in, int64_t{1}, int64_t{0});
-    const auto bt_start = al_if(((bt_in == int64_t{1}) && al_truthy(xar_cpp_static_bool_p(al_head(args), env, stbl))), [&]() { return int64_t{0}; }, [&]() { return bt_in; });
+    const auto bt_in = xar_cpp_andor_bt_start(al_tail(fargs), env, stbl_in, int64_t{1}, int64_t{0});
+    const auto bt_start = al_if(((bt_in == int64_t{1}) && al_truthy(xar_cpp_static_bool_p(al_head(fargs), env, stbl))), [&]() { return int64_t{0}; }, [&]() { return bt_in; });
     return xar_cpp_andor_collect(
       hn,
       (al_equal(hn, "and") ? al_str("al_and") : al_str("al_or")),
-      args,
+      fargs,
       env,
       stbl,
       int64_t{0},
@@ -4442,7 +4443,20 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     hn,
     n,
     xar_cpp_m_call(args, env, stbl),
-    "al_cons"(int64_t{2}, "cons"),
+    (al_equal(hn, "cons") && (n == int64_t{2}))([&]() -> AlVal {
+      const auto [cnt, hs, tail] = xar_peel_cons_chain(expr, env, nullptr, int64_t{0});
+      if (cnt >= int64_t{16}) {
+        return xar_wrap_cons_chain(
+          "al_cons(",
+          ", ",
+          ")",
+          xar_cpp_render_expr_list(hs, env, stbl, nullptr),
+          xar_cpp_render_expr(tail, env, stbl)
+        );
+      } else {
+        return xar_cpp_m_call("al_cons(", ")", args, env, stbl);
+      }
+    }()),
     "al_head"(int64_t{1}, "car"),
     "al_tail"(int64_t{1}, "cdr"),
     "al_head(al_tail("("))")(int64_t{1}, "cadr"),
@@ -4611,14 +4625,21 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
     "al_unquote"(int64_t{1}, "unquote"),
     "al_unquote_splice"(int64_t{1}, "unquote-splicing"),
     (al_equal(hn, "->>"))(xar_cpp_render_expr(xar_desugar_thread(args, env), env, stbl)),
-    (al_equal(hn, "__xa_vec_lit"))(xar_fmt_delim(
-      "std::vector<AlVal>{",
-      "}",
-      xar_cpp_render_expr_list(args, env, stbl, nullptr),
-      "  ",
-      true,
-      int64_t{88}
-    )),
+    (al_equal(hn, "__xa_vec_lit"))([&]() -> AlVal {
+      const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+      if (cnt >= int64_t{2}) {
+        return xar_repeat_wrap("std::vector<AlVal>{", "}", cnt, xar_cpp_render_expr(inner, env, stbl));
+      } else {
+        return xar_fmt_delim(
+          "std::vector<AlVal>{",
+          "}",
+          xar_cpp_render_expr_list(args, env, stbl, nullptr),
+          "  ",
+          true,
+          int64_t{88}
+        );
+      }
+    }()),
     (xar_str_eq2(hn, "and", "or"))(xar_cpp_render_andor(hn, args, env, stbl)),
     "al_eq"(int64_t{2}, "eq"),
     "al_equal"(int64_t{2}, "equal"),
@@ -4677,14 +4698,19 @@ template <template <typename...> class V, typename U> inline bool al_is(const U&
       return xar_cpp_env_lookup(raw, env, stbl);
     }
   } else if (al_is_vec(expr)) {
-    return xar_fmt_delim(
-      "std::vector<AlVal>{",
-      "}",
-      xar_cpp_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr),
-      "  ",
-      true,
-      int64_t{88}
-    );
+    const auto [cnt, inner] = xar_peel_singleton_vec(expr, int64_t{0});
+    if (cnt >= int64_t{2}) {
+      return xar_repeat_wrap("std::vector<AlVal>{", "}", cnt, xar_cpp_render_expr(inner, env, stbl));
+    } else {
+      return xar_fmt_delim(
+        "std::vector<AlVal>{",
+        "}",
+        xar_cpp_render_expr_list(xar_vec_to_list(expr), env, stbl, nullptr),
+        "  ",
+        true,
+        int64_t{88}
+      );
+    }
   } else if (al_is_pair(expr)) {
     const auto hd = al_head(expr);
     if (al_is_sym(hd)) {

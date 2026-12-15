@@ -1,6 +1,6 @@
-% [Alien pure view (erlang) | 39 fns, 0 structs | 8 effectful]
+% [Alien pure view (erlang) | 42 fns, 0 structs | 8 effectful]
 -module(alien_mod).
--export([xao_print_help/0, xao_law_definition/1, xao_print_builtin_laws_loop/2, xao_list_builtin_laws/1, xao_default_opts/0, xao_take_str/4, xao_take_lib_dir/3, xao_take_uint/4, xao_parse_args_loop/2, xao_mg_add_macro/4, xao_mg_collect/4, xao_mg_collect_in_file_mod/4, xao_mg_imports/2, xao_mg_in_file_module_p/2, xao_str_has_slash/1, xao_str_has_slash_loop/2, xao_mg_find_mod_in_roots/3, xao_mg_find_mod_file/3, xao_mg_walk/2, xao_mg_push_elems/2, xao_opt_module_form_p/1, xao_opt_trait_form_p/1, xao_opt_impl_form_p/1, xao_impl_type_expr_ok_p/1, xao_opt_param_impl_form_p/1, xao_impl_member_forms/1, xao_opt_defun_form_p/1, xao_mg_guarded_def_p/2, xao_mg_protect_loop/4, xao_mg_restore_loop/4, xao_mg_decl_head_p/1, xao_mg_mentions_p/2, xao_mg_add_atoms/2, xao_mg_scan_toplevel/3, xao_count_defuns/2, xao_mg_resolve/3]).
+-export([xao_print_help/0, xao_law_definition/1, xao_print_builtin_laws_loop/2, xao_list_builtin_laws/1, xao_default_opts/0, xao_take_str/4, xao_take_lib_dir/3, xao_take_uint/4, xao_parse_args_loop/2, xao_mg_add_macro/4, xao_mg_collect/4, xao_mg_collect_in_file_mod/4, xao_mg_imports/2, xao_mg_in_file_module_p/2, xao_str_has_slash/1, xao_str_has_slash_loop/2, xao_mg_find_mod_in_roots/3, xao_mg_find_mod_file/3, xao_mg_walk/2, xao_mg_push_elems/2, xao_opt_module_form_p/1, xao_opt_trait_form_p/1, xao_opt_impl_form_p/1, xao_impl_type_expr_ok_p/1, xao_opt_param_impl_form_p/1, xao_impl_member_forms/1, xao_opt_defun_form_p/1, xao_mg_guarded_def_p/2, xao_mg_protect_loop/4, xao_mg_restore_loop/4, xao_mg_decl_head_p/1, xao_mg_mentions_p/2, xao_mg_add_atoms/2, xao_mg_scan_toplevel/3, xao_mod_depth_exceeded_p/1, xao_count_defuns/2, xao_mg_resolve/3]).
 
 %% Print CLI usage and option descriptions for alien-opt.
 % !caps: !io
@@ -885,53 +885,124 @@ xao_mg_scan_toplevel(Forms, Strict, M) ->
             end
     end.
 
+%% Iterative O(1)-stack check whether `(module ...)` nesting exceeds max-depth (fail-closed guard against O(D^3) nested-module DoS).
+% local
+% -spec xao_mod_depth_work(list({list(any()), integer()}), integer()) -> boolean().
+xao_mod_depth_work(Stk, MaxD) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> nil;
+        false ->
+            It = al_car(Stk),
+            Forms = al_car(It),
+            D = al_cdr(It),
+            Rest = al_cdr(Stk),
+            case (not (is_list(Forms) andalso Forms =/= [])) of
+                true -> xao_mod_depth_work(Rest, MaxD);
+                false ->
+                    F = al_car(Forms),
+                    Tail = al_cdr(Forms),
+                    case ((is_list(F) andalso F =/= []) andalso
+                        (al_car(F) =:= module) andalso
+                        al_pairp(al_cdr(F)) andalso
+                        al_truthy(xao_proper_list_p(F))) of
+                        true ->
+                            case (D >= MaxD) of
+                                true -> true;
+                                false ->
+                                    xao_mod_depth_work(
+                                        al_cons(al_cons(al_cdr(al_cdr(F)), al_wrap((D + 1))), case (is_list(Tail) andalso Tail =/= []) of
+                                            true -> al_cons(al_cons(Tail, D), Rest);
+                                            false -> Rest
+                                        end),
+                                        MaxD
+                                    )
+                            end;
+                        false ->
+                            xao_mod_depth_work(
+                                case (is_list(Tail) andalso Tail =/= []) of
+                                    true -> al_cons(al_cons(Tail, D), Rest);
+                                    false -> Rest
+                                end,
+                                MaxD
+                            )
+                    end
+            end
+    end.
+
+%% True when any `(module ...)` chain in `forms` nests deeper than 16 levels.
+% -spec xao_mod_depth_exceeded_p(list(any())) -> boolean().
+xao_mod_depth_exceeded_p(Forms) ->
+    xao_mod_depth_work([al_cons(Forms, 0)], 16).
+
+%% Iterative O(1)-stack defun counter across top-level, module, and impl forms (avoids stack overflow on deep nesting).
+% local
+% -spec xao_count_defuns_work(list(list(any())), integer()) -> integer().
+xao_count_defuns_work(Stk, Acc) ->
+    case (Stk =:= nil orelse Stk =:= []) of
+        true -> Acc;
+        false ->
+            Forms = al_car(Stk),
+            Rest = al_cdr(Stk),
+            case (not (is_list(Forms) andalso Forms =/= [])) of
+                true -> xao_count_defuns_work(Rest, Acc);
+                false ->
+                    F = al_car(Forms),
+                    Tail = al_cdr(Forms),
+                    R1 = case (is_list(Tail) andalso Tail =/= []) of
+                        true -> al_cons(Tail, Rest);
+                        false -> Rest
+                    end,
+                    case ((is_list(F) andalso F =/= []) andalso
+                        (al_car(F) =:= module) andalso
+                        (xao_proper_list_len(F) >= 2) andalso
+                        is_atom(al_car(al_cdr(F)))) of
+                        true -> xao_count_defuns_work(al_cons(al_cdr(al_cdr(F)), R1), Acc);
+                        false -> case al_truthy(xao_opt_impl_form_p(F)) of
+                            true -> xao_count_defuns_work(al_cons(al_cdr(al_cdr(F)), R1), Acc);
+                            false -> case al_truthy(xao_opt_param_impl_form_p(F)) of
+                                true -> xao_count_defuns_work(al_cons(al_cdr(al_cdr(al_cdr(F))), R1), Acc);
+                                false -> case al_truthy(xao_opt_defun_form_p(F)) of
+                                    true -> xao_count_defuns_work(R1, al_wrap((Acc + 1)));
+                                    false -> xao_count_defuns_work(R1, Acc)
+                                end
+                            end
+                        end
+                    end
+            end
+    end.
+
 %% Count valid defun forms at top level and inside modules and impls, parameterized impls included (for fail-closed
 %% stats when imports are unresolved).
 % -spec xao_count_defuns(list(any()), integer()) -> integer().
 xao_count_defuns(Forms, Acc) ->
-    case (Forms =:= nil orelse Forms =:= []) of
-        true -> Acc;
-        false ->
-            F = al_car(Forms),
-            case ((is_list(F) andalso F =/= []) andalso
-                (al_car(F) =:= module) andalso
-                (xao_proper_list_len(F) >= 2) andalso
-                is_atom(al_car(al_cdr(F)))) of
-                true -> xao_count_defuns(al_cdr(Forms), xao_count_defuns(al_cdr(al_cdr(F)), Acc));
-                false -> case al_truthy(xao_opt_impl_form_p(F)) of
-                    true -> xao_count_defuns(al_cdr(Forms), xao_count_defuns(al_cdr(al_cdr(F)), Acc));
-                    false -> case al_truthy(xao_opt_param_impl_form_p(F)) of
-                        true -> xao_count_defuns(al_cdr(Forms), xao_count_defuns(al_cdr(al_cdr(al_cdr(F))), Acc));
-                        false -> case al_truthy(xao_opt_defun_form_p(F)) of
-                            true -> xao_count_defuns(al_cdr(Forms), al_wrap((Acc + 1)));
-                            false -> xao_count_defuns(al_cdr(Forms), Acc)
-                        end
-                    end
-                end
-            end
-    end.
+    xao_count_defuns_work([Forms], Acc).
 
 %% Resolve imports across dir and repeatable lib-dirs once for the guard and the ->> check:
 %% #(macros unresolved-p mod-exports ext-top-shadow ext-strict-p mod-tdecls).
+%% Fails closed in O(N) time and O(1) stack if `(module ...)` nesting exceeds 16 levels.
 % !caps: (!fs-ro !try)
 % -spec xao_mg_resolve(list(any()), string(), xao_str_list()) -> list().
 xao_mg_resolve(Forms, Dir, LibDirs) ->
-    M0 = xao_mg_collect(Forms, nil, nil, #{}),
-    Me0 = xao_collect_mod_exports_with_imps(Forms, xao_collect_mod_exports(Forms, #{})),
-    {values, M1, Unres, ModExps, ExtTop, ExtStrict, _Vis, ModTdecls, _Pc} = xao_mg_import_loop_t(
-        xao_mg_imports(Forms, nil),
-        Forms,
-        al_cons(Dir, LibDirs),
-        M0,
-        nil,
-        Me0,
-        #{},
-        nil,
-        #{},
-        #{},
-        #{}
-    ),
-    al_vec([M1, Unres, ModExps, ExtTop, ExtStrict, ModTdecls]).
+    case al_truthy(xao_mod_depth_exceeded_p(Forms)) of
+        true -> al_vec([#{}, true, #{}, #{}, true, #{}]);
+        false ->
+            M0 = xao_mg_collect(Forms, nil, nil, #{}),
+            Me0 = xao_collect_mod_exports_with_imps(Forms, xao_collect_mod_exports(Forms, #{})),
+            {values, M1, Unres, ModExps, ExtTop, ExtStrict, _Vis, ModTdecls, _Pc} = xao_mg_import_loop_t(
+                xao_mg_imports(Forms, nil),
+                Forms,
+                al_cons(Dir, LibDirs),
+                M0,
+                nil,
+                Me0,
+                #{},
+                nil,
+                #{},
+                #{},
+                #{}
+            ),
+            al_vec([M1, Unres, ModExps, ExtTop, ExtStrict, ModTdecls])
+    end.
 
 %% Alien semantics helpers
 

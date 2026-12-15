@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 181 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 198 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -511,12 +511,24 @@ def xar_fmt_delim_items_loop(items: XarStrList, unit: str, trail: bool, acc: Xar
         end_s = (",\n" if ((not (rem is None)) or al_truthy(trail)) else "\n")
         return xar_fmt_delim_items_loop(rem, unit, trail, cons((unit + it + end_s), acc))
 
+# Return true when any rendered item exceeds `cap` bytes (preventing O(D^3) repeated indentation on deep trees).
+# local
+def xar_any_item_over_p(items: XarStrList, cap: int) -> bool:
+    if (items is None):
+        return None
+    elif (al_len(head(items)) > cap):
+        return True
+    else:
+        return xar_any_item_over_p(tail(items), cap)
+
 # Format OPEN + ITEMS + CLOSE inline when short and single-line, or wrapped across indented lines when long.
 def xar_fmt_delim(open: str, close: str, items: XarStrList, unit: str, trail: bool, limit: int) -> str:
     if (items is None):
         return (open + close)
     elif ((tail(items) is None) and (string_find(head(items), "\n", 0) < 0)):
         return (open + head(items) + close)
+    elif al_truthy(xar_any_item_over_p(items, 8192)):
+        return (open + string_join(items, ", ") + close)
     elif al_truthy(xar_list_needs_wrap_p(items, al_wrap((al_len(open) + al_len(close))), limit)):
         return (open + "\n" + xar_fmt_delim_items_loop(items, unit, trail, None) + close)
     else:
@@ -590,6 +602,8 @@ def xar_fmt_delim_packed(open: str, close: str, items: XarStrList, unit: str, tr
         return (open + close)
     elif ((tail(items) is None) and (string_find(head(items), "\n", 0) < 0)):
         return (open + head(items) + close)
+    elif al_truthy(xar_any_item_over_p(items, 8192)):
+        return (open + string_join(items, ", ") + close)
     elif (not al_truthy(xar_list_needs_wrap_p(items, al_wrap((al_len(open) + al_len(close))), limit))):
         return (open + string_join(items, ", ") + close)
     elif ((xar_proper_list_len(items) >= 4) and al_truthy(xar_all_simple_scalar_atoms_p(items))):
@@ -2526,4 +2540,240 @@ def xar_balanced_wrap_p(s, open: int, close: int) -> bool:
         if (n >= 2)
         else None
     )
+
+# Split a quoted list into leading elements, improper-tail flag, and tail datum (stopping before `__xa_vec_lit`).
+# local
+def xar_quote_split_list(xs, acc):
+    if (xs is None):
+        return (reverse(acc), None, None)
+    elif (pairp(xs) and (not (symbolp(head(xs)) and al_eq(head(xs), sym("__xa_vec_lit"))))):
+        return xar_quote_split_list(tail(xs), cons(head(xs), acc))
+    else:
+        return (reverse(acc), True, xs)
+
+# Push `n` copies of `item` onto `ops` in O(n) tail-recursively.
+# local
+def xar_push_repeat(n: int, item, ops):
+    if (n <= 0):
+        return ops
+    else:
+        return xar_push_repeat(al_wrap((n - 1)), item, cons(item, ops))
+
+# Push comma-separated `('val . e)` stream ops onto `tail-ops` from reversed elements `relems`.
+# local
+def xar_quote_push_seq(relems, sep: str, tail_ops, first: bool):
+    if (relems is None):
+        return tail_ops
+    else:
+        op1 = cons(sym("val"), head(relems))
+        ops1 = (cons(op1, tail_ops) if al_truthy(first) else cons(op1, cons(cons(sym("lit"), sep), tail_ops)))
+        return xar_quote_push_seq(tail(relems), sep, ops1, None)
+
+# Push nested `dot-open e dot-sep ... tail dot-close...` stream ops onto `tail-ops` from reversed elements `relems`.
+# local
+def xar_quote_push_cons_ops(relems, dopen: str, dsep: str, tail_ops):
+    if (relems is None):
+        return tail_ops
+    else:
+        return xar_quote_push_cons_ops(tail(relems), dopen, dsep, cons(
+            cons(sym("lit"), dopen),
+            cons(cons(sym("val"), head(relems)), cons(cons(sym("lit"), dsep), tail_ops))
+        ))
+
+# Flat O(N) explicit-stack quote fragment streamer used beyond nesting depth 16 to avoid O(D^3) indentation blowup.
+# cfg = #(open close vopen vclose empty-list dot-mode dot-open dot-sep dot-close)
+# local
+def xar_quote_stream_loop(ops, atom_fn, cfg, rev_frags: XarStrList) -> str:
+    if (ops is None):
+        return bytes_concat(reverse(rev_frags))
+    else:
+        op = head(ops)
+        rem = tail(ops)
+        tag = head(op)
+        val = tail(op)
+        if al_eq(tag, sym("lit")):
+            return xar_quote_stream_loop(rem, atom_fn, cfg, cons(val, rev_frags))
+        elif vecp(val):
+            return xar_quote_stream_loop(cons(cons(sym("lst"), cons(True, xar_vec_to_list(val))), rem), atom_fn, cfg, rev_frags)
+        elif (al_eq(tag, sym("val")) and pairp(val)):
+            is_vec = (symbolp(head(val)) and al_eq(head(val), sym("__xa_vec_lit")))
+            return xar_quote_stream_loop(cons(cons(sym("lst"), cons(is_vec, (tail(val) if al_truthy(is_vec) else val))), rem), atom_fn, cfg, rev_frags)
+        elif al_eq(tag, sym("val")):
+            return xar_quote_stream_loop(rem, atom_fn, cfg, cons(atom_fn(val), rev_frags))
+        else:
+            is_vec = head(val)
+            xs = tail(val)
+            elems, imp, tail_2 = xar_quote_split_list(xs, None)
+            if ((not al_truthy(imp)) and (elems is None)):
+                s = ((al_at(cfg, 2) + al_at(cfg, 3)) if al_truthy(is_vec) else al_at(cfg, 4))
+                return xar_quote_stream_loop(rem, atom_fn, cfg, cons(s, rev_frags))
+            elif (not al_truthy(imp)):
+                opn = (al_at(cfg, 2) if al_truthy(is_vec) else al_at(cfg, 0))
+                cls = (al_at(cfg, 3) if al_truthy(is_vec) else al_at(cfg, 1))
+                ops1 = xar_quote_push_seq(reverse(elems), ", ", cons(cons(sym("lit"), cls), rem), True)
+                return xar_quote_stream_loop(cons(cons(sym("lit"), opn), ops1), atom_fn, cfg, rev_frags)
+            elif al_eq(al_at(cfg, 5), sym("erl-bar")):
+                ops0 = (cons(cons(sym("lit"), "}"), rem) if al_truthy(is_vec) else rem)
+                ops1 = cons(cons(sym("lit"), al_at(cfg, 8)), ops0)
+                ops2 = cons(cons(sym("lit"), al_at(cfg, 7)), cons(cons(sym("val"), tail_2), ops1))
+                ops3 = xar_quote_push_seq(reverse(elems), ", ", ops2, True)
+                ops4 = cons(cons(sym("lit"), al_at(cfg, 6)), ops3)
+                ops5 = (cons(cons(sym("lit"), "{al_vec, "), ops4) if al_truthy(is_vec) else ops4)
+                return xar_quote_stream_loop(ops5, atom_fn, cfg, rev_frags)
+            else:
+                n = xar_proper_list_len(elems)
+                ops1 = xar_push_repeat(n, cons(sym("lit"), al_at(cfg, 8)), rem)
+                ops2 = cons(cons(sym("val"), tail_2), ops1)
+                ops3 = xar_quote_push_cons_ops(reverse(elems), al_at(cfg, 6), al_at(cfg, 7), ops2)
+                return xar_quote_stream_loop(ops3, atom_fn, cfg, rev_frags)
+
+# Fold reversed leading elements of a dotted quoted list onto `tail-s` according to `cfg`.
+# local
+def xar_quote_fold_dot(cfg, is_vec: bool, racc: XarStrList, tail_s: str) -> str:
+    if al_eq(al_at(cfg, 5), sym("erl-bar")):
+        inner = (al_at(cfg, 6) + string_join(reverse(racc), ", ") + al_at(cfg, 7) + tail_s + al_at(cfg, 8))
+        if al_truthy(is_vec):
+            return ("{al_vec, " + inner + "}")
+        else:
+            return inner
+    else:
+        return xar_wrap_cons_chain(al_at(cfg, 6), al_at(cfg, 7), al_at(cfg, 8), reverse(racc), tail_s)
+
+# Explicit-stack iterative quote renderer: preserves exact `fmt-list-fn` formatting for depth < 16 and switches to O(N) streaming at depth >= 16.
+# local
+def xar_render_quote_loop(mode: str, cur, stk, depth: int, atom_fn, fmt_list_fn, cfg) -> str:
+    if al_eq(mode, sym("enter")):
+        if (depth >= 16):
+            return xar_render_quote_loop(sym("ret"), xar_quote_stream_loop([cons(sym("val"), cur)], atom_fn, cfg, None), stk, depth, atom_fn, fmt_list_fn, cfg)
+        elif vecp(cur):
+            elems = xar_vec_to_list(cur)
+            if (elems is None):
+                return xar_render_quote_loop(sym("ret"), fmt_list_fn(None, True), stk, depth, atom_fn, fmt_list_fn, cfg)
+            else:
+                return xar_render_quote_loop(sym("enter"), head(elems), cons([sym("qlist"), True, None, tail(elems), None, None], stk), al_wrap((depth + 1)), atom_fn, fmt_list_fn, cfg)
+        elif pairp(cur):
+            is_vec = (symbolp(head(cur)) and al_eq(head(cur), sym("__xa_vec_lit")))
+            xs = (tail(cur) if al_truthy(is_vec) else cur)
+            elems, imp, tail_2 = xar_quote_split_list(xs, None)
+            if ((not al_truthy(imp)) and (elems is None)):
+                return xar_render_quote_loop(sym("ret"), fmt_list_fn(None, is_vec), stk, depth, atom_fn, fmt_list_fn, cfg)
+            elif (elems is None):
+                return xar_render_quote_loop(sym("enter"), tail_2, stk, depth, atom_fn, fmt_list_fn, cfg)
+            else:
+                return xar_render_quote_loop(sym("enter"), head(elems), cons([sym("qlist"), is_vec, imp, tail(elems), tail_2, None], stk), al_wrap((depth + 1)), atom_fn, fmt_list_fn, cfg)
+        else:
+            return xar_render_quote_loop(sym("ret"), atom_fn(cur), stk, depth, atom_fn, fmt_list_fn, cfg)
+    elif (stk is None):
+        return cur
+    else:
+        fr = head(stk)
+        rest = tail(stk)
+        tag = al_at(fr, 0)
+        if al_eq(tag, sym("qtail")):
+            return xar_render_quote_loop(sym("ret"), xar_quote_fold_dot(cfg, al_at(fr, 1), al_at(fr, 2), cur), rest, al_wrap((depth - 1)), atom_fn, fmt_list_fn, cfg)
+        else:
+            is_vec = al_at(fr, 1)
+            imp = al_at(fr, 2)
+            rem = al_at(fr, 3)
+            tail_2 = al_at(fr, 4)
+            nacc = cons(cur, al_at(fr, 5))
+            if (not (rem is None)):
+                return xar_render_quote_loop(sym("enter"), head(rem), cons([sym("qlist"), is_vec, imp, tail(rem), tail_2, nacc], rest), depth, atom_fn, fmt_list_fn, cfg)
+            elif al_truthy(imp):
+                return xar_render_quote_loop(sym("enter"), tail_2, cons([sym("qtail"), is_vec, nacc], rest), depth, atom_fn, fmt_list_fn, cfg)
+            else:
+                return xar_render_quote_loop(sym("ret"), fmt_list_fn(reverse(nacc), is_vec), rest, al_wrap((depth - 1)), atom_fn, fmt_list_fn, cfg)
+
+# Entry point for O(N) stack-safe quoted-datum rendering across all target languages.
+def xar_render_quote_iter(q, atom_fn, fmt_list_fn, cfg) -> str:
+    return xar_render_quote_loop(sym("enter"), q, None, 0, atom_fn, fmt_list_fn, cfg)
+
+# Peel nested 1-element `#(...)` / `(__xa_vec_lit x)` wrappers iteratively in O(1) stack.
+def xar_peel_singleton_vec(expr, count: int):
+    if (vecp(expr) and al_num_eq(al_len(expr), 1)):
+        return xar_peel_singleton_vec(expr[0], al_wrap((count + 1)))
+    elif (pairp(expr) and
+        symbolp(head(expr)) and
+        al_eq(head(expr), sym("__xa_vec_lit")) and
+        pairp(tail(expr)) and
+        (tail(tail(expr)) is None)):
+        return xar_peel_singleton_vec(head(tail(expr)), al_wrap((count + 1)))
+    else:
+        return (count, expr)
+
+# Wrap `inner` with `count` nested copies of `open` and `close` in one O(N) `bytes-concat`.
+def xar_repeat_wrap(open: str, close: str, count: int, inner: str) -> str:
+    sfxs = xar_push_repeat(count, close, None)
+    parts = xar_push_repeat(count, open, cons(inner, sfxs))
+    return bytes_concat(parts)
+
+# Peel a right-nested unshadowed `(cons h1 (cons h2 ... tail))` chain iteratively in O(1) stack.
+def xar_peel_cons_chain(expr, env, heads_rev, count: int):
+    if (pairp(expr) and
+        symbolp(head(expr)) and
+        al_equal(str(head(expr)), "cons") and
+        (xar_env_rmap(env).get("cons") is None) and
+        al_num_eq(xar_proper_list_len(tail(expr)), 2)):
+        return xar_peel_cons_chain(head(tail(tail(expr))), env, cons(head(tail(expr)), heads_rev), al_wrap((count + 1)))
+    else:
+        return (count, reverse(heads_rev), expr)
+
+# Assemble `open h1 sep open h2 sep ... tail-s close...` in O(N) with a single `bytes-concat`.
+# local
+def xar_wrap_cons_loop(open: str, sep: str, close: str, hs: XarStrList, rev_pfxs: XarStrList, sfxs: XarStrList, tail_s: str) -> str:
+    if (hs is None):
+        return bytes_concat(xar_chain_rev_append(rev_pfxs, cons(tail_s, sfxs)))
+    else:
+        return xar_wrap_cons_loop(open, sep, close, tail(hs), cons(sep, cons(head(hs), cons(open, rev_pfxs))), cons(close, sfxs), tail_s)
+
+# Render a peeled right-nested `cons` chain as one O(N) `bytes-concat`.
+def xar_wrap_cons_chain(open: str, sep: str, close: str, heads: XarStrList, tail_s: str) -> str:
+    return xar_wrap_cons_loop(open, sep, close, heads, None, None, tail_s)
+
+# Check whether an unshadowed `and`/`or` expression nests the same head `limit` or more levels deep.
+# local
+def xar_andor_deep_loop(hn: str, xs, limit: int) -> bool:
+    if (limit <= 0):
+        return True
+    elif (not pairp(xs)):
+        return None
+    else:
+        last_e = xar_list_last(xs)
+        first_e = head(xs)
+        if (pairp(last_e) and
+            symbolp(head(last_e)) and
+            al_equal(str(head(last_e)), hn) and
+            pairp(tail(last_e))):
+            return xar_andor_deep_loop(hn, tail(last_e), al_wrap((limit - 1)))
+        elif (pairp(first_e) and
+            symbolp(head(first_e)) and
+            al_equal(str(head(first_e)), hn) and
+            pairp(tail(first_e))):
+            return xar_andor_deep_loop(hn, tail(first_e), al_wrap((limit - 1)))
+        else:
+            return None
+
+# Iteratively flatten associative nested `(hn ...)` operands via an explicit worklist in O(N) time and O(1) stack.
+# local
+def xar_flatten_andor_wl(hn: str, wl, acc):
+    if (wl is None):
+        return reverse(acc)
+    else:
+        cur = head(wl)
+        rem = tail(wl)
+        if (pairp(cur) and
+            symbolp(head(cur)) and
+            al_equal(str(head(cur)), hn) and
+            pairp(tail(cur)) and
+            al_truthy(xar_proper_list_p(tail(cur)))):
+            return xar_flatten_andor_wl(hn, xar_append_fast(tail(cur), rem), acc)
+        else:
+            return xar_flatten_andor_wl(hn, rem, cons(cur, acc))
+
+# Flatten deeply nested unshadowed `(and ...)` / `(or ...)` trees (depth >= 8) to prevent O(D^3) indentation DoS.
+def xar_flatten_andor_args(hn: str, args, env):
+    if ((xar_env_rmap(env).get(hn) is None) and al_truthy(xar_andor_deep_loop(hn, args, 8))):
+        return xar_flatten_andor_wl(hn, args, None)
+    else:
+        return args
 

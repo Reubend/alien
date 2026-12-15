@@ -345,27 +345,43 @@ def xao_special_opaque_head_p(sym_2):
     else:
         return None
 
-# Recursively intern a list of argument expressions into the e-graph.
-def xao_add_expr_list(args, eg, impure_fns, shadow, acc):
-    if (args is None):
-        return (reverse(acc), eg)
+# Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+# When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+# local
+def xao_add_expr_work(ret_p: bool, val, stk: list[list[Any]], eg: list[Any], impure_fns, shadow: XaoShadowSet) -> tuple[int, list[Any]]:
+    if al_truthy(ret_p):
+        if (stk is None):
+            return (val, eg)
+        else:
+            fr = head(stk)
+            rest = tail(stk)
+            op = al_at(fr, 0)
+            rem = al_at(fr, 1)
+            acc = cons(val, al_at(fr, 2))
+            if (rem is None):
+                nid, eg1 = xao_intern_raw([sym("app"), op, reverse(acc)], eg, impure_fns, shadow)
+                return xao_add_expr_work(True, nid, rest, eg1, impure_fns, shadow)
+            else:
+                return xao_add_expr_work(None, head(rem), cons([op, tail(rem), acc], rest), eg, impure_fns, shadow)
+    elif ((not pairp(val)) or
+        (not symbolp(head(val))) or
+        (not al_truthy(xao_proper_list_p(val))) or
+        al_truthy(xao_special_opaque_head_p(head(val))) or
+        (head(val) in shadow)):
+        nid, eg1 = xao_intern_raw(cons(sym("leaf"), val), eg, impure_fns, shadow)
+        return xao_add_expr_work(True, nid, stk, eg1, impure_fns, shadow)
     else:
-        cid, eg1 = xao_add_expr(head(args), eg, impure_fns, shadow)
-        return xao_add_expr_list(tail(args), eg1, impure_fns, shadow, cons(cid, acc))
+        op = head(val)
+        args = tail(val)
+        if (args is None):
+            nid, eg1 = xao_intern_raw([sym("app"), op, None], eg, impure_fns, shadow)
+            return xao_add_expr_work(True, nid, stk, eg1, impure_fns, shadow)
+        else:
+            return xao_add_expr_work(None, head(args), cons([op, tail(args), None], stk), eg, impure_fns, shadow)
 
-# Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+# Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 def xao_add_expr(expr, eg, impure_fns, shadow):
-    if ((not pairp(expr)) or
-        (not symbolp(head(expr))) or
-        (not al_truthy(xao_proper_list_p(expr))) or
-        al_truthy(xao_special_opaque_head_p(head(expr))) or
-        (head(expr) in shadow)):
-        return xao_intern_raw(cons(sym("leaf"), expr), eg, impure_fns, shadow)
-    else:
-        op = head(expr)
-        args = tail(expr)
-        cids, eg1 = xao_add_expr_list(args, eg, impure_fns, shadow, None)
-        return xao_intern_raw([sym("app"), op, cids], eg1, impure_fns, shadow)
+    return xao_add_expr_work(None, expr, None, eg, impure_fns, shadow)
 
 # Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.
 def xao_union_roots(r1: int, r2: int, edge, eg: list[Any]) -> list[Any]:

@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 177 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 178 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -485,16 +485,17 @@ function xarRenderAndorCollect(hn: unknown, args: unknown, env: unknown, stbl: u
 
 /** Render Alien `and`/`or` forms preserving short-circuiting and value-returning semantics for 0, 1, and multi-argument calls. */
 export function xarRenderAndor(hn: unknown, args: unknown, env: unknown, stbl: unknown, lang: unknown): unknown {
-  if ((!pairp(args))) {
+  const fargs = xarFlattenAndorArgs(hn, args, env);
+  if ((!pairp(fargs))) {
     if (al_equal(hn, "and")) {
       return xarLitTrue(lang);
     } else {
       return xarLitNil(lang);
     }
-  } else if ((!pairp(tail(args)))) {
-    return xarRenderExpr(head(args), env, stbl, lang);
+  } else if ((!pairp(tail(fargs)))) {
+    return xarRenderExpr(head(fargs), env, stbl, lang);
   } else {
-    return xarRenderAndorCollect(hn, args, env, stbl, lang, 0n, xarAndorBoolTailStart(args, env, 0n, -1n), null);
+    return xarRenderAndorCollect(hn, fargs, env, stbl, lang, 0n, xarAndorBoolTailStart(fargs, env, 0n, -1n), null);
   }
 }
 
@@ -862,11 +863,9 @@ export function xarFoldConsPair(ritems: unknown, tailStr: unknown): unknown {
   }
 }
 
-/**
- * Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
- * dotted pair) into host syntax.
- */
-export function xarRenderQuote(q: unknown, lang: unknown): unknown {
+/** Render a scalar quoted Alien datum into Py/JS/TS/Rust syntax. */
+// local
+function xarRenderQuoteAtom(q: unknown, lang: unknown): string {
   if ((q === null)) {
     return xarLitNil(lang);
   } else if (al_eq(q, true)) {
@@ -879,17 +878,29 @@ export function xarRenderQuote(q: unknown, lang: unknown): unknown {
     return xarEscapeStr(q);
   } else if (symbolp(q)) {
     return ("sym(" + xarEscapeStr(al_str(q)) + ")");
-  } else if (vecp(q)) {
-    return xarRenderQuoteList(xarVecToList(q), lang, null);
-  } else if (pairp(q)) {
-    if ((symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit")))) {
-      return xarRenderQuoteList(tail(q), lang, null);
-    } else {
-      return xarRenderQuoteList(q, lang, null);
-    }
   } else {
     return xarEscapeStr(formatSexp(q));
   }
+}
+
+/**
+ * Render any quoted Alien datum (nil, bool, int, float, string, interned `sym(...)`, vector, list, or
+ * dotted pair) into host syntax iteratively without stack overflow or O(D^3) indentation blowup.
+ */
+export function xarRenderQuote(q: unknown, lang: unknown): unknown {
+  const opn = (al_equal(lang, "rust") ? "vec![" : "[");
+  const u = xarLangUnit(lang);
+  const cfg = [opn, "]", opn, "]", (opn + "]"), sym("cons"), "cons(", ", ", ")"];
+  return xarRenderQuoteIter(
+    q,
+    ((a) => {
+      return xarRenderQuoteAtom(a, lang);
+    }),
+    ((items, _isVec) => {
+      return xarFmtDelim(opn, "]", items, u, null, 100n);
+    }),
+    cfg
+  );
 }
 
 /**
@@ -2237,11 +2248,34 @@ export function xarRenderBuiltinExpr(expr: unknown, env: unknown, stbl: unknown,
   } else if (al_equal(hn, "->>")) {
     return xarRenderExpr(xarDesugarThread(args, env), env, stbl, lang);
   } else if (al_equal(hn, "__xa_vec_lit")) {
-    const inner = stringJoin(xarRenderExprList(args, env, stbl, lang, null), ", ");
-    if (al_equal(lang, "rust")) {
-      return ("vec![" + inner + "]");
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap(
+        (al_equal(lang, "rust") ? "vec![" : "["),
+        "]",
+        cnt,
+        xarRenderExpr(inner, env, stbl, lang)
+      );
     } else {
-      return ("[" + inner + "]");
+      const innerS = stringJoin(xarRenderExprList(args, env, stbl, lang, null), ", ");
+      if (al_equal(lang, "rust")) {
+        return ("vec![" + innerS + "]");
+      } else {
+        return ("[" + innerS + "]");
+      }
+    }
+  } else if ((al_equal(hn, "cons") && (n === 2n) && ((xarEnvRmap(env).get("cons") ?? null) === null))) {
+    const [cnt, hs, tail_2] = xarPeelConsChain(expr, env, null, 0n);
+    if ((cnt >= 16n)) {
+      return xarWrapConsChain(
+        "cons(",
+        ", ",
+        ")",
+        xarRenderExprList(hs, env, stbl, lang, null),
+        xarRenderExpr(tail_2, env, stbl, lang)
+      );
+    } else {
+      return xarRenderPrimitiveCall(expr, hd, hn, args, n, env, stbl, lang);
     }
   } else if (al_truthy(xarStrEq2(hn, "and", "or"))) {
     return xarRenderAndor(hn, args, env, stbl, lang);
@@ -2581,8 +2615,18 @@ export function xarRenderExpr(expr: unknown, env: unknown, stbl: unknown, lang: 
       return xarEnvLookupIn(al_str(expr), env, stbl, lang);
     }
   } else if (vecp(expr)) {
-    const vals = xarRenderExprList(xarVecToList(expr), env, stbl, lang, null);
-    return xarFmtDelim((al_equal(lang, "rust") ? "vec![" : "["), "]", vals, xarLangUnit(lang), null, 100n);
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap(
+        (al_equal(lang, "rust") ? "vec![" : "["),
+        "]",
+        cnt,
+        xarRenderExpr(inner, env, stbl, lang)
+      );
+    } else {
+      const vals = xarRenderExprList(xarVecToList(expr), env, stbl, lang, null);
+      return xarFmtDelim((al_equal(lang, "rust") ? "vec![" : "["), "]", vals, xarLangUnit(lang), null, 100n);
+    }
   } else if (pairp(expr)) {
     const hd = head(expr);
     if (symbolp(hd)) {

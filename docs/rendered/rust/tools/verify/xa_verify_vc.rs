@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 194 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 195 fns, 0 structs | 0 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -90,20 +90,37 @@ pub fn xan_st_alloc_cached(st: Val, key: Val, desc: Val) -> Val {
     }
 }
 
+/// Return true when `lin` already occurs within the top `k` linear hypotheses of `hs`.
+// local
+fn xan_le_recent_p(hs: Vec<Val>, lin: Val, k: i64) -> bool {
+    if (hs.is_none() || (k <= 0)) {
+        None
+    } else if (head(hs) == lin) {
+        true
+    } else {
+        xan_le_recent_p(tail(hs), lin, al_wrap((k - 1)))
+    }
+}
+
 /// Conjoin a canonical linear inequality hypothesis (lin <= 0) onto a symbolic path state.
 pub fn xan_st_add_le(st: Val, lin: Val) -> Val {
-    vec![
-        al_at(st, 0),
-        al_at(st, 1),
-        al_at(st, 2),
-        cons(lin, al_at(st, 3)),
-        al_at(st, 4),
-        al_at(st, 5),
-        al_at(st, 6),
-        al_at(st, 7),
-        xan_st_evs(st),
-        xan_st_mode(st)
-    ]
+    let hs = al_at(st, 3);
+    if al_truthy(&(xan_le_recent_p(hs, lin, 8))) {
+        st
+    } else {
+        vec![
+            al_at(st, 0),
+            al_at(st, 1),
+            al_at(st, 2),
+            cons(lin, hs),
+            al_at(st, 4),
+            al_at(st, 5),
+            al_at(st, 6),
+            al_at(st, 7),
+            xan_st_evs(st),
+            xan_st_mode(st)
+        ]
+    }
 }
 
 /// Conjoin an exact integer equality (lin = 0) as both lin <= 0 and -lin <= 0.

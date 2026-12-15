@@ -370,30 +370,48 @@ pub fn xao_special_opaque_head_p(sym_2: Val) -> Val {
     }
 }
 
-/// Recursively intern a list of argument expressions into the e-graph.
-pub fn xao_add_expr_list(args: Val, eg: Val, impure_fns: Val, shadow: Val, acc: Val) -> Val {
-    if args.is_none() {
-        (reverse(acc), eg)
+/// Self-tail-recursive O(1)-stack worklist lowering an S-expression bottom-up into e-nodes without native stack growth.
+/// When `ret-p` is nil, `val` is an expr to lower; when `ret-p` is t, `val` is a lowered child e-node ID to deliver to `stk`.
+// local
+fn xao_add_expr_work(ret_p: bool, val: Val, stk: Vec<Vec<Val>>, eg: Vec<Val>, impure_fns: Val, shadow: XaoShadowSet) -> (i64, Vec<Val>) {
+    if al_truthy(&(ret_p)) {
+        if stk.is_none() {
+            (val, eg)
+        } else {
+            let fr = head(stk);
+            let rest = tail(stk);
+            let op = al_at(fr, 0);
+            let rem = al_at(fr, 1);
+            let acc = cons(val, al_at(fr, 2));
+            if rem.is_none() {
+                let (nid, eg1) = xao_intern_raw(vec![sym("app"), op, reverse(acc)], eg, impure_fns, shadow);
+                xao_add_expr_work(true, nid, rest, eg1, impure_fns, shadow)
+            } else {
+                xao_add_expr_work(None, head(rem), cons(vec![op, tail(rem), acc], rest), eg, impure_fns, shadow)
+            }
+        }
+    } else if ((!pairp(val)) ||
+        (!symbolp(head(val))) ||
+        (!al_truthy(&(xao_proper_list_p(val)))) ||
+        al_truthy(&(xao_special_opaque_head_p(head(val)))) ||
+        shadow.contains_key(head(val))) {
+        let (nid, eg1) = xao_intern_raw(cons(sym("leaf"), val), eg, impure_fns, shadow);
+        xao_add_expr_work(true, nid, stk, eg1, impure_fns, shadow)
     } else {
-        let (cid, eg1) = xao_add_expr(head(args), eg, impure_fns, shadow);
-        xao_add_expr_list(tail(args), eg1, impure_fns, shadow, cons(cid, acc))
+        let op = head(val);
+        let args = tail(val);
+        if args.is_none() {
+            let (nid, eg1) = xao_intern_raw(vec![sym("app"), op, None], eg, impure_fns, shadow);
+            xao_add_expr_work(true, nid, stk, eg1, impure_fns, shadow)
+        } else {
+            xao_add_expr_work(None, head(args), cons(vec![op, tail(args), None], stk), eg, impure_fns, shadow)
+        }
     }
 }
 
-/// Lower a concrete S-expression bottom-up into e-nodes, stopping at opaque or shadowed heads.
+/// Lower a concrete S-expression bottom-up into e-nodes in O(1) call stack, stopping at opaque or shadowed heads.
 pub fn xao_add_expr(expr: Val, eg: Val, impure_fns: Val, shadow: Val) -> Val {
-    if ((!pairp(expr)) ||
-        (!symbolp(head(expr))) ||
-        (!al_truthy(&(xao_proper_list_p(expr)))) ||
-        al_truthy(&(xao_special_opaque_head_p(head(expr)))) ||
-        shadow.contains_key(head(expr))) {
-        xao_intern_raw(cons(sym("leaf"), expr), eg, impure_fns, shadow)
-    } else {
-        let op = head(expr);
-        let args = tail(expr);
-        let (cids, eg1) = xao_add_expr_list(args, eg, impure_fns, shadow, None);
-        xao_intern_raw(vec![sym("app"), op, cids], eg1, impure_fns, shadow)
-    }
+    xao_add_expr_work(None, expr, None, eg, impure_fns, shadow)
 }
 
 /// Link distinct, already resolved roots without repeating union-find lookups. Keep the lowest root ID.

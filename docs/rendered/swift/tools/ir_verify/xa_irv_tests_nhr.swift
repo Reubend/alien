@@ -2357,22 +2357,188 @@ private func xavPolNegS1NhrFphdrCases() -> [Any] {
     let v = " R4 violation: call/trap "
     let bh = " before the prologue push-i writes the frame header [rbp-8]"
     let ah = " after mov rsp, rbp freed the frame header [rbp-8] that rbp still names"
-    return xavPolBothTiers([
+    return xavPolBothTiers(
         [
-            "s1-neg-fphdr-way-a-jmp-trap",
-            nil,
-            xavPolDump("xfn_s1n125", 0, xavPolFphdrPlantInsts("xfn_s1n125", [[7, "rt_err_type"]])),
-            "xfn_s1n125@10:" + v + "rt_err_type" + bh
-        ],
-        [
-            "s1-neg-fphdr-way-a-jcc-trap-gc",
-            nil,
-            xavPolDump(
-                "xfn_s1n126",
-                1,
-                xavPolFphdrPlantInsts(
+            [
+                "s1-neg-fphdr-way-a-jmp-trap",
+                nil,
+                xavPolDump("xfn_s1n125", 0, xavPolFphdrPlantInsts("xfn_s1n125", [[7, "rt_err_type"]])),
+                "xfn_s1n125@10:" + v + "rt_err_type" + bh
+            ],
+            [
+                "s1-neg-fphdr-way-a-jcc-trap-gc",
+                nil,
+                xavPolDump(
                     "xfn_s1n126",
+                    1,
+                    xavPolFphdrPlantInsts(
+                        "xfn_s1n126",
+                        [
+                            [10, 7, 0],
+                            [5, "ne", "rt_err_type"],
+                            [20, 1],
+                            [12, 4, 8],
+                            [4, 0, 7],
+                            [3, 5, -16, 0],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    )
+                ),
+                "xfn_s1n126@11:" + v + "rt_err_type" + bh
+            ],
+            [
+                "s1-neg-fphdr-way-a-call-trapping-callee",
+                nil,
+                xavPolFnsDump(
                     [
+                        [
+                            "xfn_s1n128",
+                            0,
+                            80,
+                            true,
+                            xavPolFphdrPlantInsts(
+                                "xfn_s1n128",
+                                [[9, "xfn_s1n128_t"], [20, 0], [4, 0, 7], [1, 4, 5], [19, 5], [21]]
+                            )
+                        ],
+                        ["xfn_s1n128_t", 0, 80, true, [[0, "xfn_s1n128_t"], [7, "rt_err_type"]]]
+                    ]
+                ),
+                "xfn_s1n128@10:" + v + "xfn_s1n128_t" + bh
+            ],
+            [
+                "s1-neg-fphdr-way-b-jmp-trap",
+                nil,
+                xavPolDump(
+                    "xfn_s1n129",
+                    0,
+                    [
+                        [0, "xfn_s1n129"],
+                        [18, 5],
+                        [20, 1515870755],
+                        [4, 0, 3735928559],
+                        [18, 0],
+                        [18, 0],
+                        [11, 4, 24],
+                        [1, 5, 4],
+                        [7, "rt_err_type"]
+                    ]
+                ),
+                "xfn_s1n129@8:" + v + "rt_err_type" + bh
+            ],
+            [
+                "s1-neg-r387-compact-post-push-sguard",
+                nil,
+                xavPolDump(
+                    "xfn_r387n1",
+                    0,
+                    [
+                        [0, "xfn_r387n1"],
+                        [18, 12],
+                        [70, 11, 504],
+                        [22, 4, 11],
+                        [5, "be", "rt_sb_stack_err"],
+                        [4, 12, 9],
+                        [1, 0, 12],
+                        [19, 12],
+                        [21]
+                    ]
+                ),
+                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+            ],
+            [
+                "s1-neg-r387-compact-backedge-entry-sguard",
+                nil,
+                xavPolDump(
+                    "xfn_r387n2",
+                    0,
+                    [
+                        [0, "xfn_r387n2"],
+                        [70, 11, 504],
+                        [22, 4, 11],
+                        [5, "be", "rt_sb_stack_err"],
+                        [18, 12],
+                        [4, 12, 9],
+                        [10, 7, 0],
+                        [5, "ne", "xfn_r387n2"],
+                        [1, 0, 12],
+                        [19, 12],
+                        [21]
+                    ]
+                ),
+                "MIR stack depth mismatch at merge"
+            ],
+            [
+                "s1-neg-r387-compact-calls-entry-sguard-callee",
+                nil,
+                xavPolFnsDump(
+                    [
+                        [
+                            "xfn_r387n3",
+                            0,
+                            80,
+                            true,
+                            [[0, "xfn_r387n3"], [18, 12], [4, 12, 9], [9, "xfn_r387n3_c"], [19, 12], [21]]
+                        ],
+                        [
+                            "xfn_r387n3_c",
+                            0,
+                            80,
+                            true,
+                            [
+                                [0, "xfn_r387n3_c"],
+                                [70, 11, 504],
+                                [22, 4, 11],
+                                [5, "be", "rt_sb_stack_err"],
+                                [18, 12],
+                                [4, 12, 9],
+                                [1, 0, 12],
+                                [19, 12],
+                                [21]
+                            ]
+                        ]
+                    ]
+                ),
+                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+            ],
+            [
+                "s1-neg-r387-compact-selfrec-entry-sguard",
+                nil,
+                xavPolDump(
+                    "xfn_r387n4",
+                    0,
+                    [
+                        [0, "xfn_r387n4"],
+                        [70, 11, 504],
+                        [22, 4, 11],
+                        [5, "be", "rt_sb_stack_err"],
+                        [18, 12],
+                        [4, 12, 9],
+                        [9, "xfn_r387n4"],
+                        [1, 0, 12],
+                        [19, 12],
+                        [21]
+                    ]
+                ),
+                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+            ],
+            [
+                "s1-neg-fphdr-way-b-jcc-trap-gc",
+                nil,
+                xavPolDump(
+                    "xfn_s1n130",
+                    1,
+                    [
+                        [0, "xfn_s1n130"],
+                        [18, 5],
+                        [20, 1515870755],
+                        [4, 0, 3735928559],
+                        [18, 0],
+                        [18, 0],
+                        [11, 4, 24],
+                        [1, 5, 4],
                         [10, 7, 0],
                         [5, "ne", "rt_err_type"],
                         [20, 1],
@@ -2383,296 +2549,133 @@ private func xavPolNegS1NhrFphdrCases() -> [Any] {
                         [19, 5],
                         [21]
                     ]
-                )
-            ),
-            "xfn_s1n126@11:" + v + "rt_err_type" + bh
-        ],
-        [
-            "s1-neg-fphdr-way-a-call-trapping-callee",
-            nil,
-            xavPolFnsDump(
-                [
+                ),
+                "xfn_s1n130@9:" + v + "rt_err_type" + bh
+            ],
+            [
+                "s1-neg-fphdr-epilogue-jmp-trap",
+                nil,
+                xavPolDump(
+                    "xfn_s1n132",
+                    0,
                     [
-                        "xfn_s1n128",
-                        0,
-                        80,
-                        true,
-                        xavPolFphdrPlantInsts(
-                            "xfn_s1n128",
-                            [[9, "xfn_s1n128_t"], [20, 0], [4, 0, 7], [1, 4, 5], [19, 5], [21]]
-                        )
-                    ],
-                    ["xfn_s1n128_t", 0, 80, true, [[0, "xfn_s1n128_t"], [7, "rt_err_type"]]]
-                ]
-            ),
-            "xfn_s1n128@10:" + v + "xfn_s1n128_t" + bh
-        ],
-        [
-            "s1-neg-fphdr-way-b-jmp-trap",
-            nil,
-            xavPolDump(
-                "xfn_s1n129",
-                0,
-                [
-                    [0, "xfn_s1n129"],
-                    [18, 5],
-                    [20, 1515870755],
-                    [4, 0, 3735928559],
-                    [18, 0],
-                    [18, 0],
-                    [11, 4, 24],
-                    [1, 5, 4],
-                    [7, "rt_err_type"]
-                ]
-            ),
-            "xfn_s1n129@8:" + v + "rt_err_type" + bh
-        ],
-        [
-            "s1-neg-r387-compact-post-push-sguard",
-            nil,
-            xavPolDump(
-                "xfn_r387n1",
-                0,
-                [
-                    [0, "xfn_r387n1"],
-                    [18, 12],
-                    [70, 11, 504],
-                    [22, 4, 11],
-                    [5, "be", "rt_sb_stack_err"],
-                    [4, 12, 9],
-                    [1, 0, 12],
-                    [19, 12],
-                    [21]
-                ]
-            ),
-            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-        ],
-        [
-            "s1-neg-r387-compact-backedge-entry-sguard",
-            nil,
-            xavPolDump(
-                "xfn_r387n2",
-                0,
-                [
-                    [0, "xfn_r387n2"],
-                    [70, 11, 504],
-                    [22, 4, 11],
-                    [5, "be", "rt_sb_stack_err"],
-                    [18, 12],
-                    [4, 12, 9],
-                    [10, 7, 0],
-                    [5, "ne", "xfn_r387n2"],
-                    [1, 0, 12],
-                    [19, 12],
-                    [21]
-                ]
-            ),
-            "MIR stack depth mismatch at merge"
-        ],
-        [
-            "s1-neg-r387-compact-calls-entry-sguard-callee",
-            nil,
-            xavPolFnsDump(
-                [
-                    [
-                        "xfn_r387n3",
-                        0,
-                        80,
-                        true,
-                        [[0, "xfn_r387n3"], [18, 12], [4, 12, 9], [9, "xfn_r387n3_c"], [19, 12], [21]]
-                    ],
-                    [
-                        "xfn_r387n3_c",
-                        0,
-                        80,
-                        true,
-                        [
-                            [0, "xfn_r387n3_c"],
-                            [70, 11, 504],
-                            [22, 4, 11],
-                            [5, "be", "rt_sb_stack_err"],
-                            [18, 12],
-                            [4, 12, 9],
-                            [1, 0, 12],
-                            [19, 12],
-                            [21]
-                        ]
+                        [0, "xfn_s1n132"],
+                        [18, 5],
+                        [1, 5, 4],
+                        [20, 0],
+                        [1, 4, 5],
+                        [20, 1515870755],
+                        [4, 0, 3735928559],
+                        [18, 0],
+                        [18, 0],
+                        [7, "rt_err_type"]
                     ]
-                ]
-            ),
-            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+                ),
+                "xfn_s1n132@9:" + v + "rt_err_type" + ah
+            ],
+            [
+                "s1-neg-fphdr-epilogue-call-trap-gc",
+                nil,
+                xavPolDump(
+                    "xfn_s1n133",
+                    1,
+                    [
+                        [0, "xfn_s1n133"],
+                        [18, 5],
+                        [1, 5, 4],
+                        [20, 1],
+                        [12, 4, 8],
+                        [4, 0, 7],
+                        [3, 5, -16, 0],
+                        [1, 4, 5],
+                        [20, 1515870755],
+                        [4, 0, 3735928559],
+                        [18, 0],
+                        [18, 0],
+                        [9, "rt_err_type"]
+                    ]
+                ),
+                "xfn_s1n133@12:" + v + "rt_err_type" + ah
+            ],
+            [
+                "s1-neg-fphdr-epilogue-sub-store-jcc",
+                nil,
+                xavPolDump(
+                    "xfn_s1n134",
+                    0,
+                    [
+                        [0, "xfn_s1n134"],
+                        [18, 5],
+                        [1, 5, 4],
+                        [20, 0],
+                        [1, 4, 5],
+                        [12, 4, 24],
+                        [4, 0, 1515870755],
+                        [3, 4, 16, 0],
+                        [4, 0, 3735928559],
+                        [3, 4, 8, 0],
+                        [3, 4, 0, 0],
+                        [10, 7, 0],
+                        [5, "ne", "rt_err_type"],
+                        [11, 4, 24],
+                        [19, 5],
+                        [4, 0, 7],
+                        [21]
+                    ]
+                ),
+                "xfn_s1n134@12:" + v + "rt_err_type" + ah
+            ],
+            [
+                "s1-neg-fphdr-epilogue-reframe-trap",
+                nil,
+                xavPolDump(
+                    "xfn_s1n135",
+                    0,
+                    [
+                        [0, "xfn_s1n135"],
+                        [18, 5],
+                        [1, 5, 4],
+                        [20, 0],
+                        [1, 4, 5],
+                        [20, 1515870755],
+                        [4, 0, 3735928559],
+                        [18, 0],
+                        [18, 0],
+                        [11, 4, 24],
+                        [1, 5, 4],
+                        [7, "rt_err_type"]
+                    ]
+                ),
+                "xfn_s1n135@11:" + v + "rt_err_type" + bh
+            ],
+            [
+                "s1-neg-fphdr-epilogue-join-trap",
+                nil,
+                xavPolDump(
+                    "xfn_s1n136",
+                    0,
+                    [
+                        [0, "xfn_s1n136"],
+                        [18, 5],
+                        [13, 7, 7],
+                        [5, "ne", 96],
+                        [1, 5, 4],
+                        [20, 0],
+                        [4, 0, 7],
+                        [1, 4, 5],
+                        [0, 96],
+                        [13, 6, 7],
+                        [5, "ne", "rt_err_type"],
+                        [19, 5],
+                        [4, 0, 7],
+                        [21]
+                    ]
+                ),
+                "xfn_s1n136@10:" + v + "rt_err_type" + ah
+            ]
         ],
-        [
-            "s1-neg-r387-compact-selfrec-entry-sguard",
-            nil,
-            xavPolDump(
-                "xfn_r387n4",
-                0,
-                [
-                    [0, "xfn_r387n4"],
-                    [70, 11, 504],
-                    [22, 4, 11],
-                    [5, "be", "rt_sb_stack_err"],
-                    [18, 12],
-                    [4, 12, 9],
-                    [9, "xfn_r387n4"],
-                    [1, 0, 12],
-                    [19, 12],
-                    [21]
-                ]
-            ),
-            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-        ],
-        [
-            "s1-neg-fphdr-way-b-jcc-trap-gc",
-            nil,
-            xavPolDump(
-                "xfn_s1n130",
-                1,
-                [
-                    [0, "xfn_s1n130"],
-                    [18, 5],
-                    [20, 1515870755],
-                    [4, 0, 3735928559],
-                    [18, 0],
-                    [18, 0],
-                    [11, 4, 24],
-                    [1, 5, 4],
-                    [10, 7, 0],
-                    [5, "ne", "rt_err_type"],
-                    [20, 1],
-                    [12, 4, 8],
-                    [4, 0, 7],
-                    [3, 5, -16, 0],
-                    [1, 4, 5],
-                    [19, 5],
-                    [21]
-                ]
-            ),
-            "xfn_s1n130@9:" + v + "rt_err_type" + bh
-        ],
-        [
-            "s1-neg-fphdr-epilogue-jmp-trap",
-            nil,
-            xavPolDump(
-                "xfn_s1n132",
-                0,
-                [
-                    [0, "xfn_s1n132"],
-                    [18, 5],
-                    [1, 5, 4],
-                    [20, 0],
-                    [1, 4, 5],
-                    [20, 1515870755],
-                    [4, 0, 3735928559],
-                    [18, 0],
-                    [18, 0],
-                    [7, "rt_err_type"]
-                ]
-            ),
-            "xfn_s1n132@9:" + v + "rt_err_type" + ah
-        ],
-        [
-            "s1-neg-fphdr-epilogue-call-trap-gc",
-            nil,
-            xavPolDump(
-                "xfn_s1n133",
-                1,
-                [
-                    [0, "xfn_s1n133"],
-                    [18, 5],
-                    [1, 5, 4],
-                    [20, 1],
-                    [12, 4, 8],
-                    [4, 0, 7],
-                    [3, 5, -16, 0],
-                    [1, 4, 5],
-                    [20, 1515870755],
-                    [4, 0, 3735928559],
-                    [18, 0],
-                    [18, 0],
-                    [9, "rt_err_type"]
-                ]
-            ),
-            "xfn_s1n133@12:" + v + "rt_err_type" + ah
-        ],
-        [
-            "s1-neg-fphdr-epilogue-sub-store-jcc",
-            nil,
-            xavPolDump(
-                "xfn_s1n134",
-                0,
-                [
-                    [0, "xfn_s1n134"],
-                    [18, 5],
-                    [1, 5, 4],
-                    [20, 0],
-                    [1, 4, 5],
-                    [12, 4, 24],
-                    [4, 0, 1515870755],
-                    [3, 4, 16, 0],
-                    [4, 0, 3735928559],
-                    [3, 4, 8, 0],
-                    [3, 4, 0, 0],
-                    [10, 7, 0],
-                    [5, "ne", "rt_err_type"],
-                    [11, 4, 24],
-                    [19, 5],
-                    [4, 0, 7],
-                    [21]
-                ]
-            ),
-            "xfn_s1n134@12:" + v + "rt_err_type" + ah
-        ],
-        [
-            "s1-neg-fphdr-epilogue-reframe-trap",
-            nil,
-            xavPolDump(
-                "xfn_s1n135",
-                0,
-                [
-                    [0, "xfn_s1n135"],
-                    [18, 5],
-                    [1, 5, 4],
-                    [20, 0],
-                    [1, 4, 5],
-                    [20, 1515870755],
-                    [4, 0, 3735928559],
-                    [18, 0],
-                    [18, 0],
-                    [11, 4, 24],
-                    [1, 5, 4],
-                    [7, "rt_err_type"]
-                ]
-            ),
-            "xfn_s1n135@11:" + v + "rt_err_type" + bh
-        ],
-        [
-            "s1-neg-fphdr-epilogue-join-trap",
-            nil,
-            xavPolDump(
-                "xfn_s1n136",
-                0,
-                [
-                    [0, "xfn_s1n136"],
-                    [18, 5],
-                    [13, 7, 7],
-                    [5, "ne", 96],
-                    [1, 5, 4],
-                    [20, 0],
-                    [4, 0, 7],
-                    [1, 4, 5],
-                    [0, 96],
-                    [13, 6, 7],
-                    [5, "ne", "rt_err_type"],
-                    [19, 5],
-                    [4, 0, 7],
-                    [21]
-                ]
-            ),
-            "xfn_s1n136@10:" + v + "rt_err_type" + ah
-        ]
-    ], nil)
+        nil
+    )
 }
 
 /// Neon-Rev R225 HIGH-1 seals: a flag-only cmp/test (op 10, 13, 22, 28) of r12 or r13 in a mir-nhr function steps
@@ -2882,442 +2885,448 @@ private func xavPolAirBoundDump(_ fname: String, _ insts: [Any]) -> [Any] {
 
 /// L1-Opus (x86-64 r12 nursery headroom) and L2-Opus (D4a privileged ops in unprivileged AIR-bound MIR in default mode).
 private func xavPolNegL1L2Cases() -> [Any] {
-    return append(xavPolBothTiers(
-        [
+    return append(
+        xavPolBothTiers(
             [
-                "l1-neg-x64-r12-del-limit-check",
-                nil,
-                xavPolDump(
-                    "xfn_l1n1",
-                    0,
-                    [
-                        [0, "xfn_l1n1"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [1, 0, 12],
-                        [11, 12, 16],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n1@6: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-over-bump",
-                nil,
-                xavPolDump(
-                    "xfn_l1n2",
-                    0,
-                    [
-                        [0, "xfn_l1n2"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [14, 11, 12, 16],
-                        [22, 11, 13],
-                        [5, "a", 9510],
-                        [1, 0, 12],
-                        [11, 12, 24],
-                        [0, 9510],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n2@9: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-under-rt-alloc",
-                nil,
-                xavPolDump(
-                    "xfn_l1n3",
-                    0,
-                    [
-                        [0, "xfn_l1n3"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [14, 11, 12, 48],
-                        [22, 11, 13],
-                        [5, "a", 9520],
-                        [1, 0, 12],
-                        [11, 12, 16],
-                        [0, 9521],
-                        [1, 0, 12],
-                        [11, 12, 32],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21],
-                        [0, 9520],
-                        [4, 7, 24],
-                        [9, "rt_alloc"],
-                        [14, 12, 0, 16],
-                        [7, 9521]
-                    ]
-                ),
-                "xfn_l1n3@12: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-under-rt-alloc-rewind",
-                nil,
-                xavPolDump(
-                    "xfn_l1n4",
-                    0,
-                    [
-                        [0, "xfn_l1n4"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [4, 7, 16],
-                        [9, "rt_alloc"],
-                        [14, 12, 0, 24],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n4@7: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-mov-unchecked",
-                nil,
-                xavPolDump(
-                    "xfn_l1n5",
-                    0,
-                    [
-                        [0, "xfn_l1n5"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [14, 11, 12, 16],
-                        [1, 0, 12],
-                        [1, 12, 11],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n5@7: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-large-rt-alloc-g2",
-                nil,
-                xavPolDump(
-                    "xfn_l1n6",
-                    0,
-                    [
-                        [0, "xfn_l1n6"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [4, 7, 1048576],
-                        [9, "rt_alloc"],
-                        [14, 12, 0, 8],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n6@7: unauthorized write to nursery pointer r12"
-            ],
-            [
-                "l1-neg-x64-r12-large-rt-alloc-g3",
-                nil,
-                xavPolDump(
-                    "xfn_l1n7",
-                    0,
-                    [
-                        [0, "xfn_l1n7"],
-                        [18, 5],
-                        [1, 5, 4],
-                        [20, 0],
-                        [12, 4, 8],
-                        [4, 7, 1048576],
-                        [9, "rt_alloc"],
-                        [14, 12, 0, 8],
-                        [11, 12, 1048568],
-                        [4, 0, 7],
-                        [1, 4, 5],
-                        [19, 5],
-                        [21]
-                    ]
-                ),
-                "xfn_l1n7@7: unauthorized write to nursery pointer r12"
-            ]
-        ],
-        nil
-    ), append([
-        [
-            "l2-neg-x64-unpriv-air-in",
-            nil,
-            xavPolAirBoundDump("xfn_l2n1", [[0, "xfn_l2n1"], [227], [4, 0, 7], [21]]),
-            "xfn_l2n1@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 227"
-        ],
-        [
-            "l2-neg-x64-unpriv-air-wrmsr",
-            nil,
-            xavPolAirBoundDump("xfn_l2n2", [[0, "xfn_l2n2"], [234], [4, 0, 7], [21]]),
-            "xfn_l2n2@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 234"
-        ],
-        [
-            "l2-neg-x64-unpriv-air-hlt-dead",
-            nil,
-            xavPolAirBoundDump("xfn_l2n3", [[0, "xfn_l2n3"], [4, 0, 7], [21], [237]]),
-            "xfn_l2n3@3: forbidden privileged ISA op in unprivileged AIR-bound MIR: 237"
-        ],
-        [
-            "t2-neg-x64-raw-mv-tail-rt",
-            nil,
-            [
-                "xa-air-mir-dump-v2",
-                "m4b",
-                nil,
                 [
-                    "air-module",
-                    "m",
-                    [
-                        "func",
-                        "f_bad_mv",
-                        [["x", "val"], ["y", "val"]],
-                        "->",
-                        ["val", "val"],
-                        ["attrs", ["conv", "raw-mv"]],
-                        ["block", "entry", nil, ["ret", "x", "y"]]
-                    ],
-                    [
-                        "func",
-                        "caller",
-                        [["a", "val"], ["b", "val"]],
-                        "->",
-                        ["val"],
+                    "l1-neg-x64-r12-del-limit-check",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n1",
+                        0,
                         [
-                            "block",
-                            "entry",
-                            nil,
-                            [
-                                "=",
-                                [["r0", "val"], ["r1", "val"]],
-                                ["call", ["sym", "f_bad_mv"], "a", "b"],
-                                ["attr", "abi", [["raw-mv"], ["params", "val", "val"], ["rets", "val", "val"]]]
-                            ],
-                            ["ret", "r1"]
+                            [0, "xfn_l1n1"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [1, 0, 12],
+                            [11, 12, 16],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
                         ]
-                    ]
+                    ),
+                    "xfn_l1n1@6: unauthorized write to nursery pointer r12"
                 ],
                 [
-                    [
-                        "xfn_f_bad_mv",
-                        0,
-                        0,
-                        0,
-                        [[0, "xfn_f_bad_mv"], [7, "rt_add2"]],
-                        nil,
-                        [
-                            "ev",
-                            1,
-                            ["air-fn", "f_bad_mv"],
-                            [
-                                "tier2-v1",
-                                ["sig", ["params", "val", "val"], ["rets", "val", "val"], ["raw-mv"]],
-                                ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
-                                0,
-                                0,
-                                ["entry-copy", 0, 0],
-                                ["calls"]
-                            ]
-                        ]
-                    ],
-                    [
-                        "xfn_caller",
-                        0,
-                        0,
+                    "l1-neg-x64-r12-over-bump",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n2",
                         0,
                         [
-                            [0, "xfn_caller"],
+                            [0, "xfn_l1n2"],
                             [18, 5],
                             [1, 5, 4],
                             [20, 0],
                             [12, 4, 8],
-                            [9, "xfn_f_bad_mv"],
-                            [1, 0, 2],
+                            [14, 11, 12, 16],
+                            [22, 11, 13],
+                            [5, "a", 9510],
+                            [1, 0, 12],
+                            [11, 12, 24],
+                            [0, 9510],
+                            [4, 0, 7],
                             [1, 4, 5],
                             [19, 5],
                             [21]
-                        ],
-                        nil,
-                        [
-                            "ev",
-                            1,
-                            ["air-fn", "caller"],
-                            [
-                                "tier2-v1",
-                                ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
-                                ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
-                                0,
-                                0,
-                                ["entry-copy", 0, 0],
-                                ["calls"]
-                            ]
                         ]
-                    ]
-                ]
-            ],
-            "xfn_caller@9: call-clobbered register passed in rax to <return>"
-        ],
-        [
-            "t2-neg-x64-raw-mv-tail-op8",
-            nil,
-            [
-                "xa-air-mir-dump-v2",
-                "m4b",
-                nil,
-                [
-                    "air-module",
-                    "m",
-                    [
-                        "func",
-                        "f_sv",
-                        [["x", "val"], ["y", "val"]],
-                        "->",
-                        ["val"],
-                        ["block", "entry", nil, ["ret", "x"]]
-                    ],
-                    [
-                        "func",
-                        "f_bad_mv",
-                        [["x", "val"], ["y", "val"]],
-                        "->",
-                        ["val", "val"],
-                        ["attrs", ["conv", "raw-mv"]],
-                        ["block", "entry", nil, ["ret", "x", "y"]]
-                    ],
-                    [
-                        "func",
-                        "caller",
-                        [["a", "val"], ["b", "val"]],
-                        "->",
-                        ["val"],
-                        [
-                            "block",
-                            "entry",
-                            nil,
-                            [
-                                "=",
-                                [["r0", "val"], ["r1", "val"]],
-                                ["call", ["sym", "f_bad_mv"], "a", "b"],
-                                ["attr", "abi", [["raw-mv"], ["params", "val", "val"], ["rets", "val", "val"]]]
-                            ],
-                            ["ret", "r1"]
-                        ]
-                    ]
+                    ),
+                    "xfn_l1n2@9: unauthorized write to nursery pointer r12"
                 ],
                 [
-                    [
-                        "xfn_f_sv",
-                        0,
-                        0,
+                    "l1-neg-x64-r12-under-rt-alloc",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n3",
                         0,
                         [
-                            [0, "xfn_f_sv"],
+                            [0, "xfn_l1n3"],
                             [18, 5],
                             [1, 5, 4],
                             [20, 0],
                             [12, 4, 8],
-                            [9, "rt_add2"],
+                            [14, 11, 12, 48],
+                            [22, 11, 13],
+                            [5, "a", 9520],
+                            [1, 0, 12],
+                            [11, 12, 16],
+                            [0, 9521],
+                            [1, 0, 12],
+                            [11, 12, 32],
+                            [4, 0, 7],
                             [1, 4, 5],
                             [19, 5],
-                            [21]
-                        ],
-                        nil,
-                        [
-                            "ev",
-                            1,
-                            ["air-fn", "f_sv"],
-                            [
-                                "tier2-v1",
-                                ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
-                                ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
-                                0,
-                                0,
-                                ["entry-copy", 0, 0],
-                                ["calls"]
-                            ]
+                            [21],
+                            [0, 9520],
+                            [4, 7, 24],
+                            [9, "rt_alloc"],
+                            [14, 12, 0, 16],
+                            [7, 9521]
                         ]
-                    ],
-                    [
-                        "xfn_f_bad_mv",
-                        0,
-                        0,
-                        0,
-                        [[0, "xfn_f_bad_mv"], [8, "xfn_f_sv"]],
-                        nil,
-                        [
-                            "ev",
-                            1,
-                            ["air-fn", "f_bad_mv"],
-                            [
-                                "tier2-v1",
-                                ["sig", ["params", "val", "val"], ["rets", "val", "val"], ["raw-mv"]],
-                                ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
-                                0,
-                                0,
-                                ["entry-copy", 0, 0],
-                                ["calls"]
-                            ]
-                        ]
-                    ],
-                    [
-                        "xfn_caller",
-                        0,
-                        0,
+                    ),
+                    "xfn_l1n3@12: unauthorized write to nursery pointer r12"
+                ],
+                [
+                    "l1-neg-x64-r12-under-rt-alloc-rewind",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n4",
                         0,
                         [
-                            [0, "xfn_caller"],
+                            [0, "xfn_l1n4"],
                             [18, 5],
                             [1, 5, 4],
                             [20, 0],
                             [12, 4, 8],
-                            [9, "xfn_f_bad_mv"],
-                            [1, 0, 2],
+                            [4, 7, 16],
+                            [9, "rt_alloc"],
+                            [14, 12, 0, 24],
+                            [4, 0, 7],
                             [1, 4, 5],
                             [19, 5],
                             [21]
-                        ],
-                        nil,
-                        [
-                            "ev",
-                            1,
-                            ["air-fn", "caller"],
-                            [
-                                "tier2-v1",
-                                ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
-                                ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
-                                0,
-                                0,
-                                ["entry-copy", 0, 0],
-                                ["calls"]
-                            ]
                         ]
-                    ]
+                    ),
+                    "xfn_l1n4@7: unauthorized write to nursery pointer r12"
+                ],
+                [
+                    "l1-neg-x64-r12-mov-unchecked",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n5",
+                        0,
+                        [
+                            [0, "xfn_l1n5"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [14, 11, 12, 16],
+                            [1, 0, 12],
+                            [1, 12, 11],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ),
+                    "xfn_l1n5@7: unauthorized write to nursery pointer r12"
+                ],
+                [
+                    "l1-neg-x64-r12-large-rt-alloc-g2",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n6",
+                        0,
+                        [
+                            [0, "xfn_l1n6"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [4, 7, 1048576],
+                            [9, "rt_alloc"],
+                            [14, 12, 0, 8],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ),
+                    "xfn_l1n6@7: unauthorized write to nursery pointer r12"
+                ],
+                [
+                    "l1-neg-x64-r12-large-rt-alloc-g3",
+                    nil,
+                    xavPolDump(
+                        "xfn_l1n7",
+                        0,
+                        [
+                            [0, "xfn_l1n7"],
+                            [18, 5],
+                            [1, 5, 4],
+                            [20, 0],
+                            [12, 4, 8],
+                            [4, 7, 1048576],
+                            [9, "rt_alloc"],
+                            [14, 12, 0, 8],
+                            [11, 12, 1048568],
+                            [4, 0, 7],
+                            [1, 4, 5],
+                            [19, 5],
+                            [21]
+                        ]
+                    ),
+                    "xfn_l1n7@7: unauthorized write to nursery pointer r12"
                 ]
             ],
-            "xfn_caller@9: call-clobbered register passed in rax to <return>"
-        ]
-    ], xavPolNegT2RmvCases()))
+            nil
+        ),
+        append(
+            [
+                [
+                    "l2-neg-x64-unpriv-air-in",
+                    nil,
+                    xavPolAirBoundDump("xfn_l2n1", [[0, "xfn_l2n1"], [227], [4, 0, 7], [21]]),
+                    "xfn_l2n1@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 227"
+                ],
+                [
+                    "l2-neg-x64-unpriv-air-wrmsr",
+                    nil,
+                    xavPolAirBoundDump("xfn_l2n2", [[0, "xfn_l2n2"], [234], [4, 0, 7], [21]]),
+                    "xfn_l2n2@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 234"
+                ],
+                [
+                    "l2-neg-x64-unpriv-air-hlt-dead",
+                    nil,
+                    xavPolAirBoundDump("xfn_l2n3", [[0, "xfn_l2n3"], [4, 0, 7], [21], [237]]),
+                    "xfn_l2n3@3: forbidden privileged ISA op in unprivileged AIR-bound MIR: 237"
+                ],
+                [
+                    "t2-neg-x64-raw-mv-tail-rt",
+                    nil,
+                    [
+                        "xa-air-mir-dump-v2",
+                        "m4b",
+                        nil,
+                        [
+                            "air-module",
+                            "m",
+                            [
+                                "func",
+                                "f_bad_mv",
+                                [["x", "val"], ["y", "val"]],
+                                "->",
+                                ["val", "val"],
+                                ["attrs", ["conv", "raw-mv"]],
+                                ["block", "entry", nil, ["ret", "x", "y"]]
+                            ],
+                            [
+                                "func",
+                                "caller",
+                                [["a", "val"], ["b", "val"]],
+                                "->",
+                                ["val"],
+                                [
+                                    "block",
+                                    "entry",
+                                    nil,
+                                    [
+                                        "=",
+                                        [["r0", "val"], ["r1", "val"]],
+                                        ["call", ["sym", "f_bad_mv"], "a", "b"],
+                                        ["attr", "abi", [["raw-mv"], ["params", "val", "val"], ["rets", "val", "val"]]]
+                                    ],
+                                    ["ret", "r1"]
+                                ]
+                            ]
+                        ],
+                        [
+                            [
+                                "xfn_f_bad_mv",
+                                0,
+                                0,
+                                0,
+                                [[0, "xfn_f_bad_mv"], [7, "rt_add2"]],
+                                nil,
+                                [
+                                    "ev",
+                                    1,
+                                    ["air-fn", "f_bad_mv"],
+                                    [
+                                        "tier2-v1",
+                                        ["sig", ["params", "val", "val"], ["rets", "val", "val"], ["raw-mv"]],
+                                        ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
+                                        0,
+                                        0,
+                                        ["entry-copy", 0, 0],
+                                        ["calls"]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "xfn_caller",
+                                0,
+                                0,
+                                0,
+                                [
+                                    [0, "xfn_caller"],
+                                    [18, 5],
+                                    [1, 5, 4],
+                                    [20, 0],
+                                    [12, 4, 8],
+                                    [9, "xfn_f_bad_mv"],
+                                    [1, 0, 2],
+                                    [1, 4, 5],
+                                    [19, 5],
+                                    [21]
+                                ],
+                                nil,
+                                [
+                                    "ev",
+                                    1,
+                                    ["air-fn", "caller"],
+                                    [
+                                        "tier2-v1",
+                                        ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
+                                        ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
+                                        0,
+                                        0,
+                                        ["entry-copy", 0, 0],
+                                        ["calls"]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
+                    "xfn_caller@9: call-clobbered register passed in rax to <return>"
+                ],
+                [
+                    "t2-neg-x64-raw-mv-tail-op8",
+                    nil,
+                    [
+                        "xa-air-mir-dump-v2",
+                        "m4b",
+                        nil,
+                        [
+                            "air-module",
+                            "m",
+                            [
+                                "func",
+                                "f_sv",
+                                [["x", "val"], ["y", "val"]],
+                                "->",
+                                ["val"],
+                                ["block", "entry", nil, ["ret", "x"]]
+                            ],
+                            [
+                                "func",
+                                "f_bad_mv",
+                                [["x", "val"], ["y", "val"]],
+                                "->",
+                                ["val", "val"],
+                                ["attrs", ["conv", "raw-mv"]],
+                                ["block", "entry", nil, ["ret", "x", "y"]]
+                            ],
+                            [
+                                "func",
+                                "caller",
+                                [["a", "val"], ["b", "val"]],
+                                "->",
+                                ["val"],
+                                [
+                                    "block",
+                                    "entry",
+                                    nil,
+                                    [
+                                        "=",
+                                        [["r0", "val"], ["r1", "val"]],
+                                        ["call", ["sym", "f_bad_mv"], "a", "b"],
+                                        ["attr", "abi", [["raw-mv"], ["params", "val", "val"], ["rets", "val", "val"]]]
+                                    ],
+                                    ["ret", "r1"]
+                                ]
+                            ]
+                        ],
+                        [
+                            [
+                                "xfn_f_sv",
+                                0,
+                                0,
+                                0,
+                                [
+                                    [0, "xfn_f_sv"],
+                                    [18, 5],
+                                    [1, 5, 4],
+                                    [20, 0],
+                                    [12, 4, 8],
+                                    [9, "rt_add2"],
+                                    [1, 4, 5],
+                                    [19, 5],
+                                    [21]
+                                ],
+                                nil,
+                                [
+                                    "ev",
+                                    1,
+                                    ["air-fn", "f_sv"],
+                                    [
+                                        "tier2-v1",
+                                        ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
+                                        ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
+                                        0,
+                                        0,
+                                        ["entry-copy", 0, 0],
+                                        ["calls"]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "xfn_f_bad_mv",
+                                0,
+                                0,
+                                0,
+                                [[0, "xfn_f_bad_mv"], [8, "xfn_f_sv"]],
+                                nil,
+                                [
+                                    "ev",
+                                    1,
+                                    ["air-fn", "f_bad_mv"],
+                                    [
+                                        "tier2-v1",
+                                        ["sig", ["params", "val", "val"], ["rets", "val", "val"], ["raw-mv"]],
+                                        ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
+                                        0,
+                                        0,
+                                        ["entry-copy", 0, 0],
+                                        ["calls"]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "xfn_caller",
+                                0,
+                                0,
+                                0,
+                                [
+                                    [0, "xfn_caller"],
+                                    [18, 5],
+                                    [1, 5, 4],
+                                    [20, 0],
+                                    [12, 4, 8],
+                                    [9, "xfn_f_bad_mv"],
+                                    [1, 0, 2],
+                                    [1, 4, 5],
+                                    [19, 5],
+                                    [21]
+                                ],
+                                nil,
+                                [
+                                    "ev",
+                                    1,
+                                    ["air-fn", "caller"],
+                                    [
+                                        "tier2-v1",
+                                        ["sig", ["params", "val", "val"], ["rets", "val"], "legacy"],
+                                        ["layout", [0, "val", "gpr", 0], [1, "val", "gpr", 1]],
+                                        0,
+                                        0,
+                                        ["entry-copy", 0, 0],
+                                        ["calls"]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ],
+                    "xfn_caller@9: call-clobbered register passed in rax to <return>"
+                ]
+            ],
+            xavPolNegT2RmvCases()
+        )
+    )
 }
 
 /// Tier-2 x86-64 raw-mv indirect tail-jump (T05) and copied gs:[0] TC mv-count/mv-roots write negatives.

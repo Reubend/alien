@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 182 fns, 0 structs | 2 effectful]
+// [Alien pure view (cpp) | 188 fns, 0 structs | 2 effectful]
 
 #include <any>
 #include <cstddef>
@@ -524,6 +524,15 @@ template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
     return false;
   } else { (void)m; (void)k; return false; }
 }
+template <typename M, typename K> inline auto al_del(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    DM r = m; r.erase(static_cast<typename DM::key_type>(k)); return r;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_del(*mp, k);
+    return AlMap{};
+  } else { (void)m; (void)k; return AlMap{}; }
+}
 template <typename M> inline auto al_map_keys(const M& m) {
   using DM = std::decay_t<M>;
   if constexpr (requires { typename DM::key_type; }) {
@@ -606,6 +615,7 @@ using XaaeStResult = std::tuple<std::string, bool, std::string, std::string>;
 /// List of recorded self-test case outcomes.
 using XaaeStList = std::vector<XaaeStResult>;
 
+[[nodiscard]] AlVal xaire_reify_mem_loop(AlSym mode, AlVal v, XaaeAnyList stk, XaaeMemMap mem, XaaeGenSet vis, int64_t budget);
 [[nodiscard]] XaaeAnyMap xaire_map_from_reified(XaaePairList<AlVal, AlVal> ps, XaaeAnyMap m);
 [[nodiscard]] AlVal xaire_mkv_tag(auto x);
 [[nodiscard]] bool xaire_mkv_p(auto v);
@@ -2249,6 +2259,29 @@ template <typename Kt = AlVal, typename Vt = AlVal>
   }
 }
 
+/// Validates a kind-104 heap vector length against a safe cap (65536) and header totb when present.
+// local
+[[nodiscard]] bool xaire_href_vec_len_ok_p(AlVal addr, AlVal vlen, XaaeMemMap mem) {
+  return (al_is_int(vlen) &&
+    (!al_is_f64(vlen)) &&
+    (vlen >= int64_t{0}) &&
+    (vlen <= int64_t{65536}) &&
+    al_truthy([&]() -> AlVal {
+      const auto tb = xaire_href_totb(addr, mem);
+      return ((tb == int64_t{0}) || ((int64_t{16} + (vlen * int64_t{8})) <= tb));
+    }()));
+}
+
+/// Validates a kind-120/152 raw-struct header byte count (8-byte aligned within [16, 524288]).
+// local
+[[nodiscard]] bool xaire_href_raw_totb_ok_p(AlVal totb) {
+  return (al_is_int(totb) &&
+    (!al_is_f64(totb)) &&
+    (totb >= int64_t{16}) &&
+    (totb <= int64_t{524288}) &&
+    (al_mod(totb, int64_t{8}) == int64_t{0}));
+}
+
 /// Dereferences arena wrappers and reifies single-level heap hrefs (pairs, vecs, boxed f64, BigInt) from virtual memory.
 [[nodiscard]] std::tuple<bool, AlVal> xaire_deref_mem(AlVal v, XaaeGenSet dead_gens, XaaeMemMap mem) {
   if (!al_is_pair(v)) {
@@ -2266,7 +2299,11 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         const auto hk = xaire_href_hdr_kind(addr, mem);
         if (al_is_int(hk) && (hk == int64_t{104})) {
           const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
-          return std::make_tuple(true, xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr)));
+          if (xaire_href_vec_len_ok_p(addr, vlen, mem)) {
+            return std::make_tuple(true, xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr)));
+          } else {
+            return std::make_tuple(true, dv);
+          }
         } else if (al_is_int(hk) && (hk == int64_t{216})) {
           return std::make_tuple(true, xaire_unwrap_f64(xaire_mem_load(mem, (addr + int64_t{8}), "f64")));
         } else {
@@ -2288,121 +2325,202 @@ template <typename Kt = AlVal, typename Vt = AlVal>
   }
 }
 
-/// Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) for top-level result reification.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_reify_mem_collect_spine(AlVal cur, XaaeMemMap mem, XaaeAnyList rev_acc) {
-  if (xaire_tag_head_p(cur, al_sym("xaire-aobj"))) {
-    return xaire_reify_mem_collect_spine(al_nth(int64_t{2}, cur), mem, rev_acc);
+/// Walks a cons spine (unwrapping arena wrappers and tag-1 heap hrefs) with cycle detection and node budget.
+[[nodiscard]] std::tuple<AlVal, AlVal, AlVal> xaire_reify_mem_collect_spine(AlVal cur, XaaeMemMap mem, XaaeAnyList rev_acc, XaaeGenSet vis, XaaeGenSet sp_vis, int64_t budget) {
+  if (budget <= int64_t{0}) {
+    return std::make_tuple(al_reverse(rev_acc), cur, int64_t{0});
+  } else if (xaire_tag_head_p(cur, al_sym("xaire-aobj"))) {
+    return xaire_reify_mem_collect_spine(
+      al_nth(int64_t{2}, cur),
+      mem,
+      rev_acc,
+      vis,
+      sp_vis,
+      al_fx_sub(budget, int64_t{1})
+    );
   } else if (al_is_null(cur)) {
-    return std::make_tuple(al_reverse(rev_acc), nullptr);
+    return std::make_tuple(al_reverse(rev_acc), nullptr, budget);
   } else if (xaire_tag_head_p(cur, al_sym("xaire-href")) &&
     (al_nth(int64_t{2}, cur) == int64_t{1}) &&
     (!al_is_null(mem))) {
     const auto addr = al_nth(int64_t{1}, cur);
-    return xaire_reify_mem_collect_spine(
-      xaire_mem_load(mem, (addr + int64_t{16}), "val"),
-      mem,
-      al_cons(xaire_mem_load(mem, (addr + int64_t{8}), "val"), rev_acc)
-    );
+    if (al_has(vis, addr) || al_has(sp_vis, addr)) {
+      return std::make_tuple(al_reverse(rev_acc), cur, budget);
+    } else {
+      return xaire_reify_mem_collect_spine(
+        xaire_mem_load(mem, (addr + int64_t{16}), "val"),
+        mem,
+        al_cons(xaire_mem_load(mem, (addr + int64_t{8}), "val"), rev_acc),
+        vis,
+        al_put(sp_vis, addr, true),
+        al_fx_sub(budget, int64_t{1})
+      );
+    }
   } else if (al_is_pair(cur) && (!xaire_raw_p(cur)) && (!xaire_special_val_p(cur))) {
-    return xaire_reify_mem_collect_spine(al_tail(cur), mem, al_cons(al_head(cur), rev_acc));
+    return xaire_reify_mem_collect_spine(
+      al_tail(cur),
+      mem,
+      al_cons(al_head(cur), rev_acc),
+      vis,
+      sp_vis,
+      al_fx_sub(budget, int64_t{1})
+    );
   } else {
-    return std::make_tuple(al_reverse(rev_acc), cur);
+    return std::make_tuple(al_reverse(rev_acc), cur, budget);
   }
 }
 
-/// Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers at arbitrary nesting depth.
-[[nodiscard]] AlVal xaire_reify_mem_loop(AlSym mode, AlVal v, XaaeAnyList stk, XaaeMemMap mem) {
+/// Enters an AIR-L heap href during iterative reification, bounding cycles, DAG expansion, and forged header sizes.
+// local
+[[nodiscard]] AlVal xaire_reify_enter_href(AlVal v, XaaeAnyList stk, XaaeMemMap mem, XaaeGenSet vis, int64_t budget) {
+  const auto addr = al_nth(int64_t{1}, v);
+  const auto htag = al_nth(int64_t{2}, v);
+  if ((budget <= int64_t{0}) || al_has(vis, addr)) {
+    return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, budget);
+  } else {
+    const auto vis1 = al_put(vis, addr, true);
+    const auto stk1 = al_cons(al_list(al_sym("leave-href"), addr), stk);
+    const auto b1 = al_fx_sub(budget, int64_t{1});
+    if (htag == int64_t{1}) {
+      const auto [elems, tail, b2] = xaire_reify_mem_collect_spine(v, mem, {}, vis, {}, b1);
+      if (al_is_null(elems)) {
+        return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b2);
+      } else {
+        return xaire_reify_mem_loop(
+          al_sym("enter"),
+          al_head(elems),
+          al_cons(al_list(al_sym("list-elems"), al_tail(elems), nullptr, (!al_is_null(tail)), tail), stk1),
+          mem,
+          vis1,
+          b2
+        );
+      }
+    } else if (htag == int64_t{5}) {
+      const auto hk = xaire_href_hdr_kind(addr, mem);
+      if (al_is_int(hk) && (hk == int64_t{104})) {
+        const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
+        if (xaire_href_vec_len_ok_p(addr, vlen, mem) && (vlen <= b1)) {
+          const auto items = xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr);
+          if (al_is_null(items)) {
+            return xaire_reify_mem_loop(al_sym("ret"), std::vector<AlVal>{}, stk, mem, vis, b1);
+          } else {
+            return xaire_reify_mem_loop(
+              al_sym("enter"),
+              al_head(items),
+              al_cons(al_list(al_sym("vec-items"), al_tail(items), nullptr), stk1),
+              mem,
+              vis1,
+              al_fx_sub(b1, vlen)
+            );
+          }
+        } else {
+          return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b1);
+        }
+      } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
+        const auto totb = xaire_href_totb(addr, mem);
+        if (xaire_href_raw_totb_ok_p(totb) && (al_div((totb - int64_t{16}), int64_t{8}) <= b1)) {
+          const auto fs = xaire_href_raw_struct_fields(mem, addr, int64_t{16}, totb, (hk == int64_t{120}), {});
+          return xaire_reify_mem_loop(
+            al_sym("enter"),
+            xaire_mem_load(mem, (addr + int64_t{8}), "val"),
+            al_cons(al_list(al_sym("raw-struct"), fs), stk1),
+            mem,
+            vis1,
+            al_fx_sub(b1, al_div((totb - int64_t{16}), int64_t{8}))
+          );
+        } else {
+          return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b1);
+        }
+      } else if (al_is_int(hk) && (hk == int64_t{216})) {
+        return xaire_reify_mem_loop(
+          al_sym("ret"),
+          xaire_unwrap_f64(xaire_mem_load(mem, (addr + int64_t{8}), "f64")),
+          stk,
+          mem,
+          vis,
+          b1
+        );
+      } else {
+        return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b1);
+      }
+    } else if (htag == int64_t{6}) {
+      const auto iv = xaire_href_bigint_val(addr, mem);
+      return xaire_reify_mem_loop(
+        al_sym("ret"),
+        al_if(al_is_int(iv), [&]() { return iv; }, [&]() { return v; }),
+        stk,
+        mem,
+        vis,
+        b1
+      );
+    } else {
+      return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b1);
+    }
+  }
+}
+
+/// Explicit-stack iterative loop materializing AIR-L heap hrefs and arena wrappers with cycle and work-budget bounds.
+[[nodiscard]] AlVal xaire_reify_mem_loop(AlSym mode, AlVal v, XaaeAnyList stk, XaaeMemMap mem, XaaeGenSet vis, int64_t budget) {
   if (al_eq(mode, al_sym("enter"))) {
-    if (xaire_tag_head_p(v, al_sym("xaire-aobj"))) {
-      return xaire_reify_mem_loop(al_sym("enter"), al_nth(int64_t{2}, v), stk, mem);
+    if (budget <= int64_t{0}) {
+      return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, int64_t{0});
+    } else if (xaire_tag_head_p(v, al_sym("xaire-aobj"))) {
+      return xaire_reify_mem_loop(
+        al_sym("enter"),
+        al_nth(int64_t{2}, v),
+        stk,
+        mem,
+        vis,
+        al_fx_sub(budget, int64_t{1})
+      );
     } else if (xaire_tag_head_p(v, al_sym("xaire-href")) && (!al_is_null(mem))) {
-      const auto addr = al_nth(int64_t{1}, v);
-      const auto htag = al_nth(int64_t{2}, v);
-      if (htag == int64_t{1}) {
-        const auto [elems, tail] = xaire_reify_mem_collect_spine(v, mem, {});
+      return xaire_reify_enter_href(v, stk, mem, vis, budget);
+    } else if (al_is_pair(v) && (!xaire_raw_p(v)) && (!xaire_special_val_p(v))) {
+      const auto [elems, tail, b2] = xaire_reify_mem_collect_spine(v, mem, {}, vis, {}, budget);
+      if (al_is_null(elems)) {
+        return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, b2);
+      } else {
         return xaire_reify_mem_loop(
           al_sym("enter"),
           al_head(elems),
           al_cons(al_list(al_sym("list-elems"), al_tail(elems), nullptr, (!al_is_null(tail)), tail), stk),
-          mem
+          mem,
+          vis,
+          b2
         );
-      } else if (htag == int64_t{5}) {
-        const auto hk = xaire_href_hdr_kind(addr, mem);
-        if (al_is_int(hk) && (hk == int64_t{104})) {
-          const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
-          if (al_is_int(vlen) && (vlen >= int64_t{0})) {
-            const auto items = xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr);
-            if (al_is_null(items)) {
-              return xaire_reify_mem_loop(al_sym("ret"), std::vector<AlVal>{}, stk, mem);
-            } else {
-              return xaire_reify_mem_loop(
-                al_sym("enter"),
-                al_head(items),
-                al_cons(al_list(al_sym("vec-items"), al_tail(items), nullptr), stk),
-                mem
-              );
-            }
-          } else {
-            return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem);
-          }
-        } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
-          const auto totb = xaire_href_totb(addr, mem);
-          if (totb >= int64_t{16}) {
-            const auto fs = xaire_href_raw_struct_fields(mem, addr, int64_t{16}, totb, (hk == int64_t{120}), {});
-            return xaire_reify_mem_loop(
-              al_sym("enter"),
-              xaire_mem_load(mem, (addr + int64_t{8}), "val"),
-              al_cons(al_list(al_sym("raw-struct"), fs), stk),
-              mem
-            );
-          } else {
-            return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem);
-          }
-        } else if (al_is_int(hk) && (hk == int64_t{216})) {
-          return xaire_reify_mem_loop(
-            al_sym("ret"),
-            xaire_unwrap_f64(xaire_mem_load(mem, (addr + int64_t{8}), "f64")),
-            stk,
-            mem
-          );
-        } else {
-          return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem);
-        }
-      } else if (htag == int64_t{6}) {
-        const auto iv = xaire_href_bigint_val(addr, mem);
-        return xaire_reify_mem_loop(
-          al_sym("ret"),
-          al_if(al_is_int(iv), [&]() { return iv; }, [&]() { return v; }),
-          stk,
-          mem
-        );
-      } else {
-        return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem);
       }
-    } else if (al_is_pair(v) && (!xaire_raw_p(v)) && (!xaire_special_val_p(v))) {
-      const auto [elems, tail] = xaire_reify_mem_collect_spine(v, mem, {});
-      return xaire_reify_mem_loop(
-        al_sym("enter"),
-        al_head(elems),
-        al_cons(al_list(al_sym("list-elems"), al_tail(elems), nullptr, (!al_is_null(tail)), tail), stk),
-        mem
-      );
     } else if (al_is_vec(v)) {
       const auto items = xaire_vec_to_list(v);
       if (al_list_empty(items)) {
-        return xaire_reify_mem_loop(al_sym("ret"), std::vector<AlVal>{}, stk, mem);
+        return xaire_reify_mem_loop(
+          al_sym("ret"),
+          std::vector<AlVal>{},
+          stk,
+          mem,
+          vis,
+          al_fx_sub(budget, int64_t{1})
+        );
       } else {
         return xaire_reify_mem_loop(
           al_sym("enter"),
           al_head(items),
           al_cons(al_list(al_sym("vec-items"), al_tail(items), nullptr), stk),
-          mem
+          mem,
+          vis,
+          al_fx_sub(budget, int64_t{1})
         );
       }
     } else if (al_is_map(v)) {
       const auto kvs = xaire_map_plain_pairs(v);
       if (al_is_null(kvs)) {
-        return xaire_reify_mem_loop(al_sym("ret"), AlMap{}, stk, mem);
+        return xaire_reify_mem_loop(
+          al_sym("ret"),
+          AlMap{},
+          stk,
+          mem,
+          vis,
+          al_fx_sub(budget, int64_t{1})
+        );
       } else {
         return xaire_reify_mem_loop(
           al_sym("enter"),
@@ -2415,11 +2533,13 @@ template <typename Kt = AlVal, typename Vt = AlVal>
             al_tail(al_head(kvs)),
             nullptr
           ), stk),
-          mem
+          mem,
+          vis,
+          al_fx_sub(budget, int64_t{1})
         );
       }
     } else {
-      return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem);
+      return xaire_reify_mem_loop(al_sym("ret"), v, stk, mem, vis, al_fx_sub(budget, int64_t{1}));
     }
   } else if (al_list_empty(stk)) {
     return v;
@@ -2427,17 +2547,35 @@ template <typename Kt = AlVal, typename Vt = AlVal>
     const auto fr = al_head(stk);
     const auto rest = al_tail(stk);
     const auto ftag = al_head(fr);
-    if (al_eq(ftag, al_sym("vec-items"))) {
+    if (al_eq(ftag, al_sym("leave-href"))) {
+      return xaire_reify_mem_loop(
+        al_sym("ret"),
+        v,
+        rest,
+        mem,
+        al_del(vis, al_nth(int64_t{1}, fr)),
+        budget
+      );
+    } else if (al_eq(ftag, al_sym("vec-items"))) {
       const auto rem = al_nth(int64_t{1}, fr);
       const auto ndone = al_cons(v, al_nth(int64_t{2}, fr));
       if (al_is_null(rem)) {
-        return xaire_reify_mem_loop(al_sym("ret"), xaire_list_to_vec(al_reverse(ndone)), rest, mem);
+        return xaire_reify_mem_loop(
+          al_sym("ret"),
+          xaire_list_to_vec(al_reverse(ndone)),
+          rest,
+          mem,
+          vis,
+          budget
+        );
       } else {
         return xaire_reify_mem_loop(
           al_sym("enter"),
           al_head(rem),
           al_cons(al_list(al_sym("vec-items"), al_tail(rem), ndone), rest),
-          mem
+          mem,
+          vis,
+          budget
         );
       }
     } else if (al_eq(ftag, al_sym("raw-struct"))) {
@@ -2445,7 +2583,9 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         al_sym("ret"),
         xaire_list_to_vec(al_cons(v, al_nth(int64_t{1}, fr))),
         rest,
-        mem
+        mem,
+        vis,
+        budget
       );
     } else if (al_eq(ftag, al_sym("list-elems"))) {
       const auto rem = al_nth(int64_t{1}, fr);
@@ -2457,24 +2597,30 @@ template <typename Kt = AlVal, typename Vt = AlVal>
           al_sym("enter"),
           al_head(rem),
           al_cons(al_list(al_sym("list-elems"), al_tail(rem), ndone, has_tail, raw_tail), rest),
-          mem
+          mem,
+          vis,
+          budget
         );
       } else if (al_truthy(has_tail)) {
         return xaire_reify_mem_loop(
           al_sym("enter"),
           raw_tail,
           al_cons(al_list(al_sym("list-tail"), ndone), rest),
-          mem
+          mem,
+          vis,
+          budget
         );
       } else {
-        return xaire_reify_mem_loop(al_sym("ret"), al_reverse(ndone), rest, mem);
+        return xaire_reify_mem_loop(al_sym("ret"), al_reverse(ndone), rest, mem, vis, budget);
       }
     } else if (al_eq(ftag, al_sym("list-tail"))) {
       return xaire_reify_mem_loop(
         al_sym("ret"),
         xaire_rt_append_prefix(al_nth(int64_t{1}, fr), v),
         rest,
-        mem
+        mem,
+        vis,
+        budget
       );
     } else {
       const auto rem_kvs = al_nth(int64_t{1}, fr);
@@ -2486,12 +2632,21 @@ template <typename Kt = AlVal, typename Vt = AlVal>
           al_sym("enter"),
           slot,
           al_cons(al_list(al_sym("map-kvs"), rem_kvs, nullptr, al_sym("val"), v, rpairs), rest),
-          mem
+          mem,
+          vis,
+          budget
         );
       } else {
         const auto np = al_cons(al_cons(slot, v), rpairs);
         if (al_is_null(rem_kvs)) {
-          return xaire_reify_mem_loop(al_sym("ret"), xaire_map_from_reified(np, {}), rest, mem);
+          return xaire_reify_mem_loop(
+            al_sym("ret"),
+            xaire_map_from_reified(np, {}),
+            rest,
+            mem,
+            vis,
+            budget
+          );
         } else {
           return xaire_reify_mem_loop(
             al_sym("enter"),
@@ -2504,7 +2659,9 @@ template <typename Kt = AlVal, typename Vt = AlVal>
               al_tail(al_head(rem_kvs)),
               np
             ), rest),
-            mem
+            mem,
+            vis,
+            budget
           );
         }
       }
@@ -2529,7 +2686,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
 
 /// Converts AIR-L heap hrefs (pairs, vecs, raw structs, boxed f64, BigInt) and arena wrappers into host values iteratively.
 [[nodiscard]] AlVal xaire_reify_mem_val(AlVal v, XaaeMemMap mem) {
-  return xaire_reify_mem_loop(al_sym("enter"), v, {}, mem);
+  return xaire_reify_mem_loop(al_sym("enter"), v, {}, mem, {}, int64_t{65536});
 }
 
 /// Worklist walk: true when a (dereferenced) map key is an AIR-L heap href, or reaches an href, arena wrapper, or
@@ -2906,13 +3063,17 @@ template <typename Kt = AlVal, typename Vt = AlVal>
   }
 }
 
-/// Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_deep_equal_wl(XaaePairList<AlVal, AlVal> wl, XaaeGenSet dead_gens, XaaeMemMap mem) {
+/// Tail-recursive structural equality across host values and heap hrefs with cycle/step budget and forged-header caps.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xaire_deep_equal_wl_step(XaaePairList<AlVal, AlVal> wl, XaaeGenSet dead_gens, XaaeMemMap mem, int64_t budget) {
   if (al_is_null(wl)) {
     return std::make_tuple(true, true);
+  } else if (budget <= int64_t{0}) {
+    return std::make_tuple(nullptr, al_list(al_sym("trap"), "fuel", "equal step or cycle limit exceeded"));
   } else {
     const auto pr = al_head(wl);
     const auto rem = al_tail(wl);
+    const auto b1 = al_fx_sub(budget, int64_t{1});
     const auto [ok1, dx] = xaire_deref_mem(al_head(pr), dead_gens, mem);
     if (al_is_null(ok1)) {
       return std::make_tuple(nullptr, dx);
@@ -2922,7 +3083,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         return std::make_tuple(nullptr, dy);
       } else if (xaire_tag_head_p(dx, al_sym("xaire-clo")) && xaire_tag_head_p(dy, al_sym("xaire-clo"))) {
         if (al_eq(dx, dy)) {
-          return xaire_deep_equal_wl(rem, dead_gens, mem);
+          return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1);
         } else {
           return std::make_tuple(true, nullptr);
         }
@@ -2930,7 +3091,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         return std::make_tuple(true, nullptr);
       } else if (xaire_tag_head_p(dx, al_sym("xaire-fut")) && xaire_tag_head_p(dy, al_sym("xaire-fut"))) {
         if (al_eq(dx, dy)) {
-          return xaire_deep_equal_wl(rem, dead_gens, mem);
+          return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1);
         } else {
           return std::make_tuple(true, nullptr);
         }
@@ -2942,7 +3103,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
           (!((al_nth(int64_t{2}, dx) == int64_t{5}) &&
             (!al_is_null(mem)) &&
             al_equal(xaire_href_hdr_kind(al_nth(int64_t{1}, dx), mem), int64_t{120})))) {
-          return xaire_deep_equal_wl(rem, dead_gens, mem);
+          return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1);
         } else if ((al_nth(int64_t{2}, dx) == int64_t{5}) &&
           (al_nth(int64_t{2}, dy) == int64_t{5}) &&
           (!al_is_null(mem))) {
@@ -2957,22 +3118,23 @@ template <typename Kt = AlVal, typename Vt = AlVal>
             (hk1 == hk2) &&
             ((hk1 == int64_t{120}) || (hk1 == int64_t{152})) &&
             (tb1 == tb2) &&
-            (tb1 >= int64_t{16})) {
+            xaire_href_raw_totb_ok_p(tb1)) {
             if (xaire_href_raw_payload_eq(a1, a2, int64_t{16}, tb1, (hk1 == int64_t{120}), mem)) {
               const auto t1 = xaire_mem_load(mem, (a1 + int64_t{8}), "val");
               const auto t2 = xaire_mem_load(mem, (a2 + int64_t{8}), "val");
-              return xaire_deep_equal_wl(al_cons(al_cons(t1, t2), rem), dead_gens, mem);
+              return xaire_deep_equal_wl_step(al_cons(al_cons(t1, t2), rem), dead_gens, mem, b1);
             } else {
               return std::make_tuple(true, nullptr);
             }
           } else if (al_is_int(hk1) && al_is_int(hk2) && (hk1 == int64_t{104}) && (hk2 == int64_t{104})) {
             const auto n1 = xaire_unwrap_int(xaire_mem_load(mem, (a1 + int64_t{8}), "i64"));
             const auto n2 = xaire_unwrap_int(xaire_mem_load(mem, (a2 + int64_t{8}), "i64"));
-            if (al_is_int(n1) && al_is_int(n2) && (n1 == n2)) {
-              return xaire_deep_equal_wl(
+            if (xaire_href_vec_len_ok_p(a1, n1, mem) && xaire_href_vec_len_ok_p(a2, n2, mem) && (n1 == n2)) {
+              return xaire_deep_equal_wl_step(
                 xaire_href_vec_push_wl(a1, a2, int64_t{0}, n1, rem, mem),
                 dead_gens,
-                mem
+                mem,
+                b1
               );
             } else {
               return std::make_tuple(true, nullptr);
@@ -2997,7 +3159,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         const auto tb = xaire_href_totb(a1, mem);
         if (al_is_int(hk) &&
           ((hk == int64_t{120}) || (hk == int64_t{152})) &&
-          (tb >= int64_t{16}) &&
+          xaire_href_raw_totb_ok_p(tb) &&
           (al_len(vv) == al_div((tb - int64_t{8}), int64_t{8}))) {
           const auto k = al_div((tb - int64_t{16}), int64_t{8});
           const auto [okc, eqp] = xaire_href_raw_vs_vec_eq(a1, vv, int64_t{1}, k, (hk == int64_t{120}), dead_gens, mem);
@@ -3007,7 +3169,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
             return std::make_tuple(true, nullptr);
           } else {
             const auto t1 = xaire_mem_load(mem, (a1 + int64_t{8}), "val");
-            return xaire_deep_equal_wl(al_cons(al_cons(t1, al_at_c<0>(vv)), rem), dead_gens, mem);
+            return xaire_deep_equal_wl_step(al_cons(al_cons(t1, al_at_c<0>(vv)), rem), dead_gens, mem, b1);
           }
         } else {
           return std::make_tuple(true, nullptr);
@@ -3018,7 +3180,7 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         const auto fy = al_nth(int64_t{2}, dy);
         if (al_equal(al_nth(int64_t{1}, dx), al_nth(int64_t{1}, dy)) &&
           (xaire_list_len(fx) == xaire_list_len(fy))) {
-          return xaire_deep_equal_wl(xaire_push_zip_wl(fx, fy, rem), dead_gens, mem);
+          return xaire_deep_equal_wl_step(xaire_push_zip_wl(fx, fy, rem), dead_gens, mem, b1);
         } else {
           return std::make_tuple(true, nullptr);
         }
@@ -3028,17 +3190,19 @@ template <typename Kt = AlVal, typename Vt = AlVal>
         al_is_pair(dy) &&
         (!xaire_raw_p(dy)) &&
         (!xaire_special_val_p(dy))) {
-        return xaire_deep_equal_wl(
+        return xaire_deep_equal_wl_step(
           al_cons(al_cons(al_head(dx), al_head(dy)), al_cons(al_cons(al_tail(dx), al_tail(dy)), rem)),
           dead_gens,
-          mem
+          mem,
+          b1
         );
       } else if (al_is_vec(dx) && al_is_vec(dy)) {
         if (al_len(dx) == al_len(dy)) {
-          return xaire_deep_equal_wl(
+          return xaire_deep_equal_wl_step(
             xaire_push_zip_wl(xaire_vec_to_list(dx), xaire_vec_to_list(dy), rem),
             dead_gens,
-            mem
+            mem,
+            b1
           );
         } else {
           return std::make_tuple(true, nullptr);
@@ -3056,16 +3220,21 @@ template <typename Kt = AlVal, typename Vt = AlVal>
           if (al_is_null(okm)) {
             return std::make_tuple(true, nullptr);
           } else {
-            return xaire_deep_equal_wl(nwl, dead_gens, mem);
+            return xaire_deep_equal_wl_step(nwl, dead_gens, mem, b1);
           }
         }
       } else if (al_equal(dx, dy)) {
-        return xaire_deep_equal_wl(rem, dead_gens, mem);
+        return xaire_deep_equal_wl_step(rem, dead_gens, mem, b1);
       } else {
         return std::make_tuple(true, nullptr);
       }
     }
   }
+}
+
+/// Tail-recursive structural equality across host values and heap hrefs, checking dead arenas and comparing closures by eq.
+[[nodiscard]] AlVal xaire_deep_equal_wl(XaaePairList<AlVal, AlVal> wl, XaaeGenSet dead_gens, XaaeMemMap mem) {
+  return xaire_deep_equal_wl_step(wl, dead_gens, mem, int64_t{262144});
 }
 
 /// Computes proper-list length while dereferencing each cons link against dead-arena generations.
@@ -3082,37 +3251,76 @@ template <typename Kt = AlVal, typename Vt = AlVal>
   }
 }
 
-/// Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_list_length(AlVal xs, XaaeGenSet dead_gens, XaaeMemMap mem, int64_t n) {
+/// Cycle-guarded helper computing runtime list length across host pairs and tag-1 heap pair hrefs.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rt_list_length_vis(AlVal xs, XaaeGenSet dead_gens, XaaeMemMap mem, int64_t n, XaaeGenSet vis) {
   const auto [ok, dv] = xaire_deref(xs, dead_gens);
   if (al_is_null(ok)) {
     return std::make_tuple(nullptr, dv);
   } else if (xaire_tag_head_p(dv, al_sym("xaire-href")) && (al_nth(int64_t{2}, dv) == int64_t{1})) {
-    return xaire_rt_list_length(
-      xaire_mem_load(mem, (al_nth(int64_t{1}, dv) + int64_t{16}), "val"),
-      dead_gens,
-      mem,
-      al_fx_add(n, int64_t{1})
-    );
+    const auto addr = al_nth(int64_t{1}, dv);
+    if (al_has(vis, addr)) {
+      return std::make_tuple(nullptr, al_list(al_sym("trap"), "fuel", "cyclic heap list in length"));
+    } else {
+      return xaire_rt_list_length_vis(
+        xaire_mem_load(mem, (addr + int64_t{16}), "val"),
+        dead_gens,
+        mem,
+        al_fx_add(n, int64_t{1}),
+        al_put(vis, addr, true)
+      );
+    }
   } else if (al_is_pair(dv) && (!xaire_raw_p(dv)) && (!xaire_special_val_p(dv))) {
-    return xaire_rt_list_length(al_tail(dv), dead_gens, mem, al_fx_add(n, int64_t{1}));
+    return xaire_rt_list_length_vis(al_tail(dv), dead_gens, mem, al_fx_add(n, int64_t{1}), vis);
   } else {
     return std::make_tuple(true, al_list(n));
   }
 }
 
-/// Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
-[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rev_append_deref(AlVal xs, XaaeAnyList tail, XaaeGenSet dead_gens, XaaeMemMap mem) {
-  const auto [ok, dv] = xaire_deref_mem(xs, dead_gens, mem);
-  if (al_is_null(ok)) {
-    return std::make_tuple(nullptr, dv);
-  } else if (al_is_null(dv)) {
+/// Computes runtime list length across both host cons lists and tag-1 heap pair hrefs for rt_b_length.
+[[nodiscard]] AlVal xaire_rt_list_length(AlVal xs, XaaeGenSet dead_gens, XaaeMemMap mem, int64_t n) {
+  return xaire_rt_list_length_vis(xs, dead_gens, mem, n, {});
+}
+
+/// Cycle-guarded helper reversing a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness.
+// local
+[[nodiscard]] std::tuple<AlVal, AlVal> xaire_rev_append_deref_vis(AlVal xs, XaaeAnyList tail, XaaeGenSet dead_gens, XaaeMemMap mem, XaaeGenSet vis) {
+  const auto [ok0, dv0] = xaire_deref(xs, dead_gens);
+  if (al_is_null(ok0)) {
+    return std::make_tuple(nullptr, dv0);
+  } else if (xaire_tag_head_p(dv0, al_sym("xaire-href")) &&
+    (al_nth(int64_t{2}, dv0) == int64_t{1}) &&
+    (!al_is_null(mem))) {
+    const auto addr = al_nth(int64_t{1}, dv0);
+    if (al_has(vis, addr)) {
+      return std::make_tuple(nullptr, al_list(al_sym("trap"), "fuel", "cyclic heap list in h.rev.reuse"));
+    } else {
+      return xaire_rev_append_deref_vis(
+        xaire_mem_load(mem, (addr + int64_t{16}), "val"),
+        al_cons(xaire_mem_load(mem, (addr + int64_t{8}), "val"), tail),
+        dead_gens,
+        mem,
+        al_put(vis, addr, true)
+      );
+    }
+  } else if (al_is_null(dv0)) {
     return std::make_tuple(true, tail);
-  } else if (al_is_pair(dv) && (!xaire_raw_p(dv)) && (!xaire_special_val_p(dv))) {
-    return xaire_rev_append_deref(al_tail(dv), al_cons(al_head(dv), tail), dead_gens, mem);
+  } else if (al_is_pair(dv0) && (!xaire_raw_p(dv0)) && (!xaire_special_val_p(dv0))) {
+    return xaire_rev_append_deref_vis(
+      al_tail(dv0),
+      al_cons(al_head(dv0), tail),
+      dead_gens,
+      mem,
+      vis
+    );
   } else {
     return std::make_tuple(nullptr, al_list(al_sym("trap"), "type", "h.rev.reuse expects proper list"));
   }
+}
+
+/// Reverses a list (host pairs or tag-1 hrefs) onto a tail while checking arena liveness; traps on improper lists.
+[[nodiscard]] AlVal xaire_rev_append_deref(AlVal xs, XaaeAnyList tail, XaaeGenSet dead_gens, XaaeMemMap mem) {
+  return xaire_rev_append_deref_vis(xs, tail, dead_gens, mem, {});
 }
 
 /// Marks every 8-byte aligned word of a heap allocation with its owning arena generation for UAF checks.

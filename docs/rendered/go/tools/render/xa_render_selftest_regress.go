@@ -4393,12 +4393,32 @@ func xarStDeepIfcondOk() bool {
 	langs := []any{"py", "js", "ts", "rust", "go", "cpp", "swift", "kotlin", "erl"}
 	sIf := alCat("(def f (x) ", xarStNestSrc("(if x ", 4000, "1", " 0)", nil, nil), ")\n")
 	sCd := alCat("(def f (x) ", xarStNestSrc("(cond (x ", 1500, "1", ") (t 0))", nil, nil), ")\n")
+	sQt := alCat("(def f () ", xarStNestSrc("'", 2000, "x", "", nil, nil), ")\n")
+	sVc := alCat("(def f () ", xarStNestSrc("#(", 4000, "1", ")", nil, nil), ")\n")
+	sCs := alCat("(def f () ", xarStNestSrc("(cons 1 ", 2000, "nil", ")", nil, nil), ")\n")
+	sAn := alCat("(def f (x) ", xarStNestSrc("(and x ", 1200, "x", ")", nil, nil), ")\n")
+	sOr := alCat("(def f (x) ", xarStNestSrc("(or x ", 1200, "x", ")", nil, nil), ")\n")
 	pIf := xarParseLisp(sIf)
 	pCd := xarParseLisp(sCd)
+	pQt := xarParseLisp(sQt)
+	pVc := xarParseLisp(sVc)
+	pCs := xarParseLisp(sCs)
+	pAn := xarParseLisp(sAn)
+	pOr := xarParseLisp(sOr)
 	return (alTruthy(alHead(pIf)) &&
 		alTruthy(alHead(pCd)) &&
+		alTruthy(alHead(pQt)) &&
+		alTruthy(alHead(pVc)) &&
+		alTruthy(alHead(pCs)) &&
+		alTruthy(alHead(pAn)) &&
+		alTruthy(alHead(pOr)) &&
 		alTruthy(xarStDeepAllLangsOk(sIf, alTail(pIf), langs)) &&
-		alTruthy(xarStDeepAllLangsOk(sCd, alTail(pCd), langs)))
+		alTruthy(xarStDeepAllLangsOk(sCd, alTail(pCd), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sQt, alTail(pQt), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sVc, alTail(pVc), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sCs, alTail(pCs), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sAn, alTail(pAn), langs)) &&
+		alTruthy(xarStDeepAllLangsOk(sOr, alTail(pOr), langs)))
 }
 
 // Verify slash-containing trait/method names render cleanly across Py/TS/Rust/Go/C++20 and `xar-strip-blk-cmts` handles edge cases in O(N).

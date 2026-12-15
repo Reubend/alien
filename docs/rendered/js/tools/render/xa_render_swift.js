@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 76 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 77 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1006,9 +1006,10 @@ function xarSwRenderQuoteList(xs, acc) {
   }
 }
 
-/** Render quoted Alien data into idiomatic Swift literals (`nil`, `true`, numbers, strings, arrays). */
+/** Render a scalar quoted Alien datum into Swift syntax. */
+// local
 /** @returns {string} */
-function xarSwRenderQuote(q) {
+function xarSwRenderQuoteAtom(q) {
   if ((q === null)) {
     return "nil";
   } else if (al_eq(q, true)) {
@@ -1021,17 +1022,23 @@ function xarSwRenderQuote(q) {
     return xarSwEscapeStr(q);
   } else if (symbolp(q)) {
     return xarSwEscapeStr(al_str(q));
-  } else if (vecp(q)) {
-    return xarSwRenderQuoteList(xarVecToList(q), null);
-  } else if (pairp(q)) {
-    if ((symbolp(head(q)) && al_eq(head(q), sym("__xa_vec_lit")))) {
-      return xarSwRenderQuoteList(tail(q), null);
-    } else {
-      return xarSwRenderQuoteList(q, null);
-    }
   } else {
     return xarSwEscapeStr(formatSexp(q));
   }
+}
+
+/** Render quoted Alien data into idiomatic Swift literals iteratively without stack overflow or O(D^3) blowup. */
+/** @returns {string} */
+function xarSwRenderQuote(q) {
+  const cfg = ["[", "]", "[", "]", "[]", sym("cons"), "(", ", ", ")"];
+  return xarRenderQuoteIter(
+    q,
+    xarSwRenderQuoteAtom,
+    ((items, _isVec) => {
+      return xarFmtDelim("[", "]", items, "    ", null, 96n);
+    }),
+    cfg
+  );
 }
 
 /** Parenthesize a Swift subexpression when spaces or a leading unary minus could change operator precedence. */
@@ -1148,7 +1155,7 @@ function xarSwRenderCond(expr, env, stbl) {
     }
   } else if (((!al_truthy(local)) && al_truthy(xarStrEq2(hn, "and", "or")) && (n >= 2n))) {
     return xarFmtBinChain(
-      xarSwRenderCondList(args, env, stbl, null),
+      xarSwRenderCondList(xarFlattenAndorArgs(hn, args, env), env, stbl, null),
       (al_equal(hn, "and") ? "&&" : "||"),
       "    ",
       96n
@@ -1594,17 +1601,18 @@ function xarSwRenderVecMake(hn, cnt, fill, env, stbl) {
 /** @param {string} hn @param {bigint} n */
 function xarSwRenderStdBuiltin(hn, args, n, env, stbl) {
   if (al_truthy(xarStrEq2(hn, "and", "or"))) {
-    if ((!pairp(args))) {
+    const fargs = xarFlattenAndorArgs(hn, args, env);
+    if ((!pairp(fargs))) {
       if (al_equal(hn, "and")) {
         return "true";
       } else {
         return "false";
       }
-    } else if (((n === 1n) || (!pairp(tail(args))))) {
-      return xarSwRenderExpr(head(args), env, stbl);
+    } else if ((!pairp(tail(fargs)))) {
+      return xarSwRenderExpr(head(fargs), env, stbl);
     } else {
       return xarFmtBinChain(
-        xarSwRenderCondList(args, env, stbl, null),
+        xarSwRenderCondList(fargs, env, stbl, null),
         (al_equal(hn, "and") ? "&&" : "||"),
         "    ",
         96n
@@ -1638,14 +1646,32 @@ function xarSwRenderStdBuiltin(hn, args, n, env, stbl) {
   } else if ((al_equal(hn, "f64-trunc") && (n === 1n))) {
     return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".rounded(.towardZero)");
   } else if ((al_equal(hn, "cons") && (n === 2n))) {
-    return ("(" + xarSwRenderExpr(head(args), env, stbl) + ", " + xarSwRenderExpr(head(tail(args)), env, stbl) + ")");
+    const [cnt, hs, tail_2] = xarPeelConsChain(cons(sym("cons"), args), env, null, 0n);
+    if ((cnt >= 16n)) {
+      return xarWrapConsChain(
+        "(",
+        ", ",
+        ")",
+        xarSwRenderExprList(hs, env, stbl, null),
+        xarSwRenderExpr(tail_2, env, stbl)
+      );
+    } else {
+      return ("(" + xarSwRenderExpr(head(args), env, stbl) + ", " + xarSwRenderExpr(head(tail(args)), env, stbl) + ")");
+    }
   } else if ((al_equal(hn, "car") && (n === 1n))) {
     return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".0");
   } else if ((al_equal(hn, "cdr") && (n === 1n))) {
     return (xarSwWrapRecv(xarSwRenderExpr(head(args), env, stbl)) + ".1");
   } else if ((al_equal(hn, "list") && (n === 0n))) {
     return "[]";
-  } else if ((al_equal(hn, "list") || al_equal(hn, "vec") || al_equal(hn, "__xa_vec_lit"))) {
+  } else if (al_equal(hn, "__xa_vec_lit")) {
+    const [cnt, inner] = xarPeelSingletonVec(cons(sym("__xa_vec_lit"), args), 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("[", "]", cnt, xarSwRenderExpr(inner, env, stbl));
+    } else {
+      return xarFmtDelim("[", "]", xarSwRenderExprList(args, env, stbl, null), "    ", null, 96n);
+    }
+  } else if ((al_equal(hn, "list") || al_equal(hn, "vec"))) {
     return xarFmtDelim("[", "]", xarSwRenderExprList(args, env, stbl, null), "    ", null, 96n);
   } else if ((al_equal(hn, "make-map") && (n === 0n))) {
     return "[:]";
@@ -1860,7 +1886,12 @@ function xarSwRenderExpr(expr, env, stbl) {
       return xarSwEnvLookup(raw, env, stbl);
     }
   } else if (vecp(expr)) {
-    return xarFmtDelim("[", "]", xarSwRenderExprList(xarVecToList(expr), env, stbl, null), "    ", null, 96n);
+    const [cnt, inner] = xarPeelSingletonVec(expr, 0n);
+    if ((cnt >= 2n)) {
+      return xarRepeatWrap("[", "]", cnt, xarSwRenderExpr(inner, env, stbl));
+    } else {
+      return xarFmtDelim("[", "]", xarSwRenderExprList(xarVecToList(expr), env, stbl, null), "    ", null, 96n);
+    }
   } else if (pairp(expr)) {
     if (symbolp(head(expr))) {
       return xarSwRenderBuiltinExpr(expr, env, stbl);
