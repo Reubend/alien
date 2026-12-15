@@ -969,15 +969,77 @@
     ((vecp x) t)
     (t nil)))
 
-;; Parse Alien source via pure `try-parse-lisp`, normalizing vector literals and
+;; Push vector elements onto an explicit `#(expr call-depth total-depth)` worklist in O(1) stack.
+(def- xar-ast-depth-push-vec (v (i i64) (d i64) (t1 i64) stk)
+  (if (fx< i 0)
+    stk
+    (let ((el (at v i)))
+      (xar-ast-depth-push-vec v (fx- i 1) d t1
+        (if (or (pairp el) (vecp el)) (cons (vec el d t1) stk) stk)))))
+
+;; Push compound child `x` onto worklist `stk` at `(d, tot)` if it is a list or vector.
+(def- xar-ast-depth-push (x (d i64) (tot i64) stk)
+  (if (or (pairp x) (vecp x)) (cons (vec x d tot) stk) stk))
+
+;; Push every `(cond ...)` clause onto worklist `stk`: tests increment call depth, clause bodies stay tail-flattened.
+(def- xar-ast-depth-push-cond (cs (d i64) (t1 i64) stk)
+  (if (not (pairp cs))
+    (xar-ast-depth-push cs (fx+ d 1) t1 stk)
+    (let ((cl (car cs)))
+      (xar-ast-depth-push-cond (cdr cs) d t1
+        (if (pairp cl)
+          (xar-ast-depth-push (car cl) (fx+ d 1) t1 (xar-ast-depth-push (cdr cl) d t1 stk))
+          (xar-ast-depth-push cl (fx+ d 1) t1 stk))))))
+
+;; Return true when non-flattened AST call depth exceeds `cap` (2048) or total nesting exceeds `tot-cap` (8192) (O(1) stack).
+;; Tail-flattened `if`/`cond` bodies, `cons` tails, `quote` payloads, and `#(...)` vectors count against `tot-cap` only.
+(def- xar-ast-depth-exceeds-p (stk (cap i64) (tot-cap i64)) -> bool
+  (if (null stk)
+    nil
+    (let* ((item (car stk))
+           (x (at item 0))
+           (d (at item 1))
+           (tot (at item 2))
+           (rest (cdr stk)))
+      (cond
+        ((or (fx> d cap) (fx> tot tot-cap)) t)
+        ((pairp x)
+         (let ((a (car x))
+               (b (cdr x)))
+           (cond
+             ((and (eq a 'if) (pairp b) (pairp (cdr b))
+                   (or (null (cddr b)) (and (pairp (cddr b)) (null (cdr (cddr b))))))
+              (let* ((s1 (if (pairp (cddr b)) (xar-ast-depth-push (car (cddr b)) d (fx+ tot 1) rest) rest))
+                     (s2 (xar-ast-depth-push (cadr b) d (fx+ tot 1) s1))
+                     (s3 (xar-ast-depth-push (car b) (fx+ d 1) (fx+ tot 1) s2)))
+                (xar-ast-depth-exceeds-p s3 cap tot-cap)))
+             ((and (eq a 'cond) (pairp b))
+              (xar-ast-depth-exceeds-p (xar-ast-depth-push-cond b d (fx+ tot 1) rest) cap tot-cap))
+             ((and (eq a 'cons) (pairp b) (pairp (cdr b)) (null (cddr b)))
+              (let* ((s1 (xar-ast-depth-push (cadr b) d (fx+ tot 1) rest))
+                     (s2 (xar-ast-depth-push (car b) (fx+ d 1) (fx+ tot 1) s1)))
+                (xar-ast-depth-exceeds-p s2 cap tot-cap)))
+             ((and (eq a 'quote) (pairp b) (null (cdr b)))
+              (xar-ast-depth-exceeds-p (xar-ast-depth-push (car b) d (fx+ tot 1) rest) cap tot-cap))
+             (t
+              (let* ((s1 (xar-ast-depth-push b d tot rest))
+                     (s2 (xar-ast-depth-push a (fx+ d 1) (fx+ tot 1) s1)))
+                (xar-ast-depth-exceeds-p s2 cap tot-cap))))))
+        ((vecp x)
+         (xar-ast-depth-exceeds-p (xar-ast-depth-push-vec x (fx- (len x) 1) d (fx+ tot 1) rest) cap tot-cap))
+        (t (xar-ast-depth-exceeds-p rest cap tot-cap))))))
+
+;; Parse Alien source via pure `try-parse-lisp`, enforcing AST nesting caps (2048 call / 8192 total), normalizing vector literals, and
 ;; lower-casing error text.
 (def xar-parse-lisp ((src str)) -> xar-ParseRes
   (let ((r (try-parse-lisp src)))
     (if (eq (at r 0) 'ok)
       (let ((ast (at r 1)))
-        (cons t (if (or (fx< (string-find src "#(" 0) 0) (not (xar-has-vec-loop ast)))
-                  ast
-                  (xar-vl ast))))
+        (if (xar-ast-depth-exceeds-p (list (vec ast 0 0)) 2048 8192)
+          (cons nil "AST nesting depth exceeds maximum (2048)")
+          (cons t (if (or (fx< (string-find src "#(" 0) 0) (not (xar-has-vec-loop ast)))
+                    ast
+                    (xar-vl ast)))))
       (cons nil (xar-lc-first (at r 1))))))
 
 ;;; ============================================================================

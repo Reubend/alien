@@ -407,10 +407,38 @@
 (def xal-non-utf8-msg () -> str
   "string literal or symbol name is not valid UTF-8 (Lean would decode it as a different string; extraction fails closed)")
 
-;; Parses Alien source via the compiler's own parse-lisp reader and fails closed on any f64 or non-UTF-8 literal.
+;; Push vector elements onto an explicit `(expr . depth)` worklist at depth `d1` in O(1) stack.
+(def- xal-ast-depth-push-vec (v (i i64) (d1 i64) stk)
+  (if (fx< i 0)
+    stk
+    (xal-ast-depth-push-vec v (fx- i 1) d1 (cons (cons (at v i) d1) stk))))
+
+;; Return true when any nested list or vector in worklist `stk` exceeds nesting depth `cap` (O(1) stack).
+(def xal-ast-depth-exceeds-p (stk (cap i64)) -> bool
+  (if (null stk)
+    nil
+    (let* ((item (car stk))
+           (x (car item))
+           (d (cdr item))
+           (rest (cdr stk)))
+      (cond
+        ((fx> d cap) t)
+        ((pairp x)
+         (let* ((a (car x))
+                (b (cdr x))
+                (s1 (if (or (pairp b) (vecp b)) (cons (cons b d) rest) rest))
+                (s2 (if (or (pairp a) (vecp a)) (cons (cons a (fx+ d 1)) s1) s1)))
+           (xal-ast-depth-exceeds-p s2 cap)))
+        ((vecp x)
+         (xal-ast-depth-exceeds-p (xal-ast-depth-push-vec x (fx- (len x) 1) (fx+ d 1) rest) cap))
+        (t (xal-ast-depth-exceeds-p rest cap))))))
+
+;; Parses Alien source via the compiler's own parse-lisp reader and fails closed on excessive depth, f64, or non-UTF-8 literals.
 (def xal-parse-lisp ((src str)) -> xal-ResPair
   (let ((forms (parse-lisp src)))
     (cond
+      ((xal-ast-depth-exceeds-p (list (cons forms 0)) 2048)
+       (cons nil "AST nesting depth exceeds maximum (2048)"))
       ((xal-has-f64-p (list forms))
        (cons nil "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"))
       ((xal-has-non-utf8-p (list forms)) (cons nil (xal-non-utf8-msg)))
@@ -421,6 +449,8 @@
   (let ((r (try-parse-lisp src)))
     (cond
       ((not (eq (at r 0) 'ok)) (cons nil (cat "parse error: " (str (at r 1)))))
+      ((xal-ast-depth-exceeds-p (list (cons (at r 1) 0)) 2048)
+       (cons nil "AST nesting depth exceeds maximum (2048)"))
       ((xal-has-f64-p (list (at r 1)))
        (cons nil "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"))
       ((xal-has-non-utf8-p (list (at r 1))) (cons nil (xal-non-utf8-msg)))

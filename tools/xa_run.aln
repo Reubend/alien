@@ -15,10 +15,12 @@
         (cond
           ((get-or opts "help" nil) (xar-print-help))
           ((get-or opts "self-test" nil)
-           (let* ((self-exe (xar-real-self-exe argv0))
-                  (self-dir (if (xar-abs-path-p self-exe) (xar-dirname self-exe) ""))
-                  (mnts (xar-load-mountinfo)))
-             (xar-run-self-test opts self-exe self-dir mnts)))
+           (if (xar-self-test-conflict-p opts)
+             (xar-err "--self-test cannot be combined with a script or execution options" 2)
+             (let* ((self-exe (xar-real-self-exe argv0))
+                    (self-dir (if (xar-abs-path-p self-exe) (xar-dirname self-exe) ""))
+                    (mnts (xar-load-mountinfo)))
+               (xar-run-self-test opts self-exe self-dir mnts))))
           ((and (get-or opts "strict-types" nil) (get-or opts "no-typecheck" nil))
            (xar-err "--strict-types cannot be combined with --no-typecheck" 2))
           ((and (get-or opts "build-only" nil) (get-or opts "no-cache" nil))
@@ -49,3 +51,11 @@
                           (if no-cache
                             (xar-run-no-cache opts cli compiler lib-dir)
                             (xar-run-cached opts cli compiler lib-dir repo-root proc-env proc-st mnts))))))))))))))))
+
+;; Return true when `--self-test` is combined with a script path or script-execution flags (only `--cli`, `--compiler`, and `--gc-size`/`--gc-thresh` are allowed).
+(def- xar-self-test-conflict-p ((opts xar-Opts)) -> bool
+  (or (not (null (get-or opts "script" nil))) (get-or opts "build-only" nil) (get-or opts "no-cache" nil)
+      (get-or opts "no-typecheck" nil) (get-or opts "strict-types" nil) (get-or opts "o2" nil)
+      (get-or opts "check-contracts" nil) (get-or opts "fast" nil) (get-or opts "shake" nil)
+      (not (null (get-or opts "caps" nil))) (not (null (get-or opts "lib-dir" nil)))
+      (not (null (get-or opts "cache-dir" nil)))))

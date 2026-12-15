@@ -226,6 +226,8 @@
           (cond
             ((not (eq (at pr 0) 'ok))
              (cons nil (cat "parse error in " path ": " (str (at pr 1)))))
+            ((xal-ast-depth-exceeds-p (list (cons (at pr 1) 0)) 2048)
+             (cons nil (cat "parse error in " path ": AST nesting depth exceeds maximum (2048)")))
             ((null qdefs) (cons t (at pr 1)))
             (t (xal-as-extract-quoted-defs (at pr 1) qdefs standalone-p))))))))
 
@@ -405,14 +407,24 @@
                    (let ((em (xal-as-emit-module (cdr ares) cfg)))
                      (xal-as-finish-output opts mod-name (at em 0) import-pre pre-mod (at em 1) t0))))))))))))
 
-;; Parses for `--roots` slicing: the f64 check runs now, the non-UTF-8 check after pruning (xal-roots-prune).
+;; Parses for `--roots` slicing: depth and f64 checks run now, the non-UTF-8 check after pruning (xal-roots-prune).
 (def- xal-parse-lisp-for-roots ((src str)) -> xal-ResPair
   (let ((r (try-parse-lisp src)))
     (cond
       ((not (eq (at r 0) 'ok)) (cons nil (cat "parse error: " (str (at r 1)))))
+      ((xal-ast-depth-exceeds-p (list (cons (at r 1) 0)) 2048)
+       (cons nil "AST nesting depth exceeds maximum (2048)"))
       ((xal-has-f64-p (list (at r 1)))
        (cons nil "float literal is not modelled by the Lean extractor (f64 values are unmodelled; extraction fails closed)"))
       (t (cons t (at r 1))))))
+
+;; Returns an error message when `--self-test` is combined with extraction or `--alien-s` options (only `--lean` and `--jobs` are allowed).
+(def- xal-check-self-test-conflicts ((opts (map str any))) -> (? str)
+  (if (or (get-or opts "file" nil) (get-or opts "out" nil) (get-or opts "module-set" nil)
+          (get-or opts "roots" nil) (get-or opts "emit-prelude" nil) (get-or opts "import-prelude" nil)
+          (get-or opts "alien-s" nil) (get-or opts "stats" nil) (xal-check-no-alien-s-flags opts))
+    "--self-test cannot be combined with extraction options (only --lean and --jobs are allowed)"
+    nil))
 
 ;; Returns an error message if any `--alien-s`-only option was passed without `--alien-s`.
 (def- xal-check-no-alien-s-flags ((opts (map str any))) -> (? str)
@@ -533,15 +545,16 @@
 
 ;; Reads an Alien source file, extracts it to Lean 4, writes to `--out` or stdout, and optionally prints stats.
 (def xal-run-extract-file ((opts (map str any))) -> i64 (!io !fs !exec !try)
-  (let ((in-path (get-or opts "file" nil))
-        (out-path (get-or opts "out" nil)))
+  (let* ((in-path (get-or opts "file" nil))
+         (out-path (get-or opts "out" nil))
+         (oerr (if (null in-path) nil (xal-validate-out-path out-path (list in-path)))))
     (cond
       ((null in-path)
        (xal-err "missing --file <in.aln> (or pass --self-test / --help)"))
       ((not (xal-regular-file-p in-path))
        (xal-err (cat "input file not found: " in-path)))
-      ((not (null (xal-validate-out-path out-path (list in-path))))
-       (xal-err (xal-validate-out-path out-path (list in-path))))
+      ((not (null oerr))
+       (xal-err oerr))
       (t
        (let* ((t0 (sys-time-ns))
               (roots-s (get-or opts "roots" nil))
@@ -600,7 +613,9 @@
           (let ((opts (cdr pres)))
             (cond
               ((get opts "help") (xal-print-help))
-              ((get opts "self-test") (xal-run-self-test opts))
+              ((get opts "self-test")
+               (let ((serr (xal-check-self-test-conflicts opts)))
+                 (if (not (null serr)) (xal-err serr) (xal-run-self-test opts))))
               ((get opts "alien-s") (xal-run-alien-s opts))
               (t
                (let ((bad (xal-check-no-alien-s-flags opts)))

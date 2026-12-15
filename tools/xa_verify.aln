@@ -79,13 +79,15 @@
         ((equal a "--stats")
          (xan-parse-args rest (put opts "stats" t)))
         ((equal a "--file")
-         (if (null rest)
-           (cons nil "--file requires a path")
-           (xan-parse-args (cdr rest) (put opts "file" (car rest)))))
+         (cond
+           ((null rest) (cons nil "--file requires a path"))
+           ((not (null (get-or opts "file" nil))) (cons nil "duplicate --file option"))
+           (t (xan-parse-args (cdr rest) (put opts "file" (car rest))))))
         ((equal a "--equiv-orig")
-         (if (null rest)
-           (cons nil "--equiv-orig requires a path")
-           (xan-parse-args (cdr rest) (put opts "equiv-orig" (car rest)))))
+         (cond
+           ((null rest) (cons nil "--equiv-orig requires a path"))
+           ((not (null (get-or opts "equiv-orig" nil))) (cons nil "duplicate --equiv-orig option"))
+           (t (xan-parse-args (cdr rest) (put opts "equiv-orig" (car rest))))))
         (t (xan-err-cat "unknown argument: " a))))))
 
 ;; Read a regular file under `xa-try`, returning `(cons t content)` or `(cons nil err-msg)`.
@@ -108,7 +110,11 @@
           (let ((opts (cdr pr)))
             (cond
               ((get-or opts "help" nil) (xan-print-help))
-              ((get-or opts "self-test" nil) (xan-run-self-test))
+              ((get-or opts "self-test" nil)
+               (if (or (get-or opts "file" nil) (get-or opts "equiv-orig" nil)
+                       (get-or opts "json" nil) (get-or opts "stats" nil))
+                 (xan-err "--self-test cannot be combined with --file, --equiv-orig, --json, or --stats")
+                 (xan-run-self-test)))
               (t
                (let ((fp (get-or opts "file" nil))
                      (orig-fp (get-or opts "equiv-orig" nil)))
