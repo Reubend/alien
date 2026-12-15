@@ -859,6 +859,35 @@ static int test_wasapi_mock_com(void) {
   CHECK(adsp_wasapi_stop(&sh) == 1, "WASAPI stop failed");
   adsp_wasapi_destroy(&sh);
 
+  /* 6b. With has_validity_ch=1, a gate gap must survive avail==0 (S_EMPTY) and clear frame 0 validity on next pump! */
+  rctl.padding = 172u; /* avail = 300 - 172 = 128 (one chunk so in_chunk_buf retains frame 0 & frame 1) */
+  CHECK(adsp_wasapi_init(&sh, &vt, &rctl.base, &ren.base, &cctl.base, &cap.base,
+                         ADSP_WASAPI_SHARE_SHARED, 1u, 500000000ull), "WASAPI validity init failed");
+  CHECK(adsp_wasapi_start(&sh, 48000u), "WASAPI validity start failed");
+  cap.pkt_frames = 128u;
+  cap.pkt_flags = 0u;
+  cap.has_pkt = 1;
+  ren.fail_release = 1;
+  CHECK(adsp_wasapi_pump_once(&sh) == ADSP_WASAPI_E_FAIL, "WASAPI validity release error must arm gate gap");
+  ren.fail_release = 0;
+  rctl.padding = rctl.buf_frames; /* avail = 0 -> S_EMPTY must preserve gate gap */
+  CHECK(adsp_wasapi_pump_once(&sh) == ADSP_WASAPI_S_EMPTY, "WASAPI full render buffer must return S_EMPTY");
+  rctl.padding = 172u;
+  cap.pkt_frames = 128u;
+  cap.pkt_flags = 0u;
+  cap.has_pkt = 1;
+  uint64_t gap_before_v = sh.stats.gap_frames_marked;
+  CHECK(adsp_wasapi_pump_once(&sh) == ADSP_WASAPI_S_OK, "WASAPI validity post-empty pump failed");
+  CHECK(sh.stats.gap_frames_marked == gap_before_v + 1u,
+        "WASAPI gate gap must survive S_EMPTY and increment gap_frames_marked by 1");
+  uint32_t vci = sh.active_ctx->channels_in;
+  CHECK(sh.active_ctx->in_chunk_buf[vci - 1u] == 0.0f &&
+        sh.active_ctx->in_chunk_buf[vci + (vci - 1u)] == 1.0f,
+        "WASAPI gate gap must zero frame 0 validity while preserving frame 1 validity");
+  CHECK(adsp_wasapi_stop(&sh) == 1, "WASAPI validity stop failed");
+  adsp_wasapi_destroy(&sh);
+  rctl.padding = 44u;
+
   /* Exclusive mode test (300 frames full buffer, zero padding query). */
   CHECK(adsp_wasapi_init(&sh, &vt, &rctl.base, &ren.base, NULL, NULL,
                          ADSP_WASAPI_SHARE_EXCLUSIVE, 0u, 500000000ull), "WASAPI exclusive init failed");

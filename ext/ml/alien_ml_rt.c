@@ -433,6 +433,7 @@ static int rt_alloc_slot_ex(RtState *st, RtDtype dt, int64_t numel, bool zero_in
     s->alloc_bytes = alloc_bytes;
     s->is_cuda = st->is_cuda;
     s->is_kv_pool = false;
+    s->is_vocab = false;
     /* CR1-W3 begin */
     s->arena_owned = from_arena;
     if (from_arena) st->arena_live_slots++;
@@ -741,6 +742,7 @@ static void rt_free_slot_idx(RtState *st, int slot) {
         s->dev_ptr = 0;
     }
     s->in_use = false;
+    s->is_vocab = false;
     s->flash_delta_ready = 0;
     s->flash_delta_o_ptr = 0;
     s->flash_delta_do_ptr = 0;

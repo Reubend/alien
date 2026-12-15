@@ -518,6 +518,52 @@ static int run_hostile_probes(bool use_cuda) {
     chk(alien_ml_ffi_ext_multi(ctx1, "BIAS_RELU_FWD 1\n2", 17, &cnt) == RT_FFI_E_INVAL,
         "P15: embedded LF in ext_multi refused");
 
+    /* Probe 15b: Multi-session VOCAB_BUILD / VOCAB_REMAP isolation (per-slot is_vocab, no shared global clobber) */
+    if (!use_cuda) {
+        RtFfiState *ctx_v = alien_ml_ffi_gpu_create("cpu", -1, 1);
+        chk(ctx_v != NULL, "P15b: create second cpu context");
+        if (ctx_v) {
+            int64_t vids[3] = {10, 20, 30};
+            uint64_t h_id1 = 0, h_id2 = 0;
+            chk(alien_ml_ffi_upload(ctx1, RT_FFI_I64, vids, 3, &h_id1) == RT_FFI_OK, "P15b: upload vids ctx1");
+            chk(alien_ml_ffi_upload(ctx_v, RT_FFI_I64, vids, 3, &h_id2) == RT_FFI_OK, "P15b: upload vids ctx_v");
+            char vcmd[128], vr1[128], vr2[128];
+            int vn1 = snprintf(vcmd, sizeof(vcmd), "VOCAB_BUILD %" PRIu64 " none 1", h_id1);
+            int64_t r1 = alien_ml_ffi_exec_cmd(ctx1, vcmd, (uint64_t)vn1, vr1, sizeof(vr1));
+            uint64_t v1 = (r1 > 0 && strncmp(vr1, "OK 1 ", 5) == 0) ? strtoull(vr1 + 5, NULL, 10) : 0;
+            chk(v1 > 0, "P15b: VOCAB_BUILD ctx1");
+            /* Allocate a dummy slot in ctx_v if needed so ctx_v's VOCAB_BUILD lands on the same slot index as v1. */
+            uint64_t pad_h = 0;
+            (void)alien_ml_ffi_upload(ctx_v, RT_FFI_I64, vids, 3, &pad_h);
+            int vn2 = snprintf(vcmd, sizeof(vcmd), "VOCAB_BUILD %" PRIu64 " none 1", h_id2);
+            int64_t r2 = alien_ml_ffi_exec_cmd(ctx_v, vcmd, (uint64_t)vn2, vr2, sizeof(vr2));
+            uint64_t v2 = (r2 > 0 && strncmp(vr2, "OK 1 ", 5) == 0) ? strtoull(vr2 + 5, NULL, 10) : 0;
+            chk(v2 > 0, "P15b: VOCAB_BUILD ctx_v");
+            vn1 = snprintf(vcmd, sizeof(vcmd), "VOCAB_REMAP %" PRIu64 " %" PRIu64 " 4 0", h_id1, v1);
+            r1 = alien_ml_ffi_exec_cmd(ctx1, vcmd, (uint64_t)vn1, vr1, sizeof(vr1));
+            uint64_t remapped = (r1 > 0 && strncmp(vr1, "OK 1 ", 5) == 0) ? strtoull(vr1 + 5, NULL, 10) : 0;
+            chk(remapped > 0, "P15b: ctx1 VOCAB_REMAP succeeds after ctx_v VOCAB_BUILD");
+            if (remapped > 0) {
+                int64_t got[3] = {-1, -1, -1};
+                uint64_t gnb = 0;
+                chk(alien_ml_ffi_download(ctx1, remapped, got, sizeof(got), &gnb) == RT_FFI_OK &&
+                    got[0] == 0 && got[1] == 1 && got[2] == 2,
+                    "P15b: ctx1 VOCAB_REMAP values exact");
+                chk(alien_ml_ffi_free(ctx1, remapped) == RT_FFI_OK, "P15b: free remapped");
+            }
+            /* Forged u64 tensor with FP_VOCAB_MAGIC must be rejected by VOCAB_REMAP. */
+            uint64_t fake_tbl[4] = {UINT64_C(0x4650564f43414231), 0, 0, 0};
+            uint64_t h_fake = 0;
+            chk(alien_ml_ffi_upload(ctx_v, RT_FFI_U64, fake_tbl, 4, &h_fake) == RT_FFI_OK, "P15b: upload fake vocab");
+            vn2 = snprintf(vcmd, sizeof(vcmd), "VOCAB_REMAP %" PRIu64 " %" PRIu64 " 4 0", h_id2, h_fake);
+            r2 = alien_ml_ffi_exec_cmd(ctx_v, vcmd, (uint64_t)vn2, vr2, sizeof(vr2));
+            chk(r2 > 0 && strstr(vr2, "ERR_INVALID_ARG") != NULL, "P15b: forged u64 rejected by VOCAB_REMAP");
+            if (v1 > 0) (void)alien_ml_ffi_free(ctx1, v1);
+            if (h_id1 > 0) (void)alien_ml_ffi_free(ctx1, h_id1);
+            chk(alien_ml_ffi_destroy(ctx_v) == RT_FFI_OK, "P15b: destroy ctx_v");
+        }
+    }
+
     /* Probe 16: Clean destroy with live handle + zero leaks */
     chk(alien_ml_ffi_free(ctx1, h_ctx1) == RT_FFI_OK, "P16: free h_ctx1");
     chk(alien_ml_ffi_stats(ctx1, &ah_after, NULL, NULL) == RT_FFI_OK && ah_after == 0, "P16: active_handles == 0");

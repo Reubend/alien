@@ -145,7 +145,8 @@ export function encodeReplayShareUrl(baseUrl, seed, compactInputs) {
     dv.setUint16(o + 2, (r[1] || 0) & 0xffff, true);
     dv.setInt16(o + 4, Math.max(-32768, Math.min(32767, Math.round(r[2] || 0))), true);
     dv.setInt16(o + 6, Math.max(-32768, Math.min(32767, Math.round(r[3] || 0))), true);
-    dv.setUint16(o + 8, Math.max(0, Math.min(65535, Math.round((r[4] ?? 16667) / 10))), true);
+    const rawDt = Number.isFinite(r[4]) ? r[4] : 16667;
+    dv.setUint16(o + 8, Math.max(0, Math.min(65535, Math.round(rawDt / 10))), true);
     o += 10;
   }
   const u = new URL(baseUrl, 'https://alienlang.github.io/alien/games/');

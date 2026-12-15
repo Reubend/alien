@@ -24,8 +24,13 @@ export class AgmpLiveEngine {
     if (typeof this.ex.alien_lib_init === 'function') this.ex.alien_lib_init();
     this.srcCap = 16384;
     this.outCap = 65536;
-    this.srcPtr = this.ex.alien_wasm_alloc(this.srcCap);
-    this.outPtr = this.ex.alien_wasm_alloc(this.outCap);
+    this.srcPtr = this.ex.alien_wasm_alloc(this.srcCap) >>> 0;
+    this.outPtr = this.ex.alien_wasm_alloc(this.outCap) >>> 0;
+    const memLen = this.ex.memory?.buffer?.byteLength ?? 0;
+    if (!this.srcPtr || !this.outPtr ||
+        this.srcPtr + this.srcCap > memLen || this.outPtr + this.outCap > memLen) {
+      throw new Error('AgmpLiveEngine: livec slab allocation failed or out of bounds');
+    }
   }
 
   async init(livecWasmBytes) {

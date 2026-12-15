@@ -1062,25 +1062,29 @@ export function renderAgdlToCanvas2D(ctx, frame, audio = null, hapticsEnabled = 
       const stars = Math.min(256, b);
       let s = (dv.getUint32(off + 4, true) || 0x13579bdf) >>> 0;
       const sy0 = dv.getFloat32(off + 8, true), px = dv.getFloat32(off + 12, true), tint = dv.getUint32(off + 16, true);
-      const tr = (tint >>> 24) & 255, tg = (tint >>> 16) & 255, tb = (tint >>> 8) & 255;
-      for (let k = 0; k < stars; k++) {
-        s ^= (s << 13) >>> 0; s ^= (s >>> 17); s ^= (s << 5) >>> 0;
-        const sx = (s & 0xffff) / 65536 * vw;
-        s ^= (s << 13) >>> 0; s ^= (s >>> 17); s ^= (s << 5) >>> 0;
-        const d = 0.35 + ((s & 255) / 255) * 0.95, sy = ((((s >>> 8) & 0xffff) / 65536 * vh) + sy0 * d * px) % vh;
-        ctx.fillStyle = (k & 3) === 0 ? `rgba(${tr},${tg},${tb},${(0.35 + d * 0.35).toFixed(2)})` : `rgba(220,248,255,${(0.2 + d * 0.45).toFixed(2)})`;
-        ctx.fillRect(sx, sy < 0 ? sy + vh : sy, d > 1 ? 1.8 : 1.1, d > 1 ? 1.8 : 1.1);
+      if (Number.isFinite(vw) && Number.isFinite(vh) && vw > 0 && vh > 0 && Number.isFinite(sy0) && Number.isFinite(px)) {
+        const tr = (tint >>> 24) & 255, tg = (tint >>> 16) & 255, tb = (tint >>> 8) & 255;
+        for (let k = 0; k < stars; k++) {
+          s ^= (s << 13) >>> 0; s ^= (s >>> 17); s ^= (s << 5) >>> 0;
+          const sx = (s & 0xffff) / 65536 * vw;
+          s ^= (s << 13) >>> 0; s ^= (s >>> 17); s ^= (s << 5) >>> 0;
+          const d = 0.35 + ((s & 255) / 255) * 0.95, sy = ((((s >>> 8) & 0xffff) / 65536 * vh) + sy0 * d * px) % vh;
+          ctx.fillStyle = (k & 3) === 0 ? `rgba(${tr},${tg},${tb},${(0.35 + d * 0.35).toFixed(2)})` : `rgba(220,248,255,${(0.2 + d * 0.45).toFixed(2)})`;
+          ctx.fillRect(sx, sy < 0 ? sy + vh : sy, d > 1 ? 1.8 : 1.1, d > 1 ? 1.8 : 1.1);
+        }
       }
       off += 20;
     } else if (op === 2) {
       if (off + 28 > end) break;
       const x = dv.getFloat32(off + 4, true), y = dv.getFloat32(off + 8, true), w = dv.getFloat32(off + 12, true), h = dv.getFloat32(off + 16, true);
-      const fill = dv.getUint32(off + 20, true), stroke = dv.getUint32(off + 24, true), rad = b / 16;
-      ctx.beginPath();
-      if (rad > 0 && w > 0 && h > 0 && typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, Math.max(0, Math.min(rad, w * 0.5, h * 0.5)));
-      else ctx.rect(x, y, Math.max(0, w), Math.max(0, h));
-      if ((fill & 255) > 0) { ctx.fillStyle = rgbaCss(fill); ctx.fill(); }
-      if ((stroke & 255) > 0) { ctx.strokeStyle = rgbaCss(stroke); ctx.lineWidth = 1.25; ctx.stroke(); }
+      if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(w) && Number.isFinite(h)) {
+        const fill = dv.getUint32(off + 20, true), stroke = dv.getUint32(off + 24, true), rad = b / 16;
+        ctx.beginPath();
+        if (rad > 0 && w > 0 && h > 0 && typeof ctx.roundRect === 'function') ctx.roundRect(x, y, w, h, Math.max(0, Math.min(rad, w * 0.5, h * 0.5)));
+        else ctx.rect(x, y, Math.max(0, w), Math.max(0, h));
+        if ((fill & 255) > 0) { ctx.fillStyle = rgbaCss(fill); ctx.fill(); }
+        if ((stroke & 255) > 0) { ctx.strokeStyle = rgbaCss(stroke); ctx.lineWidth = 1.25; ctx.stroke(); }
+      }
       off += 28;
     } else if (op === 3) {
       if (off + 24 > end) break;

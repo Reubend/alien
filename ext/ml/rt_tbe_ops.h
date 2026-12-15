@@ -3549,6 +3549,7 @@ static bool rt_op_tbe_mmap_open(RtState *st, const char *path, RtDtype dt,
     s->alloc_bytes = nbytes;
     s->is_cuda = false;
     s->is_kv_pool = false;
+    s->is_vocab = false;
     s->arena_owned = false;
     s->is_mmap = true;
     s->mmap_writable = writable;

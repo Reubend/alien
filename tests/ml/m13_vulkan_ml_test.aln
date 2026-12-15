@@ -195,6 +195,43 @@
          (print "[PASS] spirv-val --target-env vulkan1.1: all 15 emitted SPIR-V modules valid")))))
   t)
 
+;; Verifies rt_vulkan_ops.c clamps driver-returned extension counts above RT_VK_MAX_EXTS without OOB read.
+(def- verify-ext-count-clamp! ((dir str) (cc any) (timer str)) -> bool (!io !fs-ro !fs !exec)
+  (if (null cc)
+    t
+    (let* ((fake-c (sh/path-join dir "fake_vk_ext.c"))
+           (fake-so (sh/path-join dir "libfake_vk_ext.so"))
+           (drv-c (sh/path-join dir "vk_ext_clamp.c"))
+           (drv-exe (sh/path-join dir "vk_ext_clamp"))
+           (vg (sh/which "valgrind")))
+      (write-file fake-c
+        (cat "#include <stdint.h>\n#include <string.h>\n"
+             "typedef int32_t VkResult; typedef struct VkInstance_T *VkInstance;\n"
+             "static VkResult f_ver(uint32_t *v){ *v = (1u<<22)|(1u<<12); return 0; }\n"
+             "static VkResult f_ext(const char *l, uint32_t *n, void *p){ (void)l;(void)p; *n = 5000u; return 5; }\n"
+             "static VkResult f_ci(const void *c, const void *a, VkInstance *o){ (void)c;(void)a;(void)o; return -7; }\n"
+             "void *vkGetInstanceProcAddr(VkInstance i, const char *s){\n"
+             "  (void)i;\n"
+             "  if(strcmp(s,\"vkEnumerateInstanceVersion\")==0) return (void*)f_ver;\n"
+             "  if(strcmp(s,\"vkEnumerateInstanceExtensionProperties\")==0) return (void*)f_ext;\n"
+             "  if(strcmp(s,\"vkCreateInstance\")==0) return (void*)f_ci;\n"
+             "  return NULL;\n}\n"))
+      (write-file drv-c
+        (cat "#include <stdio.h>\n#include \"rt_vulkan_ops.h\"\n"
+             "int main(int argc, char **argv){\n"
+             "  RtVulkanCtx *ctx = NULL; char err[256] = {0};\n"
+             "  RtVulkanStatus st = rt_vulkan_init_ex(&ctx, argc > 1 ? argv[1] : NULL, err, sizeof(err));\n"
+             "  return (st == RT_VULKAN_ERR_UNAVAILABLE && ctx == NULL) ? 0 : 1;\n}\n"))
+      (checked! timer "60" (list (str cc) "-std=c11" "-O1" "-g" "-shared" "-fPIC" fake-c "-o" fake-so))
+      (checked! timer "60" (append (list (str cc)) (strict-flags) (list "-g" drv-c "ext/ml/rt_vulkan_ops.c" "-o" drv-exe "-ldl" "-lm")))
+      (checked! timer "60" (list drv-exe fake-so))
+      (if (null vg)
+        (print "[SKIP] Vulkan extension-count clamp Valgrind check: valgrind not found")
+        (progn
+          (checked! timer "120" (list (str vg) "--leak-check=full" "--error-exitcode=1" drv-exe fake-so))
+          (print "[PASS] Valgrind: Vulkan extension-count clamp rejects VK_INCOMPLETE n_ext > RT_VK_MAX_EXTS with 0 OOB reads")))
+      t)))
+
 ;; Entrypoint: static audit, strict native/UBSan builds, cross builds and spirv-val, then the pass marker.
 (def xa-cli-main () -> i64 (!io !fs-ro !fs !exec !try)
   (let ((cc (sh/which "cc"))
@@ -209,6 +246,7 @@
        (sh/with-temp-dir "m13-vulkan"
          (lambda ((dir str))
            (run-native-builds! dir gcc clang (str timer))
+           (verify-ext-count-clamp! dir (if (null gcc) clang gcc) (str timer))
            (verify-aarch64-cross! dir clang (str timer))
            (verify-android-ndk! dir (str timer))
            (verify-spirv-val! dir (if (null cc) (if (null gcc) clang gcc) cc) (str timer))))))

@@ -14,6 +14,15 @@ const vCeil=(v)=>{
     throw mk(EA,'memoryCeiling must be a positive finite integer');
   return n;
 };
+const vU64=(v,nm)=>{
+  if(typeof v==='bigint'){if(v<0n||v>0xFFFFFFFFFFFFFFFFn)throw mk(EA,'invalid '+nm);return v;}
+  if(typeof v!=='number'||!Number.isSafeInteger(v)||v<0)throw mk(EA,'invalid '+nm);
+  return BigInt(v);
+};
+const vI32=(v,nm)=>{
+  if(typeof v!=='number'||!Number.isInteger(v)||v<0||v>0x7FFFFFFF)throw mk(EA,'invalid '+nm);
+  return v;
+};
 function detectWasmTier(){
   if(typeof WebAssembly!=='object'||typeof WebAssembly.validate!=='function')return'none';
   if(WebAssembly.validate(RP))return'relaxed';
@@ -60,7 +69,7 @@ async function toBytes(s){
   throw mk(EA,'unsupported wasm source');
 }
 class AmpkInstance{
-  constructor(inst,tier,ceil){this._i=inst;this.e=inst.exports;this.tier=tier;this._ceiling=ceil;this._m=0;this._ctl=this.e.ampk_wasm_ctl_buf(0);this._stage=this.e.ampk_wasm_stage();}
+  constructor(inst,tier,ceil){this._i=inst;this.e=inst.exports;this.tier=tier;this._ceiling=ceil;this._m=0;this._ctl=this.e.ampk_wasm_ctl_buf(0)>>>0;this._stage=this.e.ampk_wasm_stage()>>>0;}
   _dv(){return new DataView(this.e.memory.buffer);}
   _u8(){return new Uint8Array(this.e.memory.buffer);}
   _chk(rc){if(rc)throw mk(rc,this._errMsg());}
@@ -95,17 +104,18 @@ class AmpkInstance{
   metalActiveProfile(){return this.e.ampk_metal_active_profile?this.e.ampk_metal_active_profile(this._m):0;}
   budgetPrefix(pb,fs,o){
     if(pb.length!==PX)throw mk(EA,'prefix must be 1152 bytes');
+    const fsz=vU64(fs,'fileSize');
     this._u8().set(pb,this._stage);const op=this._writeOpts(o||{}),bp=this._ctl+128;
-    this._chk(this.e.ampk_wasm_budget_prefix(this._stage,PX,BigInt(fs),op,bp,this._ctl+64));
+    this._chk(this.e.ampk_wasm_budget_prefix(this._stage,PX,fsz,op,bp,this._ctl+64));
     const dv=this._dv();
     return{totalBytes:Number(dv.getBigUint64(bp,true)),ownedBytes:Number(dv.getBigUint64(bp+8,true)),slabBytes:Number(dv.getBigUint64(bp+40,true)),
       effCtx:dv.getUint32(bp+64,true),effThreads:dv.getUint32(bp+68,true),wasmInitialExtent:Number(dv.getBigUint64(bp+72,true)),wasmRetainedBytes:Number(dv.getBigUint64(bp+80,true))};
   }
   async open(src,o){
-    const rd=normSrc(src),fsize=rd.size,px=await rd.readAt(0,PX);if(px.length!==PX)throw mk(EF,'short prefix');
+    const rd=normSrc(src),fsize=vU64(rd.size,'source size'),px=await rd.readAt(0,PX);if(px.length!==PX)throw mk(EF,'short prefix');
     this._u8().set(px,this._stage);
     const op=this._writeOpts(o||{}),rp=this._ctl+512,gp=this._ctl+224,ep=this._ctl+64;
-    this._chk(this.e.ampk_wasm_open_begin(this._stage,PX,BigInt(fsize),op,rp,gp,ep));
+    this._chk(this.e.ampk_wasm_open_begin(this._stage,PX,fsize,op,rp,gp,ep));
     const d0=this._dv(),gen=d0.getUint32(gp,true),cnt=d0.getUint32(rp,true),rq=[];
     for(let i=0;i<cnt;i++){const b=rp+8+i*24;rq.push({id:d0.getUint32(b,true),stage:d0.getUint32(b+4,true),offset:Number(d0.getBigUint64(b+8,true)),length:Number(d0.getBigUint64(b+16,true))});}
     try{
@@ -117,8 +127,8 @@ class AmpkInstance{
           this._u8().set(ch,this._stage);this._chk(this.e.ampk_wasm_open_write(gen,q.id,pos,w,ep));pos+=w;
         }
       }
-      const fl=await rd.finalSize(),mp=this._ctl+228;
-      this._chk(this.e.ampk_wasm_open_finish(gen,BigInt(fl),mp,ep));
+      const fl=vU64(await rd.finalSize(),'finalSize'),mp=this._ctl+228;
+      this._chk(this.e.ampk_wasm_open_finish(gen,fl,mp,ep));
       this._m=this._dv().getUint32(mp,true);return this;
     }catch(err){this.e.ampk_wasm_open_abort(gen);throw err;}
   }
@@ -126,19 +136,25 @@ class AmpkInstance{
     const tb=txt instanceof Uint8Array?txt:enc.encode(String(txt));if(tb.length>65536)throw mk(EA,'input exceeds 65536 bytes');
     const ip=this._stage,op=ip+65536,np=this._ctl+232;this._u8().set(tb,ip);
     this._chk(this.e.ampk_tokenize(this._m,ip,tb.length,ps?1:0,op,65536,np,this._ctl+64));
-    return new Int32Array(this.e.memory.buffer,op,this._dv().getInt32(np,true)).slice();
+    const n=this._dv().getUint32(np,true);
+    if(n>65536||op+n*4>this.e.memory.buffer.byteLength)throw mk(EF,'tokenize output out of bounds');
+    return new Int32Array(this.e.memory.buffer,op,n).slice();
   }
   tokenBytes(id){
-    const pp=this._ctl+236,lp=this._ctl+240,rc=this.e.ampk_token_bytes(this._m,id|0,pp,lp);
+    const tid=vI32(id,'token id');
+    const pp=this._ctl+236,lp=this._ctl+240,rc=this.e.ampk_token_bytes(this._m,tid,pp,lp);
     if(rc)throw mk(rc,'bad token id');
-    const dv=this._dv(),p=dv.getUint32(pp,true);return this._u8().slice(p,p+dv.getUint32(lp,true));
+    const dv=this._dv(),p=dv.getUint32(pp,true),l=dv.getUint32(lp,true),u=this._u8();
+    if(p+l>u.length)throw mk(EF,'tokenBytes slice out of bounds');
+    return u.slice(p,p+l);
   }
   prefill(toks){
-    const n=toks.length;if(n*4>SM)throw mk(EA,'too many tokens');
-    const d=new Int32Array(this.e.memory.buffer,this._stage,n);for(let i=0;i<n;i++)d[i]=toks[i]|0;
+    if(!toks||typeof toks.length!=='number')throw mk(EA,'tokens must be array-like');
+    const n=toks.length;if(!Number.isInteger(n)||n<0||n*4>SM)throw mk(EA,'too many tokens');
+    const d=new Int32Array(this.e.memory.buffer,this._stage,n);for(let i=0;i<n;i++)d[i]=vI32(toks[i],'token id');
     this._chk(this.e.ampk_prefill(this._m,this._stage,n,this._ctl+64));
   }
-  append(t){this._chk(this.e.ampk_append(this._m,t|0,this._ctl+64));}
+  append(t){this._chk(this.e.ampk_append(this._m,vI32(t,'token id'),this._ctl+64));}
   _ws(s){
     const dv=this._dv(),b=this._ctl+80;
     dv.setFloat64(b,s&&s.temperature!==undefined?s.temperature:0,true);
@@ -146,14 +162,20 @@ class AmpkInstance{
     dv.setFloat64(b+16,s&&s.topP!==undefined?s.topP:1,true);
     dv.setFloat64(b+24,s&&s.minP!==undefined?s.minP:0,true);
     dv.setFloat64(b+32,s&&s.repetitionPenalty!==undefined?s.repetitionPenalty:1,true);
-    dv.setBigUint64(b+40,BigInt(s&&s.seed!==undefined?s.seed:0),true);
+    dv.setBigUint64(b+40,vU64(s&&s.seed!==undefined?s.seed:0,'seed'),true);
     return b;
   }
   _st(fn,s){const tp=this._ctl+244;this._chk(fn(this._m,this._ws(s),tp,this._ctl+64));return this._dv().getInt32(tp,true);}
   sample(s){return this._st(this.e.ampk_sample,s);}
   decode(s){return this._st(this.e.ampk_decode,s);}
-  logits(){const vp=this._ctl+248,p=this.e.ampk_logits(this._m,vp);return p?new Float32Array(this.e.memory.buffer,p,this._dv().getInt32(vp,true)):null;}
-  reset(k){this._chk(this.e.ampk_reset(this._m,(k||0)|0,this._ctl+64));}
+  logits(){
+    const vp=this._ctl+248,p=this.e.ampk_logits(this._m,vp)>>>0;
+    if(!p)return null;
+    const n=this._dv().getUint32(vp,true),buf=this.e.memory.buffer;
+    if((p&3)!==0||p+n*4>buf.byteLength)throw mk(EF,'logits pointer out of bounds');
+    return new Float32Array(buf,p,n);
+  }
+  reset(k){this._chk(this.e.ampk_reset(this._m,k===undefined?0:vI32(k,'reset keep'),this._ctl+64));}
   _sp(nm){const fn=this.e[nm];if(typeof fn!=='function')throw mk(EU,'wasm module lacks speech export '+nm);return fn;}
   audioEncode(pcm){
     const fn=this._sp('ampk_audio_encode'),f=pcm instanceof Float32Array?pcm:new Float32Array(pcm),n=f.length;
@@ -181,7 +203,9 @@ class AmpkInstance{
       throw mk(EA,'invalid image size, stride or short buffer (max_input '+me+')');
     const m=this._u8();for(let y=0;y<h;y++)m.set(rgb.subarray(y*st,y*st+3*w),ing+y*3*w);
     this._chk(fn(this._m,ing,3*w*h,w,h,3*w,op,dp,this._ctl+64));
-    const dv=this._dv();return new Float32Array(this.e.memory.buffer,dv.getUint32(op,true),dv.getInt32(dp,true)).slice();
+    const dv=this._dv(),outP=dv.getUint32(op,true),outD=dv.getUint32(dp,true),buf=this.e.memory.buffer;
+    if(!outP||(outP&3)!==0||outP+outD*4>buf.byteLength)throw mk(EF,'imageEmbed output out of bounds');
+    return new Float32Array(buf,outP,outD).slice();
   }
   close(){if(this._m){this.e.ampk_close(this._m);this._m=0;}}
 }
