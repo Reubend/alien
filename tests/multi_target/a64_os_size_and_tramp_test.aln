@@ -748,6 +748,31 @@
       (os-chk (cat "AArch64 freestanding shared guard slow-path size ratchet (dsp=" (str sz-d) " B, crc8=" (str sz-c) " B)")
         (and (fx<= sz-d 3700) (fx<= sz-c 5100))))))
 
+;; Regression checks for AArch64 NZCV flag-reader preservation (`adc`/`adcs`/`raw-u32`), `flag-m = nil` local-target
+;; `bcond` fusion safety, and non-dedup of `raw-u32`/`hvc`/`smc` return blocks.
+(def- os-check-wave-b1-flag-guards ((comp str)) -> bool (!io !fs-ro !exec !try)
+  (let* ((adc-f (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse-cset-cmp" "--args"
+                  "((cset 0 \"cs\") ((cmp-i 0 0) (csel 2 4 5 \"ne\") (adc 6 7 8) (ret)) (0 0 0 0) nil nil)"))))
+         (adcs-f (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse3" "--args"
+                   "((cset 0 \"cs\") ((cmp-i 0 0) (csel 2 4 5 \"ne\") (adcs 6 7 8) (ret)) (1 1 0 0) nil nil)"))))
+         (raw-d (s/trim (os-run (list comp "--call" "xa-be-a64-peep-flags-dead-next-p" "--args"
+                  "(((raw-u32 3573751839) (ret)) nil 8)"))))
+         (ccsw-adc (s/trim (os-run (list comp "--call" "xa-be-a64-ccsw-reads-flags-p" "--args" "((adc 6 7 8))"))))
+         (ccsw-mrs (s/trim (os-run (list comp "--call" "xa-be-a64-ccsw-reads-flags-p" "--args" "((mrs-sysreg 3 23056))"))))
+         (nilm-1 (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse-cset-cmp" "--args"
+                   "((cset 0 \"eq\") ((cmp-i 0 0) (bcond \"ne\" \".L1\") (ret)) (0 0 0) nil nil)"))))
+         (nilm-2 (s/trim (os-run (list comp "--call" "xa-be-a64-peep-bwd-fuse3" "--args"
+                   "((cset 0 \"eq\") ((cmp-i 0 0) (bcond \"ne\" \".L1\") (ret)) (1 1 0) nil nil)"))))
+         (raw-rb (s/trim (os-run (list comp "--call" "xa-be-a64-peep-pair-ldst-ex" "--args"
+                   "(((lbl \"f\") (cbz 0 \".L1\") (b \".L2\") (lbl \".L1\") (raw-u32 3573751839) (ret) (lbl \".L2\") (raw-u32 3573751839) (ret)) nil nil)")))))
+    (os-chk (cat "AArch64 cset fusion & ccsw preserve NZCV before adc/adcs/raw-u32 (" adc-f "/" adcs-f "/" raw-d "/" ccsw-adc "/" ccsw-mrs ")")
+      (and (equal adc-f "nil") (equal adcs-f "nil") (equal raw-d "nil")
+           (equal ccsw-adc "t") (equal ccsw-mrs "t")))
+    (os-chk (cat "AArch64 cset+bcond fusion handles flag-m=nil on local targets cleanly (" nilm-1 "/" nilm-2 ")")
+      (and (equal nilm-1 "nil") (equal nilm-2 "nil")))
+    (os-chk "AArch64 ret-block dedup preserves raw-u32 return blocks"
+      (and (s/contains raw-rb "(lbl \".L1\")") (s/contains raw-rb "(lbl \".L2\")")))))
+
 (def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((env-b (sh/getenv "BUILD"))
          (build (if (and (stringp env-b) (fx> (len env-b) 0)) env-b "build"))
@@ -762,6 +787,7 @@
     (os-check-ptw-and-shrink dir alien nm)
     (os-check-alpha-splice-dyn dir alien nm)
     (os-check-wave-b1-a64-size dir alien comp)
+    (os-check-wave-b1-flag-guards comp)
     (sh/rm-rf dir)
     (print "=== a64_os_size_and_tramp_test: ALL PASSED ===")
     0))

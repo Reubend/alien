@@ -456,9 +456,9 @@
            (equal lbl "rt_b_bytes_skip_ws") (equal lbl "rt_b_bytes_scan_atom") (equal lbl "rt_b_bytes_find_byte")
            (equal lbl "rt_b_error"))))
 
-;; True if `ins` reads NZCV flags.
+;; True if `ins` reads NZCV flags (delegates to shared `xa-be-a64-peep-flag-reader-p`).
 (def xa-be-a64-ccsw-reads-flags-p (ins)
-  (case (car ins) ((bcond bcond-far cset csel csinc csinv csneg ccmp-i fcsel-d) t) (else nil)))
+  (xa-be-a64-peep-flag-reader-p (car ins)))
 
 ;; Check whether straight-line `xs` reads `x16` or `x17` before defining it, or reads NZCV before defining it.
 (def xa-be-a64-ccsw-setup-ok-p (xs d16 d17 df)

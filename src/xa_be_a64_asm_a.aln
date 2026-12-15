@@ -307,10 +307,10 @@
      t)
     (else nil)))
 
-;; Identify instructions that read NZCV condition flags (including `mrs-sysreg` which can read `NZCV`).
+;; Identify instructions that read NZCV condition flags (including `adc`/`adcs`, `mrs-sysreg`, `hvc`/`smc`, and `raw-u32`).
 (def xa-be-a64-peep-flag-reader-p (op)
   (case op
-    ((bcond bcond-far cset csel csinc csinv csneg ccmp-i fcsel-d mrs-sysreg hvc smc) t)
+    ((bcond bcond-far cset csel csinc csinv csneg ccmp-i fcsel-d adc adcs mrs-sysreg hvc smc raw-u32) t)
     (else nil)))
 
 ;; Look up to `fuel` flag-transparent instructions ahead (and across known-dead `b` targets) to prove NZCV flags dead.
@@ -1811,8 +1811,8 @@
          (if (fx>= n 1) (cons (reverse (cons ins acc)) (cdr xs)) nil))
         ((case op
            ((lbl b b-far bcond bcond-far cbz cbnz cbz-far cbnz-far tbz tbnz tbz-far tbnz-far
-             bl blr br brk svc nop dmb-ish dmb-ishld dmb-osh dmb-oshld dsb-ish dsb-ishst dsb-sy isb wfi yield clrex
-             align8 align16 align32 bytes zeros u32 u64 u64-lbl addr air-mark) t)
+             bl blr br brk svc hvc smc nop dmb-ish dmb-ishld dmb-osh dmb-oshld dsb-ish dsb-ishst dsb-sy isb wfi yield clrex
+             align8 align16 align32 bytes zeros u32 u64 u64-lbl addr air-mark raw-u32) t)
            (else nil))
          nil)
         (t (xa-be-a64-peep-retblk-take (cdr xs) (cons ins acc) (fx+ n 1)))))))
