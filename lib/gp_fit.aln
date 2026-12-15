@@ -405,8 +405,9 @@
   ;; Zero-alloc 2D paired posterior prediction reading (p0,p1,m0,m1) from buf[2n..2n+3] and writing mu0,var0,mu1,var1 there.
   (def gp-predict-pair-2d! ((lim k/GpLimits) (model GpModel) (buf !f64-vec)) -> !f64-vec
     (let* ((n (f64-vec-len (gpmodel-y model))) (nn2 (fxshl n 1)) (nan (f64/ 0.0 0.0)))
-      (if (not (and (fx> n 0) (fx>= (f64-vec-len buf) (fx+ nn2 4)) (k/gp-limits-valid? lim)
+      (if (not (and (fx> n 0) (fx<= n 5792) (fx>= (f64-vec-len buf) (fx+ nn2 4)) (k/gp-limits-valid? lim)
                     (k/gp-size-ok? lim 2 n) (fx= (f64-vec-len (gpmodel-alpha model)) n)
+                    (fx= (f64-vec-len (gpmodel-invd model)) n)
                     (fx= (f64-vec-len (gpmodel-l model)) (fx* n n))))
         (if (fx>= (f64-vec-len buf) (fx+ nn2 4)) (f64-vec-set buf (fx+ nn2 1) nan) buf)
         (let* ((ker (gpmodel-kernel model))
@@ -433,7 +434,7 @@
       (cond
         ((and full? (not (k/gp-size-ok? lim m m)))
          (r/Err "gp: posterior covariance workspace exceeded"))
-        ((and (not full?) (fixnump m) (fx>= mm 8) (fx<= (fx* mm n) 2048))
+        ((and (not full?) (fixnump m) (fx>= mm 8) (fx<= mm 2048) (fx<= (fx* mm n) 2048))
          (with-arena (gp-predict-body lim model kernel m mm n x nil)))
         (t (gp-predict-body lim model kernel m mm n x full?)))))
 
@@ -693,7 +694,7 @@
   ;; Computes sparse latent predictions in O(M^2) per query and returns no dense query covariance.
   (def gp-vfe-predict ((lim k/GpLimits) (model GpVfe) (n int) (x f64-vec)) -> (r/Result GpPrediction str)
     (let* ((kernel (gpvfe-kernel model)) (w (gpvfe-w model)) (m (f64-vec-len w)) (nn (narrow n)))
-      (if (and (fixnump n) (fx> nn 0) (fx<= (fx* nn m) 2048))
+      (if (and (fixnump n) (fx> nn 0) (fx<= nn 2048) (fx<= (fx* nn m) 2048))
         (with-arena (gp-vfe-predict-body lim model kernel w m n nn x))
         (gp-vfe-predict-body lim model kernel w m n nn x))))
 

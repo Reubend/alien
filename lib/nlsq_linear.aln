@@ -30,9 +30,12 @@
     (if (fx= i n) out
       (gradient jac r (fx+ i 1) n m (f64-vec-set out i (column-dot jac r i 0 n 1 m 0.0)))))
 
-  ;; Forms the normal-equation right hand side before box activity is applied.
+  ;; Forms the normal-equation right hand side before box activity is applied (empty on invalid shape).
   (def normal-gradient ((jac f64-vec) (r f64-vec) (n i64) (m i64)) -> f64-vec
-    (gradient jac r 0 n m (f64-vec-make n 0.0)))
+    (let ((mn (lc/checked-mul-max m n (f64-vec-len jac))))
+      (if (or (fx<= n 0) (fx< m 0) (fx< mn 0) (fx< (f64-vec-len r) m))
+        (f64-vec-make 0 0.0)
+        (gradient jac r 0 n m (f64-vec-make n 0.0)))))
 
   ;; Forms one triangle and mirrors it with exactly the same computed value.
   (def- gram ((jac f64-vec) (i i64) (j i64) (n i64) (m i64) (out !f64-vec)) -> f64-vec
@@ -43,9 +46,13 @@
                 ((v !f64-vec) (f64-vec-set out (fx+ (fx* i n) j) d)))
            (gram jac i (fx+ j 1) n m (if (fx= i j) v (f64-vec-set v (fx+ (fx* j n) i) d)))))))
 
-  ;; Builds J^T*J after the caller has checked the dense workspace limits.
+  ;; Builds J^T*J after validating dense workspace limits and input length against 61-bit overflow.
   (def normal-hessian ((j f64-vec) (n i64) (m i64)) -> f64-vec
-    (gram j 0 0 n m (f64-vec-make (fx* n n) 0.0)))
+    (let ((nn (lc/checked-mul-max n n (normal-max-elems)))
+          (mn (lc/checked-mul-max m n (f64-vec-len j))))
+      (if (or (fx<= n 0) (fx< m 0) (fx< nn 0) (fx< mn 0))
+        (f64-vec-make 0 0.0)
+        (gram j 0 0 n m (f64-vec-make nn 0.0)))))
 
   ;; Factors the damped, active-set-eliminated normal matrix directly into lower-triangular L.
   (def- chol-factor ((a f64-vec) (active i32-vec) (mu f64) (n i64) (i i64) (ri i64) (j i64) (rj i64) (k i64)
@@ -93,14 +100,18 @@
              (bwd-sub l n (fx- i 1) (fx- ri n) i ri 0.0 (f64-vec-set x i val))
              (res/None))))))
 
-  ;; Returns None for singular pivots, overflow, or a nonfinite trial direction.
+  ;; Returns None for invalid shapes, negative/non-finite damping, singular pivots, overflow, or nonfinite steps.
   (def cholesky-step ((a f64-vec) (g f64-vec) (active i32-vec) (mu f64)) -> (res/Option f64-vec)
-    (let ((n (f64-vec-len g)))
-      (match (chol-factor a active mu n 0 0 0 0 0 0.0 (f64-vec-make (fx* n n) 0.0))
-        ((res/None) (res/None))
-        ((res/Some l)
-         (let* ((last (fx- n 1)) (rl (fx* last n)))
-           (bwd-sub l n last rl n (fx+ rl n) 0.0 (fwd-sub l g active n 0 0 0 0.0 (f64-vec-make n 0.0))))))))
+    (let* ((n (f64-vec-len g))
+           (nn (lc/checked-mul-max n n (normal-max-elems))))
+      (if (or (fx<= n 0) (fx< nn 0) (not (fx= (f64-vec-len a) nn)) (not (fx= (i32-vec-len active) n))
+              (not (f64= (f64- mu mu) 0.0)) (f64< mu 0.0))
+        (res/None)
+        (match (chol-factor a active mu n 0 0 0 0 0 0.0 (f64-vec-make nn 0.0))
+          ((res/None) (res/None))
+          ((res/Some l)
+           (let* ((last (fx- n 1)) (rl (fx* last n)))
+             (bwd-sub l n last rl n (fx+ rl n) 0.0 (fwd-sub l g active n 0 0 0 0.0 (f64-vec-make n 0.0)))))))))
 
   ;; Fast 4-column specialized row dot for ||J*p||^2 avoiding inner call overhead.
   (def- image-norm4 ((jac f64-vec) (p0 f64) (p1 f64) (p2 f64) (p3 f64) (off i64) (end i64) (sum f64)) -> f64
@@ -116,15 +127,27 @@
       (let ((v (column-dot jac p (fx* i n) 0 1 1 n 0.0)))
         (image-norm jac p (fx+ i 1) m n (f64+ sum (f64* v v))))))
 
-  ;; Predicted decrease equals -g^T*p - 0.5*||J*p||^2 for the actual projected displacement.
+  ;; Predicted decrease equals -g^T*p - 0.5*||J*p||^2 for the actual projected displacement (NaN on invalid shape).
   (def predicted-decrease ((jac f64-vec) (p f64-vec) (g f64-vec) (m i64) (n i64)) -> f64
-    (let ((inorm (if (fx= n 4)
-                   (image-norm4 jac (f64-vec-ref p 0) (f64-vec-ref p 1) (f64-vec-ref p 2) (f64-vec-ref p 3) 0 (fx* m 4) 0.0)
-                   (image-norm jac p 0 m n 0.0))))
-      (f64- (f64- 0.0 (column-dot p g 0 0 1 1 n 0.0)) (f64* 0.5 inorm))))
+    (let ((mn (lc/checked-mul-max m n (f64-vec-len jac))))
+      (if (or (fx<= n 0) (fx< m 0) (fx< mn 0) (fx< (f64-vec-len p) n) (fx< (f64-vec-len g) n))
+        (f64/ 0.0 0.0)
+        (let ((inorm (if (fx= n 4)
+                       (image-norm4 jac (f64-vec-ref p 0) (f64-vec-ref p 1) (f64-vec-ref p 2) (f64-vec-ref p 3) 0 mn 0.0)
+                       (image-norm jac p 0 m n 0.0))))
+          (f64- (f64- 0.0 (column-dot p g 0 0 1 1 n 0.0)) (f64* 0.5 inorm))))))
 
-  ;; A max norm is sufficient for componentwise step and gradient termination.
-  (def norm-inf ((v f64-vec) (i i64) (n i64) (acc f64)) -> f64
-    (if (fx= i n) acc
+  ;; Inner max-norm scan propagating NaN rather than silently skipping unordered lanes.
+  (def- norm-inf-loop ((v f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (if (fx>= i n) acc
       (let* ((x (f64-vec-ref v i)) (a (if (f64> x 0.0) x (f64- 0.0 x))))
-        (norm-inf v (fx+ i 1) n (if (f64> a acc) a acc))))))
+        (if (f64= a a)
+          (norm-inf-loop v (fx+ i 1) n (if (f64> a acc) a acc))
+          a))))
+
+  ;; A max norm for componentwise step and gradient termination (returns NaN on OOB range or NaN lane).
+  (def norm-inf ((v f64-vec) (i i64) (n i64) (acc f64)) -> f64
+    (cond
+      ((or (fx< i 0) (fx< n i) (fx> n (f64-vec-len v))) (f64/ 0.0 0.0))
+      ((f64= acc acc) (norm-inf-loop v i n acc))
+      (t acc))))

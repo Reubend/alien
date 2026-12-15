@@ -105,6 +105,20 @@
     (and (wasm-o1-fit-ok? lim ker n x y)
          (wasm-o1-vfe-ok? lim ker n x y m))))
 
+;; Replaces one slot of an opaque struct via an erased vector view under --strict-types.
+(def- (forge-slot a b) ((x a) (i i64) (v b)) -> a
+  (let ((z (if (eq 0 1) (vec) x))) (put z i v)))
+
+;; Verifies gp-predict-pair-2d! guards short invd and gp-predict/gp-vfe-predict avoid 61-bit mm*n wraparound.
+(def- invd-and-wrap-ok? ((lim k/GpLimits) (model g/GpModel) (sparse g/GpVfe) (x f64-vec)) -> bool
+  (let* ((bad-m (forge-slot model 7 (f64-vec-make 0 0.0)))
+         (buf (g/gp-predict-pair-2d! lim bad-m (f64-vec-make 8 0.0)))
+         (st (f64-vec-ref buf 5))
+         (big 576460752303423488))
+    (and (not (f64= st st))
+         (r/err-p (g/gp-predict lim model big x nil))
+         (r/err-p (g/gp-vfe-predict lim sparse big x)))))
+
 ;; Runs 51,200 deterministic trials without effects or exception handlers.
 (def main () -> str
   (let* ((lim (k/gp-limits-default)) (x (f64-vec-from-list (list 0.1 0.9))) (y (f64-vec-from-list (list 1.0 -0.5)))
@@ -120,6 +134,8 @@
             (match (g/gp-vfe-fit lim ker 2 x y 1 hi 0.1 0.0)
               ((r/Err e) e)
               ((r/Ok sparse)
-               (let ((n (trials (make-edgefixture lim ker model sparse x y lo hi o) 0 51200)))
-                 (if (fx= n 51200) "GP_BO_EDGE_OK trials=51200 raises=0 unexpected_ok=0"
-                   (cat "FAIL first GP edge trial at zero-based index " (str (fx- -1 n))))))))))))))
+               (if (not (invd-and-wrap-ok? lim model sparse x))
+                 "FAIL GP invd/61-bit-wrap regression"
+                 (let ((n (trials (make-edgefixture lim ker model sparse x y lo hi o) 0 51200)))
+                   (if (fx= n 51200) "GP_BO_EDGE_OK trials=51200 raises=0 unexpected_ok=0"
+                     (cat "FAIL first GP edge trial at zero-based index " (str (fx- -1 n)))))))))))))))

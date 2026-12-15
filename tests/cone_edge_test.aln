@@ -151,10 +151,16 @@
                     (and (not (k/cone-kkt-check? (forge-put kk 1 ef) b3 b3))
                          (r/err-p (k/cone-kkt-solve (forge-put kk 2 ef) b3))
                          (r/err-p (k/cone-kkt-border-solve (forge-put kk 3 100000) b3))
-                         (r/err-p (k/cone-kkt-solve (forge-put kk 8 (vec ef)) b3)))))))
+                         (r/err-p (k/cone-kkt-solve (forge-put kk 8 (vec ef)) b3))))))
+         (nan-ldl (match (k/cone-ldl-factor i2 2 2)
+                    ((r/Err _) nil)
+                    ((r/Ok h) (r/err-p (k/cone-ldl-solve (forge-put h 2 (f64-vec-from-list (list (bits->f64 9221120237041090560) 0.0 0.0 1.0))) v2)))))
+         (nan-hess (r/err-p (k/cone-validate-hessian (f64-vec-from-list (list (bits->f64 9221120237041090560) 0.0 0.0 1.0)) 2))))
     (and (caught nt-ok "forged ConeNT rejected")
          (caught ldl-ok "forged ConeLDL rejected")
-         (caught kkt-ok "forged ConeKKT rejected"))))
+         (caught kkt-ok "forged ConeKKT rejected")
+         (caught nan-ldl "NaN ConeLDL rejected")
+         (caught nan-hess "NaN Hessian rejected"))))
 
 ;; A clean process confirms that no malformed case escaped the Result boundary by raising.
 (def main () -> str
