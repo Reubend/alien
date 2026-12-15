@@ -2053,11 +2053,11 @@ check-test-hygiene: build/alien-compiler build/alien build/alien-run
 # loosens); PERF_GUARD_ARGS passes extra flags (--cpus, --only, --json-out, --no-perf).
 PERF_GUARD_ARGS ?=
 PERF_GUARD_RATCHET = $(if $(filter 1,$(RATCHET)),--ratchet)
-check-perf-guard: build/alien-compiler build/alien build/alien-run
+check-perf-guard: build/alien-compiler build/alien build/alien-run build/alien-eval
 	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \
 	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --full --heavy $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
 
-check-perf-guard-quick: build/alien-compiler build/alien build/alien-run
+check-perf-guard-quick: build/alien-compiler build/alien build/alien-run build/alien-eval
 	@set -eu; $(SCRIPT_CACHE_SH); st=$$(PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --self-test 2>&1) || { printf '%s\n' "$$st"; exit 2; }; \
 	PATH="$(TOOL_PATH)" build/alien-run --lib-dir lib tools/scripts/check_perf_guard.aln --quick $(PERF_GUARD_RATCHET) $(PERF_GUARD_ARGS)
 

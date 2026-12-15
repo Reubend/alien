@@ -7,7 +7,7 @@ Performance is a correctness property. The perf guard measures the compiler's ow
 - **Pre-push check:** `make check-perf-guard-quick`: one repetition of the core x86-64 and Wasm32 set in parallel on pinned cores. It takes about 10 s on a 166-CPU host.
 - **Full check (CI):** `make check-perf-guard` runs `--full --heavy`.
   - `--full` adds the AArch64 and `-Os` size matrix, the media decode bundle, the lean browser Wasm32 build, the AlienPic AArch64 AOT object, the domain kernels, the actor workloads, compiler peak RSS and 3 repetitions with medians. It takes about 70 s.
-  - `--heavy` adds the Stage-2 self-compile and the Stage-2 == Stage-3 fixed-point invariant.
+  - `--heavy` adds the Stage-2 self-compile and the Stage-2 == Stage-3 fixed-point invariant. It needs `--full`.
 - **Commit watchdog:** runs `--full` on every `main` commit, plus `--heavy` when `src/` changed.
 - **Lock in an improvement:** `make check-perf-guard RATCHET=1`, then commit `bench/perf_guard/budgets.json` together with the change that earned it.
 - **Extra flags:** for example `make check-perf-guard PERF_GUARD_ARGS="--only richards --json-out /tmp/pg.json"`.
@@ -37,7 +37,7 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
 - **Compile time** (`compile.<id>.insns` and `compile.<id>.wall_us`):
   - Both modes: `hello_o1_x64`, `mini_o1_x64`, `mini_o2_x64`, `richards_o2_x64`, `deltablue_o2_x64`, `pc_lib_o2`, `hello_o1_wasm32` and `queens_o1_wasm32`.
   - `--full`, every repetition: `mini_o1_a64`, `mini_o2_a64`, `deltablue_o2_a64`, `deltablue_o2_wasm32`, `pc_lib_o1` and `pc_lib_os`.
-  - `--full`, first repetition only (exact counts, no need to repeat): `pc_lib_o1_a64`, `pc_lib_o2_a64`, `pc_lib_os_a64`, `mini_os_a64`, `deltablue_os_a64`, `media_os_a64` (the `lib/media_ffi_decode_native.aln` JPEG/PNG/WebP/YUV decode bundle) and `browser_web_wasm32` (`examples/alien_browser/browser_wasm_web.aln` with its release flags).
+  - `--full`, first repetition only (exact counts, no need to repeat): `pc_lib_o1_a64`, `pc_lib_o2_a64`, `pc_lib_os_a64`, `mini_os_a64`, `deltablue_o1_a64`, `deltablue_os_a64`, `media_os_a64` (the `lib/media_ffi_decode_native.aln` JPEG/PNG/WebP/YUV decode bundle) and `browser_web_wasm32` (`examples/alien_browser/browser_wasm_web.aln` with its release flags).
   - `--heavy`: `stage2_self` (the built compiler compiling `src/xa_compiler_all.aln`).
 - **Size** (`size.*`, host independent, `+2%`):
   - `size.compiler.bytes`, plus the compiler's PT_LOAD segments:
@@ -48,16 +48,23 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - `size.src.loc`: hand-written `src/*.aln` lines, excluding the generated `src/xa_compiler_all.aln` and `src/xa_air_rt_x64_tmpl_*.aln`.
   - `size.<id>.bytes` for every output of the size matrix:
     - x86-64 `hello`, `mini`, `richards`, `deltablue`, and `pc_lib` at `-O1/-O2/-Os`.
-    - AArch64 `mini`, `deltablue` and `pc_lib` at `-O1/-O2/-Os`, and the media bundle at `-Os`.
+    - AArch64 `mini`, `deltablue` and `pc_lib` at `-O1/-O2/-Os` each, and the media bundle at `-Os`.
     - Wasm32 `hello`, `queens`, `deltablue` and the browser bundle.
   - `size.<id>.text/.data/.bss` for the x86-64 `hello`, `mini` and `deltablue` ELFs.
-  - `size.<id>.gz9` (`gzip -9 -n`) for the Wasm32 outputs.
+  - `size.<id>.gz9` (`gzip -9 -n`) for the Wasm32 outputs. These live in the host profile, because the compressed size follows the gzip build.
   - `size.alienpic_a64_aot.bytes`: the AlienPic AArch64 object from the mobile AOT path (`examples/touch/emit_arm64.aln`).
 - **Memory** (`mem.*`, per host, `+5%`):
   - `mem.<id>.max_rss_kb`: the compiler's peak resident set, from `ru_maxrss` via [`maxrss.c`](maxrss.c), for `deltablue_o2_x64`, `pc_lib_os`, `media_os_a64` and `stage2_self`.
-  - `mem.<id>.alloc_bytes`, `.gc_count` and `.peak_live_bytes` (from `ALIEN_GC_STATS=1`) for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
+    - The helper runs inside `perf stat`, so those four compile instruction counts include its roughly 250k instructions.
+    - A helper that fails to build is a harness error; a host without a C compiler skips these metrics with a note.
+    - Pinned runs vary by about 3%, so the memory ratchet floor is 3%.
+  - `mem.<id>.alloc_bytes` and `.gc_count` for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
+    - Both come from `ALIEN_GC_STATS=1`, which must print exactly one well-formed statistics line.
+    - A collection count may always grow by one collection, so a small count does not fail on a sub-percent allocation change.
   - Runtime programs report GC statistics rather than RSS, because `ru_maxrss` measured 0 KiB for a static Alien program that clearly allocates.
 - **Startup** (`startup.<id>.insns` and `.wall_us`): the `hello -O1` binary end to end, and `alien-eval --eval "(+ 1 2)"` cold.
+  - Every runtime and startup program runs under `env -i` with a fixed environment, outside `perf`.
+  - This is needed because the Alien runtime scans every environment variable at startup (about 180 instructions each), so small programs would otherwise count the caller's environment.
 - **Runtime** (`runtime.<id>.insns` and `runtime.<id>.median_us`, programs built `-O2` for x86-64):
   - AWFY `Permute`, `Queens`, `Richards`, `DeltaBlue`, `NBody` and `Sieve` (`bench/awfy/aln/`, 5 measured rounds).
   - Stdlib hot paths in [`hot.aln`](hot.aln):
@@ -67,19 +74,23 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - Domain kernels in [`domain.aln`](domain.aln) (`--full`):
     - `dom_fft`: a 4096-point f64 FFT, the vectorizable numeric path that scalar AWFY misses.
     - `dom_html5`: HTML5 parse plus serialize.
-    - `dom_png` and `dom_jpeg`: encode plus decode round trips through the mobile media codecs.
+    - `dom_png` and `dom_jpeg`: encode plus decode round trips through the mobile media codecs. PNG must decode bit-exactly; JPEG must keep its geometry, and its check includes a fingerprint of the decoded pixels.
     - Every workload checks a known value.
-  - Actor workloads in [`actors.aln`](actors.aln) (`--full`): `acr_pingpong` (message send and receive) and `acr_spawn` (spawn, reply, exit). They are built with `--acr` and run with `ALIEN_ACR_WORKERS=1`, so the green-thread scheduler is deterministic.
+  - Actor workloads in [`actors.aln`](actors.aln) (`--full`): `acr_pingpong` (message send and receive) and `acr_spawn` (spawn, reply, exit).
+    - They are built with `--acr` and run with `ALIEN_ACR_WORKERS=1`, which makes the green-thread scheduler nearly deterministic: about ±0.3% run to run.
   - Leaf C-ABI calls: [`leaf_call.aln`](leaf_call.aln) linked with [`leaf_call.c`](leaf_call.c) (`$CC`, else `cc`).
     - `runtime.leaf_cabi.insns`: the instructions of 2 x 10,000,000 calls into the two Alien exports, minus the same loop calling C functions with identical signatures. The C loop, the indirect call and library init cancel.
     - On x86-64 and AArch64 the C callees are fixed machine code, so the result does not depend on the C compiler or its flags.
     - `runtime.leaf_cabi.ps_per_call`: the mean time per Alien call.
 - **Invariants** (`invariant.*`, violation counts with budget 0; any violation fails):
-  - `elf_wx_segments`: writable and executable PT_LOAD segments, counted in the compiler and the x86-64/AArch64 output ELFs.
+  - `elf_wx_segments`: writable and executable PT_LOAD segments, counted in the compiler and every selected x86-64/AArch64 output ELF.
   - `elf_exec_stack`: executable PT_GNU_STACK segments.
   - `elf_dynamic`: PT_INTERP or PT_DYNAMIC segments, since outputs must be fully static with no `DT_NEEDED` dependency.
-  - `elf_unreadable`: files that are not readable ELF64.
-  - `disasm_bad`: `(bad)` lines in `objdump -d` of the x86-64 `hello` and `mini` outputs.
+  - `elf_unreadable`: files that are not readable ELF64. This covers 64-bit fields that do not fit and program headers or segments that run past the end of the file.
+  - `disasm_bad`: `(bad)` lines when objdump disassembles the executable segment of the x86-64 `hello` and `mini` outputs, from the entry point, as raw x86-64.
+    - `objdump -d` sees nothing in section-less Alien ELFs, which is why the raw form is used.
+    - Fewer than 100 decoded instructions is a harness error.
+  - Missing PT_GNU_STACK is allowed, since 64-bit Linux stacks are non-executable by default.
   - `src_files_over_cap`: hand-written `src/*.aln` files over 3,000 lines. The three largest files within 50 lines of the cap are printed as `[INFO]`.
   - `browser_web_over_1mib`: the browser Wasm32 bundle at or above 1,048,576 B.
   - `stage2_fixed_point` (`--heavy`): the Stage-2 self-compile output differs from `build/alien-compiler`.
@@ -107,6 +118,7 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - `--ratchet` lowers a budget only when the measurement beats it by more than the ratchet floor: `1%` for instructions and memory, `10%` for wall time, any drop for sizes.
   - It only sets or moves wall budgets on a 3-run median and adds budgets that are missing.
   - It records invariant budgets only as 0, never ratchets info metrics, and never raises a budget.
+  - An invariant without a budget still fails on any violation.
   - It writes as a compare-and-swap under a `flock` on the budgets file's directory, so concurrent ratchets cannot overwrite each other with looser values, and a crashed run never strands a lock.
   - `--ratchet` needs `flock(1)`, `sha256sum` and `cut`, and read access to the budgets file's directory.
 - **Raising a budget** is a hand edit of `budgets.json` in a reviewed commit whose message states the reason and the measured cost. Never widen `tolerance_bp`, delete a metric, or edit a guard workload (`hot.aln`, `domain.aln`, `actors.aln`, `leaf_call.*`) without re-baselining it in the same commit.
