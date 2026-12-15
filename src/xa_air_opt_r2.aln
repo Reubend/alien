@@ -221,7 +221,8 @@
 (def- xa-air-r2us-b0-const-map ((insts vec) (i i64) (n i64) sm)
   (if (fx>= i n) sm
     (let* ((ins (vec-ref insts i)) (op (str (xa-air-inst-op ins))) (ds (xa-air-inst-dsts ins)) (as (xa-air-inst-args ins))
-           (one (and (pairp ds) (null (cdr ds)) (fx= (xa-list-len as) 2) (null (xa-air-inst-facts ins)) (null (xa-air-inst-attrs ins))))
+           (one (and (pairp ds) (null (cdr ds)) (equal (str (xa-air-v-param-type (car ds))) "i64")
+                     (fx= (xa-list-len as) 2) (null (xa-air-inst-facts ins)) (null (xa-air-inst-attrs ins))))
            (dn (if one (xa-air-v-dst-name (car ds)) ""))
            (a0 (if one (let ((o (nth 0 as))) (cond ((eq (xa-air-v-op-tag o) 'imm-i) (xa-air-v-op-arg1 o))
                                                    ((and (eq (xa-air-v-op-tag o) 'var) (has sm (xa-air-v-op-arg1 o))) (xa-air-v-op-arg1 (get sm (xa-air-v-op-arg1 o))))

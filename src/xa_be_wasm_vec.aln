@@ -1343,9 +1343,11 @@
         (list (put uc v (if (null c) 1 (fx+ c 1))) (put (nth 1 st) v bi) (put (nth 2 st) v ep))))))
 
 ;; True when lowering evaluates `op`'s operands multiple times (disqualifying their producers from expression treeing).
-(def- xa-be-wasm-tree-multieval-p (op)
+(def- xa-be-wasm-tree-multieval-p (op dty)
   (or (equal op "v.fma") (equal op "v.f16.widen") (equal op "v.f16.narrow")
-      (equal op "v.sdot") (equal op "v.reduce") (equal op "l.fmin") (equal op "l.fmax")))
+      (equal op "v.sdot") (equal op "v.reduce") (equal op "l.fmin") (equal op "l.fmax")
+      (and (equal op "v.mul") (pairp dty) (equal (str (nth 1 dty)) "i8"))
+      (and (or (equal op "v.min") (equal op "v.max")) (pairp dty) (equal (str (nth 1 dty)) "i64"))))
 
 ;; Scan instructions `i..n-1` of block `bi`, recording treeable defs and safepoint-epoch uses.
 (def- xa-be-wasm-tree-scan-insts (insts i n bi ep ust dst)
@@ -1353,13 +1355,14 @@
     (list ep ust dst)
     (let* ((ins (xa-air-v-inst-at insts i))
            (op (str (xa-air-inst-op ins)))
+           (ds (xa-air-inst-dsts ins))
+           (dty (if (pairp ds) (xa-air-v-param-type (car ds)) nil))
            (ep0 (if (xa-be-wasm-tree-pre-barrier-p op) (fx+ ep 1) ep))
            (avs (xa-be-wasm-ops-vars (xa-air-inst-args ins) nil))
            (ust0 (xa-be-wasm-tree-rec-uses avs bi ep0 ust))
-           (ust1 (if (xa-be-wasm-tree-multieval-p op) (xa-be-wasm-tree-rec-uses avs bi ep0 ust0) ust0))
+           (ust1 (if (xa-be-wasm-tree-multieval-p op dty) (xa-be-wasm-tree-rec-uses avs bi ep0 ust0) ust0))
            (ep1 (if (xa-be-wasm-tree-barrier-p op) (fx+ ep0 1) ep0))
-           (ds (xa-air-inst-dsts ins))
-           (dst1 (if (and (pairp ds) (null (cdr ds)) (xa-be-wasm-treeable-inst-p op (xa-air-v-param-type (car ds)))
+           (dst1 (if (and (pairp ds) (null (cdr ds)) (xa-be-wasm-treeable-inst-p op dty)
                           (not (and (equal op "l.fix.word")
                                     (not (null (xa-air-v-get-attr (xa-air-inst-attrs ins) "tag0")))
                                     (not (xa-be-a64-attr-flag-p (xa-air-inst-attrs ins) "tag0")))))

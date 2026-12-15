@@ -311,10 +311,53 @@
 ;; Value variable of a generated write check; reserved, so user code can neither bind nor capture it.
 (def xa-ref-wr-var () '__xa_rv)
 
-;; Container parts `(kind key-type elem-type)` a declared binder type denotes, peeling `(? ...)` and following
-;; container-alias chains; nil when the type is no container.
-(def xa-ref-wr-parts (rawt rtab tnames)
-  (xa-ref-ctr-parts (xa-ref-ctab-final rawt rtab 0) tnames))
+;; Key variable of a generated dynamic-key record write check; reserved in the `__xa_` namespace.
+(def xa-ref-wr-kvar () '__xa_rk)
+
+;; Receiver variable of a generated dynamic-key record write check; preserves left-to-right evaluation order.
+(def xa-ref-wr-cvar () '__xa_rc)
+
+;; Container or record parts a declared binder type denotes, peeling `(? ...)` and following container and record
+;; alias chains: `(kind key-type elem-type)` for containers, `("record" unique-p fields)` for records, or nil.
+(def xa-ref-wr-parts (rawt rtab tnames tpset)
+  (let* ((t1 (xa-ref-ctab-final rawt rtab 0))
+         (cp (xa-ref-ctr-parts t1 tnames)))
+    (if (not (null cp))
+      cp
+      (let ((rt (xa-ref-recal-tgt t1 (xa-ref-ratab rtab tnames) tpset)))
+        (if (null rt)
+          nil
+          (let ((pr (xa-rec-parse rt)))
+            (list "record" (nth 3 pr) (xa-rec-p-fields pr))))))))
+
+;; Canonical lowercase key string `":k"` of a quoted symbol key `(quote :k)`, or nil for any dynamic expression.
+(def xa-ref-wr-static-key (k)
+  (if (and (pairp k) (xa-asm-proper-list-p k) (equal (xa-list-len k) 2)
+           (symbolp (car k)) (equal (xa-ref-low (car k)) "quote")
+           (symbolp (nth 1 k)) (not (null (nth 1 k))))
+    (xa-ref-low (nth 1 k))
+    nil))
+
+;; Raw field type of record key `ks` in parsed `fields`, or nil when absent.
+(def xa-ref-wr-rec-field (fields ks)
+  (cond
+    ((null fields) nil)
+    ((equal (nth 0 (car fields)) ks) (nth 2 (car fields)))
+    (t (xa-ref-wr-rec-field (cdr fields) ks))))
+
+;; True when `parts` from `xa-ref-wr-parts` matches container/record propagation mode `mode`.
+(def xa-ref-wr-kind-ok-p (parts mode)
+  (if (null parts)
+    nil
+    (let ((k (nth 0 parts)))
+      (cond
+        ((equal mode "vec") (equal k "vec"))
+        ((equal mode "pvec") (equal k "pvec"))
+        ((equal mode "list") (equal k "list"))
+        ((equal mode "map") (or (equal k "map") (equal k "record")))
+        ((equal mode "put") (or (equal k "vec") (equal k "map") (equal k "record")))
+        ((equal mode "seq") (or (equal k "vec") (equal k "pvec") (equal k "list")))
+        (t nil)))))
 
 ;; Name a `let` / `let*` binding, `lambda` parameter or `bind` variable entry introduces (`x`, `(x T)`, `(x init)`,
 ;; `((x T) init)`), with its declared type when the entry carries one: `(name . type-or-nil)`, or nil.
@@ -341,19 +384,122 @@
     (xa-ref-wr-recv (car (reverse c)))
     c))
 
-;; One `let` binding `(nm init)` as a scope entry: an untyped binding whose initializer names a tracked binder of
-;; `oenv` (directly or through `progn`) inherits that binder's declared type, so `(let ((ys xs)) ...)` keeps the
-;; write check; every other entry goes through `xa-ref-wr-bnd`.
-(def xa-ref-wr-let-bnd (b oenv)
-  (let* ((init (if (and (pairp b) (symbolp (car b)) (pairp (cdr b)) (null (cdr (cdr b)))) (xa-ref-wr-recv (nth 1 b)) nil))
-         (ty (if (and (symbolp init) (not (null init))) (xa-sb-get-val (xa-ref-low init) oenv) nil)))
-    (if (or (null ty) (equal ty " ?sh")) (xa-ref-wr-bnd b t) (cons (car b) ty))))
+;; Underlying binder symbol (or `c` itself) of a receiver expression for diagnostic messages, peeling `progn`,
+;; `__xa_contract_check`, generated dynamic-key `let`, and chained container/record update calls.
+(def xa-ref-wr-recv-name (c depth)
+  (let ((c1 (xa-ref-wr-recv c)))
+    (cond
+      ((or (not (pairp c1)) (not (xa-asm-proper-list-p c1)) (>= depth 32)) c1)
+      ((and (symbolp (car c1)) (equal (xa-ref-low (car c1)) "__xa_contract_check") (pairp (cdr c1)))
+       (xa-ref-wr-recv-name (nth 1 c1) (+ depth 1)))
+      ((and (symbolp (car c1)) (equal (xa-ref-low (car c1)) "let") (equal (xa-list-len c1) 3)
+            (pairp (nth 1 c1)) (pairp (car (nth 1 c1))) (eq (car (car (nth 1 c1))) (xa-ref-wr-cvar))
+            (pairp (cdr (car (nth 1 c1)))))
+       (xa-ref-wr-recv-name (nth 1 (car (nth 1 c1))) (+ depth 1)))
+      ((and (symbolp (car c1)) (equal (xa-ref-low (car c1)) "funcall") (pairp (cdr c1)))
+       (xa-ref-wr-recv-name (cdr c1) (+ depth 1)))
+      ((and (symbolp (car c1)) (pairp (cdr c1))
+            (xa-str-in (xa-ref-low (car c1)) "vec-set" "vec-push" "vec-append" "put" "map-put" "pvec-set" "pvec-push"
+              "map-merge" "del" "map-remove" "at" "vec-ref" "pvec-ref" "get" "map-get" "car" "first" "cdr" "rest"))
+       (xa-ref-wr-recv-name (nth 1 c1) (+ depth 1)))
+      (t c1))))
+
+;; Unwraps an unshadowed `(funcall fn args...)` call into `(fn args...)`, leaving every other form unchanged.
+(def xa-ref-wr-unfuncall (e env)
+  (if (and (pairp e) (symbolp (car e)) (equal (xa-ref-low (car e)) "funcall")
+           (pairp (cdr e)) (symbolp (nth 1 e)) (not (null (nth 1 e)))
+           (null (xa-sb-get-val "funcall" env)))
+    (cdr e)
+    e))
+
+;; Tail-recursive tracked-type resolver for receiver and `let` initializer expressions across `progn`,
+;; `__xa_contract_check`, chained writes, and container/record element reads; returns raw type or nil.
+(def xa-ref-wr-etype-go (e env cx depth kstk)
+  (let ((e1 (xa-ref-wr-recv e)))
+    (cond
+      ((>= depth 32) (xa-ref-wr-etype-ret nil env cx kstk))
+      ((and (symbolp e1) (not (null e1)))
+       (let ((ty (xa-sb-get-val (xa-ref-low e1) env)))
+         (xa-ref-wr-etype-ret (if (or (null ty) (equal ty " ?sh")) nil ty) env cx kstk)))
+      ((not (and (pairp e1) (xa-asm-proper-list-p e1) (symbolp (car e1))))
+       (xa-ref-wr-etype-ret nil env cx kstk))
+      ((and (equal (xa-ref-low (car e1)) "__xa_contract_check") (pairp (cdr e1)))
+       (xa-ref-wr-etype-go (nth 1 e1) env cx (+ depth 1) kstk))
+      ((and (equal (xa-ref-low (car e1)) "let") (equal (xa-list-len e1) 3)
+            (pairp (nth 1 e1)) (pairp (car (nth 1 e1))) (eq (car (car (nth 1 e1))) (xa-ref-wr-cvar))
+            (pairp (cdr (car (nth 1 e1)))))
+       (xa-ref-wr-etype-go (nth 1 (car (nth 1 e1))) env cx (+ depth 1) kstk))
+      (t
+       (let* ((call (xa-ref-wr-unfuncall e1 env))
+              (hs (xa-ref-low (car call)))
+              (n (xa-list-len call))
+              (nd (+ depth 1)))
+         (cond
+           ((not (null (xa-sb-get-val hs env))) (xa-ref-wr-etype-ret nil env cx kstk))
+           ((or (and (equal n 4) (equal hs "vec-set")) (and (equal n 3) (equal hs "vec-push")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "vec") kstk)))
+           ((or (and (equal n 4) (equal hs "pvec-set")) (and (equal n 3) (equal hs "pvec-push")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "pvec") kstk)))
+           ((and (equal n 4) (equal hs "put"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "put") kstk)))
+           ((or (and (equal n 4) (equal hs "map-put")) (and (equal n 3) (xa-str-in hs "del" "map-remove")))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "map") kstk)))
+           ((and (equal n 3) (equal hs "vec-append"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'or2 "vec" (nth 2 call) nd) kstk)))
+           ((and (equal n 3) (equal hs "map-merge"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'or2 "map" (nth 2 call) nd) kstk)))
+           ((and (equal n 3) (xa-str-in hs "at" "vec-ref"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "seq") kstk)))
+           ((and (equal n 3) (equal hs "pvec-ref"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "pvec") kstk)))
+           ((and (equal n 2) (xa-str-in hs "car" "first"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'elem "list") kstk)))
+           ((and (equal n 2) (xa-str-in hs "cdr" "rest"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'keep "list") kstk)))
+           ((and (equal n 3) (xa-str-in hs "get" "map-get"))
+            (xa-ref-wr-etype-go (nth 1 call) env cx nd (cons (list 'get (nth 2 call)) kstk)))
+           (t (xa-ref-wr-etype-ret nil env cx kstk))))))))
+
+;; Continuation worker of `xa-ref-wr-etype-go`, projecting container/record types through pending frames.
+(def xa-ref-wr-etype-ret (ty env cx kstk)
+  (if (null kstk)
+    ty
+    (let* ((fr (car kstk))
+           (rem (cdr kstk))
+           (tag (car fr))
+           (parts (if (null ty) nil (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx) (nth 2 cx)))))
+      (cond
+        ((eq tag 'keep)
+         (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) ty nil) env cx rem))
+        ((eq tag 'or2)
+         (if (xa-ref-wr-kind-ok-p parts (nth 1 fr))
+           (xa-ref-wr-etype-ret ty env cx rem)
+           (xa-ref-wr-etype-go (nth 2 fr) env cx (nth 3 fr) (cons (list 'keep (nth 1 fr)) rem))))
+        ((eq tag 'elem)
+         (xa-ref-wr-etype-ret (if (xa-ref-wr-kind-ok-p parts (nth 1 fr)) (nth 2 parts) nil) env cx rem))
+        (t
+         (let ((k (if (null parts) "" (nth 0 parts))))
+           (cond
+             ((equal k "map") (xa-ref-wr-etype-ret (nth 2 parts) env cx rem))
+             ((equal k "record")
+              (let ((ks (xa-ref-wr-static-key (nth 1 fr))))
+                (xa-ref-wr-etype-ret (if (null ks) nil (xa-ref-wr-rec-field (nth 2 parts) ks)) env cx rem)))
+             (t (xa-ref-wr-etype-ret nil env cx rem)))))))))
+
+;; One `let` binding `(nm init)` as a scope entry: an untyped binding whose initializer resolves to a tracked
+;; refined container/record type (directly, through `progn`, chained writes, or element/field reads) inherits that
+;; type; every other entry goes through `xa-ref-wr-bnd`.
+(def xa-ref-wr-let-bnd (b oenv cx)
+  (let ((ty (if (and (pairp b) (symbolp (car b)) (pairp (cdr b)) (null (cdr (cdr b))))
+              (xa-ref-wr-etype-go (nth 1 b) oenv cx 0 nil)
+              nil)))
+    (if (null ty) (xa-ref-wr-bnd b t) (cons (car b) ty))))
 
 ;; Extends `env` with every binding of a parallel `let` list, initializers read in the outer scope `oenv`.
-(def xa-ref-wr-env-lets (env bs oenv)
+(def xa-ref-wr-env-lets (env bs oenv cx)
   (if (null (pairp bs))
     env
-    (xa-ref-wr-env-lets (xa-ref-wr-env-add env (xa-ref-wr-let-bnd (car bs) oenv)) (cdr bs) oenv)))
+    (xa-ref-wr-env-lets (xa-ref-wr-env-add env (xa-ref-wr-let-bnd (car bs) oenv cx)) (cdr bs) oenv cx)))
 
 ;; Extends the scope with every entry of a binding or parameter list.
 (def xa-ref-wr-env-adds (env bs let-p)
@@ -398,14 +544,14 @@
 
 ;; Plan items of a sequential `let*` binding list: each initializer under the scope its predecessors extend;
 ;; returns `(items . body-env)`.
-(def xa-ref-wr-letstar-items (bs env acc)
+(def xa-ref-wr-letstar-items (bs env cx acc)
   (cond
     ((null bs) (cons (reverse acc) env))
     ((null (pairp bs)) (cons (xa-rev-prepend acc (list (cons 'tail bs))) env))
     ((and (pairp (car bs)) (xa-asm-proper-list-p (car bs)) (equal (xa-list-len (car bs)) 2))
-     (xa-ref-wr-letstar-items (cdr bs) (xa-ref-wr-env-add env (xa-ref-wr-let-bnd (car bs) env))
+     (xa-ref-wr-letstar-items (cdr bs) (xa-ref-wr-env-add env (xa-ref-wr-let-bnd (car bs) env cx)) cx
        (cons (list 's (list (cons 'r (car (car bs))) (list 'e (nth 1 (car bs)) env))) acc)))
-    (t (xa-ref-wr-letstar-items (cdr bs) (xa-ref-wr-env-add env (xa-ref-wr-bnd (car bs) t)) (cons (cons 'r (car bs)) acc)))))
+    (t (xa-ref-wr-letstar-items (cdr bs) (xa-ref-wr-env-add env (xa-ref-wr-bnd (car bs) t)) cx (cons (cons 'r (car bs)) acc)))))
 
 ;; Plan items of `match` / `case` / `recv-match` clauses: a `match`/`recv-match` pattern walks record default
 ;; expressions under `env` and shadows its bound variables for the guard and body; `case` keys stay verbatim.
@@ -442,15 +588,15 @@
           (xa-ref-wr-items rest benv nil))))))
 
 ;; Plan of the binding forms (`let`, `let*`, `par-let`, `lambda`, `bind`, `mv-let`) for the write-check walk.
-(def xa-ref-wr-plan-bind (x hs env)
+(def xa-ref-wr-plan-bind (x hs env cx)
   (cond
     ((equal hs "lambda") (xa-ref-wr-lam-items x env))
     ((xa-str-in hs "let" "par-let")
      (cons (cons 'r (car x))
        (cons (list 's (xa-ref-wr-let-items (nth 1 x) env nil))
-         (xa-ref-wr-items (cdr (cdr x)) (xa-ref-wr-env-lets env (nth 1 x) env) nil))))
+         (xa-ref-wr-items (cdr (cdr x)) (xa-ref-wr-env-lets env (nth 1 x) env cx) nil))))
     ((equal hs "let*")
-     (let ((r (xa-ref-wr-letstar-items (nth 1 x) env nil)))
+     (let ((r (xa-ref-wr-letstar-items (nth 1 x) env cx nil)))
        (cons (cons 'r (car x)) (cons (list 's (car r)) (xa-ref-wr-items (cdr (cdr x)) (cdr r) nil)))))
     (t
      (cons (cons 'r (car x))
@@ -460,7 +606,7 @@
 
 ;; Plan of `if-some` / `when-some` for the write-check walk: tracks typed refined-container bindings in the
 ;; then-branch while keeping the else-branch under the outer scope `env`.
-(def xa-ref-wr-plan-some (x hs env)
+(def xa-ref-wr-plan-some (x hs env cx)
   (let* ((bs0 (nth 1 x))
          (rest (cdr (cdr x)))
          (is-if (equal hs "if-some"))
@@ -468,12 +614,12 @@
          (else-es (if (and is-if (pairp rest)) (cdr rest) nil)))
     (cond
       ((and (pairp bs0) (symbolp (car bs0)) (xa-asm-proper-list-p bs0) (equal (xa-list-len bs0) 2))
-       (let ((benv (xa-ref-wr-env-add env (xa-ref-wr-let-bnd bs0 env))))
+       (let ((benv (xa-ref-wr-env-add env (xa-ref-wr-let-bnd bs0 env cx))))
          (cons (cons 'r (car x))
            (cons (list 's (list (cons 'r (car bs0)) (list 'e (nth 1 bs0) env)))
              (xa-append-fast (xa-ref-wr-items then-es benv nil) (xa-ref-wr-items else-es env nil))))))
       ((pairp bs0)
-       (let ((r (xa-ref-wr-letstar-items bs0 env nil)))
+       (let ((r (xa-ref-wr-letstar-items bs0 env cx nil)))
          (cons (cons 'r (car x))
            (cons (list 's (car r))
              (xa-append-fast (xa-ref-wr-items then-es (cdr r) nil) (xa-ref-wr-items else-es env nil))))))
@@ -496,15 +642,15 @@
 
 ;; Plan items of one pair node: how each element is rebuilt (`r` verbatim, `e` walked under a scope, `p` pattern
 ;; walked for record defaults, `s` a nested list of items, `tail` an improper tail). Quoted data is never walked.
-(def xa-ref-wr-plan (x env)
+(def xa-ref-wr-plan (x env cx)
   (let ((hs (if (symbolp (car x)) (xa-ref-low (car x)) "")))
     (cond
       ((null (xa-asm-proper-list-p x)) (xa-ref-wr-items x env nil))
       ((xa-str-in hs "quote" "quasiquote") nil)
       ((and (xa-str-in hs "let" "let*" "par-let" "lambda") (pairp (cdr x)) (pairp (cdr (cdr x))))
-       (xa-ref-wr-plan-bind x hs env))
-      ((and (xa-str-in hs "bind" "mv-let") (>= (xa-list-len x) 3)) (xa-ref-wr-plan-bind x hs env))
-      ((and (xa-str-in hs "if-some" "when-some") (>= (xa-list-len x) 3)) (xa-ref-wr-plan-some x hs env))
+       (xa-ref-wr-plan-bind x hs env cx))
+      ((and (xa-str-in hs "bind" "mv-let") (>= (xa-list-len x) 3)) (xa-ref-wr-plan-bind x hs env cx))
+      ((and (xa-str-in hs "if-some" "when-some") (>= (xa-list-len x) 3)) (xa-ref-wr-plan-some x hs env cx))
       ((and (xa-str-in hs "if-match" "when-match") (>= (xa-list-len x) 4)) (xa-ref-wr-plan-ifm x hs env))
       ((and (xa-str-in hs "match" "case") (pairp (cdr x)))
        (cons (cons 'r (car x)) (cons (list 'e (nth 1 x) env) (xa-ref-wr-clause-items (cdr (cdr x)) env (equal hs "match") nil))))
@@ -514,6 +660,10 @@
        (let ((benv (xa-ref-wr-env-shadow (list (nth 1 x)) env)))
          (cons (cons 'r (car x)) (cons (cons 'r (nth 1 x)) (xa-ref-wr-items (cdr (cdr x)) benv nil)))))
       (t (xa-ref-wr-items x env nil)))))
+
+;; Re-attaches an outer `funcall` head when `fhead` is non-nil, returning `call` unchanged otherwise.
+(def xa-ref-wr-call (fhead call)
+  (if (null fhead) call (cons fhead call)))
 
 ;; Wraps a written element `expr` in the `__xa_contract_check` marker testing it against `etype` (lowered to an
 ;; active check under `--check-contracts`, to `expr` itself otherwise); unchanged when `etype` is unrefined.
@@ -525,50 +675,111 @@
       (list '__xa_contract_check expr (xa-ref-wr-var) (cdr p)
         (cat "Contract violation: " (cat hs (cat " element written into " (cat (str nm) " failed refinement check"))))))))
 
+;; Copies parsed record `fields` with every field marked optional so `xa-rec-refine-fields` checks only present keys.
+(def xa-ref-wr-rec-opt-fields (fields acc)
+  (if (null fields)
+    (reverse acc)
+    (let ((f (car fields)))
+      (xa-ref-wr-rec-opt-fields (cdr fields) (cons (list (nth 0 f) nil (nth 2 f)) acc)))))
+
+;; Predicate checking every refined field of `fields` that is present on map `__xa_rv`, or nil when none is refined.
+(def xa-ref-wr-rec-merge-pred (fields cx)
+  (let ((p (xa-rec-refine-fields (xa-ref-wr-rec-opt-fields fields nil) (xa-ref-wr-var)
+             (nth 0 cx) (nth 1 cx) (nth 2 cx) (nth 3 cx) (xa-ref-ratab (nth 0 cx) (nth 1 cx)) 1 nil)))
+    (if (null p) nil (list 'if (list '__xa_b_mapp (xa-ref-wr-var)) p t))))
+
+;; Wraps a map merged into (or resulting from merging into) a refined record in a present-fields contract check.
+(def xa-ref-wr-wrap-rec-merge (expr fields cx hs nm)
+  (let ((p (xa-ref-wr-rec-merge-pred fields cx)))
+    (if (null p)
+      expr
+      (list '__xa_contract_check expr (xa-ref-wr-var) p
+        (cat "Contract violation: " (cat hs (cat " entries merged into " (cat (str nm) " failed refinement check"))))))))
+
+;; Conjunction checking written value `rv` against the refinement predicate of whichever field in `fields` matches
+;; dynamic key `rk`, or nil when no field in `fields` is refined.
+(def xa-ref-wr-rec-dyn-pred (fields rk rv cx acc)
+  (if (null fields)
+    acc
+    (let* ((f (car fields))
+           (r (xa-ref-type-pred (nth 2 f) rv (nth 0 cx) (nth 1 cx) (nth 2 cx) (nth 3 cx)))
+           (gp (if (null r) nil
+                 (list 'or (list '__xa_b_not (list '__xa_b_equal rk (list 'quote (string-to-symbol (nth 0 f))))) (cdr r)))))
+      (xa-ref-wr-rec-dyn-pred (cdr fields) rk rv cx (xa-ref-conj acc gp)))))
+
+;; Rewrites `(put r k v)` or `(map-put r k v)` on a refined record binder: static quoted keys check only the target
+;; field's type; dynamic keys bind receiver and key left-to-right and check `v` against any matching refined field.
+(def xa-ref-wr-rec-put (node fhead c k v fields rc hs cx)
+  (let ((ks (xa-ref-wr-static-key k)))
+    (if (not (null ks))
+      (let ((ft (xa-ref-wr-rec-field fields ks)))
+        (xa-ref-wr-call fhead
+          (if (null ft) node (list (car node) c k (xa-ref-wr-wrap v ft cx hs rc)))))
+      (let ((dp (xa-ref-wr-rec-dyn-pred fields (xa-ref-wr-kvar) (xa-ref-wr-var) cx nil)))
+        (if (null dp)
+          (xa-ref-wr-call fhead node)
+          (list 'let (list (list (xa-ref-wr-cvar) c) (list (xa-ref-wr-kvar) k))
+            (xa-ref-wr-call fhead
+              (list (car node) (xa-ref-wr-cvar) (xa-ref-wr-kvar)
+                (list '__xa_contract_check v (xa-ref-wr-var) dp
+                  (cat "Contract violation: "
+                    (cat hs (cat " element written into " (cat (str rc) " failed refinement check")))))))))))))
+
 ;; Rewrites one rebuilt write `(vec-set c i v)`, `(vec-push c v)`, `(vec-append c other)`, `(put c k v)`,
 ;; `(map-put m k v)`, `(pvec-set c i v)`, `(pvec-push c v)` or `(map-merge m other)`, also called through
-;; `(funcall vec-set ...)`, whose container is a binder in scope with a refined-element container type, so the written
-;; key and element are checked; every other node is returned unchanged.
+;; `(funcall vec-set ...)`, whose container or record is tracked in scope with a refined element/field type;
+;; every other node is returned unchanged.
 (def xa-ref-wr-fix (node env cx)
   (let ((hs (if (and (pairp node) (symbolp (car node))) (xa-ref-low (car node)) "")))
     (if (and (equal hs "funcall") (pairp (cdr node)) (symbolp (nth 1 node)) (not (null (nth 1 node)))
           (null (xa-sb-get-val "funcall" env)))
-      (cons (car node) (xa-ref-wr-fix-direct (cdr node) env cx))
-      (xa-ref-wr-fix-direct node env cx))))
+      (xa-ref-wr-fix-direct (cdr node) (car node) env cx)
+      (xa-ref-wr-fix-direct node nil env cx))))
 
-;; Looks up the container parts `(kind key-type elem-type)` of receiver expression `c` in scope `env`, or nil.
+;; Looks up the container or record parts of receiver expression `c` in scope `env`, returning `(name . parts)` or nil.
 (def xa-ref-wr-recv-parts (c hs env cx)
-  (let* ((rc (xa-ref-wr-recv c))
-         (ty (if (and (symbolp rc) (not (null rc)) (null (xa-sb-get-val hs env))) (xa-sb-get-val (xa-ref-low rc) env) nil)))
-    (if (or (null ty) (equal ty " ?sh")) nil (cons rc (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx))))))
+  (if (not (null (xa-sb-get-val hs env)))
+    nil
+    (let ((ty (xa-ref-wr-etype-go c env cx 0 nil)))
+      (if (null ty)
+        nil
+        (cons (xa-ref-wr-recv-name c 0) (xa-ref-wr-parts ty (nth 0 cx) (nth 1 cx) (nth 2 cx)))))))
 
 ;; Rewrites a 2-container merge/append `(vec-append a b)` or `(map-merge a b)` checking whichever operand joins a
-;; refined binder of matching container kind `want` (`"vec"` or `"map"`).
-(def xa-ref-wr-merge-fix (node hs want env cx)
+;; refined container or record of matching kind `want` (`"vec"` or `"map"`).
+(def xa-ref-wr-merge-fix (node fhead hs want env cx)
   (let* ((a (nth 1 node))
          (b (nth 2 node))
          (pa (xa-ref-wr-recv-parts a hs env cx))
          (pb (xa-ref-wr-recv-parts b hs env cx))
-         (a-ok (and (not (null pa)) (not (null (cdr pa))) (equal (nth 0 (cdr pa)) want)))
-         (b-ok (and (not (null pb)) (not (null (cdr pb))) (equal (nth 0 (cdr pb)) want))))
-    (cond
-      ((and a-ok b-ok)
-       (list (car node) (xa-ref-wr-wrap-all a (cdr pb) cx hs (car pb)) (xa-ref-wr-wrap-all b (cdr pa) cx hs (car pa))))
-      (a-ok (list (car node) a (xa-ref-wr-wrap-all b (cdr pa) cx hs (car pa))))
-      (b-ok (list (car node) (xa-ref-wr-wrap-all a (cdr pb) cx hs (car pb)) b))
-      (t node))))
+         (ak (if (and (not (null pa)) (not (null (cdr pa)))) (nth 0 (cdr pa)) ""))
+         (bk (if (and (not (null pb)) (not (null (cdr pb)))) (nth 0 (cdr pb)) ""))
+         (a-rec (and (equal want "map") (equal ak "record")))
+         (b-rec (and (equal want "map") (equal bk "record")))
+         (a-ok (equal ak want))
+         (b-ok (equal bk want))
+         (b1 (cond (a-ok (xa-ref-wr-wrap-all b (cdr pa) cx hs (car pa)))
+                   (a-rec (xa-ref-wr-wrap-rec-merge b (nth 2 (cdr pa)) cx hs (car pa)))
+                   (t b)))
+         (a1 (cond (b-ok (xa-ref-wr-wrap-all a (cdr pb) cx hs (car pb)))
+                   ((and b-rec (nth 1 (cdr pb))) (xa-ref-wr-wrap-rec-merge a (nth 2 (cdr pb)) cx hs (car pb)))
+                   (t a)))
+         (call (xa-ref-wr-call fhead (list (car node) a1 b1))))
+    (if (and b-rec (null (nth 1 (cdr pb))))
+      (xa-ref-wr-wrap-rec-merge call (nth 2 (cdr pb)) cx hs (car pb))
+      call)))
 
-;; `xa-ref-wr-fix` of a direct call node (also the callee-and-arguments tail of `(funcall vec-set ...)`): the
-;; container is a refined binder in scope, named directly or through `progn` (and an untyped `let` alias of one,
-;; see `xa-ref-wr-let-bnd`). `(map-merge a b)` and `(vec-append a b)` check entries joined into a refined binder.
-(def xa-ref-wr-fix-direct (node env cx)
+;; `xa-ref-wr-fix` of a direct call node (or the callee-and-arguments tail of `(funcall ...)` when `fhead` is non-nil):
+;; checks writes into any tracked refined container or record (directly, through `progn`, `let` aliases, chained
+;; writes, or element/field reads).
+(def xa-ref-wr-fix-direct (node fhead env cx)
   (let* ((hs (if (and (pairp node) (symbolp (car node))) (xa-ref-low (car node)) ""))
          (n (if (xa-str-in hs "vec-set" "vec-push" "vec-append" "put" "map-put" "pvec-set" "pvec-push" "map-merge")
               (xa-list-len node) 0)))
     (cond
-      ((and (equal n 3) (equal hs "vec-append")) (xa-ref-wr-merge-fix node hs "vec" env cx))
-      ((and (equal n 3) (equal hs "map-merge")) (xa-ref-wr-merge-fix node hs "map" env cx))
-      ((<= n 2) node)
+      ((and (equal n 3) (equal hs "vec-append")) (xa-ref-wr-merge-fix node fhead hs "vec" env cx))
+      ((and (equal n 3) (equal hs "map-merge")) (xa-ref-wr-merge-fix node fhead hs "map" env cx))
+      ((<= n 2) (xa-ref-wr-call fhead node))
       (t
        (let* ((c (nth 1 node))
               (rp (xa-ref-wr-recv-parts c hs env cx))
@@ -577,16 +788,20 @@
               (kind (if (null parts) "" (nth 0 parts))))
          (cond
            ((and (equal n 4) (equal kind "vec") (xa-str-in hs "vec-set" "put"))
-            (list (car node) c (nth 2 node) (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc)))
+            (xa-ref-wr-call fhead (list (car node) c (nth 2 node) (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc))))
            ((and (equal n 3) (equal kind "vec") (equal hs "vec-push"))
-            (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 2 parts) cx hs rc)))
+            (xa-ref-wr-call fhead (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 2 parts) cx hs rc))))
            ((and (equal n 4) (equal kind "map") (xa-str-in hs "put" "map-put"))
-            (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 1 parts) cx hs rc) (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc)))
+            (xa-ref-wr-call fhead
+              (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 1 parts) cx hs rc)
+                (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc))))
+           ((and (equal n 4) (equal kind "record") (xa-str-in hs "put" "map-put"))
+            (xa-ref-wr-rec-put node fhead c (nth 2 node) (nth 3 node) (nth 2 parts) rc hs cx))
            ((and (equal n 4) (equal kind "pvec") (equal hs "pvec-set"))
-            (list (car node) c (nth 2 node) (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc)))
+            (xa-ref-wr-call fhead (list (car node) c (nth 2 node) (xa-ref-wr-wrap (nth 3 node) (nth 2 parts) cx hs rc))))
            ((and (equal n 3) (equal kind "pvec") (equal hs "pvec-push"))
-            (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 2 parts) cx hs rc)))
-           (t node)))))))
+            (xa-ref-wr-call fhead (list (car node) c (xa-ref-wr-wrap (nth 2 node) (nth 2 parts) cx hs rc))))
+           (t (xa-ref-wr-call fhead node))))))))
 
 ;; Wraps a whole merged-in map `expr` in a `__xa_contract_check` of the refined map's all-entries predicate.
 (def xa-ref-wr-wrap-all (expr parts cx hs nm)
@@ -602,7 +817,7 @@
   (cond
     ((null (pairp x)) (xa-ref-wr-cont x cx kstk))
     ((and (symbolp (car x)) (xa-str-in (xa-ref-low (car x)) "quote" "quasiquote")) (xa-ref-wr-cont x cx kstk))
-    (t (xa-ref-wr-step cx (cons (list 'n (xa-ref-wr-plan x env) nil env nil) kstk)))))
+    (t (xa-ref-wr-step cx (cons (list 'n (xa-ref-wr-plan x env cx) nil env nil) kstk)))))
 
 ;; Plan items walking sub-patterns of a compound pattern for nested record default expressions.
 (def xa-ref-wr-pat-items (xs env acc)
@@ -671,12 +886,12 @@
     (let ((fr (car kstk)))
       (xa-ref-wr-step cx (cons (list (car fr) (nth 1 fr) (cons v (nth 2 fr)) (nth 3 fr) (nth 4 fr)) (cdr kstk))))))
 
-;; True when a definition's parameters declare a container type, the cheap gate for the write-check walk.
-(def xa-ref-wr-any-ctr-p (ps rtab tnames)
+;; True when a definition's parameters declare a container or record type, the cheap gate for the write-check walk.
+(def xa-ref-wr-any-ctr-p (ps rtab tnames tpset)
   (cond
     ((null (pairp ps)) nil)
-    ((and (pairp (car ps)) (pairp (cdr (car ps))) (not (null (xa-ref-wr-parts (nth 1 (car ps)) rtab tnames)))) t)
-    (t (xa-ref-wr-any-ctr-p (cdr ps) rtab tnames))))
+    ((and (pairp (car ps)) (pairp (cdr (car ps))) (not (null (xa-ref-wr-parts (nth 1 (car ps)) rtab tnames tpset)))) t)
+    (t (xa-ref-wr-any-ctr-p (cdr ps) rtab tnames tpset))))
 
 ;; True when a body mentions a lambda or typed binder that may declare a container (a cheap textual gate: any
 ;; `lambda`, `let`, `let*`, `par-let`, `bind`, `mv-let`, `if-some` or `when-some` head outside quoted data).
@@ -693,7 +908,7 @@
 
 ;; Write-check walk of one definition body (a list of forms) under the scope of its raw parameter list `ps`.
 (def xa-ref-wr-body (body ps rtab tnames tpset ctx)
-  (if (and (null (xa-ref-wr-any-ctr-p ps rtab tnames)) (null (xa-ref-wr-binders-p (list body) 0)))
+  (if (and (null (xa-ref-wr-any-ctr-p ps rtab tnames tpset)) (null (xa-ref-wr-binders-p (list body) 0)))
     body
     (xa-ref-wr-eval body (xa-ref-wr-env-adds nil ps nil) (list rtab tnames tpset ctx) nil)))
 

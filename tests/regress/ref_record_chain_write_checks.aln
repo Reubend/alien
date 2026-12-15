@@ -1,0 +1,77 @@
+;; regress: modes=o1,noa64
+;; Regression for --check-contracts write-refinement checks on refined records (static key, dynamic funcall key,
+;; alias, nullable, map-merge) and chained / let*-updated / element-read containers across -O1, -O2, GC64K, and eval.
+
+;; Source program exercising refined record writes, chained container writes, let* updates, and nested reads.
+(def- rrcw-src () -> str
+  (string-join
+    (list
+      "(type Pos (i64 p (> p 0)))"
+      "(type Port (i64 p (and (>= p 1) (<= p 65535))))"
+      "(type Cfg (record (:a Pos) (:tag str)))"
+      "(type OptCfg (record (:a Pos) (:b :opt Pos)))"
+      "(type Outer (record (:inner Cfg)))"
+      "(def- mk-cfg () -> Cfg (map ':a 10 ':tag \"hi\"))"
+      "(def- mk-vcfg () -> (vec Cfg) (vec (mk-cfg)))"
+      "(def bad-rec-put ((r (record (:a Pos)))) -> i64 (get (put r ':a -5) ':a))"
+      "(def bad-rec-mput ((r Cfg)) -> i64 (get (map-put r ':a 0) ':a))"
+      "(def bad-rec-fc ((r Cfg) (k any)) -> i64 (get (funcall put r k -4) ':a))"
+      "(def bad-rec-fc-chain ((r Cfg) (k1 any) (k2 any)) -> i64 (get (funcall put (funcall put r k1 10) k2 -6) ':a))"
+      "(def bad-rec-merge-r ((r Cfg)) -> i64 (get (map-merge r (put (map) ':a -7)) ':a))"
+      "(def bad-rec-merge-l ((r OptCfg)) -> i64 (get (map-merge (put (map) ':b -8) r) ':b))"
+      "(def ok-rec-merge-override ((r Cfg)) -> i64 (get (map-merge (put (map) ':a -5) r) ':a))"
+      "(def ok-rec-unrefined-field ((r Cfg)) -> str (get (put r ':tag \"ok\") ':tag))"
+      "(def bad-chain-vec ((ps (vec Port))) -> i64 (at (vec-set (vec-set ps 0 80) 1 -5) 1))"
+      "(def bad-letstar-vec ((ps (vec Port))) -> i64 (let* ((ps1 (put ps 0 80)) (ps2 (put ps1 1 -9))) (at ps2 1)))"
+      "(def bad-chain-map ((m (map str Port))) -> i64 (get (put (put m \"a\" 80) \"b\" -7) \"b\"))"
+      "(def bad-del-map ((m (map str Port))) -> i64 (get (put (del m \"a\") \"b\" -7) \"b\"))"
+      "(def bad-chain-pvec ((ps (pvec Port))) -> i64 (pvec-ref (pvec-push (pvec-push ps 80) -11) 1))"
+      "(def bad-nested-vec-rec ((xs (vec Cfg))) -> i64 (let* ((it (at xs 0)) (it2 (put it ':a -5))) (get it2 ':a)))"
+      "(def bad-nested-rec-rec ((o Outer)) -> i64 (get (put (get o ':inner) ':a -2) ':a))"
+      "(def bad-opt-rec ((r (? Cfg))) -> i64 (if (null r) 0 (get (put r ':a -1) ':a)))"
+      "(def- is-cv (r) (and (vecp r) (equal (at r 0) 'err) (stringp (at r 1)) (>= (string-find (at r 1) \"failed refinement check\" 0) 0)))"
+      "(def check-all () -> (list any) !try"
+      "  (let* ((r1 (map ':a 10)) (rc (mk-cfg)) (ro (map ':a 10)) (ou (map ':inner rc))"
+      "         (vp (vec 80 443)) (mp (put (map) \"a\" 80)) (pp (pvec-push (pvec-empty) 80)) (vc (mk-vcfg)))"
+      "    (list (is-cv (xa-try (lambda () (bad-rec-put r1))))"
+      "          (is-cv (xa-try (lambda () (bad-rec-mput rc))))"
+      "          (is-cv (xa-try (lambda () (bad-rec-fc rc ':a))))"
+      "          (is-cv (xa-try (lambda () (bad-rec-fc-chain rc ':a ':a))))"
+      "          (is-cv (xa-try (lambda () (bad-rec-merge-r rc))))"
+      "          (is-cv (xa-try (lambda () (bad-rec-merge-l ro))))"
+      "          (ok-rec-merge-override rc)"
+      "          (ok-rec-unrefined-field rc)"
+      "          (is-cv (xa-try (lambda () (bad-chain-vec vp))))"
+      "          (is-cv (xa-try (lambda () (bad-letstar-vec vp))))"
+      "          (is-cv (xa-try (lambda () (bad-chain-map mp))))"
+      "          (is-cv (xa-try (lambda () (bad-del-map mp))))"
+      "          (is-cv (xa-try (lambda () (bad-chain-pvec pp))))"
+      "          (is-cv (xa-try (lambda () (bad-nested-vec-rec vc))))"
+      "          (is-cv (xa-try (lambda () (bad-nested-rec-rec ou))))"
+      "          (is-cv (xa-try (lambda () (bad-opt-rec rc)))))))")
+    "\n"))
+
+;; Runs argv and checks that exit code is 0 and stdout contains want.
+(def- rrcw-ok ((argv (list str)) (want str)) -> bool !exec
+  (let ((r (sys-exec argv "")))
+    (and (fx= (car r) 0) (>= (string-find (cadr r) want 0) 0))))
+
+;; Compiles the probe at -O1 and -O2 with --check-contracts --verify-ir and checks parity with GC64K and alien-eval.
+(def main () -> (list bool) (!io !fs !exec !try)
+  (let* ((pfx (cat "/tmp/alien_rrcw_" (str (sys-time-ns))))
+         (src (cat pfx ".aln"))
+         (b1 (cat pfx "_o1"))
+         (b2 (cat pfx "_o2"))
+         (want "(t t t t t t 10 \"ok\" t t t t t t t t)")
+         (_w (write-file src (rrcw-src)))
+         (c1 (sys-exec (list "./build/alien" "-O1" "--check-contracts" "--verify-ir" "--file" src "--out-elf" b1) ""))
+         (c2 (sys-exec (list "./build/alien" "-O2" "--check-contracts" "--verify-ir" "--file" src "--out-elf" b2) ""))
+         (res (list
+                (and (fx= (car c1) 0) (rrcw-ok (list b1 "--call" "check-all") want))
+                (and (fx= (car c2) 0) (rrcw-ok (list b2 "--call" "check-all") want))
+                (and (fx= (car c2) 0) (rrcw-ok (list b2 "--gc-size" "65536" "--call" "check-all") want))
+                (rrcw-ok (list "./build/alien-eval" "--check-contracts" "--eval-file" src "--call" "check-all") want)))
+         (_r1 (xa-try (lambda () (sys-unlink src))))
+         (_r2 (xa-try (lambda () (sys-unlink b1))))
+         (_r3 (xa-try (lambda () (sys-unlink b2)))))
+    res))
