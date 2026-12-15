@@ -57,7 +57,7 @@ Every compile runs cold: `--no-macro-cache` plus `NO_CACHE=1`, `ALIEN_NO_MACRO_C
   - `mem.<id>.max_rss_kb`: the compiler's peak resident set, from `ru_maxrss` via [`maxrss.c`](maxrss.c), for `deltablue_o2_x64`, `pc_lib_os`, `media_os_a64` and `stage2_self`.
     - The helper runs inside `perf stat`, so those four compile instruction counts include its roughly 250k instructions.
     - A helper that fails to build is a harness error; a host without a C compiler skips these metrics with a note.
-    - Pinned runs vary by about 3%, so the memory ratchet floor is 3%.
+    - Peak RSS of the same compiler is bimodal by up to about 6% between runs (GC heap-growth timing), so these metrics get a 10% tolerance and a 10% ratchet floor; the other memory metrics use 5% and 3%.
   - `mem.<id>.alloc_bytes`, `.gc_count` and `.peak_live_bytes` for `awfy_deltablue`, `hot_json`, `dom_png` and `dom_jpeg`.
     - `.peak_live_bytes` is the largest survivor set the runtime saw at a collection. It is sampled only at collections, so a change that retains more data and collects less often can lower it.
     - Read it together with `.alloc_bytes` and `.gc_count`; it is a regression signal, not a working-set measure.

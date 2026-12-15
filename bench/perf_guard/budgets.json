@@ -119,7 +119,7 @@
         "mem.hot_json.gc_count": 86,
         "mem.hot_json.peak_live_bytes": 186472,
         "mem.media_os_a64.max_rss_kb": 997464,
-        "mem.pc_lib_os.max_rss_kb": 92176,
+        "mem.pc_lib_os.max_rss_kb": 96040,
         "mem.stage2_self.max_rss_kb": 1112800,
         "runtime.acr_pingpong.insns": 97274155,
         "runtime.acr_pingpong.median_us": 2445,
