@@ -4518,7 +4518,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     label("rt_uring_tab"),
     zero_bytes(int64_t{8208}),
     label("rt_slab_pool"),
-    zero_bytes(int64_t{536}),
+    zero_bytes(int64_t{544}),
     align16(),
     label("m4b_shani_shuf"),
     xa_rt_act_emit_u32s_onto(sexp(int64_t{66051}, int64_t{67438087}, int64_t{134810123}, int64_t{202182159})),

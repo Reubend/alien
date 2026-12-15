@@ -4434,6 +4434,7 @@ func xaRtBssBufferP(lbl any) any {
 		alEqual(lbl, "rt_pal_futex_table") ||
 		alEqual(lbl, "rt_lib_init_errbuf") ||
 		alEqual(lbl, "rt_lib_pool_thr") ||
+		alEqual(lbl, "rt_slab_pool") ||
 		alEqual(lbl, "xa_qs_cells"))
 }
 

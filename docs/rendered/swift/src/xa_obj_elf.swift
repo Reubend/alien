@@ -756,6 +756,7 @@ private func xaObjRtBssPrunableP(_ nm: Any?) -> Any? {
             nm == "rt_pal_futex_table" ||
             nm == "rt_lib_init_errbuf" ||
             nm == "rt_lib_pool_thr" ||
+            nm == "rt_slab_pool" ||
             nm == "xa_qs_cells"))
 }
 

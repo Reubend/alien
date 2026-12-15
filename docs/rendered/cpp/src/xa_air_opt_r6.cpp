@@ -1176,7 +1176,9 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 [[nodiscard]] AlVal xa_air_opt_r9_tail_dup_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))) {
     return fn;
   } else {
     const auto f1 = xa_air_r9td_rounds(fn, int64_t{4});
@@ -3652,7 +3654,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 [[nodiscard]] AlVal xa_air_opt_r10_thread_hot_ult_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  const auto at = xa_air_fn_attrs(fn);
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     return xa_air_r10tu_rounds(fn, int64_t{6});
@@ -3842,7 +3847,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 [[nodiscard]] AlVal xa_air_opt_r10_sink_edge_alu_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  const auto at = xa_air_fn_attrs(fn);
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     return xa_air_r10se_rounds(fn, int64_t{4});

@@ -4873,7 +4873,10 @@ fn xa_air_r2u_scan_fn(fn_: Val, b: i64, nb: i64, preds_m: Val, idom: Val, inst_t
 }
 
 pub fn xa_air_r2u_rounds(fn_: Val, rem: i64) -> Val {
-    if (rem <= 0) {
+    let at = xa_air_fn_attrs(fn_);
+    if ((rem <= 0) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact")))) {
         fn_
     } else {
         let blocks = xa_air_fn_blocks(fn_);

@@ -2878,13 +2878,14 @@
       (if (null r) (xa-air-r2u-scan-fn fn (fx+ b 1) nb preds-m idom inst-tgts def-m vt) r))))
 
 (def xa-air-r2u-rounds (fn (rem i64))
-  (if (fx<= rem 0) fn
-    (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
-      (if (fx< nb 3) fn
-        (let* ((blkidx (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
-               (idom (nth 2 (xa-air-opt-blks-pri blocks blkidx)))
-               (preds-m (xa-air-r2u-preds blocks 0 nb blkidx (map)))
-               (inst-tgts (xa-air-dbp-inst-tgts-blks blocks 0 nb (map)))
-               (def-m (nth 0 (xa-air-r1-scan-blks blocks 0 nb (map) (map) (map) (map))))
-               (r (xa-air-r2u-scan-fn fn 1 nb preds-m idom inst-tgts def-m vt)))
-          (if (null r) fn (xa-air-r2u-rounds r (fx- rem 1))))))))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (fx<= rem 0) (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
+        (if (fx< nb 3) fn
+          (let* ((blkidx (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
+                 (idom (nth 2 (xa-air-opt-blks-pri blocks blkidx)))
+                 (preds-m (xa-air-r2u-preds blocks 0 nb blkidx (map)))
+                 (inst-tgts (xa-air-dbp-inst-tgts-blks blocks 0 nb (map)))
+                 (def-m (nth 0 (xa-air-r1-scan-blks blocks 0 nb (map) (map) (map) (map))))
+                 (r (xa-air-r2u-scan-fn fn 1 nb preds-m idom inst-tgts def-m vt)))
+            (if (null r) fn (xa-air-r2u-rounds r (fx- rem 1)))))))))

@@ -708,7 +708,10 @@ def xa_obj_rt_bss_prunable_p(nm):
                                                         al_equal(nm, "rt_pal_futex_table") or
                                                         (
                                                             al_equal(nm, "rt_lib_init_errbuf") or
-                                                            (al_equal(nm, "rt_lib_pool_thr") or al_equal(nm, "xa_qs_cells"))
+                                                            (
+                                                                al_equal(nm, "rt_lib_pool_thr") or
+                                                                (al_equal(nm, "rt_slab_pool") or al_equal(nm, "xa_qs_cells"))
+                                                            )
                                                         )
                                                     )
                                                 )

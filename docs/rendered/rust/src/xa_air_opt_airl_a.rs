@@ -2402,9 +2402,17 @@ fn xa_air_pwf_ptw_elig_p(fn_: Val) -> Val {
                     if (!(al_truthy(&(xa_air_v_has_attr_p(at, "acr-preempt"))))) {
                         if (!(al_truthy(&(xa_air_v_has_attr_p(at, "wproof-calls"))))) {
                             if (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) {
-                                if (!al_truthy(&(xa_air_ptw_forbid_attr_p(fn_)))) {
-                                    if (!((nl >= 5) && al_truthy(&(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))) {
-                                        xa_air_pwf_ptw_val_param_p(xa_air_blk_params(bs[0]))
+                                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))))) {
+                                    if (!(al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact"))))) {
+                                        if (!al_truthy(&(xa_air_ptw_forbid_attr_p(fn_)))) {
+                                            if (!((nl >= 5) && al_truthy(&(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))) {
+                                                xa_air_pwf_ptw_val_param_p(xa_air_blk_params(bs[0]))
+                                            } else {
+                                                None
+                                            }
+                                        } else {
+                                            None
+                                        }
                                     } else {
                                         None
                                     }

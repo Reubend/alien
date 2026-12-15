@@ -4874,7 +4874,10 @@ function xaAirR2uScanFn(fn, b, nb, predsM, idom, instTgts, defM, vt) {
 
 /** @param {bigint} rem */
 function xaAirR2uRounds(fn, rem) {
-  if ((rem <= 0n)) {
+  const at = xaAirFnAttrs(fn);
+  if (((rem <= 0n) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     const blocks = xaAirFnBlocks(fn);

@@ -2551,8 +2551,8 @@
 ;;; ============================================================================
 
 ;; Build a 3-site PWF chain AIR-L fixture whose intermediate join `j1` loads `(len-of vj1)` so chain fusion clones it.
-(def- xa-air-opt-r496-pwf-src ()
-  (cat "(air-module r496_pwf (func f ((v0 val ((kind u8-vec))) (x val (fix))) -> (val) (attrs (effects read write alloc move hp trap div) loop-opt)\n"
+(def- xa-air-opt-r496-pwf-src-attrs (extra-attr)
+  (cat "(air-module r496_pwf (func f ((v0 val ((kind u8-vec))) (x val (fix))) -> (val) (attrs (effects read write alloc move hp trap div) loop-opt" extra-attr ")\n"
        "  (block h1 ((v0 val ((kind u8-vec))) (x val (fix)))\n"
        "    (= (sb1 i64) (l.tc.load (type i64) (sym sandbox))) (= (c1 b1) (l.ne sb1 (i 2))) (br c1 w1 f1))\n"
        "  (block w1 () (= (b1 i64) (l.val.bits v0)) (= (o1 i64) (l.sub b1 (i 5)))\n"
@@ -2571,6 +2571,36 @@
        "  (block p3 () (= (z3 i8) (l.trunc (type i8) (i 3))) (l.store (type i8) vj2 (i 13) z3) (jump j3 vj2))\n"
        "  (block f3 () (attrs cold) (= (r3 val) (call.rt (sym rt_fbip_u8_vec_set) vj2 (i 16) x)) (jump j3 r3))\n"
        "  (block j3 ((vj3 val)) (ret vj3))))\n"))
+
+(def- xa-air-opt-r496-pwf-src () (xa-air-opt-r496-pwf-src-attrs ""))
+
+;; Verify `xa-air-pwf-run` suppresses chain fusion under `opt-size` and `wasm-compact` while preserving proof walking.
+(def- xa-air-opt-pwf-size-gate-ok-p (extra-attr)
+  (let* ((p (xa-air-parse-str (xa-air-opt-r496-pwf-src-attrs extra-attr)))
+         (f0 (if (xa-air-err-p p) nil (car (xa-air-mod-funcs (cdr p)))))
+         (f1 (if (null f0) nil (xa-air-pwf-run f0 (xa-air-fn-blocks f0) (vec-len (xa-air-fn-blocks f0)) (map))))
+         (p1 (if (null f1) nil (xa-air-opt-st-blk-named-like f1 "p1")))
+         (vr (if (null f1) nil (xa-air-verify-mod-opts (xa-air-mk-mod "r496_pwf_sz" nil (list f1) nil) t))))
+    (and (not (null f1)) (not (null p1)) (fx= (vec-len (xa-air-blk-insts p1)) 2) (not (null vr)) (not (null (car vr))))))
+
+;; Verify `xa-air-opt-r17-unroll-const-fn` unrolls a 4-trip loop at -O2 and preserves the backedge on `wasm-compact`/`opt-size`.
+(def- xa-air-opt-r17-size-gate-ok-p ()
+  (let* ((mk (lambda (extra)
+               (let* ((s (cat "(air-module r17_sz (func f ((x i64)) -> (i64) (attrs loop-opt" extra ")\n"
+                              "  (block e ((x i64)) (jump h (i 0) (i 0)))\n"
+                              "  (block h ((i i64) (acc i64)) (attrs loop-header) (= (c b1) (l.lt i (i 4))) (br c b (d acc)))\n"
+                              "  (block b () (= (a2 i64) (l.add acc x)) (= (i2 i64) (l.add i (i 1))) (jump h i2 a2))\n"
+                              "  (block d ((res i64)) (ret res))))\n"))
+                      (p (xa-air-parse-str s))
+                      (f0 (if (xa-air-err-p p) nil (car (xa-air-mod-funcs (cdr p)))))
+                      (f1 (if (null f0) nil (xa-air-opt-r17-unroll-const-fn f0))))
+                 (list (not (null f1)) (eq f1 f0) (if (null f1) 0 (vec-len (xa-air-fn-blocks f1)))))))
+         (r-o2 (mk ""))
+         (r-wc (mk " wasm-compact"))
+         (r-os (mk " opt-size")))
+    (and (nth 0 r-o2) (not (nth 1 r-o2)) (fx> (nth 2 r-o2) 4)
+         (nth 0 r-wc) (nth 1 r-wc) (fx= (nth 2 r-wc) 4)
+         (nth 0 r-os) (nth 1 r-os) (fx= (nth 2 r-os) 4))))
 
 ;; True when every instruction `len-of` fact in `blocks[b..nb)` references a value present in `vt` and none names `bad`.
 (def- xa-air-opt-r496-inst-lenof-ok-p (blocks b nb vt bad)
@@ -2652,6 +2682,11 @@
       (xa-air-opt-licm-st-fails
         (list (xa-air-opt-licm-st-check dp-ok "r496-dp-raw-vec-set-no-vl-cse")
               (xa-air-opt-licm-st-check pw-ok "r496-pwf-chain-lenof-fact-subst")
+              (xa-air-opt-licm-st-check (and (xa-air-opt-pwf-size-gate-ok-p " opt-size")
+                                             (xa-air-opt-pwf-size-gate-ok-p " wasm-compact"))
+                "pwf-chain-suppress-opt-size-and-wasm-compact")
+              (xa-air-opt-licm-st-check (xa-air-opt-r17-size-gate-ok-p)
+                "r17-unroll-const-suppress-wasm-compact-and-opt-size")
               (xa-air-opt-licm-st-check ptw-prov-ok "ptw-provenance-alias-guard")
               (xa-air-opt-licm-st-check rg-ok "c3-sl-loop-retguard-fix-kept")
               (xa-air-opt-licm-st-check (xa-air-opt-r2-st-guards-p) "r2-trm-width-and-r3-sink-refine"))

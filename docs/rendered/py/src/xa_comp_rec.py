@@ -2386,12 +2386,18 @@ def xa_air_ptw_analyze_fn(fn, all_names):
                         (
                             al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export")))) and
                             (
-                                al_bool((not ((flen >= 5) and al_truthy(string_eq_at(fname, al_wrap((flen - 5)), "__pwf"))))) and
+                                al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "opt-size")))) and
                                 (
-                                    al_bool((not ((fname + "__pwf") in all_names))) and
+                                    al_bool((not al_truthy(xa_air_v_has_attr_p(attrs, "wasm-compact")))) and
                                     (
-                                        al_bool((not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn)))))) and
-                                        al_bool((not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn))))))
+                                        al_bool((not ((flen >= 5) and al_truthy(string_eq_at(fname, al_wrap((flen - 5)), "__pwf"))))) and
+                                        (
+                                            al_bool((not ((fname + "__pwf") in all_names))) and
+                                            (
+                                                al_bool((not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn)))))) and
+                                                al_bool((not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn))))))
+                                            )
+                                        )
                                     )
                                 )
                             )
@@ -4342,6 +4348,7 @@ def xa_air_wproof_l_check_pre_ipa(fns, acc):
 
 def xa_air_ptw_post_fns_data(fns, mod_data):
     fns0 = xa_air_wproof_l_check_pre_ipa(fns, None)
+    lo_p = xa_air_opt_par_any_loop_opt_p(fns0)
     o2_p = xa_air_any_o2_non_size_p(fns0)
     fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data))
     fns2 = (
@@ -4350,7 +4357,7 @@ def xa_air_ptw_post_fns_data(fns, mod_data):
         else fns1
     )
     p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, {}), None))
-    return xa_air_wproof_l_check_pre_ipa((xa_air_opt_r2_post_mod_data(p1, mod_data) if al_truthy(o2_p) else p1), None)
+    return xa_air_wproof_l_check_pre_ipa((xa_air_opt_r2_post_mod_data(p1, mod_data) if al_truthy(lo_p) else p1), None)
 
 # local
 def xa_air_ptw_post_par_task(t0):

@@ -4624,6 +4624,7 @@ fun xaRtBssBufferP(lbl: Any?): Any? {
         lbl == "rt_pal_futex_table" ||
         lbl == "rt_lib_init_errbuf" ||
         lbl == "rt_lib_pool_thr" ||
+        lbl == "rt_slab_pool" ||
         lbl == "xa_qs_cells")
 }
 

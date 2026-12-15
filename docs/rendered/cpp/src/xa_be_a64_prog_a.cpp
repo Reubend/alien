@@ -954,7 +954,7 @@ inline std::string al_bytes_u32(int64_t) { return std::string(4, '\0'); }
     al_list(al_sym("lbl"), "rt_uring_tab"),
     al_list(al_sym("zeros"), int64_t{8208}),
     al_list(al_sym("lbl"), "rt_slab_pool"),
-    al_list(al_sym("zeros"), int64_t{536}),
+    al_list(al_sym("zeros"), int64_t{544}),
     al_list(al_sym("lbl"), "rt_opt_sbworker"),
     al_list(al_sym("u64"), int64_t{0}),
     al_list(al_sym("lbl"), "a64_opt_call_cstr"),

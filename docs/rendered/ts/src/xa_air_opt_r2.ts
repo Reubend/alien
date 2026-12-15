@@ -1076,7 +1076,10 @@ function xaAirR2jtRounds(fn: unknown, rem: bigint): unknown {
 }
 
 export function xaAirOptR2JthreadFn(fn: unknown): unknown {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  const at = xaAirFnAttrs(fn);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     return xaAirR2jtRounds(fn, 4n);
@@ -1384,7 +1387,9 @@ function xaAirR2s2Find(fn: unknown, blocks: readonly unknown[], b: bigint, nb: b
 }
 
 export function xaAirOptR2Unroll2StridedFn(fn: unknown): unknown {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")))) {
     return fn;
   } else {
     const blocks = xaAirFnBlocks(fn);

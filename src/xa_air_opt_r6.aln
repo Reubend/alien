@@ -265,7 +265,8 @@
               (xa-air-r9td-rounds f1 (fx- rem 1)))))))))
 
 (def xa-air-opt-r9-tail-dup-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn))
+  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
+          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wasm-compact"))
     fn
     (let ((f1 (xa-air-r9td-rounds fn 4)))
       (if (eq f1 fn)
@@ -1148,8 +1149,10 @@
               (xa-air-r10tu-rounds f1 (fx- rem 1)))))))))
 
 (def xa-air-opt-r10-thread-hot-ult-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r10tu-rounds fn 6)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (xa-air-r10tu-rounds fn 6))))
 
 ;; ============================================================================
 ;; R10-B1: Edge-specific single-use pure ALU sinking (`xa-air-opt-r10-sink-edge-alu-fn`)
@@ -1233,8 +1236,10 @@
               (xa-air-r10se-rounds (xa-air-opt-rebuild-fn fn b1) (fx- rem 1)))))))))
 
 (def xa-air-opt-r10-sink-edge-alu-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r10se-rounds fn 4)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (xa-air-r10se-rounds fn 4))))
 
 ;; ============================================================================
 ;; R11-1: Tagged-shift comparison untagging (`xa-air-opt-r11-untag-cmp-fn`)

@@ -1579,12 +1579,18 @@ private fun xaAirR2ParMap(fns: Any?): Any? {
 }
 
 fun xaAirOptR2PostModData(fns: Any?, modData: Any?): Any? {
-    if (!(xaAirAnyO2NonSizeP(fns) != null)) {
-        return fns
-    } else {
-        val f1 = xaAirOptR3InlPwfFns(fns)
-        val f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
-        return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData)
+    when {
+        !(xaAirOptParAnyLoopOptP(fns) != null) -> {
+            return fns
+        }
+        !(xaAirAnyO2NonSizeP(fns) != null) -> {
+            return xaAirOptR10PostModFns(xaAirR2ParMap(fns), null)
+        }
+        else -> {
+            val f1 = xaAirOptR3InlPwfFns(fns)
+            val f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
+            return xaAirOptR4PostModData(xaAirR2ParMap(f2), modData)
+        }
     }
 }
 
@@ -8202,9 +8208,12 @@ private fun xaAirR3ssRounds(fn: Any?, rem: Long): Any? {
     }
 }
 
-// Public Pass 2 entry: state-machine loop-header dispatch splitting.
+// Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 fun xaAirOptR3StateSplitFn(fn: Any?): Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != null)) {
+    val at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != null) ||
+        (xaAirVHasAttrP(at, "opt-size")) != null ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != null) {
         return fn
     } else {
         return xaAirR3ssRounds(xaAirR3ssElimInv(fn, 4L), 4L)

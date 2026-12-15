@@ -1,6 +1,6 @@
 % [Alien pure view (erlang) | 106 fns, 0 structs | 0 effectful]
 -module(alien_mod).
--export([xa_be_a64_peep_fold_select_ex/7, xa_be_a64_peep_branch_select/3, xa_be_a64_peep_const_isect/3, xa_be_a64_peep_al_del_key/2, xa_be_a64_peep_kt_kill/2, xa_be_a64_peep_kt_set/4, xa_be_a64_peep_tag_keep_cs/2, xa_be_a64_peep_kt_bl/1, xa_be_a64_peep_regs1617_ue_loop/4, xa_be_a64_peep_reg_ue_p/3, xa_be_a64_peep_x16_ue_p/2, xa_be_a64_peep_x16_dead_tail_p/3, xa_be_a64_peep_eval_cmp_cc/3, xa_be_a64_peep_range_skip_b/2, xa_be_a64_peep_fold_range_cm/7, xa_be_a64_peep_fold_tbnz63_range/5, xa_be_a64_peep_fold_swidth_range/5, xa_be_a64_peep_fold_ccmp/4, xa_be_a64_peep_dedup_traps/1, xa_be_a64_peep_record_edge/10, xa_be_a64_peep_refine_bcond/4, xa_be_a64_peep_run_r6/15, xa_be_a64_peep_run_loop/16, xa_be_a64_peep_gbit/1, xa_be_a64_str_pfx_loop/4, xa_be_a64_str_pfx_p/2, xa_be_a64_peep_aligned8_lbl_p/1, xa_be_a64_peep_noreturn_trap_p/1, xa_be_a64_peep_bl_use/4, xa_be_a64_peep_live_ud/4, xa_be_a64_peep_pure_dce_p/1, xa_be_a64_peep_retargetable_p/1, xa_be_a64_peep_split_blks_ex/14, xa_be_a64_post_narrow_ld_p/1, xa_be_a64_post_x16_dead_blk_p/2, xa_be_a64_peep_has_post_live_p/1, xa_be_a64_peep_post_live_ex/3, xa_be_a64_tramp_shared_helpers/0, xa_be_a64_tramp_save_tc_opt/4, xa_be_a64_tramp_rest_tc_opt/4]).
+-export([xa_be_a64_peep_fold_select_ex/7, xa_be_a64_peep_branch_select/3, xa_be_a64_peep_const_isect/3, xa_be_a64_peep_al_del_key/2, xa_be_a64_peep_kt_kill/2, xa_be_a64_peep_kt_set/4, xa_be_a64_peep_tag_keep_cs/2, xa_be_a64_peep_kt_bl/1, xa_be_a64_peep_regs1617_ue_loop/4, xa_be_a64_peep_reg_ue_p/3, xa_be_a64_peep_x16_ue_p/2, xa_be_a64_peep_x16_dead_tail_p/3, xa_be_a64_peep_eval_cmp_cc/3, xa_be_a64_peep_range_skip_b/2, xa_be_a64_peep_fold_range_cm/7, xa_be_a64_peep_fold_tbnz63_range/5, xa_be_a64_peep_fold_swidth_range/5, xa_be_a64_peep_fold_ccmp/4, xa_be_a64_peep_dedup_traps/1, xa_be_a64_peep_record_edge/10, xa_be_a64_peep_refine_bcond/4, xa_be_a64_peep_run_r6/15, xa_be_a64_peep_run_loop/16, xa_be_a64_peep_gbit/1, xa_be_a64_str_pfx_loop/4, xa_be_a64_str_pfx_p/2, xa_be_a64_peep_aligned8_lbl_p/1, xa_be_a64_peep_noreturn_trap_p/1, xa_be_a64_peep_bl_use/4, xa_be_a64_peep_live_ud/4, xa_be_a64_peep_pure_dce_p/1, xa_be_a64_peep_retargetable_p/1, xa_be_a64_peep_split_blks_ex/14, xa_be_a64_post_narrow_ld_p/1, xa_be_a64_post_x16_dead_blk_p/2, xa_be_a64_peep_has_post_live_p/1, xa_be_a64_peep_post_live_ex/3, xa_be_a64_tramp_save_tc_x9_body/2, xa_be_a64_tramp_rest_tc_x9/2, xa_be_a64_tramp_shared_helpers/0, xa_be_a64_tramp_save_tc_opt/4, xa_be_a64_tramp_rest_tc_opt/4]).
 
 %% Test whether static data label `lbl` names an immutable startup-initialized `.data` constant safe to read speculatively.
 % local
@@ -7600,11 +7600,10 @@ xa_be_a64_peep_post_live_ex(Ir, RefM, FlagM) ->
             end
     end.
 
-%% Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-% local
-xa_be_a64_tramp_save_tc_x9(Specs, Acc) ->
+%% Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+xa_be_a64_tramp_save_tc_x9_body(Specs, Acc) ->
     case (Specs =:= nil orelse Specs =:= []) of
-        true -> al_cons([ret], Acc);
+        true -> Acc;
         false ->
             Sp = al_car(Specs),
             TcOff = al_nth(0, Sp),
@@ -7616,11 +7615,10 @@ xa_be_a64_tramp_save_tc_x9(Specs, Acc) ->
                 true -> A2;
                 false -> xa_be_a64_emit_store_off_onto(x, 16, 28, TcOff, 17, xa_be_a64_emit_imm64_onto(16, ResetVal, A2))
             end,
-            xa_be_a64_tramp_save_tc_x9(al_cdr(Specs), A3)
+            xa_be_a64_tramp_save_tc_x9_body(al_cdr(Specs), A3)
     end.
 
 %% Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-% local
 xa_be_a64_tramp_rest_tc_x9(Specs, Acc) ->
     case (Specs =:= nil orelse Specs =:= []) of
         true -> al_cons([ret], Acc);
@@ -7637,7 +7635,7 @@ xa_be_a64_tramp_rest_tc_x9(Specs, Acc) ->
 %% Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 xa_be_a64_tramp_shared_helpers() ->
     Specs = xa_be_a64_tramp_tc_specs(),
-    _Th1 = xa_be_a64_tramp_save_tc_x9(Specs, [[lbl, "__xa_a64_tramp_tc_save"]]),
+    _Th1 = al_cons([ret], xa_be_a64_tramp_save_tc_x9_body(Specs, [[lbl, "__xa_a64_tramp_tc_save"]])),
     _Th2 = al_cons([lbl, "__xa_a64_tramp_tc_rest"], _Th1),
     _Th3 = xa_be_a64_tramp_rest_tc_x9(Specs, _Th2),
     lists:reverse(_Th3).

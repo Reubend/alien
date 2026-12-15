@@ -7221,10 +7221,12 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   }
 }
 
-/// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+/// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 [[nodiscard]] AlVal xa_air_opt_r17_unroll_const_fn(auto fn) {
+  const auto at = xa_air_fn_attrs(fn);
   if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
-    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size"))) {
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     return xa_air_r17cu_rounds(fn, int64_t{8}, int64_t{0});

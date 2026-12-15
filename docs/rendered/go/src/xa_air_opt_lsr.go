@@ -6243,10 +6243,12 @@ func xaAirR17cuRounds(fn any, rem int64, uid int64) any {
 	}
 }
 
-// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 func xaAirOptR17UnrollConstFn(fn any) any {
+	at := xaAirFnAttrs(fn)
 	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
-		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size"))) {
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wasm-compact"))) {
 		return fn
 	} else {
 		return xaAirR17cuRounds(fn, 8, 0)

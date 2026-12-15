@@ -438,7 +438,9 @@ private func xaAirR9tdRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR9TailDupFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != nil ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")) != nil) {
         return fn
     } else {
         let f1 = xaAirR9tdRounds(fn, 4)
@@ -2227,7 +2229,10 @@ private func xaAirR10tuRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR10ThreadHotUltFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    let at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(at, "opt-size")) != nil ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != nil) {
         return fn
     } else {
         return xaAirR10tuRounds(fn, 6)
@@ -2372,7 +2377,10 @@ private func xaAirR10seRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR10SinkEdgeAluFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    let at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(at, "opt-size")) != nil ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != nil) {
         return fn
     } else {
         return xaAirR10seRounds(fn, 4)

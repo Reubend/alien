@@ -4253,7 +4253,10 @@ def xa_air_r2u_scan_fn(fn, b: int, nb: int, preds_m, idom, inst_tgts, def_m, vt)
             return r
 
 def xa_air_r2u_rounds(fn, rem: int):
-    if (rem <= 0):
+    at = xa_air_fn_attrs(fn)
+    if ((rem <= 0) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         blocks = xa_air_fn_blocks(fn)

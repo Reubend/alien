@@ -4147,11 +4147,10 @@ def xa_be_a64_peep_post_live_ex(ir, ref_m, flag_m):
                         else:
                             return ir2
 
-# Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-# local
-def xa_be_a64_tramp_save_tc_x9(specs, acc):
+# Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+def xa_be_a64_tramp_save_tc_x9_body(specs, acc):
     if (specs is None):
-        return cons([sym("ret")], acc)
+        return acc
     else:
         sp = head(specs)
         tc_off = nth(0, sp)
@@ -4171,10 +4170,9 @@ def xa_be_a64_tramp_save_tc_x9(specs, acc):
                 xa_be_a64_emit_imm64_onto(16, reset_val, a2)
             )
         )
-        return xa_be_a64_tramp_save_tc_x9(tail(specs), a3)
+        return xa_be_a64_tramp_save_tc_x9_body(tail(specs), a3)
 
 # Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-# local
 def xa_be_a64_tramp_rest_tc_x9(specs, acc):
     if (specs is None):
         return cons([sym("ret")], acc)
@@ -4190,7 +4188,7 @@ def xa_be_a64_tramp_rest_tc_x9(specs, acc):
 # Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 def xa_be_a64_tramp_shared_helpers():
     specs = xa_be_a64_tramp_tc_specs()
-    __th_1 = xa_be_a64_tramp_save_tc_x9(specs, [[sym("lbl"), "__xa_a64_tramp_tc_save"]])
+    __th_1 = cons([sym("ret")], xa_be_a64_tramp_save_tc_x9_body(specs, [[sym("lbl"), "__xa_a64_tramp_tc_save"]]))
     __th_2 = cons([sym("lbl"), "__xa_a64_tramp_tc_rest"], __th_1)
     __th_3 = xa_be_a64_tramp_rest_tc_x9(specs, __th_2)
     return reverse(__th_3)

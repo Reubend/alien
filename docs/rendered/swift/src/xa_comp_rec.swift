@@ -2582,6 +2582,8 @@ private func xaAirPtwAnalyzeFn(_ fn: Any?, _ allNames: Any?) -> Any? {
         !((xaAirVHasAttrP(attrs, "acr-preempt")) != nil) &&
         !((xaAirVHasAttrP(attrs, "wproof-calls")) != nil) &&
         !((xaAirVHasAttrP(attrs, "ffi-export")) != nil) &&
+        !((xaAirVHasAttrP(attrs, "opt-size")) != nil) &&
+        !((xaAirVHasAttrP(attrs, "wasm-compact")) != nil) &&
         !(flen >= 5 && (stringEqAt(fname, flen - 5, "__pwf")) != nil) &&
         !(allNames.index(forKey: fname + "__pwf") != nil) &&
         !(xaAirPtwHasPfxP(mapKeys(xaAirFnBlkidx(fn))) != nil) &&
@@ -4529,11 +4531,12 @@ func xaAirWproofLCheckPreIpa(_ fns: Any?, _ acc: Any?) -> Any? {
 
 func xaAirPtwPostFnsData(_ fns: Any?, _ modData: Any?) -> Any? {
     let fns0 = xaAirWproofLCheckPreIpa(fns, nil)
+    let loP = xaAirOptParAnyLoopOptP(fns0)
     let o2P = xaAirAnyO2NonSizeP(fns0)
     let fns1 = xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(fns0, modData))
     let fns2 = ((o2P != nil && xaAirFnsX64TgtP(fns1) != nil) ? xaAirIpaSvnmPromoteX64(fns1) : fns1)
     let p1 = xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, xaAirPwfRoFns(fns2, [:]), nil))
-    return xaAirWproofLCheckPreIpa((o2P != nil ? xaAirOptR2PostModData(p1, modData) : p1), nil)
+    return xaAirWproofLCheckPreIpa((loP != nil ? xaAirOptR2PostModData(p1, modData) : p1), nil)
 }
 
 private func xaAirPtwPostParTask(_ t0: Any?) -> Any? {

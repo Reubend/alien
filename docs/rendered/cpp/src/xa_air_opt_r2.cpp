@@ -1870,7 +1870,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_air_opt_r2_jthread_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  const auto at = xa_air_fn_attrs(fn);
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     return xa_air_r2jt_rounds(fn, int64_t{4});
@@ -2264,7 +2267,9 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_air_opt_r2_unroll2_strided_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))) {
     return fn;
   } else {
     const auto blocks = xa_air_fn_blocks(fn);

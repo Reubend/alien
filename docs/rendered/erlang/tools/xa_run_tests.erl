@@ -3162,6 +3162,14 @@ xrt_mt_ml_jobs(Cfg) ->
             180
         ),
         xrt_cmd_job(
+            "a64-os-size-and-tramp",
+            "",
+            xrt_aln_script(Repo, "tests/multi_target/a64_os_size_and_tramp_test.aln", nil),
+            Env,
+            Wd,
+            180
+        ),
+        xrt_cmd_job(
             "alien-s-freestanding-core",
             "",
             xrt_aln_script(Repo, "tests/multi_target/alien_s_freestanding_core_test.aln", nil),

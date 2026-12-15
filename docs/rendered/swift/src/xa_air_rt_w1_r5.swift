@@ -875,7 +875,7 @@ private func xaAirRtW1r5AlphaSpliceExtRoutine() -> Any? {
 
 /// Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 /// entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
     return ["routine", "rt_w1r5_media_row_ext", [
         ["flt_v", "val"],
@@ -888,24 +888,7 @@ private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
         ["poff_v", "val"],
         ["rb_v", "val"],
         ["affine", "i64"]
-    ], "->", ["val"], [
-        "if",
-        ["and", ["==", ["val->i64", "flt_v"], 96], ["==", ["val->i64", "bpp_v"], 32]],
-        [
-            "tailcall",
-            "rt_w1r5_alpha_splice_ext",
-            "flt_v",
-            "bpp_v",
-            "dst",
-            "doff_v",
-            "raw",
-            "roff_v",
-            "prev",
-            "poff_v",
-            "rb_v",
-            "affine"
-        ]
-    ], ["let", [
+    ], "->", ["val"], ["let", [
         ["dw", "i64", ["val->i64", "dst"]],
         ["rw", "i64", ["val->i64", "raw"]],
         ["pw", "i64", ["val->i64", "prev"]]
@@ -1182,7 +1165,7 @@ private func xaAirRtW1r5MediaRowExtRoutine() -> Any? {
     ]]]
 }
 
-/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 private func xaAirRtW1r5MediaExtRoutine() -> Any? {
     return [
         "routine",
@@ -1208,6 +1191,24 @@ private func xaAirRtW1r5MediaExtRoutine() -> Any? {
             [
                 "tailcall",
                 "rt_w1r5_pal8_rows_ext",
+                "flt_v",
+                "bpp_v",
+                "dst",
+                "doff_v",
+                "raw",
+                "roff_v",
+                "prev",
+                "poff_v",
+                "rb_v",
+                "affine"
+            ]
+        ],
+        [
+            "if",
+            ["and", ["==", ["val->i64", "flt_v"], 96], ["==", ["val->i64", "bpp_v"], 32]],
+            [
+                "tailcall",
+                "rt_w1r5_alpha_splice_ext",
                 "flt_v",
                 "bpp_v",
                 "dst",

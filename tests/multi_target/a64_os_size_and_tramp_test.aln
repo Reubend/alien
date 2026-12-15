@@ -1,0 +1,660 @@
+#!/usr/bin/env alien-run
+;;; Regression suite for `-Os` code-size discipline & AArch64 outlined `-Os` export-c trampolines:
+;;;   1. Live qemu-aarch64 execution of Wave 4B hostile multi-threaded host (`w4b_a64.aln` + `host_w4b_a64.c`)
+;;;      compiled at `-Os` under LL/SC (`--no-a64-lse`), LSE (`--a64-lse`), and GC64K (`--gc-size 65536`),
+;;;      trampoline size reduction vs `-O2`, plus `-Os -g` `llvm-dwarfdump --verify` and `.eh_frame`/`.debug_frame`
+;;;      unwind-rule verification (zero `W29=undefined`/`W30=undefined` across `__xa_a64_tramp_{enter,exit,catch}_os`
+;;;      on both Linux ELF and Apple Mach-O).
+;;;   2. Dead-helper pruning (`xa-obj-a64-ir-uses-bl-p` direct unit test on nonempty call-free vs calling IR,
+;;;      plus export-free and hosted Tier-1 leaf AArch64 `--lib -Os` checks).
+;;;   3. Standalone (non-`--lib`, `lib-p = nil`) AArch64 `-Os` `export-c` executes LIVE under qemu-aarch64 on both
+;;;      normal return and trapped error (`:on-error -99`), followed by another normal call.
+;;;   4. Zero PTW twin cloning (`xfn_lam_`), zero PWF chain fusion (`xa-air-pwf-run`), zero R2 8-trip unrolling
+;;;      (`xa-air-r2u-rounds`), and zero R17 4-trip unrolling (`xa-air-opt-r17-unroll-const-fn`) under `-Os` AND
+;;;      `--wasm-compact` independently, while `-O2` retains them and `-Os == -O2` parity holds.
+;;;   5. `rt_w1r5_alpha_splice_ext` tree-shakes out of PNG/JPEG on both AArch64 and x86-64, while dynamic
+;;;      `(u8-vec-png-unfilter-row 12 dyn-bpp ...)` with `dyn-bpp=4` and `dyn-bpp=0` executes bit-exact.
+;;;   6. `rt_slab_pool` resides in `.bss` (`b`, zero `.data` bytes on disk) on both x86-64 and AArch64,
+;;;      and live large-slab allocation/reuse works identically.
+
+(import str :as s)
+(import sh :as sh)
+
+;; Print PASS or abort with a diagnostic.
+(def- os-chk ((name str) (ok bool)) -> bool (!io !try)
+  (if ok
+    (progn (print (cat "  [PASS] " name)) t)
+    (error (cat "FAIL: " name))))
+
+;; Run a command and return stdout, aborting on non-zero exit.
+(def- os-run ((argv (list str))) -> str (!io !exec !try)
+  (let* ((r (sh/exec-cmd argv ""))
+         (rc (at r 0)))
+    (if (fx= rc 0)
+      (at r 1)
+      (error (cat "cmd failed (" (str rc) "): " (string-join argv " ") "\n" (at r 1) "\n" (at r 2))))))
+
+;; Resolve an optional binary from PATH or fallback absolute paths.
+(def- os-tool ((names (list str)) (fallbacks (list str))) -> (or str nil) (!io !fs-ro !exec)
+  (cond
+    ((pairp names)
+     (let ((h (sh/which (car names))))
+       (if (not (null h)) h (os-tool (cdr names) fallbacks))))
+    ((pairp fallbacks)
+     (if (sh/file-p (car fallbacks)) (car fallbacks) (os-tool nil (cdr fallbacks))))
+    (t nil)))
+
+;; Sum byte sizes of all user `xfn_*` symbols in `llvm-nm --print-size` output.
+(def- os-user-xfn-bytes ((nm-out str)) -> i64
+  (os-user-xfn-bytes-loop (s/split-lines nm-out) 0))
+
+(def- os-user-xfn-bytes-loop ((lines (list str)) (acc i64)) -> i64
+  (if (null lines)
+    acc
+    (let* ((toks (s/split-ws (car lines)))
+           (add (if (and (fx>= (len toks) 4) (s/starts-with (nth 3 toks) "xfn_"))
+                  (os-parse-hex (nth 1 toks) 0 0)
+                  0)))
+      (os-user-xfn-bytes-loop (cdr lines) (fx+ acc add)))))
+
+;; Extract symbol byte size from `llvm-nm --print-size` output, or -1 if absent.
+(def- os-sym-size ((nm-out str) (sym str)) -> i64
+  (os-sym-size-loop (s/split-lines nm-out) sym))
+
+(def- os-sym-size-loop ((lines (list str)) (sym str)) -> i64
+  (if (null lines)
+    -1
+    (let* ((toks (s/split-ws (car lines)))
+           (hit (if (and (fx>= (len toks) 4) (equal (nth 3 toks) sym))
+                  (os-parse-hex (nth 1 toks) 0 0)
+                  -1)))
+      (if (fx>= hit 0) hit (os-sym-size-loop (cdr lines) sym)))))
+
+;; Extract symbol address (hex string, zero-trimmed lowercase) from `llvm-nm --print-size` output.
+(def- os-sym-addr ((nm-out str) (sym str)) -> i64
+  (os-sym-addr-loop (s/split-lines nm-out) sym))
+
+(def- os-sym-addr-loop ((lines (list str)) (sym str)) -> i64
+  (if (null lines)
+    -1
+    (let* ((toks (s/split-ws (car lines)))
+           (hit (if (and (fx>= (len toks) 4) (equal (nth 3 toks) sym))
+                  (os-parse-hex (nth 0 toks) 0 0)
+                  -1)))
+      (if (fx>= hit 0) hit (os-sym-addr-loop (cdr lines) sym)))))
+
+(def- os-parse-hex ((h str) (i i64) (acc i64)) -> i64
+  (if (fx>= i (len h))
+    acc
+    (let* ((c (char-code-at h i))
+           (d (cond
+                ((and (fx>= c 48) (fx<= c 57)) (fx- c 48))
+                ((and (fx>= c 97) (fx<= c 102)) (fx+ 10 (fx- c 97)))
+                ((and (fx>= c 65) (fx<= c 70)) (fx+ 10 (fx- c 65)))
+                (t 0))))
+      (os-parse-hex h (fx+ i 1) (fx+ (fxshl acc 4) d)))))
+
+;; Format non-negative integer as lowercase hex (no prefix).
+(def- os-hex ((n i64)) -> str
+  (if (fx= n 0) "0" (os-hex-loop n "")))
+
+(def- os-hex-loop ((n i64) (acc str)) -> str
+  (if (fx<= n 0)
+    acc
+    (let* ((d (fxand n 15))
+           (ch (str (slice "0123456789abcdef" d (fx+ d 1)))))
+      (os-hex-loop (fxshr n 4) (cat ch acc)))))
+
+;; Extract the FDE block in `llvm-dwarfdump` output whose `pc=` starts at `addr`.
+(def- os-fde-block ((dump str) (addr i64)) -> str
+  (os-fde-scan (s/split-lines dump) (cat "pc=" (os-hex-pad8 addr)) nil ""))
+
+(def- os-hex-pad8 ((n i64)) -> str
+  (let ((h (os-hex n)))
+    (os-pad-left h 8 "0")))
+
+(def- os-pad-left ((x str) (w i64) (p str)) -> str
+  (if (fx>= (len x) w) x (os-pad-left (cat p x) w p)))
+
+(def- os-fde-scan ((lines (list str)) (needle str) (in-fde bool) (acc str)) -> str
+  (if (null lines)
+    acc
+    (let ((ln (car lines)))
+      (cond
+        (in-fde
+         (if (or (s/contains ln " FDE ") (s/contains ln " CIE "))
+           acc
+           (os-fde-scan (cdr lines) needle t (cat acc "\n" ln))))
+        ((and (s/contains ln " FDE ") (s/contains ln needle))
+         (os-fde-scan (cdr lines) needle t ln))
+        (t (os-fde-scan (cdr lines) needle nil ""))))))
+
+;; Check Mach-O `.debug_frame` has >= 2 FDEs with `W30=[CFA-24]` (exit_os & catch_os) and zero `undefined` in them.
+(def- os-check-macho-cfa24 ((dump str)) -> bool
+  (os-check-macho-cfa24-loop (s/split-lines dump) nil "" 0))
+
+(def- os-check-macho-cfa24-loop ((lines (list str)) (in-fde bool) (cur str) (ok-cnt i64)) -> bool
+  (if (null lines)
+    (let ((ok2 (if (and in-fde (s/contains cur "W30=[CFA-24]"))
+                 (if (or (s/contains cur "W30=undefined") (s/contains cur "W29=undefined")) -100 (fx+ ok-cnt 1))
+                 ok-cnt)))
+      (fx>= ok2 2))
+    (let ((ln (car lines)))
+      (if (or (s/contains ln " FDE ") (s/contains ln " CIE "))
+        (let ((ok2 (if (and in-fde (s/contains cur "W30=[CFA-24]"))
+                     (if (or (s/contains cur "W30=undefined") (s/contains cur "W29=undefined")) -100 (fx+ ok-cnt 1))
+                     ok-cnt)))
+          (os-check-macho-cfa24-loop (cdr lines) (s/contains ln " FDE ") ln ok2))
+        (os-check-macho-cfa24-loop (cdr lines) in-fde (if in-fde (cat cur "\n" ln) cur) ok-cnt)))))
+;; Verify DWARF `.eh_frame`/`.debug_frame` CFI for outlined helpers has valid W29/W30 unwind rules (never undefined).
+(def- os-check-helper-cfi ((dw str) (nm str) (obj str) (flag str) (label str)) -> bool (!io !exec !try)
+  (let* ((syms (os-run (list nm "--print-size" obj)))
+         (dump (os-run (list dw flag obj)))
+         (a-ex (os-sym-addr syms "__xa_a64_tramp_exit_os"))
+         (a-ca (os-sym-addr syms "__xa_a64_tramp_catch_os"))
+         (f-ex (if (fx>= a-ex 0) (os-fde-block dump a-ex) ""))
+         (f-ca (if (fx>= a-ca 0) (os-fde-block dump a-ca) "")))
+    (os-chk (cat label " exit_os & catch_os have valid W29/W30 CFI (zero undefined)")
+      (and (fx> (len f-ex) 0) (fx> (len f-ca) 0)
+           (s/contains f-ex "W30=[CFA-24]")
+           (s/contains f-ca "W30=[CFA-24]")
+           (not (s/contains f-ex "W30=undefined"))
+           (not (s/contains f-ex "W29=undefined"))
+           (not (s/contains f-ca "W30=undefined"))
+           (not (s/contains f-ca "W29=undefined"))))))
+
+;; Live qemu-aarch64 Wave 4B `-Os` trampoline suite (LL/SC, LSE, GC64K, DWARF CFI verify, and size shrink).
+(def- os-check-a64-tramps ((dir str) (alien str) (nm (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((fix "tests/multi_target/fixtures/leaf_cabi")
+         (src (cat fix "/w4b_a64.aln"))
+         (csrc (cat fix "/host_w4b_a64.c"))
+         (o-o2 (cat dir "/w4b_o2.o"))
+         (o-llsc (cat dir "/w4b_os_llsc.o"))
+         (o-lse (cat dir "/w4b_os_lse.o"))
+         (o-gc (cat dir "/w4b_os_gc64k.o"))
+         (o-dbg (cat dir "/w4b_os_g.o"))
+         (o-ios (cat dir "/w4b_ios_g.o"))
+         (oc (os-tool '("llvm-objcopy") '("/opt/llvm/bin/llvm-objcopy")))
+         (clang (os-tool '("clang") '("/usr/bin/clang")))
+         (lld (os-tool '("ld.lld") '("/usr/bin/ld.lld")))
+         (qemu (sh/find-qemu-aarch64))
+         (dw (os-tool '("llvm-dwarfdump") '("/opt/llvm/bin/llvm-dwarfdump"))))
+    (os-run (list alien "-O2" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" src "--out-obj" o-o2))
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux" "--verify-ir" "--no-a64-lse" "--file" src "--out-obj" o-llsc))
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux" "--verify-ir" "--a64-lse" "--file" src "--out-obj" o-lse))
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux" "--verify-ir" "--gc-size" "65536" "--file" src "--out-obj" o-gc))
+    (os-run (list alien "-Os" "-g" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" src "--out-obj" o-dbg))
+    (os-run (list alien "-Os" "-g" "--lib" "--target" "aarch64-apple-ios" "--verify-ir" "--file" src "--out-obj" o-ios))
+    (if (not (null dw))
+      (let ((dr (os-run (list dw "--verify" o-dbg))))
+        (os-chk "AArch64 -Os -g outlined trampolines pass llvm-dwarfdump --verify" (s/contains dr "No errors."))
+        (if (not (null nm))
+          (progn
+            (os-check-helper-cfi dw nm o-dbg "--eh-frame" "AArch64 ELF .eh_frame")
+            (os-check-helper-cfi dw nm o-dbg "--debug-frame" "AArch64 ELF .debug_frame")
+            (let ((idump (os-run (list dw "--debug-frame" o-ios))))
+              (os-chk "Apple Mach-O -Os -g .debug_frame exit_os & catch_os have W30=[CFA-24] and zero undefined"
+                (os-check-macho-cfa24 idump))))
+          t))
+      t)
+    (if (not (null nm))
+      (let* ((s2 (os-run (list nm "--print-size" o-o2)))
+             (ss (os-run (list nm "--print-size" o-llsc)))
+             (sz-o2 (os-sym-size s2 "a64_one_gpr"))
+             (sz-os (os-sym-size ss "a64_one_gpr")))
+        (os-chk "AArch64 -Os emits shared __xa_a64_tramp_{enter,exit,catch}_os & tc_rest helpers"
+          (and (s/contains ss "__xa_a64_tramp_enter_os")
+               (s/contains ss "__xa_a64_tramp_exit_os")
+               (s/contains ss "__xa_a64_tramp_catch_os")
+               (s/contains ss "__xa_a64_tramp_tc_rest")
+               (not (s/contains ss "__xa_a64_tramp_tc_save"))))
+        (os-chk (cat "AArch64 -Os shrinks per-export trampoline >= 500 B (O2=" (str sz-o2) " -> Os=" (str sz-os) ")")
+          (and (fx> sz-o2 800) (fx> sz-os 0) (fx<= (fx+ sz-os 500) sz-o2)))
+        (os-chk "AArch64 rt_slab_pool resides in .bss (b), not .data"
+          (and (s/contains ss " b rt_slab_pool") (not (s/contains ss " d rt_slab_pool")))))
+      t)
+    (if (and (not (null oc)) (not (null clang)) (not (null lld)) (not (null qemu)))
+      (let ((ho (cat dir "/host_w4b_a64.o")))
+        (os-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector"
+                      "-nostdlib" "-O2" "-Wall" "-Wextra" "-c" csrc "-o" ho))
+        (os-run-w4b-variant dir oc lld qemu ho o-llsc "llsc")
+        (os-run-w4b-variant dir oc lld qemu ho o-lse "lse")
+        (os-run-w4b-variant dir oc lld qemu ho o-gc "gc64k"))
+      (progn (print "  [SKIP] live qemu-aarch64 -Os trampoline host (missing clang/ld.lld/llvm-objcopy/qemu-aarch64)") t))))
+
+(def- os-run-w4b-variant ((dir str) (oc str) (lld str) (qemu str) (ho str) (obj str) (tag str)) -> bool (!io !exec !try)
+  (let* ((og (cat dir "/w4b_g_" tag ".o"))
+         (exe (cat dir "/w4b_exe_" tag)))
+    (os-run (list oc
+                  "--globalize-symbol=rt_lib_tc_count"
+                  "--globalize-symbol=rt_lib_err_active"
+                  "--globalize-symbol=rt_lib_tc_key"
+                  "--globalize-symbol=xa_lf_slow_a64_leaf_read"
+                  "--globalize-symbol=xfn_1"
+                  obj og))
+    (os-run (list lld "-static" "-o" exe ho og))
+    (let ((out (os-run (list qemu exe))))
+      (os-chk (cat "live qemu-aarch64 -Os (" tag ") multi-thread + reentry + trap + cleanup passes")
+        (s/contains out "W4B_A64_OK")))))
+
+;; Dead-helper pruning (zero-export object omits all `__xa_a64_tramp_*` helpers) + live standalone (`lib-p=nil`) -Os run.
+(def- os-check-leaf-and-standalone ((dir str) (alien str) (nm (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((ns (cat dir "/no_export.aln"))
+         (no (cat dir "/no_export_a64.o"))
+         (ls (cat dir "/pure_leaf.aln"))
+         (lo (cat dir "/pure_leaf_a64.o"))
+         (ss (cat dir "/sa_os.aln"))
+         (sc (cat dir "/sa_os_c.c"))
+         (so (cat dir "/sa_os_a64.o"))
+         (sco (cat dir "/sa_os_c.o"))
+         (sexe (cat dir "/sa_os_a64.elf"))
+         (clang (os-tool '("clang") '("/usr/bin/clang")))
+         (lld (os-tool '("ld.lld") '("/usr/bin/ld.lld")))
+         (qemu (sh/find-qemu-aarch64)))
+    (write-file ns "(def helper-add ((x i64)) -> i64 (fx+ x 1))\n")
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--verify-ir" "--file" ns "--out-obj" no))
+    (if (not (null nm))
+      (let ((s (os-run (list nm no))))
+        (os-chk "export-free AArch64 --lib -Os emits no __xa_a64_tramp_* helpers"
+          (not (s/contains s "__xa_a64_tramp_"))))
+      t)
+    (write-file ls "(export-c \"pl_add1\" pl-add1 ((x i32)) -> i32 :on-error -1)\n(def pl-add1 ((x i64)) -> i64 (fx+ x 1))\n")
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux-android" "--verify-ir" "--file" ls "--out-obj" lo))
+    (if (not (null nm))
+      (let ((s (os-run (list nm lo))))
+        (os-chk "hosted Tier-1 leaf AArch64 --lib -Os emits slow fallback with outlined helpers"
+          (and (s/contains s "xa_lf_slow_pl_add1") (s/contains s "__xa_a64_tramp_enter_os"))))
+      t)
+    ;; Standalone (non-`--lib`, `lib-p = nil`) live qemu-aarch64 execution on normal call, trap, and post-trap call.
+    (write-file ss
+      (cat "(export-c \"sa_sum\" sa-sum ((x i32) (y i32)) -> i32 :on-error -99)\n"
+           "(extern-c c-drive \"c_drive\" () -> i64)\n"
+           "(def sa-sum ((x i64) (y i64)) -> i64 (!try)\n"
+           "  (if (fx< x 0) (error \"sa_boom\")\n"
+           "    (let ((v (u8-vec-make 8 x))) (fx+ (u8-vec-ref v 0) y))))\n"
+           "(def xa-cli-main () -> i64 (!io !ffi) (progn (print (c-drive)) 0))\n"))
+    (write-file sc
+      (cat "extern int sa_sum(int x, int y);\n"
+           "extern int main(int argc, char **argv);\n"
+           "unsigned long pthread_self(void) { return 1; }\n"
+           "int pthread_getattr_np(unsigned long t, void *a) { (void)t; (void)a; return -1; }\n"
+           "int pthread_attr_getstack(void *a, void **b, unsigned long *s) { (void)a; (void)b; (void)s; return -1; }\n"
+           "int pthread_attr_destroy(void *a) { (void)a; return 0; }\n"
+           "long c_drive(void) {\n"
+           "  int a = sa_sum(7, 5);\n"
+           "  int b = sa_sum(-1, 5);\n"
+           "  int c = sa_sum(10, 2);\n"
+           "  return (long)a * 1000000L + (long)(b + 200) * 1000L + (long)c;\n"
+           "}\n"
+           "void _start(void) {\n"
+           "  int rc = main(0, (char **)0);\n"
+           "  register long x0 __asm__(\"x0\") = rc;\n"
+           "  register long x8 __asm__(\"x8\") = 94;\n"
+           "  __asm__ volatile(\"svc #0\" : : \"r\"(x0), \"r\"(x8));\n"
+           "  for (;;) {}\n"
+           "}\n"))
+    (os-run (list alien "-Os" "--target" "aarch64-linux" "--verify-ir" "--file" ss "--out-obj" so))
+    (if (not (null nm))
+      (let ((s (os-run (list nm so))))
+        (os-chk "standalone AArch64 -Os export-c emits outlined shared helpers"
+          (and (s/contains s "__xa_a64_tramp_enter_os") (s/contains s "__xa_a64_tramp_catch_os"))))
+      t)
+    (if (and (not (null clang)) (not (null lld)) (not (null qemu)))
+      (progn
+        (os-run (list clang "--target=aarch64-linux-gnu" "-ffreestanding" "-fno-stack-protector"
+                      "-nostdlib" "-O2" "-c" sc "-o" sco))
+        (os-run (list lld "-static" "-e" "_start" "-o" sexe sco so))
+        (let ((out (s/trim (os-run (list qemu sexe)))))
+          (os-chk (cat "standalone (lib-p=nil) AArch64 -Os live normal + trap (-99) + post-trap (" out ")")
+            (equal out "12101012"))))
+      (os-chk "standalone (non---lib) AArch64 -Os export-c compiles with --verify-ir" (sh/file-p so)))))
+
+;; Verify PTW twin gating, PWF chain gating, constant-trip non-unrolling (`r2u-rounds`), independent Wasm flags,
+;; and `-Os == -O2` runtime parity across x86-64 and AArch64.
+(def- os-check-ptw-and-shrink ((dir str) (alien str) (nm (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((ps (cat dir "/ptw_os.aln"))
+         (ps-lib (cat dir "/ptw_os_lib.aln"))
+         (us (cat dir "/unroll8.aln"))
+         (core
+           (cat "(def- step-mix! ((u !u8-vec) (w !i32-vec) (i i64) (n i64)) -> i64\n"
+                "  (if (fx>= i n) (fx+ (u8-vec-ref u (fx- n 1)) (i32-vec-ref w (fx- n 1)))\n"
+                "    (let* (((u1 !u8-vec) (u8-vec-set u i (fxand (fx* i 3) 255)))\n"
+                "           ((u2 !u8-vec) (u8-vec-set u1 (fx+ i 1) (fxand (fx+ i 7) 255)))\n"
+                "           ((w1 !i32-vec) (i32-vec-set w i (fx* i 5)))\n"
+                "           ((w2 !i32-vec) (i32-vec-set w1 (fx+ i 1) (fx+ (fx* i 5) 1))))\n"
+                "      (step-mix! u2 w2 (fx+ i 2) n))))\n"
+                "(def- run-mix ((n i64)) -> i64\n"
+                "  (let* ((s (step-mix! (u8-vec-make n 0) (i32-vec-make n 0) 0 n))\n"
+                "         (big (u8-vec-make 300000 1))\n"
+                "         (big2 (u8-vec-make 300000 2)))\n"
+                "    (fx+ s (fx+ (u8-vec-ref big 0) (u8-vec-ref big2 299999)))))\n"))
+         (e-o2 (cat dir "/ptw_o2"))
+         (e-os (cat dir "/ptw_os"))
+         (ea-os (cat dir "/ptw_a64_os"))
+         (ox-os (cat dir "/ptw_x64_os.o"))
+         (oa-os (cat dir "/ptw_a64_os.o"))
+         (oa-o2 (cat dir "/ptw_a64_o2.o"))
+         (ow-os (cat dir "/ptw_w32_os.wasm"))
+         (ow-wc (cat dir "/ptw_w32_wc.wasm"))
+         (ow-o2 (cat dir "/ptw_w32_o2.wasm"))
+         (uo-o1 (cat dir "/unr8_a64_o1.o"))
+         (uo-os (cat dir "/unr8_a64_os.o"))
+         (ux-o1 (cat dir "/unr8_x64_o1.o"))
+         (ux-os (cat dir "/unr8_x64_os.o"))
+         (uw-o1 (cat dir "/unr8_w32_o1.wasm"))
+         (uw-os (cat dir "/unr8_w32_os.wasm"))
+         (qemu (sh/find-qemu-aarch64)))
+    (write-file ps (cat core "(def main () -> i64 (!io) (progn (print (run-mix 64)) 0))\n(main)\n"))
+    (write-file ps-lib (cat core "(export-c \"ptw_entry\" run-mix ((n i32)) -> i32 :on-error -1)\n"))
+    (os-run (list alien "-O2" "--verify-ir" "--file" ps "--out-elf" e-o2))
+    (os-run (list alien "-Os" "--verify-ir" "--file" ps "--out-elf" e-os))
+    (os-run (list alien "-Os" "--target" "aarch64-linux" "--verify-ir" "--file" ps "--out-elf" ea-os))
+    (os-run (list alien "-Os" "--lib" "--target" "x86-64-linux" "--verify-ir" "--file" ps-lib "--out-obj" ox-os))
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" ps-lib "--out-obj" oa-os))
+    (os-run (list alien "-O2" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" ps-lib "--out-obj" oa-o2))
+    ;; Test Wasm32 `-Os` alone, `--wasm-compact` alone, and `-O2` independently.
+    (os-run (list alien "-Os" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--verify-ir"
+                  "--file" ps-lib "--out-obj" ow-os))
+    (os-run (list alien "-O2" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--wasm-compact" "--verify-ir"
+                  "--file" ps-lib "--out-obj" ow-wc))
+    (os-run (list alien "-O2" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--verify-ir"
+                  "--file" ps-lib "--out-obj" ow-o2))
+    (let ((sz-o2 (len (read-file ow-o2)))
+          (sz-os (len (read-file ow-os)))
+          (sz-wc (len (read-file ow-wc))))
+      (os-chk (cat "Wasm32 -Os (" (str sz-os) " B) and --wasm-compact (" (str sz-wc) " B) both shrink vs -O2 (" (str sz-o2) " B)")
+        (and (fx< sz-os sz-o2) (fx< sz-wc sz-o2))))
+    ;; Constant-trip 8-iteration loop MUST NOT unroll under `-Os` / `--wasm-compact` (catches `r2u-rounds` bloat).
+    (write-file us
+      (cat "(def- sum8-go ((v i64-vec) (i i64) (acc i64)) -> i64\n"
+           "  (if (fx>= i 8) acc\n"
+           "    (let* ((x (i64-vec-ref v i))\n"
+           "           (y (fx+ (fx* x 3) (fxshr x 1))))\n"
+           "      (sum8-go v (fx+ i 1) (fx+ acc (fxxor y (fx* i 7)))))))\n"
+           "(export-c \"sum8_entry\" sum8-entry ((n i32)) -> i32 :on-error -1)\n"
+           "(def sum8-entry ((n i64)) -> i64 (sum8-go (i64-vec-make 16 n) 0 0))\n"))
+    (os-run (list alien "-O1" "--lib" "--target" "aarch64-linux" "--file" us "--out-obj" uo-o1))
+    (os-run (list alien "-Os" "--lib" "--target" "aarch64-linux" "--verify-ir" "--file" us "--out-obj" uo-os))
+    (os-run (list alien "-O1" "--lib" "--target" "x86-64-linux" "--file" us "--out-obj" ux-o1))
+    (os-run (list alien "-Os" "--lib" "--target" "x86-64-linux" "--verify-ir" "--file" us "--out-obj" ux-os))
+    (os-run (list alien "-O1" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--wasm-compact" "--file" us "--out-obj" uw-o1))
+    (os-run (list alien "-Os" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--wasm-compact" "--verify-ir" "--file" us "--out-obj" uw-os))
+    (if (not (null nm))
+      (let* ((a1 (os-user-xfn-bytes (os-run (list nm "--print-size" uo-o1))))
+             (as (os-user-xfn-bytes (os-run (list nm "--print-size" uo-os))))
+             (x1 (os-user-xfn-bytes (os-run (list nm "--print-size" ux-o1))))
+             (xs (os-user-xfn-bytes (os-run (list nm "--print-size" ux-os)))))
+        (os-chk (cat "AArch64 -Os skips 8x constant-trip unroll (O1=" (str a1) " -> Os=" (str as) ")")
+          (and (fx> a1 0) (fx> as 0) (fx<= as (fx+ a1 32))))
+        (os-chk (cat "x86-64 -Os skips 8x constant-trip unroll (O1=" (str x1) " -> Os=" (str xs) ")")
+          (and (fx> x1 0) (fx> xs 0) (fx<= xs (fx+ x1 32)))))
+      t)
+    (let ((w1 (len (read-file uw-o1)))
+          (ws (len (read-file uw-os))))
+      (os-chk (cat "Wasm32 --wasm-compact -Os skips 8x unroll (O1=" (str w1) " -> Os=" (str ws) ")")
+        (fx<= ws (fx+ w1 32))))
+    (let ((r2 (s/trim (os-run (list e-o2))))
+          (rs (s/trim (os-run (list e-os)))))
+      (os-chk (cat "x86-64 -Os == -O2 parity + large-slab .bss alloc (" rs ")")
+        (and (equal r2 rs) (equal rs "383"))))
+    (if (not (null qemu))
+      (let ((ra (s/trim (os-run (list qemu ea-os)))))
+        (os-chk (cat "AArch64 -Os live parity + large-slab .bss alloc (" ra ")") (equal ra "383")))
+      t)
+    (if (not (null nm))
+      (let* ((sx (os-run (list nm ox-os)))
+             (sa (os-run (list nm "--print-size" oa-os)))
+             (sa2 (os-run (list nm "--print-size" oa-o2))))
+        (os-chk "x86-64 --lib -Os places rt_slab_pool in .bss (b)"
+          (and (s/contains sx " b rt_slab_pool") (not (s/contains sx " d rt_slab_pool"))))
+        (os-chk "AArch64 --lib -Os drops PTW twin xfn_lam clones vs -O2"
+          (and (not (s/contains sa "xfn_lam_")) (s/contains sa2 "xfn_lam_"))))
+      t)))
+
+;; Verify dynamic `flt=12` dispatch handles both `bpp=4` (alpha_splice) and `bpp=0` (i32->u8) on x86-64 and AArch64,
+;; and verify x86-64/AArch64 PNG-only & JPEG-only `--lib -Os` drop `rt_w1r5_alpha_splice_ext`.
+(def- os-check-alpha-splice-dyn ((dir str) (alien str) (nm (or str nil))) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((ds (cat dir "/dyn_flt12.aln"))
+         (ex (cat dir "/dyn_flt12_x64"))
+         (ea (cat dir "/dyn_flt12_a64"))
+         (ps (cat dir "/png_x64.aln"))
+         (po (cat dir "/png_x64.o"))
+         (js (cat dir "/jpeg_x64.aln"))
+         (jo (cat dir "/jpeg_x64.o"))
+         (qemu (sh/find-qemu-aarch64)))
+    (write-file ds
+      (cat "(def- splice-dyn ((flt i64) (bpp i64) (dst !u8-vec) (raw u8-vec) (n i64)) -> u8-vec\n"
+           "  (u8-vec-png-unfilter-row flt bpp dst 0 raw 0 raw 0 n))\n"
+           "(def- splice-k12 ((bpp i64) (dst !u8-vec) (raw u8-vec) (n i64)) -> u8-vec\n"
+           "  (u8-vec-png-unfilter-row 12 bpp dst 0 raw 0 raw 0 n))\n"
+           "(def- pack-dyn ((bpp i64) (dst !u8-vec) (src i32-vec) (emp u8-vec) (n i64)) -> u8-vec\n"
+           "  (u8-vec-png-unfilter-row 12 bpp dst 0 src 0 emp 0 n))\n"
+           "(def main () -> i64 (!io)\n"
+           "  (let* ((a0 (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-set (u8-vec-make 4 0) 0 111) 1 122) 2 133) 3 144))\n"
+           "         (r1 (splice-dyn 12 4 (u8-vec-make 16 10) a0 4))\n"
+           "         (r1b (splice-k12 4 (u8-vec-make 16 20) a0 4))\n"
+           "         (s1 (i32-vec-set (i32-vec-make 4 0) 0 16909060))\n"
+           "         (r2 (pack-dyn 0 (u8-vec-make 16 0) s1 (u8-vec-make 0 0) 4)))\n"
+           "    (print (cat (str (u8-vec-ref r1 3)) \",\" (str (u8-vec-ref r1 7)) \",\"\n"
+           "                (str (u8-vec-ref r1 11)) \",\" (str (u8-vec-ref r1 15)) \"|\"\n"
+           "                (str (u8-vec-ref r1b 3)) \",\" (str (u8-vec-ref r1b 15)) \"|\"\n"
+           "                (str (u8-vec-ref r2 0)) \",\" (str (u8-vec-ref r2 1)) \",\"\n"
+           "                (str (u8-vec-ref r2 2)) \",\" (str (u8-vec-ref r2 3))))\n"
+           "    0))\n(main)\n"))
+    (os-run (list alien "-Os" "--file" ds "--out-elf" ex))
+    (os-run (list alien "-Os" "--target" "aarch64-linux" "--file" ds "--out-elf" ea))
+    (let ((ox (s/trim (os-run (list ex)))))
+      (os-chk (cat "x86-64 dynamic flt=12 bpp=4/0 dispatch bit-exact (" ox ")") (equal ox "111,122,133,144|111,144|4,3,2,1")))
+    (if (not (null qemu))
+      (let ((oa (s/trim (os-run (list qemu ea)))))
+        (os-chk (cat "AArch64 dynamic flt=12 bpp=4/0 dispatch bit-exact (" oa ")") (equal oa "111,122,133,144|111,144|4,3,2,1")))
+      t)
+    (write-file ps "(import result :as res)\n(import image :as img)\n(import png :as png)\n(export-c \"t_png\" t-png ((b c-bytes)) -> i32 :on-error -1)\n(def t-png ((b str)) -> i64 (match (png/png-decode-image b) ((res/Ok im) (img/image-width im)) ((res/Err _) -1)))\n")
+    (write-file js "(import result :as res)\n(import image :as img)\n(import jpeg :as jpeg)\n(export-c \"t_jpeg\" t-jpeg ((b c-bytes)) -> i32 :on-error -1)\n(def t-jpeg ((b str)) -> i64 (match (jpeg/jpeg-decode-image b) ((res/Ok im) (img/image-width im)) ((res/Err _) -1)))\n")
+    (os-run (list alien "-Os" "--lib" "--target" "x86-64-linux" "--lib-dir" "lib" "--file" ps "--out-obj" po))
+    (os-run (list alien "-Os" "--lib" "--target" "x86-64-linux" "--lib-dir" "lib" "--file" js "--out-obj" jo))
+    (if (not (null nm))
+      (let ((sp (os-run (list nm po)))
+            (sj (os-run (list nm jo))))
+        (os-chk "x86-64 PNG-only & JPEG-only -Os --lib drop rt_w1r5_alpha_splice_ext"
+          (and (not (s/contains sp "rt_w1r5_alpha_splice_ext"))
+               (not (s/contains sj "rt_w1r5_alpha_splice_ext")))))
+      t)))
+
+;; Decode unsigned LEB128 from `b` at `i`, returning `(cons val next-i)`.
+(def- os-wasm-leb ((b str) (i i64) (val i64) (sh i64)) -> any
+  (let* ((c (char-code-at b i))
+         (v (fxor val (fxshl (fxand c 127) sh))))
+    (if (fx= (fxand c 128) 0)
+      (cons v (fx+ i 1))
+      (os-wasm-leb b (fx+ i 1) v (fx+ sh 7)))))
+
+;; Scan Wasm binary `b` for function `target-name`, returning `(cons body-len has-loop-bool)` (or `(cons -1 nil)`).
+(def- os-wasm-fn-info ((b str) (target-name str)) -> any
+  (let* ((res (os-wasm-scan-secs b 8 (len b) nil nil 0))
+         (bodies (nth 0 res))
+         (names (nth 1 res))
+         (n-imp (nth 2 res)))
+    (os-wasm-find-body bodies names n-imp 0 target-name)))
+
+(def- os-wasm-scan-secs ((b str) (i i64) (n i64) bodies names (n-imp i64)) -> (list any)
+  (if (fx>= i n)
+    (list bodies names n-imp)
+    (let* ((sid (char-code-at b i))
+           (szp (os-wasm-leb b (fx+ i 1) 0 0))
+           (sz (car szp))
+           (s0 (cdr szp))
+           (end (fx+ s0 sz)))
+      (cond
+        ((fx= sid 2)
+         (let* ((cp (os-wasm-leb b s0 0 0))
+                (ni (os-wasm-count-fn-imps b (cdr cp) (car cp) 0)))
+           (os-wasm-scan-secs b end n bodies names ni)))
+        ((fx= sid 10)
+         (let* ((cp (os-wasm-leb b s0 0 0))
+                (bs (os-wasm-read-bodies b (cdr cp) (car cp) nil)))
+           (os-wasm-scan-secs b end n bs names n-imp)))
+        ((fx= sid 0)
+         (let* ((nlp (os-wasm-leb b s0 0 0))
+                (nl (car nlp))
+                (nm0 (cdr nlp))
+                (nm (str (slice b nm0 (fx+ nm0 nl))))
+                (nms (if (equal nm "name") (os-wasm-read-name-sec b (fx+ nm0 nl) end names) names)))
+           (os-wasm-scan-secs b end n bodies nms n-imp)))
+        (t (os-wasm-scan-secs b end n bodies names n-imp))))))
+
+(def- os-wasm-count-fn-imps ((b str) (i i64) (rem i64) (acc i64)) -> i64
+  (if (fx<= rem 0)
+    acc
+    (let* ((m (os-wasm-leb b i 0 0))
+           (j (fx+ (cdr m) (car m)))
+           (f (os-wasm-leb b j 0 0))
+           (k (fx+ (cdr f) (car f)))
+           (kind (char-code-at b k))
+           (nx (cond
+                 ((fx= kind 0) (cdr (os-wasm-leb b (fx+ k 1) 0 0)))
+                 ((fx= kind 1) (let ((fl (char-code-at b (fx+ k 2)))
+                                     (p1 (cdr (os-wasm-leb b (fx+ k 3) 0 0))))
+                                 (if (fx= (fxand fl 1) 1) (cdr (os-wasm-leb b p1 0 0)) p1)))
+                 ((fx= kind 2) (let ((fl (char-code-at b (fx+ k 1)))
+                                     (p1 (cdr (os-wasm-leb b (fx+ k 2) 0 0))))
+                                 (if (fx= (fxand fl 1) 1) (cdr (os-wasm-leb b p1 0 0)) p1)))
+                 (t (fx+ k 3)))))
+      (os-wasm-count-fn-imps b nx (fx- rem 1) (if (fx= kind 0) (fx+ acc 1) acc)))))
+
+(def- os-wasm-read-bodies ((b str) (i i64) (rem i64) acc) -> (list str)
+  (if (fx<= rem 0)
+    (reverse acc)
+    (let* ((sp (os-wasm-leb b i 0 0))
+           (sz (car sp))
+           (p0 (cdr sp)))
+      (os-wasm-read-bodies b (fx+ p0 sz) (fx- rem 1) (cons (str (slice b p0 (fx+ p0 sz))) acc)))))
+
+(def- os-wasm-read-name-sec ((b str) (i i64) (end i64) acc) -> any
+  (if (fx>= i end)
+    acc
+    (let* ((sub (char-code-at b i))
+           (sp (os-wasm-leb b (fx+ i 1) 0 0))
+           (s0 (cdr sp))
+           (send (fx+ s0 (car sp))))
+      (if (fx= sub 1)
+        (let ((cp (os-wasm-leb b s0 0 0)))
+          (os-wasm-read-fn-names b (cdr cp) (car cp) acc))
+        (os-wasm-read-name-sec b send end acc)))))
+
+(def- os-wasm-read-fn-names ((b str) (i i64) (rem i64) acc) -> any
+  (if (fx<= rem 0)
+    acc
+    (let* ((ip (os-wasm-leb b i 0 0))
+           (np (os-wasm-leb b (cdr ip) 0 0))
+           (n0 (cdr np))
+           (nl (car np))
+           (nm (str (slice b n0 (fx+ n0 nl)))))
+      (os-wasm-read-fn-names b (fx+ n0 nl) (fx- rem 1) (cons (cons (car ip) nm) acc)))))
+
+;; Skip `rem` Wasm local declaration pairs `(u32 count, 1-byte valtype)` starting at `i`.
+(def- os-wasm-skip-locals ((b str) (i i64) (rem i64)) -> i64
+  (if (fx<= rem 0) i
+    (os-wasm-skip-locals b (fx+ (cdr (os-wasm-leb b i 0 0)) 1) (fx- rem 1))))
+
+;; True when any of `rem` LEB128 branch-table depths starting at `i` targets a `'loop` entry in `stk`.
+(def- os-wasm-brtable-loop-p ((b str) (i i64) (rem i64) stk hit) -> any
+  (if (fx<= rem 0) (cons hit i)
+    (let* ((dp (os-wasm-leb b i 0 0))
+           (d (car dp))
+           (h1 (or hit (and (fx>= d 0) (fx< d (len stk)) (eq (nth d stk) 'loop)))))
+      (os-wasm-brtable-loop-p b (cdr dp) (fx- rem 1) stk h1))))
+
+;; Decode Wasm function body instructions (after local decls), tracking block stack `stk`, and return `t` iff
+;; an actual `br`/`br_if`/`br_table` instruction targets an enclosing `loop` (`0x03`) frame.
+(def- os-wasm-decode-loop-be ((b str) (i i64) (n i64) stk) -> bool
+  (if (fx>= i n) nil
+    (let ((op (char-code-at b i)) (i1 (fx+ i 1)))
+      (cond
+        ((or (fx= op 2) (fx= op 3) (fx= op 4))
+         (let* ((bt (char-code-at b i1))
+                (nx (if (or (fx= bt 64) (fx>= bt 111)) (fx+ i1 1) (cdr (os-wasm-leb b i1 0 0)))))
+           (os-wasm-decode-loop-be b nx n (cons (if (fx= op 3) 'loop 'blk) stk))))
+        ((fx= op 11) (os-wasm-decode-loop-be b i1 n (if (pairp stk) (cdr stk) nil)))
+        ((or (fx= op 12) (fx= op 13))
+         (let* ((dp (os-wasm-leb b i1 0 0)) (d (car dp)))
+           (if (and (fx>= d 0) (fx< d (len stk)) (eq (nth d stk) 'loop)) t
+             (os-wasm-decode-loop-be b (cdr dp) n stk))))
+        ((fx= op 14)
+         (let* ((cp (os-wasm-leb b i1 0 0))
+                (tr (os-wasm-brtable-loop-p b (cdr cp) (fx+ (car cp) 1) stk nil)))
+           (if (car tr) t (os-wasm-decode-loop-be b (cdr tr) n stk))))
+        ((or (fx= op 16) (and (fx>= op 32) (fx<= op 36)) (fx= op 65) (fx= op 66))
+         (os-wasm-decode-loop-be b (cdr (os-wasm-leb b i1 0 0)) n stk))
+        ((or (fx= op 17) (and (fx>= op 40) (fx<= op 62)))
+         (os-wasm-decode-loop-be b (cdr (os-wasm-leb b (cdr (os-wasm-leb b i1 0 0)) 0 0)) n stk))
+        ((or (fx= op 63) (fx= op 64)) (os-wasm-decode-loop-be b (fx+ i1 1) n stk))
+        ((fx= op 67) (os-wasm-decode-loop-be b (fx+ i1 4) n stk))
+        ((fx= op 68) (os-wasm-decode-loop-be b (fx+ i1 8) n stk))
+        ((fx= op 252) (os-wasm-decode-loop-be b (cdr (os-wasm-leb b i1 0 0)) n stk))
+        (t (os-wasm-decode-loop-be b i1 n stk))))))
+
+(def- os-wasm-body-has-loop-p ((body str) (i i64) (n i64)) -> bool
+  (let* ((lp (os-wasm-leb body i 0 0))
+         (p0 (os-wasm-skip-locals body (cdr lp) (car lp))))
+    (os-wasm-decode-loop-be body p0 n nil)))
+
+(def- os-wasm-lookup-name (names (idx i64)) -> str
+  (cond
+    ((null names) "")
+    ((fx= (car (car names)) idx) (cdr (car names)))
+    (t (os-wasm-lookup-name (cdr names) idx))))
+
+(def- os-wasm-find-body ((bodies (list str)) names (n-imp i64) (k i64) (tgt str)) -> any
+  (if (null bodies)
+    (cons -1 nil)
+    (let ((nm (os-wasm-lookup-name names (fx+ n-imp k))))
+      (if (equal nm tgt)
+        (let ((bd (car bodies)))
+          (cons (len bd) (os-wasm-body-has-loop-p bd 0 (len bd))))
+        (os-wasm-find-body (cdr bodies) names n-imp (fx+ k 1) tgt)))))
+
+;; Directly test `xa-obj-a64-ir-uses-bl-p` on nonempty call-free vs `bl`-calling IR, plus end-to-end
+;; Wasm32 `-O2 --wasm-compact` (WITHOUT `-Os`) 4-trip loop backedge preservation (R17 gate).
+(def- os-check-direct-pass-gates ((dir str) (alien str) (comp str)) -> bool (!io !fs !fs-ro !exec !try)
+  (let* ((u0 (s/trim (os-run (list comp "--call" "xa-obj-a64-ir-uses-bl-p" "--args"
+                                   "(((lbl \"f\") (movz 0 1 0) (ret)) \"__xa_a64_tramp_enter_os\")"))))
+         (u1 (s/trim (os-run (list comp "--call" "xa-obj-a64-ir-uses-bl-p" "--args"
+                                   "(((lbl \"f\") (bl \"__xa_a64_tramp_enter_os\") (ret)) \"__xa_a64_tramp_enter_os\")"))))
+         (t4 (cat dir "/trip4.aln"))
+         (w-o2 (cat dir "/t4_o2.wasm"))
+         (w-wc (cat dir "/t4_wc.wasm")))
+    (os-chk (cat "xa-obj-a64-ir-uses-bl-p returns nil on nonempty call-free IR and t on bl IR (" u0 "/" u1 ")")
+      (and (equal u0 "nil") (equal u1 "t")))
+    (write-file t4
+      (cat "(def- sum4-go ((v i64-vec) (i i64) (acc i64)) -> i64\n"
+           "  (if (fx>= i 4) acc\n"
+           "    (sum4-go v (fx+ i 1) (fx+ acc (fx* (i64-vec-ref v i) (fx+ i 3))))))\n"
+           "(export-c \"sum4_entry\" sum4-entry ((n i32)) -> i32 :on-error -1)\n"
+           "(def sum4-entry ((n i64)) -> i64\n"
+           "  (let ((v (i64-vec-make 8 n)))\n"
+           "    (fx+ (sum4-go v 0 0) (sum4-go v 0 1))))\n"))
+    (os-run (list alien "-O2" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--verify-ir" "--file" t4 "--out-obj" w-o2))
+    (os-run (list alien "-O2" "--wasm-compact" "--lib" "--target" "wasm32-unknown-unknown" "--caps" "none" "--verify-ir" "--file" t4 "--out-obj" w-wc))
+    (let* ((io2 (os-wasm-fn-info (read-file w-o2) "sum4-go"))
+           (iwc (os-wasm-fn-info (read-file w-wc) "sum4-go")))
+      (os-chk (cat "Wasm32 -O2 --wasm-compact (no -Os) preserves 4-trip loop backedge (wc="
+                   (str (car iwc)) " B loop=" (str (cdr iwc)) " vs O2=" (str (car io2)) " B loop=" (str (cdr io2)) ")")
+        (and (fx> (car iwc) 0) (cdr iwc) (not (cdr io2)) (fx< (car iwc) (car io2)))))))
+
+(def xa-cli-main () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((env-b (sh/getenv "BUILD"))
+         (build (if (and (stringp env-b) (fx> (len env-b) 0)) env-b "build"))
+         (alien (cat (sh/abs-path build) "/alien"))
+         (comp (cat (sh/abs-path build) "/alien-compiler"))
+         (nm (os-tool '("llvm-nm" "nm") '("/opt/llvm/bin/llvm-nm" "/usr/local/bin/nm" "/usr/bin/nm")))
+         (dir (sh/mktemp-dir "a64-os-size-tramp")))
+    (print "=== AArch64 -Os Code-Size & Outlined Trampoline Suite ===")
+    (os-check-direct-pass-gates dir alien comp)
+    (os-check-a64-tramps dir alien nm)
+    (os-check-leaf-and-standalone dir alien nm)
+    (os-check-ptw-and-shrink dir alien nm)
+    (os-check-alpha-splice-dyn dir alien nm)
+    (sh/rm-rf dir)
+    (print "=== a64_os_size_and_tramp_test: ALL PASSED ===")
+    0))

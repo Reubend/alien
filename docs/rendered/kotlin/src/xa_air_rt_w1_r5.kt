@@ -1081,7 +1081,7 @@ private fun xaAirRtW1r5AlphaSpliceExtRoutine(): Any? {
 
 // Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 // entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 private fun xaAirRtW1r5MediaRowExtRoutine(): Any? {
     return listOf("routine", "rt_w1r5_media_row_ext", listOf(
         listOf("flt_v", "val"),
@@ -1094,28 +1094,7 @@ private fun xaAirRtW1r5MediaRowExtRoutine(): Any? {
         listOf("poff_v", "val"),
         listOf("rb_v", "val"),
         listOf("affine", "i64")
-    ), "->", listOf("val"), listOf(
-        "if",
-        listOf(
-            "and",
-            listOf("==", listOf("val->i64", "flt_v"), 96L),
-            listOf("==", listOf("val->i64", "bpp_v"), 32L)
-        ),
-        listOf(
-            "tailcall",
-            "rt_w1r5_alpha_splice_ext",
-            "flt_v",
-            "bpp_v",
-            "dst",
-            "doff_v",
-            "raw",
-            "roff_v",
-            "prev",
-            "poff_v",
-            "rb_v",
-            "affine"
-        )
-    ), listOf("let", listOf(
+    ), "->", listOf("val"), listOf("let", listOf(
         listOf("dw", "i64", listOf("val->i64", "dst")),
         listOf("rw", "i64", listOf("val->i64", "raw")),
         listOf("pw", "i64", listOf("val->i64", "prev"))
@@ -1448,7 +1427,7 @@ private fun xaAirRtW1r5MediaRowExtRoutine(): Any? {
     ))))
 }
 
-// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 private fun xaAirRtW1r5MediaExtRoutine(): Any? {
     return listOf(
         "routine",
@@ -1478,6 +1457,28 @@ private fun xaAirRtW1r5MediaExtRoutine(): Any? {
             listOf(
                 "tailcall", "rt_w1r5_pal8_rows_ext", "flt_v", "bpp_v", "dst", "doff_v",
                 "raw", "roff_v", "prev", "poff_v", "rb_v", "affine"
+            )
+        ),
+        listOf(
+            "if",
+            listOf(
+                "and",
+                listOf("==", listOf("val->i64", "flt_v"), 96L),
+                listOf("==", listOf("val->i64", "bpp_v"), 32L)
+            ),
+            listOf(
+                "tailcall",
+                "rt_w1r5_alpha_splice_ext",
+                "flt_v",
+                "bpp_v",
+                "dst",
+                "doff_v",
+                "raw",
+                "roff_v",
+                "prev",
+                "poff_v",
+                "rb_v",
+                "affine"
             )
         ),
         listOf(

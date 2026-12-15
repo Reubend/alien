@@ -4571,13 +4571,15 @@ private func xaAirM4bOptHmodParSmall(_ hmod: Any?, _ noInlineP: Any?, _ o2P: Any
     let f0 = xaAirWproofLCheckPreIpa(mid, nil)
     let f1 = xaAirIpaLenRangeLMod(f0, modData)
     let f1b = xaAirOptLInlineRoLoopFns(f1)
-    let f2 = (o2P != nil ? xaAirIpaSvnmPromoteX64(f1b) : f1b)
+    let f2 = ((o2P != nil && xaAirAnyO2NonSizeP(f1b) != nil) ? xaAirIpaSvnmPromoteX64(f1b) : f1b)
     let roFns = xaAirPwfRoFns(f2, [:])
     let f2p = ((o2P != nil && xaListLen(f2) >= 8) ? xaAirM4bParMapOrd(f2, "lpost", roFns, 16) : xaAirM4bSeqLpostLoop(f2, roFns, nil))
     let f3 = xaAirOptLInlineStraightMod(f2p)
     let f4 = ({
-        if (!(o2P != nil) || !(xaAirAnyO2NonSizeP(f3) != nil)) {
+        if !(o2P != nil) {
             return f3
+        } else if !(xaAirAnyO2NonSizeP(f3) != nil) {
+            return xaAirOptR2PostModData(f3, modData)
         } else if xaListLen(f3) >= 8 {
             let f3a = xaAirOptR3PropLenRetFnsData(
                 xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),

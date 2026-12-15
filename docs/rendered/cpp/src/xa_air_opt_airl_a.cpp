@@ -4799,12 +4799,22 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
                             (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))),
                             [&]() -> AlVal {
                               return al_and(
-                                (!al_truthy(xa_air_ptw_forbid_attr_p(fn))),
+                                (!(al_truthy(xa_air_v_has_attr_p(at, "opt-size")))),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    (!((nl >= int64_t{5}) && al_string_eq_at(nm, al_fx_sub(nl, int64_t{5}), "__pwf"))),
+                                    (!(al_truthy(xa_air_v_has_attr_p(at, "wasm-compact")))),
                                     [&]() -> AlVal {
-                                      return xa_air_pwf_ptw_val_param_p(xa_air_blk_params(al_at_c<0>(bs)));
+                                      return al_and(
+                                        (!al_truthy(xa_air_ptw_forbid_attr_p(fn))),
+                                        [&]() -> AlVal {
+                                          return al_and(
+                                            (!((nl >= int64_t{5}) && al_string_eq_at(nm, al_fx_sub(nl, int64_t{5}), "__pwf"))),
+                                            [&]() -> AlVal {
+                                              return xa_air_pwf_ptw_val_param_p(xa_air_blk_params(al_at_c<0>(bs)));
+                                            }
+                                          );
+                                        }
+                                      );
                                     }
                                   );
                                 }

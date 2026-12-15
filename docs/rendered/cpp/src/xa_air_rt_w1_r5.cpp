@@ -1916,7 +1916,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 /// entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 // local
 [[nodiscard]] AlVal xa_air_rt_w1r5_media_row_ext_routine() {
   return sexp(al_sym("routine"), "rt_w1r5_media_row_ext", sexp(
@@ -1930,28 +1930,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
     sexp(al_sym("poff_v"), al_sym("val")),
     sexp(al_sym("rb_v"), al_sym("val")),
     sexp(al_sym("affine"), al_sym("i64"))
-  ), al_sym("->"), sexp(al_sym("val")), sexp(
-    al_sym("if"),
-    sexp(
-      al_sym("and"),
-      sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{96}),
-      sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{32})
-    ),
-    sexp(
-      al_sym("tailcall"),
-      "rt_w1r5_alpha_splice_ext",
-      al_sym("flt_v"),
-      al_sym("bpp_v"),
-      al_sym("dst"),
-      al_sym("doff_v"),
-      al_sym("raw"),
-      al_sym("roff_v"),
-      al_sym("prev"),
-      al_sym("poff_v"),
-      al_sym("rb_v"),
-      al_sym("affine")
-    )
-  ), sexp(al_sym("let"), sexp(
+  ), al_sym("->"), sexp(al_sym("val")), sexp(al_sym("let"), sexp(
     sexp(al_sym("dw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("dst"))),
     sexp(al_sym("rw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("raw"))),
     sexp(al_sym("pw"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("prev")))
@@ -2543,7 +2522,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
   ))));
 }
 
-/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 // local
 [[nodiscard]] AlVal xa_air_rt_w1r5_media_ext_routine() {
   return sexp(
@@ -2574,6 +2553,28 @@ template <typename C> inline auto al_reverse(const C& xs) {
       sexp(
         al_sym("tailcall"),
         "rt_w1r5_pal8_rows_ext",
+        al_sym("flt_v"),
+        al_sym("bpp_v"),
+        al_sym("dst"),
+        al_sym("doff_v"),
+        al_sym("raw"),
+        al_sym("roff_v"),
+        al_sym("prev"),
+        al_sym("poff_v"),
+        al_sym("rb_v"),
+        al_sym("affine")
+      )
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(
+        al_sym("and"),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("flt_v")), int64_t{96}),
+        sexp(al_sym("=="), sexp(al_sym("val->i64"), al_sym("bpp_v")), int64_t{32})
+      ),
+      sexp(
+        al_sym("tailcall"),
+        "rt_w1r5_alpha_splice_ext",
         al_sym("flt_v"),
         al_sym("bpp_v"),
         al_sym("dst"),

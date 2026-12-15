@@ -1804,7 +1804,9 @@ def xa_air_pwf_run(fn, blocks, nb, ro_fns):
     sites0 = xa_air_pwf_sites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, None)
     fn_c = (
         xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx0, preds0, tail(cfg0), uses0, sites0)
-        if (xa_list_len(sites0) >= 2)
+        if ((xa_list_len(sites0) >= 2) and
+            (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size"))) and
+            (not al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))))
         else fn
     )
     fused = al_bool((not al_eq(fn_c, fn)))

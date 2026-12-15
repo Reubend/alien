@@ -4824,7 +4824,10 @@ private func xaAirR2uScanFn(_ fn: Any?, _ b: Int64, _ nb: Int64, _ predsM: Any?,
 }
 
 func xaAirR2uRounds(_ fn: Any?, _ rem: Int64) -> Any? {
-    if rem <= 0 {
+    let at = xaAirFnAttrs(fn)
+    if (rem <= 0 ||
+        (xaAirVHasAttrP(at, "opt-size")) != nil ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != nil) {
         return fn
     } else {
         let blocks = xaAirFnBlocks(fn)

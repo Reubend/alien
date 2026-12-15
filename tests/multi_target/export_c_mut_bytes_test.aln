@@ -526,6 +526,7 @@
                (not (s/contains sp "rt_w1r5_vp8_ext"))
                (not (s/contains sp "rt_w1r5_jpeg_dec_ext"))
                (not (s/contains sp "rt_w1r5_color_sw"))
+               (not (s/contains sp "rt_w1r5_alpha_splice_ext"))
                (not (s/contains sp "rt_r5_vp8_lpf_hw"))
                (not (s/contains sp "rt_r5_vp8l_xform_hw"))))
         (mb-check "AArch64 WebP-only -Os --lib drops PNG/JPEG R5 routines & split NEON leaves"
@@ -553,6 +554,7 @@
                (not (s/contains sj "rt_w1r5_png_unfilter_sw"))
                (not (s/contains sj "rt_w1r5_inflate_ext"))
                (not (s/contains sj "rt_w1r5_pal8_rows"))
+               (not (s/contains sj "rt_w1r5_alpha_splice_ext"))
                (not (s/contains sj "rt_w1r5_vp8_ext"))
                (not (s/contains sj "rt_r5_vp8_lpf_hw")))))
       t)

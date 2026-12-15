@@ -470,7 +470,7 @@
            (equal nm "rt_conn_pend") (equal nm "rt_hs_slots")
            (equal nm "rt_unix_fd_tab") (equal nm "rt_shm_tab") (equal nm "rt_proc_tab")
            (equal nm "rt_mmap_tab") (equal nm "rt_uring_tab") (equal nm "rt_pal_futex_table")
-           (equal nm "rt_lib_init_errbuf") (equal nm "rt_lib_pool_thr")
+           (equal nm "rt_lib_init_errbuf") (equal nm "rt_lib_pool_thr") (equal nm "rt_slab_pool")
            (equal nm "xa_qs_cells"))))
 
 ;; Mark every target symbol referenced by `.text` relocations regardless of `skind` so no backend tagging quirk drops a `.bss` target.

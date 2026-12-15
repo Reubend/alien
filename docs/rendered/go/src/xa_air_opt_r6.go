@@ -791,7 +791,9 @@ func xaAirR9tdRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR9TailDupFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact"))) {
 		return fn
 	} else {
 		f1 := xaAirR9tdRounds(fn, 4)
@@ -2886,7 +2888,10 @@ func xaAirR10tuRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR10ThreadHotUltFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	at := xaAirFnAttrs(fn)
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wasm-compact"))) {
 		return fn
 	} else {
 		return xaAirR10tuRounds(fn, 6)
@@ -3035,7 +3040,10 @@ func xaAirR10seRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR10SinkEdgeAluFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	at := xaAirFnAttrs(fn)
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wasm-compact"))) {
 		return fn
 	} else {
 		return xaAirR10seRounds(fn, 4)

@@ -2753,12 +2753,18 @@ fn xa_air_ptw_analyze_fn(fn_: Val, all_names: Val) -> Val {
                         (
                             (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "ffi-export"))))) &&
                             (
-                                (!((flen >= 5) && al_truthy(&(string_eq_at(fname, al_wrap((flen - 5)), "__pwf"))))) &&
+                                (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "opt-size"))))) &&
                                 (
-                                    (!(all_names.contains_key(concat(fname, "__pwf")))) &&
+                                    (!(al_truthy(&(xa_air_v_has_attr_p(attrs, "wasm-compact"))))) &&
                                     (
-                                        (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn_)))))) &&
-                                        (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn_))))))
+                                        (!((flen >= 5) && al_truthy(&(string_eq_at(fname, al_wrap((flen - 5)), "__pwf"))))) &&
+                                        (
+                                            (!(all_names.contains_key(concat(fname, "__pwf")))) &&
+                                            (
+                                                (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn_)))))) &&
+                                                (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn_))))))
+                                            )
+                                        )
                                     )
                                 )
                             )
@@ -5112,6 +5118,7 @@ pub fn xa_air_wproof_l_check_pre_ipa(fns: Val, acc: Val) -> Val {
 
 pub fn xa_air_ptw_post_fns_data(fns: Val, mod_data: Val) -> Val {
     let fns0 = xa_air_wproof_l_check_pre_ipa(fns, None);
+    let lo_p = xa_air_opt_par_any_loop_opt_p(fns0);
     let o2_p = xa_air_any_o2_non_size_p(fns0);
     let fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data));
     let fns2 = if (al_truthy(&(o2_p)) && al_truthy(&(xa_air_fns_x64_tgt_p(fns1)))) {
@@ -5120,7 +5127,7 @@ pub fn xa_air_ptw_post_fns_data(fns: Val, mod_data: Val) -> Val {
         fns1
     };
     let p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, HashMap::new()), None));
-    xa_air_wproof_l_check_pre_ipa((if al_truthy(&(o2_p)) { xa_air_opt_r2_post_mod_data(p1, mod_data) } else { p1 }), None)
+    xa_air_wproof_l_check_pre_ipa((if al_truthy(&(lo_p)) { xa_air_opt_r2_post_mod_data(p1, mod_data) } else { p1 }), None)
 }
 
 // local

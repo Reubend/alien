@@ -6927,10 +6927,10 @@ fun xaBeA64PeepPostLiveEx(ir: Any?, refM: Any?, flagM: Any?): Any? {
     }
 }
 
-// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-private fun xaBeA64TrampSaveTcX9(specs: Any?, acc: Any?): Any? {
+// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+fun xaBeA64TrampSaveTcX9Body(specs: Any?, acc: Any?): Any? {
     if (specs == null) {
-        return Pair(listOf("ret"), acc)
+        return acc
     } else {
         val sp = specs.first
         val tcOff = nth(0L, sp)
@@ -6939,12 +6939,12 @@ private fun xaBeA64TrampSaveTcX9(specs: Any?, acc: Any?): Any? {
         val a1 = xaBeA64EmitLoadOffOnto("x", 16L, 28L, tcOff, 17L, acc)
         val a2 = xaBeA64EmitStoreOffOnto("x", 16L, 9L, rel, 17L, a1)
         val a3 = if (resetVal == null) a2 else xaBeA64EmitStoreOffOnto("x", 16L, 28L, tcOff, 17L, xaBeA64EmitImm64Onto(16L, resetVal, a2))
-        return xaBeA64TrampSaveTcX9(specs.second, a3)
+        return xaBeA64TrampSaveTcX9Body(specs.second, a3)
     }
 }
 
 // Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-private fun xaBeA64TrampRestTcX9(specs: Any?, acc: Any?): Any? {
+fun xaBeA64TrampRestTcX9(specs: Any?, acc: Any?): Any? {
     if (specs == null) {
         return Pair(listOf("ret"), acc)
     } else {
@@ -6961,7 +6961,7 @@ private fun xaBeA64TrampRestTcX9(specs: Any?, acc: Any?): Any? {
 // Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 fun xaBeA64TrampSharedHelpers(): Any? {
     val specs = xaBeA64TrampTcSpecs()
-    val __th_1 = xaBeA64TrampSaveTcX9(specs, listOf(listOf("lbl", "__xa_a64_tramp_tc_save")))
+    val __th_1 = Pair(listOf("ret"), xaBeA64TrampSaveTcX9Body(specs, listOf(listOf("lbl", "__xa_a64_tramp_tc_save"))))
     val __th_2 = Pair(listOf("lbl", "__xa_a64_tramp_tc_rest"), __th_1)
     val __th_3 = xaBeA64TrampRestTcX9(specs, __th_2)
     return reverse(__th_3)

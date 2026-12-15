@@ -3443,6 +3443,8 @@ private fun xaAirPwfPtwEligP(fn: Any?): Any? {
         !((xaAirVHasAttrP(at, "acr-preempt")) != null) &&
         !((xaAirVHasAttrP(at, "wproof-calls")) != null) &&
         !((xaAirVHasAttrP(at, "ffi-export")) != null) &&
+        !((xaAirVHasAttrP(at, "opt-size")) != null) &&
+        !((xaAirVHasAttrP(at, "wasm-compact")) != null) &&
         !(xaAirPtwForbidAttrP(fn) != null) &&
         !(nl >= 5L && (stringEqAt(nm, nl - 5L, "__pwf")) != null) &&
         xaAirPwfPtwValParamP(xaAirBlkParams(bs[0])) != null)

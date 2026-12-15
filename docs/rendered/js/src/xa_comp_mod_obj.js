@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 194 fns, 0 structs | 22 effectful]
+// [Alien pure view (js) | 196 fns, 0 structs | 22 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -660,11 +660,26 @@ function xaObjA64CompileFnsNhr(funcs, fnLblMap, dataMap, cmod, raTgt, nhr, check
   }
 }
 
+/** True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call. */
+function xaObjA64IrUsesBlP(ir, sym_2) {
+  if ((ir === null)) {
+    return null;
+  } else if ((pairp(head(ir)) && al_eq(head(head(ir)), sym("bl")) && al_equal(nth(1n, head(ir)), sym_2))) {
+    return true;
+  } else {
+    return xaObjA64IrUsesBlP(tail(ir), sym_2);
+  }
+}
+
 /** Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry. */
 function xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc) {
   if ((exps === null)) {
     const base = xaObjFlattenIrsRev(reverse(acc), null);
-    if (al_truthy(outP)) {
+    if ((al_eq(outP, sym("size")) && al_truthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_enter_os")))) {
+      return xaAppendFast(base, xaBeA64TrampSharedHelpersOs(libP, tgtDesc, lseP));
+    } else if ((al_truthy(outP) &&
+      (!(al_eq(outP, sym("size")))) &&
+      al_truthy(xaObjA64IrUsesBlP(base, "__xa_a64_tramp_tc_save")))) {
       return xaAppendFast(base, xaBeA64TrampSharedHelpers());
     } else {
       return base;
@@ -680,6 +695,12 @@ function xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, id
 /** Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers. */
 function xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, acc) {
   return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, pairp(exps), acc);
+}
+
+/** Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`. */
+function xaObjA64EmitTrampsIndexedSize(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, sizeP, acc) {
+  const outP = ((!pairp(exps)) ? null : (al_truthy(sizeP) ? sym("size") : true));
+  return xaObjA64EmitTrampsIndexedLoop(exps, libPfx, tgtDesc, fnLblMap, libP, idx, lseP, outP, acc);
 }
 
 /**
@@ -2246,7 +2267,7 @@ function xaObjA64BuildIr(cmod0, lmod, topFn, fnLblMap, dataMap, libP, libPfx, mi
         ? mapPut(expIdx0, sym("xa-leaf-mod-data"), expMd)
         : expIdx0
     );
-    const expIr = xaObjA64EmitTrampsIndexed(exps, libPfx, tgtDesc, fnLblMap, libP, expIdx, xaBeA64UseLseP(cmod0), null);
+    const expIr = xaObjA64EmitTrampsIndexedSize(exps, libPfx, tgtDesc, fnLblMap, libP, expIdx, xaBeA64UseLseP(cmod0), xaObjLmodOptSizeP(lmod1), null);
     const cbIr = xaBeA64EmitCallbackTrampsLse(cbs, libP, tgtDesc, fnLblMap, xaBeA64UseLseP(cmod0));
     const saP = xaObjSaAnchorP(libP, exps, cbs);
     const mainIr0 = (al_truthy(libP) ? null : (al_truthy(appleP) ? xaBeA64EmitDarwinMainSized(xaObjPickEntryLbl(fnLblMap), tgtDesc, nurseryBytes) : xaBeA64EmitLinuxCMain(xaObjPickEntryLbl(fnLblMap), nurseryBytes)));

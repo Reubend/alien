@@ -981,7 +981,10 @@ def xa_air_r2jt_rounds(fn, rem: int):
                 return xa_air_r2jt_rounds(xa_air_opt_l_cfg_dce(xa_air_opt_rebuild_fn(fn, head(r))), al_wrap((rem - 1)))
 
 def xa_air_opt_r2_jthread_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    at = xa_air_fn_attrs(fn)
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         return xa_air_r2jt_rounds(fn, 4)
@@ -1280,7 +1283,9 @@ def xa_air_r2s2_find(fn, blocks: list[Any], b: int, nb: int, blkidx, preds_m, id
                     return xa_air_r2s2_find(fn, blocks, al_wrap((b + 1)), nb, blkidx, preds_m, idom, inst_tgts)
 
 def xa_air_opt_r2_unroll2_strided_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))):
         return fn
     else:
         blocks = xa_air_fn_blocks(fn)

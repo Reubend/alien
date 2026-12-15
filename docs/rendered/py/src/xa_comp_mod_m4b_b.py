@@ -4688,7 +4688,11 @@ def xa_air_m4b_opt_hmod_par_small(hmod, no_inline_p, o2_p, chk):
     f0 = xa_air_wproof_l_check_pre_ipa(mid, None)
     f1 = xa_air_ipa_len_range_l_mod(f0, mod_data)
     f1b = xa_air_opt_l_inline_ro_loop_fns(f1)
-    f2 = (xa_air_ipa_svnm_promote_x64(f1b) if al_truthy(o2_p) else f1b)
+    f2 = (
+        xa_air_ipa_svnm_promote_x64(f1b)
+        if (al_truthy(o2_p) and al_truthy(xa_air_any_o2_non_size_p(f1b)))
+        else f1b
+    )
     ro_fns = xa_air_pwf_ro_fns(f2, {})
     f2p = (
         xa_air_m4b_par_map_ord(f2, sym("lpost"), ro_fns, 16)
@@ -4696,13 +4700,13 @@ def xa_air_m4b_opt_hmod_par_small(hmod, no_inline_p, o2_p, chk):
         else xa_air_m4b_seq_lpost_loop(f2, ro_fns, None)
     )
     f3 = xa_air_opt_l_inline_straight_mod(f2p)
-    f4 = (f3 if ((not al_truthy(o2_p)) or (not al_truthy(xa_air_any_o2_non_size_p(f3)))) else ((
+    f4 = (f3 if (not al_truthy(o2_p)) else (xa_air_opt_r2_post_mod_data(f3, mod_data) if (not al_truthy(xa_air_any_o2_non_size_p(f3))) else ((
         lambda f3a:
             xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(f3a, sym("r2post"), None, 16), mod_data)
     )(xa_air_opt_r3_prop_len_ret_fns_data(
             xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),
             mod_data
-        )) if (xa_list_len(f3) >= 8) else xa_air_opt_r2_post_mod_data(f3, mod_data)))
+        )) if (xa_list_len(f3) >= 8) else xa_air_opt_r2_post_mod_data(f3, mod_data))))
     f5 = xa_air_wproof_l_check_pre_ipa(f4, None)
     priv_p = xa_air_v_has_attr_p(xa_air_mod_attrs(hmod1), "privileged")
     lfns = xa_air_l_fix_effects_opts(f5, priv_p)

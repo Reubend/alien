@@ -637,7 +637,7 @@ func xaBeA64RtDataGlobalsBaseCore() any {
 		[]any{alSym("lbl"), "rt_uring_tab"},
 		[]any{alSym("zeros"), 8208},
 		[]any{alSym("lbl"), "rt_slab_pool"},
-		[]any{alSym("zeros"), 536},
+		[]any{alSym("zeros"), 544},
 		[]any{alSym("lbl"), "rt_opt_sbworker"},
 		[]any{alSym("u64"), 0},
 		[]any{alSym("lbl"), "a64_opt_call_cstr"},

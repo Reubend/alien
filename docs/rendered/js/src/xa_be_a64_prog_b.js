@@ -1,4 +1,4 @@
-// [Alien pure view (js) | 134 fns, 0 structs | 8 effectful]
+// [Alien pure view (js) | 135 fns, 0 structs | 8 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -2317,212 +2317,362 @@ function xaBeA64TrampMaskPairs(mask, r, baseOff, acc) {
   }
 }
 
-/** Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier. */
+/**
+ * Emit once-per-object compact `-Os` shared AArch64 export-c helpers (TC restore, entry/catch-push, exit, catch-unwind).
+ * Invariant: exit_os/catch_os build canonical x29/x30 DWARF frames without a [fp-8] GC slot-count word;
+ * all callees (rt_ffi_cleanup_unwind, rt_ffi_set_last_err_val, rt_arena_unwind_to_depth, tc_rest) must stay strictly nogc.
+ */
+function xaBeA64TrampSharedHelpersOs(libP, tgtDesc, lseP) {
+  const specs = xaBeA64TrampTcSpecs();
+  const a0 = xaBeA64TrampRestTcX9(specs, [[sym("lbl"), "__xa_a64_tramp_tc_rest"]]);
+  const a1 = (() => {
+    const __th_1 = a0;
+    const __th_2 = cons([sym("lbl"), "__xa_a64_tramp_enter_os"], __th_1);
+    const __th_3 = xaBeA64TrampSaveTcX9Body(specs, __th_2);
+    const __th_4 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_3);
+    const __th_5 = cons([sym("add-i"), 16n, 16n, 1n], __th_4);
+    const __th_6 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_5);
+    const __th_7 = xaBeA64EmitStoreOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_6);
+    const __th_8 = cons([sym("add-i"), 16n, 31n, 0n], __th_7);
+    const __th_9 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_8);
+    const __th_10 = xaBeA64EmitStoreOffOnto(sym("x"), 11n, 28n, 360n, 17n, __th_9);
+    const __th_11 = cons([sym("ldr-x"), 9n, 28n, 208n], __th_10);
+    const __th_12 = cons([sym("cmp-i"), 9n, 0n], __th_11);
+    const __th_13 = cons([sym("bcond"), "eq", ".Ltramp_os_cbz"], __th_12);
+    const __th_14 = cons([sym("add-i"), 10n, 9n, 32n], __th_13);
+    const __th_15 = cons([sym("add-i12"), 11n, 28n, 15n], __th_14);
+    const __th_16 = cons([sym("add-i"), 11n, 11n, 1952n], __th_15);
+    const __th_17 = cons([sym("cmp-r"), 10n, 11n], __th_16);
+    const __th_18 = cons([sym("bcond"), "ne", ".Ltramp_os_cbn"], __th_17);
+    const __th_19 = cons([sym("add-i12"), 10n, 28n, 16n], __th_18);
+    const __th_20 = cons([sym("add-i"), 10n, 10n, 1088n], __th_19);
+    const __th_21 = cons([sym("b"), ".Ltramp_os_cbp"], __th_20);
+    const __th_22 = cons([sym("lbl"), ".Ltramp_os_cbn"], __th_21);
+    const __th_23 = cons([sym("add-i12"), 11n, 28n, 17n], __th_22);
+    const __th_24 = cons([sym("cmp-r"), 10n, 11n], __th_23);
+    const __th_25 = cons(
+      [
+        (
+          (al_truthy(libP) && (!al_truthy(xaObjLeafShortCatchP(tgtDesc))))
+            ? sym("bcond-far")
+            : sym("bcond")
+        ),
+        "cs",
+        "rt_err_catch_depth"
+      ],
+      __th_24
+    );
+    const __th_26 = cons([sym("b"), ".Ltramp_os_cbp"], __th_25);
+    const __th_27 = cons([sym("lbl"), ".Ltramp_os_cbz"], __th_26);
+    const __th_28 = cons([sym("add-i12"), 10n, 28n, 2n], __th_27);
+    const __th_29 = cons([sym("add-i"), 10n, 10n, 512n], __th_28);
+    const __th_30 = cons([sym("lbl"), ".Ltramp_os_cbp"], __th_29);
+    const __th_31 = cons([sym("str-x"), 9n, 10n, 0n], __th_30);
+    const __th_32 = cons([sym("str-x"), 29n, 10n, 8n], __th_31);
+    const __th_33 = cons([sym("add-i"), 16n, 31n, 0n], __th_32);
+    const __th_34 = cons([sym("str-x"), 16n, 10n, 16n], __th_33);
+    const __th_35 = cons([sym("adr-lbl"), 16n, "rt_bad_ret"], __th_34);
+    const __th_36 = cons([sym("str-x"), 16n, 10n, 24n], __th_35);
+    const __th_37 = cons([sym("str-x"), 10n, 28n, 208n], __th_36);
+    const __th_38 = xaBeA64TrampClearErrOnto(libP, lseP, ".Ltramp_os_clre", ".Ltramp_os_retre", __th_37);
+    return cons([sym("ret")], __th_38);
+  })();
+  const a2 = (() => {
+    const __th_1 = a1;
+    const __th_2 = cons([sym("lbl"), "__xa_a64_tramp_exit_os"], __th_1);
+    const __th_3 = cons([sym("stp-pre"), 29n, 30n, 31n, -4n], __th_2);
+    const __th_4 = cons([sym("add-i"), 29n, 31n, 0n], __th_3);
+    const __th_5 = cons([sym("str-x"), 9n, 31n, 16n], __th_4);
+    const __th_6 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 9n, 112n, 17n, __th_5);
+    const __th_7 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70064n, 17n, __th_6);
+    const __th_8 = cons([sym("cmp-r"), 16n, 0n], __th_7);
+    const __th_9 = cons([sym("bcond"), "eq", ".Ltramp_os_clnr"], __th_8);
+    const __th_10 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_9);
+    const __th_11 = cons([sym("ldr-x"), 9n, 31n, 16n], __th_10);
+    const __th_12 = cons([sym("lbl"), ".Ltramp_os_clnr"], __th_11);
+    const __th_13 = cons([sym("bl"), "__xa_a64_tramp_tc_rest"], __th_12);
+    const __th_14 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_13);
+    const __th_15 = cons([sym("sub-i"), 16n, 16n, 1n], __th_14);
+    const __th_16 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_15);
+    const __th_17 = xaBeA64TrampClearErrOnto(libP, lseP, ".Ltramp_os_clrx", ".Ltramp_os_retrx", __th_16);
+    const __th_18 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_17);
+    const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_18);
+    const __th_20 = cons([sym("ldp-post"), 29n, 30n, 31n, 4n], __th_19);
+    return cons([sym("ret")], __th_20);
+  })();
+  const a3 = (() => {
+    const __th_1 = a2;
+    const __th_2 = cons([sym("lbl"), "__xa_a64_tramp_catch_os"], __th_1);
+    const __th_3 = cons([sym("stp-pre"), 29n, 30n, 31n, -4n], __th_2);
+    const __th_4 = cons([sym("add-i"), 29n, 31n, 0n], __th_3);
+    const __th_5 = cons([sym("str-x"), 9n, 31n, 16n], __th_4);
+    const __th_6 = cons([sym("movz"), 19n, 7n, 0n], __th_5);
+    const __th_7 = cons([sym("movz"), 20n, 7n, 0n], __th_6);
+    const __th_8 = cons([sym("movz"), 21n, 7n, 0n], __th_7);
+    const __th_9 = cons([sym("movz"), 22n, 7n, 0n], __th_8);
+    const __th_10 = cons([sym("bl"), "rt_ffi_set_last_err_val"], __th_9);
+    const __th_11 = cons([sym("ldr-x"), 9n, 31n, 16n], __th_10);
+    const __th_12 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 9n, 80n, 17n, __th_11);
+    const __th_13 = cons([sym("movz"), 1n, 1n, 0n], __th_12);
+    const __th_14 = cons([sym("bl"), "rt_arena_unwind_to_depth"], __th_13);
+    const __th_15 = cons([sym("ldr-x"), 9n, 31n, 16n], __th_14);
+    const __th_16 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 9n, 112n, 17n, __th_15);
+    const __th_17 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_16);
+    const __th_18 = cons([sym("ldr-x"), 9n, 31n, 16n], __th_17);
+    const __th_19 = cons([sym("bl"), "__xa_a64_tramp_tc_rest"], __th_18);
+    const __th_20 = cons([sym("movz"), 16n, 1n, 0n], __th_19);
+    const __th_21 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70048n, 17n, __th_20);
+    const __th_22 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_21);
+    const __th_23 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_22);
+    const __th_24 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_23);
+    const __th_25 = cons([sym("sub-i"), 16n, 16n, 1n], __th_24);
+    const __th_26 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_25);
+    const __th_27 = cons([sym("ldp-post"), 29n, 30n, 31n, 4n], __th_26);
+    return cons([sym("ret")], __th_27);
+  })();
+  return reverse(a3);
+}
+
+/**
+ * Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier.
+ * When `out-p == 'size` (`-Os`), emits one compact call to `__xa_a64_tramp_enter_os`.
+ */
 // local
 function xaBeA64TrampEntryOnto(cSym, tcSpecs, base, reentOff, libP, tgtDesc, lseP, outP, acc) {
-  const reentIn = (".Ltramp_rin_" + cSym);
-  const bodyLbl = (".Ltramp_body_" + cSym);
-  const catchF = (".Ltramp_catf_" + cSym);
-  const catchR = (".Ltramp_catr_" + cSym);
-  const cbZero = (".Ltramp_cbz_" + cSym);
-  const cbNj = (".Ltramp_cbn_" + cSym);
-  const cbPush = (".Ltramp_cbp_" + cSym);
-  const aF = (() => {
+  if (al_eq(outP, sym("size"))) {
     const __th_1 = acc;
-    const __th_2 = xaBeA64EmitLoadOffOnto(sym("x"), 9n, 28n, 70040n, 17n, __th_1);
-    const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 10n, 28n, 70072n, 17n, __th_2);
-    const __th_4 = cons([sym("orr-r"), 9n, 9n, 10n], __th_3);
-    const __th_5 = xaBeA64EmitLoadOffOnto(sym("x"), 10n, 28n, 70064n, 17n, __th_4);
-    const __th_6 = cons([sym("orr-r"), 9n, 9n, 10n], __th_5);
-    const __th_7 = cons([sym("cbnz"), 9n, reentIn], __th_6);
-    const __th_8 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 31n, reentOff, 17n, __th_7);
-    const __th_9 = cons([sym("movz"), 16n, 1n, 0n], __th_8);
-    const __th_10 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_9);
-    const __th_11 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_10);
-    const __th_12 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_11);
-    const __th_13 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_12);
-    const __th_14 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_13);
-    const __th_15 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_14);
-    const __th_16 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_15);
-    const __th_17 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_16);
-    const __th_18 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_17);
-    const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_18);
-    const __th_20 = cons([sym("add-i"), 16n, 31n, 0n], __th_19);
-    const __th_21 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_20);
-    const __th_22 = cons([sym("adr-lbl"), 16n, catchF], __th_21);
-    const __th_23 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 360n, 17n, __th_22);
+    const __th_2 = xaBeA64EmitAddOffOnto(9n, 31n, al_wrap((base + 288n)), 17n, __th_1);
+    const __th_3 = cons([sym("adr-lbl"), 11n, (".Ltramp_catr_" + cSym)], __th_2);
+    return cons([sym("bl"), "__xa_a64_tramp_enter_os"], __th_3);
+  } else {
+    const reentIn = (".Ltramp_rin_" + cSym);
+    const bodyLbl = (".Ltramp_body_" + cSym);
+    const catchF = (".Ltramp_catf_" + cSym);
+    const catchR = (".Ltramp_catr_" + cSym);
+    const cbZero = (".Ltramp_cbz_" + cSym);
+    const cbNj = (".Ltramp_cbn_" + cSym);
+    const cbPush = (".Ltramp_cbp_" + cSym);
+    const aF = (() => {
+      const __th_1 = acc;
+      const __th_2 = xaBeA64EmitLoadOffOnto(sym("x"), 9n, 28n, 70040n, 17n, __th_1);
+      const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 10n, 28n, 70072n, 17n, __th_2);
+      const __th_4 = cons([sym("orr-r"), 9n, 9n, 10n], __th_3);
+      const __th_5 = xaBeA64EmitLoadOffOnto(sym("x"), 10n, 28n, 70064n, 17n, __th_4);
+      const __th_6 = cons([sym("orr-r"), 9n, 9n, 10n], __th_5);
+      const __th_7 = cons([sym("cbnz"), 9n, reentIn], __th_6);
+      const __th_8 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 31n, reentOff, 17n, __th_7);
+      const __th_9 = cons([sym("movz"), 16n, 1n, 0n], __th_8);
+      const __th_10 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_9);
+      const __th_11 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_10);
+      const __th_12 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_11);
+      const __th_13 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_12);
+      const __th_14 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_13);
+      const __th_15 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_14);
+      const __th_16 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_15);
+      const __th_17 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_16);
+      const __th_18 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_17);
+      const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_18);
+      const __th_20 = cons([sym("add-i"), 16n, 31n, 0n], __th_19);
+      const __th_21 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_20);
+      const __th_22 = cons([sym("adr-lbl"), 16n, catchF], __th_21);
+      const __th_23 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 360n, 17n, __th_22);
+      const __th_24 = cons([sym("add-i12"), 10n, 28n, 2n], __th_23);
+      const __th_25 = cons([sym("add-i"), 10n, 10n, 512n], __th_24);
+      const __th_26 = cons([sym("str-x"), 31n, 10n, 0n], __th_25);
+      const __th_27 = cons([sym("str-x"), 29n, 10n, 8n], __th_26);
+      const __th_28 = cons([sym("add-i"), 16n, 31n, 0n], __th_27);
+      const __th_29 = cons([sym("str-x"), 16n, 10n, 16n], __th_28);
+      const __th_30 = cons([sym("adr-lbl"), 16n, "rt_bad_ret"], __th_29);
+      const __th_31 = cons([sym("str-x"), 16n, 10n, 24n], __th_30);
+      const __th_32 = cons([sym("str-x"), 10n, 28n, 208n], __th_31);
+      const __th_33 = cons([sym("b"), bodyLbl], __th_32);
+      const __th_34 = cons([sym("lbl"), reentIn], __th_33);
+      const __th_35 = cons([sym("movz"), 16n, 1n, 0n], __th_34);
+      const __th_36 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, reentOff, 17n, __th_35);
+      const __th_37 = xaBeA64TrampSaveTcOpt(tcSpecs, base, outP, __th_36);
+      const __th_38 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_37);
+      const __th_39 = cons([sym("add-i"), 16n, 16n, 1n], __th_38);
+      return xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_39);
+    })();
+    const __th_1 = aF;
+    const __th_2 = xaBeA64EmitStoreOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_1);
+    const __th_3 = cons([sym("add-i"), 16n, 31n, 0n], __th_2);
+    const __th_4 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_3);
+    const __th_5 = cons([sym("adr-lbl"), 16n, catchR], __th_4);
+    const __th_6 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 360n, 17n, __th_5);
+    const __th_7 = cons([sym("ldr-x"), 9n, 28n, 208n], __th_6);
+    const __th_8 = cons([sym("cmp-i"), 9n, 0n], __th_7);
+    const __th_9 = cons([sym("bcond"), "eq", cbZero], __th_8);
+    const __th_10 = cons([sym("add-i"), 10n, 9n, 32n], __th_9);
+    const __th_11 = cons([sym("add-i12"), 11n, 28n, 15n], __th_10);
+    const __th_12 = cons([sym("add-i"), 11n, 11n, 1952n], __th_11);
+    const __th_13 = cons([sym("cmp-r"), 10n, 11n], __th_12);
+    const __th_14 = cons([sym("bcond"), "ne", cbNj], __th_13);
+    const __th_15 = cons([sym("add-i12"), 10n, 28n, 16n], __th_14);
+    const __th_16 = cons([sym("add-i"), 10n, 10n, 1088n], __th_15);
+    const __th_17 = cons([sym("b"), cbPush], __th_16);
+    const __th_18 = cons([sym("lbl"), cbNj], __th_17);
+    const __th_19 = cons([sym("add-i12"), 11n, 28n, 17n], __th_18);
+    const __th_20 = cons([sym("cmp-r"), 10n, 11n], __th_19);
+    const __th_21 = cons(
+      [
+        (
+          (al_truthy(libP) && (!al_truthy(xaObjLeafShortCatchP(tgtDesc))))
+            ? sym("bcond-far")
+            : sym("bcond")
+        ),
+        "cs",
+        "rt_err_catch_depth"
+      ],
+      __th_20
+    );
+    const __th_22 = cons([sym("b"), cbPush], __th_21);
+    const __th_23 = cons([sym("lbl"), cbZero], __th_22);
     const __th_24 = cons([sym("add-i12"), 10n, 28n, 2n], __th_23);
     const __th_25 = cons([sym("add-i"), 10n, 10n, 512n], __th_24);
-    const __th_26 = cons([sym("str-x"), 31n, 10n, 0n], __th_25);
-    const __th_27 = cons([sym("str-x"), 29n, 10n, 8n], __th_26);
-    const __th_28 = cons([sym("add-i"), 16n, 31n, 0n], __th_27);
-    const __th_29 = cons([sym("str-x"), 16n, 10n, 16n], __th_28);
-    const __th_30 = cons([sym("adr-lbl"), 16n, "rt_bad_ret"], __th_29);
-    const __th_31 = cons([sym("str-x"), 16n, 10n, 24n], __th_30);
-    const __th_32 = cons([sym("str-x"), 10n, 28n, 208n], __th_31);
-    const __th_33 = cons([sym("b"), bodyLbl], __th_32);
-    const __th_34 = cons([sym("lbl"), reentIn], __th_33);
-    const __th_35 = cons([sym("movz"), 16n, 1n, 0n], __th_34);
-    const __th_36 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 31n, reentOff, 17n, __th_35);
-    const __th_37 = xaBeA64TrampSaveTcOpt(tcSpecs, base, outP, __th_36);
-    const __th_38 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_37);
-    const __th_39 = cons([sym("add-i"), 16n, 16n, 1n], __th_38);
-    return xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_39);
-  })();
-  const __th_1 = aF;
-  const __th_2 = xaBeA64EmitStoreOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_1);
-  const __th_3 = cons([sym("add-i"), 16n, 31n, 0n], __th_2);
-  const __th_4 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_3);
-  const __th_5 = cons([sym("adr-lbl"), 16n, catchR], __th_4);
-  const __th_6 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 360n, 17n, __th_5);
-  const __th_7 = cons([sym("ldr-x"), 9n, 28n, 208n], __th_6);
-  const __th_8 = cons([sym("cmp-i"), 9n, 0n], __th_7);
-  const __th_9 = cons([sym("bcond"), "eq", cbZero], __th_8);
-  const __th_10 = cons([sym("add-i"), 10n, 9n, 32n], __th_9);
-  const __th_11 = cons([sym("add-i12"), 11n, 28n, 15n], __th_10);
-  const __th_12 = cons([sym("add-i"), 11n, 11n, 1952n], __th_11);
-  const __th_13 = cons([sym("cmp-r"), 10n, 11n], __th_12);
-  const __th_14 = cons([sym("bcond"), "ne", cbNj], __th_13);
-  const __th_15 = cons([sym("add-i12"), 10n, 28n, 16n], __th_14);
-  const __th_16 = cons([sym("add-i"), 10n, 10n, 1088n], __th_15);
-  const __th_17 = cons([sym("b"), cbPush], __th_16);
-  const __th_18 = cons([sym("lbl"), cbNj], __th_17);
-  const __th_19 = cons([sym("add-i12"), 11n, 28n, 17n], __th_18);
-  const __th_20 = cons([sym("cmp-r"), 10n, 11n], __th_19);
-  const __th_21 = cons(
-    [
-      (
-        (al_truthy(libP) && (!al_truthy(xaObjLeafShortCatchP(tgtDesc))))
-          ? sym("bcond-far")
-          : sym("bcond")
-      ),
-      "cs",
-      "rt_err_catch_depth"
-    ],
-    __th_20
-  );
-  const __th_22 = cons([sym("b"), cbPush], __th_21);
-  const __th_23 = cons([sym("lbl"), cbZero], __th_22);
-  const __th_24 = cons([sym("add-i12"), 10n, 28n, 2n], __th_23);
-  const __th_25 = cons([sym("add-i"), 10n, 10n, 512n], __th_24);
-  const __th_26 = cons([sym("lbl"), cbPush], __th_25);
-  const __th_27 = cons([sym("str-x"), 9n, 10n, 0n], __th_26);
-  const __th_28 = cons([sym("str-x"), 29n, 10n, 8n], __th_27);
-  const __th_29 = cons([sym("add-i"), 16n, 31n, 0n], __th_28);
-  const __th_30 = cons([sym("str-x"), 16n, 10n, 16n], __th_29);
-  const __th_31 = cons([sym("adr-lbl"), 16n, "rt_bad_ret"], __th_30);
-  const __th_32 = cons([sym("str-x"), 16n, 10n, 24n], __th_31);
-  const __th_33 = cons([sym("str-x"), 10n, 28n, 208n], __th_32);
-  const __th_34 = cons([sym("lbl"), bodyLbl], __th_33);
-  return xaBeA64TrampClearErrOnto(libP, lseP, (".Ltramp_clre_" + cSym), (".Ltramp_retre_" + cSym), __th_34);
+    const __th_26 = cons([sym("lbl"), cbPush], __th_25);
+    const __th_27 = cons([sym("str-x"), 9n, 10n, 0n], __th_26);
+    const __th_28 = cons([sym("str-x"), 29n, 10n, 8n], __th_27);
+    const __th_29 = cons([sym("add-i"), 16n, 31n, 0n], __th_28);
+    const __th_30 = cons([sym("str-x"), 16n, 10n, 16n], __th_29);
+    const __th_31 = cons([sym("adr-lbl"), 16n, "rt_bad_ret"], __th_30);
+    const __th_32 = cons([sym("str-x"), 16n, 10n, 24n], __th_31);
+    const __th_33 = cons([sym("str-x"), 10n, 28n, 208n], __th_32);
+    const __th_34 = cons([sym("lbl"), bodyLbl], __th_33);
+    return xaBeA64TrampClearErrOnto(libP, lseP, (".Ltramp_clre_" + cSym), (".Ltramp_retre_" + cSym), __th_34);
+  }
 }
 
-/** Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant). */
+/**
+ * Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+ * When `out-p == 'size` (`-Os`), emits one compact call to `__xa_a64_tramp_exit_os`.
+ */
 // local
 function xaBeA64TrampExitOnto(cSym, tcSpecs, base, reentOff, libP, lseP, outP, acc) {
-  const reentEx = (".Ltramp_rex_" + cSym);
-  const clnF = (".Ltramp_clnf_" + cSym);
-  const clnR = (".Ltramp_clnr_" + cSym);
-  const epiOk = (".Ltramp_epok_" + cSym);
-  const __th_1 = acc;
-  const __th_2 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, reentOff, 17n, __th_1);
-  const __th_3 = cons([sym("cbnz"), 16n, reentEx], __th_2);
-  const __th_4 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70064n, 17n, __th_3);
-  const __th_5 = cons([sym("cbz"), 16n, clnF], __th_4);
-  const __th_6 = cons([sym("movz"), 0n, 0n, 0n], __th_5);
-  const __th_7 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_6);
-  const __th_8 = cons([sym("lbl"), clnF], __th_7);
-  const __th_9 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 208n, 17n, __th_8);
-  const __th_10 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 200n, 17n, __th_9);
-  const __th_11 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 224n, 17n, __th_10);
-  const __th_12 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_11);
-  const __th_13 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_12);
-  const __th_14 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_13);
-  const __th_15 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_14);
-  const __th_16 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_15);
-  const __th_17 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_16);
-  const __th_18 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_17);
-  const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_18);
-  const __th_20 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 70040n, 17n, __th_19);
-  const __th_21 = cons([sym("b"), epiOk], __th_20);
-  const __th_22 = cons([sym("lbl"), reentEx], __th_21);
-  const __th_23 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 400n)), 17n, __th_22);
-  const __th_24 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70064n, 17n, __th_23);
-  const __th_25 = cons([sym("cmp-r"), 16n, 0n], __th_24);
-  const __th_26 = cons([sym("bcond"), "eq", clnR], __th_25);
-  const __th_27 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_26);
-  const __th_28 = cons([sym("lbl"), clnR], __th_27);
-  const __th_29 = xaBeA64TrampRestTcOpt(tcSpecs, base, outP, __th_28);
-  const __th_30 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_29);
-  const __th_31 = cons([sym("sub-i"), 16n, 16n, 1n], __th_30);
-  const __th_32 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_31);
-  const __th_33 = cons([sym("lbl"), epiOk], __th_32);
-  const __th_34 = xaBeA64TrampClearErrOnto(libP, lseP, (".Ltramp_clrx_" + cSym), (".Ltramp_retrx_" + cSym), __th_33);
-  const __th_35 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_34);
-  return xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_35);
+  if (al_eq(outP, sym("size"))) {
+    const __th_1 = acc;
+    const __th_2 = xaBeA64EmitAddOffOnto(9n, 31n, al_wrap((base + 288n)), 17n, __th_1);
+    return cons([sym("bl"), "__xa_a64_tramp_exit_os"], __th_2);
+  } else {
+    const reentEx = (".Ltramp_rex_" + cSym);
+    const clnF = (".Ltramp_clnf_" + cSym);
+    const clnR = (".Ltramp_clnr_" + cSym);
+    const epiOk = (".Ltramp_epok_" + cSym);
+    const __th_1 = acc;
+    const __th_2 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, reentOff, 17n, __th_1);
+    const __th_3 = cons([sym("cbnz"), 16n, reentEx], __th_2);
+    const __th_4 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70064n, 17n, __th_3);
+    const __th_5 = cons([sym("cbz"), 16n, clnF], __th_4);
+    const __th_6 = cons([sym("movz"), 0n, 0n, 0n], __th_5);
+    const __th_7 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_6);
+    const __th_8 = cons([sym("lbl"), clnF], __th_7);
+    const __th_9 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 208n, 17n, __th_8);
+    const __th_10 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 200n, 17n, __th_9);
+    const __th_11 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 224n, 17n, __th_10);
+    const __th_12 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_11);
+    const __th_13 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_12);
+    const __th_14 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_13);
+    const __th_15 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_14);
+    const __th_16 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_15);
+    const __th_17 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_16);
+    const __th_18 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_17);
+    const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_18);
+    const __th_20 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 70040n, 17n, __th_19);
+    const __th_21 = cons([sym("b"), epiOk], __th_20);
+    const __th_22 = cons([sym("lbl"), reentEx], __th_21);
+    const __th_23 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 400n)), 17n, __th_22);
+    const __th_24 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70064n, 17n, __th_23);
+    const __th_25 = cons([sym("cmp-r"), 16n, 0n], __th_24);
+    const __th_26 = cons([sym("bcond"), "eq", clnR], __th_25);
+    const __th_27 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_26);
+    const __th_28 = cons([sym("lbl"), clnR], __th_27);
+    const __th_29 = xaBeA64TrampRestTcOpt(tcSpecs, base, outP, __th_28);
+    const __th_30 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_29);
+    const __th_31 = cons([sym("sub-i"), 16n, 16n, 1n], __th_30);
+    const __th_32 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_31);
+    const __th_33 = cons([sym("lbl"), epiOk], __th_32);
+    const __th_34 = xaBeA64TrampClearErrOnto(libP, lseP, (".Ltramp_clrx_" + cSym), (".Ltramp_retrx_" + cSym), __th_33);
+    const __th_35 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_34);
+    return xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_35);
+  }
 }
 
-/** Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes). */
+/**
+ * Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes).
+ * When `out-p == 'size` (`-Os`), emits one compact catch stub calling `__xa_a64_tramp_catch_os`.
+ */
 // local
 function xaBeA64TrampCatchOnto(cSym, tcSpecs, base, retTy, onErr, outP, epiLbl, acc) {
   const catchF = (".Ltramp_catf_" + cSym);
   const catchR = (".Ltramp_catr_" + cSym);
-  const __th_1 = acc;
-  const __th_2 = cons([sym("lbl"), catchF], __th_1);
-  const __th_3 = cons([sym("movz"), 19n, 7n, 0n], __th_2);
-  const __th_4 = cons([sym("movz"), 20n, 7n, 0n], __th_3);
-  const __th_5 = cons([sym("movz"), 21n, 7n, 0n], __th_4);
-  const __th_6 = cons([sym("movz"), 22n, 7n, 0n], __th_5);
-  const __th_7 = xaBeA64EmitLoadOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_6);
-  const __th_8 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_7);
-  const __th_9 = cons([sym("add-i"), 31n, 16n, 0n], __th_8);
-  const __th_10 = cons([sym("bl"), "rt_ffi_set_last_err_val"], __th_9);
-  const __th_11 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 368n)), 17n, __th_10);
-  const __th_12 = cons([sym("movz"), 1n, 1n, 0n], __th_11);
-  const __th_13 = cons([sym("bl"), "rt_arena_unwind_to_depth"], __th_12);
-  const __th_14 = cons([sym("movz"), 0n, 0n, 0n], __th_13);
-  const __th_15 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_14);
-  const __th_16 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 208n, 17n, __th_15);
-  const __th_17 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 63392n, 17n, __th_16);
-  const __th_18 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 200n, 17n, __th_17);
-  const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 224n, 17n, __th_18);
-  const __th_20 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_19);
-  const __th_21 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_20);
-  const __th_22 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_21);
-  const __th_23 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_22);
-  const __th_24 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_23);
-  const __th_25 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_24);
-  const __th_26 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_25);
-  const __th_27 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_26);
-  const __th_28 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_27);
-  const __th_29 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_28);
-  const __th_30 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 70040n, 17n, __th_29);
-  const __th_31 = xaBeA64TrampErrRet(retTy, onErr, __th_30);
-  const __th_32 = cons([sym("b"), epiLbl], __th_31);
-  const __th_33 = cons([sym("lbl"), catchR], __th_32);
-  const __th_34 = cons([sym("movz"), 19n, 7n, 0n], __th_33);
-  const __th_35 = cons([sym("movz"), 20n, 7n, 0n], __th_34);
-  const __th_36 = cons([sym("movz"), 21n, 7n, 0n], __th_35);
-  const __th_37 = cons([sym("movz"), 22n, 7n, 0n], __th_36);
-  const __th_38 = xaBeA64EmitLoadOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_37);
-  const __th_39 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_38);
-  const __th_40 = cons([sym("add-i"), 31n, 16n, 0n], __th_39);
-  const __th_41 = cons([sym("bl"), "rt_ffi_set_last_err_val"], __th_40);
-  const __th_42 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 368n)), 17n, __th_41);
-  const __th_43 = cons([sym("movz"), 1n, 1n, 0n], __th_42);
-  const __th_44 = cons([sym("bl"), "rt_arena_unwind_to_depth"], __th_43);
-  const __th_45 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 400n)), 17n, __th_44);
-  const __th_46 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_45);
-  const __th_47 = xaBeA64TrampRestTcOpt(tcSpecs, base, outP, __th_46);
-  const __th_48 = cons([sym("movz"), 16n, 1n, 0n], __th_47);
-  const __th_49 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70048n, 17n, __th_48);
-  const __th_50 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_49);
-  const __th_51 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_50);
-  const __th_52 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_51);
-  const __th_53 = cons([sym("sub-i"), 16n, 16n, 1n], __th_52);
-  const __th_54 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_53);
-  const __th_55 = xaBeA64TrampErrRet(retTy, onErr, __th_54);
-  return cons([sym("b"), epiLbl], __th_55);
+  if (al_eq(outP, sym("size"))) {
+    const __th_1 = acc;
+    const __th_2 = cons([sym("lbl"), catchR], __th_1);
+    const __th_3 = xaBeA64EmitLoadOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_2);
+    const __th_4 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_3);
+    const __th_5 = cons([sym("add-i"), 31n, 16n, 0n], __th_4);
+    const __th_6 = xaBeA64EmitAddOffOnto(9n, 31n, al_wrap((base + 288n)), 17n, __th_5);
+    const __th_7 = cons([sym("bl"), "__xa_a64_tramp_catch_os"], __th_6);
+    const __th_8 = xaBeA64TrampErrRet(retTy, onErr, __th_7);
+    return cons([sym("b"), epiLbl], __th_8);
+  } else {
+    const __th_1 = acc;
+    const __th_2 = cons([sym("lbl"), catchF], __th_1);
+    const __th_3 = cons([sym("movz"), 19n, 7n, 0n], __th_2);
+    const __th_4 = cons([sym("movz"), 20n, 7n, 0n], __th_3);
+    const __th_5 = cons([sym("movz"), 21n, 7n, 0n], __th_4);
+    const __th_6 = cons([sym("movz"), 22n, 7n, 0n], __th_5);
+    const __th_7 = xaBeA64EmitLoadOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_6);
+    const __th_8 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_7);
+    const __th_9 = cons([sym("add-i"), 31n, 16n, 0n], __th_8);
+    const __th_10 = cons([sym("bl"), "rt_ffi_set_last_err_val"], __th_9);
+    const __th_11 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 368n)), 17n, __th_10);
+    const __th_12 = cons([sym("movz"), 1n, 1n, 0n], __th_11);
+    const __th_13 = cons([sym("bl"), "rt_arena_unwind_to_depth"], __th_12);
+    const __th_14 = cons([sym("movz"), 0n, 0n, 0n], __th_13);
+    const __th_15 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_14);
+    const __th_16 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 208n, 17n, __th_15);
+    const __th_17 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 63392n, 17n, __th_16);
+    const __th_18 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 200n, 17n, __th_17);
+    const __th_19 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 224n, 17n, __th_18);
+    const __th_20 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 304n)), 17n, __th_19);
+    const __th_21 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 320n, 17n, __th_20);
+    const __th_22 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 312n)), 17n, __th_21);
+    const __th_23 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 504n, 17n, __th_22);
+    const __th_24 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 368n)), 17n, __th_23);
+    const __th_25 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 65496n, 17n, __th_24);
+    const __th_26 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 31n, al_wrap((base + 384n)), 17n, __th_25);
+    const __th_27 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 216n, 17n, __th_26);
+    const __th_28 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_27);
+    const __th_29 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_28);
+    const __th_30 = xaBeA64EmitStoreOffOnto(sym("x"), 31n, 28n, 70040n, 17n, __th_29);
+    const __th_31 = xaBeA64TrampErrRet(retTy, onErr, __th_30);
+    const __th_32 = cons([sym("b"), epiLbl], __th_31);
+    const __th_33 = cons([sym("lbl"), catchR], __th_32);
+    const __th_34 = cons([sym("movz"), 19n, 7n, 0n], __th_33);
+    const __th_35 = cons([sym("movz"), 20n, 7n, 0n], __th_34);
+    const __th_36 = cons([sym("movz"), 21n, 7n, 0n], __th_35);
+    const __th_37 = cons([sym("movz"), 22n, 7n, 0n], __th_36);
+    const __th_38 = xaBeA64EmitLoadOffOnto(sym("x"), 29n, 28n, 344n, 17n, __th_37);
+    const __th_39 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 352n, 17n, __th_38);
+    const __th_40 = cons([sym("add-i"), 31n, 16n, 0n], __th_39);
+    const __th_41 = cons([sym("bl"), "rt_ffi_set_last_err_val"], __th_40);
+    const __th_42 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 368n)), 17n, __th_41);
+    const __th_43 = cons([sym("movz"), 1n, 1n, 0n], __th_42);
+    const __th_44 = cons([sym("bl"), "rt_arena_unwind_to_depth"], __th_43);
+    const __th_45 = xaBeA64EmitLoadOffOnto(sym("x"), 0n, 31n, al_wrap((base + 400n)), 17n, __th_44);
+    const __th_46 = cons([sym("bl"), "rt_ffi_cleanup_unwind"], __th_45);
+    const __th_47 = xaBeA64TrampRestTcOpt(tcSpecs, base, outP, __th_46);
+    const __th_48 = cons([sym("movz"), 16n, 1n, 0n], __th_47);
+    const __th_49 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70048n, 17n, __th_48);
+    const __th_50 = xaBeA64EmitStoreOffOnto(sym("x"), 27n, 28n, 70016n, 17n, __th_49);
+    const __th_51 = xaBeA64EmitStoreOffOnto(sym("x"), 26n, 28n, 70024n, 17n, __th_50);
+    const __th_52 = xaBeA64EmitLoadOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_51);
+    const __th_53 = cons([sym("sub-i"), 16n, 16n, 1n], __th_52);
+    const __th_54 = xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, 70040n, 17n, __th_53);
+    const __th_55 = xaBeA64TrampErrRet(retTy, onErr, __th_54);
+    return cons([sym("b"), epiLbl], __th_55);
+  }
 }
 
 /**

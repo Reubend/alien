@@ -2142,11 +2142,19 @@ def xa_air_pwf_ptw_elig_p(fn):
                             (
                                 (
                                     (
-                                        xa_air_pwf_ptw_val_param_p(xa_air_blk_params(bs[0]))
-                                        if (not ((nl >= 5) and al_truthy(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))
+                                        (
+                                            (
+                                                xa_air_pwf_ptw_val_param_p(xa_air_blk_params(bs[0]))
+                                                if (not ((nl >= 5) and al_truthy(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))
+                                                else None
+                                            )
+                                            if (not al_truthy(xa_air_ptw_forbid_attr_p(fn)))
+                                            else None
+                                        )
+                                        if (not al_truthy(xa_air_v_has_attr_p(at, "wasm-compact")))
                                         else None
                                     )
-                                    if (not al_truthy(xa_air_ptw_forbid_attr_p(fn)))
+                                    if (not al_truthy(xa_air_v_has_attr_p(at, "opt-size")))
                                     else None
                                 )
                                 if (not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))

@@ -6625,10 +6625,10 @@ func xaBeA64PeepPostLiveEx(_ ir: Any?, _ refM: Any?, _ flagM: Any?) -> Any? {
     }
 }
 
-/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-private func xaBeA64TrampSaveTcX9(_ specs: Any?, _ acc: Any?) -> Any? {
+/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+func xaBeA64TrampSaveTcX9Body(_ specs: Any?, _ acc: Any?) -> Any? {
     if specs == nil {
-        return (["ret"], acc)
+        return acc
     } else {
         let sp = specs.0
         let tcOff = nth(0, sp)
@@ -6637,12 +6637,12 @@ private func xaBeA64TrampSaveTcX9(_ specs: Any?, _ acc: Any?) -> Any? {
         let a1 = xaBeA64EmitLoadOffOnto("x", 16, 28, tcOff, 17, acc)
         let a2 = xaBeA64EmitStoreOffOnto("x", 16, 9, rel, 17, a1)
         let a3 = (resetVal == nil ? a2 : xaBeA64EmitStoreOffOnto("x", 16, 28, tcOff, 17, xaBeA64EmitImm64Onto(16, resetVal, a2)))
-        return xaBeA64TrampSaveTcX9(specs.1, a3)
+        return xaBeA64TrampSaveTcX9Body(specs.1, a3)
     }
 }
 
 /// Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-private func xaBeA64TrampRestTcX9(_ specs: Any?, _ acc: Any?) -> Any? {
+func xaBeA64TrampRestTcX9(_ specs: Any?, _ acc: Any?) -> Any? {
     if specs == nil {
         return (["ret"], acc)
     } else {
@@ -6659,7 +6659,7 @@ private func xaBeA64TrampRestTcX9(_ specs: Any?, _ acc: Any?) -> Any? {
 /// Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 func xaBeA64TrampSharedHelpers() -> Any? {
     let specs = xaBeA64TrampTcSpecs()
-    let __th_1 = xaBeA64TrampSaveTcX9(specs, [["lbl", "__xa_a64_tramp_tc_save"]])
+    let __th_1 = (["ret"], xaBeA64TrampSaveTcX9Body(specs, [["lbl", "__xa_a64_tramp_tc_save"]]))
     let __th_2 = (["lbl", "__xa_a64_tramp_tc_rest"], __th_1)
     let __th_3 = xaBeA64TrampRestTcX9(specs, __th_2)
     return reverse(__th_3)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 194 fns, 0 structs | 22 effectful]
+// [Alien pure view (cpp) | 196 fns, 0 structs | 22 effectful]
 
 #include <any>
 #include <cstddef>
@@ -1284,11 +1284,29 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
+/// True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
+[[nodiscard]] AlVal xa_obj_a64_ir_uses_bl_p(auto ir, auto sym) {
+  if (al_is_null(ir)) {
+    return nullptr;
+  } else if (al_is_pair(al_head(ir)) &&
+    al_eq(al_head(al_head(ir)), al_sym("bl")) &&
+    al_equal(al_nth(int64_t{1}, al_head(ir)), sym)) {
+    return true;
+  } else {
+    return xa_obj_a64_ir_uses_bl_p(al_tail(ir), sym);
+  }
+}
+
 /// Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 [[nodiscard]] AlVal xa_obj_a64_emit_tramps_indexed_loop(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto lib_p, auto idx, auto lse_p, auto out_p, auto acc) {
   if (al_is_null(exps)) {
     const auto base = xa_obj_flatten_irs_rev(al_reverse(acc), nullptr);
-    if (al_truthy(out_p)) {
+    if (al_eq(out_p, al_sym("size")) &&
+      al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_enter_os"))) {
+      return xa_append_fast(base, xa_be_a64_tramp_shared_helpers_os(lib_p, tgt_desc, lse_p));
+    } else if (al_truthy(out_p) &&
+      (!(al_eq(out_p, al_sym("size")))) &&
+      al_truthy(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_tc_save"))) {
       return xa_append_fast(base, xa_be_a64_tramp_shared_helpers());
     } else {
       return base;
@@ -1330,6 +1348,30 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     idx,
     lse_p,
     al_is_pair(exps),
+    acc
+  );
+}
+
+/// Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
+[[nodiscard]] AlVal xa_obj_a64_emit_tramps_indexed_size(auto exps, auto lib_pfx, auto tgt_desc, auto fn_lbl_map, auto lib_p, auto idx, auto lse_p, auto size_p, auto acc) {
+  const auto out_p = [&]() -> AlVal {
+    if (!al_is_pair(exps)) {
+      return nullptr;
+    } else if (al_truthy(size_p)) {
+      return al_sym("size");
+    } else {
+      return true;
+    }
+  }();
+  return xa_obj_a64_emit_tramps_indexed_loop(
+    exps,
+    lib_pfx,
+    tgt_desc,
+    fn_lbl_map,
+    lib_p,
+    idx,
+    lse_p,
+    out_p,
     acc
   );
 }
@@ -3428,7 +3470,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
     const auto exp_idx0 = al_if((al_truthy(lib_p) && al_is_pair(exps) && (!al_truthy(skip_leaf))), [&]() { return xa_be_a64_leaf_index(xa_air_mod_funcs(lmod1), u_irs, AlMap{}); }, [&]() { return nullptr; });
     const auto exp_md = al_if((al_truthy(exp_idx0) && al_is_pair(xa_air_mod_data(lmod1))), [&]() { return xa_be_leaf_mod_data_pack(xa_air_mod_data(lmod1)); }, [&]() { return nullptr; });
     const auto exp_idx = al_if((al_truthy(exp_idx0) && al_truthy(exp_md)), [&]() { return al_put(exp_idx0, al_sym("xa-leaf-mod-data"), exp_md); }, [&]() { return exp_idx0; });
-    const auto exp_ir = xa_obj_a64_emit_tramps_indexed(
+    const auto exp_ir = xa_obj_a64_emit_tramps_indexed_size(
       exps,
       lib_pfx,
       tgt_desc,
@@ -3436,6 +3478,7 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
       lib_p,
       exp_idx,
       xa_be_a64_use_lse_p(cmod0),
+      xa_obj_lmod_opt_size_p(lmod1),
       nullptr
     );
     const auto cb_ir = xa_be_a64_emit_callback_tramps_lse(

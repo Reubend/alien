@@ -643,7 +643,9 @@ fn xa_air_r9td_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r9_tail_dup_fn(fn_: Val) -> Val {
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
+        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "wasm-compact")))) {
         fn_
     } else {
         let f1 = xa_air_r9td_rounds(fn_, 4);
@@ -2595,7 +2597,10 @@ fn xa_air_r10tu_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r10_thread_hot_ult_fn(fn_: Val) -> Val {
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
+    let at = xa_air_fn_attrs(fn_);
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact")))) {
         fn_
     } else {
         xa_air_r10tu_rounds(fn_, 6)
@@ -2755,7 +2760,10 @@ fn xa_air_r10se_rounds(fn_: Val, rem: i64) -> Val {
 }
 
 pub fn xa_air_opt_r10_sink_edge_alu_fn(fn_: Val) -> Val {
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
+    let at = xa_air_fn_attrs(fn_);
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact")))) {
         fn_
     } else {
         xa_air_r10se_rounds(fn_, 4)

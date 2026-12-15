@@ -1021,7 +1021,10 @@ private fun xaAirR2jtRounds(fn: Any?, rem: Long): Any? {
 }
 
 fun xaAirOptR2JthreadFn(fn: Any?): Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != null)) {
+    val at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != null) ||
+        (xaAirVHasAttrP(at, "opt-size")) != null ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != null) {
         return fn
     } else {
         return xaAirR2jtRounds(fn, 4L)
@@ -1208,7 +1211,9 @@ private fun xaAirR2s2Find(fn: Any?, blocks: List<Any?>, b: Long, nb: Long, blkid
 }
 
 fun xaAirOptR2Unroll2StridedFn(fn: Any?): Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != null)) {
+    if (!(xaAirOptLoopEnabledP(fn) != null) ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != null ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")) != null) {
         return fn
     } else {
         val blocks = xaAirFnBlocks(fn)

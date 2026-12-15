@@ -2988,41 +2988,49 @@ def xa_air_ptw_root_analyze(fn, all_names, env):
                                             (
                                                 (
                                                     (
-                                                        al_or(
-                                                            xa_air_pwf_any_probe_p(blocks, 0, nb),
-                                                            lambda: xa_air_ptw_root_has_twin_call_p(blocks, 0, nb, twins)
+                                                        (
+                                                            (
+                                                                al_or(
+                                                                    xa_air_pwf_any_probe_p(blocks, 0, nb),
+                                                                    lambda: xa_air_ptw_root_has_twin_call_p(blocks, 0, nb, twins)
+                                                                )
+                                                                if (not al_truthy(xa_air_ptw_root_has_handler_p(blocks, 0, nb)))
+                                                                else None
+                                                            )
+                                                            if al_truthy(xa_air_ptw_has_loop_p(blocks, 0, nb))
+                                                            else None
                                                         )
-                                                        if (not al_truthy(xa_air_ptw_root_has_handler_p(blocks, 0, nb)))
+                                                        if (not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn)))))
                                                         else None
                                                     )
-                                                    if al_truthy(xa_air_ptw_has_loop_p(blocks, 0, nb))
+                                                    if (not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn)))))
                                                     else None
                                                 )
-                                                if (not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn)))))
+                                                if (not ((nm + "__pwf") in all_names))
                                                 else None
                                             )
-                                            if (not al_truthy(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn)))))
+                                            if (not ((nl >= 5) and al_truthy(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))
                                             else None
                                         )
-                                        if (not ((nm + "__pwf") in all_names))
+                                        if (not al_truthy(xa_air_ptw_forbid_attr_p(fn)))
                                         else None
                                     )
-                                    if (not ((nl >= 5) and al_truthy(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))
+                                    if (not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))
                                     else None
                                 )
-                                if (not al_truthy(xa_air_ptw_forbid_attr_p(fn)))
+                                if (not al_truthy(xa_air_v_has_attr_p(at, "wproof-calls")))
                                 else None
                             )
-                            if (not al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))
+                            if (not al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))
                             else None
                         )
-                        if (not al_truthy(xa_air_v_has_attr_p(at, "wproof-calls")))
+                        if (not al_truthy(xa_air_v_has_attr_p(at, "entry")))
                         else None
                     )
-                    if (not al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))
+                    if (not al_truthy(xa_air_v_has_attr_p(at, "wasm-compact")))
                     else None
                 )
-                if (not al_truthy(xa_air_v_has_attr_p(at, "entry")))
+                if (not al_truthy(xa_air_v_has_attr_p(at, "opt-size")))
                 else None
             )
             if al_truthy(xa_air_v_has_attr_p(at, "loop-opt"))

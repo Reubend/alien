@@ -3074,7 +3074,7 @@ fun xaAirM4bRtDataOptsTbl(bcloRefs: Any?, jitSyms: Any?, bcloTbl: Any?): Any? {
         label("rt_uring_tab"),
         zeroBytes(8208L),
         label("rt_slab_pool"),
-        zeroBytes(536L),
+        zeroBytes(544L),
         align16(),
         label("m4b_shani_shuf"),
         xaRtActEmitU32sOnto(listOf(66051L, 67438087L, 134810123L, 202182159L)),

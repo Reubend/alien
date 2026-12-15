@@ -1923,7 +1923,15 @@ fun xaAirPwfRun(fn: Any?, blocks: Any?, nb: Any?, roFns: Any?): Any? {
     val defs0 = xaAirPwfDefs(blocks, 0L, nb, null, 0L, emptyMap())
     val uses0 = xaAirPwfUses(blocks, 0L, nb, emptyMap())
     val sites0 = xaAirPwfSites(blocks, 0L, nb, preds0, defs0, uses0, blkidx0, null)
-    val fnC = if (xaListLen(sites0) >= 2L) xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, cfg0.second, uses0, sites0) else fn
+    val fnC = run {
+        if (xaListLen(sites0) >= 2L &&
+            !((xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != null) &&
+            !((xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")) != null)) {
+            xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, cfg0.second, uses0, sites0)
+        } else {
+            fn
+        }
+    }
     val fused = !(fnC == fn)
     val fn_2 = fnC
     val blocks_2 = if (fused != null) xaAirFnBlocks(fn_2) else blocks

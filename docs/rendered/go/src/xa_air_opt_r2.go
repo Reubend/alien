@@ -1306,7 +1306,10 @@ func xaAirR2jtRounds(fn any, rem int64) any {
 }
 
 func xaAirOptR2JthreadFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	at := xaAirFnAttrs(fn)
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wasm-compact"))) {
 		return fn
 	} else {
 		return xaAirR2jtRounds(fn, 4)
@@ -1650,7 +1653,9 @@ func xaAirR2s2Find(fn any, blocks []any, b int64, nb int64, blkidx any, predsM a
 }
 
 func xaAirOptR2Unroll2StridedFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact"))) {
 		return fn
 	} else {
 		blocks := xaAirFnBlocks(fn)

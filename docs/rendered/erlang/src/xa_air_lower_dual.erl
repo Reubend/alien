@@ -5914,7 +5914,10 @@ xa_air_r2u_scan_fn(Fn, B, Nb, PredsM, Idom, InstTgts, DefM, Vt) ->
 
 % -spec xa_air_r2u_rounds(any(), integer()) -> any().
 xa_air_r2u_rounds(Fn, Rem) ->
-    case (Rem =< 0) of
+    At = xa_air_fn_attrs(Fn),
+    case ((Rem =< 0) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
         true -> Fn;
         false ->
             Blocks = xa_air_fn_blocks(Fn),

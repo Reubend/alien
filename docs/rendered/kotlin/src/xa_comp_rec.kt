@@ -3009,6 +3009,8 @@ private fun xaAirPtwAnalyzeFn(fn: Any?, allNames: Any?): Any? {
         !((xaAirVHasAttrP(attrs, "acr-preempt")) != null) &&
         !((xaAirVHasAttrP(attrs, "wproof-calls")) != null) &&
         !((xaAirVHasAttrP(attrs, "ffi-export")) != null) &&
+        !((xaAirVHasAttrP(attrs, "opt-size")) != null) &&
+        !((xaAirVHasAttrP(attrs, "wasm-compact")) != null) &&
         !(flen >= 5L && (stringEqAt(fname, flen - 5L, "__pwf")) != null) &&
         !(allNames.containsKey(fname + "__pwf")) &&
         !(xaAirPtwHasPfxP(mapKeys(xaAirFnBlkidx(fn))) != null) &&
@@ -5571,11 +5573,12 @@ fun xaAirWproofLCheckPreIpa(fns: Any?, acc: Any?): Any? {
 
 fun xaAirPtwPostFnsData(fns: Any?, modData: Any?): Any? {
     val fns0 = xaAirWproofLCheckPreIpa(fns, null)
+    val loP = xaAirOptParAnyLoopOptP(fns0)
     val o2P = xaAirAnyO2NonSizeP(fns0)
     val fns1 = xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(fns0, modData))
     val fns2 = if (o2P != null && xaAirFnsX64TgtP(fns1) != null) xaAirIpaSvnmPromoteX64(fns1) else fns1
     val p1 = xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, xaAirPwfRoFns(fns2, emptyMap()), null))
-    return xaAirWproofLCheckPreIpa(if (o2P != null) xaAirOptR2PostModData(p1, modData) else p1, null)
+    return xaAirWproofLCheckPreIpa(if (loP != null) xaAirOptR2PostModData(p1, modData) else p1, null)
 }
 
 private fun xaAirPtwPostParTask(t0: Any?): Any? {

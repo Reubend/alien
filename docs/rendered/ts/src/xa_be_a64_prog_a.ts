@@ -527,7 +527,7 @@ function xaBeA64RtDataGlobalsBaseCore(): unknown {
     [sym("lbl"), "rt_uring_tab"],
     [sym("zeros"), 8208n],
     [sym("lbl"), "rt_slab_pool"],
-    [sym("zeros"), 536n],
+    [sym("zeros"), 544n],
     [sym("lbl"), "rt_opt_sbworker"],
     [sym("u64"), 0n],
     [sym("lbl"), "a64_opt_call_cstr"],

@@ -559,7 +559,9 @@ def xa_air_r9td_rounds(fn, rem: int):
                 return xa_air_r9td_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r9_tail_dup_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))):
         return fn
     else:
         f1 = xa_air_r9td_rounds(fn, 4)
@@ -2255,7 +2257,10 @@ def xa_air_r10tu_rounds(fn, rem: int):
                 return xa_air_r10tu_rounds(f1, al_wrap((rem - 1)))
 
 def xa_air_opt_r10_thread_hot_ult_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    at = xa_air_fn_attrs(fn)
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         return xa_air_r10tu_rounds(fn, 6)
@@ -2387,7 +2392,10 @@ def xa_air_r10se_rounds(fn, rem: int):
                 return xa_air_r10se_rounds(xa_air_opt_rebuild_fn(fn, b1), al_wrap((rem - 1)))
 
 def xa_air_opt_r10_sink_edge_alu_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    at = xa_air_fn_attrs(fn)
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         return xa_air_r10se_rounds(fn, 4)

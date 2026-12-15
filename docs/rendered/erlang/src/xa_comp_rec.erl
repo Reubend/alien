@@ -2870,6 +2870,8 @@ xa_air_ptw_analyze_fn(Fn, AllNames) ->
                         (not al_truthy(xa_air_v_has_attr_p(Attrs, "acr-preempt"))) andalso
                         (not al_truthy(xa_air_v_has_attr_p(Attrs, "wproof-calls"))) andalso
                         (not al_truthy(xa_air_v_has_attr_p(Attrs, "ffi-export"))) andalso
+                        (not al_truthy(xa_air_v_has_attr_p(Attrs, "opt-size"))) andalso
+                        (not al_truthy(xa_air_v_has_attr_p(Attrs, "wasm-compact"))) andalso
                         (not ((Flen >= 5) andalso al_truthy(string_eq_at(Fname, al_wrap((Flen - 5)), "__pwf")))) andalso
                         (not maps:is_key((Fname ++ "__pwf"), AllNames)) andalso
                         (not al_truthy(xa_air_ptw_has_pfx_p(maps:keys(xa_air_fn_blkidx(Fn))))) andalso
@@ -5106,6 +5108,7 @@ xa_air_wproof_l_check_pre_ipa(Fns, Acc) ->
 
 xa_air_ptw_post_fns_data(Fns, ModData) ->
     Fns0 = xa_air_wproof_l_check_pre_ipa(Fns, nil),
+    LoP = xa_air_opt_par_any_loop_opt_p(Fns0),
     O2P = xa_air_any_o2_non_size_p(Fns0),
     Fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(Fns0, ModData)),
     Fns2 = case (al_truthy(O2P) andalso al_truthy(xa_air_fns_x64_tgt_p(Fns1))) of
@@ -5114,7 +5117,7 @@ xa_air_ptw_post_fns_data(Fns, ModData) ->
     end,
     P1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(Fns2, xa_air_pwf_ro_fns(Fns2, #{}), nil)),
     xa_air_wproof_l_check_pre_ipa(
-        case al_truthy(O2P) of
+        case al_truthy(LoP) of
             true -> xa_air_opt_r2_post_mod_data(P1, ModData);
             false -> P1
         end,

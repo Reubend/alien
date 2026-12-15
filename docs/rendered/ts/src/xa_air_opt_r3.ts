@@ -1603,8 +1603,10 @@ function xaAirR2ParMap(fns: unknown): unknown {
 }
 
 export function xaAirOptR2PostModData(fns: unknown, modData: unknown): unknown {
-  if ((!al_truthy(xaAirAnyO2NonSizeP(fns)))) {
+  if ((!al_truthy(xaAirOptParAnyLoopOptP(fns)))) {
     return fns;
+  } else if ((!al_truthy(xaAirAnyO2NonSizeP(fns)))) {
+    return xaAirOptR10PostModFns(xaAirR2ParMap(fns), null);
   } else {
     const f1 = xaAirOptR3InlPwfFns(fns);
     const f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData);
@@ -7952,9 +7954,12 @@ function xaAirR3ssRounds(fn: unknown, rem: bigint): unknown {
   }
 }
 
-/** Public Pass 2 entry: state-machine loop-header dispatch splitting. */
+/** Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact). */
 export function xaAirOptR3StateSplitFn(fn: unknown): unknown {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  const at = xaAirFnAttrs(fn);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     return xaAirR3ssRounds(xaAirR3ssElimInv(fn, 4n), 4n);

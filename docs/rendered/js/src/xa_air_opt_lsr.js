@@ -5505,10 +5505,12 @@ function xaAirR17cuRounds(fn, rem, uid) {
   }
 }
 
-/** Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`). */
+/** Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`). */
 function xaAirOptR17UnrollConstFn(fn) {
+  const at = xaAirFnAttrs(fn);
   if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
-    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")))) {
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     return xaAirR17cuRounds(fn, 8n, 0n);

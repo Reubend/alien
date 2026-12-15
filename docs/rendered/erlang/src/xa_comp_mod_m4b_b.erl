@@ -5819,7 +5819,7 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
     F0 = xa_air_wproof_l_check_pre_ipa(Mid, nil),
     F1 = xa_air_ipa_len_range_l_mod(F0, ModData),
     F1b = xa_air_opt_l_inline_ro_loop_fns(F1),
-    F2 = case al_truthy(O2P) of
+    F2 = case (al_truthy(O2P) andalso al_truthy(xa_air_any_o2_non_size_p(F1b))) of
         true -> xa_air_ipa_svnm_promote_x64(F1b);
         false -> F1b
     end,
@@ -5829,15 +5829,18 @@ xa_air_m4b_opt_hmod_par_small(Hmod, NoInlineP, O2P, Chk) ->
         false -> xa_air_m4b_seq_lpost_loop(F2, RoFns, nil)
     end,
     F3 = xa_air_opt_l_inline_straight_mod(F2p),
-    F4 = case ((not al_truthy(O2P)) orelse (not al_truthy(xa_air_any_o2_non_size_p(F3)))) of
+    F4 = case (not al_truthy(O2P)) of
         true -> F3;
-        false -> case (xa_list_len(F3) >= 8) of
-            true -> F3a = xa_air_opt_r3_prop_len_ret_fns_data(
-                xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(F3), ModData),
-                ModData
-            ),
-            xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(F3a, r2post, nil, 16), ModData);
-            false -> xa_air_opt_r2_post_mod_data(F3, ModData)
+        false -> case (not al_truthy(xa_air_any_o2_non_size_p(F3))) of
+            true -> xa_air_opt_r2_post_mod_data(F3, ModData);
+            false -> case (xa_list_len(F3) >= 8) of
+                true -> F3a = xa_air_opt_r3_prop_len_ret_fns_data(
+                    xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(F3), ModData),
+                    ModData
+                ),
+                xa_air_opt_r4_post_mod_data(xa_air_m4b_par_map_ord(F3a, r2post, nil, 16), ModData);
+                false -> xa_air_opt_r2_post_mod_data(F3, ModData)
+            end
         end
     end,
     F5 = xa_air_wproof_l_check_pre_ipa(F4, nil),

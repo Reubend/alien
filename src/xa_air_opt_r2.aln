@@ -415,7 +415,9 @@
             (xa-air-r2jt-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r))) (fx- rem 1))))))))
 
 (def xa-air-opt-r2-jthread-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn (xa-air-r2jt-rounds fn 4)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn (xa-air-r2jt-rounds fn 4))))
 
 (def- xa-air-r2us-count-calls ((blocks vec) (b i64) (nb i64) fname (acc i64)) -> i64
   (if (fx>= b nb) acc
@@ -490,7 +492,8 @@
                 (xa-air-r2s2-find fn blocks (fx+ b 1) nb blkidx preds-m idom inst-tgts)))))))))
 
 (def xa-air-opt-r2-unroll2-strided-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
+  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
+          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wasm-compact")) fn
     (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
       (if (fx< nb 3) fn
         (let* ((bi (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))

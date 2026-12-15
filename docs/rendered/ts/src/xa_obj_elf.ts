@@ -835,7 +835,10 @@ function xaObjRtBssPrunableP(nm: unknown): unknown {
                             al_equal(nm, "rt_pal_futex_table") ||
                             (
                               al_equal(nm, "rt_lib_init_errbuf") ||
-                              (al_equal(nm, "rt_lib_pool_thr") || al_equal(nm, "xa_qs_cells"))
+                              (
+                                al_equal(nm, "rt_lib_pool_thr") ||
+                                (al_equal(nm, "rt_slab_pool") || al_equal(nm, "xa_qs_cells"))
+                              )
                             )
                           )
                         )

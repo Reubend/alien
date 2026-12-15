@@ -1985,8 +1985,10 @@ func xaAirR2ParMap(fns any) any {
 }
 
 func xaAirOptR2PostModData(fns any, modData any) any {
-	if (!alTruthy(xaAirAnyO2NonSizeP(fns))) {
+	if (!alTruthy(xaAirOptParAnyLoopOptP(fns))) {
 		return fns
+	} else if (!alTruthy(xaAirAnyO2NonSizeP(fns))) {
+		return xaAirOptR10PostModFns(xaAirR2ParMap(fns), nil)
 	} else {
 		f1 := xaAirOptR3InlPwfFns(fns)
 		f2 := xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
@@ -9484,9 +9486,12 @@ func xaAirR3ssRounds(fn any, rem int64) any {
 	}
 }
 
-// Public Pass 2 entry: state-machine loop-header dispatch splitting.
+// Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 func xaAirOptR3StateSplitFn(fn any) any {
-	if (!alTruthy(xaAirOptLoopEnabledP(fn))) {
+	at := xaAirFnAttrs(fn)
+	if ((!alTruthy(xaAirOptLoopEnabledP(fn))) ||
+		alTruthy(xaAirVHasAttrP(at, "opt-size")) ||
+		alTruthy(xaAirVHasAttrP(at, "wasm-compact"))) {
 		return fn
 	} else {
 		return xaAirR3ssRounds(xaAirR3ssElimInv(fn, 4), 4)

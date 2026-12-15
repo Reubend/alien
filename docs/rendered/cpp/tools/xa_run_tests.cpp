@@ -3895,6 +3895,14 @@ using XrtCfg = std::unordered_map<std::string, AlVal>;
       int64_t{180}
     ),
     xrt_cmd_job(
+      "a64-os-size-and-tramp",
+      "",
+      xrt_aln_script(repo, "tests/multi_target/a64_os_size_and_tramp_test.aln", nullptr),
+      env,
+      wd,
+      int64_t{180}
+    ),
+    xrt_cmd_job(
       "alien-s-freestanding-core",
       "",
       xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", nullptr),

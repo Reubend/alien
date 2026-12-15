@@ -1880,12 +1880,14 @@ xa_air_r2_par_map(Fns) ->
     end.
 
 xa_air_opt_r2_post_mod_data(Fns, ModData) ->
-    case (not al_truthy(xa_air_any_o2_non_size_p(Fns))) of
+    case (not al_truthy(xa_air_opt_par_any_loop_opt_p(Fns))) of
         true -> Fns;
-        false ->
-            F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
+        false -> case (not al_truthy(xa_air_any_o2_non_size_p(Fns))) of
+            true -> xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(Fns), nil);
+            false -> F1 = xa_air_opt_r3_inl_pwf_fns(Fns),
             F2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(F1, ModData), ModData),
             xa_air_opt_r4_post_mod_data(xa_air_r2_par_map(F2), ModData)
+        end
     end.
 
 % local
@@ -9750,9 +9752,12 @@ xa_air_r3ss_rounds(Fn, Rem) ->
             end
     end.
 
-%% Public Pass 2 entry: state-machine loop-header dispatch splitting.
+%% Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 xa_air_opt_r3_state_split_fn(Fn) ->
-    case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
+    At = xa_air_fn_attrs(Fn),
+    case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
         true -> Fn;
         false -> xa_air_r3ss_rounds(xa_air_r3ss_elim_inv(Fn, 4), 4)
     end.

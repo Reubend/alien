@@ -6997,7 +6997,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
 }
 
 [[nodiscard]] AlVal xa_air_r2u_rounds(auto fn, int64_t rem) {
-  if (rem <= int64_t{0}) {
+  const auto at = xa_air_fn_attrs(fn);
+  if ((rem <= int64_t{0}) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     const auto blocks = xa_air_fn_blocks(fn);

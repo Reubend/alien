@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 194 fns, 0 structs | 22 effectful]
+// [Alien pure view (rust) | 196 fns, 0 structs | 22 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -654,11 +654,27 @@ pub fn xa_obj_a64_compile_fns_nhr(funcs: Val, fn_lbl_map: Val, data_map: Val, cm
     }
 }
 
+/// True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
+pub fn xa_obj_a64_ir_uses_bl_p(ir: Val, sym_2: Val) -> Val {
+    if ir.is_none() {
+        None
+    } else if (pairp(head(ir)) && al_eq(head(head(ir)), sym("bl")) && (nth(1, head(ir)) == sym_2)) {
+        true
+    } else {
+        xa_obj_a64_ir_uses_bl_p(tail(ir), sym_2)
+    }
+}
+
 /// Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 pub fn xa_obj_a64_emit_tramps_indexed_loop(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, lib_p: Val, idx: Val, lse_p: Val, out_p: Val, acc: Val) -> Val {
     if exps.is_none() {
         let base = xa_obj_flatten_irs_rev(reverse(acc), None);
-        if al_truthy(&(out_p)) {
+        if (al_eq(out_p, sym("size")) &&
+            al_truthy(&(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_enter_os")))) {
+            xa_append_fast(base, xa_be_a64_tramp_shared_helpers_os(lib_p, tgt_desc, lse_p))
+        } else if (al_truthy(&(out_p)) &&
+            (!(al_eq(out_p, sym("size")))) &&
+            al_truthy(&(xa_obj_a64_ir_uses_bl_p(base, "__xa_a64_tramp_tc_save")))) {
             xa_append_fast(base, xa_be_a64_tramp_shared_helpers())
         } else {
             base
@@ -674,6 +690,12 @@ pub fn xa_obj_a64_emit_tramps_indexed_loop(exps: Val, lib_pfx: Val, tgt_desc: Va
 /// Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 pub fn xa_obj_a64_emit_tramps_indexed(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, lib_p: Val, idx: Val, lse_p: Val, acc: Val) -> Val {
     xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, pairp(exps), acc)
+}
+
+/// Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
+pub fn xa_obj_a64_emit_tramps_indexed_size(exps: Val, lib_pfx: Val, tgt_desc: Val, fn_lbl_map: Val, lib_p: Val, idx: Val, lse_p: Val, size_p: Val, acc: Val) -> Val {
+    let out_p = (if (!pairp(exps)) { None } else { (if al_truthy(&(size_p)) { sym("size") } else { true }) });
+    xa_obj_a64_emit_tramps_indexed_loop(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, idx, lse_p, out_p, acc)
 }
 
 /// Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
@@ -2350,7 +2372,7 @@ pub fn xa_obj_a64_build_ir(cmod0: Val, lmod: Val, top_fn: Val, fn_lbl_map: Val, 
         } else {
             exp_idx0
         };
-        let exp_ir = xa_obj_a64_emit_tramps_indexed(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), None);
+        let exp_ir = xa_obj_a64_emit_tramps_indexed_size(exps, lib_pfx, tgt_desc, fn_lbl_map, lib_p, exp_idx, xa_be_a64_use_lse_p(cmod0), xa_obj_lmod_opt_size_p(lmod1), None);
         let cb_ir = xa_be_a64_emit_callback_tramps_lse(cbs, lib_p, tgt_desc, fn_lbl_map, xa_be_a64_use_lse_p(cmod0));
         let sa_p = xa_obj_sa_anchor_p(lib_p, exps, cbs);
         let main_ir0 = (if al_truthy(&(lib_p)) { None } else { (if al_truthy(&(apple_p)) { xa_be_a64_emit_darwin_main_sized(xa_obj_pick_entry_lbl(fn_lbl_map), tgt_desc, nursery_bytes) } else { xa_be_a64_emit_linux_c_main(xa_obj_pick_entry_lbl(fn_lbl_map), nursery_bytes) }) });

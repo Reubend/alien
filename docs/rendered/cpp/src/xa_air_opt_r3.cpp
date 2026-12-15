@@ -2725,8 +2725,10 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 }
 
 [[nodiscard]] AlVal xa_air_opt_r2_post_mod_data(auto fns, auto mod_data) {
-  if (!al_truthy(xa_air_any_o2_non_size_p(fns))) {
+  if (!al_truthy(xa_air_opt_par_any_loop_opt_p(fns))) {
     return fns;
+  } else if (!al_truthy(xa_air_any_o2_non_size_p(fns))) {
+    return xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(fns), nullptr);
   } else {
     const auto f1 = xa_air_opt_r3_inl_pwf_fns(fns);
     const auto f2 = xa_air_opt_r3_prop_len_ret_fns_data(
@@ -11600,9 +11602,12 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   }
 }
 
-/// Public Pass 2 entry: state-machine loop-header dispatch splitting.
+/// Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 [[nodiscard]] AlVal xa_air_opt_r3_state_split_fn(auto fn) {
-  if (!al_truthy(xa_air_opt_loop_enabled_p(fn))) {
+  const auto at = xa_air_fn_attrs(fn);
+  if ((!al_truthy(xa_air_opt_loop_enabled_p(fn))) ||
+    al_truthy(xa_air_v_has_attr_p(at, "opt-size")) ||
+    al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))) {
     return fn;
   } else {
     return xa_air_r3ss_rounds(xa_air_r3ss_elim_inv(fn, int64_t{4}), int64_t{4});

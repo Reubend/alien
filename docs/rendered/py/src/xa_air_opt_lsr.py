@@ -4934,10 +4934,12 @@ def xa_air_r17cu_rounds(fn, rem: int, uid: int):
         else:
             return xa_air_r17cu_rounds(f1, al_wrap((rem - 1)), al_wrap((uid + 1)))
 
-# Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+# Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 def xa_air_opt_r17_unroll_const_fn(fn):
+    at = xa_air_fn_attrs(fn)
     if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size"))):
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         return xa_air_r17cu_rounds(fn, 8, 0)

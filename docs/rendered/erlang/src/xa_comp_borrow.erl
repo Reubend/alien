@@ -3817,32 +3817,40 @@ xa_air_ptw_root_analyze(Fn, AllNames, Env) ->
         true ->
             case al_truthy(xa_air_v_has_attr_p(At, "loop-opt")) of
                 true ->
-                    case (not al_truthy(xa_air_v_has_attr_p(At, "entry"))) of
+                    case (not al_truthy(xa_air_v_has_attr_p(At, "opt-size"))) of
                         true ->
-                            case (not al_truthy(xa_air_v_has_attr_p(At, "acr-preempt"))) of
+                            case (not al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
                                 true ->
-                                    case (not al_truthy(xa_air_v_has_attr_p(At, "wproof-calls"))) of
+                                    case (not al_truthy(xa_air_v_has_attr_p(At, "entry"))) of
                                         true ->
-                                            case (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) of
+                                            case (not al_truthy(xa_air_v_has_attr_p(At, "acr-preempt"))) of
                                                 true ->
-                                                    case (not al_truthy(xa_air_ptw_forbid_attr_p(Fn))) of
+                                                    case (not al_truthy(xa_air_v_has_attr_p(At, "wproof-calls"))) of
                                                         true ->
-                                                            case (not ((Nl >= 5) andalso al_truthy(string_eq_at(Nm, al_wrap((Nl - 5)), "__pwf")))) of
+                                                            case (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) of
                                                                 true ->
-                                                                    case (not maps:is_key((Nm ++ "__pwf"), AllNames)) of
+                                                                    case (not al_truthy(xa_air_ptw_forbid_attr_p(Fn))) of
                                                                         true ->
-                                                                            case (not al_truthy(xa_air_ptw_has_pfx_p(maps:keys(xa_air_fn_blkidx(Fn))))) of
+                                                                            case (not ((Nl >= 5) andalso al_truthy(string_eq_at(Nm, al_wrap((Nl - 5)), "__pwf")))) of
                                                                                 true ->
-                                                                                    case (not al_truthy(xa_air_ptw_has_pfx_p(maps:keys(xa_air_fn_valtbl(Fn))))) of
+                                                                                    case (not maps:is_key((Nm ++ "__pwf"), AllNames)) of
                                                                                         true ->
-                                                                                            case al_truthy(xa_air_ptw_has_loop_p(Blocks, 0, Nb)) of
+                                                                                            case (not al_truthy(xa_air_ptw_has_pfx_p(maps:keys(xa_air_fn_blkidx(Fn))))) of
                                                                                                 true ->
-                                                                                                    case (not al_truthy(xa_air_ptw_root_has_handler_p(Blocks, 0, Nb))) of
+                                                                                                    case (not al_truthy(xa_air_ptw_has_pfx_p(maps:keys(xa_air_fn_valtbl(Fn))))) of
                                                                                                         true ->
-                                                                                                            case xa_air_pwf_any_probe_p(Blocks, 0, Nb) of
-                                                                                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
-                                                                                                                _ ->
-                                                                                                                    xa_air_ptw_root_has_twin_call_p(Blocks, 0, Nb, Twins)
+                                                                                                            case al_truthy(xa_air_ptw_has_loop_p(Blocks, 0, Nb)) of
+                                                                                                                true ->
+                                                                                                                    case (not al_truthy(xa_air_ptw_root_has_handler_p(Blocks, 0, Nb))) of
+                                                                                                                        true ->
+                                                                                                                            case xa_air_pwf_any_probe_p(Blocks, 0, Nb) of
+                                                                                                                                AlOr_1 when AlOr_1 =/= nil, AlOr_1 =/= false -> AlOr_1;
+                                                                                                                                _ ->
+                                                                                                                                    xa_air_ptw_root_has_twin_call_p(Blocks, 0, Nb, Twins)
+                                                                                                                            end;
+                                                                                                                        false -> nil
+                                                                                                                    end;
+                                                                                                                false -> nil
                                                                                                             end;
                                                                                                         false -> nil
                                                                                                     end;

@@ -2886,12 +2886,18 @@ function xaAirPtwAnalyzeFn(fn, allNames) {
                 (
                   al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "ffi-export"))))) &&
                   (
-                    al_bool((!((flen >= 5n) && al_truthy(stringEqAt(fname, al_wrap((flen - 5n)), "__pwf"))))) &&
+                    al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "opt-size"))))) &&
                     (
-                      al_bool((!(allNames.has((fname + "__pwf"))))) &&
+                      al_bool((!(al_truthy(xaAirVHasAttrP(attrs, "wasm-compact"))))) &&
                       (
-                        al_bool((!al_truthy(xaAirPtwHasPfxP(mapKeys(xaAirFnBlkidx(fn)))))) &&
-                        al_bool((!al_truthy(xaAirPtwHasPfxP(mapKeys(xaAirFnValtbl(fn))))))
+                        al_bool((!((flen >= 5n) && al_truthy(stringEqAt(fname, al_wrap((flen - 5n)), "__pwf"))))) &&
+                        (
+                          al_bool((!(allNames.has((fname + "__pwf"))))) &&
+                          (
+                            al_bool((!al_truthy(xaAirPtwHasPfxP(mapKeys(xaAirFnBlkidx(fn)))))) &&
+                            al_bool((!al_truthy(xaAirPtwHasPfxP(mapKeys(xaAirFnValtbl(fn))))))
+                          )
+                        )
                       )
                     )
                   )
@@ -4985,11 +4991,12 @@ function xaAirWproofLCheckPreIpa(fns, acc) {
 
 function xaAirPtwPostFnsData(fns, modData) {
   const fns0 = xaAirWproofLCheckPreIpa(fns, null);
+  const loP = xaAirOptParAnyLoopOptP(fns0);
   const o2P = xaAirAnyO2NonSizeP(fns0);
   const fns1 = xaAirOptLInlineRoLoopFns(xaAirIpaLenRangeLMod(fns0, modData));
   const fns2 = ((al_truthy(o2P) && al_truthy(xaAirFnsX64TgtP(fns1))) ? xaAirIpaSvnmPromoteX64(fns1) : fns1);
   const p1 = xaAirOptLInlineStraightMod(xaAirPtwPostFnsRo(fns2, xaAirPwfRoFns(fns2, new Map()), null));
-  return xaAirWproofLCheckPreIpa((al_truthy(o2P) ? xaAirOptR2PostModData(p1, modData) : p1), null);
+  return xaAirWproofLCheckPreIpa((al_truthy(loP) ? xaAirOptR2PostModData(p1, modData) : p1), null);
 }
 
 // local

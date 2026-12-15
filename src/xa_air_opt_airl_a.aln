@@ -1570,6 +1570,7 @@
     (and (vecp bs) (fx>= (vec-len bs) 1) (xa-air-v-has-attr-p at "loop-opt")
          (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "acr-preempt"))
          (not (xa-air-v-has-attr-p at "wproof-calls")) (not (xa-air-v-has-attr-p at "ffi-export"))
+         (not (xa-air-v-has-attr-p at "opt-size")) (not (xa-air-v-has-attr-p at "wasm-compact"))
          (not (xa-air-ptw-forbid-attr-p fn))
          (not (and (fx>= nl 5) (string-eq-at nm (fx- nl 5) "__pwf")))
          (xa-air-pwf-ptw-val-param-p (xa-air-blk-params (vec-ref bs 0))))))

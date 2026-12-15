@@ -3057,8 +3057,10 @@ func xaAirR5spPickSfx(args any, cfix any, in06 any) any {
 				return "media_ext"
 			} else if ((k == 12) && alTruthy(hasB) && (b == 4)) {
 				return "alpha_splice"
-			} else if ((k == 8) || (k == 12)) {
+			} else if ((k == 8) || ((k == 12) && alTruthy(hasB))) {
 				return "media_row"
+			} else if (k == 12) {
+				return "media_ext"
 			} else if ((k == 10) && alTruthy(hasB) && (b == 11)) {
 				return "color_strip420"
 			} else if ((k == 10) && alTruthy(hasB) && (b == 15)) {

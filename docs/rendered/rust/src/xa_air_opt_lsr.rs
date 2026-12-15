@@ -5542,10 +5542,12 @@ fn xa_air_r17cu_rounds(fn_: Val, rem: i64, uid: i64) -> Val {
     }
 }
 
-/// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+/// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 pub fn xa_air_opt_r17_unroll_const_fn(fn_: Val) -> Val {
+    let at = xa_air_fn_attrs(fn_);
     if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
-        al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "opt-size")))) {
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact")))) {
         fn_
     } else {
         xa_air_r17cu_rounds(fn_, 8, 0)

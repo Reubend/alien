@@ -1228,7 +1228,10 @@ xa_air_r2jt_rounds(Fn, Rem) ->
     end.
 
 xa_air_opt_r2_jthread_fn(Fn) ->
-    case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
+    At = xa_air_fn_attrs(Fn),
+    case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
         true -> Fn;
         false -> xa_air_r2jt_rounds(Fn, 4)
     end.
@@ -1561,7 +1564,9 @@ xa_air_r2s2_find(Fn, Blocks, B, Nb, Blkidx, PredsM, Idom, InstTgts) ->
     end.
 
 xa_air_opt_r2_unroll2_strided_fn(Fn) ->
-    case (not al_truthy(xa_air_opt_loop_enabled_p(Fn))) of
+    case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "wasm-compact"))) of
         true -> Fn;
         false ->
             Blocks = xa_air_fn_blocks(Fn),

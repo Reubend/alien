@@ -1612,6 +1612,7 @@
   (let* ((twins (nth 0 env)) (nm (xa-air-fn-name fn)) (nl (len nm)) (at (xa-air-fn-attrs fn))
          (blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0))
          (elig (and (fx>= nb 2) (xa-air-v-has-attr-p at "loop-opt")
+                    (not (xa-air-v-has-attr-p at "opt-size")) (not (xa-air-v-has-attr-p at "wasm-compact"))
                     (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "acr-preempt"))
                     (not (xa-air-v-has-attr-p at "wproof-calls")) (not (xa-air-v-has-attr-p at "ffi-export"))
                     (not (xa-air-ptw-forbid-attr-p fn))

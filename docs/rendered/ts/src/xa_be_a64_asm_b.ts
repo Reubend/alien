@@ -5909,11 +5909,10 @@ export function xaBeA64PeepPostLiveEx(ir: unknown, refM: unknown, flagM: unknown
   }
 }
 
-/** Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper. */
-// local
-function xaBeA64TrampSaveTcX9(specs: unknown, acc: unknown): unknown {
+/** Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`). */
+export function xaBeA64TrampSaveTcX9Body(specs: unknown, acc: unknown): unknown {
   if ((specs === null)) {
-    return cons([sym("ret")], acc);
+    return acc;
   } else {
     const sp = head(specs);
     const tcOff = nth(0n, sp);
@@ -5926,13 +5925,12 @@ function xaBeA64TrampSaveTcX9(specs: unknown, acc: unknown): unknown {
         ? a2
         : xaBeA64EmitStoreOffOnto(sym("x"), 16n, 28n, tcOff, 17n, xaBeA64EmitImm64Onto(16n, resetVal, a2))
     );
-    return xaBeA64TrampSaveTcX9(tail(specs), a3);
+    return xaBeA64TrampSaveTcX9Body(tail(specs), a3);
   }
 }
 
 /** Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper. */
-// local
-function xaBeA64TrampRestTcX9(specs: unknown, acc: unknown): unknown {
+export function xaBeA64TrampRestTcX9(specs: unknown, acc: unknown): unknown {
   if ((specs === null)) {
     return cons([sym("ret")], acc);
   } else {
@@ -5949,7 +5947,7 @@ function xaBeA64TrampRestTcX9(specs: unknown, acc: unknown): unknown {
 /** Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`). */
 export function xaBeA64TrampSharedHelpers(): unknown {
   const specs = xaBeA64TrampTcSpecs();
-  const __th_1 = xaBeA64TrampSaveTcX9(specs, [[sym("lbl"), "__xa_a64_tramp_tc_save"]]);
+  const __th_1 = cons([sym("ret")], xaBeA64TrampSaveTcX9Body(specs, [[sym("lbl"), "__xa_a64_tramp_tc_save"]]));
   const __th_2 = cons([sym("lbl"), "__xa_a64_tramp_tc_rest"], __th_1);
   const __th_3 = xaBeA64TrampRestTcX9(specs, __th_2);
   return reverse(__th_3);

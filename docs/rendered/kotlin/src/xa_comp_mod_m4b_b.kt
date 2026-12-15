@@ -5024,14 +5024,17 @@ private fun xaAirM4bOptHmodParSmall(hmod: Any?, noInlineP: Any?, o2P: Any?, chk:
     val f0 = xaAirWproofLCheckPreIpa(mid, null)
     val f1 = xaAirIpaLenRangeLMod(f0, modData)
     val f1b = xaAirOptLInlineRoLoopFns(f1)
-    val f2 = if (o2P != null) xaAirIpaSvnmPromoteX64(f1b) else f1b
+    val f2 = if (o2P != null && xaAirAnyO2NonSizeP(f1b) != null) xaAirIpaSvnmPromoteX64(f1b) else f1b
     val roFns = xaAirPwfRoFns(f2, emptyMap())
     val f2p = if (o2P != null && xaListLen(f2) >= 8L) xaAirM4bParMapOrd(f2, "lpost", roFns, 16L) else xaAirM4bSeqLpostLoop(f2, roFns, null)
     val f3 = xaAirOptLInlineStraightMod(f2p)
     val f4 = run {
         when {
-            (!(o2P != null) || !(xaAirAnyO2NonSizeP(f3) != null)) -> {
+            !(o2P != null) -> {
                 f3
+            }
+            !(xaAirAnyO2NonSizeP(f3) != null) -> {
+                xaAirOptR2PostModData(f3, modData)
             }
             xaListLen(f3) >= 8L -> {
                 val f3a = xaAirOptR3PropLenRetFnsData(

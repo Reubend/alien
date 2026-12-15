@@ -467,7 +467,7 @@ private fun xaBeA64RtDataGlobalsBaseCore(): Any? {
         listOf("lbl", "rt_uring_tab"),
         listOf("zeros", 8208L),
         listOf("lbl", "rt_slab_pool"),
-        listOf("zeros", 536L),
+        listOf("zeros", 544L),
         listOf("lbl", "rt_opt_sbworker"),
         listOf("u64", 0L),
         listOf("lbl", "a64_opt_call_cstr"),

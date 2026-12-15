@@ -5148,7 +5148,7 @@
       (equal lbl "rt_conn_pend") (equal lbl "rt_hs_slots")
       (equal lbl "rt_unix_fd_tab") (equal lbl "rt_shm_tab") (equal lbl "rt_proc_tab")
       (equal lbl "rt_mmap_tab") (equal lbl "rt_uring_tab") (equal lbl "rt_pal_futex_table")
-      (equal lbl "rt_lib_init_errbuf") (equal lbl "rt_lib_pool_thr") (equal lbl "xa_qs_cells")))
+      (equal lbl "rt_lib_init_errbuf") (equal lbl "rt_lib_pool_thr") (equal lbl "rt_slab_pool") (equal lbl "xa_qs_cells")))
 
 ;; Recognize an optional alignment before the next object in either target's data IR.
 (def- xa-rt-bss-next-label-p (forms label-op)
@@ -6467,7 +6467,7 @@
            (equal nm "rt_conn_pend") (equal nm "rt_hs_slots")
            (equal nm "rt_unix_fd_tab") (equal nm "rt_shm_tab") (equal nm "rt_proc_tab")
            (equal nm "rt_mmap_tab") (equal nm "rt_uring_tab") (equal nm "rt_pal_futex_table")
-           (equal nm "rt_lib_init_errbuf") (equal nm "rt_lib_pool_thr")
+           (equal nm "rt_lib_init_errbuf") (equal nm "rt_lib_pool_thr") (equal nm "rt_slab_pool")
            (equal nm "xa_qs_cells"))))
 
 ;; Mark every target symbol referenced by `.text` relocations regardless of `skind` so no backend tagging quirk drops a `.bss` target.
@@ -40691,16 +40691,17 @@
       (if (null r) (xa-air-r2u-scan-fn fn (fx+ b 1) nb preds-m idom inst-tgts def-m vt) r))))
 
 (def xa-air-r2u-rounds (fn (rem i64))
-  (if (fx<= rem 0) fn
-    (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
-      (if (fx< nb 3) fn
-        (let* ((blkidx (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
-               (idom (nth 2 (xa-air-opt-blks-pri blocks blkidx)))
-               (preds-m (xa-air-r2u-preds blocks 0 nb blkidx (map)))
-               (inst-tgts (xa-air-dbp-inst-tgts-blks blocks 0 nb (map)))
-               (def-m (nth 0 (xa-air-r1-scan-blks blocks 0 nb (map) (map) (map) (map))))
-               (r (xa-air-r2u-scan-fn fn 1 nb preds-m idom inst-tgts def-m vt)))
-          (if (null r) fn (xa-air-r2u-rounds r (fx- rem 1))))))))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (fx<= rem 0) (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
+        (if (fx< nb 3) fn
+          (let* ((blkidx (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
+                 (idom (nth 2 (xa-air-opt-blks-pri blocks blkidx)))
+                 (preds-m (xa-air-r2u-preds blocks 0 nb blkidx (map)))
+                 (inst-tgts (xa-air-dbp-inst-tgts-blks blocks 0 nb (map)))
+                 (def-m (nth 0 (xa-air-r1-scan-blks blocks 0 nb (map) (map) (map) (map))))
+                 (r (xa-air-r2u-scan-fn fn 1 nb preds-m idom inst-tgts def-m vt)))
+            (if (null r) fn (xa-air-r2u-rounds r (fx- rem 1)))))))))
 
 ;;; xa_air_lower_h2l.aln
 ;;; Maintain AIR-L emission state and legalize fixnum and generic arithmetic.
@@ -66131,7 +66132,8 @@
              ((and (= k 7) has-b) "media_row")
              ((= k 7) "media_ext")
              ((and (= k 12) has-b (= b 4)) "alpha_splice")
-             ((or (= k 8) (= k 12)) "media_row")
+             ((or (= k 8) (and (= k 12) has-b)) "media_row")
+             ((= k 12) "media_ext")
              ((and (= k 10) has-b (= b 11)) "color_strip420")
              ((and (= k 10) has-b (= b 15)) "vp8_fancy_strip")
              ((and (= k 11) has-b (= b 11)) "color_strip_rgb420")
@@ -112808,7 +112810,7 @@
    ))
 
 ;; Bounded process-wide large-slab reuse pool: unified lock/pop/push/drain, guarded TC drop, bucketing, worker alloc.
-;; Layout of rt_slab_pool (536 B): [0]=lock, [8]=cnt (0..32), [16]=total_bytes (<= 33816576), [24+16*i]={addr, bytes}.
+;; Layout of rt_slab_pool (536 B used, 544 B 16B-aligned in .bss): [0]=lock, [8]=cnt (0..32), [16]=total_bytes (<= 33816576), [24+16*i]={addr, bytes}.
 (def- xa-air-rt-w1s-slab-pool ()
   '(
     ;; Unified no-TC slab pool entrypoint:
@@ -121805,13 +121807,11 @@
 
 ;; Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 ;; entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-;; Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+;; Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 (def- xa-air-rt-w1r5-media-row-ext-routine ()
   '(routine "rt_w1r5_media_row_ext"
      ((flt_v val) (bpp_v val) (dst val) (doff_v val) (raw val) (roff_v val)
       (prev val) (poff_v val) (rb_v val) (affine i64)) -> (val)
-     (if (and (== (val->i64 flt_v) 96) (== (val->i64 bpp_v) 32))
-       (tailcall "rt_w1r5_alpha_splice_ext" flt_v bpp_v dst doff_v raw roff_v prev poff_v rb_v affine))
      (let ((dw i64 (val->i64 dst)) (rw i64 (val->i64 raw)) (pw i64 (val->i64 prev)))
        (if (or (!= (and dw 7) 5) (!= (and (load i64 (i64->ptr dw) -5) 248) 248))
          (tailcall "rt_w1d_err_not_u8v_val" dw))
@@ -121898,7 +121898,7 @@
                  (tailcall "rt_b_u8_vec_make" (i64->val 0) (i64->val 0))))
              (ret out)))))))
 
-;; General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+;; General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 (def- xa-air-rt-w1r5-media-ext-routine ()
   '(routine "rt_w1r5_media_ext"
      ((flt_v val) (bpp_v val) (dst val) (doff_v val) (raw val) (roff_v val)
@@ -121906,6 +121906,8 @@
      (attrs noguard)
      (if (and (== (val->i64 flt_v) 56) (== (val->i64 bpp_v) 88))
        (tailcall "rt_w1r5_pal8_rows_ext" flt_v bpp_v dst doff_v raw roff_v prev poff_v rb_v affine))
+     (if (and (== (val->i64 flt_v) 96) (== (val->i64 bpp_v) 32))
+       (tailcall "rt_w1r5_alpha_splice_ext" flt_v bpp_v dst doff_v raw roff_v prev poff_v rb_v affine))
      (tailcall "rt_w1r5_media_row_ext" flt_v bpp_v dst doff_v raw roff_v prev poff_v rb_v affine)))
 
 ;; Portable exact scalar YCbCr<->RGB/RGBA fallback for flt 9 (4:4:4 IJG/VP8), flt 10 (4:2:0 fancy h2v2 IJG),
@@ -141430,8 +141432,8 @@ iW A58 ^ !iW0 VhUilrGAINI7YgUidBPSJCfTJOcSJCNTJqNSD+/B1lQMAHj9pThAAAASD+PCPQotBA
 jW U52 ^MKXBgJZJWKDJiWvJIK !jW0 #DA @hA #VA BdFSByOoAAAAIl4+IlYdYnUiWjUiNBdTJeMTJ2Eylx0icUCACAAAMlYXAXGTLyRJIIAAAwUidhbZIdMBlgMAAAAAAAAAIlYfwiUiVhKTJWEoI1oQ7j6BPUYTDAAAItoQ7jUJ4DAAAgUP4DAAA8Qh3MAAAw0ifNATJ2FmItoQDk0iINQZMtIHlAUAAAATJ2FkMtYXAn0gDHATJ2FiMtYXA/UjcsFTJ2FgMtYXAn0g7HwDM+tAAAQSBuPAAEAAPco0CAAANVYyPgYyCAAAJFY+AAQAA8wh8KAAAgUg5DABAAwDM+qAAAASJWIc////MtYXYyUOe/whbKAAAg0iNBYSP8ayMlo2Ili8IlT0PcIhCAAAMtYXQnUOD/wh3JAAAg0iNhYSP8ayMlC2IlTwPc4YCAAANVYyPQYOCAAAMtYXQm0g7LQdYwUiIz0idBcSP86wIFM6EgUj4FA6 @gJ MtYX42UhbTHJMtYXQm0g7LAdag0iFBLTL2FqMlD201ATL2FoMlD2PUYNCAAAIl43ItYdYi0iVBJ6 @IK Il4wI14QLg0iNhNSBEMSJ2E2J1oRLg0iNBNSBEMSJ2E0N14XLwUidhL6 @ZJ oyQdEEDwrXAuBAAAAg0g4HAdiw0idhNTJ2FqMtYXQzUidBKSHXEsBAAAAg0xFhJAAAAArPBTL2FyJF4+//PAA8gj1DAAAs+yItYRYy0idhMT5g9DNqbAAAATL2FsMlI2JN4+B8QhECAAAg0iFBKSPYLAIVIw0RQMAvOMItYdgi0iVhKSN6UAMtYR4y0iNB8vHAAAA47AAAAAoD @iW IVIw4ZASLWEsrLQMAj0iNhKTL2FgMFQ2ItYVgy0idhITBoNSLWHmINoxBgUiFBLSJ2EqIlYVgiUi1hJSJCPTL2FyMlD2PwIc////pXSAAAASFCMdhgUiYXGSHTQJgDAAAAAAAAASL2F8MtYdoz0i9BOSJyeXDHz/xYP6 @DJ #aB Ml43IF85Mg0gPfDSLWH2ItYVQj0iNhLTLWEwoD @WK MtYXAzUOYT3Jx8fM2jO @DJ #aB #dC #gC #OB @XB #OB @MK ItYfwi0gvXA6 @vJ INI+B8AhH3///n+r9///ItYRwmu0+///
 kW U15 ^qJuJXBjW !kW0 #DA @hA VhUilrGAINI7owUi1hOTJ2H4IlYfYzUiFBdZMtIBlAgAAAQZMtIFlggAAAQZItIBlAhAAAQZMtINlghAAAQZIdMBlgMAAAAAAAAAJl41Ml4xI1oU7bvwH8QhfDAAAk0iXtPSBKO+AAAAIFo+4DAAA8QhHDAAAkUjQtv9CfwDFmKAAAQSLC1+IFo44DAAAgUg6jPAAAwDFGJAAAASLWF2Ilg82L8BPUIyAAAAMlo0IlgwMlgyIlgy2L8BPUooAAAAItYVYjUw6PASDq/BPU4fAAAAIFs/Dg0g+vQd1hUiOjUw+PATJmMSBn/ANlY0JFc+DgUw4PQZIlIBlAgAAAQZMlINlggAAAQZIdMBlgMAAAgAAAAAMl4/ItYVQz0i1hOTL2H4IlI7dlO @jW #wD @qJ Ml4/MtYdoz0i9BOSJyeXpD @qJ #wD @XB #wD @XB #wD @uJ
 lW A48 ^qJuJXBMKgJvJIK !lW0 #DA @hA #SA IFI7ICAAAgUiT3UiGXGSLSQJAIAAAUGSLSRJIIAAAUGTLSQJQIAAAUGTLyRJYIAAAwUidBeZIdMBlgMAAAAAAAAAIlYXYzUi1BNTNO1+BZvwH8QhWJAAAw0iTtfSBKO+AAAAJFo+4DAAA8Qh+IAAAwUjQtfQ2L8BPUIHCAAAMtIU7nUgijPAAAQSBqP+AAAAPUIBCAAAIlI+IlA8oewDFKmAAAATJIMTJoMSJos9CfwDF+jAAAASB//AIFs/DgUw5PASJ2EyJFc+DwUiNBcSBj/AMlYR4y0ibNATJ2Fslx0icUCQBAAAMlYXoi0g/zwDF+eAAAASD6PBPUY5BAAAIlIyMtYXwyUOY/whVHAAA0UiD3Uhb/AiJHAAAkUjGtPqH8QhsGAAAk0iGtPSlgPAAAAS9gPAAAwDFaZAAAQSLa0ANl4yJlzwPcYdBAAAMlC2Nl4wJlzwPcoZBAAAItYRwmUiLzUKYjUwoLQTJOcS5M8DHyUAAAQTFu9DE6PAAAATL2FqJN4+CUHEMlIwIFM6EgUj4FA6 @gJ ItYR4iUwgLASJWEkItYRYz0idBNT5gdd/g0iFBMTL2FyMlD2zJBTJmdSJOMTpkNTL2FuMlT2yRCSLWEyMtYXAzUOYj0iFB5dPwUiZz0idhMTpkNS5EscEEDwrXAuBAAAAw0idBeTFuNdTw0idhaSDuvA0lASFC8DEGQAAAA #xD @IK rPASJiNSNi0CMtYXIzUAZnUjWtATL2FwMFg2xY/6VgUi3jUwnLATPYLByQEiElzAINoxBw0idhLT54NfiXGSHTQJgDAAAAAAAAASL2F8MtYdojUis31w #kC #yD @qJ #zD @qJ #lC @XB #lC @MK #lC @XB #lC @XB #lC @uJ ItYfYj0gvXA6 @vJ INI+B8Ah67///n+4+///
-mW U105 ^qJuJXBMKdCgJDJWKZJiWvJIKlW !mW0 #DA @hA #VA BdFSByO0AAAAIl40Nloxlx0i8UCACAAAlh0iEUCCCAAAlh0iUUCECAAAlx0icUCGCAAAMlYXYXGSHTQJIDAAAAAAAAASD+PY1pASD6PIPQoZFAAAIlYXQzUiFhMTJ2HwM14Q7Hk9AfwDFSTBAAATLO0+JFI44DAAAkUg4jPAAAwDFyRBAAQTNe0+BZPwH8Qh2TAAA00iHtfSBCO+AAAAJFI+4DAAA8QheTAAAkUi4nUCwHk9AfwDFygBAAQSJCcSJAdTJgcSJgcQ2D8BPUY4FAAAIF8/DgUi9hLSB7/AIlYdwiUw5PASJ2EqJFc+DwUiNBKSBj/AIlYRYiUw6PASJWFkMt4WDwUidhYSL+0ANl48JN44HwUidBYZMtIHlAUAAAATJ2Je////Jl4+JN4+HQHEJN4+IQnCJN4+M8QhcVAAAg0iFhKTL2FiMlD2Pc4SFAAAMtYXQ2Uhb/Ai+UAAAw0idhbSDuPDPQYrAAAAMtYXAm0g7LAdgk0g7XwDFaJBAAQSLa0+IVC+AAAAI1D+AAAAPUIgEAAAMtYX4m0g7fQdOw0idBbSDu/APU4UEAAAMtYX4m0g7jQdOw0idBbSDuPBPU4OEAAAMtYXAm0g7LAdGk0iGNw6Ek0iGZQSDuvA0dguLAAAAseB66AAAAATL2FsMlYno9///jUiVi1///PSHXIc////BAAAAg0xFC2///PAAAAApPKAAAATL2FgJN4+F8QhgRAAAk0iGtPSlgPAAAAS9gLAAAAdWk0iGtPSlgPAAAAS9gPAAAwDFiDBAAATL2FsJN4+D8whVQAAAUXEMtYXQmUg7DACAAwDMKABAAQSLa0+IVC+AAAAI1D+AAAA0ZQSLa0ArjQSLa0AIFM6Cg0xFC3///PAAAAAIdcho9///TAAAAASHXIY////CAAAAg0xFi1////CAAAAMtYXgmUOD/whUOAAAwUKYz0idBZS5M8DHS4AAAASLWEiMtYXoyUKYz0idi2///fTFu9DEOABAAQMSn09zz0idBZS5M8DHe1AAAATL2Jc////NV4201BTL2FmJlzyPcoPDAAAMlS2IFY+AQAAA8AjuMAAAw0idBZTFu9DEuiAAAATL2Je////JN4+CUXEItYRQiUwoTASNiXAoD @gJ ItYRQy0idi2///fSP86wItYjg9///j0iVBKSTLOTL2FkJN94MlY2MtYnw9///3UhbTXZIlYhA9///j0iFBNTL2FwMlD2ItYhA9///XnSItYRYy0idhKT5gNSLWIQ////zNBTJ6NTL2FmMli3IFo/AQAAAI3JItYRoy0idhJT5gNSLWIQ////39ATJ6NTL2FqMli3IljxyRQM2veB+GAAAAATL2FgJN4+FUHPIlYhA9///j0iFBNTL2FyMlD2ItYhA9///XXIMtYXoyUOaP3CMl43Ily1IlzzyFRS5M9dIwUKajUOCLHBxA86FgbAAAAAMtYXY3UhbT3GMtYn49///n0g7LAdOgUh2XXCIVIwPQYbCAAAIl43ItYdIi0iVi3///P6 @IK Il4wI14QLg0iNhKSBEMSJ2EyItYhY9///zUAwj0iNC2///PTL2FoJN94MlY2O1IHYwUidhaSNe0CIlYwMtYXYyUAZjUiNBK6 @ZJ oyAdPhKB1dAuBAAAAseB4KAAAAASL2EsIFc4EgUwgjASJEMSL2HuIlwzItYdIj0iVhKSL2EoMtYRQiO @WK IVIwPg4LBAAA/JQMAjUhATnArbCSL2HuItYdwi0iVhMSL2EqMtYRgy0iNBJ6 @iW IVIwPgY5AAAA #dC #dC #+C @qJ #eC @qJ lxUi8UCACAAAlhUiEUCCCAAAlhUiUUCECAAAlxUicUCGCAAAlh0xEUCyAAAAEAAAAgUiaj0idBPTLWH6MtYfgjUis3V6 @lW #OB @XB #OB @MK #0D @DJ #0D @DJ #OB @XB #OB @XB #OB @MK #OB @XB #OB @XB #OB @uJ #iC @vJ INI+B8AhS2///n+d9///oD @dC zDJ
-nW U5 ^mWkW !nW0 VhUilrGAINI7YgUidBPTJWH6lh0iEUCACAAAlx0iUUCCCAAAlh0icUCECAAAlx0i0UCGCAAAlh0xEUCyAAAAAAAAAg0g/jTdIh0g+jVdCVGSJSQJAIAAAUGTJSRJIIAAAUGSJyRJQIAAAUGTJSTJYIAAAUGSHTQJIDAAAQAAAAASL2F8MtYdojUis3V6 @kW #1D @mW
+mW U102 ^qJuJXBMKdCgJDJWKZJiWvJIK !mW0 #DA @hA #VA BdFSByO0AAAAIl40Nloxlx0i8UCACAAAlh0iEUCCCAAAlh0iUUCECAAAlx0icUCGCAAAMlYXYXGSHTQJIDAAAAAAAAASJ2F0MlYRIzUi9BMTNO0+BZPwH8Qh0UAAAw0iDtfSBCO+AAAAJFI+4DAAA8QhcUAAA0UjHtfQ2D8BPUo9EAAANt4R7nUggjPAAAQSBiP+AAAAPUo3EAAAJlI+JlA8BZPwH8QhDXAAAkUiAnUCQ3UCInUCIHk9AfwDFiZBAAASB//AIlYf4iUw+PASJWHsIFc+DgUiNhaSBn/AMlYTgiUw4PASJWEmIFs+DgUiVBJTLu1AMlYXIm0iPNQTJOfSDO+BMlYXAWGTLyRJAFAAAwUidi3///fSJufSDu/B0BRSDuPC0pQSDuPDPU4EFAAAItYRoy0idhIT5g9DHKQBAAATL2FkNV42PgY9EAAAMtYX4m0g7zwDE2KAAAATL2FgJN4+CQHIJN4+F8QhNRAAAk0iGtPSlgPAAAAS9gPAAAwDFeDBAAATL2FuJN4+HUnDMtYXwm0g7PwDFqABAAATL2FuJN4+IUnDMtYXwm0g7TwDFK/AAAATL2FgJN4+CQnBJtoRDsOBJtoRGk0g7LAdHo7CAAAArXguOAAAAw0idBLTJ2Ja////IlYlY9///j0xFC3///fAAAAAIdchg9///DAAAAQ6jCAAAw0idBYSDufBPU4FEAAAJtoR7jUJ4DAAAgUP4CAAAQnFJtoR7jUJ4DAAAgUP4DAAA8QhvPAAAw0idBbSDu/APcIzDAAA1FBTL2FkJF4+AgAAA8Aj5OAAAk0iGtPSlgPAAAAS9gPAAAAdGk0iGNw6Ik0iGNASBjuAIdchw9///DAAAAASHXIa////EAAAAg0xFC2///vAAAAAIdchY9///vAAAAATL2FoJlzwPc4SDAAAMlC2MtYXQmUOD/wh7MAAAg0iFhITL2FqMlC2MtYno9///3Uhb/Ah6OAAAEj0Jd/8MtYXQmUOD/whOMAAAw0idC3///fTFuNddw0idhZS5s8DHWvAAAATpkNSBmPAEAAAPwY5CAAAMtYXQ2Uhb/AhrIAAAw0idi3///fSDuvA1FBSLWEkIFM6EgUj4FA6 @gJ ItYRQy0idi2///fSP86wItYjg9///j0iVBKSTLOTL2FkJN94MlY2MtYnw9///3UhbTXZIlYhA9///j0iFBNTL2FwMlD2ItYhA9///XnSItYRYy0idhKT5gNSLWIQ////zNBTJ6NTL2FmMli3IFo/AQAAAI3JItYRoy0idhJT5gNSLWIQ////39ATJ6NTL2FqMli3IljxyRQM2veB+GAAAAATL2FgJN4+FUHPIlYhA9///j0iFBNTL2FyMlD2ItYhA9///XXIMtYXoyUOaP3CMl43Ily1IlzzyFRS5M9dIwUKajUOCLHBxA86FgbAAAAAMtYXY3UhbT3GMtYn49///n0g7LAdOgUh2XXCIVIwPQIJCAAAIl43ItYdIi0iVi3///P6 @IK Il4wI14QLg0iNhKSBEMSJ2E2ItYhY9///zUAwj0iNC2///PTL2FoJN94MlY2O1IHYwUidhcSNe0CIlYwMtYXYyUAZjUiNhK6 @ZJ oyAdPhKB1dAuBAAAAseB4KAAAAASL2EsIFc4EgUwgjASJEMSL2HuIlwzItYdYj0iVhMSL2EqMtYRQiO @WK IVIwPgo5AAAA/JQMAjUhATnArbCSL2HuItYdwi0iVhNSL2EyMtYRoy0iNBJ6 @iW IVIwPgInAAAAIlI2lh0xEUC4AAAAAAAAAg0idBPTLWH6MtYfgjUis31w #dC #+C @qJ #eC @qJ #OB @XB #OB @MK #0D @DJ #0D @DJ #OB @XB #OB @XB #OB @MK #OB @XB #OB @XB #OB @uJ #iC @vJ INI+B8Ahb3///nOw9///oD @dC zDJ
+nW U8 ^mWlWkW !nW0 VhUilrGAINI7YgUidBPTJWH6lh0iEUCACAAAlx0iUUCCCAAAlh0icUCECAAAlx0i0UCGCAAAlh0xEUCyAAAAAAAAAg0g/jTdKg0g+j1DECJAAAASD+PY1hESD6PI1JUZIlIBlAgAAAQZMlIFlggAAAQZIlIHlAhAAAQZMlINlghAAAQZIdMBlgMAAAABAAAAItYXwz0i1hOSJyeXpD @lW #1D @mW #1D @kW
 bK A52 ^oW !bK0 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 @oW IlYh49///j0iFBKTph9EZAAAJF86Ig0iFBITpgNSL2EmIlWyIQDAAA #2D @oW IlYRYi0iFBKSpBsGBCAAIFM6Iw0idBoSNyLGrr7//jUw/bA6 @oW ItYTYi0iVi3///f6ACAAAg0iFhISpBc6mFAAIVAAACAAIFM+Qg0i9hKSBcM6 @oW IlYRgi0iFBJSpBs5n+//ItYTIiUaJ7SS//P #3D @oW IlYRYi0iFBJSpBsoFHAAIVAAACAAIFM+Qg0i9hKSBcM6 @oW ItYTYi0iVBKTL2F8JN4+DUHIItYdwiUj0YHSL2H6AhIF3AEiMdTAI9gvADEiEdjArPCSLWH6IFc4IgUwgDBSNAAAA8PSJEMSJoMSjJMTL2FsClIBei0iVBLSDKcAIlYVwiUiQz0idBMT5g9DMKS///PuHAAAAUGSHTQJgDAAAAAAAAASJyeXDj0iFhMTL2FwMlD2P0I5BAAAItYRgz0idhsTPYLHYwUidhLSLWE2MtYXI70D2yBGMlYXwi0iNBNTL2FyMFQ2M9gtcgATJ2FqMtYXwn0g7XwDFSKAAAASLWEuMlG2FqEAAkUwrjATJ2FoItYRoiUaAXiZAAASBjOCK1IvYYGy//PSB/vBoD @oW IlYRYi0iFBLTph9EZAAAJF86Ig0iFBKTpgNSL2EqIlWyIQDAAA #2D @oW IlYRQi0iFBLSpBsGBCAAIFM6Iw0idBqSNyLGrr7//jUw/bA6 @oW ItYTQi0iVhZ6aCAAAw0idBbSBuOgAAAAMlYXwy0idhaSBuOgAAAAMlYXomUaDnuZBAASFAAgAAASBjPEItYf4iUAHjO @oW IlYRgi0iFBLSpBs5n+//ItYToiUaJ7SS//PSNSICAAIAAgUw4DBSL2HuIFwxoD @oW IlYRoi0iFBLSpBsoFHAAIVAAACAAIFM+Qg0i9hLSBcM6 @oW ItYToi0iVBKTL2F8JN4+DUHHItYdIjUj0YHSL2H6AhIF3AEiMdTAAhIR3Iw6jg0i1hOSBHOCIFM4QgUDAAAA/jUCBjUCKj0YCz0idhsQJSgnItYRIj0gAHASJWEyMtYXAzUOY/Ajc4///j7BAAAAlh0xEUC4AAAAAAAAAgUis31w
 ZK U18 ^oW !ZK0 #DA @hA VhUilrGAINI7ohUi9BPSJWH6IlYVgjUiNhNTJWE0MlYTIXGSLyQJAIAAAUGSLSQJIIAAAUGTLyRJQIAAAwUidBcZIdMBlgMAAAAAAAAAINYwBgU0pjUiNhLSJWEsMlD2P0InBAAAItYRoz0idBrTPYLHYwUidhKSLWEsIFN6MtYXwGk9DHQdPgUhA7nBI1IS/v+Gxk86XgUjIFATL2FuMlT28ZQSNu0/rTASNiUAMtYXwGk9DHQdHoLCAAAArXguHAAAAg0i1BOSPYLNGgUj0YHSL2H2I9gt8cASB4PSL2H4I9gt88ASNyzfMtYRY30D2SACMFwxI1IN2hUA+jUAWjUwuTATN6FgMlYXgi0i1BNSPYLNGgUj0YHSL2HyI9gtEcASBYMSLWE0I9gtEgASNSAQI9gtM8ASBgMSNSjdIFgxIFg1IFs7EwUjeBITJ2FmJl2wpbWAAgUBAAIAAgUw4DBSL2HqIFwxoD @oW IlYRQi0iFBKSpBs5n+//ItYTYiUaJ7SS//P #3D @oW IlYRYi0iFBKSpBsoFHAAIVAAACAAIFM+Qg0i9hKSBcM6 @oW ItYTwiUjMkESLWF8ItYdQCEi0oASLWHmAhIdKEAQISkCCg0iNBLSDGcAIlYTwiUiIz0idBMT5g9DMSm///PuHAAAAUGSHTQJgDAAAAAAAAASJyeXDD
 pW U86 ^XBgJZJWKZKvJIK !pW0 #DA @hA #VA BdFSByO4AAAAIl4+IlYdYnUiW3UiHzUiNBdZMtIHlAgAAAATJ2Fylx0icUCCCAAAMlYXAXGSHTQJIDAAAAAAAAASJ2HuIlYVwyUiFhKTL+1AMlYXgi0iCNQSLC1Alx0icUCQBAAAMlYXYmUiLnUgj/PAAAATJ2FkIlozIFs7IgUgm/PAAAASJWHiIlozIFs7Qg0gmHASJWHgIFc6YgUiNi3///PSL2EiMlS2MtYXIn0g7HwDMaWBAAQSBuPAAEAAP8YWFAAAIlYhw8///j0iFi3///PT5g9DMKUBAAQSJOcSBuPAAEAAP8oMFAAAItYdIj0gGHASR7eS5E/DM6RBAAQSBmPAACAAP8YEFAAAMtYXQ2Uhb/AiEUAAAw0idhYSDuPEP8o9EAAAIVYyPgY7EAAAItYRYz0idBKT5gNSLWIM////PcY1EAAAItYdIjUj0YHSP8a8Ml43MtYXYzUKfjUO+/wh2SAAAg0i1i3///PSBbOBMl4zIF85EgUA+jUOG/whYSAAAw0idBYTFuNdXsUjEkATL2Je////MFA2IlD0PcIeEAAAIVYyPQoTEAAAMtYXYm0g7LQdVw0idhcSP86yIFc6EgUj5FA6 @gJ MtYXA3UhbTHJMtYXYm0g7LAdag0iFhLTL2FsMlD201ATL2FqMlD2PUIOEAAAIl43ItYdgi0iVhJ6 @IK Il4wI14QLg0iNhNSBEMSJ2E2N1oXLwUidBMSLWIe////IFM4EkUADzUidhLSLWE0N1IHDzUidBbTN+1CMlYXoiO @ZJ oSQdKg0xFBKAAAAArjASHXEoBAAAAg0iNBJSJ2EmIlIyMtYXIyUOY/QjeNAAAg0iFhJTL2FkMlC2ItYTIjUjMkESP8awMtYXYnUADzUidC3///PSLWEmMtYn49///n0DvOMTL2FwJFwwMlYno9///j0iFhJSRjOSL2E0I9wrIz0idhbSBsMTJ2JY////MtYXQn0DvOMTL2FsJFwwMlYnY9///z0idhZTFuddQw0idBYTFuNdHgbAAAAArLQMAjUhAT3B5OAAAAw6rw0idhZQ2PcA0NRSNuUAMtYXIyUOZ/AnB/gtJvuDNV42/RQMJveB5KAAAAASDifA1dBSLWFqMtYn49///zUAajUiVC1////66g0g5HAdfg0g5LAdJg0iVC2////6eg0iVC2///PTL2F0Mli2r7ASLWJY////MtYXQzUAajUiVC1///PSDifA15BSLWEqMtYn49///zUAYz0idBNTBgNSJWIS////rrDSDmfA09BSDmvA0lASLWIW////r7BSLWIW////MtYXQzUKYvuDItYhY9///z0idBNTBgNSJWIS////MtYXgm0g7HQdWh0g5PQfQh7CAAAAIFM4EgUwhzASLWF0IFs4QgUCRjUgJDgAAAASJgMSJeMSD+sCItYtw9///j0iVi2///PSL2IY////MtYRIjO @WK IVIw/ZQMAvuAxAMSFC8DO+PAAAASNikAMtYXIzUOZ7HEMlI2INI6CgUiFC0////6HgUiFC0///fZMlIHlAgAAAQZIdMBlggAAAAAAAAAlh0xEUCECAAACAAAAUGSHTQJIDAAAMAAAAA #4D @ZK ItYhA9///j0gALATL2FyMlD2P04wAAAAItYhA9///j0gALQZMlIHlAgAAAQZIlIBlggAAAQZMlIHlAhAAAQZIdMBlgMAAAwAAAAA #4D @ZK r/FTL2FylxUicUCACAAAlh0xEUCCCAAAAAAAAUGTJyRJQIAAAUGSHTQJIDAAAMAAAAA #4D @ZK ItYRYi0gAHASJWEmMtYXIyUOY/Ajiy///jUiYXGSHTQJgDAAAAAAAAASL2F8MtYdoz0i9BOSJyeXDD #dC #OB @XB #5D @vJ INI+B8AhEv///nOr7///
@@ -160459,6 +160461,7 @@ pH U2 ^ !pH0 xA8w
     (and (vecp bs) (fx>= (vec-len bs) 1) (xa-air-v-has-attr-p at "loop-opt")
          (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "acr-preempt"))
          (not (xa-air-v-has-attr-p at "wproof-calls")) (not (xa-air-v-has-attr-p at "ffi-export"))
+         (not (xa-air-v-has-attr-p at "opt-size")) (not (xa-air-v-has-attr-p at "wasm-compact"))
          (not (xa-air-ptw-forbid-attr-p fn))
          (not (and (fx>= nl 5) (string-eq-at nm (fx- nl 5) "__pwf")))
          (xa-air-pwf-ptw-val-param-p (xa-air-blk-params (vec-ref bs 0))))))
@@ -189734,7 +189737,9 @@ pH U2 ^ !pH0 xA8w
          (defs0 (xa-air-pwf-defs blocks 0 nb nil 0 (map)))
          (uses0 (xa-air-pwf-uses blocks 0 nb (map)))
          (sites0 (xa-air-pwf-sites blocks 0 nb preds0 defs0 uses0 blkidx0 nil))
-         (fn-c (if (fx>= (xa-list-len sites0) 2)
+         (fn-c (if (and (fx>= (xa-list-len sites0) 2)
+                        (not (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size"))
+                        (not (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wasm-compact")))
                  (xa-air-pwf-fuse-chains fn blocks nb blkidx0 preds0 (cdr cfg0) uses0 sites0)
                  fn))
          (fused (not (eq fn-c fn)))
@@ -266751,19 +266756,19 @@ pH U2 ^ !pH0 xA8w
                                 (nth 1 bv2) (nth 2 bv2) 477626369 nil nil)))
                       (if (car sr) (cdr sr) ir2))))))))))))
 
-;; Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-(def- xa-be-a64-tramp-save-tc-x9 (specs acc)
+;; Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+(def xa-be-a64-tramp-save-tc-x9-body (specs acc)
   (if (null specs)
-    (cons '(ret) acc)
+    acc
     (let* ((sp (car specs)) (tc-off (nth 0 sp)) (rel (fx- (nth 1 sp) 288)) (reset-val (nth 2 sp))
            (a1 (xa-be-a64-emit-load-off-onto 'x 16 28 tc-off 17 acc))
            (a2 (xa-be-a64-emit-store-off-onto 'x 16 9 rel 17 a1))
            (a3 (if (null reset-val) a2
                  (xa-be-a64-emit-store-off-onto 'x 16 28 tc-off 17 (xa-be-a64-emit-imm64-onto 16 reset-val a2)))))
-      (xa-be-a64-tramp-save-tc-x9 (cdr specs) a3))))
+      (xa-be-a64-tramp-save-tc-x9-body (cdr specs) a3))))
 
 ;; Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-(def- xa-be-a64-tramp-rest-tc-x9 (specs acc)
+(def xa-be-a64-tramp-rest-tc-x9 (specs acc)
   (if (null specs)
     (cons '(ret) acc)
     (let* ((sp (car specs)) (tc-off (nth 0 sp)) (rel (fx- (nth 1 sp) 288)))
@@ -266775,7 +266780,7 @@ pH U2 ^ !pH0 xA8w
 ;; Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 (def xa-be-a64-tramp-shared-helpers ()
   (let ((specs (xa-be-a64-tramp-tc-specs)))
-    (->> (xa-be-a64-tramp-save-tc-x9 specs '((lbl "__xa_a64_tramp_tc_save")))
+    (->> (cons '(ret) (xa-be-a64-tramp-save-tc-x9-body specs '((lbl "__xa_a64_tramp_tc_save"))))
       (cons '(lbl "__xa_a64_tramp_tc_rest"))
       (xa-be-a64-tramp-rest-tc-x9 specs)
       reverse)))
@@ -288887,7 +288892,7 @@ pH U2 ^ !pH0 xA8w
     (list 'lbl "rt_rl_stdin_poison") (list 'u64 0)
     (list 'lbl "rt_media_hw_flags") (list 'u64 0)
     (list 'lbl "rt_proc_tab") (list 'zeros 2048) (list 'lbl "rt_mmap_tab") (list 'zeros 8208) (list 'lbl "rt_uring_tab") (list 'zeros 8208)
-    (list 'lbl "rt_slab_pool") (list 'zeros 536)
+    (list 'lbl "rt_slab_pool") (list 'zeros 544)
     (list 'lbl "rt_opt_sbworker") (list 'u64 0)
     (list 'lbl "a64_opt_call_cstr") (list 'u64 0)
     (list 'lbl "a64_opt_out_cstr") (list 'u64 0)
@@ -293144,9 +293149,111 @@ pH U2 ^ !pH0 xA8w
         (cons (cons r (fx+ base-off (fx* r 8))) acc)
         acc))))
 
+;; Emit once-per-object compact `-Os` shared AArch64 export-c helpers (TC restore, entry/catch-push, exit, catch-unwind).
+;; Invariant: exit_os/catch_os build canonical x29/x30 DWARF frames without a [fp-8] GC slot-count word;
+;; all callees (rt_ffi_cleanup_unwind, rt_ffi_set_last_err_val, rt_arena_unwind_to_depth, tc_rest) must stay strictly nogc.
+(def xa-be-a64-tramp-shared-helpers-os (lib-p tgt-desc lse-p)
+  (let* ((specs (xa-be-a64-tramp-tc-specs))
+         (a0 (xa-be-a64-tramp-rest-tc-x9 specs '((lbl "__xa_a64_tramp_tc_rest"))))
+         (a1 (->> a0
+               (cons '(lbl "__xa_a64_tramp_enter_os"))
+               (xa-be-a64-tramp-save-tc-x9-body specs)
+               (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+               (cons '(add-i 16 16 1))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+               (xa-be-a64-emit-store-off-onto 'x 29 28 344 17)
+               (cons '(add-i 16 31 0))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 352 17)
+               (xa-be-a64-emit-store-off-onto 'x 11 28 360 17)
+               (cons '(ldr-x 9 28 208))
+               (cons '(cmp-i 9 0))
+               (cons '(bcond "eq" ".Ltramp_os_cbz"))
+               (cons '(add-i 10 9 32))
+               (cons '(add-i12 11 28 15))
+               (cons '(add-i 11 11 1952))
+               (cons '(cmp-r 10 11))
+               (cons '(bcond "ne" ".Ltramp_os_cbn"))
+               (cons '(add-i12 10 28 16))
+               (cons '(add-i 10 10 1088))
+               (cons '(b ".Ltramp_os_cbp"))
+               (cons '(lbl ".Ltramp_os_cbn"))
+               (cons '(add-i12 11 28 17))
+               (cons '(cmp-r 10 11))
+               (cons (list (if (and lib-p (not (xa-obj-leaf-short-catch-p tgt-desc))) 'bcond-far 'bcond) "cs" "rt_err_catch_depth"))
+               (cons '(b ".Ltramp_os_cbp"))
+               (cons '(lbl ".Ltramp_os_cbz"))
+               (cons '(add-i12 10 28 2))
+               (cons '(add-i 10 10 512))
+               (cons '(lbl ".Ltramp_os_cbp"))
+               (cons '(str-x 9 10 0))
+               (cons '(str-x 29 10 8))
+               (cons '(add-i 16 31 0))
+               (cons '(str-x 16 10 16))
+               (cons '(adr-lbl 16 "rt_bad_ret"))
+               (cons '(str-x 16 10 24))
+               (cons '(str-x 10 28 208))
+               (xa-be-a64-tramp-clear-err-onto lib-p lse-p ".Ltramp_os_clre" ".Ltramp_os_retre")
+               (cons '(ret))))
+         (a2 (->> a1
+               (cons '(lbl "__xa_a64_tramp_exit_os"))
+               (cons '(stp-pre 29 30 31 -4))
+               (cons '(add-i 29 31 0))
+               (cons '(str-x 9 31 16))
+               (xa-be-a64-emit-load-off-onto 'x 0 9 112 17)
+               (xa-be-a64-emit-load-off-onto 'x 16 28 70064 17)
+               (cons '(cmp-r 16 0))
+               (cons '(bcond "eq" ".Ltramp_os_clnr"))
+               (cons '(bl "rt_ffi_cleanup_unwind"))
+               (cons '(ldr-x 9 31 16))
+               (cons '(lbl ".Ltramp_os_clnr"))
+               (cons '(bl "__xa_a64_tramp_tc_rest"))
+               (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+               (cons '(sub-i 16 16 1))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+               (xa-be-a64-tramp-clear-err-onto lib-p lse-p ".Ltramp_os_clrx" ".Ltramp_os_retrx")
+               (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+               (cons '(ldp-post 29 30 31 4))
+               (cons '(ret))))
+         (a3 (->> a2
+               (cons '(lbl "__xa_a64_tramp_catch_os"))
+               (cons '(stp-pre 29 30 31 -4))
+               (cons '(add-i 29 31 0))
+               (cons '(str-x 9 31 16))
+               (cons '(movz 19 7 0))
+               (cons '(movz 20 7 0))
+               (cons '(movz 21 7 0))
+               (cons '(movz 22 7 0))
+               (cons '(bl "rt_ffi_set_last_err_val"))
+               (cons '(ldr-x 9 31 16))
+               (xa-be-a64-emit-load-off-onto 'x 0 9 80 17)
+               (cons '(movz 1 1 0))
+               (cons '(bl "rt_arena_unwind_to_depth"))
+               (cons '(ldr-x 9 31 16))
+               (xa-be-a64-emit-load-off-onto 'x 0 9 112 17)
+               (cons '(bl "rt_ffi_cleanup_unwind"))
+               (cons '(ldr-x 9 31 16))
+               (cons '(bl "__xa_a64_tramp_tc_rest"))
+               (cons '(movz 16 1 0))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 70048 17)
+               (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
+               (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)
+               (xa-be-a64-emit-load-off-onto 'x 16 28 70040 17)
+               (cons '(sub-i 16 16 1))
+               (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
+               (cons '(ldp-post 29 30 31 4))
+               (cons '(ret)))))
+    (reverse a3)))
+
 ;; Emit AArch64 fast (4-slot, TC[70040]==TC[70072]==TC[70064]==0) vs reentrant (15-slot) TC entry and catch barrier.
+;; When `out-p == 'size` (`-Os`), emits one compact call to `__xa_a64_tramp_enter_os`.
 (def- xa-be-a64-tramp-entry-onto (c-sym tc-specs base reent-off lib-p tgt-desc lse-p out-p acc)
-  (let* ((reent-in (cat ".Ltramp_rin_" c-sym))
+  (if (eq out-p 'size)
+    (->> acc
+      (xa-be-a64-emit-add-off-onto 9 31 (fx+ base 288) 17)
+      (cons (list 'adr-lbl 11 (cat ".Ltramp_catr_" c-sym)))
+      (cons '(bl "__xa_a64_tramp_enter_os")))
+    (let* ((reent-in (cat ".Ltramp_rin_" c-sym))
          (body-lbl (cat ".Ltramp_body_" c-sym))
          (catch-f (cat ".Ltramp_catf_" c-sym))
          (catch-r (cat ".Ltramp_catr_" c-sym))
@@ -293229,11 +293336,16 @@ pH U2 ^ !pH0 xA8w
       (cons (list 'str-x 16 10 24))
       (cons (list 'str-x 10 28 208))
       (cons (list 'lbl body-lbl))
-      (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clre_" c-sym) (cat ".Ltramp_retre_" c-sym)))))
+      (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clre_" c-sym) (cat ".Ltramp_retre_" c-sym))))))
 
 ;; Emit AArch64 normal-return TC restoration with inline TC[70064] cleanup guards (4-slot fast vs 15-slot reentrant).
+;; When `out-p == 'size` (`-Os`), emits one compact call to `__xa_a64_tramp_exit_os`.
 (def- xa-be-a64-tramp-exit-onto (c-sym tc-specs base reent-off lib-p lse-p out-p acc)
-  (let ((reent-ex (cat ".Ltramp_rex_" c-sym))
+  (if (eq out-p 'size)
+    (->> acc
+      (xa-be-a64-emit-add-off-onto 9 31 (fx+ base 288) 17)
+      (cons '(bl "__xa_a64_tramp_exit_os")))
+    (let ((reent-ex (cat ".Ltramp_rex_" c-sym))
         (cln-f (cat ".Ltramp_clnf_" c-sym))
         (cln-r (cat ".Ltramp_clnr_" c-sym))
         (epi-ok (cat ".Ltramp_epok_" c-sym)))
@@ -293274,13 +293386,24 @@ pH U2 ^ !pH0 xA8w
       (cons (list 'lbl epi-ok))
       (xa-be-a64-tramp-clear-err-onto lib-p lse-p (cat ".Ltramp_clrx_" c-sym) (cat ".Ltramp_retrx_" c-sym))
       (xa-be-a64-emit-store-off-onto 'x 27 28 70016 17)
-      (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17))))
+      (xa-be-a64-emit-store-off-onto 'x 26 28 70024 17)))))
 
 ;; Emit AArch64 nogc fast and reentrant catch handlers (never restores staged incoming volatile lanes).
+;; When `out-p == 'size` (`-Os`), emits one compact catch stub calling `__xa_a64_tramp_catch_os`.
 (def- xa-be-a64-tramp-catch-onto (c-sym tc-specs base ret-ty on-err out-p epi-lbl acc)
   (let ((catch-f (cat ".Ltramp_catf_" c-sym))
         (catch-r (cat ".Ltramp_catr_" c-sym)))
-    (->> acc
+    (if (eq out-p 'size)
+      (->> acc
+        (cons (list 'lbl catch-r))
+        (xa-be-a64-emit-load-off-onto 'x 29 28 344 17)
+        (xa-be-a64-emit-load-off-onto 'x 16 28 352 17)
+        (cons (list 'add-i 31 16 0))
+        (xa-be-a64-emit-add-off-onto 9 31 (fx+ base 288) 17)
+        (cons '(bl "__xa_a64_tramp_catch_os"))
+        (xa-be-a64-tramp-err-ret ret-ty on-err)
+        (cons (list 'b epi-lbl)))
+      (->> acc
       (cons (list 'lbl catch-f))
       (cons (list 'movz 19 7 0))
       (cons (list 'movz 20 7 0))
@@ -293335,7 +293458,7 @@ pH U2 ^ !pH0 xA8w
       (cons (list 'sub-i 16 16 1))
       (xa-be-a64-emit-store-off-onto 'x 16 28 70040 17)
       (xa-be-a64-tramp-err-ret ret-ty on-err)
-      (cons (list 'b epi-lbl)))))
+      (cons (list 'b epi-lbl))))))
 
 ;; Emit an AArch64 C-ABI entry trampoline (shared by export-c and static ffi-callback thunks) for 0..16 params,
 ;; with explicit `lse-p`, `:on-error` sentinel `on-err`, optional outlined TC helpers (`out-p`), classified-lane
@@ -381737,7 +381860,9 @@ pH U2 ^ !pH0 xA8w
             (xa-air-r2jt-rounds (xa-air-opt-l-cfg-dce (xa-air-opt-rebuild-fn fn (car r))) (fx- rem 1))))))))
 
 (def xa-air-opt-r2-jthread-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn (xa-air-r2jt-rounds fn 4)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn (xa-air-r2jt-rounds fn 4))))
 
 (def- xa-air-r2us-count-calls ((blocks vec) (b i64) (nb i64) fname (acc i64)) -> i64
   (if (fx>= b nb) acc
@@ -381812,7 +381937,8 @@ pH U2 ^ !pH0 xA8w
                 (xa-air-r2s2-find fn blocks (fx+ b 1) nb blkidx preds-m idom inst-tgts)))))))))
 
 (def xa-air-opt-r2-unroll2-strided-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
+  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
+          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wasm-compact")) fn
     (let* ((blocks (xa-air-fn-blocks fn)) (nb (vec-len blocks)))
       (if (fx< nb 3) fn
         (let* ((bi (xa-air-fn-blkidx fn)) (vt (xa-air-fn-valtbl fn))
@@ -384877,10 +385003,14 @@ pH U2 ^ !pH0 xA8w
     (xa-air-opt-r2-post-mod-loop fns nil)
     (xa-be-x64-vec-to-list (pmap-vec xa-air-r2-par-map-one (xa-air-list-to-vec fns)))))
 (def xa-air-opt-r2-post-mod-data (fns mod-data)
-  (if (not (xa-air-any-o2-non-size-p fns)) fns
-    (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
-           (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
-      (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data))))
+  (cond
+    ((not (xa-air-opt-par-any-loop-opt-p fns)) fns)
+    ((not (xa-air-any-o2-non-size-p fns))
+     (xa-air-opt-r10-post-mod-fns (xa-air-r2-par-map fns) nil))
+    (t
+     (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
+            (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
+       (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data)))))
 (def- xa-air-opt-r2-post-mod-loop (fns acc)
   (if (null fns) (reverse acc)
     (xa-air-opt-r2-post-mod-loop (cdr fns) (cons (xa-air-opt-r2-post-fn (car fns)) acc))))
@@ -386927,8 +387057,11 @@ pH U2 ^ !pH0 xA8w
                  (sw2 (xa-air-r3us-sw-pass blocks 0 nb (xa-air-r3us-sw-pass blocks 0 nb (map) dm idom def-m len-m vt inc-m) dm idom def-m len-m vt inc-m))
                  (hit (xa-air-r3ss-scan hdrs fn blocks nb preds-m hm bi idom pc rn it frefs def-m ucnt-m sw2 dm vt)))
             (if (null hit) fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv hit 4) (fx- rem 1)))))))))
-;; Public Pass 2 entry: state-machine loop-header dispatch splitting.
-(def xa-air-opt-r3-state-split-fn (fn) (if (not (xa-air-opt-loop-enabled-p fn)) fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv fn 4) 4)))
+;; Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
+(def xa-air-opt-r3-state-split-fn (fn)
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wasm-compact"))
+      fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv fn 4) 4))))
 ;; True when every block in `bids` has zero calls, allocs, resizes, or `< 11`-offset stores.
 (def- xa-air-r3mb-pure-body-p (bids (blocks vec)) (cond ((null bids) t) ((xa-air-r3mb-pure-iv-p (xa-air-blk-insts (vec-ref blocks (car bids))) 0 (vec-len (xa-air-blk-insts (vec-ref blocks (car bids))))) (xa-air-r3mb-pure-body-p (cdr bids) blocks)) (t nil)))
 ;; True when `iv[i..n)` contains no call, alloc, safepoint, barrier, volatile/atomic op, or `< 11`-offset store.
@@ -392447,9 +392580,11 @@ pH U2 ^ !pH0 xA8w
     (let* ((blks (xa-air-fn-blocks fn)) (nb (vec-len blks))
            (f1 (xa-air-r17cu-try-blks fn blks 1 nb (xa-air-fn-blkidx fn) (nth 0 (xa-air-r1-scan-blks blks 0 nb (map) (map) (map) (map))) uid)))
       (if (eq f1 fn) fn (xa-air-r17cu-rounds f1 (fx- rem 1) (fx+ uid 1))))))
-;; Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+;; Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 (def xa-air-opt-r17-unroll-const-fn (fn)
-  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")) fn (xa-air-r17cu-rounds fn 8 0)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn (xa-air-r17cu-rounds fn 8 0))))
 
 ;; ============================================================================
 ;; R17-7: Tagged-Fixnum `l.select` Unboxing & Bounded `i32` Range-Check Elision
@@ -396180,7 +396315,8 @@ pH U2 ^ !pH0 xA8w
               (xa-air-r9td-rounds f1 (fx- rem 1)))))))))
 
 (def xa-air-opt-r9-tail-dup-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn))
+  (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "opt-size")
+          (xa-air-v-has-attr-p (xa-air-fn-attrs fn) "wasm-compact"))
     fn
     (let ((f1 (xa-air-r9td-rounds fn 4)))
       (if (eq f1 fn)
@@ -397063,8 +397199,10 @@ pH U2 ^ !pH0 xA8w
               (xa-air-r10tu-rounds f1 (fx- rem 1)))))))))
 
 (def xa-air-opt-r10-thread-hot-ult-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r10tu-rounds fn 6)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (xa-air-r10tu-rounds fn 6))))
 
 ;; ============================================================================
 ;; R10-B1: Edge-specific single-use pure ALU sinking (`xa-air-opt-r10-sink-edge-alu-fn`)
@@ -397148,8 +397286,10 @@ pH U2 ^ !pH0 xA8w
               (xa-air-r10se-rounds (xa-air-opt-rebuild-fn fn b1) (fx- rem 1)))))))))
 
 (def xa-air-opt-r10-sink-edge-alu-fn (fn)
-  (if (not (xa-air-opt-loop-enabled-p fn)) fn
-    (xa-air-r10se-rounds fn 4)))
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size")
+            (xa-air-v-has-attr-p at "wasm-compact")) fn
+      (xa-air-r10se-rounds fn 4))))
 
 ;; ============================================================================
 ;; R11-1: Tagged-shift comparison untagging (`xa-air-opt-r11-untag-cmp-fn`)
@@ -411383,6 +411523,7 @@ pH U2 ^ !pH0 xA8w
   (let* ((twins (nth 0 env)) (nm (xa-air-fn-name fn)) (nl (len nm)) (at (xa-air-fn-attrs fn))
          (blocks (xa-air-fn-blocks fn)) (nb (if (vecp blocks) (vec-len blocks) 0))
          (elig (and (fx>= nb 2) (xa-air-v-has-attr-p at "loop-opt")
+                    (not (xa-air-v-has-attr-p at "opt-size")) (not (xa-air-v-has-attr-p at "wasm-compact"))
                     (not (xa-air-v-has-attr-p at "entry")) (not (xa-air-v-has-attr-p at "acr-preempt"))
                     (not (xa-air-v-has-attr-p at "wproof-calls")) (not (xa-air-v-has-attr-p at "ffi-export"))
                     (not (xa-air-ptw-forbid-attr-p fn))
@@ -421293,6 +421434,8 @@ pH U2 ^ !pH0 xA8w
                     (not (xa-air-v-has-attr-p attrs "acr-preempt"))
                     (not (xa-air-v-has-attr-p attrs "wproof-calls"))
                     (not (xa-air-v-has-attr-p attrs "ffi-export"))
+                    (not (xa-air-v-has-attr-p attrs "opt-size"))
+                    (not (xa-air-v-has-attr-p attrs "wasm-compact"))
                     (not (and (fx>= flen 5) (string-eq-at fname (fx- flen 5) "__pwf")))
                     (not (has all-names (cat fname "__pwf")))
                     (not (xa-air-ptw-has-pfx-p (map-keys (xa-air-fn-blkidx fn))))
@@ -422233,11 +422376,12 @@ pH U2 ^ !pH0 xA8w
       (xa-air-wproof-l-check-pre-ipa (cdr fns) (cons (if (null (xa-air-wproof-calls-of fn)) fn (xa-air-wproof-l-check fn)) acc)))))
 (def xa-air-ptw-post-fns-data (fns mod-data)
   (let* ((fns0 (xa-air-wproof-l-check-pre-ipa fns nil))
+         (lo-p (xa-air-opt-par-any-loop-opt-p fns0))
          (o2-p (xa-air-any-o2-non-size-p fns0))
          (fns1 (xa-air-opt-l-inline-ro-loop-fns (xa-air-ipa-len-range-l-mod fns0 mod-data)))
          (fns2 (if (and o2-p (xa-air-fns-x64-tgt-p fns1)) (xa-air-ipa-svnm-promote-x64 fns1) fns1))
          (p1 (xa-air-opt-l-inline-straight-mod (xa-air-ptw-post-fns-ro fns2 (xa-air-pwf-ro-fns fns2 (map)) nil))))
-    (xa-air-wproof-l-check-pre-ipa (if o2-p (xa-air-opt-r2-post-mod-data p1 mod-data) p1) nil)))
+    (xa-air-wproof-l-check-pre-ipa (if lo-p (xa-air-opt-r2-post-mod-data p1 mod-data) p1) nil)))
 (def- xa-air-ptw-post-par-task (t0) (xa-air-opt-l-fn-post-ro (car t0) (cdr t0)))
 (def xa-air-ptw-post-fns-ro (fns ro-fns acc)
   (cond
@@ -442737,7 +442881,7 @@ pH U2 ^ !pH0 xA8w
       (label "rt_shm_tab")
       (zero-bytes 2048)
       (label "rt_proc_tab") (zero-bytes 2048) (label "rt_mmap_tab") (zero-bytes 8208) (label "rt_uring_tab") (zero-bytes 8208)
-      (label "rt_slab_pool") (zero-bytes 536)
+      (label "rt_slab_pool") (zero-bytes 544)
       (align16)
       (label "m4b_shani_shuf")
       (xa-rt-act-emit-u32s-onto '(66051 67438087 134810123 202182159))
@@ -452166,14 +452310,15 @@ pH U2 ^ !pH0 xA8w
          (f0 (xa-air-wproof-l-check-pre-ipa mid nil))
          (f1 (xa-air-ipa-len-range-l-mod f0 mod-data))
          (f1b (xa-air-opt-l-inline-ro-loop-fns f1))
-         (f2 (if o2-p (xa-air-ipa-svnm-promote-x64 f1b) f1b))
+         (f2 (if (and o2-p (xa-air-any-o2-non-size-p f1b)) (xa-air-ipa-svnm-promote-x64 f1b) f1b))
          (ro-fns (xa-air-pwf-ro-fns f2 (map)))
          (f2p (if (and o2-p (fx>= (xa-list-len f2) 8))
                 (xa-air-m4b-par-map-ord f2 'lpost ro-fns 16)
                 (xa-air-m4b-seq-lpost-loop f2 ro-fns nil)))
          (f3 (xa-air-opt-l-inline-straight-mod f2p))
          (f4 (cond
-               ((or (not o2-p) (not (xa-air-any-o2-non-size-p f3))) f3)
+               ((not o2-p) f3)
+               ((not (xa-air-any-o2-non-size-p f3)) (xa-air-opt-r2-post-mod-data f3 mod-data))
                ((fx>= (xa-list-len f3) 8)
                 (let ((f3a (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data (xa-air-opt-r3-inl-pwf-fns f3) mod-data) mod-data)))
                   (xa-air-opt-r4-post-mod-data (xa-air-m4b-par-map-ord f3a 'r2post nil 16) mod-data)))
@@ -452595,11 +452740,23 @@ pH U2 ^ !pH0 xA8w
                (ncmod (xa-be-a64-cmod-reset-code (nth 1 pl))))
           (xa-obj-a64-compile-fns-nhr (cdr funcs) fn-lbl-map data-map ncmod ra-tgt nhr check-p (cons ir acc)))))))
 
+;; True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
+(def xa-obj-a64-ir-uses-bl-p (ir sym)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (eq (car (car ir)) 'bl) (equal (nth 1 (car ir)) sym)) t)
+    (t (xa-obj-a64-ir-uses-bl-p (cdr ir) sym))))
+
 ;; Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 (def xa-obj-a64-emit-tramps-indexed-loop (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p out-p acc)
   (if (null exps)
     (let ((base (xa-obj-flatten-irs-rev (reverse acc) nil)))
-      (if out-p (xa-append-fast base (xa-be-a64-tramp-shared-helpers)) base))
+      (cond
+        ((and (eq out-p 'size) (xa-obj-a64-ir-uses-bl-p base "__xa_a64_tramp_enter_os"))
+         (xa-append-fast base (xa-be-a64-tramp-shared-helpers-os lib-p tgt-desc lse-p)))
+        ((and out-p (not (eq out-p 'size)) (xa-obj-a64-ir-uses-bl-p base "__xa_a64_tramp_tc_save"))
+         (xa-append-fast base (xa-be-a64-tramp-shared-helpers)))
+        (t base)))
     (let* ((d (car exps))
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (tir (xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out d lib-pfx tgt-desc flbl lib-p lse-p out-p)))
@@ -452609,6 +452766,11 @@ pH U2 ^ !pH0 xA8w
 ;; Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 (def xa-obj-a64-emit-tramps-indexed (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p acc)
   (xa-obj-a64-emit-tramps-indexed-loop exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p (pairp exps) acc))
+
+;; Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
+(def xa-obj-a64-emit-tramps-indexed-size (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p size-p acc)
+  (let ((out-p (cond ((not (pairp exps)) nil) (size-p 'size) (t t))))
+    (xa-obj-a64-emit-tramps-indexed-loop exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p out-p acc)))
 
 ;; Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 ;; placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -453551,7 +453713,8 @@ pH U2 ^ !pH0 xA8w
              (exp-idx0 (if (and lib-p (pairp exps) (not skip-leaf)) (xa-be-a64-leaf-index (xa-air-mod-funcs lmod1) u-irs (map)) nil))
          (exp-md (if (and exp-idx0 (pairp (xa-air-mod-data lmod1))) (xa-be-leaf-mod-data-pack (xa-air-mod-data lmod1)) nil))
          (exp-idx (if (and exp-idx0 exp-md) (put exp-idx0 'xa-leaf-mod-data exp-md) exp-idx0))
-         (exp-ir (xa-obj-a64-emit-tramps-indexed exps lib-pfx tgt-desc fn-lbl-map lib-p exp-idx (xa-be-a64-use-lse-p cmod0) nil))
+         (exp-ir (xa-obj-a64-emit-tramps-indexed-size exps lib-pfx tgt-desc fn-lbl-map lib-p exp-idx
+                   (xa-be-a64-use-lse-p cmod0) (xa-obj-lmod-opt-size-p lmod1) nil))
          (cb-ir (xa-be-a64-emit-callback-tramps-lse cbs lib-p tgt-desc fn-lbl-map (xa-be-a64-use-lse-p cmod0)))
          (sa-p (xa-obj-sa-anchor-p lib-p exps cbs))
          (main-ir0 (cond

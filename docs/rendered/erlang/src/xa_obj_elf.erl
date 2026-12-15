@@ -741,6 +741,7 @@ xa_obj_rt_bss_prunable_p(Nm) ->
             (Nm =:= "rt_pal_futex_table") orelse
             (Nm =:= "rt_lib_init_errbuf") orelse
             (Nm =:= "rt_lib_pool_thr") orelse
+            (Nm =:= "rt_slab_pool") orelse
             (Nm =:= "xa_qs_cells"))).
 
 %% Mark every target symbol referenced by `.text` relocations regardless of `skind` so no backend tagging quirk drops a `.bss` target.

@@ -4087,11 +4087,19 @@ xa_air_pwf_ptw_elig_p(Fn) ->
                                                 true ->
                                                     case (not al_truthy(xa_air_v_has_attr_p(At, "ffi-export"))) of
                                                         true ->
-                                                            case (not al_truthy(xa_air_ptw_forbid_attr_p(Fn))) of
+                                                            case (not al_truthy(xa_air_v_has_attr_p(At, "opt-size"))) of
                                                                 true ->
-                                                                    case (not ((Nl >= 5) andalso al_truthy(string_eq_at(Nm, al_wrap((Nl - 5)), "__pwf")))) of
+                                                                    case (not al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
                                                                         true ->
-                                                                            xa_air_pwf_ptw_val_param_p(xa_air_blk_params(al_at(Bs, 0)));
+                                                                            case (not al_truthy(xa_air_ptw_forbid_attr_p(Fn))) of
+                                                                                true ->
+                                                                                    case (not ((Nl >= 5) andalso al_truthy(string_eq_at(Nm, al_wrap((Nl - 5)), "__pwf")))) of
+                                                                                        true ->
+                                                                                            xa_air_pwf_ptw_val_param_p(xa_air_blk_params(al_at(Bs, 0)));
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
                                                                         false -> nil
                                                                     end;
                                                                 false -> nil

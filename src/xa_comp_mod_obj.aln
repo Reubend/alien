@@ -410,11 +410,23 @@
                (ncmod (xa-be-a64-cmod-reset-code (nth 1 pl))))
           (xa-obj-a64-compile-fns-nhr (cdr funcs) fn-lbl-map data-map ncmod ra-tgt nhr check-p (cons ir acc)))))))
 
+;; True when flattened AArch64 MIR list `ir` contains a direct `(bl sym)` call.
+(def xa-obj-a64-ir-uses-bl-p (ir sym)
+  (cond
+    ((null ir) nil)
+    ((and (pairp (car ir)) (eq (car (car ir)) 'bl) (equal (nth 1 (car ir)) sym)) t)
+    (t (xa-obj-a64-ir-uses-bl-p (cdr ir) sym))))
+
 ;; Emit AArch64 export-c trampolines with shared TC save/restore helpers, optionally adding a verified leaf entry.
 (def xa-obj-a64-emit-tramps-indexed-loop (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p out-p acc)
   (if (null exps)
     (let ((base (xa-obj-flatten-irs-rev (reverse acc) nil)))
-      (if out-p (xa-append-fast base (xa-be-a64-tramp-shared-helpers)) base))
+      (cond
+        ((and (eq out-p 'size) (xa-obj-a64-ir-uses-bl-p base "__xa_a64_tramp_enter_os"))
+         (xa-append-fast base (xa-be-a64-tramp-shared-helpers-os lib-p tgt-desc lse-p)))
+        ((and out-p (not (eq out-p 'size)) (xa-obj-a64-ir-uses-bl-p base "__xa_a64_tramp_tc_save"))
+         (xa-append-fast base (xa-be-a64-tramp-shared-helpers)))
+        (t base)))
     (let* ((d (car exps))
            (flbl (xa-obj-resolve-fn-lbl (xa-ffi-exp-alien-fn d) fn-lbl-map))
            (tir (xa-be-a64-emit-export-c-tramp-lbl-opts-lse-out d lib-pfx tgt-desc flbl lib-p lse-p out-p)))
@@ -424,6 +436,11 @@
 ;; Emit AArch64 export-c trampolines, optionally replacing the entry with a verified leaf and outlining shared TC helpers.
 (def xa-obj-a64-emit-tramps-indexed (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p acc)
   (xa-obj-a64-emit-tramps-indexed-loop exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p (pairp exps) acc))
+
+;; Size-aware variant of `xa-obj-a64-emit-tramps-indexed`: outlines full entry/exit/catch helpers under `-Os`.
+(def xa-obj-a64-emit-tramps-indexed-size (exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p size-p acc)
+  (let ((out-p (cond ((not (pairp exps)) nil) (size-p 'size) (t t))))
+    (xa-obj-a64-emit-tramps-indexed-loop exps lib-pfx tgt-desc fn-lbl-map lib-p idx lse-p out-p acc)))
 
 ;; Report whether an AIR function list defines the routine named nm (used to detect the Apple pthread trampoline
 ;; placeholder that the runtime shaker kept because rt_pal_thread_spawn_tc is reachable).
@@ -1366,7 +1383,8 @@
              (exp-idx0 (if (and lib-p (pairp exps) (not skip-leaf)) (xa-be-a64-leaf-index (xa-air-mod-funcs lmod1) u-irs (map)) nil))
          (exp-md (if (and exp-idx0 (pairp (xa-air-mod-data lmod1))) (xa-be-leaf-mod-data-pack (xa-air-mod-data lmod1)) nil))
          (exp-idx (if (and exp-idx0 exp-md) (put exp-idx0 'xa-leaf-mod-data exp-md) exp-idx0))
-         (exp-ir (xa-obj-a64-emit-tramps-indexed exps lib-pfx tgt-desc fn-lbl-map lib-p exp-idx (xa-be-a64-use-lse-p cmod0) nil))
+         (exp-ir (xa-obj-a64-emit-tramps-indexed-size exps lib-pfx tgt-desc fn-lbl-map lib-p exp-idx
+                   (xa-be-a64-use-lse-p cmod0) (xa-obj-lmod-opt-size-p lmod1) nil))
          (cb-ir (xa-be-a64-emit-callback-tramps-lse cbs lib-p tgt-desc fn-lbl-map (xa-be-a64-use-lse-p cmod0)))
          (sa-p (xa-obj-sa-anchor-p lib-p exps cbs))
          (main-ir0 (cond

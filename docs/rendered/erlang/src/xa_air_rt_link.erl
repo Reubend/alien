@@ -3125,35 +3125,38 @@ xa_air_r5sp_pick_sfx(Args, Cfix, In06) ->
                                 true -> "media_ext";
                                 false -> case ((K == 12) andalso al_truthy(HasB) andalso (B == 4)) of
                                     true -> "alpha_splice";
-                                    false -> case ((K == 8) orelse (K == 12)) of
+                                    false -> case ((K == 8) orelse ((K == 12) andalso al_truthy(HasB))) of
                                         true -> "media_row";
-                                        false -> case ((K == 10) andalso al_truthy(HasB) andalso (B == 11)) of
-                                            true -> "color_strip420";
-                                            false -> case ((K == 10) andalso al_truthy(HasB) andalso (B == 15)) of
-                                                true -> "vp8_fancy_strip";
-                                                false -> case ((K == 11) andalso al_truthy(HasB) andalso (B == 11)) of
-                                                    true -> "color_strip_rgb420";
-                                                    false -> case (((K == 9) orelse (K == 10) orelse (K == 11)) andalso al_truthy(HasB)) of
-                                                        true -> "color_row";
-                                                        false -> case ((K == 9) orelse (K == 10) orelse (K == 11)) of
-                                                            true -> "color_ext";
-                                                            false -> case (K == 13) of
-                                                                true -> "inflate_ext";
-                                                                false -> case (K == 14) of
-                                                                    true -> "jpeg_emit_ext";
-                                                                    false -> case (K == 15) of
-                                                                        true -> "jpeg_enc_row_ext";
-                                                                        false -> case (K == 16) of
-                                                                            true -> "jpeg_dec_ext";
-                                                                            false -> case (K == 17) of
-                                                                                true -> "vp8l_dec_ext";
-                                                                                false -> case (K == 18) of
-                                                                                    true -> "vp8l_xform_u8_ext";
-                                                                                    false -> case (K == 19) of
-                                                                                        true -> "jpeg_prog_ext";
-                                                                                        false -> case (K == 20) of
-                                                                                            true -> "vp8_ext";
-                                                                                            false -> nil
+                                        false -> case (K == 12) of
+                                            true -> "media_ext";
+                                            false -> case ((K == 10) andalso al_truthy(HasB) andalso (B == 11)) of
+                                                true -> "color_strip420";
+                                                false -> case ((K == 10) andalso al_truthy(HasB) andalso (B == 15)) of
+                                                    true -> "vp8_fancy_strip";
+                                                    false -> case ((K == 11) andalso al_truthy(HasB) andalso (B == 11)) of
+                                                        true -> "color_strip_rgb420";
+                                                        false -> case (((K == 9) orelse (K == 10) orelse (K == 11)) andalso al_truthy(HasB)) of
+                                                            true -> "color_row";
+                                                            false -> case ((K == 9) orelse (K == 10) orelse (K == 11)) of
+                                                                true -> "color_ext";
+                                                                false -> case (K == 13) of
+                                                                    true -> "inflate_ext";
+                                                                    false -> case (K == 14) of
+                                                                        true -> "jpeg_emit_ext";
+                                                                        false -> case (K == 15) of
+                                                                            true -> "jpeg_enc_row_ext";
+                                                                            false -> case (K == 16) of
+                                                                                true -> "jpeg_dec_ext";
+                                                                                false -> case (K == 17) of
+                                                                                    true -> "vp8l_dec_ext";
+                                                                                    false -> case (K == 18) of
+                                                                                        true -> "vp8l_xform_u8_ext";
+                                                                                        false -> case (K == 19) of
+                                                                                            true -> "jpeg_prog_ext";
+                                                                                            false -> case (K == 20) of
+                                                                                                true -> "vp8_ext";
+                                                                                                false -> nil
+                                                                                            end
                                                                                         end
                                                                                     end
                                                                                 end

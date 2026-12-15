@@ -1621,8 +1621,10 @@ fn xa_air_r2_par_map(fns: Val) -> Val {
 }
 
 pub fn xa_air_opt_r2_post_mod_data(fns: Val, mod_data: Val) -> Val {
-    if (!al_truthy(&(xa_air_any_o2_non_size_p(fns)))) {
+    if (!al_truthy(&(xa_air_opt_par_any_loop_opt_p(fns)))) {
         fns
+    } else if (!al_truthy(&(xa_air_any_o2_non_size_p(fns)))) {
+        xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(fns), None)
     } else {
         let f1 = xa_air_opt_r3_inl_pwf_fns(fns);
         let f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data);
@@ -8279,9 +8281,12 @@ fn xa_air_r3ss_rounds(fn_: Val, rem: i64) -> Val {
     }
 }
 
-/// Public Pass 2 entry: state-machine loop-header dispatch splitting.
+/// Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 pub fn xa_air_opt_r3_state_split_fn(fn_: Val) -> Val {
-    if (!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) {
+    let at = xa_air_fn_attrs(fn_);
+    if ((!al_truthy(&(xa_air_opt_loop_enabled_p(fn_)))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))) ||
+        al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact")))) {
         fn_
     } else {
         xa_air_r3ss_rounds(xa_air_r3ss_elim_inv(fn_, 4), 4)

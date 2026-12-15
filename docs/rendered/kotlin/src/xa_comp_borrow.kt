@@ -3897,6 +3897,8 @@ private fun xaAirPtwRootAnalyze(fn: Any?, allNames: Any?, env: Any?): Any? {
     val nb = if (vecp(blocks)) blocks.size else 0L
     val elig = (nb >= 2L &&
         (xaAirVHasAttrP(at, "loop-opt")) != null &&
+        !((xaAirVHasAttrP(at, "opt-size")) != null) &&
+        !((xaAirVHasAttrP(at, "wasm-compact")) != null) &&
         !((xaAirVHasAttrP(at, "entry")) != null) &&
         !((xaAirVHasAttrP(at, "acr-preempt")) != null) &&
         !((xaAirVHasAttrP(at, "wproof-calls")) != null) &&

@@ -3774,8 +3774,10 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         return "media_ext";
       } else if ((k == int64_t{12}) && al_truthy(has_b) && (b == int64_t{4})) {
         return "alpha_splice";
-      } else if ((k == int64_t{8}) || (k == int64_t{12})) {
+      } else if ((k == int64_t{8}) || ((k == int64_t{12}) && al_truthy(has_b))) {
         return "media_row";
+      } else if (k == int64_t{12}) {
+        return "media_ext";
       } else if ((k == int64_t{10}) && al_truthy(has_b) && (b == int64_t{11})) {
         return "color_strip420";
       } else if ((k == int64_t{10}) && al_truthy(has_b) && (b == int64_t{15})) {

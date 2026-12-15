@@ -949,7 +949,10 @@ private func xaAirR2jtRounds(_ fn: Any?, _ rem: Int64) -> Any? {
 }
 
 func xaAirOptR2JthreadFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    let at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(at, "opt-size")) != nil ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != nil) {
         return fn
     } else {
         return xaAirR2jtRounds(fn, 4)
@@ -1132,7 +1135,9 @@ private func xaAirR2s2Find(_ fn: Any?, _ blocks: [Any], _ b: Int64, _ nb: Int64,
 }
 
 func xaAirOptR2Unroll2StridedFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != nil ||
+        (xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")) != nil) {
         return fn
     } else {
         let blocks = xaAirFnBlocks(fn)

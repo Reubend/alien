@@ -1572,7 +1572,7 @@ func xaAirRtW1r5AlphaSpliceExtRoutine() any {
 
 // Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 // entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 // local
 func xaAirRtW1r5MediaRowExtRoutine() any {
 	return []any{alSym("routine"), "rt_w1r5_media_row_ext", []any{
@@ -1586,28 +1586,7 @@ func xaAirRtW1r5MediaRowExtRoutine() any {
 		[]any{alSym("poff_v"), alSym("val")},
 		[]any{alSym("rb_v"), alSym("val")},
 		[]any{alSym("affine"), alSym("i64")},
-	}, alSym("->"), []any{alSym("val")}, []any{
-		alSym("if"),
-		[]any{
-			alSym("and"),
-			[]any{alSym("=="), []any{alSym("val->i64"), alSym("flt_v")}, 96},
-			[]any{alSym("=="), []any{alSym("val->i64"), alSym("bpp_v")}, 32},
-		},
-		[]any{
-			alSym("tailcall"),
-			"rt_w1r5_alpha_splice_ext",
-			alSym("flt_v"),
-			alSym("bpp_v"),
-			alSym("dst"),
-			alSym("doff_v"),
-			alSym("raw"),
-			alSym("roff_v"),
-			alSym("prev"),
-			alSym("poff_v"),
-			alSym("rb_v"),
-			alSym("affine"),
-		},
-	}, []any{alSym("let"), []any{
+	}, alSym("->"), []any{alSym("val")}, []any{alSym("let"), []any{
 		[]any{alSym("dw"), alSym("i64"), []any{alSym("val->i64"), alSym("dst")}},
 		[]any{alSym("rw"), alSym("i64"), []any{alSym("val->i64"), alSym("raw")}},
 		[]any{alSym("pw"), alSym("i64"), []any{alSym("val->i64"), alSym("prev")}},
@@ -2157,7 +2136,7 @@ func xaAirRtW1r5MediaRowExtRoutine() any {
 	}}}}
 }
 
-// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 // local
 func xaAirRtW1r5MediaExtRoutine() any {
 	return []any{
@@ -2188,6 +2167,28 @@ func xaAirRtW1r5MediaExtRoutine() any {
 			[]any{
 				alSym("tailcall"),
 				"rt_w1r5_pal8_rows_ext",
+				alSym("flt_v"),
+				alSym("bpp_v"),
+				alSym("dst"),
+				alSym("doff_v"),
+				alSym("raw"),
+				alSym("roff_v"),
+				alSym("prev"),
+				alSym("poff_v"),
+				alSym("rb_v"),
+				alSym("affine"),
+			},
+		},
+		[]any{
+			alSym("if"),
+			[]any{
+				alSym("and"),
+				[]any{alSym("=="), []any{alSym("val->i64"), alSym("flt_v")}, 96},
+				[]any{alSym("=="), []any{alSym("val->i64"), alSym("bpp_v")}, 32},
+			},
+			[]any{
+				alSym("tailcall"),
+				"rt_w1r5_alpha_splice_ext",
 				alSym("flt_v"),
 				alSym("bpp_v"),
 				alSym("dst"),

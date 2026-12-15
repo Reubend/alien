@@ -4037,6 +4037,7 @@ xa_rt_bss_buffer_p(Lbl) ->
         (Lbl =:= "rt_pal_futex_table") orelse
         (Lbl =:= "rt_lib_init_errbuf") orelse
         (Lbl =:= "rt_lib_pool_thr") orelse
+        (Lbl =:= "rt_slab_pool") orelse
         (Lbl =:= "xa_qs_cells")).
 
 %% Recognize an optional alignment before the next object in either target's data IR.

@@ -2435,7 +2435,15 @@ func xaAirPwfRun(fn any, blocks any, nb any, roFns any) any {
 	defs0 := xaAirPwfDefs(blocks, 0, nb, nil, 0, map[any]any{})
 	uses0 := xaAirPwfUses(blocks, 0, nb, map[any]any{})
 	sites0 := xaAirPwfSites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, nil)
-	fnC := func() any { if (xaListLen(sites0) >= 2) { return xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, alTail(cfg0), uses0, sites0) }; return fn }()
+	fnC := func() any {
+		if ((xaListLen(sites0) >= 2) &&
+			(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")))) &&
+			(!(alTruthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact"))))) {
+			return xaAirPwfFuseChains(fn, blocks, nb, blkidx0, preds0, alTail(cfg0), uses0, sites0)
+		} else {
+			return fn
+		}
+	}()
 	fused := (!(alEq(fnC, fn)))
 	fn_2 := fnC
 	blocks_2 := func() any { if alTruthy(fused) { return xaAirFnBlocks(fn_2) }; return blocks }()

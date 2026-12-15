@@ -2638,8 +2638,10 @@ def xa_air_r5sp_pick_sfx(args, cfix, in06):
                 return "media_ext"
             elif (al_num_eq(k, 12) and al_truthy(has_b) and al_num_eq(b, 4)):
                 return "alpha_splice"
-            elif (al_num_eq(k, 8) or al_num_eq(k, 12)):
+            elif (al_num_eq(k, 8) or (al_num_eq(k, 12) and al_truthy(has_b))):
                 return "media_row"
+            elif al_num_eq(k, 12):
+                return "media_ext"
             elif (al_num_eq(k, 10) and al_truthy(has_b) and al_num_eq(b, 11)):
                 return "color_strip420"
             elif (al_num_eq(k, 10) and al_truthy(has_b) and al_num_eq(b, 15)):

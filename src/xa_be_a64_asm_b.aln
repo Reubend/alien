@@ -2816,19 +2816,19 @@
                                 (nth 1 bv2) (nth 2 bv2) 477626369 nil nil)))
                       (if (car sr) (cdr sr) ir2))))))))))))
 
-;; Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-(def- xa-be-a64-tramp-save-tc-x9 (specs acc)
+;; Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+(def xa-be-a64-tramp-save-tc-x9-body (specs acc)
   (if (null specs)
-    (cons '(ret) acc)
+    acc
     (let* ((sp (car specs)) (tc-off (nth 0 sp)) (rel (fx- (nth 1 sp) 288)) (reset-val (nth 2 sp))
            (a1 (xa-be-a64-emit-load-off-onto 'x 16 28 tc-off 17 acc))
            (a2 (xa-be-a64-emit-store-off-onto 'x 16 9 rel 17 a1))
            (a3 (if (null reset-val) a2
                  (xa-be-a64-emit-store-off-onto 'x 16 28 tc-off 17 (xa-be-a64-emit-imm64-onto 16 reset-val a2)))))
-      (xa-be-a64-tramp-save-tc-x9 (cdr specs) a3))))
+      (xa-be-a64-tramp-save-tc-x9-body (cdr specs) a3))))
 
 ;; Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-(def- xa-be-a64-tramp-rest-tc-x9 (specs acc)
+(def xa-be-a64-tramp-rest-tc-x9 (specs acc)
   (if (null specs)
     (cons '(ret) acc)
     (let* ((sp (car specs)) (tc-off (nth 0 sp)) (rel (fx- (nth 1 sp) 288)))
@@ -2840,7 +2840,7 @@
 ;; Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 (def xa-be-a64-tramp-shared-helpers ()
   (let ((specs (xa-be-a64-tramp-tc-specs)))
-    (->> (xa-be-a64-tramp-save-tc-x9 specs '((lbl "__xa_a64_tramp_tc_save")))
+    (->> (cons '(ret) (xa-be-a64-tramp-save-tc-x9-body specs '((lbl "__xa_a64_tramp_tc_save"))))
       (cons '(lbl "__xa_a64_tramp_tc_rest"))
       (xa-be-a64-tramp-rest-tc-x9 specs)
       reverse)))

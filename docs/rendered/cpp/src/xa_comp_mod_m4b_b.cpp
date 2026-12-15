@@ -6810,13 +6810,15 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
   const auto f0 = xa_air_wproof_l_check_pre_ipa(mid, nullptr);
   const auto f1 = xa_air_ipa_len_range_l_mod(f0, mod_data);
   const auto f1b = xa_air_opt_l_inline_ro_loop_fns(f1);
-  const auto f2 = al_if(al_truthy(o2_p), [&]() { return xa_air_ipa_svnm_promote_x64(f1b); }, [&]() { return f1b; });
+  const auto f2 = al_if((al_truthy(o2_p) && al_truthy(xa_air_any_o2_non_size_p(f1b))), [&]() { return xa_air_ipa_svnm_promote_x64(f1b); }, [&]() { return f1b; });
   const auto ro_fns = xa_air_pwf_ro_fns(f2, AlMap{});
   const auto f2p = al_if((al_truthy(o2_p) && (xa_list_len(f2) >= int64_t{8})), [&]() { return xa_air_m4b_par_map_ord(f2, al_sym("lpost"), ro_fns, int64_t{16}); }, [&]() { return xa_air_m4b_seq_lpost_loop(f2, ro_fns, nullptr); });
   const auto f3 = xa_air_opt_l_inline_straight_mod(f2p);
   const auto f4 = [&]() -> AlVal {
-    if ((!al_truthy(o2_p)) || (!al_truthy(xa_air_any_o2_non_size_p(f3)))) {
+    if (!al_truthy(o2_p)) {
       return f3;
+    } else if (!al_truthy(xa_air_any_o2_non_size_p(f3))) {
+      return xa_air_opt_r2_post_mod_data(f3, mod_data);
     } else if (xa_list_len(f3) >= int64_t{8}) {
       const auto f3a = xa_air_opt_r3_prop_len_ret_fns_data(
         xa_air_opt_r3_ipa_i32_pwf_fns_data(xa_air_opt_r3_inl_pwf_fns(f3), mod_data),

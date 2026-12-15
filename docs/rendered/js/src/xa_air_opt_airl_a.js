@@ -2230,10 +2230,18 @@ function xaAirPwfPtwEligP(fn) {
                           ? (
                             (!(al_truthy(xaAirVHasAttrP(at, "ffi-export"))))
                               ? (
-                                (!al_truthy(xaAirPtwForbidAttrP(fn)))
+                                (!(al_truthy(xaAirVHasAttrP(at, "opt-size"))))
                                   ? (
-                                    (!((nl >= 5n) && al_truthy(stringEqAt(nm, al_wrap((nl - 5n)), "__pwf"))))
-                                      ? xaAirPwfPtwValParamP(xaAirBlkParams(al_vec_ref(bs, 0n)))
+                                    (!(al_truthy(xaAirVHasAttrP(at, "wasm-compact"))))
+                                      ? (
+                                        (!al_truthy(xaAirPtwForbidAttrP(fn)))
+                                          ? (
+                                            (!((nl >= 5n) && al_truthy(stringEqAt(nm, al_wrap((nl - 5n)), "__pwf"))))
+                                              ? xaAirPwfPtwValParamP(xaAirBlkParams(al_vec_ref(bs, 0n)))
+                                              : null
+                                          )
+                                          : null
+                                      )
                                       : null
                                   )
                                   : null

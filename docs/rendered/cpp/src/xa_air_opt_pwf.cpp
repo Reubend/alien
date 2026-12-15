@@ -2937,7 +2937,15 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
   const auto defs0 = xa_air_pwf_defs(blocks, int64_t{0}, nb, nullptr, int64_t{0}, AlMap{});
   const auto uses0 = xa_air_pwf_uses(blocks, int64_t{0}, nb, AlMap{});
   const auto sites0 = xa_air_pwf_sites(blocks, int64_t{0}, nb, preds0, defs0, uses0, blkidx0, nullptr);
-  const auto fn_c = al_if((xa_list_len(sites0) >= int64_t{2}), [&]() { return xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx0, preds0, al_tail(cfg0), uses0, sites0); }, [&]() { return fn; });
+  const auto fn_c = [&]() -> AlVal {
+    if ((xa_list_len(sites0) >= int64_t{2}) &&
+      (!(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "opt-size")))) &&
+      (!(al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(fn), "wasm-compact"))))) {
+      return xa_air_pwf_fuse_chains(fn, blocks, nb, blkidx0, preds0, al_tail(cfg0), uses0, sites0);
+    } else {
+      return fn;
+    }
+  }();
   const auto fused = (!(al_eq(fn_c, fn)));
   const auto fn_2 = fn_c;
   const auto blocks_2 = al_if(al_truthy(fused), [&]() { return xa_air_fn_blocks(fn_2); }, [&]() { return blocks; });

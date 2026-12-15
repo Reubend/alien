@@ -5756,9 +5756,12 @@ private fun xaAirR17cuRounds(fn: Any?, rem: Long, uid: Long): Any? {
     }
 }
 
-// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+// Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 fun xaAirOptR17UnrollConstFn(fn: Any?): Any? {
-    if (!(xaAirOptLoopEnabledP(fn) != null) || (xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) != null) {
+    val at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != null) ||
+        (xaAirVHasAttrP(at, "opt-size")) != null ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != null) {
         return fn
     } else {
         return xaAirR17cuRounds(fn, 8L, 0L)

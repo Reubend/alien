@@ -1983,7 +1983,9 @@ pub fn xa_air_pwf_run(fn_: Val, blocks: Val, nb: Val, ro_fns: Val) -> Val {
     let defs0 = xa_air_pwf_defs(blocks, 0, nb, None, 0, HashMap::new());
     let uses0 = xa_air_pwf_uses(blocks, 0, nb, HashMap::new());
     let sites0 = xa_air_pwf_sites(blocks, 0, nb, preds0, defs0, uses0, blkidx0, None);
-    let fn_c = if (xa_list_len(sites0) >= 2) {
+    let fn_c = if ((xa_list_len(sites0) >= 2) &&
+            (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "opt-size"))))) &&
+            (!(al_truthy(&(xa_air_v_has_attr_p(xa_air_fn_attrs(fn_), "wasm-compact")))))) {
         xa_air_pwf_fuse_chains(fn_, blocks, nb, blkidx0, preds0, tail(cfg0), uses0, sites0)
     } else {
         fn_

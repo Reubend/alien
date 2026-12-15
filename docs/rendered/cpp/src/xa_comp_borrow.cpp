@@ -5138,42 +5138,52 @@ inline bool al_string_eq_at(const std::string& s, int64_t pos, const std::string
         xa_air_v_has_attr_p(at, "loop-opt"),
         [&]() -> AlVal {
           return al_and(
-            (!(al_truthy(xa_air_v_has_attr_p(at, "entry")))),
+            (!(al_truthy(xa_air_v_has_attr_p(at, "opt-size")))),
             [&]() -> AlVal {
               return al_and(
-                (!(al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))),
+                (!(al_truthy(xa_air_v_has_attr_p(at, "wasm-compact")))),
                 [&]() -> AlVal {
                   return al_and(
-                    (!(al_truthy(xa_air_v_has_attr_p(at, "wproof-calls")))),
+                    (!(al_truthy(xa_air_v_has_attr_p(at, "entry")))),
                     [&]() -> AlVal {
                       return al_and(
-                        (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))),
+                        (!(al_truthy(xa_air_v_has_attr_p(at, "acr-preempt")))),
                         [&]() -> AlVal {
                           return al_and(
-                            (!al_truthy(xa_air_ptw_forbid_attr_p(fn))),
+                            (!(al_truthy(xa_air_v_has_attr_p(at, "wproof-calls")))),
                             [&]() -> AlVal {
                               return al_and(
-                                (!((nl >= int64_t{5}) && al_string_eq_at(nm, al_fx_sub(nl, int64_t{5}), "__pwf"))),
+                                (!(al_truthy(xa_air_v_has_attr_p(at, "ffi-export")))),
                                 [&]() -> AlVal {
                                   return al_and(
-                                    (!(al_has(all_names, al_cat(nm, "__pwf")))),
+                                    (!al_truthy(xa_air_ptw_forbid_attr_p(fn))),
                                     [&]() -> AlVal {
                                       return al_and(
-                                        (!al_truthy(xa_air_ptw_has_pfx_p(al_map_keys(xa_air_fn_blkidx(fn))))),
+                                        (!((nl >= int64_t{5}) && al_string_eq_at(nm, al_fx_sub(nl, int64_t{5}), "__pwf"))),
                                         [&]() -> AlVal {
                                           return al_and(
-                                            (!al_truthy(xa_air_ptw_has_pfx_p(al_map_keys(xa_air_fn_valtbl(fn))))),
+                                            (!(al_has(all_names, al_cat(nm, "__pwf")))),
                                             [&]() -> AlVal {
                                               return al_and(
-                                                xa_air_ptw_has_loop_p(blocks, int64_t{0}, nb),
+                                                (!al_truthy(xa_air_ptw_has_pfx_p(al_map_keys(xa_air_fn_blkidx(fn))))),
                                                 [&]() -> AlVal {
                                                   return al_and(
-                                                    (!(al_truthy(xa_air_ptw_root_has_handler_p(blocks, int64_t{0}, nb)))),
+                                                    (!al_truthy(xa_air_ptw_has_pfx_p(al_map_keys(xa_air_fn_valtbl(fn))))),
                                                     [&]() -> AlVal {
-                                                      return al_or(
-                                                        xa_air_pwf_any_probe_p(blocks, int64_t{0}, nb),
+                                                      return al_and(
+                                                        xa_air_ptw_has_loop_p(blocks, int64_t{0}, nb),
                                                         [&]() -> AlVal {
-                                                          return xa_air_ptw_root_has_twin_call_p(blocks, int64_t{0}, nb, twins);
+                                                          return al_and(
+                                                            (!(al_truthy(xa_air_ptw_root_has_handler_p(blocks, int64_t{0}, nb)))),
+                                                            [&]() -> AlVal {
+                                                              return al_or(
+                                                                xa_air_pwf_any_probe_p(blocks, int64_t{0}, nb),
+                                                                [&]() -> AlVal {
+                                                                  return xa_air_ptw_root_has_twin_call_p(blocks, int64_t{0}, nb, twins);
+                                                                }
+                                                              );
+                                                            }
+                                                          );
                                                         }
                                                       );
                                                     }

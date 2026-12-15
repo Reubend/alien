@@ -673,10 +673,14 @@
     (xa-air-opt-r2-post-mod-loop fns nil)
     (xa-be-x64-vec-to-list (pmap-vec xa-air-r2-par-map-one (xa-air-list-to-vec fns)))))
 (def xa-air-opt-r2-post-mod-data (fns mod-data)
-  (if (not (xa-air-any-o2-non-size-p fns)) fns
-    (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
-           (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
-      (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data))))
+  (cond
+    ((not (xa-air-opt-par-any-loop-opt-p fns)) fns)
+    ((not (xa-air-any-o2-non-size-p fns))
+     (xa-air-opt-r10-post-mod-fns (xa-air-r2-par-map fns) nil))
+    (t
+     (let* ((f1 (xa-air-opt-r3-inl-pwf-fns fns))
+            (f2 (xa-air-opt-r3-prop-len-ret-fns-data (xa-air-opt-r3-ipa-i32-pwf-fns-data f1 mod-data) mod-data)))
+       (xa-air-opt-r4-post-mod-data (xa-air-r2-par-map f2) mod-data)))))
 (def- xa-air-opt-r2-post-mod-loop (fns acc)
   (if (null fns) (reverse acc)
     (xa-air-opt-r2-post-mod-loop (cdr fns) (cons (xa-air-opt-r2-post-fn (car fns)) acc))))
@@ -2723,8 +2727,11 @@
                  (sw2 (xa-air-r3us-sw-pass blocks 0 nb (xa-air-r3us-sw-pass blocks 0 nb (map) dm idom def-m len-m vt inc-m) dm idom def-m len-m vt inc-m))
                  (hit (xa-air-r3ss-scan hdrs fn blocks nb preds-m hm bi idom pc rn it frefs def-m ucnt-m sw2 dm vt)))
             (if (null hit) fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv hit 4) (fx- rem 1)))))))))
-;; Public Pass 2 entry: state-machine loop-header dispatch splitting.
-(def xa-air-opt-r3-state-split-fn (fn) (if (not (xa-air-opt-loop-enabled-p fn)) fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv fn 4) 4)))
+;; Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
+(def xa-air-opt-r3-state-split-fn (fn)
+  (let ((at (xa-air-fn-attrs fn)))
+    (if (or (not (xa-air-opt-loop-enabled-p fn)) (xa-air-v-has-attr-p at "opt-size") (xa-air-v-has-attr-p at "wasm-compact"))
+      fn (xa-air-r3ss-rounds (xa-air-r3ss-elim-inv fn 4) 4))))
 ;; True when every block in `bids` has zero calls, allocs, resizes, or `< 11`-offset stores.
 (def- xa-air-r3mb-pure-body-p (bids (blocks vec)) (cond ((null bids) t) ((xa-air-r3mb-pure-iv-p (xa-air-blk-insts (vec-ref blocks (car bids))) 0 (vec-len (xa-air-blk-insts (vec-ref blocks (car bids))))) (xa-air-r3mb-pure-body-p (cdr bids) blocks)) (t nil)))
 ;; True when `iv[i..n)` contains no call, alloc, safepoint, barrier, volatile/atomic op, or `< 11`-offset store.

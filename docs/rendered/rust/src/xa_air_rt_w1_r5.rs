@@ -1299,7 +1299,7 @@ fn xa_air_rt_w1r5_alpha_splice_ext_routine() -> Val {
 
 /// Contract for flt 7: LUT entries are 32-bit LE RGB24 with bit 31 = 1 (negative s32) as OOB sentinel; on any OOB
 /// entry both HW and SW return an empty 0-byte u8-vec sentinel (pure callers check len==0 without requiring !try).
-/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows so JPEG/WebP drop pal8_rows).
+/// Single-row media-pack core (flt 7/8/12, excluding flt=7 bpp=11 pal8_rows and flt=12 bpp=4 alpha_splice).
 // local
 fn xa_air_rt_w1r5_media_row_ext_routine() -> Val {
     vec![sym("routine"), "rt_w1r5_media_row_ext", vec![
@@ -1313,28 +1313,7 @@ fn xa_air_rt_w1r5_media_row_ext_routine() -> Val {
         vec![sym("poff_v"), sym("val")],
         vec![sym("rb_v"), sym("val")],
         vec![sym("affine"), sym("i64")]
-    ], sym("->"), vec![sym("val")], vec![
-        sym("if"),
-        vec![
-            sym("and"),
-            vec![sym("=="), vec![sym("val->i64"), sym("flt_v")], 96],
-            vec![sym("=="), vec![sym("val->i64"), sym("bpp_v")], 32]
-        ],
-        vec![
-            sym("tailcall"),
-            "rt_w1r5_alpha_splice_ext",
-            sym("flt_v"),
-            sym("bpp_v"),
-            sym("dst"),
-            sym("doff_v"),
-            sym("raw"),
-            sym("roff_v"),
-            sym("prev"),
-            sym("poff_v"),
-            sym("rb_v"),
-            sym("affine")
-        ]
-    ], vec![sym("let"), vec![
+    ], sym("->"), vec![sym("val")], vec![sym("let"), vec![
         vec![sym("dw"), sym("i64"), vec![sym("val->i64"), sym("dst")]],
         vec![sym("rw"), sym("i64"), vec![sym("val->i64"), sym("raw")]],
         vec![sym("pw"), sym("i64"), vec![sym("val->i64"), sym("prev")]]
@@ -1753,7 +1732,7 @@ fn xa_air_rt_w1r5_media_row_ext_routine() -> Val {
     ]]]]
 }
 
-/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, else media_row_ext).
+/// General media-ext dispatcher (routes flt=7 bpp=11 to pal8_rows_ext, flt=12 bpp=4 to alpha_splice_ext, else media_row_ext).
 // local
 fn xa_air_rt_w1r5_media_ext_routine() -> Val {
     vec![
@@ -1784,6 +1763,28 @@ fn xa_air_rt_w1r5_media_ext_routine() -> Val {
             vec![
                 sym("tailcall"),
                 "rt_w1r5_pal8_rows_ext",
+                sym("flt_v"),
+                sym("bpp_v"),
+                sym("dst"),
+                sym("doff_v"),
+                sym("raw"),
+                sym("roff_v"),
+                sym("prev"),
+                sym("poff_v"),
+                sym("rb_v"),
+                sym("affine")
+            ]
+        ],
+        vec![
+            sym("if"),
+            vec![
+                sym("and"),
+                vec![sym("=="), vec![sym("val->i64"), sym("flt_v")], 96],
+                vec![sym("=="), vec![sym("val->i64"), sym("bpp_v")], 32]
+            ],
+            vec![
+                sym("tailcall"),
+                "rt_w1r5_alpha_splice_ext",
                 sym("flt_v"),
                 sym("bpp_v"),
                 sym("dst"),

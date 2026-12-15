@@ -1446,8 +1446,10 @@ def xa_air_r2_par_map(fns):
         return xa_be_x64_vec_to_list(pmap_vec(xa_air_r2_par_map_one, xa_air_list_to_vec(fns)))
 
 def xa_air_opt_r2_post_mod_data(fns, mod_data):
-    if (not al_truthy(xa_air_any_o2_non_size_p(fns))):
+    if (not al_truthy(xa_air_opt_par_any_loop_opt_p(fns))):
         return fns
+    elif (not al_truthy(xa_air_any_o2_non_size_p(fns))):
+        return xa_air_opt_r10_post_mod_fns(xa_air_r2_par_map(fns), None)
     else:
         f1 = xa_air_opt_r3_inl_pwf_fns(fns)
         f2 = xa_air_opt_r3_prop_len_ret_fns_data(xa_air_opt_r3_ipa_i32_pwf_fns_data(f1, mod_data), mod_data)
@@ -7411,9 +7413,12 @@ def xa_air_r3ss_rounds(fn, rem: int):
             else:
                 return xa_air_r3ss_rounds(xa_air_r3ss_elim_inv(hit, 4), al_wrap((rem - 1)))
 
-# Public Pass 2 entry: state-machine loop-header dispatch splitting.
+# Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 def xa_air_opt_r3_state_split_fn(fn):
-    if (not al_truthy(xa_air_opt_loop_enabled_p(fn))):
+    at = xa_air_fn_attrs(fn)
+    if ((not al_truthy(xa_air_opt_loop_enabled_p(fn))) or
+        al_truthy(xa_air_v_has_attr_p(at, "opt-size")) or
+        al_truthy(xa_air_v_has_attr_p(at, "wasm-compact"))):
         return fn
     else:
         return xa_air_r3ss_rounds(xa_air_r3ss_elim_inv(fn, 4), 4)

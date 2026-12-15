@@ -3411,6 +3411,8 @@ private func xaAirPwfPtwEligP(_ fn: Any?) -> Any? {
         !((xaAirVHasAttrP(at, "acr-preempt")) != nil) &&
         !((xaAirVHasAttrP(at, "wproof-calls")) != nil) &&
         !((xaAirVHasAttrP(at, "ffi-export")) != nil) &&
+        !((xaAirVHasAttrP(at, "opt-size")) != nil) &&
+        !((xaAirVHasAttrP(at, "wasm-compact")) != nil) &&
         !(xaAirPtwForbidAttrP(fn) != nil) &&
         !(nl >= 5 && (stringEqAt(nm, nl - 5, "__pwf")) != nil) &&
         xaAirPwfPtwValParamP(xaAirBlkParams(bs[0])) != nil)

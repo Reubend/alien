@@ -2508,6 +2508,7 @@ def xrt_mt_ml_jobs(cfg):
         xrt_cmd_job("leaf-cabi", "", xrt_aln_script(repo, "tests/multi_target/leaf_cabi_test.aln", None), env, wd, 180),
         xrt_cmd_job("export-c-zerocopy-cstr", "", xrt_aln_script(repo, "tests/multi_target/export_c_zerocopy_cstr_test.aln", None), env, wd, 180),
         xrt_cmd_job("export-c-mut-bytes", "", xrt_aln_script(repo, "tests/multi_target/export_c_mut_bytes_test.aln", None), env, wd, 180),
+        xrt_cmd_job("a64-os-size-and-tramp", "", xrt_aln_script(repo, "tests/multi_target/a64_os_size_and_tramp_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-core", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_core_test.aln", None), env, wd, 180),
         xrt_cmd_job("alien-s-freestanding-e2e", "", xrt_aln_script(repo, "tests/multi_target/alien_s_freestanding_e2e_test.aln", None), env, wd, 180),
         xrt_cmd_job("lib-cold-attach-syscall", "", xrt_aln_script(repo, "tests/multi_target/lib_cold_attach_syscall_test.aln", None), env, wd, 180),
@@ -2566,337 +2567,334 @@ def xrt_wave1_dwarf_jobs(repo, need_cd, env_s):
 # Build Wave 1 core, actor, TLS, Alien-S, and AIR selftest jobs in deterministic order.
 # local
 def xrt_wave1_core_jobs(repo, need_cd, wd, self_exe, script_path, env_s, env_m5b):
-    return append(
-        xrt_wave1_dwarf_jobs(repo, need_cd, env_s),
-        [
-            xrt_cmd_job("alien-runner summary-selftest", "", [self_exe, "summary-selftest"], [cons("PATH", script_path), cons("ALIEN_TEST_JOBS", None)], wd, None),
-            xrt_mk_job(sym("verify-selftest"), "run_verify --summary-selftest", "", [repo, need_cd, script_path]),
-            xrt_mk_job(sym("dup-defs"), "no-duplicate-toplevel-defs", "", repo),
-            xrt_cmd_job("cli-flag-handling", "", xrt_aln_script(repo, "tests/t2_cli_flags.aln", None), env_s, wd, None),
-            xrt_mk_job(sym("tcp-check"), "tcp-wire-and-mailbox-cap", "", [repo, need_cd, script_path, "wire", "x86-64"]),
-            xrt_mk_job(sym("tcp-check"), "tcp-wire-and-mailbox-cap (aarch64)", "", [repo, need_cd, script_path, "wire", "aarch64"]),
-            xrt_mk_job(sym("tcp-check"), "tcp-handshake-negative-auth", "", [repo, need_cd, script_path, "auth", "x86-64"]),
-            xrt_mk_job(sym("tcp-check"), "tcp-handshake-negative-auth (aarch64)", "", [repo, need_cd, script_path, "auth", "aarch64"]),
-            xrt_mk_job(sym("temp-cmd"), "actor-oom-isolation", "", [
-                repo,
-                need_cd,
-                "actoom",
-                xrt_aln_script(repo, "tests/act2_oom_check.aln", None),
-                [cons("PATH", script_path), cons("TARGET", "x86-64")]
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "actor-oom-isolation (aarch64)", "", [
-                repo,
-                need_cd,
-                "actoom",
-                xrt_aln_script(repo, "tests/act2_oom_check.aln", None),
-                [cons("PATH", script_path), cons("TARGET", "aarch64")]
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "tls-layout-sandbox", "", [repo, need_cd, "tlschk", xrt_aln_script(repo, "tests/rt3_tls_check.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "alien-s-selftest", "", [repo, need_cd, "alien-s", xrt_aln_script(repo, "tests/run_alien_s_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "alien-s-s2-mmio-test", "", [
-                repo,
-                need_cd,
-                "alien-s-mmio",
-                xrt_aln_script(repo, "tests/run_alien_s_s2_mmio_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "alien-s-s2-atomics-test", "", [
-                repo,
-                need_cd,
-                "alien-s-atomics",
-                xrt_aln_script(repo, "tests/run_alien_s_s2_atomics_test.aln", None),
-                env_s
-            ]),
-            xrt_cmd_job("alien-s-num-selftest", "", xrt_aln_script(repo, "tests/run_alien_s_num_selftest.aln", ["--use-compiler", "build/alien-compiler"]), env_s, wd, None),
-            xrt_cmd_job("alien-s-lean-extract", "", xrt_aln_script(repo, "tests/run_alien_s_lean_extract_test.aln", None), env_s, wd, 180),
-            xrt_mk_job(sym("temp-cmd"), "air-selftest", "", [repo, need_cd, "air-st", xrt_aln_script(repo, "tests/run_air_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m1-selftest", "", [repo, need_cd, "air-m1", xrt_aln_script(repo, "tests/run_air_m1_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m2-selftest", "", [repo, need_cd, "air-m2", xrt_aln_script(repo, "tests/run_air_m2_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m3-selftest", "", [repo, need_cd, "air-m3", xrt_aln_script(repo, "tests/run_air_m3_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m4b-selftest", "", [repo, need_cd, "air-m4b", xrt_aln_script(repo, "tests/run_air_m4b_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m4b-jit-selftest", "", [
-                repo,
-                need_cd,
-                "air-m4b-jit",
-                xrt_aln_script(repo, "tests/run_air_m4b_jit_selftest.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "air-m5a-selftest", "", [repo, need_cd, "air-m5a", xrt_aln_script(repo, "tests/run_air_m5a_selftest.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m5b-selftest", "", [repo, need_cd, "air-m5b", xrt_aln_script(repo, "tests/run_air_m5b_selftest.aln", None), env_m5b]),
-            xrt_mk_job(sym("temp-cmd"), "air-m6-features", "", [repo, need_cd, "air-m6f", xrt_aln_script(repo, "tests/air_m6_features_test.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "air-m6-selfhost", "", [repo, need_cd, "air-m6s", xrt_aln_script(repo, "tests/air_m6_selfhost.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "p10-autovec-v3", "", [
-                repo,
-                need_cd,
-                "p10-autovec-v3",
-                xrt_aln_script(repo, "tests/compiler/p10_autovec_v3_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p10-phi-clo-sroa", "", [
-                repo,
-                need_cd,
-                "p10pcs",
-                xrt_aln_script(repo, "tests/compiler/p10_phi_clo_sroa_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p11-ipa-ret-sroa", "", [
-                repo,
-                need_cd,
-                "p11ipa",
-                xrt_aln_script(repo, "tests/compiler/p11_ipa_ret_sroa_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p11-autovec-v4-wasm-simd", "", [
-                repo,
-                need_cd,
-                "p11-autovec-v4",
-                xrt_aln_script(repo, "tests/compiler/p11_autovec_v4_wasm_simd_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p11-ra-loop-opt", "", [
-                repo,
-                need_cd,
-                "p11rlo",
-                xrt_aln_script(repo, "tests/compiler/p11_ra_loop_opt_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p13-slp-divsqrt", "", [
-                repo,
-                need_cd,
-                "p13sds",
-                xrt_aln_script(repo, "tests/compiler/p13_slp_divsqrt_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "r16-f64vec-raw-entries", "", [
-                repo,
-                need_cd,
-                "r16fre",
-                xrt_aln_script(repo, "tests/compiler/r16_f64vec_raw_entries_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p13-simd-lane-emul", "", [
-                repo,
-                need_cd,
-                "p13sle",
-                xrt_aln_script(repo, "tests/compiler/p13_simd_lane_emul_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "x64-sib-vec", "", [
-                repo,
-                need_cd,
-                "x64sibvec",
-                xrt_aln_script(repo, "tests/compiler/x64_sib_vec_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "avx2-v4f64", "", [
-                repo,
-                need_cd,
-                "avx2v4f64",
-                xrt_aln_script(repo, "tests/compiler/avx2_v4f64_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13-x64-edge-table", "", [
-                repo,
-                need_cd,
-                "w13edge",
-                xrt_aln_script(repo, "tests/compiler/w13_x64_edge_table_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "avx2-wide-map", "", [
-                repo,
-                need_cd,
-                "avx2wide",
-                xrt_aln_script(repo, "tests/compiler/avx2_wide_map_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13a-a64-cold-call", "", [
-                repo,
-                need_cd,
-                "w13acsp",
-                xrt_aln_script(repo, "tests/compiler/w13a_a64_cold_call_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13c-wproof-airl", "", [
-                repo,
-                need_cd,
-                "w13cwp",
-                xrt_aln_script(repo, "tests/compiler/w13c_wproof_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13c-abi-entry", "", [
-                repo,
-                need_cd,
-                "w13cae",
-                xrt_aln_script(repo, "tests/compiler/w13c_abi_entry_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13d-sdot", "", [repo, need_cd, "w13dsdot", xrt_aln_script(repo, "tests/compiler/w13d_sdot_test.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "w13d-builtins", "", [
-                repo,
-                need_cd,
-                "w13dbi",
-                xrt_aln_script(repo, "tests/compiler/w13d_builtins_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13d-contract", "", [
-                repo,
-                need_cd,
-                "w13dfpc",
-                xrt_aln_script(repo, "tests/compiler/w13d_contract_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13d-fpre-verify", "", [
-                repo,
-                need_cd,
-                "w13dfpre",
-                xrt_aln_script(repo, "tests/compiler/w13d_fpre_verify_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p2-rt-shake", "", [
-                repo,
-                need_cd,
-                "p2rtshake",
-                xrt_aln_script(repo, "tests/compiler/p2_rt_shake_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p2b-compile-speed-quote", "", [
-                repo,
-                need_cd,
-                "p2bcsq",
-                xrt_aln_script(repo, "tests/compiler/p2b_compile_speed_quote_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p2b-native-diet", "", [
-                repo,
-                need_cd,
-                "p2bdiet",
-                xrt_aln_script(repo, "tests/compiler/p2b_native_diet_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p3-a64-static-quote", "", [
-                repo,
-                need_cd,
-                "p3a64qs",
-                xrt_aln_script(repo, "tests/compiler/p3_a64_static_quote_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13b-layout-sites", "", [
-                repo,
-                need_cd,
-                "w13bsite",
-                xrt_aln_script(repo, "tests/compiler/w13b_layout_sites_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "w13b-mv-f64-abi", "", [
-                repo,
-                need_cd,
-                "w13bmv",
-                xrt_aln_script(repo, "tests/multi_target/w13b_mv_f64_abi_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p12-typefacts", "", [
-                repo,
-                need_cd,
-                "p12tf",
-                xrt_aln_script(repo, "tests/compiler/p12_typefacts_debug_compat_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p12-scalar-fp-los", "", [
-                repo,
-                need_cd,
-                "p12sfl",
-                xrt_aln_script(repo, "tests/compiler/p12_scalar_fp_los_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p12-compile-speed-inliner", "", [
-                repo,
-                need_cd,
-                "p12csi",
-                xrt_aln_script(repo, "tests/compiler/p12_compile_speed_inliner_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "mt6-licm-remat", "", [
-                repo,
-                need_cd,
-                "mt6lr",
-                xrt_aln_script(repo, "tests/compiler/mt6_licm_remat_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p8-struct-inline", "", [
-                repo,
-                need_cd,
-                "p8si",
-                xrt_aln_script(repo, "tests/compiler/p8_struct_inline_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p9-sroa-inline", "", [repo, need_cd, "p9si", xrt_aln_script(repo, "tests/compiler/p9_sroa_inline_test.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "r16-fbip-if-join-airl", "", [
-                repo,
-                need_cd,
-                "r16fbip",
-                xrt_aln_script(repo, "tests/compiler/r16_fbip_if_join_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "t14-vecn-bce-airl", "", [
-                repo,
-                need_cd,
-                "t14bce",
-                xrt_aln_script(repo, "tests/compiler/t14_vecn_bce_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "t18c-fbip-join-airl", "", [
-                repo,
-                need_cd,
-                "t18cfb",
-                xrt_aln_script(repo, "tests/compiler/t18c_fbip_join_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "t21c-bce-airl", "", [
-                repo,
-                need_cd,
-                "t21cbce",
-                xrt_aln_script(repo, "tests/compiler/t21c_bce_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p8-loop-opt", "", [repo, need_cd, "p8lo", xrt_aln_script(repo, "tests/compiler/p8_loop_opt_test.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "p9-loop-v2", "", [repo, need_cd, "p9lv2", xrt_aln_script(repo, "tests/compiler/p9_loop_v2_test.aln", None), env_s]),
-            xrt_mk_job(sym("temp-cmd"), "r16-bce-window-airl", "", [
-                repo,
-                need_cd,
-                "r16bw",
-                xrt_aln_script(repo, "tests/compiler/r16_bce_window_airl_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "u8-vec-blit-2d", "", [
-                repo,
-                need_cd,
-                "u8blit2d",
-                xrt_aln_script(repo, "tests/compiler/u8_vec_blit_2d_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "bytes-find-html-special", "", [
-                repo,
-                need_cd,
-                "htmlspc",
-                xrt_aln_script(repo, "tests/compiler/bytes_find_html_special_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p3-par-o2-a64-xao", "", [
-                repo,
-                need_cd,
-                "p3t4",
-                xrt_aln_script(repo, "tests/compiler/p3_par_o2_a64_xao_test.aln", None),
-                env_s
-            ]),
-            xrt_mk_job(sym("temp-cmd"), "p4-modcache-macho", "", [
-                repo,
-                need_cd,
-                "p4t3",
-                xrt_aln_script(repo, "tests/compiler/p4_modcache_macho_test.aln", None),
-                env_s
-            ])
-        ]
-    )
+    return append(xrt_wave1_dwarf_jobs(repo, need_cd, env_s), [
+        xrt_cmd_job("alien-runner summary-selftest", "", [self_exe, "summary-selftest"], [cons("PATH", script_path), cons("ALIEN_TEST_JOBS", None)], wd, None),
+        xrt_mk_job(sym("verify-selftest"), "run_verify --summary-selftest", "", [repo, need_cd, script_path]),
+        xrt_mk_job(sym("dup-defs"), "no-duplicate-toplevel-defs", "", repo),
+        xrt_cmd_job("cli-flag-handling", "", xrt_aln_script(repo, "tests/t2_cli_flags.aln", None), env_s, wd, None),
+        xrt_mk_job(sym("tcp-check"), "tcp-wire-and-mailbox-cap", "", [repo, need_cd, script_path, "wire", "x86-64"]),
+        xrt_mk_job(sym("tcp-check"), "tcp-wire-and-mailbox-cap (aarch64)", "", [repo, need_cd, script_path, "wire", "aarch64"]),
+        xrt_mk_job(sym("tcp-check"), "tcp-handshake-negative-auth", "", [repo, need_cd, script_path, "auth", "x86-64"]),
+        xrt_mk_job(sym("tcp-check"), "tcp-handshake-negative-auth (aarch64)", "", [repo, need_cd, script_path, "auth", "aarch64"]),
+        xrt_mk_job(sym("temp-cmd"), "actor-oom-isolation", "", [
+            repo,
+            need_cd,
+            "actoom",
+            xrt_aln_script(repo, "tests/act2_oom_check.aln", None),
+            [cons("PATH", script_path), cons("TARGET", "x86-64")]
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "actor-oom-isolation (aarch64)", "", [
+            repo,
+            need_cd,
+            "actoom",
+            xrt_aln_script(repo, "tests/act2_oom_check.aln", None),
+            [cons("PATH", script_path), cons("TARGET", "aarch64")]
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "tls-layout-sandbox", "", [repo, need_cd, "tlschk", xrt_aln_script(repo, "tests/rt3_tls_check.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "alien-s-selftest", "", [repo, need_cd, "alien-s", xrt_aln_script(repo, "tests/run_alien_s_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "alien-s-s2-mmio-test", "", [
+            repo,
+            need_cd,
+            "alien-s-mmio",
+            xrt_aln_script(repo, "tests/run_alien_s_s2_mmio_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "alien-s-s2-atomics-test", "", [
+            repo,
+            need_cd,
+            "alien-s-atomics",
+            xrt_aln_script(repo, "tests/run_alien_s_s2_atomics_test.aln", None),
+            env_s
+        ]),
+        xrt_cmd_job("alien-s-num-selftest", "", xrt_aln_script(repo, "tests/run_alien_s_num_selftest.aln", ["--use-compiler", "build/alien-compiler"]), env_s, wd, None),
+        xrt_cmd_job("alien-s-lean-extract", "", xrt_aln_script(repo, "tests/run_alien_s_lean_extract_test.aln", None), env_s, wd, 180),
+        xrt_mk_job(sym("temp-cmd"), "air-selftest", "", [repo, need_cd, "air-st", xrt_aln_script(repo, "tests/run_air_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m1-selftest", "", [repo, need_cd, "air-m1", xrt_aln_script(repo, "tests/run_air_m1_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m2-selftest", "", [repo, need_cd, "air-m2", xrt_aln_script(repo, "tests/run_air_m2_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m3-selftest", "", [repo, need_cd, "air-m3", xrt_aln_script(repo, "tests/run_air_m3_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m4b-selftest", "", [repo, need_cd, "air-m4b", xrt_aln_script(repo, "tests/run_air_m4b_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m4b-jit-selftest", "", [
+            repo,
+            need_cd,
+            "air-m4b-jit",
+            xrt_aln_script(repo, "tests/run_air_m4b_jit_selftest.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "air-m5a-selftest", "", [repo, need_cd, "air-m5a", xrt_aln_script(repo, "tests/run_air_m5a_selftest.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m5b-selftest", "", [repo, need_cd, "air-m5b", xrt_aln_script(repo, "tests/run_air_m5b_selftest.aln", None), env_m5b]),
+        xrt_mk_job(sym("temp-cmd"), "air-m6-features", "", [repo, need_cd, "air-m6f", xrt_aln_script(repo, "tests/air_m6_features_test.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "air-m6-selfhost", "", [repo, need_cd, "air-m6s", xrt_aln_script(repo, "tests/air_m6_selfhost.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "p10-autovec-v3", "", [
+            repo,
+            need_cd,
+            "p10-autovec-v3",
+            xrt_aln_script(repo, "tests/compiler/p10_autovec_v3_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p10-phi-clo-sroa", "", [
+            repo,
+            need_cd,
+            "p10pcs",
+            xrt_aln_script(repo, "tests/compiler/p10_phi_clo_sroa_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p11-ipa-ret-sroa", "", [
+            repo,
+            need_cd,
+            "p11ipa",
+            xrt_aln_script(repo, "tests/compiler/p11_ipa_ret_sroa_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p11-autovec-v4-wasm-simd", "", [
+            repo,
+            need_cd,
+            "p11-autovec-v4",
+            xrt_aln_script(repo, "tests/compiler/p11_autovec_v4_wasm_simd_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p11-ra-loop-opt", "", [
+            repo,
+            need_cd,
+            "p11rlo",
+            xrt_aln_script(repo, "tests/compiler/p11_ra_loop_opt_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p13-slp-divsqrt", "", [
+            repo,
+            need_cd,
+            "p13sds",
+            xrt_aln_script(repo, "tests/compiler/p13_slp_divsqrt_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "r16-f64vec-raw-entries", "", [
+            repo,
+            need_cd,
+            "r16fre",
+            xrt_aln_script(repo, "tests/compiler/r16_f64vec_raw_entries_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p13-simd-lane-emul", "", [
+            repo,
+            need_cd,
+            "p13sle",
+            xrt_aln_script(repo, "tests/compiler/p13_simd_lane_emul_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "x64-sib-vec", "", [
+            repo,
+            need_cd,
+            "x64sibvec",
+            xrt_aln_script(repo, "tests/compiler/x64_sib_vec_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "avx2-v4f64", "", [
+            repo,
+            need_cd,
+            "avx2v4f64",
+            xrt_aln_script(repo, "tests/compiler/avx2_v4f64_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13-x64-edge-table", "", [
+            repo,
+            need_cd,
+            "w13edge",
+            xrt_aln_script(repo, "tests/compiler/w13_x64_edge_table_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "avx2-wide-map", "", [
+            repo,
+            need_cd,
+            "avx2wide",
+            xrt_aln_script(repo, "tests/compiler/avx2_wide_map_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13a-a64-cold-call", "", [
+            repo,
+            need_cd,
+            "w13acsp",
+            xrt_aln_script(repo, "tests/compiler/w13a_a64_cold_call_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13c-wproof-airl", "", [
+            repo,
+            need_cd,
+            "w13cwp",
+            xrt_aln_script(repo, "tests/compiler/w13c_wproof_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13c-abi-entry", "", [
+            repo,
+            need_cd,
+            "w13cae",
+            xrt_aln_script(repo, "tests/compiler/w13c_abi_entry_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13d-sdot", "", [repo, need_cd, "w13dsdot", xrt_aln_script(repo, "tests/compiler/w13d_sdot_test.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "w13d-builtins", "", [
+            repo,
+            need_cd,
+            "w13dbi",
+            xrt_aln_script(repo, "tests/compiler/w13d_builtins_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13d-contract", "", [
+            repo,
+            need_cd,
+            "w13dfpc",
+            xrt_aln_script(repo, "tests/compiler/w13d_contract_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13d-fpre-verify", "", [
+            repo,
+            need_cd,
+            "w13dfpre",
+            xrt_aln_script(repo, "tests/compiler/w13d_fpre_verify_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p2-rt-shake", "", [
+            repo,
+            need_cd,
+            "p2rtshake",
+            xrt_aln_script(repo, "tests/compiler/p2_rt_shake_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p2b-compile-speed-quote", "", [
+            repo,
+            need_cd,
+            "p2bcsq",
+            xrt_aln_script(repo, "tests/compiler/p2b_compile_speed_quote_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p2b-native-diet", "", [
+            repo,
+            need_cd,
+            "p2bdiet",
+            xrt_aln_script(repo, "tests/compiler/p2b_native_diet_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p3-a64-static-quote", "", [
+            repo,
+            need_cd,
+            "p3a64qs",
+            xrt_aln_script(repo, "tests/compiler/p3_a64_static_quote_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13b-layout-sites", "", [
+            repo,
+            need_cd,
+            "w13bsite",
+            xrt_aln_script(repo, "tests/compiler/w13b_layout_sites_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "w13b-mv-f64-abi", "", [
+            repo,
+            need_cd,
+            "w13bmv",
+            xrt_aln_script(repo, "tests/multi_target/w13b_mv_f64_abi_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p12-typefacts", "", [
+            repo,
+            need_cd,
+            "p12tf",
+            xrt_aln_script(repo, "tests/compiler/p12_typefacts_debug_compat_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p12-scalar-fp-los", "", [
+            repo,
+            need_cd,
+            "p12sfl",
+            xrt_aln_script(repo, "tests/compiler/p12_scalar_fp_los_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p12-compile-speed-inliner", "", [
+            repo,
+            need_cd,
+            "p12csi",
+            xrt_aln_script(repo, "tests/compiler/p12_compile_speed_inliner_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "mt6-licm-remat", "", [
+            repo,
+            need_cd,
+            "mt6lr",
+            xrt_aln_script(repo, "tests/compiler/mt6_licm_remat_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p8-struct-inline", "", [
+            repo,
+            need_cd,
+            "p8si",
+            xrt_aln_script(repo, "tests/compiler/p8_struct_inline_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p9-sroa-inline", "", [repo, need_cd, "p9si", xrt_aln_script(repo, "tests/compiler/p9_sroa_inline_test.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "r16-fbip-if-join-airl", "", [
+            repo,
+            need_cd,
+            "r16fbip",
+            xrt_aln_script(repo, "tests/compiler/r16_fbip_if_join_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "t14-vecn-bce-airl", "", [
+            repo,
+            need_cd,
+            "t14bce",
+            xrt_aln_script(repo, "tests/compiler/t14_vecn_bce_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "t18c-fbip-join-airl", "", [
+            repo,
+            need_cd,
+            "t18cfb",
+            xrt_aln_script(repo, "tests/compiler/t18c_fbip_join_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "t21c-bce-airl", "", [
+            repo,
+            need_cd,
+            "t21cbce",
+            xrt_aln_script(repo, "tests/compiler/t21c_bce_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p8-loop-opt", "", [repo, need_cd, "p8lo", xrt_aln_script(repo, "tests/compiler/p8_loop_opt_test.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "p9-loop-v2", "", [repo, need_cd, "p9lv2", xrt_aln_script(repo, "tests/compiler/p9_loop_v2_test.aln", None), env_s]),
+        xrt_mk_job(sym("temp-cmd"), "r16-bce-window-airl", "", [
+            repo,
+            need_cd,
+            "r16bw",
+            xrt_aln_script(repo, "tests/compiler/r16_bce_window_airl_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "u8-vec-blit-2d", "", [
+            repo,
+            need_cd,
+            "u8blit2d",
+            xrt_aln_script(repo, "tests/compiler/u8_vec_blit_2d_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "bytes-find-html-special", "", [
+            repo,
+            need_cd,
+            "htmlspc",
+            xrt_aln_script(repo, "tests/compiler/bytes_find_html_special_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p3-par-o2-a64-xao", "", [
+            repo,
+            need_cd,
+            "p3t4",
+            xrt_aln_script(repo, "tests/compiler/p3_par_o2_a64_xao_test.aln", None),
+            env_s
+        ]),
+        xrt_mk_job(sym("temp-cmd"), "p4-modcache-macho", "", [
+            repo,
+            need_cd,
+            "p4t3",
+            xrt_aln_script(repo, "tests/compiler/p4_modcache_macho_test.aln", None),
+            env_s
+        ])
+    ])
 
 # Build Wave 1 tail compiler hardening and microarchitecture verification jobs in deterministic order.
 # local

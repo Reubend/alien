@@ -802,7 +802,10 @@ fn xa_obj_rt_bss_prunable_p(nm: Val) -> Val {
                                                     (nm == "rt_uring_tab") ||
                                                     (
                                                         (nm == "rt_pal_futex_table") ||
-                                                        ((nm == "rt_lib_init_errbuf") || ((nm == "rt_lib_pool_thr") || (nm == "xa_qs_cells")))
+                                                        (
+                                                            (nm == "rt_lib_init_errbuf") ||
+                                                            ((nm == "rt_lib_pool_thr") || ((nm == "rt_slab_pool") || (nm == "xa_qs_cells")))
+                                                        )
                                                     )
                                                 )
                                             )

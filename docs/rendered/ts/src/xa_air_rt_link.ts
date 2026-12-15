@@ -2857,8 +2857,10 @@ function xaAirR5spPickSfx(args: unknown, cfix: unknown, in06: unknown): unknown 
         return "media_ext";
       } else if (((k === 12n) && al_truthy(hasB) && (b === 4n))) {
         return "alpha_splice";
-      } else if (((k === 8n) || (k === 12n))) {
+      } else if (((k === 8n) || ((k === 12n) && al_truthy(hasB)))) {
         return "media_row";
+      } else if ((k === 12n)) {
+        return "media_ext";
       } else if (((k === 10n) && al_truthy(hasB) && (b === 11n))) {
         return "color_strip420";
       } else if (((k === 10n) && al_truthy(hasB) && (b === 15n))) {

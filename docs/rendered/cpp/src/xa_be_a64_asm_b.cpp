@@ -8473,11 +8473,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-// local
-[[nodiscard]] AlVal xa_be_a64_tramp_save_tc_x9(auto specs, auto acc) {
+/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+[[nodiscard]] AlVal xa_be_a64_tramp_save_tc_x9_body(auto specs, auto acc) {
   if (al_is_null(specs)) {
-    return al_cons(sexp(al_sym("ret")), acc);
+    return acc;
   } else {
     const auto sp = al_head(specs);
     const auto tc_off = al_nth(int64_t{0}, sp);
@@ -8513,12 +8512,11 @@ template <typename C> inline auto al_reverse(const C& xs) {
         );
       }
     }();
-    return xa_be_a64_tramp_save_tc_x9(al_tail(specs), a3);
+    return xa_be_a64_tramp_save_tc_x9_body(al_tail(specs), a3);
   }
 }
 
 /// Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-// local
 [[nodiscard]] AlVal xa_be_a64_tramp_rest_tc_x9(auto specs, auto acc) {
   if (al_is_null(specs)) {
     return al_cons(sexp(al_sym("ret")), acc);
@@ -8550,7 +8548,10 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 [[nodiscard]] AlVal xa_be_a64_tramp_shared_helpers() {
   const auto specs = xa_be_a64_tramp_tc_specs();
-  [[maybe_unused]] const auto _x_th_1 = xa_be_a64_tramp_save_tc_x9(specs, sexp(sexp(al_sym("lbl"), "__xa_a64_tramp_tc_save")));
+  [[maybe_unused]] const auto _x_th_1 = al_cons(sexp(al_sym("ret")), xa_be_a64_tramp_save_tc_x9_body(
+    specs,
+    sexp(sexp(al_sym("lbl"), "__xa_a64_tramp_tc_save"))
+  ));
   [[maybe_unused]] const auto _x_th_2 = al_cons(sexp(al_sym("lbl"), "__xa_a64_tramp_tc_rest"), _x_th_1);
   [[maybe_unused]] const auto _x_th_3 = xa_be_a64_tramp_rest_tc_x9(specs, _x_th_2);
   return al_reverse(_x_th_3);

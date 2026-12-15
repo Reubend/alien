@@ -4891,7 +4891,7 @@ function xaAirM4bOptHmodParSmall(hmod, noInlineP, o2P, chk) {
   const f0 = xaAirWproofLCheckPreIpa(mid, null);
   const f1 = xaAirIpaLenRangeLMod(f0, modData);
   const f1b = xaAirOptLInlineRoLoopFns(f1);
-  const f2 = (al_truthy(o2P) ? xaAirIpaSvnmPromoteX64(f1b) : f1b);
+  const f2 = ((al_truthy(o2P) && al_truthy(xaAirAnyO2NonSizeP(f1b))) ? xaAirIpaSvnmPromoteX64(f1b) : f1b);
   const roFns = xaAirPwfRoFns(f2, new Map());
   const f2p = (
     (al_truthy(o2P) && (xaListLen(f2) >= 8n))
@@ -4899,10 +4899,10 @@ function xaAirM4bOptHmodParSmall(hmod, noInlineP, o2P, chk) {
       : xaAirM4bSeqLpostLoop(f2, roFns, null)
   );
   const f3 = xaAirOptLInlineStraightMod(f2p);
-  const f4 = (((!al_truthy(o2P)) || (!al_truthy(xaAirAnyO2NonSizeP(f3)))) ? f3 : ((xaListLen(f3) >= 8n) ? (() => {
+  const f4 = ((!al_truthy(o2P)) ? f3 : ((!al_truthy(xaAirAnyO2NonSizeP(f3))) ? xaAirOptR2PostModData(f3, modData) : ((xaListLen(f3) >= 8n) ? (() => {
     const f3a = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData), modData);
     return xaAirOptR4PostModData(xaAirM4bParMapOrd(f3a, sym("r2post"), null, 16n), modData);
-  })() : xaAirOptR2PostModData(f3, modData)));
+  })() : xaAirOptR2PostModData(f3, modData))));
   const f5 = xaAirWproofLCheckPreIpa(f4, null);
   const privP = xaAirVHasAttrP(xaAirModAttrs(hmod1), "privileged");
   const lfns = xaAirLFixEffectsOpts(f5, privP);

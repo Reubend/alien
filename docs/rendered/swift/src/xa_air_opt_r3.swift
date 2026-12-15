@@ -1448,8 +1448,10 @@ private func xaAirR2ParMap(_ fns: Any?) -> Any? {
 }
 
 func xaAirOptR2PostModData(_ fns: Any?, _ modData: Any?) -> Any? {
-    if !(xaAirAnyO2NonSizeP(fns) != nil) {
+    if !(xaAirOptParAnyLoopOptP(fns) != nil) {
         return fns
+    } else if !(xaAirAnyO2NonSizeP(fns) != nil) {
+        return xaAirOptR10PostModFns(xaAirR2ParMap(fns), nil)
     } else {
         let f1 = xaAirOptR3InlPwfFns(fns)
         let f2 = xaAirOptR3PropLenRetFnsData(xaAirOptR3IpaI32PwfFnsData(f1, modData), modData)
@@ -7644,9 +7646,12 @@ private func xaAirR3ssRounds(_ fn: Any?, _ rem: Int64) -> Any? {
     }
 }
 
-/// Public Pass 2 entry: state-machine loop-header dispatch splitting.
+/// Public Pass 2 entry: state-machine loop-header dispatch splitting (gated off under -Os / wasm-compact).
 func xaAirOptR3StateSplitFn(_ fn: Any?) -> Any? {
-    if !(xaAirOptLoopEnabledP(fn) != nil) {
+    let at = xaAirFnAttrs(fn)
+    if (!(xaAirOptLoopEnabledP(fn) != nil) ||
+        (xaAirVHasAttrP(at, "opt-size")) != nil ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != nil) {
         return fn
     } else {
         return xaAirR3ssRounds(xaAirR3ssElimInv(fn, 4), 4)

@@ -4830,11 +4830,10 @@ pub fn xa_be_a64_peep_post_live_ex(ir: Val, ref_m: Val, flag_m: Val) -> Val {
     }
 }
 
-/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_save` helper.
-// local
-fn xa_be_a64_tramp_save_tc_x9(specs: Val, acc: Val) -> Val {
+/// Save the 15 reentrant TC slots into `[x9 + (st-off - 288)]` onto `acc` (no trailing `ret`).
+pub fn xa_be_a64_tramp_save_tc_x9_body(specs: Val, acc: Val) -> Val {
     if specs.is_none() {
-        cons(vec![sym("ret")], acc)
+        acc
     } else {
         let sp = head(specs);
         let tc_off = nth(0, sp);
@@ -4854,13 +4853,12 @@ fn xa_be_a64_tramp_save_tc_x9(specs: Val, acc: Val) -> Val {
                 xa_be_a64_emit_imm64_onto(16, reset_val, a2)
             )
         };
-        xa_be_a64_tramp_save_tc_x9(tail(specs), a3)
+        xa_be_a64_tramp_save_tc_x9_body(tail(specs), a3)
     }
 }
 
 /// Restore the 15 reentrant TC slots from `[x9 + (st-off - 288)]` for the shared `__xa_a64_tramp_tc_rest` helper.
-// local
-fn xa_be_a64_tramp_rest_tc_x9(specs: Val, acc: Val) -> Val {
+pub fn xa_be_a64_tramp_rest_tc_x9(specs: Val, acc: Val) -> Val {
     if specs.is_none() {
         cons(vec![sym("ret")], acc)
     } else {
@@ -4877,7 +4875,10 @@ fn xa_be_a64_tramp_rest_tc_x9(specs: Val, acc: Val) -> Val {
 /// Emit once-per-object shared AArch64 export-c TC save/restore helpers (`x9 = sp + base + 288`).
 pub fn xa_be_a64_tramp_shared_helpers() -> Val {
     let specs = xa_be_a64_tramp_tc_specs();
-    let __th_1 = xa_be_a64_tramp_save_tc_x9(specs, vec![vec![sym("lbl"), "__xa_a64_tramp_tc_save"]]);
+    let __th_1 = cons(
+        vec![sym("ret")],
+        xa_be_a64_tramp_save_tc_x9_body(specs, vec![vec![sym("lbl"), "__xa_a64_tramp_tc_save"]])
+    );
     let __th_2 = cons(vec![sym("lbl"), "__xa_a64_tramp_tc_rest"], __th_1);
     let __th_3 = xa_be_a64_tramp_rest_tc_x9(specs, __th_2);
     reverse(__th_3)

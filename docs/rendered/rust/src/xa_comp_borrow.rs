@@ -3542,21 +3542,29 @@ fn xa_air_ptw_root_analyze(fn_: Val, all_names: Val, env: Val) -> Val {
     let nb = (if vecp(blocks) { blocks.len() } else { 0 });
     let elig = if (nb >= 2) {
         if al_truthy(&(xa_air_v_has_attr_p(at, "loop-opt"))) {
-            if (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) {
-                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "acr-preempt"))))) {
-                    if (!(al_truthy(&(xa_air_v_has_attr_p(at, "wproof-calls"))))) {
-                        if (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) {
-                            if (!al_truthy(&(xa_air_ptw_forbid_attr_p(fn_)))) {
-                                if (!((nl >= 5) && al_truthy(&(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))) {
-                                    if (!(all_names.contains_key(concat(nm, "__pwf")))) {
-                                        if (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn_)))))) {
-                                            if (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn_)))))) {
-                                                if al_truthy(&(xa_air_ptw_has_loop_p(blocks, 0, nb))) {
-                                                    if (!(al_truthy(&(xa_air_ptw_root_has_handler_p(blocks, 0, nb))))) {
-                                                        al_or(
-                                                            xa_air_pwf_any_probe_p(blocks, 0, nb),
-                                                            || xa_air_ptw_root_has_twin_call_p(blocks, 0, nb, twins)
-                                                        )
+            if (!(al_truthy(&(xa_air_v_has_attr_p(at, "opt-size"))))) {
+                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "wasm-compact"))))) {
+                    if (!(al_truthy(&(xa_air_v_has_attr_p(at, "entry"))))) {
+                        if (!(al_truthy(&(xa_air_v_has_attr_p(at, "acr-preempt"))))) {
+                            if (!(al_truthy(&(xa_air_v_has_attr_p(at, "wproof-calls"))))) {
+                                if (!(al_truthy(&(xa_air_v_has_attr_p(at, "ffi-export"))))) {
+                                    if (!al_truthy(&(xa_air_ptw_forbid_attr_p(fn_)))) {
+                                        if (!((nl >= 5) && al_truthy(&(string_eq_at(nm, al_wrap((nl - 5)), "__pwf"))))) {
+                                            if (!(all_names.contains_key(concat(nm, "__pwf")))) {
+                                                if (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_blkidx(fn_)))))) {
+                                                    if (!al_truthy(&(xa_air_ptw_has_pfx_p(map_keys(xa_air_fn_valtbl(fn_)))))) {
+                                                        if al_truthy(&(xa_air_ptw_has_loop_p(blocks, 0, nb))) {
+                                                            if (!(al_truthy(&(xa_air_ptw_root_has_handler_p(blocks, 0, nb))))) {
+                                                                al_or(
+                                                                    xa_air_pwf_any_probe_p(blocks, 0, nb),
+                                                                    || xa_air_ptw_root_has_twin_call_p(blocks, 0, nb, twins)
+                                                                )
+                                                            } else {
+                                                                None
+                                                            }
+                                                        } else {
+                                                            None
+                                                        }
                                                     } else {
                                                         None
                                                     }

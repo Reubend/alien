@@ -4112,12 +4112,22 @@ func xaAirPwfPtwEligP(fn any) any {
 														(!(alTruthy(xaAirVHasAttrP(at, "ffi-export")))),
 														func() any {
 															return alAnd(
-																(!alTruthy(xaAirPtwForbidAttrP(fn))),
+																(!(alTruthy(xaAirVHasAttrP(at, "opt-size")))),
 																func() any {
 																	return alAnd(
-																		(!((nl >= 5) && alTruthy(stringEqAt(nm, alWrap((nl - 5)), "__pwf")))),
+																		(!(alTruthy(xaAirVHasAttrP(at, "wasm-compact")))),
 																		func() any {
-																			return xaAirPwfPtwValParamP(xaAirBlkParams(alVecRef(bs, 0)))
+																			return alAnd(
+																				(!alTruthy(xaAirPtwForbidAttrP(fn))),
+																				func() any {
+																					return alAnd(
+																						(!((nl >= 5) && alTruthy(stringEqAt(nm, alWrap((nl - 5)), "__pwf")))),
+																						func() any {
+																							return xaAirPwfPtwValParamP(xaAirBlkParams(alVecRef(bs, 0)))
+																						},
+																					)
+																				},
+																			)
 																		},
 																	)
 																},

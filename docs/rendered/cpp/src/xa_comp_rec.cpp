@@ -3695,6 +3695,8 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
             (!(al_truthy(xa_air_v_has_attr_p(attrs, "acr-preempt")))) &&
             (!(al_truthy(xa_air_v_has_attr_p(attrs, "wproof-calls")))) &&
             (!(al_truthy(xa_air_v_has_attr_p(attrs, "ffi-export")))) &&
+            (!(al_truthy(xa_air_v_has_attr_p(attrs, "opt-size")))) &&
+            (!(al_truthy(xa_air_v_has_attr_p(attrs, "wasm-compact")))) &&
             (!((flen >= int64_t{5}) && al_string_eq_at(fname, al_fx_sub(flen, int64_t{5}), "__pwf"))) &&
             (!(al_has(all_names, al_cat(fname, "__pwf")))) &&
             (!al_truthy(xa_air_ptw_has_pfx_p(al_map_keys(xa_air_fn_blkidx(fn))))) &&
@@ -6618,12 +6620,13 @@ inline std::vector<AlVal> al_pmap(const AlVal&, const AlVal&) { return {}; }
 
 [[nodiscard]] AlVal xa_air_ptw_post_fns_data(auto fns, auto mod_data) {
   const auto fns0 = xa_air_wproof_l_check_pre_ipa(fns, nullptr);
+  const auto lo_p = xa_air_opt_par_any_loop_opt_p(fns0);
   const auto o2_p = xa_air_any_o2_non_size_p(fns0);
   const auto fns1 = xa_air_opt_l_inline_ro_loop_fns(xa_air_ipa_len_range_l_mod(fns0, mod_data));
   const auto fns2 = al_if((al_truthy(o2_p) && al_truthy(xa_air_fns_x64_tgt_p(fns1))), [&]() { return xa_air_ipa_svnm_promote_x64(fns1); }, [&]() { return fns1; });
   const auto p1 = xa_air_opt_l_inline_straight_mod(xa_air_ptw_post_fns_ro(fns2, xa_air_pwf_ro_fns(fns2, AlMap{}), nullptr));
   return xa_air_wproof_l_check_pre_ipa(
-    al_if(al_truthy(o2_p), [&]() { return xa_air_opt_r2_post_mod_data(p1, mod_data); }, [&]() { return p1; }),
+    al_if(al_truthy(lo_p), [&]() { return xa_air_opt_r2_post_mod_data(p1, mod_data); }, [&]() { return p1; }),
     nullptr
   );
 }

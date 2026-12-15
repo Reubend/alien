@@ -967,6 +967,7 @@ func xaObjRtBssPrunableP(nm any) any {
 			alEqual(nm, "rt_pal_futex_table") ||
 			alEqual(nm, "rt_lib_init_errbuf") ||
 			alEqual(nm, "rt_lib_pool_thr") ||
+			alEqual(nm, "rt_slab_pool") ||
 			alEqual(nm, "xa_qs_cells")))
 }
 

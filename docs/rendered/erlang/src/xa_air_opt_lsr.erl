@@ -6245,10 +6245,12 @@ xa_air_r17cu_rounds(Fn, Rem, Uid) ->
             end
     end.
 
-%% Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size`).
+%% Unroll up to 8 small constant-trip-count (`2..4`) counted loops in `fn` (skipped on `opt-size` / `wasm-compact`).
 xa_air_opt_r17_unroll_const_fn(Fn) ->
+    At = xa_air_fn_attrs(Fn),
     case ((not al_truthy(xa_air_opt_loop_enabled_p(Fn))) orelse
-        al_truthy(xa_air_v_has_attr_p(xa_air_fn_attrs(Fn), "opt-size"))) of
+        al_truthy(xa_air_v_has_attr_p(At, "opt-size")) orelse
+        al_truthy(xa_air_v_has_attr_p(At, "wasm-compact"))) of
         true -> Fn;
         false -> xa_air_r17cu_rounds(Fn, 8, 0)
     end.

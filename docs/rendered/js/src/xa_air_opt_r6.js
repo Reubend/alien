@@ -638,7 +638,9 @@ function xaAirR9tdRounds(fn, rem) {
 }
 
 function xaAirOptR9TailDupFn(fn) {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(xaAirFnAttrs(fn), "wasm-compact")))) {
     return fn;
   } else {
     const f1 = xaAirR9tdRounds(fn, 4n);
@@ -2528,7 +2530,10 @@ function xaAirR10tuRounds(fn, rem) {
 }
 
 function xaAirOptR10ThreadHotUltFn(fn) {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  const at = xaAirFnAttrs(fn);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     return xaAirR10tuRounds(fn, 6n);
@@ -2682,7 +2687,10 @@ function xaAirR10seRounds(fn, rem) {
 }
 
 function xaAirOptR10SinkEdgeAluFn(fn) {
-  if ((!al_truthy(xaAirOptLoopEnabledP(fn)))) {
+  const at = xaAirFnAttrs(fn);
+  if (((!al_truthy(xaAirOptLoopEnabledP(fn))) ||
+    al_truthy(xaAirVHasAttrP(at, "opt-size")) ||
+    al_truthy(xaAirVHasAttrP(at, "wasm-compact")))) {
     return fn;
   } else {
     return xaAirR10seRounds(fn, 4n);

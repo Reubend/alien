@@ -5479,7 +5479,10 @@ private fun xaAirR2uScanFn(fn: Any?, b: Long, nb: Long, predsM: Any?, idom: Any?
 }
 
 fun xaAirR2uRounds(fn: Any?, rem: Long): Any? {
-    if (rem <= 0L) {
+    val at = xaAirFnAttrs(fn)
+    if (rem <= 0L ||
+        (xaAirVHasAttrP(at, "opt-size")) != null ||
+        (xaAirVHasAttrP(at, "wasm-compact")) != null) {
         return fn
     } else {
         val blocks = xaAirFnBlocks(fn)

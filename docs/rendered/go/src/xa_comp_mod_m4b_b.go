@@ -5435,13 +5435,15 @@ func xaAirM4bOptHmodParSmall(hmod any, noInlineP any, o2P any, chk any) any {
 	f0 := xaAirWproofLCheckPreIpa(mid, nil)
 	f1 := xaAirIpaLenRangeLMod(f0, modData)
 	f1b := xaAirOptLInlineRoLoopFns(f1)
-	f2 := func() any { if alTruthy(o2P) { return xaAirIpaSvnmPromoteX64(f1b) }; return f1b }()
+	f2 := func() any { if (alTruthy(o2P) && alTruthy(xaAirAnyO2NonSizeP(f1b))) { return xaAirIpaSvnmPromoteX64(f1b) }; return f1b }()
 	roFns := xaAirPwfRoFns(f2, map[any]any{})
 	f2p := func() any { if (alTruthy(o2P) && (xaListLen(f2) >= 8)) { return xaAirM4bParMapOrd(f2, alSym("lpost"), roFns, 16) }; return xaAirM4bSeqLpostLoop(f2, roFns, nil) }()
 	f3 := xaAirOptLInlineStraightMod(f2p)
 	f4 := func() any {
-		if ((!alTruthy(o2P)) || (!alTruthy(xaAirAnyO2NonSizeP(f3)))) {
+		if (!alTruthy(o2P)) {
 			return f3
+		} else if (!alTruthy(xaAirAnyO2NonSizeP(f3))) {
+			return xaAirOptR2PostModData(f3, modData)
 		} else if (xaListLen(f3) >= 8) {
 			f3a := xaAirOptR3PropLenRetFnsData(
 				xaAirOptR3IpaI32PwfFnsData(xaAirOptR3InlPwfFns(f3), modData),
