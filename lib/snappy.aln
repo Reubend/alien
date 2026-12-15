@@ -361,7 +361,7 @@
           ((or (fx< p 0) (not (fx= n want))) (u8-vec-make 0 0))
           ((fx= n 0) (if (fx= p end) (u8-vec-make (fx+ cap 16) 0) (u8-vec-make 0 0)))
           ((or (fx= p end) (fx> n (fx* 32 (fx- end p)))) (u8-vec-make 0 0))
-          ((and (fx> n 1048576) (fx> n (fx* 4 (fx- end p))) (not (fx= (check s p end 0 n 0) 0)))
+          ((and (fx> n 1048576) (fx> n (fx* 4 (fx- end p))) (fx< (check s p end 0 n 0) 0))
            (u8-vec-make 0 0))
           (t
            (let ((tag (byte s p)) ((out !u8-vec) (u8-vec-make (fx+ cap 16) 0)))
@@ -389,7 +389,7 @@
           ((or (fx= p end) (fx> n (fx* 32 (fx- end p)))) (r/Err "snappy: impossible output size"))
           (t
            (let ((ec (if (and (fx> n 1048576) (fx> n (fx* 4 (fx- end p)))) (check s p end 0 n 0) 0)))
-             (if (not (fx= ec 0))
+             (if (fx< ec 0)
                (r/Err (code-error ec))
                (let ((tag (byte s p)))
                  (bind ((at i64) (k i64)) (literal s (fx+ p 1) end tag)

@@ -132,7 +132,9 @@
 
   ;; Builds a 64-entry Figure A.6 zigzag-ordered scaled quantization table from natural-order base and quality.
   (def jpeg-enc-build-dqt ((base (vec i64)) (q i64)) -> i64-vec
-    (build-dqt-loop base (fdct/zz-to-nat-vec) q (i64-vec-make 64 0) 0))
+    (if (fx< (vec-len base) 64)
+      (i64-vec-make 64 1)
+      (build-dqt-loop base (fdct/zz-to-nat-vec) q (i64-vec-make 64 0) 0)))
 
   ;; ---------------------------------------------------------------------------
   ;; Canonical Huffman validation, standard Annex K tables, and Annex K.2 optimizer

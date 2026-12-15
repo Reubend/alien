@@ -551,6 +551,29 @@
                        (fx= (bzh/model-groups m4) 0))))
     (and crc-ok huff-ok)))
 
+;; Verifies lzma_range guards short state vectors, OOB indices/ends, negative tree/direct depths, and encode-block > 64 MiB cap.
+(def- lzma-range-and-enc-guards () -> bool
+  (let* ((s5 (cat (bytes-byte 0) (bytes-u32 0)))
+         (v1 (lzr/begin s5 0 5 (i32-vec-make 1 0)))
+         (v2 (lzr/bit s5 5 (i32-vec-make 4 0) 99))
+         (v3 (lzr/bit s5 5 (i32-vec-make 4 0) 1))
+         (v4 (lzr/tree s5 5 (i32-vec-make 8 0) 4 -1))
+         (v5 (lzr/reverse-tree s5 5 (i32-vec-make 8 0) 4 -1))
+         (v6 (lzr/reverse-tree s5 5 (i32-vec-make 8 0) 4 10))
+         (v7 (lzr/direct s5 5 (i32-vec-make 8 0) -1))
+         (v8 (lzr/direct s5 5 (i32-vec-make 8 0) 40))
+         (v9 (lzr/direct s5 99 (i32-vec-make 8 0) 4)))
+    (and (fx= (i32-vec-len v1) 1)
+         (fx= (at v2 0) -1)
+         (fx= (at v3 0) -1)
+         (fx= (at v4 0) -1)
+         (fx= (at v5 0) -1)
+         (fx= (at v6 0) -1)
+         (fx= (at v7 0) -1)
+         (fx= (at v8 0) -1)
+         (fx= (at v9 0) -1)
+         (res/ok-p (lze/encode-block "hello" 0 5 4096 200000000)))))
+
 ;; Any raise terminates the pure test binary and fails the required marker check.
 (def main () -> str
   (cond ((not (lzma2-continuation)) "LZMA2 continuation regression")
@@ -558,6 +581,7 @@
         ((not (lzma-alone-empty)) "LZMA-Alone empty or properties regression")
         ((not (window-growth)) "LZMA history window growth regression")
         ((not (direct-api-edges)) "direct XZ/LZMA API boundary failure")
+        ((not (lzma-range-and-enc-guards)) "LZMA range/encode entry-guard regression")
         ((not (chunk-edges)) "LZMA2 chunk edge failure")
         ((not (limit-edges)) "codec limit edge failure")
         ((not (bzip-edges)) "Bzip2 Huffman or CRC edge failure")

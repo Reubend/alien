@@ -285,9 +285,11 @@
 
   ;; Standalone verbatim libwebp FTransform_C on 16 signed residuals (d0..d15), returning 16 coefficients.
   (def vp8-enc-ftransform-4x4 ((res16 i64-vec)) -> i64-vec
-    (let* (((m1 !i64-vec) (ftransform-h-16! res16 (i64-vec-make 32 0) 0))
-           ((m2 !i64-vec) (fdct-vert! m1 16 0)))
-      (copy-i64-16! m2 16 (i64-vec-make 16 0) 0)))
+    (if (fx< (i64-vec-len res16) 16)
+      (i64-vec-make 16 0)
+      (let* (((m1 !i64-vec) (ftransform-h-16! res16 (i64-vec-make 32 0) 0))
+             ((m2 !i64-vec) (fdct-vert! m1 16 0)))
+        (copy-i64-16! m2 16 (i64-vec-make 16 0) 0))))
 
   ;; Horizontal pass of 4x4 forward WHT from mbst[in-off..+16) into mbst[tmp-off..+16).
   (def- fwht-horiz! ((mbst !i64-vec) (in-off i64) (tmp-off i64) (r i64)) -> !i64-vec

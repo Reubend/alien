@@ -1,5 +1,6 @@
 ;;; LZ4 raw block, linked history, and frame integrity regressions. Runs with --caps none.
 (import lz4 :as l)
+(import lz4_block :as lb)
 (import result :as res)
 
 ;; Converts a trusted lowercase hex fixture without importing another library package.
@@ -200,9 +201,18 @@
            (expect "300-byte literal run" (l/block-decompress lit-blk) (cat lit (sub lit 0 8) "VWXYZ"))
            (expect "96 x 64 KiB blocks" (l/frame-decompress (cat (header 96 "") body (bytes-u32 0))) raw)))))
 
+;; Verifies direct lz4_block/extend-length guards negative/OOB spans and prevents 61-bit shift wrap above 2^28 - 1.
+(def- extend-length-guards () -> bool
+  (and (fx= (lb/extend-length "abc" -1 3 15 100) -1)
+       (fx= (lb/extend-length "abc" 0 99 15 100) -1)
+       (fx= (lb/extend-length "abc" 2 1 15 100) -1)
+       (fx= (lb/extend-length "abc" 0 3 -5 100) -2)
+       (fx= (lb/extend-length (bytes-byte 1) 0 1 268435455 300000000) -2)
+       (fx= (fxshr (lb/extend-length (bytes-byte 1) 0 1 268435454 300000000) 32) 268435455)))
+
 ;; Tests independent XXH32 vectors, raw and framed decode, error paths, and the greedy encoder.
 (def main () -> str
-  (if (and (frames) (blocks) (short-token-bounds) (stored-margins) (literal-word-margins) (match-extension-margins) (block-independence-bounds) (o1-stack-regressions) (bulk-copy-growth) (xxh32-margins) (round-trip "") (round-trip (hex "00"))
+  (if (and (frames) (blocks) (short-token-bounds) (stored-margins) (literal-word-margins) (match-extension-margins) (block-independence-bounds) (o1-stack-regressions) (bulk-copy-growth) (xxh32-margins) (extend-length-guards) (round-trip "") (round-trip (hex "00"))
            (round-trip (hex "00ffaa30313233343500ffaa30313233343500ffaa30313233343500ffaa30313233343521"))
            (fx= (l/xxh32 "") 46947589) (fx= (l/xxh32 "hello") 4211111929))
     "ALL_TESTS_PASSED lz4" "FAIL lz4"))

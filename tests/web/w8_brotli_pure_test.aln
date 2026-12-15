@@ -553,6 +553,29 @@
               (match (bh/br-read-prefix-trees-flat st -5 256) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))
          (chk "br-read-context-map rejects > 16M map-size even with huge max-aux"
               (match (bh/br-read-context-map st-huge 200000000 2) ((res/Err (bh/HuffAux)) t) (_ nil)))
+         (chk "br-read-context-map rejects num-trees > 256 (prevents MTF OOB)"
+              (match (bh/br-read-context-map st-huge 16 257) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))
+         (chk "br-read-prefix-code rejects alpha <= 0 and > 16M"
+              (and (match (bh/br-read-prefix-code st 0) ((res/Err (bh/HuffCorrupt _)) t) (_ nil))
+                   (match (bh/br-read-prefix-code st -5) ((res/Err (bh/HuffCorrupt _)) t) (_ nil))
+                   (match (bh/br-read-prefix-code st 20000000) ((res/Err (bh/HuffCorrupt _)) t) (_ nil))))
+         (chk "br-huff-decode rejects forged empty/short/subtable-OOB HuffTable"
+              (let ((st4 (bh/br-bits-new (cat (bytes-byte 255) (bytes-byte 255) (bytes-byte 255) (bytes-byte 255)) 100 1000))
+                    (ht-empty (bh/make-hufftable (i32-vec-make 0 0) 0 0))
+                    (ht-short (bh/make-hufftable (i32-vec-make 4 0) 8 4))
+                    (ht-sub (bh/make-hufftable (i32-vec-make 2 (fxor (fxshl 10 5) 17)) 1 2)))
+                (and (match (bh/br-huff-decode st4 ht-empty) ((res/Err (bh/HuffCorrupt _)) t) (_ nil))
+                     (match (bh/br-huff-decode st4 ht-short) ((res/Err (bh/HuffCorrupt _)) t) (_ nil))
+                     (match (bh/br-huff-decode st4 ht-sub) ((res/Err (bh/HuffCorrupt _)) t) (_ nil)))))
+         (chk "br-charge-aux rejects forged negative aux without 61-bit wrap"
+              (let ((st-neg (bh/make-brbits "a" 1 0 0 0 100 -10 1152921504606846975)))
+                (equal (bh/br-charge-aux st-neg 1 0) (res/Err (bh/HuffAux)))))
+         (chk "br-copy-backref-4 ignores OOB or non-positive distance without crashing"
+              (let* (((b0 !u8-vec) (u8-vec-make 4 7))
+                     ((b1 !u8-vec) (bh/br-copy-backref-4 b0 3 1 4))
+                     ((b2 !u8-vec) (bh/br-copy-backref-4 b1 -1 1 2))
+                     ((b3 !u8-vec) (bh/br-copy-backref-4 b2 0 2 5)))
+                (and (fx= (u8-vec-len b3) 4) (fx= (u8-vec-ref b3 0) 7))))
          (chk "br-pack-cmap handles forged out-of-range tree index without OOB"
               (let ((packed (bh/br-pack-cmap (i32-vec-make 1 999) (i32-vec-make 1 42) t)))
                 (and (fx= (i32-vec-len packed) 1) (fx= (i32-vec-ref packed 0) 0)))))))

@@ -18,45 +18,52 @@
   ;;   [24..27] rem_budget (remaining aggregate output byte budget)
   ;;   [28..31] err        (0 = ok, 1 = aggregate output budget exceeded, 2 = partition cap_limit exceeded)
 
+  ;; Clamps x into [lo, hi].
+  (def- clamp-i ((x i64) (lo i64) (hi i64)) -> i64
+    (cond ((fx< x lo) lo) ((fx> x hi) hi) (t x)))
+
   ;; Allocates an initialized RFC 6386 Section 7.3 Boolean encoder with clamped initial capacity and byte budget.
   (def vp8-bool-enc-init ((init-cap i64) (cap-limit i64) (rem-budget i64)) -> !u8-vec
-    (let* ((cl (if (fx< cap-limit 0) 0 cap-limit))
-           (ic0 (if (fx< init-cap 16) 16 init-cap))
+    (let* ((cl (clamp-i cap-limit 0 67108864))
+           (ic0 (clamp-i init-cap 16 67108864))
            (ic (if (fx> ic0 cl) cl ic0))
            (cap (fx+ 32 ic))
-           (rb (if (fx< rem-budget 0) 0 rem-budget))
+           (rb (clamp-i rem-budget 0 67108864))
            ((w0 !u8-vec) (u8-vec-make cap 0))
            ((w1 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 w0 0 32) 4 cap) 8 (fx+ 32 cl)))
            ((w2 !u8-vec) (u8-vec-set-u32 (u8-vec-set-u32 (u8-vec-set-u32 w1 12 255) 16 0) 20 24)))
       (u8-vec-set-u32 (u8-vec-set-u32 w2 24 rb) 28 0)))
 
-  ;; Returns number of emitted bytes currently buffered in w.
+  ;; Returns number of emitted bytes currently buffered in w (0 for forged short buffers).
   (def vp8-bool-enc-len ((w &u8-vec)) -> i64
-    (fx- (u8-vec-u32-at w 0) 32))
+    (let ((wl (u8-vec-len w)))
+      (if (fx< wl 32) 0
+        (let ((pos (u8-vec-u32-at w 0)))
+          (if (or (fx< pos 32) (fx> pos wl)) 0 (fx- pos 32))))))
 
-  ;; Returns error flag (0 = ok, 1 = output budget exceeded, 2 = partition cap_limit exceeded).
+  ;; Returns error flag (0 = ok, 1 = output budget exceeded, 2 = partition cap_limit exceeded / forged state).
   (def vp8-bool-enc-err ((w &u8-vec)) -> i64
-    (u8-vec-u32-at w 28))
+    (if (fx< (u8-vec-len w) 32) 2 (u8-vec-u32-at w 28)))
 
-  ;; Returns current encoder range in [128, 255].
+  ;; Returns current encoder range in [128, 255] (0 for forged short buffers).
   (def vp8-bool-enc-range ((w &u8-vec)) -> i64
-    (u8-vec-u32-at w 12))
+    (if (fx< (u8-vec-len w) 32) 0 (u8-vec-u32-at w 12)))
 
-  ;; Returns current encoder bottom register in [0, 4294967295].
+  ;; Returns current encoder bottom register in [0, 4294967295] (0 for forged short buffers).
   (def vp8-bool-enc-bottom ((w &u8-vec)) -> i64
-    (u8-vec-u32-at w 16))
+    (if (fx< (u8-vec-len w) 32) 0 (u8-vec-u32-at w 16)))
 
-  ;; Returns current encoder bit_count in [1, 24].
+  ;; Returns current encoder bit_count in [1, 24] (0 for forged short buffers).
   (def vp8-bool-enc-bit-count ((w &u8-vec)) -> i64
-    (u8-vec-u32-at w 20))
+    (if (fx< (u8-vec-len w) 32) 0 (u8-vec-u32-at w 20)))
 
-  ;; Returns remaining aggregate output byte budget tracked in w.
+  ;; Returns remaining aggregate output byte budget tracked in w (0 for forged short buffers).
   (def vp8-bool-enc-rem-budget ((w &u8-vec)) -> i64
-    (u8-vec-u32-at w 24))
+    (if (fx< (u8-vec-len w) 32) 0 (u8-vec-u32-at w 24)))
 
-  ;; Updates remaining aggregate output byte budget tracked in w.
+  ;; Updates remaining aggregate output byte budget tracked in w, clamped to [0, 67108864].
   (def vp8-bool-enc-set-rem-budget! ((w !u8-vec) (rem i64)) -> !u8-vec
-    (u8-vec-set-u32 w 24 (if (fx< rem 0) 0 rem)))
+    (if (fx< (u8-vec-len w) 32) w (u8-vec-set-u32 w 24 (clamp-i rem 0 67108864))))
 
   ;; Propagates +1 carry backward through buffered bytes w[32..j], turning 0xFF into 0x00.
   (def- prop-carry! ((w !u8-vec) (j i64)) -> !u8-vec
@@ -110,20 +117,22 @@
 
   ;; Encodes one Boolean bit with probability prob in [0, 255] following RFC 6386 Section 7.3 verbatim.
   (def vp8-bool-enc-bit! ((w !u8-vec) (prob i64) (bit i64)) -> !u8-vec
-    (if (not (fx= (u8-vec-u32-at w 28) 0))
+    (if (or (fx< (u8-vec-len w) 32) (not (fx= (u8-vec-u32-at w 28) 0)))
       w
-      (let* ((rng0 (u8-vec-u32-at w 12))
-             (bot0 (u8-vec-u32-at w 16))
-             (bc0 (u8-vec-u32-at w 20))
-             (sp (eg/vp8-enc-bool-split rng0 prob)))
-        (if (fx= bit 0)
-          (renorm! w sp bot0 bc0)
-          (let* ((bot1 (fx+ bot0 sp))
-                 (rng1 (fx- rng0 sp)))
-            (if (fx>= bot1 4294967296)
-              (let ((j (fx- (u8-vec-u32-at w 0) 1)))
-                (renorm! (prop-carry! w j) rng1 (fx- bot1 4294967296) bc0))
-              (renorm! w rng1 bot1 bc0)))))))
+      (let ((rng0 (u8-vec-u32-at w 12))
+            (bc0 (u8-vec-u32-at w 20)))
+        (if (or (fx< rng0 128) (fx> rng0 255) (fx< bc0 1) (fx> bc0 24))
+          (u8-vec-set-u32 w 28 2)
+          (let* ((bot0 (u8-vec-u32-at w 16))
+                 (sp (eg/vp8-enc-bool-split rng0 (clamp-i prob 0 255))))
+            (if (fx= bit 0)
+              (renorm! w sp bot0 bc0)
+              (let* ((bot1 (fx+ bot0 sp))
+                     (rng1 (fx- rng0 sp)))
+                (if (fx>= bot1 4294967296)
+                  (let ((j (fx- (u8-vec-u32-at w 0) 1)))
+                    (renorm! (prop-carry! w j) rng1 (fx- bot1 4294967296) bc0))
+                  (renorm! w rng1 bot1 bc0)))))))))
 
   ;; Encodes one uniform bit (prob = 128).
   (def vp8-bool-enc-flag! ((w !u8-vec) (bit i64)) -> !u8-vec
@@ -135,9 +144,9 @@
       w
       (put-uint-loop! (vp8-bool-enc-bit! w 128 (fxand (fxshr val shift) 1)) val (fx- shift 1))))
 
-  ;; Encodes an unsigned nbits-bit integer MSB-first with prob = 128.
+  ;; Encodes an unsigned nbits-bit integer (clamped to 0..60) MSB-first with prob = 128.
   (def vp8-bool-enc-uint! ((w !u8-vec) (val i64) (nbits i64)) -> !u8-vec
-    (put-uint-loop! w val (fx- nbits 1)))
+    (put-uint-loop! w val (fx- (clamp-i nbits 0 60) 1)))
 
   ;; Calls vp8-bool-enc-bit!(128, 0) n times for RFC 6386 / libvpx vp8_stop_encode flush.
   (def- flush-loop! ((w !u8-vec) (n i64)) -> !u8-vec
@@ -149,12 +158,14 @@
   (def vp8-bool-enc-flush! ((w !u8-vec)) -> !u8-vec
     (flush-loop! w 32))
 
-  ;; Copies all emitted bytes from w into dst starting at dst-off.
+  ;; Copies all emitted bytes from w into dst starting at dst-off after O(1) bounds validation.
   (def vp8-bool-enc-copy-to! ((dst !u8-vec) (dst-off i64) (w &u8-vec)) -> !u8-vec
-    (let ((n (fx- (u8-vec-u32-at w 0) 32)))
-      (if (fx<= n 0) dst (u8-vec-copy dst dst-off w 32 n))))
+    (let ((n (vp8-bool-enc-len w)) (dl (u8-vec-len dst)))
+      (if (or (fx<= n 0) (fx< dst-off 0) (fx> dst-off dl) (fx> n (fx- dl dst-off)))
+        dst
+        (u8-vec-copy dst dst-off w 32 n))))
 
-  ;; Consumes w and converts its emitted bytes into a binary string (primarily for unit tests).
+  ;; Consumes w and converts its emitted bytes into a binary string (returns "" on forged short buffers).
   (def vp8-bool-enc-to-str ((w !u8-vec)) -> str
-    (let ((n (fx- (u8-vec-u32-at w 0) 32)))
-      (bytes-from-tvec w 32 n))))
+    (let ((n (vp8-bool-enc-len w)))
+      (if (fx<= n 0) "" (bytes-from-tvec w 32 n)))))

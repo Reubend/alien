@@ -464,7 +464,14 @@
          (dense (dense-match-is 0 4500 98765 (strbuf-new 25000)))
          (dense-z (df/deflate-compress dense))
          ((st-d is/InflateStream) (is/inflate-stream-new 32768 500000 4))
-         ((st-d1 is/InflateStream) (is/inflate-stream-step! st-d dense-z 0 32768)))
+         ((st-d1 is/InflateStream) (is/inflate-stream-step! st-d dense-z 0 32768))
+         ;; Regression: max-out near 2^60 - 1 must not wrap in do-match-copy / sym-loop.
+         (rep-src (rep-buf-is "ABCD" 512 (strbuf-new 2048)))
+         (rep-z (df/deflate-compress rep-src))
+         ((st-m is/InflateStream) (is/inflate-stream-new 1152921504606846975 500000 4))
+         ((st-m1 is/InflateStream) (is/inflate-stream-step! st-m rep-z 0 128))
+         (out-m1 (is/inflate-stream-out st-m1))
+         ((st-m2 is/InflateStream) (is/inflate-stream-step! st-m1 rep-z (match out-m1 ((res/Ok (is/InflateStep _ c _)) c) (_ 0)) 4096)))
     (and (chk "inflate_stream 3,000 stored blocks O(1) stack"
               (match (is/inflate-stream-out st-b1)
                 ((res/Ok (is/InflateStep chunk _ done)) (and done (equal chunk want-blks)))
@@ -472,6 +479,13 @@
          (chk "inflate_stream 4,500+ LZ77 matches O(1) stack"
               (match (is/inflate-stream-out st-d1)
                 ((res/Ok (is/InflateStep chunk _ done)) (and done (equal chunk dense)))
+                (_ nil)))
+         (chk "inflate_stream max-out near 2^60 - 1 decodes split matches cleanly"
+              (match out-m1
+                ((res/Ok (is/InflateStep c1 _ _))
+                 (match (is/inflate-stream-out st-m2)
+                   ((res/Ok (is/InflateStep c2 _ done)) (and done (equal (cat c1 c2) rep-src)))
+                   (_ nil)))
                 (_ nil))))))
 
 ;; Run all pure streaming compression, inflate_stream, E4 digest, and policy checks.

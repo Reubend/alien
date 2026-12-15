@@ -1408,6 +1408,14 @@
                     ((res/Ok cs) (and (equal (car cs) r1) (equal (car (cdr cs)) ov-c1)))
                     ((res/Err _) nil)))))))
 
+;; Verifies gzip-compress-opts rejects combined header > 64 MiB string limit before concatenating.
+(def- t-gzip-header-cap ((tl Tally)) -> Tally
+  (let* ((half (strbuf-to-str (strbuf-push-backref! (strbuf-push-byte! (strbuf-new 33554432) 97) 1 33554431)))
+         (opts (z/make-gzipopts half half "" 0 nil)))
+    (check "gzip-compress-opts rejects > 64 MiB header"
+           (err-is (z/gzip-compress-opts "ok" 1 opts) "gzip: header exceeds 64 MiB string limit")
+           tl)))
+
 ;; Pure suite entry.
 (def main () -> str
   (let ((tl (->> (make-tally nil 0)
@@ -1431,7 +1439,8 @@
               (t-o1-stack)
               (t-o1-stack-enc-sparse)
               (t-batch-and-range-regress)
-              (t-chunk-and-overlap-regress))))
+              (t-chunk-and-overlap-regress)
+              (t-gzip-header-cap))))
     (if (null (tally-fails tl))
       (cat "ALL_TESTS_PASSED " (str (tally-count tl)))
       (cat "FAIL: " (string-join (reverse (tally-fails tl)) "; ")))))

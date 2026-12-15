@@ -452,6 +452,7 @@
            (plen (fx+ (fx+ 27 nsegs) blen)))
       (cond
         ((fx< (i64-vec-len tb) 256) (res/Err "opus_ogg: invalid CRC-32 table"))
+        ((fx> granule 576460752303423487) (res/Err "opus_ogg: granule exceeds max supported value"))
         ((fx> nsegs 255) (res/Err "opus_ogg: page exceeds 255 segments"))
         ((fx> plen (OGG-MAX-PAGE-BYTES)) (res/Err "opus_ogg: page exceeds 65307 bytes"))
         (t
@@ -496,7 +497,8 @@
     -> (res/Result str str)
     (cond
       ((null packets) (res/Err "opus_ogg: cannot mux empty packet list"))
-      ((fx> total-pcm-frames 1152921504606781440)
+      ((fx> (len vendor) 65009) (res/Err "opus_ogg: vendor string exceeds single Ogg page"))
+      ((fx> total-pcm-frames 576460752303357951)
        (res/Err "opus_ogg: total_pcm_frames exceeds max granule"))
       (t
        (match (ogg-build-opus-head channels pre-skip input-rate output-gain)

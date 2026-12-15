@@ -394,7 +394,11 @@
          (is-err-p (ogg/ogg-demux-opus (cat p0 (cat p1 (cat p2-eos p3-chain)))))
          (is-err-p (ogg/ogg-demux-opus (cat p0 (cat p1 p2-bad-ser))))
          (is-err-p (ogg/ogg-demux-opus (cat p0 (cat pt1 (cat pt2 (cat pt3 (cat pt4 pt5)))))))
-         (is-err-p (ogg/ogg-trim-bounds (fx+ (ogg/AUDIO-RT-MAX-FRAMES) 1) 0 -1)))))
+         (is-err-p (ogg/ogg-trim-bounds (fx+ (ogg/AUDIO-RT-MAX-FRAMES) 1) 0 -1))
+         ;; Granule >= 2^59 and oversized vendor (> 65009 B) rejected fail-closed before allocation.
+         (is-err-p (ogg/ogg-build-page tb 4 576460752303423488 1 2 (list dummy-pkt)))
+         (is-err-p (ogg/ogg-mux-opus 1 120 48000 0 1 (mk-bytes 65010 65) (list dummy-pkt) -1))
+         (is-err-p (ogg/ogg-mux-opus 1 120 48000 0 1 "v" (list dummy-pkt) 576460752303357952)))))
 
 ;; ===========================================================================
 ;; Group 5: 12 Audited Opus DSP Hot Kernels (IR + 4-Backend Audits + `sched` Math)

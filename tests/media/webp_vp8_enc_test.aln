@@ -590,6 +590,32 @@
                                                  ((res/Err _) 0) ((res/Ok _) 1))))))))))
     (fx+ (fx+ f-ev f-od) (fx+ (fx+ f-wk f-cap-wk) (fx+ f-rgba (fx+ f-d16 f-opts))))))
 
+;; Verifies forged/short inputs to vp8-enc-ftransform-4x4 and vp8-bool-enc-* fail closed without OOB or hangs.
+(def- test-vp8-enc-entry-guards () -> i64
+  (let* ((ft-short (enc/vp8-enc-ftransform-4x4 (i64-vec-make 4 0)))
+         (f-ft (chk (and (fx= (i64-vec-len ft-short) 16) (fx= (i64-vec-ref ft-short 0) 0))))
+         ((sh0 !u8-vec) (u8-vec-make 4 0))
+         (f-sh-rd (chk (and (fx= (be/vp8-bool-enc-len sh0) 0)
+                            (fx= (be/vp8-bool-enc-err sh0) 2)
+                            (fx= (be/vp8-bool-enc-range sh0) 0)
+                            (fx= (be/vp8-bool-enc-bottom sh0) 0)
+                            (fx= (be/vp8-bool-enc-bit-count sh0) 0)
+                            (fx= (be/vp8-bool-enc-rem-budget sh0) 0))))
+         ((sh1 !u8-vec) (be/vp8-bool-enc-bit! (be/vp8-bool-enc-set-rem-budget! sh0 10) 300 1))
+         (f-sh-str (chk (equal (be/vp8-bool-enc-to-str sh1) "")))
+         ((w0 !u8-vec) (be/vp8-bool-enc-init 16 64 64))
+         ((w1 !u8-vec) (be/vp8-bool-enc-bit! (be/vp8-bool-enc-bit! w0 300 1) -5 0))
+         ((w2 !u8-vec) (be/vp8-bool-enc-flush! (be/vp8-bool-enc-uint! w1 5 200)))
+         (f-clamped (chk (and (fx= (be/vp8-bool-enc-err w2) 0) (fx> (be/vp8-bool-enc-len w2) 0))))
+         ((dst0 !u8-vec) (u8-vec-make 2 0))
+         ((dst1 !u8-vec) (be/vp8-bool-enc-copy-to! dst0 -1 w2))
+         ((dst2 !u8-vec) (be/vp8-bool-enc-copy-to! dst1 1 w2))
+         (f-copy (chk (and (fx= (u8-vec-len dst2) 2) (fx= (u8-vec-ref dst2 0) 0))))
+         ((forged !u8-vec) (u8-vec-make 32 0))
+         ((forged1 !u8-vec) (be/vp8-bool-enc-bit! forged 128 1))
+         (f-forged (chk (fx= (be/vp8-bool-enc-err forged1) 2))))
+    (fx+ (fx+ f-ft f-sh-rd) (fx+ (fx+ f-sh-str f-clamped) (fx+ f-copy f-forged)))))
+
 ;; Entry point: returns "MEDIA_WEBP_VP8_ENC_OK" on 0 failures, else errors with failure count.
 (def main () -> str
   (let* ((f1 (test-geom))
@@ -597,7 +623,7 @@
          (f3 (fx+ (test-bool-vectors) (test-bool-caps)))
          (f4 (test-prefilter-drift-oracle))
          (f5 (test-formats-and-cat))
-         (f6 (test-caps-and-negatives))
+         (f6 (fx+ (test-caps-and-negatives) (test-vp8-enc-entry-guards)))
          (tot (fx+ (fx+ f1 f2) (fx+ (fx+ f3 f4) (fx+ f5 f6)))))
     (if (fx= tot 0)
       "MEDIA_WEBP_VP8_ENC_OK"
