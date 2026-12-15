@@ -123,8 +123,8 @@
     ;; Allocates in old-gen when `arena-depth > 0`, else nursery; non-`rt_wasm_` name ensures GC liveness sees allocation.
     (routine "rt_intern_str_wasm" ((n i64)) -> (val)
       (if (== (tc-load arena-depth) 0) (tailcall "rt_str_alloc" n))
-      (let* ((sz i64 (and (+ (+ n 16) 7) -8)) (p i64 (call "rt_old_alloc" sz)) (pp ptr (i64->ptr p)))
-        (store i64 pp 0 (or (shl sz 8) 16)) (store i64 pp 8 n) (ret (i64->val (or p 2)))))
+      (let* ((sz i64 (and (+ n 24) -8)) (p i64 (call "rt_old_alloc" sz)) (pp ptr (i64->ptr p)))
+        (store i64 pp 0 (or (shl sz 8) 16)) (store i64 pp 8 n) (store i64 pp (- sz 8) 0) (ret (i64->val (or p 2)))))
     (routine "rt_intern_link_wasm" ((nm val) (h i64)) -> (val)
       (let* ((in_ar i64 (if (!= (tc-load arena-depth) 0) 1 0))
              (p i64 (if (!= in_ar 0) (call "rt_old_alloc" 32) (call "rt_alloc" 32))) (pp ptr (i64->ptr p))

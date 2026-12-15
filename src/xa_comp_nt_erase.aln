@@ -153,6 +153,7 @@
     (t (xa-nte-call-kind (string-downcase (str (car e))) e cx))))
 
 ;; Call arm of `xa-nte-kind-of`: a guard identity, a user function or builtin result code.
+;; `ffi-read-i64` and `ffi-ptr-add` may return a 64-bit BigInt outside fixnum range, so keep `i64` guards on them.
 (def xa-nte-call-kind (hn e cx)
   (let ((fe (xa-sb-get-val hn (nth 1 cx))))
     (cond
@@ -160,7 +161,10 @@
       ((xa-sb-has-p hn (nth 6 cx)) nil)
       ((pairp fe) (if (equal (cdr fe) 0) nil (cdr fe)))
       ((not (null (xa-sb-get-val hn (nth 0 cx)))) nil)
-      (t (let ((bt (xa-typ-builtin-ret (xa-bi-name hn) (xa-list-len (cdr e)))))
+      (t (let* ((bn (xa-bi-name hn))
+                (bt (if (or (equal bn "ffi-read-i64") (equal bn "ffi-ptr-add"))
+                      "int"
+                      (xa-typ-builtin-ret bn (xa-list-len (cdr e))))))
            (if (or (equal bt 0) (pairp bt)) nil bt))))))
 
 ;; Guard identity for an erased helper operand: the operand itself when its kind is known, else a let-bound

@@ -208,6 +208,12 @@
        "(def deep-arena ((n i64)) -> i64 (with-arena (deep n nil)))\n"
        "(def reenter ((n i64)) -> i64 !ffi (with-arena (let ((xs (list n n))) (+ (len xs) (host-reenter n)))))\n"
        "(def reenter-str ((n i64)) -> i64 !ffi (with-arena (+ 1 (host-reenter-str \"" (w3-repeat "b" 2048 "") "\" n))))\n"
+       "(def arena-sym-check ((n i64)) -> i64\n"
+       "  (let* ((p (cat \"W3ARENA\" (if (= n 0) \"\" \"!\")))\n"
+       "         (s1 (with-arena (string-to-symbol (cat p \"8\"))))\n"
+       "         (s2 (with-arena (string-to-symbol (cat p \"16BYTESXX\"))))\n"
+       "         (s3 (with-arena (string-to-symbol (sub p 0 7)))))\n"
+       "    (+ (len (symbol-to-string s1)) (+ (len (symbol-to-string s2)) (len (symbol-to-string s3))))))\n"
        "(export-c \"c_read_i64\" read-i64 ((p c-ptr)) -> i64)\n"
        "(export-c \"c_read_i64_off\" read-i64-off ((p c-ptr)) -> i64)\n"
        "(export-c \"c_arena_read_i64\" arena-read-i64 ((p c-ptr)) -> i64)\n"
@@ -219,7 +225,8 @@
        "(export-c \"c_down\" down ((n i64)) -> i64)\n"
        "(export-c \"c_deep_arena\" deep-arena ((n i64)) -> i64)\n"
        "(export-c \"c_reenter\" reenter ((n i64)) -> i64)\n"
-       "(export-c \"c_reenter_str\" reenter-str ((n i64)) -> i64)\n"))
+       "(export-c \"c_reenter_str\" reenter-str ((n i64)) -> i64)\n"
+       "(export-c \"c_arena_sym_check\" arena-sym-check ((n i64)) -> i64)\n"))
 
 ;; r15b-lib: an access whose last byte is past memory (8-byte read or write at the end minus 1..7) raises the
 ;; recoverable memory fault; a host import may re-enter failing exports any number of times without leaking the
@@ -262,6 +269,19 @@
        "      assert.equal(f(), 0n); assert(lastErr().includes('Stack overflow'), lastErr()); assert.equal(u64(AD), 0n);\n"
        "    }\n"
        "    assert.equal(e.c_deep(1500n, 0n), 1500n); assert.equal(e.c_down(1500n), 1500n);\n"
+       "    assert.equal(e.c_arena_sym_check(0n), 31n);\n"
+       "    for (const s of ['w3arena8', 'w3arena16bytesxx', 'w3arena']) {\n"
+       "      const buf = Buffer.from(view()), pat = Buffer.from(s), want = BigInt((s.length + 24) & -8);\n"
+       "      let found = false;\n"
+       "      for (let off = buf.indexOf(pat); off >= 0; off = buf.indexOf(pat, off + 1)) {\n"
+       "        if (off >= 16 && (off & 7) === 0 && u64(off - 8) === BigInt(s.length) && (u64(off - 16) & 248n) === 16n) {\n"
+       "          assert.equal(u64(off - 16) >> 8n, want, s + ' totb');\n"
+       "          for (let k = s.length; k < Number(want) - 16; k++) assert.equal(buf[off + k], 0, s + ' tail[' + k + ']');\n"
+       "          found = true; break;\n"
+       "        }\n"
+       "      }\n"
+       "      assert(found, 'interned arena symbol string not found: ' + s);\n"
+       "    }\n"
        "    e.alien_wasm_reset(); assert.equal(e.c_mk_list(10n), 10n); assert.equal(e.c_deep(1500n, 0n), 1500n);\n"
        "  } else {\n"
        "    // an engine that ignores the shrunken stack reports the clean Stack overflow instead; the recovery checks\n"
