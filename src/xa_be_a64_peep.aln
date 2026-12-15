@@ -1421,10 +1421,49 @@
     ((member (car (car ir)) '(brk b b-far br)) nil)
     (t (xa-be-a64-ev-stub-ret-p (cdr ir) (cdr os)))))
 
+;; True when an unmatched stub body starting at `ir`/`os` pushes the frame (`stp-pre 29 30 31 -2`) and ends in a
+;; call-free unconditional branch `b`/`b-far` (an out-of-line shrink-wrap prologue bridge).
+(def- xa-be-a64-ev-stub-pro-p (ir os)
+  (and (pairp ir) (pairp os) (null (car os)) (equal (car ir) '(stp-pre 29 30 31 -2))
+       (xa-be-a64-ev-stub-pro-tail-p (cdr ir) (cdr os))))
+
+;; Tail of xa-be-a64-ev-stub-pro-p: all unmatched, no labels or calls, ending in `b`/`b-far`.
+(def- xa-be-a64-ev-stub-pro-tail-p (ir os)
+  (cond
+    ((or (null ir) (null os) (not (null (car os)))) nil)
+    ((eq (car (car ir)) 'lbl) nil)
+    ((member (car (car ir)) '(bl blr)) nil)
+    ((member (car (car ir)) '(b b-far)) t)
+    ((member (car (car ir)) '(brk ret br)) nil)
+    (t (xa-be-a64-ev-stub-pro-tail-p (cdr ir) (cdr os)))))
+
+;; True when some remaining `(lbl _)` in `ir`/`os` already has a non-nil AIR owner (more hot blocks follow).
+(def- xa-be-a64-ev-has-hot-lbl-p (ir os)
+  (cond
+    ((or (null ir) (null os)) nil)
+    ((and (eq (car (car ir)) 'lbl) (not (null (car os)))) t)
+    (t (xa-be-a64-ev-has-hot-lbl-p (cdr ir) (cdr os)))))
+
+;; True when an unmatched stub body starting at `ir` holds only noreturn trap calls followed by `brk` and ends in
+;; `brk` (an appended shrink-wrap cold trap stub).
+(def- xa-be-a64-ev-stub-trap-p (ir)
+  (cond
+    ((null ir) nil)
+    ((eq (car (car ir)) 'lbl) nil)
+    ((eq (car (car ir)) 'brk) t)
+    ((eq (car (car ir)) 'blr) nil)
+    ((eq (car (car ir)) 'bl)
+     (and (xa-be-a64-csp-ev-noreturn-p (nth 1 (car ir)))
+          (pairp (cdr ir)) (eq (car (car (cdr ir))) 'brk)))
+    ((member (car (car ir)) '(ret b b-far br)) nil)
+    (t (xa-be-a64-ev-stub-trap-p (cdr ir)))))
+
 ;; Owners `os` of the final instructions `ir` where code a pass rebuilt in the cold tail (an unmatched label after the
 ;; cold tail began, up to the next matched instruction) is the cold range of the hot owner of the branch targeting its
 ;; label (`bo`, xa-be-a64-ev-br-owners), else a stub of the prologue's cold owner `(vec -1 -1 t)` (such as the
-;; shrink-wrap exit stubs); `cold-p`: the cold tail began, `stub`: the current stub owner, on `acc`.
+;; shrink-wrap exit stubs), and any unmatched out-of-line shrink-wrap prologue bridge, call-free exit stub, or tail trap
+;; stub gets its prologue/cold owner even before any cold range; `cold-p`: the cold tail began, `stub`: the current stub
+;; owner, on `acc`.
 (def xa-be-a64-ev-stubs (ir os cold-p stub acc bo)
   (if (or (null ir) (null os))
     (reverse acc)
@@ -1433,11 +1472,16 @@
            (c1 (or cold-p (and (vecp o) (at o 2))))
            (bw (if lbl-p (get bo (nth 1 (car ir))) nil))
            (s1 (cond ((not (null o)) nil)
+                     ((and lbl-p (xa-be-a64-ev-stub-pro-p (cdr ir) (cdr os))) (vec -1 -1 nil 0))
                      ((and c1 lbl-p)
                       (if (and (vecp bw) (not (at bw 2)) (fx>= (at bw 0) 0)
                                (not (xa-be-a64-ev-stub-ret-p (cdr ir) (cdr os))))
                         (vec (at bw 0) (at bw 1) t)
                         (vec -1 -1 t)))
+                     ((and lbl-p (xa-be-a64-ev-stub-trap-p (cdr ir)) (not (xa-be-a64-ev-has-hot-lbl-p (cdr ir) (cdr os)))) (vec -1 -1 t))
+                     ((and lbl-p (xa-be-a64-ev-stub-ret-p (cdr ir) (cdr os)))
+                      (if (xa-be-a64-ev-has-hot-lbl-p (cdr ir) (cdr os)) (vec -1 -1 nil 0) (vec -1 -1 t)))
+                     (lbl-p nil)
                      (t stub))))
       (xa-be-a64-ev-stubs (cdr ir) (cdr os) c1 s1 (cons (if (and (vecp s1) (null o)) s1 o) acc) bo))))
 

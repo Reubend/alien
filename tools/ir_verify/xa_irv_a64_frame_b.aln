@@ -2397,7 +2397,8 @@
                          (and (fx= base 28) (fx>= off 512) (fx< off 928) (fx= (fxand off 7) 0)
                               (let ((ek (fxshr (fx- off 512) 3)) (em (get-or om 128 0)))
                                 (and (fx< ek 52) (not (fx= (fxand em (xav-bit ek)) 0)))))))
-               (s1 (xav-a64-gc-upd-gpr st0 rd tag-p nil pf-p nil nil 0 -2))
+               (keep-ci (and (fx>= rd 0) (fx< rd 31) (not (fx= rd (at st0 13))) (fx= (fxand (at st0 12) (xav-bit rd)) 0)))
+               (s1 (xav-a64-gc-upd-gpr st0 rd tag-p nil pf-p nil nil (if keep-ci (at st0 12) 0) (if keep-ci (at st0 13) -2)))
                (s2 (cond
                      ((and is-fp (fx< w 16) (fx= sk 4) (fx>= rd 0) (fx< rd 31))
                       (put s1 15 (put (at s1 15) (fx+ 600 rd) 1)))

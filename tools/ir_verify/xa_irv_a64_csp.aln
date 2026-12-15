@@ -1149,21 +1149,27 @@
            (rn (lambda (x) -> any (xav-a64-csp-ren-tok x (at ent 0) (at ent 1) (at ent 2) gcs)))
            (s1 (put (xav-a64-csp-st-map-regs st 0 rn) 64 (map-fold (lambda ((m map) (k i64) t1) -> map (put m k (funcall rn t1))) (map) (at st 64)))))
       (map-fold (lambda ((s2 vec) (k i64) nm) -> vec
-                  (if (fx>= k 0)
-                    (put s2 k (xav-a64-csp-tok-add (at s2 k) nm))
-                    (put s2 64 (put (at s2 64) k (xav-a64-csp-tok-add (get-or (at s2 64) k 'unk) nm)))))
+                  (let* ((cur (if (fx>= k 0) (at s2 k) (get-or (at s2 64) k 'unk)))
+                         (t1 (xav-a64-csp-tok-add cur nm))
+                         (t2 (if (and (pairp t1) (xav-a64-csp-tag0-p cur gcs) (not (xav-a64-csp-tag0-p t1 gcs)))
+                               (cons 'f0 (cdr t1))
+                               t1)))
+                    (if (fx>= k 0) (put s2 k t2) (put s2 64 (put (at s2 64) k t2)))))
         s1 hits))))
 
 ;; Token `x` renamed (xav-a64-csp-rename): a replaced entry token, or a value token without the redefined names `tos`
-;; and with every name `gm` maps one of its names to (preserving `fxk`/`gcok` if the last name of a GC-safe word is
-;; dropped); any other token unchanged.
+;; and with every name `gm` maps one of its names to (preserving `f0` when an already-proven `tag0` word gains an alias
+;; of wider type, and `tag0`/`fxk`/`gcok` if the last name of a GC-safe word is dropped); any other token unchanged.
 (def- xav-a64-csp-ren-tok (x (gm map) (tm map) (tos map) (gcs map)) -> any
   (let ((ns (xav-a64-csp-tnames x)))
     (cond
       ((and (pairp x) (has tm x)) (get tm x))
       ((null ns) x)
-      (t (let ((r (xav-a64-csp-tmk (car x)
-                    (xav-list-fold (lambda ((acc list) nm) -> list (append (get-or gm nm nil) (if (has tos nm) acc (cons nm acc)))) nil ns))))
+      (t (let* ((r0 (xav-a64-csp-tmk (car x)
+                      (xav-list-fold (lambda ((acc list) nm) -> list (append (get-or gm nm nil) (if (has tos nm) acc (cons nm acc)))) nil ns)))
+                (r (if (and (pairp r0) (xav-a64-csp-tag0-p x gcs) (not (xav-a64-csp-tag0-p r0 gcs)))
+                     (cons 'f0 (cdr r0))
+                     r0)))
            (cond ((and (not (eq r 'unk)) (or (not (xav-a64-csp-dp-join-p x gcs)) (xav-a64-csp-dp-join-p r gcs))) r)
                  ((xav-a64-csp-tag0-p x gcs) 'tag0)
                  ((xav-a64-csp-fxk-p x gcs) 'fxk)

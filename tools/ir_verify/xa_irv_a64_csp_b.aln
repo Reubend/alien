@@ -276,7 +276,7 @@
                    (dup-lbl (and (has bstart s) (not (has bstart ps)) (fx= pe s) (fx= pe (fx+ ps 1)) (eq (car (at v ps)) 'lbl)))
                    (ch (if (and (fx>= bid 0) (not dup-lbl)) (xav-a64-csp-edge-ren ax (xav-a64-csp-edge-owner cfg ov p 4) bid tw) nil))
                    (r0 (if (pairp ch) (xav-a64-csp-bad-sel-clob o1 (xav-a64-csp-rename-chain o1 ch (at ax 8)) v cfg p ch (at ax 8)) o1))
-                   (r (if (fx>= bid 0) (xav-a64-csp-edge-mov-sync r0 v cfg p) r0)))
+                   (r (if (fx>= bid 0) (xav-a64-csp-edge-mov-sync r0 v cfg p (at ax 8)) r0)))
               (if (null acc) r (xav-a64-csp-st-join acc r (at ax 8)))))))
       (if (fx= b 0)
         (let ((s0 (xav-a64-csp-rename (xav-a64-csp-st-entry) (at ax 1) (at ax 8))))

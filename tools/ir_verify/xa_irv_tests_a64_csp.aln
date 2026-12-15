@@ -74,8 +74,9 @@
 ;; Positive machine-only csp-v1 fixtures.
 (def- xav-a64-csp-pos-cases () -> list
   (append (xav-a64-csp-pos-r1074-cases)
-    (append
-      (list
+    (append (xav-a64-csp-pos-tag0-cases)
+      (append
+        (list
     (list "a64-csp-pos-trap-user" nil (xav-a64-csp-t-dump "xfn_csp3" 5 (xav-a64-csp-f-trapu "xfn_csp3")))
     (list "a64-csp-pos-trap-user-far-scrub" nil
       (xav-a64-csp-t-dump "xfn_csp3f" 5
@@ -172,7 +173,7 @@
           (movz 16 2 0) (stp-off 19 16 29 -2) (movz 16 7 0) (stur-x 16 29 -24)
           (orr-bm 16 31 61 51) (stur-x 16 29 -24) (bl "rt_b_cons")
           (ldur-x 19 29 -16) (mov-rr 31 29) (ldp-post 29 30 31 2) (ret)))))
-    (xav-a64-pos-r703-cases))))
+    (xav-a64-pos-r703-cases)))))
 
 ;; Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.
 (def- xav-a64-r703-fxv-dump ((fname str) (tail list)) -> list
@@ -1456,6 +1457,94 @@
     (list "a64-csp-neg-r1074-empty-use-clob-tj" nil (xav-a64-csp-r1074-tj-clamp-dump "xfn_r1074tjn" t)
       "no longer held anywhere")))
 
+;; Build an A-CSP dump testing `l.select` tag0 propagation and `f0` preservation across a loop phi merge: `w0`/`w1`/`w2`
+;; are `(fix)` params (`w0` in `x19`), `brc` selects `w1`/`w2` (or an unproven heap `val` when `bad-p`), and a loop
+;; back-edge passes `w0` into `mr` via `mov-rr 1 19` before a cold `rt_b_cons` safepoint.
+(def- xav-a64-csp-tag0-sel-dump ((fname str) (bad-p bool)) -> list
+  (let ((w2p (if bad-p '(w2 val) '(w2 val (fix)))))
+    (list 'xa-air-a64-mir-dump-v2 "a64-tag0-sel" nil
+      (list 'air-module 'm
+        (list 'func (string-to-symbol fname) (list '(w0 val (fix)) '(w1 val (fix)) w2p '(c b1)) '-> '(val) '(attrs)
+          (list 'block 'entry (list '(w0 val (fix)) '(w1 val (fix)) w2p '(c b1))
+            '(attrs loop-header)
+            '(= (r val) (call.rt (sym rt_b_cons) w0 w1))
+            '(br c b1 b2))
+          '(block b1 () (jump mrg w0))
+          '(block b2 () (= (brc val) (l.select c w1 w2)) (jump mrg brc))
+          '(block mrg ((mr val)) (attrs cold)
+            (= (r2 val) (call.rt (sym rt_b_cons) r mr))
+            (br c done (entry w0 w1 w2 c)))
+          '(block done () (ret mr))))
+      (list (list fname 4 64 t
+              (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 64)
+                '(movz 16 4 0) '(stp-off 19 16 29 -2) '(stp-off 21 20 29 -4) '(movz 16 7 0) '(stur-x 16 29 -40)
+                '(stur-x 23 29 -48)
+                '(mov-rr 19 0) '(mov-rr 20 1) '(mov-rr 21 2) '(mov-rr 23 3)
+                '(lbl ".Lent") '(mov-rr 0 19) '(mov-rr 1 20) '(bl "rt_b_cons") '(stur-x 0 29 -40)
+                '(cbnz 23 ".Lb1") '(cmp-i 23 0) '(csel 1 20 21 "eq") '(b ".Lmrg")
+                '(lbl ".Lb1") '(mov-rr 1 19)
+                '(lbl ".Lmrg") '(ldur-x 0 29 -40) '(stur-x 1 29 -56) '(bl "rt_b_cons") '(ldur-x 1 29 -56)
+                '(cbnz 23 ".Ldone") '(b ".Lent")
+                '(lbl ".Ldone") '(mov-rr 0 1) '(ldur-x 23 29 -48) '(ldp-off 21 20 29 -4) '(ldur-x 19 29 -16)
+                '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret))
+              nil
+              (list 'ev 1
+                (list 'csp-v1 4 8
+                  (list 'imap (list 'fn fname) '(0 0 main 14 19) '(0 1 main 19 20) '(2 0 main 20 22) '(2 1 main 22 23)
+                        '(1 0 main 23 25) '(3 0 main 25 30) '(3 1 main 30 32) '(4 0 main 32 40))
+                  '(def ("w0" ((main -2 0)) "x19") ("w1" ((main -2 0)) "x20") ("w2" ((main -2 0)) "x21")
+                        ("c" ((main -2 0)) "x23") ("mr" ((main -2 0)) "x1") ("r" ((main 17 0)) "x0")
+                        ("brc" ((main 21 0)) "x1") ("r2" ((main 28 0)) "x0"))
+                  '(use)
+                  '(calls (17 (air 0 0 main) 1) (28 (air 3 0 main) 1))
+                  '(site 28 (plan ("x1" raw -56))))
+                (list 'air-fn fname)
+                '(tier2-v1 (sig (params val val val b1) (rets val) legacy)
+                  (layout (0 val gpr 0) (1 val gpr 1) (2 val gpr 2) (3 b1 gpr 3)) 0 0 (entry-copy 0 0) (calls))))))))
+
+;; Build an A-CSP dump testing `l.shl` of a `tag0` masked `i64` by 1 stored into a GC slot (positive), vs shifting an
+;; unproven raw `i64` by 1 into a GC slot (negative when `bad-p`).
+(def- xav-a64-csp-tag0-shl-dump ((fname str) (bad-p bool)) -> list
+  (list 'xa-air-a64-mir-dump-v2 "a64-tag0-shl" nil
+    (list 'air-module 'm
+      (list 'func (string-to-symbol fname) '((a val) (x i64)) '-> '(val) '(attrs)
+        (list 'block 'entry '((a val) (x i64))
+          (if bad-p '(= (m i64) (l.and x (i 2097145))) '(= (m i64) (l.and x (i 2097144))))
+          '(= (s i64) (l.shl m (i 1)))
+          '(= (r val) (call.rt (sym rt_b_cons) a a))
+          '(ret r))))
+    (list (list fname 2 32 t
+            (list (list 'lbl fname) '(stp-pre 29 30 31 -2) '(mov-rr 29 31) '(sub-i 31 31 32)
+              '(movz 16 2 0) '(stp-off 19 16 29 -2) '(movz 16 7 0) '(stur-x 16 29 -24)
+              (if bad-p '(and-bm 2 1 0 10) '(and-bm 2 1 61 17))
+              '(ubfm 2 2 63 62) '(stur-x 2 29 -24) '(mov-rr 1 0) '(bl "rt_b_cons")
+              '(ldur-x 19 29 -16) '(mov-rr 31 29) '(ldp-post 29 30 31 2) '(ret))
+            nil
+            (list 'ev 1
+              (list 'csp-v1 2 7
+                (list 'imap (list 'fn fname) '(0 0 main 8 9) '(0 1 main 9 11) '(0 2 main 11 13) '(0 3 main 13 17))
+                '(def ("a" ((main -2 0)) "x0") ("x" ((main -2 0)) "x1") ("m" ((main 8 0)) "x2")
+                      ("s" ((main 9 0)) "x2") ("r" ((main 12 0)) "x0"))
+                '(use)
+                '(calls (12 (air 0 2 main) 1)))
+              (list 'air-fn fname)
+              '(tier2-v1 (sig (params val i64) (rets val) legacy)
+                (layout (0 val gpr 0) (1 i64 gpr 1)) 0 0 (entry-copy 0 0) (calls)))))))
+
+;; Positive A-CSP fixtures for `l.select`/`l.shl` tag0 propagation and `f0` preservation on loop-phi edge renames.
+(def- xav-a64-csp-pos-tag0-cases () -> list
+  (list
+    (list "a64-csp-pos-tag0-lselect-phi" nil (xav-a64-csp-tag0-sel-dump "xfn_t0sel_p" nil))
+    (list "a64-csp-pos-tag0-lshl-masked" nil (xav-a64-csp-tag0-shl-dump "xfn_t0shl_p" nil))))
+
+;; Negative A-CSP fixtures proving unproven `l.select` heap-val arms and unmasked `l.shl` raw i64s are still rejected.
+(def- xav-a64-csp-neg-tag0-cases () -> list
+  (list
+    (list "a64-csp-neg-tag0-lselect-heap-arm" nil (xav-a64-csp-tag0-sel-dump "xfn_t0sel_n" t)
+      "val mr live across a cold safepoint is in no root register or GC slot")
+    (list "a64-csp-neg-tag0-lshl-raw-gcslot" nil (xav-a64-csp-tag0-shl-dump "xfn_t0shl_n" t)
+      "stores the raw i64 value s into a GC slot")))
+
 ;; All machine-only csp-v1, P9-2 R1-R4 GC-root, and L2-Opus AIR-bound negative fixtures.
 (def- xav-a64-neg-csp-cases () -> list
   (append (xav-a64-neg-csp-cases-a)
@@ -1468,7 +1557,8 @@
                 (append (xav-a64-neg-gc-bm0-csel-cases)
                   (append (xav-a64-neg-r703-cases)
                     (append (xav-a64-neg-l2-cases)
-                      (append (xav-a64-csp-neg-r1074-cases) (xav-a64-neg-x27-pin-cases)))))))))))))
+                      (append (xav-a64-csp-neg-r1074-cases)
+                        (append (xav-a64-csp-neg-tag0-cases) (xav-a64-neg-x27-pin-cases))))))))))))))
 
 ;; `xs` without its first `k` elements.
 (def- xav-a64-csp-drop-n ((xs list) (k i64)) -> list
@@ -1771,6 +1861,22 @@
        "    (if (f64> (Pose-x r2) 0.0) 1 0)))\n"
        "(main)\n"))
 
+;; Kernel exercising -O2 multi-bridge shrink-wrapping (`(pro)` prologue bridges + leaf exit stub + cold
+;; `rt_b_i64_vec_ref` safepoints in a 4-wide OR-accumulation loop) under [A-CSP] `--strict-binding`.
+(def- xav-a64-csp-sw-lanes-src () -> str
+  (cat "(def- lanes-ok? ((v i64-vec) (i i64) (n i64) (acc i64)) -> bool\n"
+       "  (if (fx>= i n)\n"
+       "    (fx= (fxand acc -4294967296) 0)\n"
+       "    (let ((x0 (i64-vec-ref v i)) (x1 (i64-vec-ref v (fx+ i 1)))\n"
+       "          (x2 (i64-vec-ref v (fx+ i 2))) (x3 (i64-vec-ref v (fx+ i 3))))\n"
+       "      (if (and (fixnump x0) (fixnump x1) (fixnump x2) (fixnump x3))\n"
+       "        (lanes-ok? v (fx+ i 4) n (fxor acc (fxor (fxor x0 x1) (fxor x2 x3))))\n"
+       "        nil))))\n"
+       "(def check-lanes-a ((v i64-vec) (dim i64)) -> i64 (if (lanes-ok? v 0 (fx* dim 32) 0) 1 0))\n"
+       "(def check-lanes-b ((v i64-vec) (dim i64)) -> i64 (if (lanes-ok? v 0 (fx* dim 32) 0) 2 0))\n"
+       "(def main () -> i64 (let ((v (i64-vec-make 64 7))) (fx+ (check-lanes-a v 2) (check-lanes-b v 2))))\n"
+       "(main)\n"))
+
 ;; Real-dump csp fixtures: `(pos negs strict-negs)` built from compiled `-v2` dumps, or a diagnostic string.
 (def xav-a64-csp-real-cases ((comp str) (td str)) -> any (!fs !exec !try)
   (let ((fa (xav-a64-csp-real-dump comp td "a64_csp_real" (xav-a64-csp-real-src) nil))
@@ -1778,7 +1884,8 @@
         (fc (xav-a64-csp-real-dump comp td "a64_csp_ptw_rng" (xav-a64-csp-ptw-rng-src) t))
         (fd (xav-a64-csp-real-dump comp td "a64_csp_r5ub_shift" (xav-a64-csp-r5ub-shift-src) t))
         (fe (xav-a64-csp-real-dump comp td "a64_csp_fused_sel" (xav-a64-csp-fused-sel-chain-src) t))
-        (ff (xav-a64-csp-real-dump comp td "a64_csp_simd_vmov" (xav-a64-csp-simd-vmov-src) t)))
+        (ff (xav-a64-csp-real-dump comp td "a64_csp_simd_vmov" (xav-a64-csp-simd-vmov-src) t))
+        (fg (xav-a64-csp-real-dump comp td "a64_csp_sw_lanes" (xav-a64-csp-sw-lanes-src) t)))
     (cond
       ((stringp fa) fa)
       ((stringp fb) fb)
@@ -1786,6 +1893,7 @@
       ((stringp fd) fd)
       ((stringp fe) fe)
       ((stringp ff) ff)
+      ((stringp fg) fg)
       (t
        (let ((pick (xav-a64-csp-pick-site (nth 4 fa) 0))
              (pfar (xav-a64-csp-pick-far (nth 4 fb) 0)))
@@ -1799,7 +1907,8 @@
                   (cons (list "a64-csp-real-ptw-rng-o2" nil fc)
                     (cons (list "a64-csp-real-r5ub-shift-o2" nil fd)
                       (cons (list "a64-csp-real-fused-sel-chain-o2" nil fe)
-                        (cons (list "a64-csp-real-simd-vmov-o2" nil ff) (nth 0 far))))))
+                        (cons (list "a64-csp-real-simd-vmov-o2" nil ff)
+                          (cons (list "a64-csp-real-sw-lanes-o2" nil fg) (nth 0 far)))))))
                 (append (xav-a64-csp-site-muts fa pick)
                   (append (xav-a64-csp-capture-mut fa pick) (append (xav-a64-csp-bind-muts fa (nth 0 pick)) (nth 1 far))))
                 (list (list "a64-csp-real-neg-v1-root"
