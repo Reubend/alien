@@ -393,6 +393,43 @@
         (net/acr-tcp-close fd)
         (check "server sent GOAWAY(PROTOCOL_ERROR=1)" (fx= ecode 1))))))
 
+;; Run n sequential unexpected-CONTINUATION probes against port and return how many missed GOAWAY(1).
+(def- proto-err-burst-worker ((port i64) (wire str) (rem i64) (fails i64)) -> i64 !io
+  (if (fx<= rem 0)
+    fails
+    (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 5000)))
+      (if (null fd)
+        (proto-err-burst-worker port wire (fx- rem 1) (fx+ fails 1))
+        (let* ((_w (net/acr-tcp-write-opt fd wire 5000))
+               (ec (read-until-goaway fd "" 10)))
+          (net/acr-tcp-close fd)
+          (proto-err-burst-worker port wire (fx- rem 1) (if (fx= ec 1) fails (fx+ fails 1))))))))
+
+;; Spawn k concurrent actors each running n early-protocol-error probes and report failure counts to reply.
+(def- spawn-proto-err-burst ((port i64) (wire str) (k i64) (n i64) (reply (pid i64))) -> bool (!io !actors)
+  (if (fx<= k 0)
+    t
+    (progn
+      (spawn (lambda () (send reply (proto-err-burst-worker port wire n 0))) nil)
+      (spawn-proto-err-burst port wire (fx- k 1) n reply))))
+
+;; Collect k failure counts from concurrent early-protocol-error probe actors.
+(def- collect-proto-err-burst ((k i64) (acc i64)) -> i64 !actors
+  (if (fx<= k 0)
+    acc
+    (collect-proto-err-burst (fx- k 1) (fx+ acc (recv-match (f f) ((:after 30000) 1))))))
+
+;; Regression: concurrent early-error connections must never lose GOAWAY(PROTOCOL_ERROR) to a writer link race.
+(def- test-server-goaway-proto-err-burst ((port i64)) -> bool (!io !actors)
+  (let* ((bad-wire (cat (h2/acr-h2-preface)
+                        (h2/acr-h2-frame-settings nil)
+                        (h2/acr-h2-encode-frame 9 4 1 "abc")))
+         (me (self)))
+    (spawn-proto-err-burst port bad-wire 4 15 me)
+    (let ((fails (collect-proto-err-burst 4 0)))
+      (check (cat "concurrent early proto-err burst sent GOAWAY(1) on all 60 conns (fails=" (str fails) ")")
+        (fx= fails 0)))))
+
 ;; Open a raw TCP connection to port (failing the test on error) and write raw bytes.
 (def- raw-connect ((port i64) (bytes str)) -> i64 !io
   (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 5000)))
@@ -516,6 +553,7 @@
       nil
       (let* ((port (h2/acr-h2-port srv))
              (_pe (test-server-goaway-proto-err port))
+             (_peb (test-server-goaway-proto-err-burst port))
              (_re (test-server-raw-edges port))
              (_rr (test-review-regressions port))
              (client (h2/acr-h2-connect "127.0.0.1" port)))
