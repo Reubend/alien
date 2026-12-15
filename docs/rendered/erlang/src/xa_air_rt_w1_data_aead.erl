@@ -5670,224 +5670,222 @@ xa_air_rt_w1d_ecc_pt_sw() ->
 %% Constant-time safegcd scalar inversion mod P-256 group order N (op 14).
 % local
 xa_air_rt_w1d_ecc_inv() ->
-    [
+    [[
+        routine,
+        "rt_w1d_ecc_inv_n",
+        [[dp, i64], [ap, i64]],
+        '->',
+        nil,
+        [attrs, noguard],
         [
-            routine,
-            "rt_w1d_ecc_inv_n",
-            [[dp, i64], [ap, i64]],
-            '->',
-            nil,
-            [attrs, noguard],
+            'let*',
             [
-                'let*',
-                [
-                    [st, ptr, [alloca, 400]],
-                    [fp, ptr, st],
-                    [gp, ptr, ['ptr+', st, 80]],
-                    [dv, ptr, ['ptr+', st, 160]],
-                    [ev, ptr, ['ptr+', st, 240]],
-                    [mp, ptr, ['ptr+', st, 320]],
-                    [src, ptr, ['i64->ptr', ap]],
-                    [dst, ptr, ['i64->ptr', dp]],
-                    [mask, i64, 67108863],
-                    [delta, i64, 1],
-                    [k, i64, 0]
-                ],
-                [memset, st, 0, 400],
-                [store, i64, mp, 0, 6497617],
-                [store, i64, mp, 8, 41070783],
-                [store, i64, mp, 16, 32001851],
-                [store, i64, mp, 24, 45522014],
-                [store, i64, mp, 32, 62711546],
-                [store, i64, mp, 40, mask],
-                [store, i64, mp, 48, mask],
-                [store, i64, mp, 56, 1023],
-                [store, i64, mp, 64, 67043328],
-                [store, i64, mp, 72, 4194303],
-                [memcpy, fp, mp, 80],
-                [store, i64, ev, 0, 1],
-                [
-                    'let',
-                    [[j, i64, 0]],
-                    [
-                        while,
-                        ['<', j, 5],
-                        [
-                            'let',
-                            [[w, i64, [load, i64, src, [shl, j, 3]]], [o, i64, [shl, j, 4]]],
-                            [store, i64, gp, o, ['and', w, mask]],
-                            [store, i64, gp, ['+', o, 8], ['and', [shr, w, 26], mask]]
-                        ],
-                        ['set!', j, ['+', j, 1]]
-                    ]
-                ],
+                [st, ptr, [alloca, 400]],
+                [fp, ptr, st],
+                [gp, ptr, ['ptr+', st, 80]],
+                [dv, ptr, ['ptr+', st, 160]],
+                [ev, ptr, ['ptr+', st, 240]],
+                [mp, ptr, ['ptr+', st, 320]],
+                [src, ptr, ['i64->ptr', ap]],
+                [dst, ptr, ['i64->ptr', dp]],
+                [mask, i64, 67108863],
+                [delta, i64, 1],
+                [k, i64, 0]
+            ],
+            [memset, st, 0, 400],
+            [store, i64, mp, 0, 6497617],
+            [store, i64, mp, 8, 41070783],
+            [store, i64, mp, 16, 32001851],
+            [store, i64, mp, 24, 45522014],
+            [store, i64, mp, 32, 62711546],
+            [store, i64, mp, 40, mask],
+            [store, i64, mp, 48, mask],
+            [store, i64, mp, 56, 1023],
+            [store, i64, mp, 64, 67043328],
+            [store, i64, mp, 72, 4194303],
+            [memcpy, fp, mp, 80],
+            [store, i64, ev, 0, 1],
+            [
+                'let',
+                [[j, i64, 0]],
                 [
                     while,
-                    ['<', k, 23],
+                    ['<', j, 5],
                     [
                         'let',
+                        [[w, i64, [load, i64, src, [shl, j, 3]]], [o, i64, [shl, j, 4]]],
+                        [store, i64, gp, o, ['and', w, mask]],
+                        [store, i64, gp, ['+', o, 8], ['and', [shr, w, 26], mask]]
+                    ],
+                    ['set!', j, ['+', j, 1]]
+                ]
+            ],
+            [
+                while,
+                ['<', k, 23],
+                [
+                    'let',
+                    [
+                        [f0, i64, [load, i64, fp, 0]],
+                        [g0, i64, [load, i64, gp, 0]],
+                        [u, i64, 1],
+                        [v, i64, 0],
+                        [q, i64, 0],
+                        [r, i64, 1],
+                        [i, i64, 0]
+                    ],
+                    [
+                        while,
+                        ['<', i, 26],
                         [
-                            [f0, i64, [load, i64, fp, 0]],
-                            [g0, i64, [load, i64, gp, 0]],
-                            [u, i64, 1],
-                            [v, i64, 0],
-                            [q, i64, 0],
-                            [r, i64, 1],
-                            [i, i64, 0]
+                            'let*',
+                            [
+                                [x, i64, ['and', [sar, ['-', 0, delta], 63], ['-', 0, ['and', g0, 1]]]],
+                                [nf, i64, ['xor', f0, ['and', x, ['xor', f0, g0]]]],
+                                [ng, i64, ['xor', g0, ['and', x, ['xor', g0, ['-', 0, f0]]]]],
+                                [nu, i64, ['xor', u, ['and', x, ['xor', u, q]]]],
+                                [nv, i64, ['xor', v, ['and', x, ['xor', v, r]]]],
+                                [nq, i64, ['xor', q, ['and', x, ['xor', q, ['-', 0, u]]]]],
+                                [nr, i64, ['xor', r, ['and', x, ['xor', r, ['-', 0, v]]]]],
+                                [c, i64, ['-', 0, ['and', ng, 1]]]
+                            ],
+                            ['set!', delta, ['+', ['xor', delta, ['and', x, ['xor', delta, ['-', 0, delta]]]], 2]],
+                            ['set!', f0, nf],
+                            ['set!', g0, [sar, ['+', ng, ['and', nf, c]], 1]],
+                            ['set!', u, [shl, nu, 1]],
+                            ['set!', v, [shl, nv, 1]],
+                            ['set!', q, ['+', nq, ['and', nu, c]]],
+                            ['set!', r, ['+', nr, ['and', nv, c]]]
+                        ],
+                        ['set!', i, ['+', i, 1]]
+                    ],
+                    [
+                        'let*',
+                        [
+                            [cf, i64, [sar, ['+', ['*', u, [load, i64, fp, 0]], ['*', v, [load, i64, gp, 0]]], 26]],
+                            [cg, i64, [sar, ['+', ['*', q, [load, i64, fp, 0]], ['*', r, [load, i64, gp, 0]]], 26]],
+                            [j, i64, 0]
                         ],
                         [
                             while,
-                            ['<', i, 26],
+                            ['<', j, 9],
                             [
                                 'let*',
                                 [
-                                    [x, i64, ['and', [sar, ['-', 0, delta], 63], ['-', 0, ['and', g0, 1]]]],
-                                    [nf, i64, ['xor', f0, ['and', x, ['xor', f0, g0]]]],
-                                    [ng, i64, ['xor', g0, ['and', x, ['xor', g0, ['-', 0, f0]]]]],
-                                    [nu, i64, ['xor', u, ['and', x, ['xor', u, q]]]],
-                                    [nv, i64, ['xor', v, ['and', x, ['xor', v, r]]]],
-                                    [nq, i64, ['xor', q, ['and', x, ['xor', q, ['-', 0, u]]]]],
-                                    [nr, i64, ['xor', r, ['and', x, ['xor', r, ['-', 0, v]]]]],
-                                    [c, i64, ['-', 0, ['and', ng, 1]]]
+                                    [o, i64, [shl, j, 3]],
+                                    [o1, i64, ['+', o, 8]],
+                                    [fj, i64, [load, i64, fp, o1]],
+                                    [gj, i64, [load, i64, gp, o1]],
+                                    [af, i64, ['+', ['+', ['*', u, fj], ['*', v, gj]], cf]],
+                                    [ag, i64, ['+', ['+', ['*', q, fj], ['*', r, gj]], cg]]
                                 ],
-                                ['set!', delta, ['+', ['xor', delta, ['and', x, ['xor', delta, ['-', 0, delta]]]], 2]],
-                                ['set!', f0, nf],
-                                ['set!', g0, [sar, ['+', ng, ['and', nf, c]], 1]],
-                                ['set!', u, [shl, nu, 1]],
-                                ['set!', v, [shl, nv, 1]],
-                                ['set!', q, ['+', nq, ['and', nu, c]]],
-                                ['set!', r, ['+', nr, ['and', nv, c]]]
+                                [store, i64, fp, o, ['and', af, mask]],
+                                [store, i64, gp, o, ['and', ag, mask]],
+                                ['set!', cf, [sar, af, 26]],
+                                ['set!', cg, [sar, ag, 26]]
                             ],
-                            ['set!', i, ['+', i, 1]]
+                            ['set!', j, ['+', j, 1]]
+                        ],
+                        [store, i64, fp, 72, cf],
+                        [store, i64, gp, 72, cg]
+                    ],
+                    [
+                        'let*',
+                        [
+                            [sd, i64, [sar, [load, i64, dv, 72], 63]],
+                            [se, i64, [sar, [load, i64, ev, 72], 63]],
+                            [d0, i64, [load, i64, dv, 0]],
+                            [e0, i64, [load, i64, ev, 0]],
+                            [md0, i64, ['+', ['and', u, sd], ['and', v, se]]],
+                            [me0, i64, ['+', ['and', q, sd], ['and', r, se]]],
+                            [ud0, i64, ['+', ['*', u, d0], ['*', v, e0]]],
+                            [qd0, i64, ['+', ['*', q, d0], ['*', r, e0]]],
+                            [md, i64, ['-', md0, ['and', ['+', ['*', 33506225, ['and', ud0, mask]], md0], mask]]],
+                            [me, i64, ['-', me0, ['and', ['+', ['*', 33506225, ['and', qd0, mask]], me0], mask]]],
+                            [cd, i64, [sar, ['+', ud0, ['*', md, 6497617]], 26]],
+                            [ce, i64, [sar, ['+', qd0, ['*', me, 6497617]], 26]],
+                            [j, i64, 0]
                         ],
                         [
-                            'let*',
+                            while,
+                            ['<', j, 9],
                             [
-                                [cf, i64, [sar, ['+', ['*', u, [load, i64, fp, 0]], ['*', v, [load, i64, gp, 0]]], 26]],
-                                [cg, i64, [sar, ['+', ['*', q, [load, i64, fp, 0]], ['*', r, [load, i64, gp, 0]]], 26]],
-                                [j, i64, 0]
-                            ],
-                            [
-                                while,
-                                ['<', j, 9],
+                                'let*',
                                 [
-                                    'let*',
-                                    [
-                                        [o, i64, [shl, j, 3]],
-                                        [o1, i64, ['+', o, 8]],
-                                        [fj, i64, [load, i64, fp, o1]],
-                                        [gj, i64, [load, i64, gp, o1]],
-                                        [af, i64, ['+', ['+', ['*', u, fj], ['*', v, gj]], cf]],
-                                        [ag, i64, ['+', ['+', ['*', q, fj], ['*', r, gj]], cg]]
-                                    ],
-                                    [store, i64, fp, o, ['and', af, mask]],
-                                    [store, i64, gp, o, ['and', ag, mask]],
-                                    ['set!', cf, [sar, af, 26]],
-                                    ['set!', cg, [sar, ag, 26]]
+                                    [o, i64, [shl, j, 3]],
+                                    [o1, i64, ['+', o, 8]],
+                                    [dj, i64, [load, i64, dv, o1]],
+                                    [ej, i64, [load, i64, ev, o1]],
+                                    [mj, i64, [load, i64, mp, o1]],
+                                    [ad, i64, ['+', ['+', ['*', u, dj], ['*', v, ej]], ['+', ['*', md, mj], cd]]],
+                                    [ae, i64, ['+', ['+', ['*', q, dj], ['*', r, ej]], ['+', ['*', me, mj], ce]]]
                                 ],
-                                ['set!', j, ['+', j, 1]]
+                                [store, i64, dv, o, ['and', ad, mask]],
+                                [store, i64, ev, o, ['and', ae, mask]],
+                                ['set!', cd, [sar, ad, 26]],
+                                ['set!', ce, [sar, ae, 26]]
                             ],
-                            [store, i64, fp, 72, cf],
-                            [store, i64, gp, 72, cg]
+                            ['set!', j, ['+', j, 1]]
                         ],
+                        [store, i64, dv, 72, cd],
+                        [store, i64, ev, 72, ce]
+                    ]
+                ],
+                ['set!', k, ['+', k, 1]]
+            ],
+            [
+                'let',
+                [[sf, i64, [sar, [load, i64, fp, 72], 63]], [pass, i64, 0]],
+                [
+                    while,
+                    ['<', pass, 3],
+                    [
+                        'let',
+                        [[m, i64, [select, ['==', pass, 1], sf, [sar, [load, i64, dv, 72], 63]]], [c, i64, 0], [j, i64, 0]],
                         [
-                            'let*',
+                            while,
+                            ['<', j, 10],
                             [
-                                [sd, i64, [sar, [load, i64, dv, 72], 63]],
-                                [se, i64, [sar, [load, i64, ev, 72], 63]],
-                                [d0, i64, [load, i64, dv, 0]],
-                                [e0, i64, [load, i64, ev, 0]],
-                                [md0, i64, ['+', ['and', u, sd], ['and', v, se]]],
-                                [me0, i64, ['+', ['and', q, sd], ['and', r, se]]],
-                                [ud0, i64, ['+', ['*', u, d0], ['*', v, e0]]],
-                                [qd0, i64, ['+', ['*', q, d0], ['*', r, e0]]],
-                                [md, i64, ['-', md0, ['and', ['+', ['*', 33506225, ['and', ud0, mask]], md0], mask]]],
-                                [me, i64, ['-', me0, ['and', ['+', ['*', 33506225, ['and', qd0, mask]], me0], mask]]],
-                                [cd, i64, [sar, ['+', ud0, ['*', md, 6497617]], 26]],
-                                [ce, i64, [sar, ['+', qd0, ['*', me, 6497617]], 26]],
-                                [j, i64, 0]
-                            ],
-                            [
-                                while,
-                                ['<', j, 9],
+                                'let*',
                                 [
-                                    'let*',
+                                    [o, i64, [shl, j, 3]],
+                                    [dj, i64, [load, i64, dv, o]],
                                     [
-                                        [o, i64, [shl, j, 3]],
-                                        [o1, i64, ['+', o, 8]],
-                                        [dj, i64, [load, i64, dv, o1]],
-                                        [ej, i64, [load, i64, ev, o1]],
-                                        [mj, i64, [load, i64, mp, o1]],
-                                        [ad, i64, ['+', ['+', ['*', u, dj], ['*', v, ej]], ['+', ['*', md, mj], cd]]],
-                                        [ae, i64, ['+', ['+', ['*', q, dj], ['*', r, ej]], ['+', ['*', me, mj], ce]]]
-                                    ],
-                                    [store, i64, dv, o, ['and', ad, mask]],
-                                    [store, i64, ev, o, ['and', ae, mask]],
-                                    ['set!', cd, [sar, ad, 26]],
-                                    ['set!', ce, [sar, ae, 26]]
+                                        tv,
+                                        i64,
+                                        [
+                                            '+',
+                                            c,
+                                            [select, ['==', pass, 1], ['-', ['xor', dj, m], m], ['+', dj, ['and', [load, i64, mp, o], m]]]
+                                        ]
+                                    ]
                                 ],
-                                ['set!', j, ['+', j, 1]]
+                                [store, i64, dv, o, [select, ['==', j, 9], tv, ['and', tv, mask]]],
+                                ['set!', c, [sar, tv, 26]]
                             ],
-                            [store, i64, dv, 72, cd],
-                            [store, i64, ev, 72, ce]
+                            ['set!', j, ['+', j, 1]]
                         ]
                     ],
-                    ['set!', k, ['+', k, 1]]
-                ],
+                    ['set!', pass, ['+', pass, 1]]
+                ]
+            ],
+            [
+                'let',
+                [[j, i64, 0]],
                 [
-                    'let',
-                    [[sf, i64, [sar, [load, i64, fp, 72], 63]], [pass, i64, 0]],
+                    while,
+                    ['<', j, 5],
                     [
-                        while,
-                        ['<', pass, 3],
-                        [
-                            'let',
-                            [[m, i64, [select, ['==', pass, 1], sf, [sar, [load, i64, dv, 72], 63]]], [c, i64, 0], [j, i64, 0]],
-                            [
-                                while,
-                                ['<', j, 10],
-                                [
-                                    'let*',
-                                    [
-                                        [o, i64, [shl, j, 3]],
-                                        [dj, i64, [load, i64, dv, o]],
-                                        [
-                                            tv,
-                                            i64,
-                                            [
-                                                '+',
-                                                c,
-                                                [select, ['==', pass, 1], ['-', ['xor', dj, m], m], ['+', dj, ['and', [load, i64, mp, o], m]]]
-                                            ]
-                                        ]
-                                    ],
-                                    [store, i64, dv, o, [select, ['==', j, 9], tv, ['and', tv, mask]]],
-                                    ['set!', c, [sar, tv, 26]]
-                                ],
-                                ['set!', j, ['+', j, 1]]
-                            ]
-                        ],
-                        ['set!', pass, ['+', pass, 1]]
-                    ]
-                ],
-                [
-                    'let',
-                    [[j, i64, 0]],
-                    [
-                        while,
-                        ['<', j, 5],
-                        [
-                            'let',
-                            [[o, i64, [shl, j, 4]]],
-                            [store, i64, dst, [shl, j, 3], ['or', [load, i64, dv, o], [shl, [load, i64, dv, ['+', o, 8]], 26]]]
-                        ],
-                        ['set!', j, ['+', j, 1]]
-                    ]
-                ],
-                [memset, st, 0, 400]
-            ]
+                        'let',
+                        [[o, i64, [shl, j, 4]]],
+                        [store, i64, dst, [shl, j, 3], ['or', [load, i64, dv, o], [shl, [load, i64, dv, ['+', o, 8]], 26]]]
+                    ],
+                    ['set!', j, ['+', j, 1]]
+                ]
+            ],
+            [memset, st, 0, 400]
         ]
-    ].
+    ]].
 
 %% Public-data binary extended GCD mod P-256 order N (op 14, f = 0; verify only).
 % local

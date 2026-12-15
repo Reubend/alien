@@ -1438,170 +1438,168 @@ private fun xaAcrDioAbiReadLine(): Any? {
 
 // Emit the sys-exec wrapper that marshals input and reconstructs the result.
 private fun xaAcrDioAbiExec(): Any? {
-    return listOf(
+    return listOf(listOf(
+        "routine",
+        "rt_acr_io_sys_exec",
+        listOf(listOf("argv", "val"), listOf("stdin_str", "val")),
+        "->",
+        listOf("val"),
+        listOf("call-void", "rt_w1s_chk_cap", 16L),
         listOf(
-            "routine",
-            "rt_acr_io_sys_exec",
-            listOf(listOf("argv", "val"), listOf("stdin_str", "val")),
-            "->",
-            listOf("val"),
-            listOf("call-void", "rt_w1s_chk_cap", 16L),
+            "if",
+            listOf("!=", listOf("and", listOf("val->i64", "stdin_str"), 7L), 2L),
+            listOf("progn", listOf("call-void", "rt_err_not_str"), listOf("ret", listOf(null)))
+        ),
+        listOf(
+            "let*",
             listOf(
-                "if",
-                listOf("!=", listOf("and", listOf("val->i64", "stdin_str"), 7L), 2L),
-                listOf("progn", listOf("call-void", "rt_err_not_str"), listOf("ret", listOf(null)))
+                listOf("act", "i64", listOf("call", "rt_acr_current_actor")),
+                listOf("so", "i64", listOf("-", listOf("val->i64", "stdin_str"), 2L)),
+                listOf("sin_len", "i64", listOf("load", "i64", listOf("i64->ptr", "so"), 8L)),
+                listOf("sb_rem", "i64", listOf("call", "rt_acr_dio_sb_rem")),
+                listOf("avstack", "i64", listOf("ptr->i64", listOf("alloca", 4096L))),
+                listOf("instack", "i64", listOf("ptr->i64", listOf("alloca", 4096L))),
+                listOf("job", "i64", listOf("ptr->i64", listOf("alloca", 128L)))
             ),
             listOf(
-                "let*",
+                "let-mv",
+                listOf(listOf("av_buf", "i64"), listOf("av_cap", "i64")),
+                listOf("call", "rt_acr_dio_detach_argv", "argv", "avstack"),
                 listOf(
-                    listOf("act", "i64", listOf("call", "rt_acr_current_actor")),
-                    listOf("so", "i64", listOf("-", listOf("val->i64", "stdin_str"), 2L)),
-                    listOf("sin_len", "i64", listOf("load", "i64", listOf("i64->ptr", "so"), 8L)),
-                    listOf("sb_rem", "i64", listOf("call", "rt_acr_dio_sb_rem")),
-                    listOf("avstack", "i64", listOf("ptr->i64", listOf("alloca", 4096L))),
-                    listOf("instack", "i64", listOf("ptr->i64", listOf("alloca", 4096L))),
-                    listOf("job", "i64", listOf("ptr->i64", listOf("alloca", 128L)))
+                    "if",
+                    listOf("==", "av_buf", 0L),
+                    listOf("progn", listOf("call-void", "rt_w1s_io_err"), listOf("ret", listOf(null)))
                 ),
                 listOf(
                     "let-mv",
-                    listOf(listOf("av_buf", "i64"), listOf("av_cap", "i64")),
-                    listOf("call", "rt_acr_dio_detach_argv", "argv", "avstack"),
+                    listOf(listOf("in_buf", "i64"), listOf("in_cap", "i64")),
+                    listOf("call", "rt_acr_dio_detach_bytes", listOf("+", "so", 16L), "sin_len", "instack"),
                     listOf(
                         "if",
-                        listOf("==", "av_buf", 0L),
-                        listOf("progn", listOf("call-void", "rt_w1s_io_err"), listOf("ret", listOf(null)))
+                        listOf("==", "in_buf", 0L),
+                        listOf(
+                            "progn",
+                            listOf("call-void", "rt_acr_dio_free_buf", "av_buf", "av_cap"),
+                            listOf("call-void", "rt_w1s_io_err"),
+                            listOf("ret", listOf(null))
+                        )
                     ),
+                    listOf("store", "i64", listOf("i64->ptr", "job"), 16L, 15L),
+                    listOf("store", "i64", listOf("i64->ptr", "job"), 24L, "av_buf"),
+                    listOf("store", "i64", listOf("i64->ptr", "job"), 32L, "in_buf"),
+                    listOf("store", "i64", listOf("i64->ptr", "job"), 40L, "sin_len"),
+                    listOf("store", "i64", listOf("i64->ptr", "job"), 48L, "sb_rem"),
+                    listOf("call-void", "rt_acr_dio_submit_and_wait", "act", "job"),
+                    listOf("call-void", "rt_acr_dio_free_buf", "in_buf", "in_cap"),
+                    listOf("call-void", "rt_acr_dio_free_buf", "av_buf", "av_cap"),
                     listOf(
-                        "let-mv",
-                        listOf(listOf("in_buf", "i64"), listOf("in_cap", "i64")),
-                        listOf("call", "rt_acr_dio_detach_bytes", listOf("+", "so", 16L), "sin_len", "instack"),
+                        "let",
+                        listOf(listOf("err", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 88L))),
                         listOf(
                             "if",
-                            listOf("==", "in_buf", 0L),
-                            listOf(
-                                "progn",
-                                listOf("call-void", "rt_acr_dio_free_buf", "av_buf", "av_cap"),
-                                listOf("call-void", "rt_w1s_io_err"),
-                                listOf("ret", listOf(null))
-                            )
+                            listOf("==", "err", 2L),
+                            listOf("progn", listOf("call-void", "rt_w1s_fatal_sb_mem"), listOf("ret", listOf(null)))
                         ),
-                        listOf("store", "i64", listOf("i64->ptr", "job"), 16L, 15L),
-                        listOf("store", "i64", listOf("i64->ptr", "job"), 24L, "av_buf"),
-                        listOf("store", "i64", listOf("i64->ptr", "job"), 32L, "in_buf"),
-                        listOf("store", "i64", listOf("i64->ptr", "job"), 40L, "sin_len"),
-                        listOf("store", "i64", listOf("i64->ptr", "job"), 48L, "sb_rem"),
-                        listOf("call-void", "rt_acr_dio_submit_and_wait", "act", "job"),
-                        listOf("call-void", "rt_acr_dio_free_buf", "in_buf", "in_cap"),
-                        listOf("call-void", "rt_acr_dio_free_buf", "av_buf", "av_cap"),
+                        listOf(
+                            "if",
+                            listOf("!=", "err", 0L),
+                            listOf("progn", listOf("call-void", "rt_w1s_io_err"), listOf("ret", listOf(null)))
+                        ),
                         listOf(
                             "let",
-                            listOf(listOf("err", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 88L))),
                             listOf(
-                                "if",
-                                listOf("==", "err", 2L),
-                                listOf("progn", listOf("call-void", "rt_w1s_fatal_sb_mem"), listOf("ret", listOf(null)))
+                                listOf("code", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 56L)),
+                                listOf("out_buf", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 64L)),
+                                listOf("out_used", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 72L)),
+                                listOf("out_cap", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 80L)),
+                                listOf("err_buf", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 96L)),
+                                listOf("err_used", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 104L)),
+                                listOf("err_cap", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 112L))
                             ),
                             listOf(
                                 "if",
-                                listOf("!=", "err", 0L),
-                                listOf("progn", listOf("call-void", "rt_w1s_io_err"), listOf("ret", listOf(null)))
+                                listOf("or", listOf("u>", "out_used", 536870880L), listOf("u>", "err_used", 536870880L)),
+                                listOf(
+                                    "progn",
+                                    listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
+                                    listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
+                                    listOf("call-void", "rt_prim_oob"),
+                                    listOf("ret", listOf(null))
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("tc-load", "sandbox"), 2L),
+                                listOf(
+                                    "let*",
+                                    listOf(
+                                        listOf("tc", "i64", listOf("tc-load", "base")),
+                                        listOf("need", "i64", listOf("+", listOf("+", "out_used", "err_used"), 256L)),
+                                        listOf(
+                                            "used_sb",
+                                            "i64",
+                                            listOf(
+                                                "-",
+                                                listOf("hp-get"),
+                                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 408L)), 0L)
+                                            )
+                                        ),
+                                        listOf("mlft", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 336L)), 0L))
+                                    ),
+                                    listOf(
+                                        "if",
+                                        listOf(
+                                            "or",
+                                            listOf("u>", "used_sb", "mlft"),
+                                            listOf("u>", "need", listOf("-", "mlft", "used_sb"))
+                                        ),
+                                        listOf(
+                                            "progn",
+                                            listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
+                                            listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
+                                            listOf("call-void", "rt_w1s_fatal_sb_mem"),
+                                            listOf("ret", listOf(null))
+                                        )
+                                    )
+                                )
                             ),
                             listOf(
                                 "let",
                                 listOf(
-                                    listOf("code", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 56L)),
-                                    listOf("out_buf", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 64L)),
-                                    listOf("out_used", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 72L)),
-                                    listOf("out_cap", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 80L)),
-                                    listOf("err_buf", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 96L)),
-                                    listOf("err_used", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 104L)),
-                                    listOf("err_cap", "i64", listOf("load", "i64", listOf("i64->ptr", "job"), 112L))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("or", listOf("u>", "out_used", 536870880L), listOf("u>", "err_used", 536870880L)),
                                     listOf(
-                                        "progn",
-                                        listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
-                                        listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
-                                        listOf("call-void", "rt_prim_oob"),
-                                        listOf("ret", listOf(null))
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("==", listOf("tc-load", "sandbox"), 2L),
-                                    listOf(
-                                        "let*",
-                                        listOf(
-                                            listOf("tc", "i64", listOf("tc-load", "base")),
-                                            listOf("need", "i64", listOf("+", listOf("+", "out_used", "err_used"), 256L)),
-                                            listOf(
-                                                "used_sb",
-                                                "i64",
-                                                listOf(
-                                                    "-",
-                                                    listOf("hp-get"),
-                                                    listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 408L)), 0L)
-                                                )
-                                            ),
-                                            listOf("mlft", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 336L)), 0L))
-                                        ),
+                                        "out_s",
+                                        "val",
                                         listOf(
                                             "if",
-                                            listOf(
-                                                "or",
-                                                listOf("u>", "used_sb", "mlft"),
-                                                listOf("u>", "need", listOf("-", "mlft", "used_sb"))
-                                            ),
-                                            listOf(
-                                                "progn",
-                                                listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
-                                                listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
-                                                listOf("call-void", "rt_w1s_fatal_sb_mem"),
-                                                listOf("ret", listOf(null))
-                                            )
+                                            listOf("==", "out_used", 0L),
+                                            listOf("data", "acr_d_dio_empty"),
+                                            listOf("call", "rt_w1s_str_from_buf", "out_buf", "out_used")
                                         )
                                     )
                                 ),
+                                listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
                                 listOf(
                                     "let",
                                     listOf(
                                         listOf(
-                                            "out_s",
+                                            "err_s",
                                             "val",
                                             listOf(
                                                 "if",
-                                                listOf("==", "out_used", 0L),
+                                                listOf("==", "err_used", 0L),
                                                 listOf("data", "acr_d_dio_empty"),
-                                                listOf("call", "rt_w1s_str_from_buf", "out_buf", "out_used")
+                                                listOf("call", "rt_w1s_str_from_buf", "err_buf", "err_used")
                                             )
                                         )
                                     ),
-                                    listOf("call-void", "rt_acr_dio_free_buf", "out_buf", "out_cap"),
+                                    listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
                                     listOf(
-                                        "let",
+                                        "let*",
                                         listOf(
-                                            listOf(
-                                                "err_s",
-                                                "val",
-                                                listOf(
-                                                    "if",
-                                                    listOf("==", "err_used", 0L),
-                                                    listOf("data", "acr_d_dio_empty"),
-                                                    listOf("call", "rt_w1s_str_from_buf", "err_buf", "err_used")
-                                                )
-                                            )
+                                            listOf("l1", "val", listOf("call", "rt_b_cons", "err_s", listOf(null))),
+                                            listOf("l2", "val", listOf("call", "rt_b_cons", "out_s", "l1"))
                                         ),
-                                        listOf("call-void", "rt_acr_dio_free_buf", "err_buf", "err_cap"),
-                                        listOf(
-                                            "let*",
-                                            listOf(
-                                                listOf("l1", "val", listOf("call", "rt_b_cons", "err_s", listOf(null))),
-                                                listOf("l2", "val", listOf("call", "rt_b_cons", "out_s", "l1"))
-                                            ),
-                                            listOf("tailcall", "rt_b_cons", listOf("fix-word", listOf("shl", "code", 3L)), "l2")
-                                        )
+                                        listOf("tailcall", "rt_b_cons", listOf("fix-word", listOf("shl", "code", 3L)), "l2")
                                     )
                                 )
                             )
@@ -1610,7 +1608,7 @@ private fun xaAcrDioAbiExec(): Any? {
                 )
             )
         )
-    )
+    ))
 }
 
 // Emit the proc-spawn and proc-write wrappers.

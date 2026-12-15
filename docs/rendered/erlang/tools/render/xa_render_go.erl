@@ -1604,164 +1604,159 @@ xar_go_render_builtin_expr(Expr, Env, Stbl) ->
     Args = al_cdr(Expr),
     Hn = al_str(Hd),
     N = xar_proper_list_len(Args),
-    xar_cge_m_cond(
-        Hn,
-        N,
-        xar_go_m_call(Args, Env, Stbl),
-        [((Hn =:= "__xar_t15_call"))(xar_t15_go_render_call(Args, Env, Stbl)), ((Hn =:= "__xar_t15_generic"))(xar_t15_go_render_generic(Args, Env, Stbl)), ((Hn =:= "__xar_t18b_dyn_pack"))(xar_t18b_go_dyn_pack(Args, Env, Stbl)), ((Hn =:= "__xar_t18b_dyn_call"))(xar_t18b_go_dyn_call(Args, Env, Stbl)), ((Hn =:= "__xar_t21_vecop"))(xar_t21_render_go(Args, Env, Stbl)), (((not al_truthy(xar_go_special_head_p(Hn))) andalso
-            (not al_null(maps:get(Hn, xar_env_rmap(Env), nil)))))(xar_go_render_user_call(Hn, Args, Env, Stbl)), (xar_fpx_builtin_p(Hn))(xar_go_m_call((xar_fpx_helper(Hn, N, "go") ++ "("), ")", Args, Env, Stbl)), ((Hn =:= "quote"))(case (is_list(Args) andalso Args =/= []) of
-            true -> xar_go_render_quote(al_car(Args));
+    xar_cge_m_cond(Hn, N, xar_go_m_call(Args, Env, Stbl), [((Hn =:= "__xar_t15_call"))(xar_t15_go_render_call(Args, Env, Stbl)), ((Hn =:= "__xar_t15_generic"))(xar_t15_go_render_generic(Args, Env, Stbl)), ((Hn =:= "__xar_t18b_dyn_pack"))(xar_t18b_go_dyn_pack(Args, Env, Stbl)), ((Hn =:= "__xar_t18b_dyn_call"))(xar_t18b_go_dyn_call(Args, Env, Stbl)), ((Hn =:= "__xar_t21_vecop"))(xar_t21_render_go(Args, Env, Stbl)), (((not al_truthy(xar_go_special_head_p(Hn))) andalso
+        (not al_null(maps:get(Hn, xar_env_rmap(Env), nil)))))(xar_go_render_user_call(Hn, Args, Env, Stbl)), (xar_fpx_builtin_p(Hn))(xar_go_m_call((xar_fpx_helper(Hn, N, "go") ++ "("), ")", Args, Env, Stbl)), ((Hn =:= "quote"))(case (is_list(Args) andalso Args =/= []) of
+        true -> xar_go_render_quote(al_car(Args));
+        false -> "nil"
+    end), ((Hn =:= "quasiquote"))(case (is_list(Args) andalso Args =/= []) of
+        true -> ("alQuasiquote(" ++ xar_go_render_qq(al_car(Args), Env, Stbl, 1) ++ ")");
+        false -> "nil"
+    end), ("alUnquote")(1, "unquote"), ("alUnquoteSplice")(1, "unquote-splicing"), ((Hn =:= "->>"))(xar_go_render_expr(xar_desugar_thread(Args, Env), Env, Stbl)), ((Hn =:= "__xa_vec_lit"))(begin
+        {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
+        case (Cnt >= 2) of
+            true -> xar_repeat_wrap("[]any{", "}", Cnt, xar_go_render_expr(Inner, Env, Stbl));
+            false -> xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(Args, Env, Stbl, nil), "\t", true, 96)
+        end
+    end), (xar_str_eq2(Hn, "and", "or"))(xar_go_render_andor(Hn, Args, Env, Stbl)), ("alEq")(2, "eq"), ("alEqual")(2, "equal"), (case al_truthy(xar_str_eq2(Hn, "/", "fx/")) of true -> (N >= 2); false -> nil end)(begin
+        Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
+        Folded = xar_render_helper_fold("alDiv", al_cdr(Vals), al_car(Vals)),
+        case (Hn =:= "fx/") of
+            true -> ("alWrap(" ++ Folded ++ ")");
+            false -> Folded
+        end
+    end), (case al_truthy(xar_str_eq2(Hn, "mod", "fxmod")) of true -> (N >= 2); false -> nil end)(begin
+        Vals_1 = xar_go_render_expr_list(Args, Env, Stbl, nil),
+        xar_render_helper_fold("alMod", al_cdr(Vals_1), al_car(Vals_1))
+    end), (xar_go_infix_op(Hn))(xar_go_render_infix(Hn, Args, Env, Stbl)), (((Hn =:= "not") andalso (N =:= 1)))(xar_go_render_cond(Expr, Env, Stbl)), (("(")(" == nil)"))(1, "null"), (((Hn =:= "if") andalso (N >= 2)))(begin
+        C = xar_go_render_cond(al_car(Args), Env, Stbl),
+        Th = xar_go_render_expr(al_car(al_cdr(Args)), Env, Stbl),
+        El = case (N >= 3) of
+            true -> xar_go_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl);
             false -> "nil"
-        end), ((Hn =:= "quasiquote"))(case (is_list(Args) andalso Args =/= []) of
-            true -> ("alQuasiquote(" ++ xar_go_render_qq(al_car(Args), Env, Stbl, 1) ++ ")");
-            false -> "nil"
-        end), ("alUnquote")(1, "unquote"), ("alUnquoteSplice")(1, "unquote-splicing"), ((Hn =:= "->>"))(xar_go_render_expr(xar_desugar_thread(Args, Env), Env, Stbl)), ((Hn =:= "__xa_vec_lit"))(begin
-            {values, Cnt, Inner} = xar_peel_singleton_vec(Expr, 0),
-            case (Cnt >= 2) of
-                true -> xar_repeat_wrap("[]any{", "}", Cnt, xar_go_render_expr(Inner, Env, Stbl));
-                false -> xar_fmt_delim("[]any{", "}", xar_go_render_expr_list(Args, Env, Stbl, nil), "\t", true, 96)
+        end,
+        case (al_truthy(xar_str_contains_p(C, "\n")) orelse
+            al_truthy(xar_str_contains_p(Th, "\n")) orelse
+            al_truthy(xar_str_contains_p(El, "\n"))) of
+            true -> xar_go_render_iife(Expr, Env, Stbl);
+            false -> ("func() any { if " ++ C ++ " { return " ++ Th ++ " }; return " ++ El ++ " }()")
+        end
+    end), ("alAt")(2, "at", "char-code-at", "byte"), ("alVecRef")(2, "vec-ref", "i64-vec-ref", "f64-vec-ref", "f32-vec-ref", "i32-vec-ref", "u8-vec-ref"), ("alVecFromList")(1, "i64-vec-from-list", "f64-vec-from-list", "f32-vec-from-list", "i32-vec-from-list", "u8-vec-from-list"), ("alVecSum")(1, "i64-vec-sum", "f64-vec-sum", "f32-vec-sum", "i32-vec-sum", "u8-vec-sum"), (case al_truthy(xar_str_eq2(Hn, "map-get", "get")) of true -> (N =:= 2); false -> nil end)(xar_t15_go_render_map_read(Hn, Args, Env, Stbl)), (case al_truthy(xar_str_eq2(Hn, "map-get-or", "get-or")) of true -> (N =:= 3); false -> nil end)(xar_t15_go_render_map_read(Hn, Args, Env, Stbl)), ("alVecGetOr")(3, "vec-get-or", "pvec-get-or"), ("alListHeadOr")(2, "list-head-or"), ("alHas")(2, "map-has", "has"), ("alMapFold")(3, "map-fold"), ("alPut")(3, "map-put", "put"), ("alDel")(2, "map-del", "del"), ("alSub")(3, "slice", "substring", "sub"), ("alLen")(1, "string-length", "vec-len", "map-len", "length", "slice-len", "i64-vec-len", "f64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "len"), (xar_str_eq2(Hn, "string-append", "cat"))(begin
+        Vals_2 = xar_go_render_expr_list(Args, Env, Stbl, nil),
+        case (Vals_2 =:= nil orelse Vals_2 =:= []) of
+            true -> "\"\"";
+            false -> case al_null(al_cdr(Vals_2)) of
+                true -> al_car(Vals_2);
+                false -> ("alCat(" ++ string_join(Vals_2, ", ") ++ ")")
             end
-        end), (xar_str_eq2(Hn, "and", "or"))(xar_go_render_andor(Hn, Args, Env, Stbl)), ("alEq")(2, "eq"), ("alEqual")(2, "equal"), (case al_truthy(xar_str_eq2(Hn, "/", "fx/")) of true -> (N >= 2); false -> nil end)(begin
-            Vals = xar_go_render_expr_list(Args, Env, Stbl, nil),
-            Folded = xar_render_helper_fold("alDiv", al_cdr(Vals), al_car(Vals)),
-            case (Hn =:= "fx/") of
-                true -> ("alWrap(" ++ Folded ++ ")");
-                false -> Folded
+        end
+    end), ("alStr")(1, "str", "number-to-string", "symbol-to-string", "f64->str"), ("alSym")(1, "string-to-symbol", "sym"), ("alInt")(1, "int", "string-to-number", "f64->int"), (((Hn =:= "cons") andalso (N =:= 2)))(begin
+        {values, Cnt_1, Hs, Tail} = xar_peel_cons_chain(Expr, Env, nil, 0),
+        case (Cnt_1 >= 16) of
+            true ->
+                xar_wrap_cons_chain(
+                    "alCons(",
+                    ", ",
+                    ")",
+                    xar_go_render_expr_list(Hs, Env, Stbl, nil),
+                    xar_go_render_expr(Tail, Env, Stbl)
+                );
+            false -> xar_go_m_call("alCons(", ")", Args, Env, Stbl)
+        end
+    end), (((Hn =:= "car") andalso (N =:= 1)))(begin
+        Pacc = xar_t15_go_pair_field_access(Hn, al_car(Args), Env, Stbl),
+        case (not (Pacc =:= nil orelse Pacc =:= [])) of
+            true -> Pacc;
+            false -> ("alHead(" ++ xar_go_render_expr(al_car(Args), Env, Stbl) ++ ")")
+        end
+    end), (((Hn =:= "cdr") andalso (N =:= 1)))(begin
+        Pacc_1 = xar_t15_go_pair_field_access(Hn, al_car(Args), Env, Stbl),
+        case (not (Pacc_1 =:= nil orelse Pacc_1 =:= [])) of
+            true -> Pacc_1;
+            false -> ("alTail(" ++ xar_go_render_expr(al_car(Args), Env, Stbl) ++ ")")
+        end
+    end), (("alHead(alTail(")("))"))(1, "cadr"), (("alTail(alTail(")("))"))(1, "cddr"), (((Hn =:= "list") andalso (N =:= 0)))("nil"), (xar_str_eq2(Hn, "list", "vec"))(begin
+        De = xar_t18b_go_dyn_list_elem(Args, Env, Stbl),
+        xar_fmt_delim(
+            ("[]" ++ case (De =:= nil orelse De =:= []) of
+                true -> "any";
+                false -> De
+            end ++ "{"),
+            "}",
+            xar_go_render_expr_list(Args, Env, Stbl, nil),
+            "\t",
+            true,
+            96
+        )
+    end), (((Hn =:= "make-map") andalso (N =:= 0)))("map[any]any{}"), ((Hn =:= "map"))(xar_go_render_map_expr(Args, Env, Stbl)), (((Hn =:= "funcall") andalso (N >= 1)))(begin
+        F = xar_go_wrap_recv(xar_go_render_expr(al_car(Args), Env, Stbl)),
+        RestVals = xar_go_render_expr_list(al_cdr(Args), Env, Stbl, nil),
+        (F ++ "(" ++ string_join(RestVals, ", ") ++ ")")
+    end), ("alApply")(2, "apply"), (((Hn =:= "future") andalso (N >= 1)))(begin
+        Bstr = xar_go_render_stmts(Args, "ret", 1, Env, Stbl, nil, nil),
+        ("alFuture(func() any {\n" ++ Bstr ++ "})")
+    end), ("alForce")(1, "force"), ((Hn =:= "values"))(begin
+        Vals_3 = xar_go_render_expr_list(Args, Env, Stbl, nil),
+        case (Vals_3 =:= nil orelse Vals_3 =:= []) of
+            true -> "nil";
+            false -> case al_null(al_cdr(Vals_3)) of
+                true -> al_car(Vals_3);
+                false -> ("alValues(" ++ string_join(Vals_3, ", ") ++ ")")
             end
-        end), (case al_truthy(xar_str_eq2(Hn, "mod", "fxmod")) of true -> (N >= 2); false -> nil end)(begin
-            Vals_1 = xar_go_render_expr_list(Args, Env, Stbl, nil),
-            xar_render_helper_fold("alMod", al_cdr(Vals_1), al_car(Vals_1))
-        end), (xar_go_infix_op(Hn))(xar_go_render_infix(Hn, Args, Env, Stbl)), (((Hn =:= "not") andalso (N =:= 1)))(xar_go_render_cond(Expr, Env, Stbl)), (("(")(" == nil)"))(1, "null"), (((Hn =:= "if") andalso (N >= 2)))(begin
-            C = xar_go_render_cond(al_car(Args), Env, Stbl),
-            Th = xar_go_render_expr(al_car(al_cdr(Args)), Env, Stbl),
-            El = case (N >= 3) of
-                true -> xar_go_render_expr(al_car(al_cdr(al_cdr(Args))), Env, Stbl);
-                false -> "nil"
+        end
+    end), ((Hn =:= "lambda"))(case (is_list(Args) andalso Args =/= []) of
+        true -> xar_go_render_lambda_expr(al_car(Args), al_cdr(Args), Env, Stbl);
+        false -> xar_go_render_lambda_expr(nil, nil, Env, Stbl)
+    end), ((Hn =:= "catch-return"))(begin
+        Bstr_1 = xar_go_render_stmts(
+            case (Args =:= nil orelse Args =:= []) of
+                true -> [nil];
+                false -> Args
             end,
-            case (al_truthy(xar_str_contains_p(C, "\n")) orelse
-                al_truthy(xar_str_contains_p(Th, "\n")) orelse
-                al_truthy(xar_str_contains_p(El, "\n"))) of
-                true -> xar_go_render_iife(Expr, Env, Stbl);
-                false -> ("func() any { if " ++ C ++ " { return " ++ Th ++ " }; return " ++ El ++ " }()")
-            end
-        end), ("alAt")(2, "at", "char-code-at", "byte"), ("alVecRef")(2, "vec-ref", "i64-vec-ref", "f64-vec-ref", "f32-vec-ref", "i32-vec-ref", "u8-vec-ref"), ("alVecFromList")(1, "i64-vec-from-list", "f64-vec-from-list", "f32-vec-from-list", "i32-vec-from-list", "u8-vec-from-list"), ("alVecSum")(1, "i64-vec-sum", "f64-vec-sum", "f32-vec-sum", "i32-vec-sum", "u8-vec-sum"), (case al_truthy(xar_str_eq2(Hn, "map-get", "get")) of true -> (N =:= 2); false -> nil end)(xar_t15_go_render_map_read(Hn, Args, Env, Stbl)), (case al_truthy(xar_str_eq2(Hn, "map-get-or", "get-or")) of true -> (N =:= 3); false -> nil end)(xar_t15_go_render_map_read(Hn, Args, Env, Stbl)), ("alVecGetOr")(3, "vec-get-or", "pvec-get-or"), ("alListHeadOr")(2, "list-head-or"), ("alHas")(2, "map-has", "has"), ("alMapFold")(3, "map-fold"), ("alPut")(3, "map-put", "put"), ("alDel")(2, "map-del", "del"), ("alSub")(3, "slice", "substring", "sub"), ("alLen")(1, "string-length", "vec-len", "map-len", "length", "slice-len", "i64-vec-len", "f64-vec-len", "f32-vec-len", "i32-vec-len", "u8-vec-len", "len"), (xar_str_eq2(Hn, "string-append", "cat"))(begin
-            Vals_2 = xar_go_render_expr_list(Args, Env, Stbl, nil),
-            case (Vals_2 =:= nil orelse Vals_2 =:= []) of
-                true -> "\"\"";
-                false -> case al_null(al_cdr(Vals_2)) of
-                    true -> al_car(Vals_2);
-                    false -> ("alCat(" ++ string_join(Vals_2, ", ") ++ ")")
-                end
-            end
-        end), ("alStr")(1, "str", "number-to-string", "symbol-to-string", "f64->str"), ("alSym")(1, "string-to-symbol", "sym"), ("alInt")(1, "int", "string-to-number", "f64->int"), (((Hn =:= "cons") andalso (N =:= 2)))(begin
-            {values, Cnt_1, Hs, Tail} = xar_peel_cons_chain(Expr, Env, nil, 0),
-            case (Cnt_1 >= 16) of
-                true ->
-                    xar_wrap_cons_chain(
-                        "alCons(",
-                        ", ",
-                        ")",
-                        xar_go_render_expr_list(Hs, Env, Stbl, nil),
-                        xar_go_render_expr(Tail, Env, Stbl)
-                    );
-                false -> xar_go_m_call("alCons(", ")", Args, Env, Stbl)
-            end
-        end), (((Hn =:= "car") andalso (N =:= 1)))(begin
-            Pacc = xar_t15_go_pair_field_access(Hn, al_car(Args), Env, Stbl),
-            case (not (Pacc =:= nil orelse Pacc =:= [])) of
-                true -> Pacc;
-                false -> ("alHead(" ++ xar_go_render_expr(al_car(Args), Env, Stbl) ++ ")")
-            end
-        end), (((Hn =:= "cdr") andalso (N =:= 1)))(begin
-            Pacc_1 = xar_t15_go_pair_field_access(Hn, al_car(Args), Env, Stbl),
-            case (not (Pacc_1 =:= nil orelse Pacc_1 =:= [])) of
-                true -> Pacc_1;
-                false -> ("alTail(" ++ xar_go_render_expr(al_car(Args), Env, Stbl) ++ ")")
-            end
-        end), (("alHead(alTail(")("))"))(1, "cadr"), (("alTail(alTail(")("))"))(1, "cddr"), (((Hn =:= "list") andalso (N =:= 0)))("nil"), (xar_str_eq2(Hn, "list", "vec"))(begin
-            De = xar_t18b_go_dyn_list_elem(Args, Env, Stbl),
-            xar_fmt_delim(
-                ("[]" ++ case (De =:= nil orelse De =:= []) of
-                    true -> "any";
-                    false -> De
-                end ++ "{"),
-                "}",
-                xar_go_render_expr_list(Args, Env, Stbl, nil),
-                "\t",
-                true,
-                96
-            )
-        end), (((Hn =:= "make-map") andalso (N =:= 0)))("map[any]any{}"), ((Hn =:= "map"))(xar_go_render_map_expr(Args, Env, Stbl)), (((Hn =:= "funcall") andalso (N >= 1)))(begin
-            F = xar_go_wrap_recv(xar_go_render_expr(al_car(Args), Env, Stbl)),
-            RestVals = xar_go_render_expr_list(al_cdr(Args), Env, Stbl, nil),
-            (F ++ "(" ++ string_join(RestVals, ", ") ++ ")")
-        end), ("alApply")(2, "apply"), (((Hn =:= "future") andalso (N >= 1)))(begin
-            Bstr = xar_go_render_stmts(Args, "ret", 1, Env, Stbl, nil, nil),
-            ("alFuture(func() any {\n" ++ Bstr ++ "})")
-        end), ("alForce")(1, "force"), ((Hn =:= "values"))(begin
-            Vals_3 = xar_go_render_expr_list(Args, Env, Stbl, nil),
-            case (Vals_3 =:= nil orelse Vals_3 =:= []) of
-                true -> "nil";
-                false -> case al_null(al_cdr(Vals_3)) of
-                    true -> al_car(Vals_3);
-                    false -> ("alValues(" ++ string_join(Vals_3, ", ") ++ ")")
-                end
-            end
-        end), ((Hn =:= "lambda"))(case (is_list(Args) andalso Args =/= []) of
-            true -> xar_go_render_lambda_expr(al_car(Args), al_cdr(Args), Env, Stbl);
-            false -> xar_go_render_lambda_expr(nil, nil, Env, Stbl)
-        end), ((Hn =:= "catch-return"))(begin
-            Bstr_1 = xar_go_render_stmts(
-                case (Args =:= nil orelse Args =:= []) of
-                    true -> [nil];
-                    false -> Args
-                end,
-                "ret",
-                1,
-                Env,
-                Stbl,
-                nil,
-                nil
-            ),
-            ("alCatchReturn(func() any {\n" ++ Bstr_1 ++ "})")
-        end), ((Hn =:= "return-val"))(("alReturnVal(" ++ case (Args =:= nil orelse Args =:= []) of
+            "ret",
+            1,
+            Env,
+            Stbl,
+            nil,
+            nil
+        ),
+        ("alCatchReturn(func() any {\n" ++ Bstr_1 ++ "})")
+    end), ((Hn =:= "return-val"))(("alReturnVal(" ++ case (Args =:= nil orelse Args =:= []) of
+        true -> "nil";
+        false -> xar_go_render_expr(al_car(Args), Env, Stbl)
+    end ++ ")")), ((Hn =:= "error"))(begin
+        Vals_4 = xar_go_render_expr_list(Args, Env, Stbl, nil),
+        ("func() any { panic(" ++ al_list_head_or(Vals_4, "\"error\"") ++ ") }()")
+    end), (((Hn =:= "let") orelse
+        (Hn =:= "par-let") orelse
+        (Hn =:= "let*") orelse
+        (Hn =:= "mv-let") orelse
+        (Hn =:= "bind") orelse
+        (Hn =:= "progn") orelse
+        (Hn =:= "with-arena") orelse
+        (Hn =:= "cond") orelse
+        (Hn =:= "case") orelse
+        (Hn =:= "match") orelse
+        (Hn =:= "recv-match") orelse
+        (Hn =:= "setq") orelse
+        (Hn =:= "while")))(case ((Hn =:= "setq") andalso
+        (not ((xar_proper_list_len(Args) =:= 2) andalso is_atom(al_car(Args))))) of
+        true -> "nil";
+        false -> case (al_truthy(xar_str_eq2(Hn, "mv-let", "bind")) andalso
+            (not ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))))) of
             true -> "nil";
-            false -> xar_go_render_expr(al_car(Args), Env, Stbl)
-        end ++ ")")), ((Hn =:= "error"))(begin
-            Vals_4 = xar_go_render_expr_list(Args, Env, Stbl, nil),
-            ("func() any { panic(" ++ al_list_head_or(Vals_4, "\"error\"") ++ ") }()")
-        end), (((Hn =:= "let") orelse
-            (Hn =:= "par-let") orelse
-            (Hn =:= "let*") orelse
-            (Hn =:= "mv-let") orelse
-            (Hn =:= "bind") orelse
-            (Hn =:= "progn") orelse
-            (Hn =:= "with-arena") orelse
-            (Hn =:= "cond") orelse
-            (Hn =:= "case") orelse
-            (Hn =:= "match") orelse
-            (Hn =:= "recv-match") orelse
-            (Hn =:= "setq") orelse
-            (Hn =:= "while")))(case ((Hn =:= "setq") andalso
-            (not ((xar_proper_list_len(Args) =:= 2) andalso is_atom(al_car(Args))))) of
-            true -> "nil";
-            false -> case (al_truthy(xar_str_eq2(Hn, "mv-let", "bind")) andalso
-                (not ((is_list(Args) andalso Args =/= []) andalso al_pairp(al_cdr(Args))))) of
+            false -> case (((Hn =:= "let") orelse
+                    (Hn =:= "par-let") orelse
+                    (Hn =:= "let*") orelse
+                    (Hn =:= "case") orelse
+                    (Hn =:= "match") orelse
+                    (Hn =:= "recv-match") orelse
+                    (Hn =:= "while")) andalso
+                (not (is_list(Args) andalso Args =/= []))) of
                 true -> "nil";
-                false -> case (((Hn =:= "let") orelse
-                        (Hn =:= "par-let") orelse
-                        (Hn =:= "let*") orelse
-                        (Hn =:= "case") orelse
-                        (Hn =:= "match") orelse
-                        (Hn =:= "recv-match") orelse
-                        (Hn =:= "while")) andalso
-                    (not (is_list(Args) andalso Args =/= []))) of
-                    true -> "nil";
-                    false -> xar_go_render_iife(Expr, Env, Stbl)
-                end
+                false -> xar_go_render_iife(Expr, Env, Stbl)
             end
-        end), (xar_adt_ctor_head_p(Hn, Env, Stbl))(xar_go_render_adt_lit(Hn, Args, Env, Stbl)), (xar_t21a_call_p(Hn, Env, Stbl))(xar_t21a_go_call(Hn, Args, Env, Stbl)), t(xar_go_render_user_call(Hn, Args, Env, Stbl))]
-    ).
+        end
+    end), (xar_adt_ctor_head_p(Hn, Env, Stbl))(xar_go_render_adt_lit(Hn, Args, Env, Stbl)), (xar_t21a_call_p(Hn, Env, Stbl))(xar_t21a_go_call(Hn, Args, Env, Stbl)), t(xar_go_render_user_call(Hn, Args, Env, Stbl))]).
 
 %% Render any Alien expression in value position to a Go expression string, handling atoms, zero-field ADTs, vectors, and calls.
 xar_go_render_expr(Expr, Env, Stbl) ->

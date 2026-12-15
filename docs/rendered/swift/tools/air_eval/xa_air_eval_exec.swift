@@ -76,507 +76,503 @@ private func xaireCallRtFpx(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeStat
 /// f64 arithmetic here, then the `xaire-call-rt-num-str` -> `-conv` -> `-map` groups for other names.
 // !caps: !try
 func xaireCallRt(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeState) -> Any? {
-    return xaireWithRtCtx(
-        ({
-            switch rname {
-            case "rt_b_car", "rt_b_cdr", "rt_b_caar", "rt_b_cadr", "rt_b_cdar", "rt_b_cddr":
-                return xaireRtAccessor(rname, vals, dgen, mem)
-            case "rt_b_len", "rt_b_at", "rt_b_elt":
-                return xaireRtSequence(rname, vals, dgen, mem, st)
-            case "rt_b_member", "rt_b_assoc":
-                return xaireReqArity(
-                    2,
-                    rname,
-                    vals,
-                    xaireRtListSearch(vals.0, nth(1, vals), rname == "rt_b_assoc", dgen, mem)
+    return xaireWithRtCtx(({
+        switch rname {
+        case "rt_b_car", "rt_b_cdr", "rt_b_caar", "rt_b_cadr", "rt_b_cdar", "rt_b_cddr":
+            return xaireRtAccessor(rname, vals, dgen, mem)
+        case "rt_b_len", "rt_b_at", "rt_b_elt":
+            return xaireRtSequence(rname, vals, dgen, mem, st)
+        case "rt_b_member", "rt_b_assoc":
+            return xaireReqArity(
+                2,
+                rname,
+                vals,
+                xaireRtListSearch(vals.0, nth(1, vals), rname == "rt_b_assoc", dgen, mem)
+            )
+        case "rt_b_append":
+            return xaireRtAppendLoop(vals.0, vals.1, nil, dgen, mem, astk)
+        case "rt_b_map_keys", "rt_b_map_del", "rt_b_map_from_pairs", "rt_b_map_merge":
+            return xaireRtMapOp(rname, vals, dgen, agen, mem, astk)
+        case "rt_b_str", "rt_b_number_to_string", "rt_b_symbol_to_string", "rt_b_format_sexp", "rt_b_format_program", "rt_b_parse_lisp", "rt_b_sha256", "rt_b_hmac_sha256":
+            return xaireRtTextOp(rname, vals, dgen, agen, mem, astk)
+        case "rt_b_future":
+            return xaireReqArity(
+                1,
+                "rt_b_future",
+                vals,
+                xaireOkStar(
+                    (dc(xaireDeref(nth(0, vals), dgen)))(),
+                    ((xaireTagHeadP(dc, "xaire-clo")) != nil ? (true, [xaireWrapArena(xaireMkFut(nth(0, vals)), astk)]) : xaireTrap("type", "rt_b_future expects closure"))
                 )
-            case "rt_b_append":
-                return xaireRtAppendLoop(vals.0, vals.1, nil, dgen, mem, astk)
-            case "rt_b_map_keys", "rt_b_map_del", "rt_b_map_from_pairs", "rt_b_map_merge":
-                return xaireRtMapOp(rname, vals, dgen, agen, mem, astk)
-            case "rt_b_str", "rt_b_number_to_string", "rt_b_symbol_to_string", "rt_b_format_sexp", "rt_b_format_program", "rt_b_parse_lisp", "rt_b_sha256", "rt_b_hmac_sha256":
-                return xaireRtTextOp(rname, vals, dgen, agen, mem, astk)
-            case "rt_b_future":
-                return xaireReqArity(
-                    1,
-                    "rt_b_future",
-                    vals,
-                    xaireOkStar(
-                        (dc(xaireDeref(nth(0, vals), dgen)))(),
-                        ((xaireTagHeadP(dc, "xaire-clo")) != nil ? (true, [xaireWrapArena(xaireMkFut(nth(0, vals)), astk)]) : xaireTrap("type", "rt_b_future expects closure"))
+            )
+        case "rt_b_futurep", "rt_b_strbufp":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                ({
+                    let kind = (rname == "rt_b_strbufp" ? "strbuf" : "future")
+                    return xaireOkStar(
+                        (res(xaireValIsKindP(vals.0, kind, dgen, mem)))(),
+                        (true, [(res != nil ? true : nil)])
                     )
+                }())
+            )
+        case "rt_cons_slow", "rt_b_cons":
+            return xaireReqArity(2, rname, vals, (true, [xaireWrapArena((nth(0, vals), nth(1, vals)), astk)]))
+        case "rt_f64_box":
+            return xaireReqArity(
+                1,
+                "rt_f64_box",
+                vals,
+                ({
+                    let fv = xaireUnwrapF64(nth(0, vals))
+                    if f64p(fv) {
+                        return (true, [xaireWrapArena(fv, astk)])
+                    } else {
+                        return xaireTrap("type", "rt_f64_box expects f64")
+                    }
+                }())
+            )
+        case "rt_f64_unbox":
+            return xaireReqArity(
+                1,
+                "rt_f64_unbox",
+                vals,
+                xaireOkStar((fv(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(), (true, [xaireMkF64(fv)]))
+            )
+        case "rt_b_f64_vec_sum_u", "rt_b_f64_vec_dot_u":
+            let bname = (rname == "rt_b_f64_vec_sum_u" ? "rt_b_f64_vec_sum" : "rt_b_f64_vec_dot")
+            return xaireOkStar(
+                (rs(xaireCallPackedRt(bname, xairePackedRtSpec(bname), vals, st)))(),
+                xaireOkStar((fv(xaireRtUnboxF64(rs.0, dgen, mem)))(), (true, [xaireMkF64(fv)]))
+            )
+        case "rt_b_f64_vec_axpy_u", "rt_fbip_f64_vec_axpy_u", "rt_b_f64_vec_scale_u":
+            let scaleP = rname == "rt_b_f64_vec_scale_u"
+            let bname = (scaleP != nil ? "rt_b_f64_vec_scale" : "rt_b_f64_vec_axpy")
+            let fv = (xaireListLen(vals) == ((scaleP != nil ? 2 : 3)) ? xaireUnwrapF64(nth((scaleP != nil ? 1 : 0), vals)) : nil)
+            if !f64p(fv) {
+                return xaireTrap("type", rname + " expects its operands and an f64 scalar")
+            } else {
+                let bv = xaireWrapArena(fv, astk)
+                return xaireCallPackedRt(
+                    bname,
+                    xairePackedRtSpec(bname),
+                    (scaleP != nil ? [vals.0, bv] : (bv, vals.1)),
+                    st
                 )
-            case "rt_b_futurep", "rt_b_strbufp":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
+            }
+        case "rt_val_to_i64", "rt_val_to_raw_i64":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
                     ({
-                        let kind = (rname == "rt_b_strbufp" ? "strbuf" : "future")
-                        return xaireOkStar(
-                            (res(xaireValIsKindP(vals.0, kind, dgen, mem)))(),
-                            (true, [(res != nil ? true : nil)])
-                        )
-                    }())
-                )
-            case "rt_cons_slow", "rt_b_cons":
-                return xaireReqArity(2, rname, vals, (true, [xaireWrapArena((nth(0, vals), nth(1, vals)), astk)]))
-            case "rt_f64_box":
-                return xaireReqArity(
-                    1,
-                    "rt_f64_box",
-                    vals,
-                    ({
-                        let fv = xaireUnwrapF64(nth(0, vals))
-                        if f64p(fv) {
-                            return (true, [xaireWrapArena(fv, astk)])
+                        if !numberp(dv) {
+                            return xaireTrap("type", rname + " expects integer")
+                        } else if (dv < -9223372036854775808 || dv > 9223372036854775807) {
+                            return xaireTrap(
+                                "overflow",
+                                (rname == "rt_val_to_raw_i64" ? "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)" : "rt_val_to_i64 integer out of i64 range")
+                            )
                         } else {
-                            return xaireTrap("type", "rt_f64_box expects f64")
+                            return (true, [xaireMkI64(dv)])
                         }
                     }())
                 )
-            case "rt_f64_unbox":
-                return xaireReqArity(
-                    1,
-                    "rt_f64_unbox",
-                    vals,
-                    xaireOkStar((fv(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(), (true, [xaireMkF64(fv)]))
+            )
+        case "rt_i64_to_val", "rt_w1d_i64_to_val":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                ({
+                    let iv = xaireUnwrapInt(nth(0, vals))
+                    if numberp(iv) {
+                        return (true, [(xaireFixnumP(iv) != nil ? iv : xaireWrapArena(iv, astk))])
+                    } else {
+                        return xaireTrap("type", rname + " expects i64")
+                    }
+                }())
+            )
+        case "rt_u64_to_val", "rt_w1d_u64_to_val":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                ({
+                    let iv = xaireUnwrapInt(nth(0, vals))
+                    if numberp(iv) {
+                        let u = xaireUwrap(iv, 64)
+                        return (true, [(xaireFixnumP(u) != nil ? u : xaireWrapArena(u, astk))])
+                    } else {
+                        return xaireTrap("type", rname + " expects i64")
+                    }
+                }())
+            )
+        case "rt_w1d_val_to_low_u64":
+            return xaireReqArity(
+                1,
+                "rt_w1d_val_to_low_u64",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ((numberp(dv) && !f64p(dv)) ? (true, [xaireMkI64(xaireI64Wrap(dv))]) : xaireTrap("type", "Expected integer"))
                 )
-            case "rt_b_f64_vec_sum_u", "rt_b_f64_vec_dot_u":
-                let bname = (rname == "rt_b_f64_vec_sum_u" ? "rt_b_f64_vec_sum" : "rt_b_f64_vec_dot")
-                return xaireOkStar(
-                    (rs(xaireCallPackedRt(bname, xairePackedRtSpec(bname), vals, st)))(),
-                    xaireOkStar((fv(xaireRtUnboxF64(rs.0, dgen, mem)))(), (true, [xaireMkF64(fv)]))
-                )
-            case "rt_b_f64_vec_axpy_u", "rt_fbip_f64_vec_axpy_u", "rt_b_f64_vec_scale_u":
-                let scaleP = rname == "rt_b_f64_vec_scale_u"
-                let bname = (scaleP != nil ? "rt_b_f64_vec_scale" : "rt_b_f64_vec_axpy")
-                let fv = (xaireListLen(vals) == ((scaleP != nil ? 2 : 3)) ? xaireUnwrapF64(nth((scaleP != nil ? 1 : 0), vals)) : nil)
-                if !f64p(fv) {
-                    return xaireTrap("type", rname + " expects its operands and an f64 scalar")
-                } else {
-                    let bv = xaireWrapArena(fv, astk)
-                    return xaireCallPackedRt(
-                        bname,
-                        xairePackedRtSpec(bname),
-                        (scaleP != nil ? [vals.0, bv] : (bv, vals.1)),
-                        st
-                    )
-                }
-            case "rt_val_to_i64", "rt_val_to_raw_i64":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !numberp(dv) {
-                                return xaireTrap("type", rname + " expects integer")
-                            } else if (dv < -9223372036854775808 || dv > 9223372036854775807) {
-                                return xaireTrap(
-                                    "overflow",
-                                    (rname == "rt_val_to_raw_i64" ? "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)" : "rt_val_to_i64 integer out of i64 range")
-                                )
-                            } else {
-                                return (true, [xaireMkI64(dv)])
+            )
+        case "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable":
+            return xaireReqArity(1, rname, vals, (true, [xaireMkI64(0)]))
+        case "rt_b_f64_add", "rt_b_f64_sub", "rt_b_f64_mul", "rt_b_f64_div":
+            return xaireReqArity(
+                2,
+                rname,
+                vals,
+                xaireOkStar(
+                    (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1, vals), dgen, mem))),
+                    ({
+                        let r = ({
+                            switch rname {
+                            case "rt_b_f64_add":
+                                return fa + fb
+                            case "rt_b_f64_sub":
+                                return fa - fb
+                            case "rt_b_f64_mul":
+                                return fa * fb
+                            default:
+                                return fa / fb
                             }
                         }())
-                    )
-                )
-            case "rt_i64_to_val", "rt_w1d_i64_to_val":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
-                    ({
-                        let iv = xaireUnwrapInt(nth(0, vals))
-                        if numberp(iv) {
-                            return (true, [(xaireFixnumP(iv) != nil ? iv : xaireWrapArena(iv, astk))])
-                        } else {
-                            return xaireTrap("type", rname + " expects i64")
-                        }
+                        return (true, [xaireWrapArena(r, astk)])
                     }())
                 )
-            case "rt_u64_to_val", "rt_w1d_u64_to_val":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
+            )
+        case "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits":
+            return xaireCallRtFpx(rname, vals, st)
+        case "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                xaireOkStar(
+                    (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(),
                     ({
-                        let iv = xaireUnwrapInt(nth(0, vals))
-                        if numberp(iv) {
-                            let u = xaireUwrap(iv, 64)
-                            return (true, [(xaireFixnumP(u) != nil ? u : xaireWrapArena(u, astk))])
-                        } else {
-                            return xaireTrap("type", rname + " expects i64")
-                        }
+                        let r = ({
+                            switch rname {
+                            case "rt_b_f64_sqrt":
+                                return f64sqrt(fa)
+                            case "rt_b_f64_floor":
+                                return fa.rounded(.down)
+                            case "rt_b_f64_ceil":
+                                return fa.rounded(.up)
+                            default:
+                                return fa.rounded(.towardZero)
+                            }
+                        }())
+                        return (true, [xaireWrapArena(r, astk)])
                     }())
                 )
-            case "rt_w1d_val_to_low_u64":
-                return xaireReqArity(
-                    1,
-                    "rt_w1d_val_to_low_u64",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ((numberp(dv) && !f64p(dv)) ? (true, [xaireMkI64(xaireI64Wrap(dv))]) : xaireTrap("type", "Expected integer"))
-                    )
-                )
-            case "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable":
-                return xaireReqArity(1, rname, vals, (true, [xaireMkI64(0)]))
-            case "rt_b_f64_add", "rt_b_f64_sub", "rt_b_f64_mul", "rt_b_f64_div":
-                return xaireReqArity(
-                    2,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1, vals), dgen, mem))),
-                        ({
-                            let r = ({
-                                switch rname {
-                                case "rt_b_f64_add":
-                                    return fa + fb
-                                case "rt_b_f64_sub":
-                                    return fa - fb
-                                case "rt_b_f64_mul":
-                                    return fa * fb
-                                default:
-                                    return fa / fb
-                                }
-                            }())
-                            return (true, [xaireWrapArena(r, astk)])
+            )
+        case "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq":
+            return xaireReqArity(
+                2,
+                rname,
+                vals,
+                xaireOkStar(
+                    (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1, vals), dgen, mem))),
+                    ({
+                        let res = ({
+                            switch rname {
+                            case "rt_b_f64_lt":
+                                return fa < fb
+                            case "rt_b_f64_gt":
+                                return fa > fb
+                            default:
+                                return fa == fb
+                            }
                         }())
-                    )
+                        return (true, [(res != nil ? true : nil)])
+                    }())
                 )
-            case "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits":
-                return xaireCallRtFpx(rname, vals, st)
-            case "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(),
-                        ({
-                            let r = ({
-                                switch rname {
-                                case "rt_b_f64_sqrt":
-                                    return f64sqrt(fa)
-                                case "rt_b_f64_floor":
-                                    return fa.rounded(.down)
-                                case "rt_b_f64_ceil":
-                                    return fa.rounded(.up)
-                                default:
-                                    return fa.rounded(.towardZero)
-                                }
-                            }())
-                            return (true, [xaireWrapArena(r, astk)])
-                        }())
-                    )
-                )
-            case "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq":
-                return xaireReqArity(
-                    2,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (fa(xaireRtUnboxF64(nth(0, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1, vals), dgen, mem))),
-                        ({
-                            let res = ({
-                                switch rname {
-                                case "rt_b_f64_lt":
-                                    return fa < fb
-                                case "rt_b_f64_gt":
-                                    return fa > fb
-                                default:
-                                    return fa == fb
-                                }
-                            }())
-                            return (true, [(res != nil ? true : nil)])
-                        }())
-                    )
-                )
-            default:
-                return xaireCallRtNumStr(rname, vals, st)
-            }
-        }())
-    )
+            )
+        default:
+            return xaireCallRtNumStr(rname, vals, st)
+        }
+    }()))
 }
 
 /// Runtime routines for generic arithmetic/comparison, equality, vectors and string access,
 /// falling through to `xaire-call-rt-conv` for unmatched names.
 // !caps: !try
 private func xaireCallRtNumStr(_ rname: String, _ vals: XaaeAnyList, _ st: XaaeState) -> Any? {
-    return xaireWithRtCtx(
-        ({
-            switch rname {
-            case "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul":
-                return xaireRtNumBinop(rname, vals, dgen, astk, mem)
-            case "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold":
-                return xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
-            case "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq":
-                return xaireRtNumCmp(rname, vals, dgen, mem)
-            case "rt_b_equal":
-                return xaireReqArity(
-                    2,
-                    "rt_b_equal",
-                    vals,
-                    xaireOkStar(
-                        (eqr(xaireDeepEqualWl([(nth(0, vals), nth(1, vals))], dgen, mem)))(),
-                        (true, [(eqr != nil ? true : nil)])
-                    )
+    return xaireWithRtCtx(({
+        switch rname {
+        case "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul":
+            return xaireRtNumBinop(rname, vals, dgen, astk, mem)
+        case "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold":
+            return xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
+        case "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq":
+            return xaireRtNumCmp(rname, vals, dgen, mem)
+        case "rt_b_equal":
+            return xaireReqArity(
+                2,
+                "rt_b_equal",
+                vals,
+                xaireOkStar(
+                    (eqr(xaireDeepEqualWl([(nth(0, vals), nth(1, vals))], dgen, mem)))(),
+                    (true, [(eqr != nil ? true : nil)])
                 )
-            case "rt_b_numberp":
-                return xaireReqArity(
-                    1,
-                    "rt_b_numberp",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        (true, [((!(xaireRawP(dv) != nil) && numberp(dv)) ? true : nil)])
-                    )
+            )
+        case "rt_b_numberp":
+            return xaireReqArity(
+                1,
+                "rt_b_numberp",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    (true, [((!(xaireRawP(dv) != nil) && numberp(dv)) ? true : nil)])
                 )
-            case "rt_b_vec":
-                return (true, [xaireWrapArena(xaireListToVec(vals), astk)])
-            case "rt_b_vec_make":
-                return xaireReqArity(
-                    2,
-                    "rt_b_vec_make",
-                    vals,
-                    xaireOkStar(
-                        (dn(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        xairePackedApply("rt_b_vec_make", vecMake, [dn, nth(1, vals)], astk, mem)
-                    )
+            )
+        case "rt_b_vec":
+            return (true, [xaireWrapArena(xaireListToVec(vals), astk)])
+        case "rt_b_vec_make":
+            return xaireReqArity(
+                2,
+                "rt_b_vec_make",
+                vals,
+                xaireOkStar(
+                    (dn(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    xairePackedApply("rt_b_vec_make", vecMake, [dn, nth(1, vals)], astk, mem)
                 )
-            case "rt_b_list_to_vec":
-                return xaireReqArity(
-                    1,
-                    "rt_b_list_to_vec",
-                    vals,
-                    xaireOkStar(
-                        (elems(xaireFlattenApplyTail(nth(0, vals), dgen, mem, nil)))(),
-                        (xaireListLen(elems) > 33554432 ? xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") : (true, [xaireWrapArena(xaireListToVec(elems), astk)]))
-                    )
+            )
+        case "rt_b_list_to_vec":
+            return xaireReqArity(
+                1,
+                "rt_b_list_to_vec",
+                vals,
+                xaireOkStar(
+                    (elems(xaireFlattenApplyTail(nth(0, vals), dgen, mem, nil)))(),
+                    (xaireListLen(elems) > 33554432 ? xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") : (true, [xaireWrapArena(xaireListToVec(elems), astk)]))
                 )
-            case "rt_b_vec_len", "rt_b_length":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            let vlen = xaireVecLenVal(dv, mem)
-                            if vlen != nil {
-                                return (true, [vlen])
-                            } else if (rname == "rt_b_length" && stringp(dv)) {
-                                return (true, [Int64(dv.count)])
-                            } else if rname == "rt_b_length" {
-                                return xaireRtListLength(dv, dgen, mem, 0)
-                            } else {
-                                return xaireTrap("type", "rt_b_vec_len expects vec or struct")
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_vec_len", "rt_b_length":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        let vlen = xaireVecLenVal(dv, mem)
+                        if vlen != nil {
+                            return (true, [vlen])
+                        } else if (rname == "rt_b_length" && stringp(dv)) {
+                            return (true, [Int64(dv.count)])
+                        } else if rname == "rt_b_length" {
+                            return xaireRtListLength(dv, dgen, mem, 0)
+                        } else {
+                            return xaireTrap("type", "rt_b_vec_len expects vec or struct")
+                        }
+                    }())
                 )
-            case "rt_b_vec_ref":
-                return xaireReqArity(
-                    2,
-                    "rt_b_vec_ref",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1, vals), "rt_b_vec_ref", mem, astk))),
-                        (true, [rv])
-                    )
+            )
+        case "rt_b_vec_ref":
+            return xaireReqArity(
+                2,
+                "rt_b_vec_ref",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1, vals), "rt_b_vec_ref", mem, astk))),
+                    (true, [rv])
                 )
-            case "rt_b_vec_set", "rt_fbip_vec_set":
-                return xaireReqArity(
-                    3,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if vecp(dv) {
-                                return xaireOkStar(
-                                    (idx(xaireResolveIdx(nth(1, vals), Int64(dv.count), rname)))(),
-                                    (true, [xaireWrapArena(vecSet(dv, idx, nth(2, vals)), astk)])
-                                )
-                            } else if (xaireTagHeadP(dv, "xaire-struct")) != nil {
-                                let fs = nth(2, dv)
-                                return xaireOkStar(
-                                    (idx(xaireResolveIdx(nth(1, vals), xaireListLen(fs), rname)))(),
-                                    (true, [xaireWrapArena(xaireMkStruct(nth(1, dv), xaireListSet(fs, idx, nth(2, vals))), astk)])
-                                )
-                            } else if ((xaireTagHeadP(dv, "xaire-href")) != nil &&
-                                nth(2, dv) == 5 &&
-                                xaireHrefHdrKind(nth(1, dv), mem) == 104) {
-                                let addr = nth(1, dv)
-                                let vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8, "i64"))
-                                return xaireOkStar(
-                                    (idx(xaireResolveIdx(nth(1, vals), vlen, rname)))(),
-                                    ({
-                                        let nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
-                                        return (true, [xaireWrapArena(vecSet(nv, idx, nth(2, vals)), astk)])
-                                    }())
-                                )
-                            } else {
-                                return xaireTrap("type", rname + " expects vec or struct")
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_vec_set", "rt_fbip_vec_set":
+            return xaireReqArity(
+                3,
+                rname,
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if vecp(dv) {
+                            return xaireOkStar(
+                                (idx(xaireResolveIdx(nth(1, vals), Int64(dv.count), rname)))(),
+                                (true, [xaireWrapArena(vecSet(dv, idx, nth(2, vals)), astk)])
+                            )
+                        } else if (xaireTagHeadP(dv, "xaire-struct")) != nil {
+                            let fs = nth(2, dv)
+                            return xaireOkStar(
+                                (idx(xaireResolveIdx(nth(1, vals), xaireListLen(fs), rname)))(),
+                                (true, [xaireWrapArena(xaireMkStruct(nth(1, dv), xaireListSet(fs, idx, nth(2, vals))), astk)])
+                            )
+                        } else if ((xaireTagHeadP(dv, "xaire-href")) != nil &&
+                            nth(2, dv) == 5 &&
+                            xaireHrefHdrKind(nth(1, dv), mem) == 104) {
+                            let addr = nth(1, dv)
+                            let vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8, "i64"))
+                            return xaireOkStar(
+                                (idx(xaireResolveIdx(nth(1, vals), vlen, rname)))(),
+                                ({
+                                    let nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
+                                    return (true, [xaireWrapArena(vecSet(nv, idx, nth(2, vals)), astk)])
+                                }())
+                            )
+                        } else {
+                            return xaireTrap("type", rname + " expects vec or struct")
+                        }
+                    }())
                 )
-            case "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail":
-                return xaireRtVecx(rname, vals, st)
-            case "rt_b_string_eq_at":
-                return xaireRtStringEqAt(vals, dgen, mem)
-            case "rt_b_string_join":
-                return xaireRtStringJoin(vals, dgen, mem, astk)
-            case "rt_b_string_length":
-                return xaireReqArity(
-                    1,
-                    "rt_b_string_length",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        (stringp(dv) ? (true, [Int64(dv.count)]) : xaireTrap("type", "rt_b_string_length expects string"))
-                    )
+            )
+        case "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail":
+            return xaireRtVecx(rname, vals, st)
+        case "rt_b_string_eq_at":
+            return xaireRtStringEqAt(vals, dgen, mem)
+        case "rt_b_string_join":
+            return xaireRtStringJoin(vals, dgen, mem, astk)
+        case "rt_b_string_length":
+            return xaireReqArity(
+                1,
+                "rt_b_string_length",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    (stringp(dv) ? (true, [Int64(dv.count)]) : xaireTrap("type", "rt_b_string_length expects string"))
                 )
-            case "rt_b_string_find":
-                return xaireRtStringFind(vals, dgen)
-            case "rt_b_char_code_at":
-                return xaireReqArity(
-                    2,
-                    "rt_b_char_code_at",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !stringp(dv) {
-                                return xaireTrap("type", "rt_b_char_code_at expects string")
-                            } else {
-                                return xaireOkStar(
-                                    (idx(xaireResolveIdx(nth(1, vals), Int64(dv.count), "rt_b_char_code_at")))(),
-                                    (true, [charCodeAt(dv, idx)])
-                                )
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_string_find":
+            return xaireRtStringFind(vals, dgen)
+        case "rt_b_char_code_at":
+            return xaireReqArity(
+                2,
+                "rt_b_char_code_at",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if !stringp(dv) {
+                            return xaireTrap("type", "rt_b_char_code_at expects string")
+                        } else {
+                            return xaireOkStar(
+                                (idx(xaireResolveIdx(nth(1, vals), Int64(dv.count), "rt_b_char_code_at")))(),
+                                (true, [charCodeAt(dv, idx)])
+                            )
+                        }
+                    }())
                 )
-            case "rt_b_string_ref":
-                return xaireReqArity(
-                    2,
-                    "rt_b_string_ref",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !stringp(dv) {
-                                return xaireTrap("type", "rt_b_string_ref expects string")
-                            } else {
-                                return xaireOkStar(
-                                    (iv(xaireReqFixnum(nth(1, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, Int64(dv.count), "rt_b_string_ref"))),
-                                    (true, [xaireWrapArena(stringRef(dv, idx), astk)])
-                                )
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_string_ref":
+            return xaireReqArity(
+                2,
+                "rt_b_string_ref",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if !stringp(dv) {
+                            return xaireTrap("type", "rt_b_string_ref expects string")
+                        } else {
+                            return xaireOkStar(
+                                (iv(xaireReqFixnum(nth(1, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, Int64(dv.count), "rt_b_string_ref"))),
+                                (true, [xaireWrapArena(stringRef(dv, idx), astk)])
+                            )
+                        }
+                    }())
                 )
-            case "rt_b_char_code":
-                return xaireReqArity(
-                    1,
-                    "rt_b_char_code",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        (!stringp(dv) ? xaireTrap("type", "rt_b_char_code expects string") : (true, [(Int64(dv.count) == 0 ? 0 : charCode(dv))]))
-                    )
+            )
+        case "rt_b_char_code":
+            return xaireReqArity(
+                1,
+                "rt_b_char_code",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    (!stringp(dv) ? xaireTrap("type", "rt_b_char_code expects string") : (true, [(Int64(dv.count) == 0 ? 0 : charCode(dv))]))
                 )
-            case "rt_b_substring":
-                return xaireReqArity(
-                    3,
-                    "rt_b_substring",
-                    vals,
-                    xaireOkStar(
-                        (ds(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !stringp(ds) {
-                                return xaireTrap("type", "rt_b_substring expects string")
-                            } else {
-                                return xaireOkStar(
-                                    (s0(xaireReqFixnum(nth(1, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2, vals), dgen, "rt_b_substring"))),
-                                    ({
-                                        let slen = Int64(ds.count)
-                                        let si = xaireClampStrIdx(s0, slen)
-                                        let ei = xaireClampStrIdx(e0, slen)
-                                        return (true, [xaireWrapArena((ei <= si ? "" : sub(ds, si, ei)), astk)])
-                                    }())
-                                )
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_substring":
+            return xaireReqArity(
+                3,
+                "rt_b_substring",
+                vals,
+                xaireOkStar(
+                    (ds(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if !stringp(ds) {
+                            return xaireTrap("type", "rt_b_substring expects string")
+                        } else {
+                            return xaireOkStar(
+                                (s0(xaireReqFixnum(nth(1, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2, vals), dgen, "rt_b_substring"))),
+                                ({
+                                    let slen = Int64(ds.count)
+                                    let si = xaireClampStrIdx(s0, slen)
+                                    let ei = xaireClampStrIdx(e0, slen)
+                                    return (true, [xaireWrapArena((ei <= si ? "" : sub(ds, si, ei)), astk)])
+                                }())
+                            )
+                        }
+                    }())
                 )
-            case "rt_b_string_downcase":
-                return xaireReqArity(
-                    1,
-                    "rt_b_string_downcase",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        (stringp(dv) ? (true, [xaireWrapArena(stringDowncase(dv), astk)]) : xaireTrap("type", "rt_b_string_downcase expects string"))
-                    )
+            )
+        case "rt_b_string_downcase":
+            return xaireReqArity(
+                1,
+                "rt_b_string_downcase",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    (stringp(dv) ? (true, [xaireWrapArena(stringDowncase(dv), astk)]) : xaireTrap("type", "rt_b_string_downcase expects string"))
                 )
-            case "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase":
-                return xaireReqArity(
-                    1,
-                    rname,
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !stringp(dv) {
-                                return xaireTrap("type", "Expected string")
-                            } else if rname == "rt_b_bytes_ascii_upcase" {
-                                return (true, [xaireWrapArena(bytesAsciiUpcase(dv), astk)])
-                            } else {
-                                return (true, [xaireWrapArena(bytesAsciiDowncase(dv), astk)])
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase":
+            return xaireReqArity(
+                1,
+                rname,
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if !stringp(dv) {
+                            return xaireTrap("type", "Expected string")
+                        } else if rname == "rt_b_bytes_ascii_upcase" {
+                            return (true, [xaireWrapArena(bytesAsciiUpcase(dv), astk)])
+                        } else {
+                            return (true, [xaireWrapArena(bytesAsciiDowncase(dv), astk)])
+                        }
+                    }())
                 )
-            case "rt_b_string_to_number":
-                return xaireReqArity(
-                    1,
-                    "rt_b_string_to_number",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        ({
-                            if !stringp(dv) {
-                                return xaireTrap("type", "rt_b_string_to_number expects string")
-                            } else {
-                                let iv = (Int64(dv) ?? 0)
-                                return (true, [(xaireFixnumP(iv) != nil ? iv : xaireWrapArena(iv, astk))])
-                            }
-                        }())
-                    )
+            )
+        case "rt_b_string_to_number":
+            return xaireReqArity(
+                1,
+                "rt_b_string_to_number",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    ({
+                        if !stringp(dv) {
+                            return xaireTrap("type", "rt_b_string_to_number expects string")
+                        } else {
+                            let iv = (Int64(dv) ?? 0)
+                            return (true, [(xaireFixnumP(iv) != nil ? iv : xaireWrapArena(iv, astk))])
+                        }
+                    }())
                 )
-            case "rt_b_string_to_symbol":
-                return xaireReqArity(
-                    1,
-                    "rt_b_string_to_symbol",
-                    vals,
-                    xaireOkStar(
-                        (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-                        (stringp(dv) ? (true, [stringToSymbol(dv)]) : xaireTrap("type", "rt_b_string_to_symbol expects string"))
-                    )
+            )
+        case "rt_b_string_to_symbol":
+            return xaireReqArity(
+                1,
+                "rt_b_string_to_symbol",
+                vals,
+                xaireOkStar(
+                    (dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+                    (stringp(dv) ? (true, [stringToSymbol(dv)]) : xaireTrap("type", "rt_b_string_to_symbol expects string"))
                 )
-            default:
-                return xaireCallRtConv(rname, vals, st)
-            }
-        }())
-    )
+            )
+        default:
+            return xaireCallRtConv(rname, vals, st)
+        }
+    }()))
 }
 
 /// Runtime routines for symbol/int/f64 conversions, list `nth`/`reverse`, string append and map
@@ -2160,207 +2156,205 @@ func xaireWithLmemCtx(_ body: Any?...) -> Any? {
 /// Executes AIR-L heap allocation, tagging, `l.addr` and plain/atomic loads and stores (incl. indexed),
 /// delegating atomics, memcpy/memset and TC slot ops to `xaire-eval-l-mem-atomic`.
 func xaireEvalLMem(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
-    return xaireWithLmemCtx(
-        ({
-            switch op {
-            case "l.alloc", "l.alloc.fill":
-                let need = (op == "l.alloc.fill" ? 3 : 2)
-                if xaireListLen(args) < need {
-                    return xaireTrap("arity", op + " missing args")
-                } else {
-                    return xaireOkStar(
-                        (vals(xaireEvalOps(args, env, mdata, vt)))(
-                            sz(xaireReqInt(nth(0, vals), op)),
-                            hdr(xaireReqInt(nth(1, vals), op))
-                        ),
-                        ({
-                            if sz < 0 {
-                                return xaireTrap("bounds", "l.alloc negative size")
-                            } else {
-                                let asz = ({
-                                    let a = ((sz + 7) / 8) * 8
-                                    if a < 8 {
-                                        return 8
-                                    } else {
-                                        return a
-                                    }
-                                }())
-                                let fcost = (op == "l.alloc.fill" ? 1 + (asz / 8) : 1)
-                                if (xaireStFuel(st) - fcost) < 0 {
-                                    return xaireTrap("fuel", op + " fuel limit exhausted")
+    return xaireWithLmemCtx(({
+        switch op {
+        case "l.alloc", "l.alloc.fill":
+            let need = (op == "l.alloc.fill" ? 3 : 2)
+            if xaireListLen(args) < need {
+                return xaireTrap("arity", op + " missing args")
+            } else {
+                return xaireOkStar(
+                    (vals(xaireEvalOps(args, env, mdata, vt)))(
+                        sz(xaireReqInt(nth(0, vals), op)),
+                        hdr(xaireReqInt(nth(1, vals), op))
+                    ),
+                    ({
+                        if sz < 0 {
+                            return xaireTrap("bounds", "l.alloc negative size")
+                        } else {
+                            let asz = ({
+                                let a = ((sz + 7) / 8) * 8
+                                if a < 8 {
+                                    return 8
                                 } else {
-                                    let base = hp
-                                    let m1 = xaireMemStore(mem, base, "i64", xaireMkI64(hdr))
-                                    let m2 = (op == "l.alloc.fill" ? xaireAllocFillLoop(m1, base, 8, asz, nth(2, vals)) : m1)
-                                    let agen1 = (xaireStAstk(st) == nil ? agen : xaireRecordAllocGen(agen, base, 0, asz, xaireStAstk(st).0.0))
-                                    return xaireFinishMem(
-                                        st,
-                                        dsts,
-                                        [xaireMkPtr(base)],
-                                        facts,
-                                        agen1,
-                                        m2,
-                                        hp + asz,
-                                        tc,
-                                        fcost,
-                                        asize.merging([base: asz]) { _, new in new }
-                                    )
-                                }
-                            }
-                        }())
-                    )
-                }
-            case "l.tag":
-                return xaireReqMinArity(
-                    2,
-                    "l.tag",
-                    args,
-                    xaireOkStar(
-                        (vals(xaireEvalOps(args, env, mdata, vt)))(addr(xaireBaseAddr(nth(0, vals), dgen, agen))),
-                        ({
-                            let tg = xaireUnwrapInt(nth(1, vals))
-                            if (tg == nil || tg < 0 || tg > 7) {
-                                return xaireTrap("bounds", "l.tag invalid tag")
-                            } else {
-                                return xaireFinish1(st, dsts, xaireMkHref(addr, tg), facts)
-                            }
-                        }())
-                    )
-                )
-            case "l.addr":
-                return xaireReqMinArity(
-                    1,
-                    "l.addr",
-                    args,
-                    xaireOkStar(
-                        (vals(xaireEvalOps(args, env, mdata, vt)))(dv(xaireDeref(nth(0, vals), dgen))),
-                        ({
-                            let addr = ({
-                                if (xaireTagHeadP(dv, "xaire-href")) != nil {
-                                    return nth(1, dv)
-                                } else if (xaireTagHeadP(dv, "xaire-ptr")) != nil {
-                                    let p = nth(1, dv)
-                                    return p - (p % 8)
-                                } else if dv == nil {
-                                    return 0
-                                } else if xaireFixnumP(dv) != nil {
-                                    return xaireUwrap(dv * 8, 64)
-                                } else {
-                                    return 0
+                                    return a
                                 }
                             }())
-                            return xaireFinish1(st, dsts, xaireMkPtr(addr), facts)
-                        }())
-                    )
+                            let fcost = (op == "l.alloc.fill" ? 1 + (asz / 8) : 1)
+                            if (xaireStFuel(st) - fcost) < 0 {
+                                return xaireTrap("fuel", op + " fuel limit exhausted")
+                            } else {
+                                let base = hp
+                                let m1 = xaireMemStore(mem, base, "i64", xaireMkI64(hdr))
+                                let m2 = (op == "l.alloc.fill" ? xaireAllocFillLoop(m1, base, 8, asz, nth(2, vals)) : m1)
+                                let agen1 = (xaireStAstk(st) == nil ? agen : xaireRecordAllocGen(agen, base, 0, asz, xaireStAstk(st).0.0))
+                                return xaireFinishMem(
+                                    st,
+                                    dsts,
+                                    [xaireMkPtr(base)],
+                                    facts,
+                                    agen1,
+                                    m2,
+                                    hp + asz,
+                                    tc,
+                                    fcost,
+                                    asize.merging([base: asz]) { _, new in new }
+                                )
+                            }
+                        }
+                    }())
                 )
-            case "l.load", "l.load.imm", "l.load.vol", "l.load.acq", "l.load.sc":
-                let mr = xaireExtractMtyAndRest(args, d0ty)
-                let mty = mr.0
-                let rem = mr.1
-                if xaireListLen(rem) < 2 {
-                    return xaireTrap("arity", op + " expects base and off")
-                } else {
-                    return xaireOkStar(
-                        (vals(xaireEvalOps(rem, env, mdata, vt)))(off(xaireReqInt(nth(1, vals), op))),
-                        ({
-                            let (okh, hres) = xaireHostLoadShortcut(op, mty, nth(0, vals), off, dgen)
+            }
+        case "l.tag":
+            return xaireReqMinArity(
+                2,
+                "l.tag",
+                args,
+                xaireOkStar(
+                    (vals(xaireEvalOps(args, env, mdata, vt)))(addr(xaireBaseAddr(nth(0, vals), dgen, agen))),
+                    ({
+                        let tg = xaireUnwrapInt(nth(1, vals))
+                        if (tg == nil || tg < 0 || tg > 7) {
+                            return xaireTrap("bounds", "l.tag invalid tag")
+                        } else {
+                            return xaireFinish1(st, dsts, xaireMkHref(addr, tg), facts)
+                        }
+                    }())
+                )
+            )
+        case "l.addr":
+            return xaireReqMinArity(
+                1,
+                "l.addr",
+                args,
+                xaireOkStar(
+                    (vals(xaireEvalOps(args, env, mdata, vt)))(dv(xaireDeref(nth(0, vals), dgen))),
+                    ({
+                        let addr = ({
+                            if (xaireTagHeadP(dv, "xaire-href")) != nil {
+                                return nth(1, dv)
+                            } else if (xaireTagHeadP(dv, "xaire-ptr")) != nil {
+                                let p = nth(1, dv)
+                                return p - (p % 8)
+                            } else if dv == nil {
+                                return 0
+                            } else if xaireFixnumP(dv) != nil {
+                                return xaireUwrap(dv * 8, 64)
+                            } else {
+                                return 0
+                            }
+                        }())
+                        return xaireFinish1(st, dsts, xaireMkPtr(addr), facts)
+                    }())
+                )
+            )
+        case "l.load", "l.load.imm", "l.load.vol", "l.load.acq", "l.load.sc":
+            let mr = xaireExtractMtyAndRest(args, d0ty)
+            let mty = mr.0
+            let rem = mr.1
+            if xaireListLen(rem) < 2 {
+                return xaireTrap("arity", op + " expects base and off")
+            } else {
+                return xaireOkStar(
+                    (vals(xaireEvalOps(rem, env, mdata, vt)))(off(xaireReqInt(nth(1, vals), op))),
+                    ({
+                        let (okh, hres) = xaireHostLoadShortcut(op, mty, nth(0, vals), off, dgen)
+                        if okh == "err" {
+                            return (nil, hres)
+                        } else if okh != nil {
+                            return xaireFinish1(st, dsts, hres, facts)
+                        } else {
+                            let isAtom = (op == "l.load.acq" || op == "l.load.sc")
+                            return xaireOkStar(
+                                (baddr(xaireBaseAddr(nth(0, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + off, dgen, agen))),
+                                ((isAtom != nil && !((eff % xaireTypeBytes(mty)) == 0)) ? xaireTrap("bounds", op + ": unaligned atomic access") : xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts))
+                            )
+                        }
+                    }())
+                )
+            }
+        case "l.store", "l.store.vol", "l.store.rel", "l.store.sc", "l.store.wb":
+            let mr = xaireExtractMtyAndRest(args, (op == "l.store.wb" ? "val" : nil))
+            let mty0 = mr.0
+            let rem = mr.1
+            if xaireListLen(rem) < 3 {
+                return xaireTrap("arity", op + " expects base, off, val")
+            } else {
+                return xaireOkStar(
+                    (vals(xaireEvalOps(rem, env, mdata, vt)))(),
+                    ({
+                        let mty = (mty0 == nil ? xaireOpValType(nth(2, rem), vt) : mty0)
+                        let alignW = ((op == "l.store.rel" || op == "l.store.sc") ? xaireTypeBytes(mty) : nil)
+                        return xaireOkStar(
+                            (eff(xaireResolveMemAddr(nth(0, vals), nth(1, vals), op, dgen, agen, alignW)))(nm(xaireMemStoreSafe(mem, eff, mty, nth(2, vals), op))),
+                            (true, xaireStWithMem(st, pc + 1, env, agen, nm, hp, tc, 1, asize))
+                        )
+                    }())
+                )
+            }
+        case "l.loadx":
+            let mr = xaireExtractMtyAndRest(args, d0ty)
+            let mty = mr.0
+            let rem = mr.1
+            if xaireListLen(rem) < 2 {
+                return xaireTrap("arity", "l.loadx expects base and idx")
+            } else {
+                return xaireOkStar(
+                    (vals(xaireEvalOps(rem, env, mdata, vt)))(idx(xaireReqInt(nth(1, vals), op))),
+                    ({
+                        let scale = (xaireListLen(vals) >= 3 ? xaireUnwrapInt(nth(2, vals)) : 8)
+                        let disp = (xaireListLen(vals) >= 4 ? xaireUnwrapInt(nth(3, vals)) : 0)
+                        if (scale == nil || disp == nil) {
+                            return xaireTrap("type", "l.loadx scale/disp must be integer")
+                        } else {
+                            let (okh, hres) = xaireHostLoadxShortcut(nth(0, vals), idx, scale, disp, mty, dgen)
                             if okh == "err" {
                                 return (nil, hres)
                             } else if okh != nil {
                                 return xaireFinish1(st, dsts, hres, facts)
                             } else {
-                                let isAtom = (op == "l.load.acq" || op == "l.load.sc")
                                 return xaireOkStar(
-                                    (baddr(xaireBaseAddr(nth(0, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + off, dgen, agen))),
-                                    ((isAtom != nil && !((eff % xaireTypeBytes(mty)) == 0)) ? xaireTrap("bounds", op + ": unaligned atomic access") : xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts))
+                                    (baddr(xaireBaseAddr(nth(0, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen))),
+                                    xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
                                 )
                             }
-                        }())
-                    )
-                }
-            case "l.store", "l.store.vol", "l.store.rel", "l.store.sc", "l.store.wb":
-                let mr = xaireExtractMtyAndRest(args, (op == "l.store.wb" ? "val" : nil))
-                let mty0 = mr.0
-                let rem = mr.1
-                if xaireListLen(rem) < 3 {
-                    return xaireTrap("arity", op + " expects base, off, val")
-                } else {
-                    return xaireOkStar(
-                        (vals(xaireEvalOps(rem, env, mdata, vt)))(),
-                        ({
-                            let mty = (mty0 == nil ? xaireOpValType(nth(2, rem), vt) : mty0)
-                            let alignW = ((op == "l.store.rel" || op == "l.store.sc") ? xaireTypeBytes(mty) : nil)
+                        }
+                    }())
+                )
+            }
+        case "l.storex":
+            let mr = xaireExtractMtyAndRest(args, nil)
+            let mty0 = mr.0
+            let rem = mr.1
+            if xaireListLen(rem) < 3 {
+                return xaireTrap("arity", "l.storex expects base, idx, val")
+            } else {
+                return xaireOkStar(
+                    (vals(xaireEvalOps(rem, env, mdata, vt)))(
+                        baddr(xaireBaseAddr(nth(0, vals), dgen, agen)),
+                        idx(xaireReqInt(nth(1, vals), op))
+                    ),
+                    ({
+                        let nvals = xaireListLen(vals)
+                        let scale = (nvals >= 4 ? xaireUnwrapInt(nth(2, vals)) : 8)
+                        let disp = (nvals >= 5 ? xaireUnwrapInt(nth(3, vals)) : 0)
+                        let sval = reverse(vals).0
+                        let mty = (mty0 == nil ? xaireOpValType(reverse(rem).0, vt) : mty0)
+                        if (scale == nil || disp == nil) {
+                            return xaireTrap("type", "l.storex scale/disp must be integer")
+                        } else {
                             return xaireOkStar(
-                                (eff(xaireResolveMemAddr(nth(0, vals), nth(1, vals), op, dgen, agen, alignW)))(nm(xaireMemStoreSafe(mem, eff, mty, nth(2, vals), op))),
+                                (eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen)))(nm(xaireMemStoreSafe(mem, eff, mty, sval, op))),
                                 (true, xaireStWithMem(st, pc + 1, env, agen, nm, hp, tc, 1, asize))
                             )
-                        }())
-                    )
-                }
-            case "l.loadx":
-                let mr = xaireExtractMtyAndRest(args, d0ty)
-                let mty = mr.0
-                let rem = mr.1
-                if xaireListLen(rem) < 2 {
-                    return xaireTrap("arity", "l.loadx expects base and idx")
-                } else {
-                    return xaireOkStar(
-                        (vals(xaireEvalOps(rem, env, mdata, vt)))(idx(xaireReqInt(nth(1, vals), op))),
-                        ({
-                            let scale = (xaireListLen(vals) >= 3 ? xaireUnwrapInt(nth(2, vals)) : 8)
-                            let disp = (xaireListLen(vals) >= 4 ? xaireUnwrapInt(nth(3, vals)) : 0)
-                            if (scale == nil || disp == nil) {
-                                return xaireTrap("type", "l.loadx scale/disp must be integer")
-                            } else {
-                                let (okh, hres) = xaireHostLoadxShortcut(nth(0, vals), idx, scale, disp, mty, dgen)
-                                if okh == "err" {
-                                    return (nil, hres)
-                                } else if okh != nil {
-                                    return xaireFinish1(st, dsts, hres, facts)
-                                } else {
-                                    return xaireOkStar(
-                                        (baddr(xaireBaseAddr(nth(0, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen))),
-                                        xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
-                                    )
-                                }
-                            }
-                        }())
-                    )
-                }
-            case "l.storex":
-                let mr = xaireExtractMtyAndRest(args, nil)
-                let mty0 = mr.0
-                let rem = mr.1
-                if xaireListLen(rem) < 3 {
-                    return xaireTrap("arity", "l.storex expects base, idx, val")
-                } else {
-                    return xaireOkStar(
-                        (vals(xaireEvalOps(rem, env, mdata, vt)))(
-                            baddr(xaireBaseAddr(nth(0, vals), dgen, agen)),
-                            idx(xaireReqInt(nth(1, vals), op))
-                        ),
-                        ({
-                            let nvals = xaireListLen(vals)
-                            let scale = (nvals >= 4 ? xaireUnwrapInt(nth(2, vals)) : 8)
-                            let disp = (nvals >= 5 ? xaireUnwrapInt(nth(3, vals)) : 0)
-                            let sval = reverse(vals).0
-                            let mty = (mty0 == nil ? xaireOpValType(reverse(rem).0, vt) : mty0)
-                            if (scale == nil || disp == nil) {
-                                return xaireTrap("type", "l.storex scale/disp must be integer")
-                            } else {
-                                return xaireOkStar(
-                                    (eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen)))(nm(xaireMemStoreSafe(mem, eff, mty, sval, op))),
-                                    (true, xaireStWithMem(st, pc + 1, env, agen, nm, hp, tc, 1, asize))
-                                )
-                            }
-                        }())
-                    )
-                }
-            default:
-                return xaireEvalLMemAtomic(inst, st)
+                        }
+                    }())
+                )
             }
-        }())
-    )
+        default:
+            return xaireEvalLMemAtomic(inst, st)
+        }
+    }()))
 }
 
 /// Executes AIR-L atomics (`l.cas`, `l.xchg`, `l.xadd`), fuel-charged `l.memcpy`/`l.memset`,

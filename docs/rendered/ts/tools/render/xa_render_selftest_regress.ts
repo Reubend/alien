@@ -73,197 +73,182 @@ export function xarStWave2Typing(td: unknown): unknown {
     return xarStReport("wave2-typing-all-langs", null, tail(pres));
   } else {
     const forms = tail(pres);
-    return xarStMRenderSrc(
-      src,
-      forms,
-      py("py")(js("js"), ts("ts"), rs("rust"), goOut(_go), erlOut("erl"), cmpSrc(_cmpSrc), cmpAst(_cmp)),
-      xarWithPyJsCheck(
-        td,
-        "w2ty",
-        py,
-        js,
-        pySynOk,
-        pySynErr,
-        jsSynOk,
-        jsSynErr,
-        xarStMWithVal(
-          td,
-          (goFmtOk(goFmtErr, "w2_typing.go", goOut, "go"))(erlcOk(erlcErr, "alien_mod.erl", erlOut, "erl")),
-          (() => {
-            const pyb = xarWhichCached("python3", td);
-            const nodeb = xarWhichCached("node", td);
-            const pyWant = "[42, 7, 99, 5, 20]";
-            const jsWant = "42,7,99,5,20";
-            const [pyRun, pyDet] = xarExecExpect(
-            "python3",
-            pyb,
-            [pyb, "-"],
-            (py + "\nprint(use_mod())\n"),
-            pyWant,
-            "wave2-typing python",
-            (td + "/x")
-          );
-            const [jsRun, jsDet] = xarExecExpect(
-            "node",
-            nodeb,
-            [nodeb, "-"],
-            (js + "\nconsole.log(useMod().map(String).join(','));\n"),
-            jsWant,
-            "wave2-typing node",
-            (td + "/x")
-          );
-            const pyChk = xarHasAll(
-              py,
-              "# Integer score alias.\ntype Score = int",
-              "# String-to-i64 environment map.\ntype Env = dict[str, int]",
-              "type Table[V] = dict[str, V]",
-              "type Thunk = Callable[[], int]",
-              "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
-              "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-              "def id[T](x: T) -> T:",
-              "y: T = x",
-              "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
-              "def run_thunk(f: Callable[[], int]) -> Score:",
-              "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
-              "type Polymod__BoxTable[V] = dict[str, V]",
-              "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-              "polymod__mid("
-            );
-            const jsChk = xarHasAll(
-              js,
-              "/** @typedef {bigint} Score */",
-              "/** @typedef {ReadonlyMap<string, bigint>} Env */",
-              "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
-              "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
-              "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
-              "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
-              "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
-            );
-            const tsChk = xarHasAll(
-              ts,
-              "export type Score = bigint;",
-              "export type Env = ReadonlyMap<string, bigint>;",
-              "export type Table<V> = ReadonlyMap<string, V>;",
-              "export type Thunk = (() => bigint);",
-              "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
-              "export function swap<A, B>(p: [A, B]): [B, A]",
-              "function id<T>(x: T): T",
-              "const y: T = x;",
-              "export function runThunk(f: (() => bigint)): Score",
-              "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
-              "export namespace polymod",
-              "export type BoxTable<V> = ReadonlyMap<string, V>;",
-              "export function mswap<A, B>(p: [A, B]): [B, A]"
-            );
-            const rsChk = xarHasAll(
-              rs,
-              "pub type Score = i64;",
-              "pub type Env = HashMap<String, i64>;",
-              "pub type Table<V> = HashMap<String, V>;",
-              "pub type Thunk = Box<dyn Fn() -> i64>;",
-              "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
-              "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
-              "fn id<T>(x: T) -> T",
-              "let y: T = x;",
-              "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
-              "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
-              "pub mod polymod",
-              "pub type BoxTable<V> = HashMap<String, V>;",
-              "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
-            );
-            const goChk = xarHasAll(
-              goOut,
-              "type Score = int64",
-              "type Env = map[string]int64",
-              "type Table[V any] = map[string]V",
-              "type Thunk = func() int64",
-              "type Mapper[A any, B any] = func([]A, func(A) B) []B",
-              "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
-              "func id[T any](x T) T",
-              "func runThunk(f func() int64) Score",
-              "func combine2(f func(int64, string) bool, n int64, s string) bool",
-              "type Polymod__BoxTable[V any] = map[string]V",
-              "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
-            );
-            const erlChk = xarHasAll(
-              erlOut,
-              "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
-              "-type score() :: integer().",
-              "-type env() :: #{string() => integer()}.",
-              "-type table(V) :: #{string() => V}.",
-              "-type thunk() :: fun(() -> integer()).",
-              "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
-              "-type phantom(_V) :: integer().",
-              "-type polymod__boxtable(V) :: #{string() => V}.",
-              "-spec swap({A, B}) -> {B, A}.",
-              "-spec id(T) -> T.",
-              "-spec run_thunk(fun(() -> integer())) -> score().",
-              "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
-              "polymod__mswap/1",
-              "-spec polymod__mswap({A, B}) -> {B, A}.",
-              "al_vecp(P)",
-              "al_len(P)",
-              "al_at(P, 0)"
-            );
-            const cmpSrcOk = (
-              (!(head(xarParseLisp(cmpSrc)) === null))
-                ? xarStMChk(
-                  cmpSrc,
-                  _has(
-                    "(type Score i64)",
-                    "(type Env (map str i64))",
-                    "(type (Table v) (map str v))",
-                    "(type Thunk (fn () i64))",
-                    "(def (swap a b) ((p (pair a b))) -> (pair b a)",
-                    "(def- (id t) ((x t)) -> t",
-                    "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
-                    "(def- (const-fn a b) ((x a) (y b)) -> a"
-                  ),
-                  _no("(defun ", "(defun-local ")
-                )
-                : null
-            );
-            const cmpAstOk = (
-              (!(head(xarParseLisp(cmpAst)) === null))
-                ? xarStMChk(
-                  cmpAst,
-                  _has(
-                    "(type score i64)",
-                    "(type env (map str i64))",
-                    "(type (table v) (map str v))",
-                    "(type thunk (fn () i64))",
-                    "(def (swap a b)",
-                    "(def- (id t)",
-                    "(def (apply-fn a b)",
-                    "(def- (const-fn a b)"
-                  ),
-                  _no("(fn nil ", "(defun ", "(defun-local ")
-                )
-                : null
-            );
-            const ok = (
-              al_truthy(pySynOk)
+    return xarStMRenderSrc(src, forms, py("py")(js("js"), ts("ts"), rs("rust"), goOut(_go), erlOut("erl"), cmpSrc(_cmpSrc), cmpAst(_cmp)), xarWithPyJsCheck(td, "w2ty", py, js, pySynOk, pySynErr, jsSynOk, jsSynErr, xarStMWithVal(
+      td,
+      (goFmtOk(goFmtErr, "w2_typing.go", goOut, "go"))(erlcOk(erlcErr, "alien_mod.erl", erlOut, "erl")),
+      (() => {
+        const pyb = xarWhichCached("python3", td);
+        const nodeb = xarWhichCached("node", td);
+        const pyWant = "[42, 7, 99, 5, 20]";
+        const jsWant = "42,7,99,5,20";
+        const [pyRun, pyDet] = xarExecExpect(
+        "python3",
+        pyb,
+        [pyb, "-"],
+        (py + "\nprint(use_mod())\n"),
+        pyWant,
+        "wave2-typing python",
+        (td + "/x")
+      );
+        const [jsRun, jsDet] = xarExecExpect(
+        "node",
+        nodeb,
+        [nodeb, "-"],
+        (js + "\nconsole.log(useMod().map(String).join(','));\n"),
+        jsWant,
+        "wave2-typing node",
+        (td + "/x")
+      );
+        const pyChk = xarHasAll(
+          py,
+          "# Integer score alias.\ntype Score = int",
+          "# String-to-i64 environment map.\ntype Env = dict[str, int]",
+          "type Table[V] = dict[str, V]",
+          "type Thunk = Callable[[], int]",
+          "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
+          "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+          "def id[T](x: T) -> T:",
+          "y: T = x",
+          "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
+          "def run_thunk(f: Callable[[], int]) -> Score:",
+          "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
+          "type Polymod__BoxTable[V] = dict[str, V]",
+          "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+          "polymod__mid("
+        );
+        const jsChk = xarHasAll(
+          js,
+          "/** @typedef {bigint} Score */",
+          "/** @typedef {ReadonlyMap<string, bigint>} Env */",
+          "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
+          "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
+          "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
+          "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
+          "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
+        );
+        const tsChk = xarHasAll(
+          ts,
+          "export type Score = bigint;",
+          "export type Env = ReadonlyMap<string, bigint>;",
+          "export type Table<V> = ReadonlyMap<string, V>;",
+          "export type Thunk = (() => bigint);",
+          "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
+          "export function swap<A, B>(p: [A, B]): [B, A]",
+          "function id<T>(x: T): T",
+          "const y: T = x;",
+          "export function runThunk(f: (() => bigint)): Score",
+          "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
+          "export namespace polymod",
+          "export type BoxTable<V> = ReadonlyMap<string, V>;",
+          "export function mswap<A, B>(p: [A, B]): [B, A]"
+        );
+        const rsChk = xarHasAll(
+          rs,
+          "pub type Score = i64;",
+          "pub type Env = HashMap<String, i64>;",
+          "pub type Table<V> = HashMap<String, V>;",
+          "pub type Thunk = Box<dyn Fn() -> i64>;",
+          "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
+          "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
+          "fn id<T>(x: T) -> T",
+          "let y: T = x;",
+          "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
+          "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
+          "pub mod polymod",
+          "pub type BoxTable<V> = HashMap<String, V>;",
+          "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
+        );
+        const goChk = xarHasAll(
+          goOut,
+          "type Score = int64",
+          "type Env = map[string]int64",
+          "type Table[V any] = map[string]V",
+          "type Thunk = func() int64",
+          "type Mapper[A any, B any] = func([]A, func(A) B) []B",
+          "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
+          "func id[T any](x T) T",
+          "func runThunk(f func() int64) Score",
+          "func combine2(f func(int64, string) bool, n int64, s string) bool",
+          "type Polymod__BoxTable[V any] = map[string]V",
+          "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
+        );
+        const erlChk = xarHasAll(
+          erlOut,
+          "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
+          "-type score() :: integer().",
+          "-type env() :: #{string() => integer()}.",
+          "-type table(V) :: #{string() => V}.",
+          "-type thunk() :: fun(() -> integer()).",
+          "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
+          "-type phantom(_V) :: integer().",
+          "-type polymod__boxtable(V) :: #{string() => V}.",
+          "-spec swap({A, B}) -> {B, A}.",
+          "-spec id(T) -> T.",
+          "-spec run_thunk(fun(() -> integer())) -> score().",
+          "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
+          "polymod__mswap/1",
+          "-spec polymod__mswap({A, B}) -> {B, A}.",
+          "al_vecp(P)",
+          "al_len(P)",
+          "al_at(P, 0)"
+        );
+        const cmpSrcOk = (
+          (!(head(xarParseLisp(cmpSrc)) === null))
+            ? xarStMChk(
+              cmpSrc,
+              _has(
+                "(type Score i64)",
+                "(type Env (map str i64))",
+                "(type (Table v) (map str v))",
+                "(type Thunk (fn () i64))",
+                "(def (swap a b) ((p (pair a b))) -> (pair b a)",
+                "(def- (id t) ((x t)) -> t",
+                "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
+                "(def- (const-fn a b) ((x a) (y b)) -> a"
+              ),
+              _no("(defun ", "(defun-local ")
+            )
+            : null
+        );
+        const cmpAstOk = (
+          (!(head(xarParseLisp(cmpAst)) === null))
+            ? xarStMChk(
+              cmpAst,
+              _has(
+                "(type score i64)",
+                "(type env (map str i64))",
+                "(type (table v) (map str v))",
+                "(type thunk (fn () i64))",
+                "(def (swap a b)",
+                "(def- (id t)",
+                "(def (apply-fn a b)",
+                "(def- (const-fn a b)"
+              ),
+              _no("(fn nil ", "(defun ", "(defun-local ")
+            )
+            : null
+        );
+        const ok = (
+          al_truthy(pySynOk)
+            ? (
+              al_truthy(jsSynOk)
                 ? (
-                  al_truthy(jsSynOk)
+                  al_truthy(goFmtOk)
                     ? (
-                      al_truthy(goFmtOk)
+                      al_truthy(erlcOk)
                         ? (
-                          al_truthy(erlcOk)
+                          al_truthy(pyRun)
                             ? (
-                              al_truthy(pyRun)
+                              al_truthy(jsRun)
                                 ? (
-                                  al_truthy(jsRun)
+                                  al_truthy(pyChk)
                                     ? (
-                                      al_truthy(pyChk)
+                                      al_truthy(jsChk)
                                         ? (
-                                          al_truthy(jsChk)
+                                          al_truthy(tsChk)
                                             ? (
-                                              al_truthy(tsChk)
-                                                ? (
-                                                  al_truthy(rsChk)
-                                                    ? (al_truthy(goChk) ? (al_truthy(erlChk) ? (al_truthy(cmpSrcOk) ? cmpAstOk : null) : null) : null)
-                                                    : null
-                                                )
+                                              al_truthy(rsChk)
+                                                ? (al_truthy(goChk) ? (al_truthy(erlChk) ? (al_truthy(cmpSrcOk) ? cmpAstOk : null) : null) : null)
                                                 : null
                                             )
                                             : null
@@ -281,36 +266,36 @@ export function xarStWave2Typing(td: unknown): unknown {
                     : null
                 )
                 : null
-            );
-            const [edgeOk, edgeErr] = xarStWave2EdgeChecks(td);
-            const allOk = (al_truthy(ok) ? edgeOk : null);
-            return xarStReport(
-              "wave2-typing-all-langs",
-              allOk,
-              (
-                al_truthy(allOk)
-                  ? ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" + xarLiveSkipNote(pyDet, jsDet))
-                  : (xarStMOkstrs(
-                    "py_syn"(pySynOk, pySynErr),
-                    "js_syn"(jsSynOk, jsSynErr),
-                    "gofmt"(goFmtOk, goFmtErr),
-                    "erlc"(erlcOk, erlcErr)
-                  ) + " py_run=" + (al_truthy(pyRun) ? "t" : ("nil:" + pyDet)) + " js_run=" + (al_truthy(jsRun) ? "t" : ("nil:" + jsDet)) + xarStMFlags(
-                    "py"(pyChk),
-                    "js"(jsChk),
-                    "ts"(tsChk),
-                    "rs"(rsChk),
-                    "go"(goChk),
-                    "erl"(erlChk),
-                    "cmp_src"(cmpSrcOk),
-                    "cmp_ast"(cmpAstOk)
-                  ) + " " + edgeErr)
-              )
-            );
-          })()
-        )
-      )
-    );
+            )
+            : null
+        );
+        const [edgeOk, edgeErr] = xarStWave2EdgeChecks(td);
+        const allOk = (al_truthy(ok) ? edgeOk : null);
+        return xarStReport(
+          "wave2-typing-all-langs",
+          allOk,
+          (
+            al_truthy(allOk)
+              ? ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" + xarLiveSkipNote(pyDet, jsDet))
+              : (xarStMOkstrs(
+                "py_syn"(pySynOk, pySynErr),
+                "js_syn"(jsSynOk, jsSynErr),
+                "gofmt"(goFmtOk, goFmtErr),
+                "erlc"(erlcOk, erlcErr)
+              ) + " py_run=" + (al_truthy(pyRun) ? "t" : ("nil:" + pyDet)) + " js_run=" + (al_truthy(jsRun) ? "t" : ("nil:" + jsDet)) + xarStMFlags(
+                "py"(pyChk),
+                "js"(jsChk),
+                "ts"(tsChk),
+                "rs"(rsChk),
+                "go"(goChk),
+                "erl"(erlChk),
+                "cmp_src"(cmpSrcOk),
+                "cmp_ast"(cmpAstOk)
+              ) + " " + edgeErr)
+          )
+        );
+      })()
+    )));
   }
 }
 
@@ -621,297 +606,278 @@ export function xarStT7TypesAllLangs(td: unknown): unknown {
     return xarStReport("t7-types-all-langs", null, tail(pres));
   } else {
     const forms = tail(pres);
-    return xarStMRenderSrc(
-      src,
-      forms,
-      py("py")(js("js"), ts("ts"), rs("rust"), goOut(_go), erlOut("erl"), cmpSrc(_cmpSrc), cmpAst(_cmp)),
-      xarWithPyJsCheck(
-        td,
-        "t7ty",
-        py,
-        js,
-        pySynOk,
-        pySynErr,
-        jsSynOk,
-        jsSynErr,
-        xarStMWithVal(
-          td,
-          (tsOk(tsErr, "t7_typing.ts", ts, "ts"))(
-            goOk(goErr, "t7_typing.go", goOut, "go"),
-            erlOk(erlErr, "alien_mod.erl", erlOut, "erl")
-          ),
-          (() => {
-            const pyb = xarWhichCached("python3", td);
-            const nodeb = xarWhichCached("node", td);
-            const pyWant = "47";
-            const jsWant = "47";
-            const [pyRun0, pyDet] = xarExecExpect(
-            "python3",
-            pyb,
-            [pyb, "-"],
-            (py + "\nprint(t7_demo())\n"),
-            pyWant,
-            "t7-types python",
-            (td + "/x")
-          );
-            const [jsRun, jsDet] = xarExecExpect(
-            "node",
-            nodeb,
-            [nodeb, "-"],
-            (js + "\nconsole.log(String(t7Demo()));\n"),
-            jsWant,
-            "t7-types node",
-            (td + "/x")
-          );
-            const pyAnySrc = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n";
-            const pyAnyP = xarParseLisp(pyAnySrc);
-            const pyAnyOk = (
-              ((head(pyAnyP) === null) || al_equal(pyb, ""))
-                ? true
-                : (() => {
-                  const pya = xarStMRs(pyAnySrc, tail(pyAnyP), "py", null);
-                  const rr = sysExec([pyb, "-"], (pya + "\nprint(any_tup((1,), 2))\n"));
-                  return (al_bool((head(rr) === 0n)) && al_equal(xarTrim(head(tail(rr))), "(1,)"));
-                })()
-            );
-            const pyRun = (al_truthy(pyAnyOk) ? pyRun0 : null);
-            const pyChk = xarStMChk(
-              py,
-              _has(
-                "| 2 effectful]",
-                "_bangreset(_bangbuf)",
-                "type MaybeInt = int | None",
-                "type Triple = tuple[int, str, bool]",
-                "type Single = tuple[int]",
-                "type IntFut = Future[int]",
-                "type AnyFut = Future[Any]",
-                "type PureThunk = Callable[[], int]",
-                "type IoCb = Callable[[int], str]",
-                "type RetOne = int",
-                "type RetTwo = tuple[int, str]",
-                "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
-                "a, b = pair_vals(n)",
-                "c, d = (a, al_len(b))",
-                "add = (lambda x, y: (x + y))",
-                "inc = (lambda z: (z + 1))",
-                "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
-                "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
-                "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
-              ),
-              _no("def option_map[A, B,", "# !caps: (!reset !buf)")
-            );
-            const jsChk = xarStMChk(
-              js,
-              _has(
-                "@typedef {(bigint | null)} MaybeInt",
-                "@typedef {[bigint, string, boolean]} Triple",
-                "@typedef {Promise<bigint>} IntFut",
-                "@typedef {Promise<any>} AnyFut",
-                "const [a, b] = pairVals(n);",
-                "const [c, d] = [a, al_len(b)];",
-                "const a = singleVal(n);",
-                "const add = ((x, y) => {",
-                "@template A, B",
-                "@caps !e",
-                "function optionMap(o, f)"
-              ),
-              _no("@template A, B,", "@caps (!reset !buf)")
-            );
-            const tsChk = xarStMChk(
-              ts,
-              _has(
-                "export type MaybeInt = bigint | null;",
-                "export type MaybeFn = ((a0: bigint) => bigint) | null;",
-                "export type Triple = [bigint, string, boolean];",
-                "export type Single = [bigint];",
-                "export type IntFut = Promise<bigint>;",
-                "export type AnyFut = Promise<any>;",
-                "export type PureThunk = (() => bigint);",
-                "export type IoCb = ((a0: bigint) => string);",
-                "export type RetOne = bigint;",
-                "export type RetTwo = [bigint, string];",
-                "export function singleVal(n: bigint): bigint {\n  return n;",
-                "const a: bigint = singleVal(n);",
-                "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
-                "const [a, b]: [bigint, string] = pairVals(n);",
-                "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
-                "const add = ((x: bigint, y: any): bigint => {",
-                "const inc = ((z: bigint) => {",
-                "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
-                "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
-              ),
-              _no("optionMap<A, B,")
-            );
-            const rsChk = xarStMChk(
-              rs,
-              _has(
-                "pub type MaybeInt = Option<i64>;",
-                "pub type Triple = (i64, String, bool);",
-                "pub type Single = (i64,);",
-                "pub type IntFut = Future<i64>;",
-                "pub type AnyFut = Future<Value>;",
-                "pub type PureThunk = Box<dyn Fn() -> i64>;",
-                "pub type IoCb = Box<dyn Fn(i64) -> String>;",
-                "pub type RetOne = i64;",
-                "pub type RetTwo = (i64, String);",
-                "let (a, b): (i64, String) = pair_vals(n);",
-                "let (c, d): (i64, _) = (a, b.len());",
-                "let add = (|x: i64, y| -> i64 {",
-                "let inc = (|z: i64| {",
-                "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
-                "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
-              ),
-              _no("option_map<A, B,")
-            );
-            const goChk = xarStMChk(
-              goOut,
-              _has(
-                "type MaybeInt = *int64",
-                "type Triple = []any",
-                "type Single = []any",
-                "type IntFut = any",
-                "type AnyFut = any",
-                "type PureThunk = func() int64",
-                "type IoCb = func(int64) string",
-                "type RetOne = int64",
-                "func emptyVals() any {",
-                "func maybeInc(x *int64, xs []*int64) *int64",
-                "func pairVals(n int64) (int64, string)",
-                "a, b := pairVals(n)",
-                "c, d := a, alLen(b)",
-                "add := func(x int64, y any) int64 {",
-                "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
-                "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
-              ),
-              _no("optionMap[A any, B any,")
-            );
-            const erlChk = xarStMChk(
-              erlOut,
-              _has(
-                "-type effalias(A) :: fun((A) -> A).",
-                "-type maybeint() :: integer() | nil.",
-                "-type triple() :: {integer(), string(), boolean()}.",
-                "-type single() :: {integer()}.",
-                "-type intfut() :: any().",
-                "-type anyfut() :: any().",
-                "-type purethunk() :: fun(() -> integer()).",
-                "-type iocb() :: fun((integer()) -> string()).",
-                "-type retone() :: integer().",
-                "-type rettwo() :: {integer(), string()}.",
-                "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
-                "% -spec pair_vals(integer()) -> {integer(), string()}.",
-                "{values, A, B} = pair_vals(N)",
-                "Add = fun(X, Y) -> (X + Y) end",
-                "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
-                "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
-              ),
-              _no("effalias(A,")
-            );
-            const cmpOk = (
-              (!(head(xarParseLisp(cmpSrc)) === null))
-                ? (
-                  (!(head(xarParseLisp(cmpAst)) === null))
-                    ? (
-                      (!(al_truthy(xarStrContainsP(cmpAst, "verylongreturntypename\n      nil"))))
-                        ? (
-                          al_truthy(xarHasAll(
-                            cmpSrc,
-                            "(? i64)",
-                            "(tuple i64 str bool)",
-                            "(future i64)",
-                            "(fn () i64 ())",
-                            "(fn (a) b !e)",
-                            "(def (option-map a b !e)",
-                            "(lambda ((x i64) y) -> i64",
-                            "(bind ((a i64) (b str))"
-                          ))
-                            ? xarHasAll(
-                              cmpAst,
-                              "(? i64)",
-                              "(tuple i64 str bool)",
-                              "(future i64)",
-                              "(fn () i64 ())",
-                              "(fn (a) b !e)",
-                              "(def (option-map a b !e)",
-                              "(lambda ((x i64) y) -> i64",
-                              "(bind ((a i64) (b str))"
-                            )
-                            : null
-                        )
-                        : null
-                    )
-                    : null
-                )
-                : null
-            );
-            const ok = (
-              al_truthy(pySynOk)
-                ? (
-                  al_truthy(jsSynOk)
-                    ? (
-                      al_truthy(tsOk)
-                        ? (
-                          al_truthy(goOk)
-                            ? (
-                              al_truthy(erlOk)
-                                ? (
-                                  al_truthy(pyRun)
-                                    ? (
-                                      al_truthy(jsRun)
-                                        ? (
-                                          al_truthy(pyChk)
-                                            ? (
-                                              al_truthy(jsChk)
-                                                ? (
-                                                  al_truthy(tsChk)
-                                                    ? (al_truthy(rsChk) ? (al_truthy(goChk) ? (al_truthy(erlChk) ? cmpOk : null) : null) : null)
-                                                    : null
-                                                )
-                                                : null
-                                            )
-                                            : null
-                                        )
-                                        : null
-                                    )
-                                    : null
-                                )
-                                : null
-                            )
-                            : null
-                        )
-                        : null
-                    )
-                    : null
-                )
-                : null
-            );
-            return xarStReport(
-              "t7-types-all-langs",
-              ok,
-              (
-                al_truthy(ok)
-                  ? ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" + xarLiveSkipNote(pyDet, jsDet))
-                  : (xarStMOkstrs(
-                    "py-syn"(pySynOk, pySynErr),
-                    "js-syn"(jsSynOk, jsSynErr),
-                    "ts"(tsOk, tsErr),
-                    "go"(goOk, goErr),
-                    "erl"(erlOk, erlErr)
-                  ) + " py-run=" + (al_truthy(pyRun) ? "t" : ("nil(" + pyDet + ")")) + " js-run=" + (al_truthy(jsRun) ? "t" : ("nil(" + jsDet + ")")) + xarStMFlags(
-                    "py"(pyChk),
-                    "js"(jsChk),
-                    "ts-c"(tsChk),
-                    "rs"(rsChk),
-                    "go-c"(goChk),
-                    "erl-c"(erlChk),
-                    "cmp"(cmpOk)
-                  ))
-              )
-            );
-          })()
-        )
-      )
+    return xarStMRenderSrc(src, forms, py("py")(js("js"), ts("ts"), rs("rust"), goOut(_go), erlOut("erl"), cmpSrc(_cmpSrc), cmpAst(_cmp)), xarWithPyJsCheck(td, "t7ty", py, js, pySynOk, pySynErr, jsSynOk, jsSynErr, xarStMWithVal(td, (tsOk(tsErr, "t7_typing.ts", ts, "ts"))(
+      goOk(goErr, "t7_typing.go", goOut, "go"),
+      erlOk(erlErr, "alien_mod.erl", erlOut, "erl")
+    ), (() => {
+      const pyb = xarWhichCached("python3", td);
+      const nodeb = xarWhichCached("node", td);
+      const pyWant = "47";
+      const jsWant = "47";
+      const [pyRun0, pyDet] = xarExecExpect(
+      "python3",
+      pyb,
+      [pyb, "-"],
+      (py + "\nprint(t7_demo())\n"),
+      pyWant,
+      "t7-types python",
+      (td + "/x")
     );
+      const [jsRun, jsDet] = xarExecExpect(
+      "node",
+      nodeb,
+      [nodeb, "-"],
+      (js + "\nconsole.log(String(t7Demo()));\n"),
+      jsWant,
+      "t7-types node",
+      (td + "/x")
+    );
+      const pyAnySrc = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n";
+      const pyAnyP = xarParseLisp(pyAnySrc);
+      const pyAnyOk = (
+        ((head(pyAnyP) === null) || al_equal(pyb, ""))
+          ? true
+          : (() => {
+            const pya = xarStMRs(pyAnySrc, tail(pyAnyP), "py", null);
+            const rr = sysExec([pyb, "-"], (pya + "\nprint(any_tup((1,), 2))\n"));
+            return (al_bool((head(rr) === 0n)) && al_equal(xarTrim(head(tail(rr))), "(1,)"));
+          })()
+      );
+      const pyRun = (al_truthy(pyAnyOk) ? pyRun0 : null);
+      const pyChk = xarStMChk(
+        py,
+        _has(
+          "| 2 effectful]",
+          "_bangreset(_bangbuf)",
+          "type MaybeInt = int | None",
+          "type Triple = tuple[int, str, bool]",
+          "type Single = tuple[int]",
+          "type IntFut = Future[int]",
+          "type AnyFut = Future[Any]",
+          "type PureThunk = Callable[[], int]",
+          "type IoCb = Callable[[int], str]",
+          "type RetOne = int",
+          "type RetTwo = tuple[int, str]",
+          "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
+          "a, b = pair_vals(n)",
+          "c, d = (a, al_len(b))",
+          "add = (lambda x, y: (x + y))",
+          "inc = (lambda z: (z + 1))",
+          "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
+          "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
+          "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
+        ),
+        _no("def option_map[A, B,", "# !caps: (!reset !buf)")
+      );
+      const jsChk = xarStMChk(
+        js,
+        _has(
+          "@typedef {(bigint | null)} MaybeInt",
+          "@typedef {[bigint, string, boolean]} Triple",
+          "@typedef {Promise<bigint>} IntFut",
+          "@typedef {Promise<any>} AnyFut",
+          "const [a, b] = pairVals(n);",
+          "const [c, d] = [a, al_len(b)];",
+          "const a = singleVal(n);",
+          "const add = ((x, y) => {",
+          "@template A, B",
+          "@caps !e",
+          "function optionMap(o, f)"
+        ),
+        _no("@template A, B,", "@caps (!reset !buf)")
+      );
+      const tsChk = xarStMChk(
+        ts,
+        _has(
+          "export type MaybeInt = bigint | null;",
+          "export type MaybeFn = ((a0: bigint) => bigint) | null;",
+          "export type Triple = [bigint, string, boolean];",
+          "export type Single = [bigint];",
+          "export type IntFut = Promise<bigint>;",
+          "export type AnyFut = Promise<any>;",
+          "export type PureThunk = (() => bigint);",
+          "export type IoCb = ((a0: bigint) => string);",
+          "export type RetOne = bigint;",
+          "export type RetTwo = [bigint, string];",
+          "export function singleVal(n: bigint): bigint {\n  return n;",
+          "const a: bigint = singleVal(n);",
+          "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
+          "const [a, b]: [bigint, string] = pairVals(n);",
+          "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
+          "const add = ((x: bigint, y: any): bigint => {",
+          "const inc = ((z: bigint) => {",
+          "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
+          "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
+        ),
+        _no("optionMap<A, B,")
+      );
+      const rsChk = xarStMChk(
+        rs,
+        _has(
+          "pub type MaybeInt = Option<i64>;",
+          "pub type Triple = (i64, String, bool);",
+          "pub type Single = (i64,);",
+          "pub type IntFut = Future<i64>;",
+          "pub type AnyFut = Future<Value>;",
+          "pub type PureThunk = Box<dyn Fn() -> i64>;",
+          "pub type IoCb = Box<dyn Fn(i64) -> String>;",
+          "pub type RetOne = i64;",
+          "pub type RetTwo = (i64, String);",
+          "let (a, b): (i64, String) = pair_vals(n);",
+          "let (c, d): (i64, _) = (a, b.len());",
+          "let add = (|x: i64, y| -> i64 {",
+          "let inc = (|z: i64| {",
+          "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
+          "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
+        ),
+        _no("option_map<A, B,")
+      );
+      const goChk = xarStMChk(
+        goOut,
+        _has(
+          "type MaybeInt = *int64",
+          "type Triple = []any",
+          "type Single = []any",
+          "type IntFut = any",
+          "type AnyFut = any",
+          "type PureThunk = func() int64",
+          "type IoCb = func(int64) string",
+          "type RetOne = int64",
+          "func emptyVals() any {",
+          "func maybeInc(x *int64, xs []*int64) *int64",
+          "func pairVals(n int64) (int64, string)",
+          "a, b := pairVals(n)",
+          "c, d := a, alLen(b)",
+          "add := func(x int64, y any) int64 {",
+          "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
+          "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
+        ),
+        _no("optionMap[A any, B any,")
+      );
+      const erlChk = xarStMChk(
+        erlOut,
+        _has(
+          "-type effalias(A) :: fun((A) -> A).",
+          "-type maybeint() :: integer() | nil.",
+          "-type triple() :: {integer(), string(), boolean()}.",
+          "-type single() :: {integer()}.",
+          "-type intfut() :: any().",
+          "-type anyfut() :: any().",
+          "-type purethunk() :: fun(() -> integer()).",
+          "-type iocb() :: fun((integer()) -> string()).",
+          "-type retone() :: integer().",
+          "-type rettwo() :: {integer(), string()}.",
+          "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
+          "% -spec pair_vals(integer()) -> {integer(), string()}.",
+          "{values, A, B} = pair_vals(N)",
+          "Add = fun(X, Y) -> (X + Y) end",
+          "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
+          "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
+        ),
+        _no("effalias(A,")
+      );
+      const cmpOk = (
+        (!(head(xarParseLisp(cmpSrc)) === null))
+          ? (
+            (!(head(xarParseLisp(cmpAst)) === null))
+              ? (
+                (!(al_truthy(xarStrContainsP(cmpAst, "verylongreturntypename\n      nil"))))
+                  ? (
+                    al_truthy(xarHasAll(
+                      cmpSrc,
+                      "(? i64)",
+                      "(tuple i64 str bool)",
+                      "(future i64)",
+                      "(fn () i64 ())",
+                      "(fn (a) b !e)",
+                      "(def (option-map a b !e)",
+                      "(lambda ((x i64) y) -> i64",
+                      "(bind ((a i64) (b str))"
+                    ))
+                      ? xarHasAll(
+                        cmpAst,
+                        "(? i64)",
+                        "(tuple i64 str bool)",
+                        "(future i64)",
+                        "(fn () i64 ())",
+                        "(fn (a) b !e)",
+                        "(def (option-map a b !e)",
+                        "(lambda ((x i64) y) -> i64",
+                        "(bind ((a i64) (b str))"
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      const ok = (
+        al_truthy(pySynOk)
+          ? (
+            al_truthy(jsSynOk)
+              ? (
+                al_truthy(tsOk)
+                  ? (
+                    al_truthy(goOk)
+                      ? (
+                        al_truthy(erlOk)
+                          ? (
+                            al_truthy(pyRun)
+                              ? (
+                                al_truthy(jsRun)
+                                  ? (
+                                    al_truthy(pyChk)
+                                      ? (
+                                        al_truthy(jsChk)
+                                          ? (
+                                            al_truthy(tsChk)
+                                              ? (al_truthy(rsChk) ? (al_truthy(goChk) ? (al_truthy(erlChk) ? cmpOk : null) : null) : null)
+                                              : null
+                                          )
+                                          : null
+                                      )
+                                      : null
+                                  )
+                                  : null
+                              )
+                              : null
+                          )
+                          : null
+                      )
+                      : null
+                  )
+                  : null
+              )
+              : null
+          )
+          : null
+      );
+      return xarStReport(
+        "t7-types-all-langs",
+        ok,
+        (
+          al_truthy(ok)
+            ? ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" + xarLiveSkipNote(pyDet, jsDet))
+            : (xarStMOkstrs(
+              "py-syn"(pySynOk, pySynErr),
+              "js-syn"(jsSynOk, jsSynErr),
+              "ts"(tsOk, tsErr),
+              "go"(goOk, goErr),
+              "erl"(erlOk, erlErr)
+            ) + " py-run=" + (al_truthy(pyRun) ? "t" : ("nil(" + pyDet + ")")) + " js-run=" + (al_truthy(jsRun) ? "t" : ("nil(" + jsDet + ")")) + xarStMFlags(
+              "py"(pyChk),
+              "js"(jsChk),
+              "ts-c"(tsChk),
+              "rs"(rsChk),
+              "go-c"(goChk),
+              "erl-c"(erlChk),
+              "cmp"(cmpOk)
+            ))
+        )
+      );
+    })())));
   }
 }
 

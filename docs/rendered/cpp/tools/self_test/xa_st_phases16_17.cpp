@@ -1115,256 +1115,252 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto bp2 = xat_path_join(td, "p15e_opt_reg_o2_elf");
   const auto bp_chk = xat_path_join(td, "p15e_opt_reg_chk_elf");
   const auto lam1032 = al_cat("(def f () (if nil (lambda (", xat_gen_prefixed_loop("p", int64_t{0}, int64_t{1032}, nullptr), ") 1) 42))\n");
-  return xat_bind_err(
-    ep(_gc),
+  return xat_bind_err(ep(_gc), xat_p14_check_parity(
+    comp,
+    td,
+    "p15e_opt_reg",
+    xat_p15e_src(),
+    "p15e-run",
+    exp_,
+    true,
+    "Phase15E-opt-reg"
+  ), xat_bind_err(
+    ef5(_gcf5),
     xat_p14_check_parity(
       comp,
       td,
-      "p15e_opt_reg",
-      xat_p15e_src(),
-      "p15e-run",
-      exp_,
+      "p15e_f5_raw",
+      xat_p15e_f5_src(),
+      "p15e-f5-run",
+      "(nil nil nil nil nil)",
       true,
-      "Phase15E-opt-reg"
+      "Phase15E-F5-raw"
     ),
-    xat_bind_err(
-      ef5(_gcf5),
-      xat_p14_check_parity(
-        comp,
-        td,
-        "p15e_f5_raw",
-        xat_p15e_f5_src(),
-        "p15e-f5-run",
-        "(nil nil nil nil nil)",
-        true,
-        "Phase15E-F5-raw"
-      ),
-      al_or(
-        xat_expect_ok_tokens(
-          al_list(
-            cli_bin,
-            "--compiler",
-            comp,
-            "--file",
-            lp,
-            "-O2",
-            "--check-contracts",
-            "--bin",
-            bp_chk
-          ),
-          al_list("Built"),
-          "Phase15E build -O2 --check-contracts"
+    al_or(
+      xat_expect_ok_tokens(
+        al_list(
+          cli_bin,
+          "--compiler",
+          comp,
+          "--file",
+          lp,
+          "-O2",
+          "--check-contracts",
+          "--bin",
+          bp_chk
         ),
-        [&]() -> AlVal {
-          return al_or(
-            xat_checks(
-              xat_call_ok(bp_chk, "p15e-run", exp_, "Phase15E -O2 --check-contracts"),
-              xat_cmd_call_ok(
-                bp_chk,
-                "--gc-size",
-                "65536",
-                "p15e-run",
-                exp_,
-                "Phase15E -O2 --check-contracts GC64K"
-              ),
-              _fail(bp1("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O1"),
-              _fail(bp2("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O2"),
-              _fail(
-                bp1("--call", "p15e-trap-div0-ls"),
-                ("Division by zero")(),
-                "Phase15E-trap-div0-ls -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-trap-div0-ls"),
-                ("Division by zero")(),
-                "Phase15E-trap-div0-ls -O2"
-              ),
-              _fail(bp1("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O1"),
-              _fail(bp2("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O2"),
-              _fail(bp1("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O1"),
-              _fail(bp2("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O2"),
-              _fail(bp1("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O1"),
-              _fail(bp2("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O2"),
-              _fail(
-                bp1("--call", "p15e-trap-bloop-typed"),
-                "first-trap"(),
-                "Phase15E-trap-bloop-typed -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-trap-bloop-typed"),
-                "first-trap"(),
-                "Phase15E-trap-bloop-typed -O2"
-              ),
-              _fail(bp1("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O1"),
-              _fail(bp2("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O2"),
-              _fail(
-                bp_chk("--call", "p15e-bad-ref"),
-                ("Contract violation")(),
-                "Phase15E-bad-ref -O2 --check-contracts"
-              ),
-              _fail(
-                bp1("--call", "p15e-bad-wrap"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-wrap -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-wrap"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-wrap -O2"
-              ),
-              _fail(bp1("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O1"),
-              _fail(bp2("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O2"),
-              _fail(
-                bp1("--call", "p15e-bad-f1-hi"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f1-hi -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-f1-hi"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f1-hi -O2"
-              ),
-              _fail(
-                bp1("--call", "p15e-bad-f2-let"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f2-let -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-f2-let"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f2-let -O2"
-              ),
-              _fail(
-                bp1("--call", "p15e-bad-f2-letstar"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f2-letstar -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-f2-letstar"),
-                ("Index out of bounds")(),
-                "Phase15E-bad-f2-letstar -O2"
-              ),
-              _fail(bp1("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O1"),
-              _fail(bp2("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O2"),
-              _fail(
-                bp1("--call", "p15e-bad-f6"),
-                ("Type error: expected i64")(),
-                "Phase15E-bad-f6 -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-f6"),
-                ("Type error: expected i64")(),
-                "Phase15E-bad-f6 -O2"
-              ),
-              _fail(
-                bp1("--call", "p15e-bad-f6b"),
-                ("Type error: expected i64")(),
-                "Phase15E-bad-f6b -O1"
-              ),
-              _fail(
-                bp2("--call", "p15e-bad-f6b"),
-                ("Type error: expected i64")(),
-                "Phase15E-bad-f6b -O2"
-              )
+        al_list("Built"),
+        "Phase15E build -O2 --check-contracts"
+      ),
+      [&]() -> AlVal {
+        return al_or(
+          xat_checks(
+            xat_call_ok(bp_chk, "p15e-run", exp_, "Phase15E -O2 --check-contracts"),
+            xat_cmd_call_ok(
+              bp_chk,
+              "--gc-size",
+              "65536",
+              "p15e-run",
+              exp_,
+              "Phase15E -O2 --check-contracts GC64K"
             ),
-            [&]() -> AlVal {
-              return xat_check_cli_rejects_loop(
-                cli_bin,
-                comp,
-                td,
+            _fail(bp1("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O1"),
+            _fail(bp2("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O2"),
+            _fail(
+              bp1("--call", "p15e-trap-div0-ls"),
+              ("Division by zero")(),
+              "Phase15E-trap-div0-ls -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-trap-div0-ls"),
+              ("Division by zero")(),
+              "Phase15E-trap-div0-ls -O2"
+            ),
+            _fail(bp1("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O1"),
+            _fail(bp2("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O2"),
+            _fail(bp1("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O1"),
+            _fail(bp2("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O2"),
+            _fail(bp1("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O1"),
+            _fail(bp2("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O2"),
+            _fail(
+              bp1("--call", "p15e-trap-bloop-typed"),
+              "first-trap"(),
+              "Phase15E-trap-bloop-typed -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-trap-bloop-typed"),
+              "first-trap"(),
+              "Phase15E-trap-bloop-typed -O2"
+            ),
+            _fail(bp1("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O1"),
+            _fail(bp2("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O2"),
+            _fail(
+              bp_chk("--call", "p15e-bad-ref"),
+              ("Contract violation")(),
+              "Phase15E-bad-ref -O2 --check-contracts"
+            ),
+            _fail(
+              bp1("--call", "p15e-bad-wrap"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-wrap -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-wrap"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-wrap -O2"
+            ),
+            _fail(bp1("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O1"),
+            _fail(bp2("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O2"),
+            _fail(
+              bp1("--call", "p15e-bad-f1-hi"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f1-hi -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-f1-hi"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f1-hi -O2"
+            ),
+            _fail(
+              bp1("--call", "p15e-bad-f2-let"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f2-let -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-f2-let"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f2-let -O2"
+            ),
+            _fail(
+              bp1("--call", "p15e-bad-f2-letstar"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f2-letstar -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-f2-letstar"),
+              ("Index out of bounds")(),
+              "Phase15E-bad-f2-letstar -O2"
+            ),
+            _fail(bp1("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O1"),
+            _fail(bp2("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O2"),
+            _fail(
+              bp1("--call", "p15e-bad-f6"),
+              ("Type error: expected i64")(),
+              "Phase15E-bad-f6 -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-f6"),
+              ("Type error: expected i64")(),
+              "Phase15E-bad-f6 -O2"
+            ),
+            _fail(
+              bp1("--call", "p15e-bad-f6b"),
+              ("Type error: expected i64")(),
+              "Phase15E-bad-f6b -O1"
+            ),
+            _fail(
+              bp2("--call", "p15e-bad-f6b"),
+              ("Type error: expected i64")(),
+              "Phase15E-bad-f6b -O2"
+            )
+          ),
+          [&]() -> AlVal {
+            return xat_check_cli_rejects_loop(
+              cli_bin,
+              comp,
+              td,
+              al_list(
                 al_list(
-                  al_list(
-                    "p15e_rej_ub_o1",
-                    "(def f () (if nil totally_unbound_xyz 42))\n",
-                    al_list("-O1"),
-                    al_list("Unbound variable", "totally_unbound_xyz"),
-                    "Phase15E-rej-dead-unbound -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_ub_o2",
-                    "(def f () (if nil totally_unbound_xyz 42))\n",
-                    al_list("-O2"),
-                    al_list("Unbound variable", "totally_unbound_xyz"),
-                    "Phase15E-rej-dead-unbound -O2"
-                  ),
-                  al_list(
-                    "p15e_rej_ar_o1",
-                    "(def f () (if nil (car 1 2) 42))\n",
-                    al_list("-O1"),
-                    al_list("Arity mismatch", "car"),
-                    "Phase15E-rej-dead-arity -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_ar_o2",
-                    "(def f () (if nil (car 1 2) 42))\n",
-                    al_list("-O2"),
-                    al_list("Arity mismatch", "car"),
-                    "Phase15E-rej-dead-arity -O2"
-                  ),
-                  al_list(
-                    "p15e_rej_ty_o1",
-                    "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
-                    al_list("-O1"),
-                    al_list("Type error", "f64+"),
-                    "Phase15E-rej-dead-type -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_ty_o2",
-                    "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
-                    al_list("-O2"),
-                    al_list("Type error", "f64+"),
-                    "Phase15E-rej-dead-type -O2"
-                  ),
-                  al_list(
-                    "p15e_rej_ty2_o1",
-                    "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
-                    al_list("-O1"),
-                    al_list("Type error", "f64+"),
-                    "Phase15E-rej-dead-type-ret -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_ty2_o2",
-                    "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
-                    al_list("-O2"),
-                    al_list("Type error", "f64+"),
-                    "Phase15E-rej-dead-type-ret -O2"
-                  ),
-                  al_list(
-                    "p15e_rej_lp_o1",
-                    "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
-                    al_list("-O1"),
-                    al_list("Arity mismatch", "xa-std-lparen"),
-                    "Phase15E-rej-dead-lparen1 -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_lp_o2",
-                    "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
-                    al_list("-O2"),
-                    al_list("Arity mismatch", "xa-std-lparen"),
-                    "Phase15E-rej-dead-lparen1 -O2"
-                  ),
-                  al_list(
-                    "p15e_rej_lam1032_o1",
-                    lam1032,
-                    al_list("-O1"),
-                    al_list("Too many function parameters (max 1030)"),
-                    "Phase15E-rej-dead-lam1032 -O1"
-                  ),
-                  al_list(
-                    "p15e_rej_lam1032_o2",
-                    lam1032,
-                    al_list("-O2"),
-                    al_list("Too many function parameters (max 1030)"),
-                    "Phase15E-rej-dead-lam1032 -O2"
-                  )
+                  "p15e_rej_ub_o1",
+                  "(def f () (if nil totally_unbound_xyz 42))\n",
+                  al_list("-O1"),
+                  al_list("Unbound variable", "totally_unbound_xyz"),
+                  "Phase15E-rej-dead-unbound -O1"
+                ),
+                al_list(
+                  "p15e_rej_ub_o2",
+                  "(def f () (if nil totally_unbound_xyz 42))\n",
+                  al_list("-O2"),
+                  al_list("Unbound variable", "totally_unbound_xyz"),
+                  "Phase15E-rej-dead-unbound -O2"
+                ),
+                al_list(
+                  "p15e_rej_ar_o1",
+                  "(def f () (if nil (car 1 2) 42))\n",
+                  al_list("-O1"),
+                  al_list("Arity mismatch", "car"),
+                  "Phase15E-rej-dead-arity -O1"
+                ),
+                al_list(
+                  "p15e_rej_ar_o2",
+                  "(def f () (if nil (car 1 2) 42))\n",
+                  al_list("-O2"),
+                  al_list("Arity mismatch", "car"),
+                  "Phase15E-rej-dead-arity -O2"
+                ),
+                al_list(
+                  "p15e_rej_ty_o1",
+                  "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
+                  al_list("-O1"),
+                  al_list("Type error", "f64+"),
+                  "Phase15E-rej-dead-type -O1"
+                ),
+                al_list(
+                  "p15e_rej_ty_o2",
+                  "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
+                  al_list("-O2"),
+                  al_list("Type error", "f64+"),
+                  "Phase15E-rej-dead-type -O2"
+                ),
+                al_list(
+                  "p15e_rej_ty2_o1",
+                  "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
+                  al_list("-O1"),
+                  al_list("Type error", "f64+"),
+                  "Phase15E-rej-dead-type-ret -O1"
+                ),
+                al_list(
+                  "p15e_rej_ty2_o2",
+                  "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
+                  al_list("-O2"),
+                  al_list("Type error", "f64+"),
+                  "Phase15E-rej-dead-type-ret -O2"
+                ),
+                al_list(
+                  "p15e_rej_lp_o1",
+                  "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
+                  al_list("-O1"),
+                  al_list("Arity mismatch", "xa-std-lparen"),
+                  "Phase15E-rej-dead-lparen1 -O1"
+                ),
+                al_list(
+                  "p15e_rej_lp_o2",
+                  "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
+                  al_list("-O2"),
+                  al_list("Arity mismatch", "xa-std-lparen"),
+                  "Phase15E-rej-dead-lparen1 -O2"
+                ),
+                al_list(
+                  "p15e_rej_lam1032_o1",
+                  lam1032,
+                  al_list("-O1"),
+                  al_list("Too many function parameters (max 1030)"),
+                  "Phase15E-rej-dead-lam1032 -O1"
+                ),
+                al_list(
+                  "p15e_rej_lam1032_o2",
+                  lam1032,
+                  al_list("-O2"),
+                  al_list("Too many function parameters (max 1030)"),
+                  "Phase15E-rej-dead-lam1032 -O2"
                 )
-              );
-            }
-          );
-        }
-      )
+              )
+            );
+          }
+        );
+      }
     )
-  );
+  ));
 }
 
 /// Phase 16: run Sprint 1-2 compiler optimizations (16A-16C), AVX2 packed vectors + TCP (16D), and DCE/CSE/LICM/BCE soundness (16E).
@@ -2191,221 +2187,217 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     "",
     "Phase16C build pos"
   );
-  return xat_bind_ok(
-    ok(_out, _err),
-    eb,
-    al_or(
-      xat_expect_ok_tokens(
-        al_list(bp_pos, "--call", "p16c-run"),
-        al_list("hi", "10", "(42 (11 21) \"hello-caps\" 42)"),
-        "Phase16C run pos"
-      ),
-      [&]() -> AlVal {
-        return xat_bind_ok(
-          okd(outd, _errd),
-          xat_exec_check(
-            al_list(
-              cli_bin,
-              "--compiler",
-              comp,
-              "--file",
-              lp_dyn,
-              "--caps",
-              "io",
-              "-O2",
-              "--bin",
-              bp_dyn
-            ),
-            "",
-            "Phase16C build dyn"
+  return xat_bind_ok(ok(_out, _err), eb, al_or(
+    xat_expect_ok_tokens(
+      al_list(bp_pos, "--call", "p16c-run"),
+      al_list("hi", "10", "(42 (11 21) \"hello-caps\" 42)"),
+      "Phase16C run pos"
+    ),
+    [&]() -> AlVal {
+      return xat_bind_ok(
+        okd(outd, _errd),
+        xat_exec_check(
+          al_list(
+            cli_bin,
+            "--compiler",
+            comp,
+            "--file",
+            lp_dyn,
+            "--caps",
+            "io",
+            "-O2",
+            "--bin",
+            bp_dyn
           ),
-          al_or(
-            xat_call_ok(bp_dyn, "p16c-dyn-run", "5\n6\n(6 7)", "Phase16C run dyn"),
-            [&]() -> AlVal {
-              return al_or(
-                xat_check_cli_rejects_loop(
-                  cli_bin,
-                  comp,
-                  td,
+          "",
+          "Phase16C build dyn"
+        ),
+        al_or(
+          xat_call_ok(bp_dyn, "p16c-dyn-run", "5\n6\n(6 7)", "Phase16C run dyn"),
+          [&]() -> AlVal {
+            return al_or(
+              xat_check_cli_rejects_loop(
+                cli_bin,
+                comp,
+                td,
+                al_list(
                   al_list(
-                    al_list(
-                      "p16c_rej_unann_bi",
-                      "(def f () (print 1))\n",
-                      nullptr,
-                      al_list("Capability error", "pure by default"),
-                      "Phase16C-rej-unann-builtin"
-                    ),
-                    al_list(
-                      "p16c_rej_unann_call",
-                      "(def h (x) !io (print x))\n(def f (x) (h x))\n",
-                      nullptr,
-                      al_list("Capability error", "!io"),
-                      "Phase16C-rej-unann-helper"
-                    ),
-                    al_list(
-                      "p16c_rej_bang_pure",
-                      "(def f (x) !pure x)\n",
-                      nullptr,
-                      al_list("Capability error", "!pure is removed"),
-                      "Phase16C-rej-bang-pure"
-                    ),
-                    al_list(
-                      "p16c_rej_none",
-                      "(def f () !io 1)\n",
-                      al_list("--caps", "none"),
-                      al_list("Capability error", "declared !io", "--caps"),
-                      "Phase16C-rej-caps-none"
-                    ),
-                    al_list(
-                      "p16c_rej_defvar",
-                      "(defvar pg 0)\n(def f () 1)\n",
-                      nullptr,
-                      al_list("Pure error"),
-                      "Phase16C-rej-defvar"
-                    ),
-                    al_list(
-                      "p16c_rej_setq",
-                      "(def f () (let ((x 1)) (setq x 2) x))\n",
-                      nullptr,
-                      al_list("Pure error"),
-                      "Phase16C-rej-setq"
-                    ),
-                    al_list(
-                      "p16c_rej_while",
-                      "(def f () (while t 1))\n",
-                      nullptr,
-                      al_list("Pure error"),
-                      "Phase16C-rej-while"
-                    ),
-                    al_list(
-                      "p16c_rej_esc_bi",
-                      "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map print '(1 2)))\n",
-                      nullptr,
-                      al_list("Capability error", "cannot escape", "!dyn"),
-                      "Phase16C-rej-escape-builtin"
-                    ),
-                    al_list(
-                      "p16c_rej_esc_lam",
-                      "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map (lambda (x) (print x) x) '(1 2)))\n",
-                      nullptr,
-                      al_list("Capability error", "cannot escape", "!dyn"),
-                      "Phase16C-rej-escape-lambda"
-                    ),
-                    al_list(
-                      "p16c_rej_missing_dyn",
-                      "(def my-map (f xs) (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () (!io !dyn) (my-map (lambda (x) (print x) x) '(1 2)))\n",
-                      nullptr,
-                      al_list("Capability error", "dynamic closure call requires !dyn"),
-                      "Phase16C-rej-missing-dyn"
-                    ),
-                    al_list(
-                      "p16c_rej_pmap_lam",
-                      "(def run () (!actors !io) (pmap (lambda (x) (print x) x) '(1 2)))\n",
-                      nullptr,
-                      al_list("Capability error", "pmap worker function must be pure"),
-                      "Phase16C-rej-pmap-impure-lam"
-                    ),
-                    al_list(
-                      "p16c_rej_pmap_fn",
-                      "(def log-v (x) !io (print x) x)\n(def run () (!actors !io) (pmap log-v '(1 2)))\n",
-                      nullptr,
-                      al_list("Capability error", "pmap target", "must be pure"),
-                      "Phase16C-rej-pmap-impure-fn"
-                    ),
-                    al_list(
-                      "p16c_rej_dyn_call",
-                      "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-fn (f x) (dyn-call f x))\n",
-                      nullptr,
-                      al_list("Capability error", "!dyn"),
-                      "Phase16C-rej-dyn-call"
-                    ),
-                    al_list(
-                      "p16c_rej_dyn_esc",
-                      "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-esc () dyn-call)\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-dyn-esc"
-                    ),
-                    al_list(
-                      "p16c_rej_dyn_lam",
-                      "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-lam () (lambda (f x) (dyn-call f x)))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-dyn-lam"
-                    ),
-                    al_list(
-                      "p16c_rej_pmap_ind",
-                      "(def mk () (!io !dyn) (lambda (x) (print x) x))\n(def run-w1 (fs) (!actors !dyn) (pmap (lambda (f) (funcall f 1)) fs))\n(def main () (!io !actors !dyn) (run-w1 (list (mk))))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-pmap-ind"
-                    ),
-                    al_list(
-                      "p16c_rej_pmap_dyn",
-                      "(def dyn-call (f x) !dyn (funcall f x))\n(def run-w2 (fs) !actors (pmap (lambda (f) (dyn-call f 1)) fs))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-pmap-dyn"
-                    ),
-                    al_list(
-                      "p16c_rej_top_ind",
-                      "(def mk () (!io !dyn) (lambda (x) (print x)))\n(def id (x) x)\n((id (mk)) 42)\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-top-ind"
-                    ),
-                    al_list(
-                      "p16c_rej_pmap_funcall",
-                      "(def mk () (!io !dyn) (lambda () (print 42)))\n(def run-s (fs) !actors (pmap funcall fs))\n(def main () (!io !actors !dyn) (run-s (list (mk))))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-pmap-funcall"
-                    ),
-                    al_list(
-                      "p16c_rej_fc_funcall",
-                      "(def pure-c (f x) (funcall funcall f x))\n(def main () (!io !dyn) (pure-c (lambda (v) (print v) v) 42))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-fc-funcall"
-                    ),
-                    al_list(
-                      "p16c_rej_fc_pmap",
-                      "(def run-fp (xs) (!actors !io !dyn) (funcall pmap (lambda (x) (print x) x) xs))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-fc-pmap"
-                    ),
-                    al_list(
-                      "p16c_rej_esc_pmap",
-                      "(def run-ep (xs) (!actors !io !dyn) (let ((p pmap)) (funcall p (lambda (x) (print x) x) xs)))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-esc-pmap"
-                    ),
-                    al_list(
-                      "p16c_rej_fc_spawn",
-                      "(def mk () (!io !dyn) (lambda () (print 1)))\n(def run-fs (f) !actors (funcall spawn f nil))\n(def main () (!io !actors !dyn) (run-fs (mk)))\n",
-                      nullptr,
-                      al_list("Capability error"),
-                      "Phase16C-rej-fc-spawn"
-                    )
+                    "p16c_rej_unann_bi",
+                    "(def f () (print 1))\n",
+                    nullptr,
+                    al_list("Capability error", "pure by default"),
+                    "Phase16C-rej-unann-builtin"
+                  ),
+                  al_list(
+                    "p16c_rej_unann_call",
+                    "(def h (x) !io (print x))\n(def f (x) (h x))\n",
+                    nullptr,
+                    al_list("Capability error", "!io"),
+                    "Phase16C-rej-unann-helper"
+                  ),
+                  al_list(
+                    "p16c_rej_bang_pure",
+                    "(def f (x) !pure x)\n",
+                    nullptr,
+                    al_list("Capability error", "!pure is removed"),
+                    "Phase16C-rej-bang-pure"
+                  ),
+                  al_list(
+                    "p16c_rej_none",
+                    "(def f () !io 1)\n",
+                    al_list("--caps", "none"),
+                    al_list("Capability error", "declared !io", "--caps"),
+                    "Phase16C-rej-caps-none"
+                  ),
+                  al_list(
+                    "p16c_rej_defvar",
+                    "(defvar pg 0)\n(def f () 1)\n",
+                    nullptr,
+                    al_list("Pure error"),
+                    "Phase16C-rej-defvar"
+                  ),
+                  al_list(
+                    "p16c_rej_setq",
+                    "(def f () (let ((x 1)) (setq x 2) x))\n",
+                    nullptr,
+                    al_list("Pure error"),
+                    "Phase16C-rej-setq"
+                  ),
+                  al_list(
+                    "p16c_rej_while",
+                    "(def f () (while t 1))\n",
+                    nullptr,
+                    al_list("Pure error"),
+                    "Phase16C-rej-while"
+                  ),
+                  al_list(
+                    "p16c_rej_esc_bi",
+                    "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map print '(1 2)))\n",
+                    nullptr,
+                    al_list("Capability error", "cannot escape", "!dyn"),
+                    "Phase16C-rej-escape-builtin"
+                  ),
+                  al_list(
+                    "p16c_rej_esc_lam",
+                    "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map (lambda (x) (print x) x) '(1 2)))\n",
+                    nullptr,
+                    al_list("Capability error", "cannot escape", "!dyn"),
+                    "Phase16C-rej-escape-lambda"
+                  ),
+                  al_list(
+                    "p16c_rej_missing_dyn",
+                    "(def my-map (f xs) (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () (!io !dyn) (my-map (lambda (x) (print x) x) '(1 2)))\n",
+                    nullptr,
+                    al_list("Capability error", "dynamic closure call requires !dyn"),
+                    "Phase16C-rej-missing-dyn"
+                  ),
+                  al_list(
+                    "p16c_rej_pmap_lam",
+                    "(def run () (!actors !io) (pmap (lambda (x) (print x) x) '(1 2)))\n",
+                    nullptr,
+                    al_list("Capability error", "pmap worker function must be pure"),
+                    "Phase16C-rej-pmap-impure-lam"
+                  ),
+                  al_list(
+                    "p16c_rej_pmap_fn",
+                    "(def log-v (x) !io (print x) x)\n(def run () (!actors !io) (pmap log-v '(1 2)))\n",
+                    nullptr,
+                    al_list("Capability error", "pmap target", "must be pure"),
+                    "Phase16C-rej-pmap-impure-fn"
+                  ),
+                  al_list(
+                    "p16c_rej_dyn_call",
+                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-fn (f x) (dyn-call f x))\n",
+                    nullptr,
+                    al_list("Capability error", "!dyn"),
+                    "Phase16C-rej-dyn-call"
+                  ),
+                  al_list(
+                    "p16c_rej_dyn_esc",
+                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-esc () dyn-call)\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-dyn-esc"
+                  ),
+                  al_list(
+                    "p16c_rej_dyn_lam",
+                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-lam () (lambda (f x) (dyn-call f x)))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-dyn-lam"
+                  ),
+                  al_list(
+                    "p16c_rej_pmap_ind",
+                    "(def mk () (!io !dyn) (lambda (x) (print x) x))\n(def run-w1 (fs) (!actors !dyn) (pmap (lambda (f) (funcall f 1)) fs))\n(def main () (!io !actors !dyn) (run-w1 (list (mk))))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-pmap-ind"
+                  ),
+                  al_list(
+                    "p16c_rej_pmap_dyn",
+                    "(def dyn-call (f x) !dyn (funcall f x))\n(def run-w2 (fs) !actors (pmap (lambda (f) (dyn-call f 1)) fs))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-pmap-dyn"
+                  ),
+                  al_list(
+                    "p16c_rej_top_ind",
+                    "(def mk () (!io !dyn) (lambda (x) (print x)))\n(def id (x) x)\n((id (mk)) 42)\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-top-ind"
+                  ),
+                  al_list(
+                    "p16c_rej_pmap_funcall",
+                    "(def mk () (!io !dyn) (lambda () (print 42)))\n(def run-s (fs) !actors (pmap funcall fs))\n(def main () (!io !actors !dyn) (run-s (list (mk))))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-pmap-funcall"
+                  ),
+                  al_list(
+                    "p16c_rej_fc_funcall",
+                    "(def pure-c (f x) (funcall funcall f x))\n(def main () (!io !dyn) (pure-c (lambda (v) (print v) v) 42))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-fc-funcall"
+                  ),
+                  al_list(
+                    "p16c_rej_fc_pmap",
+                    "(def run-fp (xs) (!actors !io !dyn) (funcall pmap (lambda (x) (print x) x) xs))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-fc-pmap"
+                  ),
+                  al_list(
+                    "p16c_rej_esc_pmap",
+                    "(def run-ep (xs) (!actors !io !dyn) (let ((p pmap)) (funcall p (lambda (x) (print x) x) xs)))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-esc-pmap"
+                  ),
+                  al_list(
+                    "p16c_rej_fc_spawn",
+                    "(def mk () (!io !dyn) (lambda () (print 1)))\n(def run-fs (f) !actors (funcall spawn f nil))\n(def main () (!io !actors !dyn) (run-fs (mk)))\n",
+                    nullptr,
+                    al_list("Capability error"),
+                    "Phase16C-rej-fc-spawn"
                   )
-                ),
-                [&]() -> AlVal {
-                  return al_or(
-                    xat_check_p16c_xao(linker_bin, comp, td),
-                    [&]() -> AlVal {
-                      return xat_check_p16c_xao_targ(linker_bin, comp, td);
-                    }
-                  );
-                }
-              );
-            }
-          )
-        );
-      }
-    )
-  );
+                )
+              ),
+              [&]() -> AlVal {
+                return al_or(
+                  xat_check_p16c_xao(linker_bin, comp, td),
+                  [&]() -> AlVal {
+                    return xat_check_p16c_xao_targ(linker_bin, comp, td);
+                  }
+                );
+              }
+            );
+          }
+        )
+      );
+    }
+  ));
 }
 
 /// Phase 17D: verify selective `recv-match` (`:when` guards, `:after 0`/25ms real wait, FIFO preservation, ADT patterns) under `--caps actors`.
@@ -2963,308 +2955,306 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
   const auto xd = xat_path_join(td, "p17a_xao_xif2");
   const auto rd = "(def ok-err (th) !try (let ((r (xa-try th))) (if (and (vecp r) (eq (at r 0) 'ok)) (list 'ok (at r 1)) (list 'err (at r 1)))))\n(def dyn-id (x) x)\n";
   (void)(al_sys_mkdir(xd));
-  return xat_first_err(
-    al_list(
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n01-f64",
-        al_list(
-          al_cons("u1.aln", "(type Real f64)\n"),
-          al_cons("u2.aln", "(struct Pt (x Real) (y Real))\n(def make-real-pt () -> Pt (make-pt 1.5 2.5))\n"),
-          al_cons("u3.aln", al_cat(rd, "(def read-pt ((p Pt)) (match p ((Pt a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (read-pt (make-real-pt)))) (ok-err (lambda () (read-pt (dyn-id (vec '__struct_pt \"F\" \"S\")))))))\n"))
-        ),
-        nullptr,
-        "((ok (1.5 2.5)) (err \"Runtime type error\\n\"))"
+  return xat_first_err(al_list(
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n01-f64",
+      al_list(
+        al_cons("u1.aln", "(type Real f64)\n"),
+        al_cons("u2.aln", "(struct Pt (x Real) (y Real))\n(def make-real-pt () -> Pt (make-pt 1.5 2.5))\n"),
+        al_cons("u3.aln", al_cat(rd, "(def read-pt ((p Pt)) (match p ((Pt a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (read-pt (make-real-pt)))) (ok-err (lambda () (read-pt (dyn-id (vec '__struct_pt \"F\" \"S\")))))))\n"))
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n01-i64",
-        al_list(
-          al_cons("u1.aln", "(type Num i64)\n"),
-          al_cons("u2.aln", "(struct Pair2 (x Num) (y Num))\n(def make-num-pair () -> Pair2 (make-pair2 1 2))\n"),
-          al_cons("u3.aln", al_cat(rd, "(def read-p ((p Pair2)) (match p ((Pair2 a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (read-p (make-num-pair)))) (ok-err (lambda () (read-p (dyn-id (vec '__struct_pair2 \"F\" \"S\")))))))\n"))
-        ),
-        nullptr,
-        "((ok (1 2)) (err \"Runtime type error\\n\"))"
+      nullptr,
+      "((ok (1.5 2.5)) (err \"Runtime type error\\n\"))"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n01-i64",
+      al_list(
+        al_cons("u1.aln", "(type Num i64)\n"),
+        al_cons("u2.aln", "(struct Pair2 (x Num) (y Num))\n(def make-num-pair () -> Pair2 (make-pair2 1 2))\n"),
+        al_cons("u3.aln", al_cat(rd, "(def read-p ((p Pair2)) (match p ((Pair2 a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (read-p (make-num-pair)))) (ok-err (lambda () (read-p (dyn-id (vec '__struct_pair2 \"F\" \"S\")))))))\n"))
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n01-one-field",
-        al_list(
-          al_cons("u1.aln", "(type Score i64)\n"),
-          al_cons("u2.aln", "(struct Wrap (x Score))\n(def make-w () -> Wrap (make-wrap 7))\n"),
-          al_cons("u3.aln", "(def read-w ((w Wrap)) (match w ((Wrap a) (+ a 1))))\n(def main () (read-w (make-w)))\n")
-        ),
-        nullptr,
-        "8"
+      nullptr,
+      "((ok (1 2)) (err \"Runtime type error\\n\"))"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n01-one-field",
+      al_list(
+        al_cons("u1.aln", "(type Score i64)\n"),
+        al_cons("u2.aln", "(struct Wrap (x Score))\n(def make-w () -> Wrap (make-wrap 7))\n"),
+        al_cons("u3.aln", "(def read-w ((w Wrap)) (match w ((Wrap a) (+ a 1))))\n(def main () (read-w (make-w)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n01-one-field-struct",
-        al_list(
-          al_cons("u1.aln", "(struct Pt (x f64) (y f64))\n"),
-          al_cons("u2.aln", "(struct Hold (p Pt))\n(def mk-h () -> Hold (make-hold (make-pt 1.5 2.5)))\n"),
-          al_cons("u3.aln", "(def rd ((h Hold)) (match h ((Hold p) (pt-y p))))\n(def main () (rd (mk-h)))\n")
-        ),
-        nullptr,
-        "2.5"
+      nullptr,
+      "8"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n01-one-field-struct",
+      al_list(
+        al_cons("u1.aln", "(struct Pt (x f64) (y f64))\n"),
+        al_cons("u2.aln", "(struct Hold (p Pt))\n(def mk-h () -> Hold (make-hold (make-pt 1.5 2.5)))\n"),
+        al_cons("u3.aln", "(def rd ((h Hold)) (match h ((Hold p) (pt-y p))))\n(def main () (rd (mk-h)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-self-struct",
-        al_list(
-          al_cons("u1.aln", "(def get-i ((b (Box i64))) -> i64 (box-val b))\n"),
-          al_cons("u2.aln", "(struct (Box a) (val a))\n(def main () -> i64 (get-i \"nope\"))\n")
-        ),
-        true,
-        "argument to get-i expected struct:box, got str"
+      nullptr,
+      "2.5"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-self-struct",
+      al_list(
+        al_cons("u1.aln", "(def get-i ((b (Box i64))) -> i64 (box-val b))\n"),
+        al_cons("u2.aln", "(struct (Box a) (val a))\n(def main () -> i64 (get-i \"nope\"))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-self-alias",
-        al_list(
-          al_cons("u1.aln", "(def get-s ((s Score)) -> Score (+ s 1))\n"),
-          al_cons("u2.aln", "(type Score i64)\n(def main () -> i64 (get-s 41))\n")
-        ),
-        nullptr,
-        "42"
+      true,
+      "argument to get-i expected struct:box, got str"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-self-alias",
+      al_list(
+        al_cons("u1.aln", "(def get-s ((s Score)) -> Score (+ s 1))\n"),
+        al_cons("u2.aln", "(type Score i64)\n(def main () -> i64 (get-s 41))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-generic-struct",
-        al_list(
-          al_cons("u1.aln", "(struct (Box a) (val a))\n"),
-          al_cons("u2.aln", "(def get-i ((b (Box i64))) -> i64 (box-val b))\n"),
-          al_cons("u3.aln", "(def main () -> i64 (get-i \"nope\"))\n")
-        ),
-        true,
-        "argument to get-i expected struct:box, got str"
+      nullptr,
+      "42"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-generic-struct",
+      al_list(
+        al_cons("u1.aln", "(struct (Box a) (val a))\n"),
+        al_cons("u2.aln", "(def get-i ((b (Box i64))) -> i64 (box-val b))\n"),
+        al_cons("u3.aln", "(def main () -> i64 (get-i \"nope\"))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-param-alias",
-        al_list(
-          al_cons("u1.aln", "(type (MyFn a) (fn (a) a))\n"),
-          al_cons("u2.aln", "(def call-f ((f (MyFn i64))) -> i64 (funcall f 1))\n"),
-          al_cons("u3.aln", "(def main () -> i64 (call-f 42))\n")
-        ),
-        true,
-        "argument to call-f expected fn, got i64"
+      true,
+      "argument to get-i expected struct:box, got str"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-param-alias",
+      al_list(
+        al_cons("u1.aln", "(type (MyFn a) (fn (a) a))\n"),
+        al_cons("u2.aln", "(def call-f ((f (MyFn i64))) -> i64 (funcall f 1))\n"),
+        al_cons("u3.aln", "(def main () -> i64 (call-f 42))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-ret-alias",
-        al_list(
-          al_cons("u1.aln", "(type (MyL a) (list a))\n"),
-          al_cons("u2.aln", "(def mk () -> (MyL i64) (list 1))\n"),
-          al_cons("u3.aln", "(def main () -> str (car (mk)))\n")
-        ),
-        true,
-        "return expected str, got i64"
+      true,
+      "argument to call-f expected fn, got i64"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-ret-alias",
+      al_list(
+        al_cons("u1.aln", "(type (MyL a) (list a))\n"),
+        al_cons("u2.aln", "(def mk () -> (MyL i64) (list 1))\n"),
+        al_cons("u3.aln", "(def main () -> str (car (mk)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "n02-zero-arity-alias",
-        al_list(
-          al_cons("u1.aln", "(type Score i64)\n"),
-          al_cons("u2.aln", "(def inc-score ((s Score)) -> Score (+ s 1))\n"),
-          al_cons("u3.aln", "(def main () -> i64 (inc-score 41))\n")
-        ),
-        nullptr,
-        "42"
+      true,
+      "return expected str, got i64"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "n02-zero-arity-alias",
+      al_list(
+        al_cons("u1.aln", "(type Score i64)\n"),
+        al_cons("u2.aln", "(def inc-score ((s Score)) -> Score (+ s 1))\n"),
+        al_cons("u3.aln", "(def main () -> i64 (inc-score 41))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "br04-fn-alias-f64",
-        al_list(
-          al_cons("u1.aln", "(type Real f64)\n"),
-          al_cons("u2.aln", "(def real (x) x)\n(struct Pt (x Real) (y Real))\n(def mk-pt-dyn (a b) (make-pt a b))\n"),
-          al_cons("u3.aln", al_cat(rd, "(def rd-pt ((p Pt)) (match p ((Pt a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (rd-pt (make-pt 1.5 2.5)))) (ok-err (lambda () (rd-pt (dyn-id (vec '__struct_pt \"FORGED\" \"BAD\")))))))\n"))
-        ),
-        nullptr,
-        "((ok (1.5 2.5)) (err \"Runtime type error\\n\"))"
+      nullptr,
+      "42"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "br04-fn-alias-f64",
+      al_list(
+        al_cons("u1.aln", "(type Real f64)\n"),
+        al_cons("u2.aln", "(def real (x) x)\n(struct Pt (x Real) (y Real))\n(def mk-pt-dyn (a b) (make-pt a b))\n"),
+        al_cons("u3.aln", al_cat(rd, "(def rd-pt ((p Pt)) (match p ((Pt a b) (list a b))))\n(def main () !try (list (ok-err (lambda () (rd-pt (make-pt 1.5 2.5)))) (ok-err (lambda () (rd-pt (dyn-id (vec '__struct_pt \"FORGED\" \"BAD\")))))))\n"))
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "br04-fn-alias-one-field",
-        al_list(
-          al_cons("u1.aln", "(type Score i64)\n"),
-          al_cons("u2.aln", "(def score (x) x)\n(struct Wrap (x Score))\n(def mk-w () -> Wrap (make-wrap 42))\n"),
-          al_cons("u3.aln", "(def main () -> i64 (match (mk-w) ((Wrap x) x)))\n")
-        ),
-        nullptr,
-        "42"
+      nullptr,
+      "((ok (1.5 2.5)) (err \"Runtime type error\\n\"))"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "br04-fn-alias-one-field",
+      al_list(
+        al_cons("u1.aln", "(type Score i64)\n"),
+        al_cons("u2.aln", "(def score (x) x)\n(struct Wrap (x Score))\n(def mk-w () -> Wrap (make-wrap 42))\n"),
+        al_cons("u3.aln", "(def main () -> i64 (match (mk-w) ((Wrap x) x)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "br01-gen-stub-any",
-        al_list(
-          al_cons("u1.aln", "(def (id a) ((x a)) -> a x)\n"),
-          al_cons("u2.aln", "(def dyn-box () -> any 42)\n(def take-str ((s str)) -> i64 (string-length s))\n(def main () -> i64 (let ((v (id (dyn-box)))) (if (stringp v) (take-str v) 0)))\n")
-        ),
-        nullptr,
-        "0"
+      nullptr,
+      "42"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "br01-gen-stub-any",
+      al_list(
+        al_cons("u1.aln", "(def (id a) ((x a)) -> a x)\n"),
+        al_cons("u2.aln", "(def dyn-box () -> any 42)\n(def take-str ((s str)) -> i64 (string-length s))\n(def main () -> i64 (let ((v (id (dyn-box)))) (if (stringp v) (take-str v) 0)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "br02-ret-refinement",
-        al_list(
-          al_cons("u1.aln", "(def my-ok (x) (> x 0))\n(def f ((x i64)) -> (i64 (my-ok x)) (+ x 1))\n"),
-          al_cons("u2.aln", "(def main () -> i64 (f 41))\n")
-        ),
-        nullptr,
-        "42"
+      nullptr,
+      "0"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "br02-ret-refinement",
+      al_list(
+        al_cons("u1.aln", "(def my-ok (x) (> x 0))\n(def f ((x i64)) -> (i64 (my-ok x)) (+ x 1))\n"),
+        al_cons("u2.aln", "(def main () -> i64 (f 41))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "ar04-reserved-private",
-        al_list(
-          al_cons("u1.aln", "(def main () (pvec-len (pvec-push (pvec-empty) 1)))\n"),
-          al_cons("u2.aln", "(def xa-pvec-len (pv) 1000)\n")
-        ),
-        true,
-        "Reserved internal name: xa-pvec-len"
+      nullptr,
+      "42"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "ar04-reserved-private",
+      al_list(
+        al_cons("u1.aln", "(def main () (pvec-len (pvec-push (pvec-empty) 1)))\n"),
+        al_cons("u2.aln", "(def xa-pvec-len (pv) 1000)\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "r3-reserved-data-parse",
-        al_list(
-          al_cons("u1.aln", "(data Fake (xa-std-parse-lisp-try (x any)))\n"),
-          al_cons("u2.aln", "(def main () !try (xa-std-parse-lisp-try \"(+ 1 2)\"))\n")
-        ),
-        true,
-        "Reserved internal name: xa-std-parse-lisp-try"
+      true,
+      "Reserved internal name: xa-pvec-len"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "r3-reserved-data-parse",
+      al_list(
+        al_cons("u1.aln", "(data Fake (xa-std-parse-lisp-try (x any)))\n"),
+        al_cons("u2.aln", "(def main () !try (xa-std-parse-lisp-try \"(+ 1 2)\"))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "r3-reserved-struct-pred",
-        al_list(
-          al_cons("u1.aln", "(struct xa-pvec-ok (v i64))\n"),
-          al_cons("u2.aln", "(def main () (xa-pvec-ok-p (pvec-empty)))\n")
-        ),
-        true,
-        "Reserved internal name: xa-pvec-ok-p"
+      true,
+      "Reserved internal name: xa-std-parse-lisp-try"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "r3-reserved-struct-pred",
+      al_list(
+        al_cons("u1.aln", "(struct xa-pvec-ok (v i64))\n"),
+        al_cons("u2.aln", "(def main () (xa-pvec-ok-p (pvec-empty)))\n")
       ),
-      xat_p17ovr_case(
-        linker_bin,
-        comp,
-        xd,
-        "r3-reserved-struct-acc",
-        al_list(
-          al_cons("u1.aln", "(struct xa-pvec (len i64) (ref i64))\n"),
-          al_cons("u2.aln", "(def main () (xa-pvec-len (pvec-empty)))\n")
-        ),
-        true,
-        "Reserved internal name: xa-pvec-len"
+      true,
+      "Reserved internal name: xa-pvec-ok-p"
+    ),
+    xat_p17ovr_case(
+      linker_bin,
+      comp,
+      xd,
+      "r3-reserved-struct-acc",
+      al_list(
+        al_cons("u1.aln", "(struct xa-pvec (len i64) (ref i64))\n"),
+        al_cons("u2.aln", "(def main () (xa-pvec-len (pvec-empty)))\n")
       ),
-      [&]() -> AlVal {
-        const auto src = xat_put_file(xd, "br06_src.aln", "(type Real f64)\n(struct Pt (x Real))\n");
-        const auto trail = xat_put_file(
-          xd,
-          "br06_items.aln",
-          "((xif-meta (__xa_type_meta \"real\" 0 nil f64)))\n(trailing-junk 1 2 3)\n"
-        );
-        const auto pt_unit = xat_put_file(xd, "r3_pt_unit.aln", "(def main () 42)\n");
-        const auto pt_bad_arity = xat_put_file(xd, "r3_pt_bad_arity.aln", "(xao-pre-types ((\"real\" \"not-a-num\")))\n");
-        const auto pt_bad_len1 = xat_put_file(xd, "r3_pt_bad_len1.aln", "(xao-pre-types)\n");
-        const auto pt_bad_len3 = xat_put_file(xd, "r3_pt_bad_len3.aln", "(xao-pre-types ((\"real\" 0)) extra)\n");
-        return xat_checks(
-          _fail(
-            comp(
-              "--call",
-              "xa-xao-iface-with",
-              "--aln-file-arg",
-              src,
-              "--aln-file-arg",
-              trail,
-              "--raw"
-            ),
-            ("Malformed XAO extforms")(),
-            "Phase17A-xao-br06-trailing-extforms"
+      true,
+      "Reserved internal name: xa-pvec-len"
+    ),
+    [&]() -> AlVal {
+      const auto src = xat_put_file(xd, "br06_src.aln", "(type Real f64)\n(struct Pt (x Real))\n");
+      const auto trail = xat_put_file(
+        xd,
+        "br06_items.aln",
+        "((xif-meta (__xa_type_meta \"real\" 0 nil f64)))\n(trailing-junk 1 2 3)\n"
+      );
+      const auto pt_unit = xat_put_file(xd, "r3_pt_unit.aln", "(def main () 42)\n");
+      const auto pt_bad_arity = xat_put_file(xd, "r3_pt_bad_arity.aln", "(xao-pre-types ((\"real\" \"not-a-num\")))\n");
+      const auto pt_bad_len1 = xat_put_file(xd, "r3_pt_bad_len1.aln", "(xao-pre-types)\n");
+      const auto pt_bad_len3 = xat_put_file(xd, "r3_pt_bad_len3.aln", "(xao-pre-types ((\"real\" 0)) extra)\n");
+      return xat_checks(
+        _fail(
+          comp(
+            "--call",
+            "xa-xao-iface-with",
+            "--aln-file-arg",
+            src,
+            "--aln-file-arg",
+            trail,
+            "--raw"
           ),
-          _fail(
-            comp(
-              "--call",
-              "xa-xao-expand-unit",
-              "--aln-file-arg",
-              pt_unit,
-              "--aln-file-arg",
-              pt_bad_arity,
-              "--arg",
-              "0",
-              "--raw"
-            ),
-            ("Malformed XAO macro prelude type header")(),
-            "Phase17A-xao-r3-pre-types-nonnum-arity"
+          ("Malformed XAO extforms")(),
+          "Phase17A-xao-br06-trailing-extforms"
+        ),
+        _fail(
+          comp(
+            "--call",
+            "xa-xao-expand-unit",
+            "--aln-file-arg",
+            pt_unit,
+            "--aln-file-arg",
+            pt_bad_arity,
+            "--arg",
+            "0",
+            "--raw"
           ),
-          _fail(
-            comp(
-              "--call",
-              "xa-xao-expand-unit",
-              "--aln-file-arg",
-              pt_unit,
-              "--aln-file-arg",
-              pt_bad_len1,
-              "--arg",
-              "0",
-              "--raw"
-            ),
-            ("Malformed XAO macro prelude type headers")(),
-            "Phase17A-xao-r3-pre-types-len1"
+          ("Malformed XAO macro prelude type header")(),
+          "Phase17A-xao-r3-pre-types-nonnum-arity"
+        ),
+        _fail(
+          comp(
+            "--call",
+            "xa-xao-expand-unit",
+            "--aln-file-arg",
+            pt_unit,
+            "--aln-file-arg",
+            pt_bad_len1,
+            "--arg",
+            "0",
+            "--raw"
           ),
-          _fail(
-            comp(
-              "--call",
-              "xa-xao-expand-unit",
-              "--aln-file-arg",
-              pt_unit,
-              "--aln-file-arg",
-              pt_bad_len3,
-              "--arg",
-              "0",
-              "--raw"
-            ),
-            ("Malformed XAO macro prelude type headers")(),
-            "Phase17A-xao-r3-pre-types-len3"
-          )
-        );
-      }()
-    )
-  );
+          ("Malformed XAO macro prelude type headers")(),
+          "Phase17A-xao-r3-pre-types-len1"
+        ),
+        _fail(
+          comp(
+            "--call",
+            "xa-xao-expand-unit",
+            "--aln-file-arg",
+            pt_unit,
+            "--aln-file-arg",
+            pt_bad_len3,
+            "--arg",
+            "0",
+            "--raw"
+          ),
+          ("Malformed XAO macro prelude type headers")(),
+          "Phase17A-xao-r3-pre-types-len3"
+        )
+      );
+    }()
+  ));
 }
 
 /// Phase 17A XAO single-field checks for units the refinement pass rewrites (a sibling alias, a sibling refined alias,

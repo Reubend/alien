@@ -109,241 +109,229 @@ xa_air_rt_core_str_part_1() ->
 %% Core string and symbol routines rt_str_append2 through rt_str_fill2 (part 2 of 9 of xa-air-rt-core-str-routines).
 % local
 xa_air_rt_core_str_part_2() ->
-    [
+    [[routine, "rt_str_append2", [[a, val], [b, val]], '->', [val], [attrs, noguard], [
+        'if',
         [
-            routine,
-            "rt_str_append2",
-            [[a, val], [b, val]],
-            '->',
-            [val],
-            [attrs, noguard],
+            'or',
+            ['!=', ['and', ['or', ['xor', ['val->i64', a], 2], ['xor', ['val->i64', b], 2]], 7], 0],
+            ['==', ['tc-load', sandbox], 2]
+        ],
+        [tailcall, "rt_str_append2_slow", a, b]
+    ], [
+        'let',
+        [
+            [la, i64, [load, i64, ['i64->ptr', ['val->i64', a]], 6]],
+            [lb, i64, [load, i64, ['i64->ptr', ['val->i64', b]], 6]]
+        ],
+        ['if', ['==', la, 0], [ret, b]],
+        ['if', ['==', lb, 0], [ret, a]],
+        [
+            'let*',
+            [[n, i64, ['+', la, lb]], [cur, i64, ['hp-get']], [nxt, i64, ['+', cur, ['and', ['+', n, 24], -8]]]],
             [
                 'if',
-                [
-                    'or',
-                    ['!=', ['and', ['or', ['xor', ['val->i64', a], 2], ['xor', ['val->i64', b], 2]], 7], 0],
-                    ['==', ['tc-load', sandbox], 2]
-                ],
+                ['or', ['u>', n, 67108864], ['u>', nxt, ['hl-get']]],
                 [tailcall, "rt_str_append2_slow", a, b]
             ],
+            ['hp-set', nxt],
+            [store, i64, ['i64->ptr', nxt], -8, 0],
+            [store, i64, ['i64->ptr', cur], 0, ['or', [shl, ['-', nxt, cur], 8], 16]],
+            [store, i64, ['i64->ptr', cur], 8, n],
             [
-                'let',
+                'if',
+                ['u<=', la, 16],
                 [
-                    [la, i64, [load, i64, ['i64->ptr', ['val->i64', a]], 6]],
-                    [lb, i64, [load, i64, ['i64->ptr', ['val->i64', b]], 6]]
-                ],
-                ['if', ['==', la, 0], [ret, b]],
-                ['if', ['==', lb, 0], [ret, a]],
-                [
-                    'let*',
-                    [[n, i64, ['+', la, lb]], [cur, i64, ['hp-get']], [nxt, i64, ['+', cur, ['and', ['+', n, 24], -8]]]],
+                    progn,
                     [
                         'if',
-                        ['or', ['u>', n, 67108864], ['u>', nxt, ['hl-get']]],
-                        [tailcall, "rt_str_append2_slow", a, b]
-                    ],
-                    ['hp-set', nxt],
-                    [store, i64, ['i64->ptr', nxt], -8, 0],
-                    [store, i64, ['i64->ptr', cur], 0, ['or', [shl, ['-', nxt, cur], 8], 16]],
-                    [store, i64, ['i64->ptr', cur], 8, n],
-                    [
-                        'if',
-                        ['u<=', la, 16],
+                        ['u<', la, 8],
                         [
-                            progn,
+                            'if',
+                            ['u<', la, 4],
                             [
                                 'if',
-                                ['u<', la, 8],
-                                [
-                                    'if',
-                                    ['u<', la, 4],
-                                    [
-                                        'if',
-                                        ['u<', la, 2],
-                                        [store, i8, ['i64->ptr', cur], 16, [load, i8, ['i64->ptr', ['val->i64', a]], 14]],
-                                        [
-                                            progn,
-                                            [store, i16, ['i64->ptr', cur], 16, [load, i16, ['i64->ptr', ['val->i64', a]], 14]],
-                                            [
-                                                store,
-                                                i16,
-                                                ['i64->ptr', ['+', cur, la]],
-                                                14,
-                                                [load, i16, ['i64->ptr', ['+', ['val->i64', a], la]], 12]
-                                            ]
-                                        ]
-                                    ],
-                                    [
-                                        progn,
-                                        [store, i32, ['i64->ptr', cur], 16, [load, i32, ['i64->ptr', ['val->i64', a]], 14]],
-                                        [
-                                            store,
-                                            i32,
-                                            ['i64->ptr', ['+', cur, la]],
-                                            12,
-                                            [load, i32, ['i64->ptr', ['+', ['val->i64', a], la]], 10]
-                                        ]
-                                    ]
-                                ],
+                                ['u<', la, 2],
+                                [store, i8, ['i64->ptr', cur], 16, [load, i8, ['i64->ptr', ['val->i64', a]], 14]],
                                 [
                                     progn,
-                                    [store, i64, ['i64->ptr', cur], 16, [load, i64, ['i64->ptr', ['val->i64', a]], 14]],
+                                    [store, i16, ['i64->ptr', cur], 16, [load, i16, ['i64->ptr', ['val->i64', a]], 14]],
                                     [
                                         store,
-                                        i64,
+                                        i16,
                                         ['i64->ptr', ['+', cur, la]],
-                                        8,
-                                        [load, i64, ['i64->ptr', ['+', ['val->i64', a], la]], 6]
+                                        14,
+                                        [load, i16, ['i64->ptr', ['+', ['val->i64', a], la]], 12]
                                     ]
                                 ]
                             ],
                             [
-                                'let',
-                                [[db, i64, ['+', cur, la]]],
+                                progn,
+                                [store, i32, ['i64->ptr', cur], 16, [load, i32, ['i64->ptr', ['val->i64', a]], 14]],
                                 [
-                                    'if',
-                                    ['u<=', lb, 16],
-                                    [
-                                        progn,
-                                        [
-                                            'if',
-                                            ['u<', lb, 8],
-                                            [
-                                                'if',
-                                                ['u<', lb, 4],
-                                                [
-                                                    'if',
-                                                    ['u<', lb, 2],
-                                                    [store, i8, ['i64->ptr', db], 16, [load, i8, ['i64->ptr', ['val->i64', b]], 14]],
-                                                    [
-                                                        progn,
-                                                        [store, i16, ['i64->ptr', db], 16, [load, i16, ['i64->ptr', ['val->i64', b]], 14]],
-                                                        [
-                                                            store,
-                                                            i16,
-                                                            ['i64->ptr', ['+', db, lb]],
-                                                            14,
-                                                            [load, i16, ['i64->ptr', ['+', ['val->i64', b], lb]], 12]
-                                                        ]
-                                                    ]
-                                                ],
-                                                [
-                                                    progn,
-                                                    [store, i32, ['i64->ptr', db], 16, [load, i32, ['i64->ptr', ['val->i64', b]], 14]],
-                                                    [
-                                                        store,
-                                                        i32,
-                                                        ['i64->ptr', ['+', db, lb]],
-                                                        12,
-                                                        [load, i32, ['i64->ptr', ['+', ['val->i64', b], lb]], 10]
-                                                    ]
-                                                ]
-                                            ],
-                                            [
-                                                progn,
-                                                [store, i64, ['i64->ptr', db], 16, [load, i64, ['i64->ptr', ['val->i64', b]], 14]],
-                                                [
-                                                    store,
-                                                    i64,
-                                                    ['i64->ptr', ['+', db, lb]],
-                                                    8,
-                                                    [load, i64, ['i64->ptr', ['+', ['val->i64', b], lb]], 6]
-                                                ]
-                                            ]
-                                        ],
-                                        [ret, ['i64->val', ['or', cur, 2]]]
-                                    ]
-                                ],
-                                [tailcall, "rt_str_fill_at", cur, db, ['val->i64', b], lb]
+                                    store,
+                                    i32,
+                                    ['i64->ptr', ['+', cur, la]],
+                                    12,
+                                    [load, i32, ['i64->ptr', ['+', ['val->i64', a], la]], 10]
+                                ]
+                            ]
+                        ],
+                        [
+                            progn,
+                            [store, i64, ['i64->ptr', cur], 16, [load, i64, ['i64->ptr', ['val->i64', a]], 14]],
+                            [
+                                store,
+                                i64,
+                                ['i64->ptr', ['+', cur, la]],
+                                8,
+                                [load, i64, ['i64->ptr', ['+', ['val->i64', a], la]], 6]
                             ]
                         ]
                     ],
                     [
-                        'if',
-                        ['u<=', lb, 16],
+                        'let',
+                        [[db, i64, ['+', cur, la]]],
                         [
-                            'let',
-                            [[db, i64, ['+', cur, la]]],
+                            'if',
+                            ['u<=', lb, 16],
                             [
-                                'if',
-                                ['u<', lb, 8],
+                                progn,
                                 [
                                     'if',
-                                    ['u<', lb, 4],
+                                    ['u<', lb, 8],
                                     [
                                         'if',
-                                        ['u<', lb, 2],
-                                        [store, i8, ['i64->ptr', db], 16, [load, i8, ['i64->ptr', ['val->i64', b]], 14]],
+                                        ['u<', lb, 4],
+                                        [
+                                            'if',
+                                            ['u<', lb, 2],
+                                            [store, i8, ['i64->ptr', db], 16, [load, i8, ['i64->ptr', ['val->i64', b]], 14]],
+                                            [
+                                                progn,
+                                                [store, i16, ['i64->ptr', db], 16, [load, i16, ['i64->ptr', ['val->i64', b]], 14]],
+                                                [
+                                                    store,
+                                                    i16,
+                                                    ['i64->ptr', ['+', db, lb]],
+                                                    14,
+                                                    [load, i16, ['i64->ptr', ['+', ['val->i64', b], lb]], 12]
+                                                ]
+                                            ]
+                                        ],
                                         [
                                             progn,
-                                            [store, i16, ['i64->ptr', db], 16, [load, i16, ['i64->ptr', ['val->i64', b]], 14]],
+                                            [store, i32, ['i64->ptr', db], 16, [load, i32, ['i64->ptr', ['val->i64', b]], 14]],
                                             [
                                                 store,
-                                                i16,
+                                                i32,
                                                 ['i64->ptr', ['+', db, lb]],
-                                                14,
-                                                [load, i16, ['i64->ptr', ['+', ['val->i64', b], lb]], 12]
+                                                12,
+                                                [load, i32, ['i64->ptr', ['+', ['val->i64', b], lb]], 10]
                                             ]
                                         ]
                                     ],
                                     [
                                         progn,
-                                        [store, i32, ['i64->ptr', db], 16, [load, i32, ['i64->ptr', ['val->i64', b]], 14]],
+                                        [store, i64, ['i64->ptr', db], 16, [load, i64, ['i64->ptr', ['val->i64', b]], 14]],
                                         [
                                             store,
-                                            i32,
+                                            i64,
                                             ['i64->ptr', ['+', db, lb]],
-                                            12,
-                                            [load, i32, ['i64->ptr', ['+', ['val->i64', b], lb]], 10]
+                                            8,
+                                            [load, i64, ['i64->ptr', ['+', ['val->i64', b], lb]], 6]
                                         ]
                                     ]
                                 ],
-                                [
-                                    progn,
-                                    [store, i64, ['i64->ptr', db], 16, [load, i64, ['i64->ptr', ['val->i64', b]], 14]],
-                                    [
-                                        store,
-                                        i64,
-                                        ['i64->ptr', ['+', db, lb]],
-                                        8,
-                                        [load, i64, ['i64->ptr', ['+', ['val->i64', b], lb]], 6]
-                                    ]
-                                ]
-                            ],
-                            [tailcall, "rt_str_fill_at", cur, cur, ['val->i64', a], la]
-                        ]
-                    ],
-                    [tailcall, "rt_str_fill2", cur, ['val->i64', a], la, ['val->i64', b], lb]
-                ]
-            ]
-        ],
-        [
-            routine,
-            "rt_str_fill2",
-            [[dst, i64], [wa, i64], [la, i64], [wb, i64], [lb, i64]],
-            '->',
-            [val],
-            [attrs, noguard],
-            [
-                'if',
-                ['u>=', la, 64],
-                [memcpy, ['i64->ptr', ['+', dst, 16]], ['i64->ptr', ['+', wa, 14]], la],
-                [
-                    'let',
-                    [[off, i64, 8], [lim, i64, ['-', la, 8]]],
-                    [store, i64, ['i64->ptr', dst], 16, [load, i64, ['i64->ptr', wa], 14]],
-                    [store, i64, ['i64->ptr', ['+', dst, la]], 8, [load, i64, ['i64->ptr', ['+', wa, la]], 6]],
-                    [
-                        while,
-                        ['u<', off, lim],
-                        [store, i64, ['i64->ptr', ['+', dst, off]], 16, [load, i64, ['i64->ptr', ['+', wa, off]], 14]],
-                        ['set!', off, ['+', off, 8]]
+                                [ret, ['i64->val', ['or', cur, 2]]]
+                            ]
+                        ],
+                        [tailcall, "rt_str_fill_at", cur, db, ['val->i64', b], lb]
                     ]
                 ]
             ],
-            [tailcall, "rt_str_fill_at", dst, ['+', dst, la], wb, lb]
+            [
+                'if',
+                ['u<=', lb, 16],
+                [
+                    'let',
+                    [[db, i64, ['+', cur, la]]],
+                    [
+                        'if',
+                        ['u<', lb, 8],
+                        [
+                            'if',
+                            ['u<', lb, 4],
+                            [
+                                'if',
+                                ['u<', lb, 2],
+                                [store, i8, ['i64->ptr', db], 16, [load, i8, ['i64->ptr', ['val->i64', b]], 14]],
+                                [
+                                    progn,
+                                    [store, i16, ['i64->ptr', db], 16, [load, i16, ['i64->ptr', ['val->i64', b]], 14]],
+                                    [
+                                        store,
+                                        i16,
+                                        ['i64->ptr', ['+', db, lb]],
+                                        14,
+                                        [load, i16, ['i64->ptr', ['+', ['val->i64', b], lb]], 12]
+                                    ]
+                                ]
+                            ],
+                            [
+                                progn,
+                                [store, i32, ['i64->ptr', db], 16, [load, i32, ['i64->ptr', ['val->i64', b]], 14]],
+                                [
+                                    store,
+                                    i32,
+                                    ['i64->ptr', ['+', db, lb]],
+                                    12,
+                                    [load, i32, ['i64->ptr', ['+', ['val->i64', b], lb]], 10]
+                                ]
+                            ]
+                        ],
+                        [
+                            progn,
+                            [store, i64, ['i64->ptr', db], 16, [load, i64, ['i64->ptr', ['val->i64', b]], 14]],
+                            [
+                                store,
+                                i64,
+                                ['i64->ptr', ['+', db, lb]],
+                                8,
+                                [load, i64, ['i64->ptr', ['+', ['val->i64', b], lb]], 6]
+                            ]
+                        ]
+                    ],
+                    [tailcall, "rt_str_fill_at", cur, cur, ['val->i64', a], la]
+                ]
+            ],
+            [tailcall, "rt_str_fill2", cur, ['val->i64', a], la, ['val->i64', b], lb]
         ]
-    ].
+    ]], [
+        routine,
+        "rt_str_fill2",
+        [[dst, i64], [wa, i64], [la, i64], [wb, i64], [lb, i64]],
+        '->',
+        [val],
+        [attrs, noguard],
+        [
+            'if',
+            ['u>=', la, 64],
+            [memcpy, ['i64->ptr', ['+', dst, 16]], ['i64->ptr', ['+', wa, 14]], la],
+            [
+                'let',
+                [[off, i64, 8], [lim, i64, ['-', la, 8]]],
+                [store, i64, ['i64->ptr', dst], 16, [load, i64, ['i64->ptr', wa], 14]],
+                [store, i64, ['i64->ptr', ['+', dst, la]], 8, [load, i64, ['i64->ptr', ['+', wa, la]], 6]],
+                [
+                    while,
+                    ['u<', off, lim],
+                    [store, i64, ['i64->ptr', ['+', dst, off]], 16, [load, i64, ['i64->ptr', ['+', wa, off]], 14]],
+                    ['set!', off, ['+', off, 8]]
+                ]
+            ]
+        ],
+        [tailcall, "rt_str_fill_at", dst, ['+', dst, la], wb, lb]
+    ]].
 
 %% Core string and symbol routines rt_str_append2_slow through rt_str_append_fill (part 3 of 9 of xa-air-rt-core-str-routines).
 % local

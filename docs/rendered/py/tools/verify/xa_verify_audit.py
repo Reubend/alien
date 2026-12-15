@@ -2360,164 +2360,158 @@ def xan_parse_defun(f, tmap, norm_amap):
         else:
             nm = head(hdr)
             raw_ps = tail(hdr)
-            return xan_let_ok(
-                (sp(xan_split_def_params(raw_ps, ("function " + str(nm)))))(),
-                (
-                    lambda tps:
-                        (
-                            lambda eps:
-                                (
-                                    lambda tp_set:
-                                        (
-                                            lambda ep_set:
-                                                xan_let_ok(
-                                                    (pv(xan_parse_params(ps, tmap, norm_amap, tp_set, ep_set, str(nm), {}, None, None, None, None)))(),
+            return xan_let_ok((sp(xan_split_def_params(raw_ps, ("function " + str(nm)))))(), (
+                lambda tps:
+                    (
+                        lambda eps:
+                            (
+                                lambda tp_set:
+                                    (
+                                        lambda ep_set:
+                                            xan_let_ok((pv(xan_parse_params(ps, tmap, norm_amap, tp_set, ep_set, str(nm), {}, None, None, None, None)))(), (
+                                                lambda pnames:
                                                     (
-                                                        lambda pnames:
+                                                        lambda ptypes:
                                                             (
-                                                                lambda ptypes:
+                                                                lambda ireqs:
                                                                     (
-                                                                        lambda ireqs:
+                                                                        lambda has_rest:
                                                                             (
-                                                                                lambda has_rest:
+                                                                                lambda rest0:
                                                                                     (
-                                                                                        lambda rest0:
+                                                                                        lambda has_ret:
                                                                                             (
-                                                                                                lambda has_ret:
+                                                                                                lambda ret_spec:
                                                                                                     (
-                                                                                                        lambda ret_spec:
+                                                                                                        lambda ret_is_ref:
                                                                                                             (
-                                                                                                                lambda ret_is_ref:
+                                                                                                                lambda raw_ret_ty:
                                                                                                                     (
-                                                                                                                        lambda raw_ret_ty:
-                                                                                                                            (
-                                                                                                                                lambda iens:
-                                                                                                                                    xan_let_ok(
-                                                                                                                                        (_amb(
-                                                                                                                                            (
-                                                                                                                                                cons(
-                                                                                                                                                    None,
-                                                                                                                                                    ("Ambiguous return spec in " + str(nm) + ": the compiler treats it as a refinement because it mentions `result`" + " (rename the `result`/`Result` type or alias)")
-                                                                                                                                                )
-                                                                                                                                                if (al_truthy(ret_is_ref) and al_truthy(xan_type_expr_p(ret_spec, tmap, tp_set, ep_set, True)))
-                                                                                                                                                else cons(True, None)
-                                                                                                                                            )
-                                                                                                                                        ))(
-                                                                                                                                            ret_ty(
-                                                                                                                                                (
-                                                                                                                                                    xan_resolve_def_ret_type_expr(raw_ret_ty, tmap, norm_amap, tp_set, ep_set, ("return type of " + str(nm)))
-                                                                                                                                                    if al_truthy(has_ret)
-                                                                                                                                                    else cons(True, None)
-                                                                                                                                                )
-                                                                                                                                            )
-                                                                                                                                        ),
-                                                                                                                                        (
-                                                                                                                                            lambda rest1:
-                                                                                                                                                (
-                                                                                                                                                    lambda has_cap:
-                                                                                                                                                        (
-                                                                                                                                                            lambda cinfo:
-                                                                                                                                                                (
-                                                                                                                                                                    cons(None, al_at(cinfo, 1))
-                                                                                                                                                                    if (not (al_at(cinfo, 1) is None))
-                                                                                                                                                                    else xan_let_ok(
-                                                                                                                                                                        (vlr(xan_t12_vlen_sig_facts(pnames, ptypes, ret_ty, tps, str(nm))))(
-                                                                                                                                                                            rfp(xan_t12_refine_param_facts_in(ps, norm_amap, tp_set, str(nm), None)),
-                                                                                                                                                                            rfr(xan_t12_refine_ret_ens_in(raw_ret_ty, norm_amap, tp_set, str(nm)))
-                                                                                                                                                                        ),
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda rest2:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda pure_p:
-                                                                                                                                                                                        (
-                                                                                                                                                                                            lambda lreqs:
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    lambda lens:
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            lambda clv:
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    lambda reqs:
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            lambda ens:
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    lambda decs:
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            lambda body:
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    cons(None, ("Empty function body in " + str(nm)))
-                                                                                                                                                                                                                                                    if (body is None)
-                                                                                                                                                                                                                                                    else xan_let_ok(
-                                                                                                                                                                                                                                                        (reqs1(xan_norm_let_list(reqs, tmap, norm_amap, tp_set, ep_set, str(nm), None)))(
-                                                                                                                                                                                                                                                            ens1(xan_norm_let_list(ens, tmap, norm_amap, tp_set, ep_set, str(nm), None)),
-                                                                                                                                                                                                                                                            decs1(xan_norm_let_list(decs, tmap, norm_amap, tp_set, ep_set, str(nm), None)),
-                                                                                                                                                                                                                                                            body1(xan_norm_let_list(body, tmap, norm_amap, tp_set, ep_set, str(nm), None))
-                                                                                                                                                                                                                                                        ),
-                                                                                                                                                                                                                                                        cons(
-                                                                                                                                                                                                                                                            True,
-                                                                                                                                                                                                                                                            [
-                                                                                                                                                                                                                                                                nm,
-                                                                                                                                                                                                                                                                pnames,
-                                                                                                                                                                                                                                                                ptypes,
-                                                                                                                                                                                                                                                                ret_ty,
-                                                                                                                                                                                                                                                                al_at(cinfo, 0),
-                                                                                                                                                                                                                                                                al_at(cinfo, 2),
-                                                                                                                                                                                                                                                                reqs1,
-                                                                                                                                                                                                                                                                ens1,
-                                                                                                                                                                                                                                                                decs1,
-                                                                                                                                                                                                                                                                body1,
-                                                                                                                                                                                                                                                                tps,
-                                                                                                                                                                                                                                                                eps,
-                                                                                                                                                                                                                                                                has_rest
-                                                                                                                                                                                                                                                            ]
-                                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                        )(al_at(clv, 3))
-                                                                                                                                                                                                                                )(al_at(clv, 2))
-                                                                                                                                                                                                                        )(al_at(clv, 1))
-                                                                                                                                                                                                                )(al_at(clv, 0))
-                                                                                                                                                                                                        )(xan_parse_clauses(rest2, reverse(xan_append_fast(lreqs, ireqs)), reverse(xan_append_fast(iens, lens)), None))
-                                                                                                                                                                                                )(xan_append_fast(
-                                                                                                                                                                                                        (xan_append_fast(xan_t12_implicit_ret_ens(ret_ty), tail(vlr)) if al_truthy(pure_p) else None),
-                                                                                                                                                                                                        rfr
-                                                                                                                                                                                                    ))
-                                                                                                                                                                                        )((
-                                                                                                                                                                                                xan_append_fast(xan_t12_implicit_param_facts(pnames, ptypes), xan_append_fast(head(vlr), rfp))
-                                                                                                                                                                                                if al_truthy(pure_p)
-                                                                                                                                                                                                else None
-                                                                                                                                                                                            ))
-                                                                                                                                                                                )(al_eq(al_at(cinfo, 0), sym("pure")))
-                                                                                                                                                                        )((tail(rest1) if al_truthy(has_cap) else rest1))
-                                                                                                                                                                    )
-                                                                                                                                                                )
-                                                                                                                                                        )((xan_parse_fn_cap_spec(head(rest1), ep_set) if al_truthy(has_cap) else [sym("pure"), None, ""]))
-                                                                                                                                                )((
-                                                                                                                                                        (pairp(tail(rest1)) if al_truthy(xan_cap_form_p(head(rest1))) else None)
-                                                                                                                                                        if pairp(rest1)
-                                                                                                                                                        else None
-                                                                                                                                                    ))
-                                                                                                                                        )((tail(tail(rest0)) if al_truthy(has_ret) else rest0))
+                                                                                                                        lambda iens:
+                                                                                                                            xan_let_ok(
+                                                                                                                                (_amb(
+                                                                                                                                    (
+                                                                                                                                        cons(
+                                                                                                                                            None,
+                                                                                                                                            ("Ambiguous return spec in " + str(nm) + ": the compiler treats it as a refinement because it mentions `result`" + " (rename the `result`/`Result` type or alias)")
+                                                                                                                                        )
+                                                                                                                                        if (al_truthy(ret_is_ref) and al_truthy(xan_type_expr_p(ret_spec, tmap, tp_set, ep_set, True)))
+                                                                                                                                        else cons(True, None)
                                                                                                                                     )
-                                                                                                                            )(([head(tail(ret_spec))] if al_truthy(ret_is_ref) else None))
-                                                                                                                    )(((head(ret_spec) if al_truthy(ret_is_ref) else ret_spec) if al_truthy(has_ret) else None))
-                                                                                                            )((xan_cc_ret_split_p(ret_spec, tmap, tp_set, ep_set) if al_truthy(has_ret) else None))
-                                                                                                    )((head(tail(rest0)) if al_truthy(has_ret) else None))
-                                                                                            )((
-                                                                                                    (pairp(tail(rest0)) if al_truthy(xan_arrow_sym_p(head(rest0))) else None)
-                                                                                                    if pairp(rest0)
-                                                                                                    else None
-                                                                                                ))
-                                                                                    )(tail(tail(tail(f))))
-                                                                            )(al_at(pv, 4))
-                                                                    )(al_at(pv, 3))
-                                                            )(al_at(pv, 1))
-                                                    )(al_at(pv, 0))
-                                                )
-                                        )(xan_mod_bind_syms(eps, {}))
-                                )(xan_mod_bind_syms(tps, {}))
-                        )(tail(sp))
-                )(head(sp))
-            )
+                                                                                                                                ))(
+                                                                                                                                    ret_ty(
+                                                                                                                                        (
+                                                                                                                                            xan_resolve_def_ret_type_expr(raw_ret_ty, tmap, norm_amap, tp_set, ep_set, ("return type of " + str(nm)))
+                                                                                                                                            if al_truthy(has_ret)
+                                                                                                                                            else cons(True, None)
+                                                                                                                                        )
+                                                                                                                                    )
+                                                                                                                                ),
+                                                                                                                                (
+                                                                                                                                    lambda rest1:
+                                                                                                                                        (
+                                                                                                                                            lambda has_cap:
+                                                                                                                                                (
+                                                                                                                                                    lambda cinfo:
+                                                                                                                                                        (
+                                                                                                                                                            cons(None, al_at(cinfo, 1))
+                                                                                                                                                            if (not (al_at(cinfo, 1) is None))
+                                                                                                                                                            else xan_let_ok(
+                                                                                                                                                                (vlr(xan_t12_vlen_sig_facts(pnames, ptypes, ret_ty, tps, str(nm))))(
+                                                                                                                                                                    rfp(xan_t12_refine_param_facts_in(ps, norm_amap, tp_set, str(nm), None)),
+                                                                                                                                                                    rfr(xan_t12_refine_ret_ens_in(raw_ret_ty, norm_amap, tp_set, str(nm)))
+                                                                                                                                                                ),
+                                                                                                                                                                (
+                                                                                                                                                                    lambda rest2:
+                                                                                                                                                                        (
+                                                                                                                                                                            lambda pure_p:
+                                                                                                                                                                                (
+                                                                                                                                                                                    lambda lreqs:
+                                                                                                                                                                                        (
+                                                                                                                                                                                            lambda lens:
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    lambda clv:
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            lambda reqs:
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    lambda ens:
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            lambda decs:
+                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                    lambda body:
+                                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                                            cons(None, ("Empty function body in " + str(nm)))
+                                                                                                                                                                                                                                            if (body is None)
+                                                                                                                                                                                                                                            else xan_let_ok(
+                                                                                                                                                                                                                                                (reqs1(xan_norm_let_list(reqs, tmap, norm_amap, tp_set, ep_set, str(nm), None)))(
+                                                                                                                                                                                                                                                    ens1(xan_norm_let_list(ens, tmap, norm_amap, tp_set, ep_set, str(nm), None)),
+                                                                                                                                                                                                                                                    decs1(xan_norm_let_list(decs, tmap, norm_amap, tp_set, ep_set, str(nm), None)),
+                                                                                                                                                                                                                                                    body1(xan_norm_let_list(body, tmap, norm_amap, tp_set, ep_set, str(nm), None))
+                                                                                                                                                                                                                                                ),
+                                                                                                                                                                                                                                                cons(
+                                                                                                                                                                                                                                                    True,
+                                                                                                                                                                                                                                                    [
+                                                                                                                                                                                                                                                        nm,
+                                                                                                                                                                                                                                                        pnames,
+                                                                                                                                                                                                                                                        ptypes,
+                                                                                                                                                                                                                                                        ret_ty,
+                                                                                                                                                                                                                                                        al_at(cinfo, 0),
+                                                                                                                                                                                                                                                        al_at(cinfo, 2),
+                                                                                                                                                                                                                                                        reqs1,
+                                                                                                                                                                                                                                                        ens1,
+                                                                                                                                                                                                                                                        decs1,
+                                                                                                                                                                                                                                                        body1,
+                                                                                                                                                                                                                                                        tps,
+                                                                                                                                                                                                                                                        eps,
+                                                                                                                                                                                                                                                        has_rest
+                                                                                                                                                                                                                                                    ]
+                                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                )(al_at(clv, 3))
+                                                                                                                                                                                                                        )(al_at(clv, 2))
+                                                                                                                                                                                                                )(al_at(clv, 1))
+                                                                                                                                                                                                        )(al_at(clv, 0))
+                                                                                                                                                                                                )(xan_parse_clauses(rest2, reverse(xan_append_fast(lreqs, ireqs)), reverse(xan_append_fast(iens, lens)), None))
+                                                                                                                                                                                        )(xan_append_fast(
+                                                                                                                                                                                                (xan_append_fast(xan_t12_implicit_ret_ens(ret_ty), tail(vlr)) if al_truthy(pure_p) else None),
+                                                                                                                                                                                                rfr
+                                                                                                                                                                                            ))
+                                                                                                                                                                                )((
+                                                                                                                                                                                        xan_append_fast(xan_t12_implicit_param_facts(pnames, ptypes), xan_append_fast(head(vlr), rfp))
+                                                                                                                                                                                        if al_truthy(pure_p)
+                                                                                                                                                                                        else None
+                                                                                                                                                                                    ))
+                                                                                                                                                                        )(al_eq(al_at(cinfo, 0), sym("pure")))
+                                                                                                                                                                )((tail(rest1) if al_truthy(has_cap) else rest1))
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                )((xan_parse_fn_cap_spec(head(rest1), ep_set) if al_truthy(has_cap) else [sym("pure"), None, ""]))
+                                                                                                                                        )((
+                                                                                                                                                (pairp(tail(rest1)) if al_truthy(xan_cap_form_p(head(rest1))) else None)
+                                                                                                                                                if pairp(rest1)
+                                                                                                                                                else None
+                                                                                                                                            ))
+                                                                                                                                )((tail(tail(rest0)) if al_truthy(has_ret) else rest0))
+                                                                                                                            )
+                                                                                                                    )(([head(tail(ret_spec))] if al_truthy(ret_is_ref) else None))
+                                                                                                            )(((head(ret_spec) if al_truthy(ret_is_ref) else ret_spec) if al_truthy(has_ret) else None))
+                                                                                                    )((xan_cc_ret_split_p(ret_spec, tmap, tp_set, ep_set) if al_truthy(has_ret) else None))
+                                                                                            )((head(tail(rest0)) if al_truthy(has_ret) else None))
+                                                                                    )((
+                                                                                            (pairp(tail(rest0)) if al_truthy(xan_arrow_sym_p(head(rest0))) else None)
+                                                                                            if pairp(rest0)
+                                                                                            else None
+                                                                                        ))
+                                                                            )(tail(tail(tail(f))))
+                                                                    )(al_at(pv, 4))
+                                                            )(al_at(pv, 3))
+                                                    )(al_at(pv, 1))
+                                            )(al_at(pv, 0)))
+                                    )(xan_mod_bind_syms(eps, {}))
+                            )(xan_mod_bind_syms(tps, {}))
+                    )(tail(sp))
+            )(head(sp)))
 
 # Collect all declarations: structs, datas, defuns, laws
 # Returns (cons t (vec smap snames dmap vmap defuns dmap-fns laws effects allowed))

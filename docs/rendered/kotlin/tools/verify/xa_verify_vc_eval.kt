@@ -3013,195 +3013,189 @@ fun xanVcEvalFnCall(fname: Any?, brs: Any?, genv: Any?, expK: Any?, acc: Any?): 
         val ens = sig[4]
         val decs = sig[5]
         val isRec = sig[6]
-        return xanLetOk(
-            (inst(xanVcInstFnSig(sig, aks, expK, xanGeSmap(genv), xanGeDmap(genv), fname)))(),
-            run {
-                val pkinds = inst[0]
-                val rawRetK = inst[1]
-                val retK = xanUnwrapSingleVal(rawRetK)
-                val instTpBind = inst[2]
-                val gCall = run {
-                    if (xanGeFnmap(genv).containsKey(fname)) {
-                        val dc = xanGeFnmap(genv)[fname]
-                        val otctx = xanGeTctx(genv)
-                        val ntctx = listOf(
-                            otctx[0],
-                            otctx[1],
-                            instTpBind,
-                            xanModBindSyms(dc[10], emptyMap()),
-                            xanModBindSyms(dc[11], emptyMap())
-                        )
-                        xanGeWithInline(genv, xanGeIdepth(genv), ntctx)
-                    } else {
-                        xanGeWithScope(genv, xanGeIdepth(genv), instTpBind)
-                    }
+        return xanLetOk((inst(xanVcInstFnSig(sig, aks, expK, xanGeSmap(genv), xanGeDmap(genv), fname)))(), run {
+            val pkinds = inst[0]
+            val rawRetK = inst[1]
+            val retK = xanUnwrapSingleVal(rawRetK)
+            val instTpBind = inst[2]
+            val gCall = run {
+                if (xanGeFnmap(genv).containsKey(fname)) {
+                    val dc = xanGeFnmap(genv)[fname]
+                    val otctx = xanGeTctx(genv)
+                    val ntctx = listOf(
+                        otctx[0],
+                        otctx[1],
+                        instTpBind,
+                        xanModBindSyms(dc[10], emptyMap()),
+                        xanModBindSyms(dc[11], emptyMap())
+                    )
+                    xanGeWithInline(genv, xanGeIdepth(genv), ntctx)
+                } else {
+                    xanGeWithScope(genv, xanGeIdepth(genv), instTpBind)
                 }
-                val gs = xanSigParamGuards(sig)
-                val retGuarded = (!(xanSigRetBareTparamP(sig) != null) && !(xanValuesKindP(formalRetK) != null))
-                val resK = xanUnwrapSingleVal(xanMarkPolyRetKind(sig[10], rawRetK, sig[8]))
-                val inContract = xanStMode(st0) == "off"
-                val boolNtId = (xanGeFnmap(genv).containsKey(fname) && xanVcBoolNtIdBodyP(xanGeFnmap(genv)[fname][9]))
-                val outK = run {
-                    if ((inContract != null && !(xanValuesKindP(resK) != null)) ||
-                        (boolNtId != null && !(xanValuesKindP(resK) != null))) {
-                        xanUtdKind(resK)
-                    } else {
-                        resK
-                    }
+            }
+            val gs = xanSigParamGuards(sig)
+            val retGuarded = (!(xanSigRetBareTparamP(sig) != null) && !(xanValuesKindP(formalRetK) != null))
+            val resK = xanUnwrapSingleVal(xanMarkPolyRetKind(sig[10], rawRetK, sig[8]))
+            val inContract = xanStMode(st0) == "off"
+            val boolNtId = (xanGeFnmap(genv).containsKey(fname) && xanVcBoolNtIdBodyP(xanGeFnmap(genv)[fname][9]))
+            val outK = run {
+                if ((inContract != null && !(xanValuesKindP(resK) != null)) ||
+                    (boolNtId != null && !(xanValuesKindP(resK) != null))) {
+                    xanUtdKind(resK)
+                } else {
+                    resK
                 }
+            }
+            xanLetOk((cAr(xanT18CheckContainerArgs(aids, aks, pkinds, st0, gCall, fname, null)))(), run {
+                val st0_2 = cAr.first
+                val aks_2 = cAr.second
                 xanLetOk(
-                    (cAr(xanT18CheckContainerArgs(aids, aks, pkinds, st0, gCall, fname, null)))(),
+                    (tchk(xanVcCheckArgKinds(aks_2, pkinds, fname)))(
+                        _ul(
+                            xanT14UtdInvArgs(
+                                aks_2,
+                                aids,
+                                st0_2,
+                                pkinds,
+                                xanGeSmap(genv),
+                                xanGeDmap(genv),
+                                "call to " + fname.toString()
+                            )
+                        ),
+                        cchk(if (inContract != null) xanVcContractGuardCheck(aks_2, pkinds, xanSigParamGuardedP(sig), fname) else Pair(true, null)),
+                        stA0(
+                            xanVcGuardIntArgs(
+                                aids,
+                                aks_2,
+                                pkinds,
+                                gs,
+                                xanFxMin(),
+                                xanFxMax(),
+                                st0_2,
+                                "call to " + fname.toString() + " i64 arg fix61"
+                            )
+                        ),
+                        stA(if (instTpBind == null) Pair(true, stA0) else xanT12ProveSymsetArgs(aids, aks_2, pkinds, stA0, gCall, fname))
+                    ),
                     run {
-                        val st0_2 = cAr.first
-                        val aks_2 = cAr.second
+                        val cenv = xanVcBindCallEnv(pnames, aids, aks_2, pkinds, gs, emptyMap())
                         xanLetOk(
-                            (tchk(xanVcCheckArgKinds(aks_2, pkinds, fname)))(
-                                _ul(
-                                    xanT14UtdInvArgs(
-                                        aks_2,
-                                        aids,
-                                        st0_2,
-                                        pkinds,
-                                        xanGeSmap(genv),
-                                        xanGeDmap(genv),
-                                        "call to " + fname.toString()
-                                    )
-                                ),
-                                cchk(if (inContract != null) xanVcContractGuardCheck(aks_2, pkinds, xanSigParamGuardedP(sig), fname) else Pair(true, null)),
-                                stA0(
-                                    xanVcGuardIntArgs(
-                                        aids,
-                                        aks_2,
-                                        pkinds,
-                                        gs,
-                                        xanFxMin(),
-                                        xanFxMax(),
-                                        st0_2,
-                                        "call to " + fname.toString() + " i64 arg fix61"
-                                    )
-                                ),
-                                stA(if (instTpBind == null) Pair(true, stA0) else xanT12ProveSymsetArgs(aids, aks_2, pkinds, stA0, gCall, fname))
-                            ),
+                            (st1r(xanVcProvePredsOnSt(reqs, cenv, xanStEvOff(stA), gCall, "requires of " + fname.toString())))(),
                             run {
-                                val cenv = xanVcBindCallEnv(pnames, aids, aks_2, pkinds, gs, emptyMap())
-                                xanLetOk(
-                                    (st1r(xanVcProvePredsOnSt(reqs, cenv, xanStEvOff(stA), gCall, "requires of " + fname.toString())))(),
-                                    run {
-                                        val st1 = xanStEvRestore(st1r, stA)
-                                        when {
-                                            fname == xanGeCurFn(genv) -> {
-                                                xanLetOk(
-                                                    (s3r(
-                                                        run {
-                                                            if (xanGeCurDecs(genv) != null) {
-                                                                xanLetOk(
-                                                                    (mr(xanVcEvalMeasures(decs, cenv, xanStEvOff(st1), gCall, null)))(),
-                                                                    run {
-                                                                        val argDecs = mr.first
-                                                                        val s2 = mr.second
-                                                                        xanLetOk(
-                                                                            (nn1(xanVcProveAllNonneg(xanGeCurDecs(genv), s2, "decreases current")))(nn2(xanVcProveAllNonneg(argDecs, nn1, "decreases recursive"))),
-                                                                            xanVcProveLexDec(xanGeCurDecs(genv), argDecs, nn2)
-                                                                        )
-                                                                    }
-                                                                )
-                                                            } else {
-                                                                xanVcProveAdtDec(xanGeCurAdts(genv), aids, st1)
-                                                            }
-                                                        }
-                                                    ))(),
-                                                    run {
-                                                        val s3 = xanStEvRestore(s3r, st1)
-                                                        val ar = xanStApp(s3, "fn:" + fname.toString(), Pair("fn", fname), aids, retK)
-                                                        val rid = ar.first
+                                val st1 = xanStEvRestore(st1r, stA)
+                                when {
+                                    fname == xanGeCurFn(genv) -> {
+                                        xanLetOk(
+                                            (s3r(
+                                                run {
+                                                    if (xanGeCurDecs(genv) != null) {
                                                         xanLetOk(
-                                                            (s4e(xanStEvent(ar.second, Pair("call", fname.toString()), aids)))(),
+                                                            (mr(xanVcEvalMeasures(decs, cenv, xanStEvOff(st1), gCall, null)))(),
                                                             run {
-                                                                val s4 = run {
-                                                                    when {
-                                                                        inContract != null -> {
-                                                                            s4e
-                                                                        }
-                                                                        xanUnwrapSingleVal(formalRetK) == "int" -> {
-                                                                            xanStAssumeRange(s4e, rid, xanFxMin(), xanFxMax())
-                                                                        }
-                                                                        (retGuarded != null && xanTupleKindP(resK) != null) -> {
-                                                                            xanStAssumeTupleLen(s4e, rid, resK)
-                                                                        }
-                                                                        else -> {
-                                                                            s4e
-                                                                        }
-                                                                    }
-                                                                }
-                                                                val ihEnv = (cenv + ("result" to Pair(rid, resK)))
+                                                                val argDecs = mr.first
+                                                                val s2 = mr.second
                                                                 xanLetOk(
-                                                                    (ihr(xanVcAssumePreds(if (inContract != null) null else ens, ihEnv, listOf(xanStEvOff(s4)), gCall)))(),
-                                                                    xanVcEvalFnCall(
-                                                                        fname,
-                                                                        brs.second,
-                                                                        genv,
-                                                                        expK,
-                                                                        xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(ihr, s4, null), rid, outK, null), acc)
-                                                                    )
+                                                                    (nn1(xanVcProveAllNonneg(xanGeCurDecs(genv), s2, "decreases current")))(nn2(xanVcProveAllNonneg(argDecs, nn1, "decreases recursive"))),
+                                                                    xanVcProveLexDec(xanGeCurDecs(genv), argDecs, nn2)
                                                                 )
                                                             }
                                                         )
+                                                    } else {
+                                                        xanVcProveAdtDec(xanGeCurAdts(genv), aids, st1)
                                                     }
-                                                )
-                                            }
-                                            (!(isRec != null) && xanGeIdepth(genv) < 4L && xanGeFnmap(genv).containsKey(fname)) -> {
-                                                val d = xanGeFnmap(genv)[fname]
-                                                val genvIn = xanGeWithInline(gCall, xanGeIdepth(genv) + 1L, xanGeTctx(gCall))
-                                                xanLetOk(
-                                                    (ir(xanVcEvalProgn(d[9], cenv, st1, genvIn, retK)))(gr(xanVcGuardRetBrs(ir, retK, retGuarded, null))),
-                                                    xanVcEvalFnCall(fname, brs.second, genv, expK, xanRevAppend(gr, acc))
-                                                )
-                                            }
-                                            else -> {
-                                                val ar = xanStApp(st1, "fn:" + fname.toString(), Pair("fn", fname), aids, retK)
+                                                }
+                                            ))(),
+                                            run {
+                                                val s3 = xanStEvRestore(s3r, st1)
+                                                val ar = xanStApp(s3, "fn:" + fname.toString(), Pair("fn", fname), aids, retK)
                                                 val rid = ar.first
                                                 xanLetOk(
-                                                    (s2e(xanStEvent(ar.second, Pair("call", fname.toString()), aids)))(),
+                                                    (s4e(xanStEvent(ar.second, Pair("call", fname.toString()), aids)))(),
                                                     run {
-                                                        val s2 = run {
+                                                        val s4 = run {
                                                             when {
                                                                 inContract != null -> {
-                                                                    s2e
+                                                                    s4e
                                                                 }
                                                                 xanUnwrapSingleVal(formalRetK) == "int" -> {
-                                                                    xanStAssumeRange(s2e, rid, xanFxMin(), xanFxMax())
+                                                                    xanStAssumeRange(s4e, rid, xanFxMin(), xanFxMax())
                                                                 }
                                                                 (retGuarded != null && xanTupleKindP(resK) != null) -> {
-                                                                    xanStAssumeTupleLen(s2e, rid, resK)
+                                                                    xanStAssumeTupleLen(s4e, rid, resK)
                                                                 }
                                                                 else -> {
-                                                                    s2e
+                                                                    s4e
                                                                 }
                                                             }
                                                         }
-                                                        val eEnv = (cenv + ("result" to Pair(rid, resK)))
+                                                        val ihEnv = (cenv + ("result" to Pair(rid, resK)))
                                                         xanLetOk(
-                                                            (er(xanVcAssumePreds(if (inContract != null) null else ens, eEnv, listOf(xanStEvOff(s2)), gCall)))(),
+                                                            (ihr(xanVcAssumePreds(if (inContract != null) null else ens, ihEnv, listOf(xanStEvOff(s4)), gCall)))(),
                                                             xanVcEvalFnCall(
                                                                 fname,
                                                                 brs.second,
                                                                 genv,
                                                                 expK,
-                                                                xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(er, s2, null), rid, outK, null), acc)
+                                                                xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(ihr, s4, null), rid, outK, null), acc)
                                                             )
                                                         )
                                                     }
                                                 )
                                             }
-                                        }
+                                        )
                                     }
-                                )
+                                    (!(isRec != null) && xanGeIdepth(genv) < 4L && xanGeFnmap(genv).containsKey(fname)) -> {
+                                        val d = xanGeFnmap(genv)[fname]
+                                        val genvIn = xanGeWithInline(gCall, xanGeIdepth(genv) + 1L, xanGeTctx(gCall))
+                                        xanLetOk(
+                                            (ir(xanVcEvalProgn(d[9], cenv, st1, genvIn, retK)))(gr(xanVcGuardRetBrs(ir, retK, retGuarded, null))),
+                                            xanVcEvalFnCall(fname, brs.second, genv, expK, xanRevAppend(gr, acc))
+                                        )
+                                    }
+                                    else -> {
+                                        val ar = xanStApp(st1, "fn:" + fname.toString(), Pair("fn", fname), aids, retK)
+                                        val rid = ar.first
+                                        xanLetOk(
+                                            (s2e(xanStEvent(ar.second, Pair("call", fname.toString()), aids)))(),
+                                            run {
+                                                val s2 = run {
+                                                    when {
+                                                        inContract != null -> {
+                                                            s2e
+                                                        }
+                                                        xanUnwrapSingleVal(formalRetK) == "int" -> {
+                                                            xanStAssumeRange(s2e, rid, xanFxMin(), xanFxMax())
+                                                        }
+                                                        (retGuarded != null && xanTupleKindP(resK) != null) -> {
+                                                            xanStAssumeTupleLen(s2e, rid, resK)
+                                                        }
+                                                        else -> {
+                                                            s2e
+                                                        }
+                                                    }
+                                                }
+                                                val eEnv = (cenv + ("result" to Pair(rid, resK)))
+                                                xanLetOk(
+                                                    (er(xanVcAssumePreds(if (inContract != null) null else ens, eEnv, listOf(xanStEvOff(s2)), gCall)))(),
+                                                    xanVcEvalFnCall(
+                                                        fname,
+                                                        brs.second,
+                                                        genv,
+                                                        expK,
+                                                        xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(er, s2, null), rid, outK, null), acc)
+                                                    )
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
                             }
                         )
                     }
                 )
-            }
-        )
+            })
+        })
     }
 }
 

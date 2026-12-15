@@ -83,592 +83,588 @@ private fun xaireCallRtFpx(rname: String, vals: XaaeAnyList, st: XaaeState): Any
 // f64 arithmetic here, then the `xaire-call-rt-num-str` -> `-conv` -> `-map` groups for other names.
 // !caps: !try
 fun xaireCallRt(rname: String, vals: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithRtCtx(
-        run {
-            when (rname) {
-                "rt_b_car", "rt_b_cdr", "rt_b_caar", "rt_b_cadr", "rt_b_cdar", "rt_b_cddr" -> {
-                    xaireRtAccessor(rname, vals, dgen, mem)
-                }
-                "rt_b_len", "rt_b_at", "rt_b_elt" -> {
-                    xaireRtSequence(rname, vals, dgen, mem, st)
-                }
-                "rt_b_member", "rt_b_assoc" -> {
-                    xaireReqArity(
-                        2L,
-                        rname,
-                        vals,
-                        xaireRtListSearch(vals.first, nth(1L, vals), rname == "rt_b_assoc", dgen, mem)
-                    )
-                }
-                "rt_b_append" -> {
-                    xaireRtAppendLoop(vals.first, vals.second, null, dgen, mem, astk)
-                }
-                "rt_b_map_keys", "rt_b_map_del", "rt_b_map_from_pairs", "rt_b_map_merge" -> {
-                    xaireRtMapOp(rname, vals, dgen, agen, mem, astk)
-                }
-                "rt_b_str", "rt_b_number_to_string", "rt_b_symbol_to_string", "rt_b_format_sexp", "rt_b_format_program", "rt_b_parse_lisp", "rt_b_sha256", "rt_b_hmac_sha256" -> {
-                    xaireRtTextOp(rname, vals, dgen, agen, mem, astk)
-                }
-                "rt_b_future" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_future",
-                        vals,
-                        xaireOkStar(
-                            (dc(xaireDeref(nth(0L, vals), dgen)))(),
-                            if ((xaireTagHeadP(dc, "xaire-clo")) != null) Pair(true, listOf(xaireWrapArena(xaireMkFut(nth(0L, vals)), astk))) else xaireTrap("type", "rt_b_future expects closure")
-                        )
-                    )
-                }
-                "rt_b_futurep", "rt_b_strbufp" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        run {
-                            val kind = if (rname == "rt_b_strbufp") "strbuf" else "future"
-                            xaireOkStar(
-                                (res(xaireValIsKindP(vals.first, kind, dgen, mem)))(),
-                                Pair(true, listOf(if (res != null) true else null))
-                            )
-                        }
-                    )
-                }
-                "rt_cons_slow", "rt_b_cons" -> {
-                    xaireReqArity(
-                        2L,
-                        rname,
-                        vals,
-                        Pair(true, listOf(xaireWrapArena(Pair(nth(0L, vals), nth(1L, vals)), astk)))
-                    )
-                }
-                "rt_f64_box" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_f64_box",
-                        vals,
-                        run {
-                            val fv = xaireUnwrapF64(nth(0L, vals))
-                            if (f64p(fv)) {
-                                Pair(true, listOf(xaireWrapArena(fv, astk)))
-                            } else {
-                                xaireTrap("type", "rt_f64_box expects f64")
-                            }
-                        }
-                    )
-                }
-                "rt_f64_unbox" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_f64_unbox",
-                        vals,
-                        xaireOkStar(
-                            (fv(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(),
-                            Pair(true, listOf(xaireMkF64(fv)))
-                        )
-                    )
-                }
-                "rt_b_f64_vec_sum_u", "rt_b_f64_vec_dot_u" -> {
-                    val bname = if (rname == "rt_b_f64_vec_sum_u") "rt_b_f64_vec_sum" else "rt_b_f64_vec_dot"
+    return xaireWithRtCtx(run {
+        when (rname) {
+            "rt_b_car", "rt_b_cdr", "rt_b_caar", "rt_b_cadr", "rt_b_cdar", "rt_b_cddr" -> {
+                xaireRtAccessor(rname, vals, dgen, mem)
+            }
+            "rt_b_len", "rt_b_at", "rt_b_elt" -> {
+                xaireRtSequence(rname, vals, dgen, mem, st)
+            }
+            "rt_b_member", "rt_b_assoc" -> {
+                xaireReqArity(
+                    2L,
+                    rname,
+                    vals,
+                    xaireRtListSearch(vals.first, nth(1L, vals), rname == "rt_b_assoc", dgen, mem)
+                )
+            }
+            "rt_b_append" -> {
+                xaireRtAppendLoop(vals.first, vals.second, null, dgen, mem, astk)
+            }
+            "rt_b_map_keys", "rt_b_map_del", "rt_b_map_from_pairs", "rt_b_map_merge" -> {
+                xaireRtMapOp(rname, vals, dgen, agen, mem, astk)
+            }
+            "rt_b_str", "rt_b_number_to_string", "rt_b_symbol_to_string", "rt_b_format_sexp", "rt_b_format_program", "rt_b_parse_lisp", "rt_b_sha256", "rt_b_hmac_sha256" -> {
+                xaireRtTextOp(rname, vals, dgen, agen, mem, astk)
+            }
+            "rt_b_future" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_future",
+                    vals,
                     xaireOkStar(
-                        (rs(xaireCallPackedRt(bname, xairePackedRtSpec(bname), vals, st)))(),
-                        xaireOkStar((fv(xaireRtUnboxF64(rs.first, dgen, mem)))(), Pair(true, listOf(xaireMkF64(fv))))
+                        (dc(xaireDeref(nth(0L, vals), dgen)))(),
+                        if ((xaireTagHeadP(dc, "xaire-clo")) != null) Pair(true, listOf(xaireWrapArena(xaireMkFut(nth(0L, vals)), astk))) else xaireTrap("type", "rt_b_future expects closure")
                     )
-                }
-                "rt_b_f64_vec_axpy_u", "rt_fbip_f64_vec_axpy_u", "rt_b_f64_vec_scale_u" -> {
-                    val scaleP = rname == "rt_b_f64_vec_scale_u"
-                    val bname = if (scaleP != null) "rt_b_f64_vec_scale" else "rt_b_f64_vec_axpy"
-                    val fv = if (xaireListLen(vals) == (if (scaleP != null) 2L else 3L)) xaireUnwrapF64(nth(if (scaleP != null) 1L else 0L, vals)) else null
-                    if (!f64p(fv)) {
-                        xaireTrap("type", rname + " expects its operands and an f64 scalar")
-                    } else {
-                        val bv = xaireWrapArena(fv, astk)
-                        xaireCallPackedRt(
-                            bname,
-                            xairePackedRtSpec(bname),
-                            if (scaleP != null) listOf(vals.first, bv) else Pair(bv, vals.second),
-                            st
+                )
+            }
+            "rt_b_futurep", "rt_b_strbufp" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    run {
+                        val kind = if (rname == "rt_b_strbufp") "strbuf" else "future"
+                        xaireOkStar(
+                            (res(xaireValIsKindP(vals.first, kind, dgen, mem)))(),
+                            Pair(true, listOf(if (res != null) true else null))
                         )
                     }
-                }
-                "rt_val_to_i64", "rt_val_to_raw_i64" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                when {
-                                    !numberp(dv) -> {
-                                        xaireTrap("type", rname + " expects integer")
-                                    }
-                                    (dv < -9223372036854775808L || dv > 9223372036854775807L) -> {
-                                        xaireTrap(
-                                            "overflow",
-                                            if (rname == "rt_val_to_raw_i64") "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)" else "rt_val_to_i64 integer out of i64 range"
-                                        )
-                                    }
-                                    else -> {
-                                        Pair(true, listOf(xaireMkI64(dv)))
-                                    }
-                                }
-                            }
-                        )
-                    )
-                }
-                "rt_i64_to_val", "rt_w1d_i64_to_val" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        run {
-                            val iv = xaireUnwrapInt(nth(0L, vals))
-                            if (numberp(iv)) {
-                                Pair(true, listOf(if (xaireFixnumP(iv) != null) iv else xaireWrapArena(iv, astk)))
-                            } else {
-                                xaireTrap("type", rname + " expects i64")
-                            }
+                )
+            }
+            "rt_cons_slow", "rt_b_cons" -> {
+                xaireReqArity(
+                    2L,
+                    rname,
+                    vals,
+                    Pair(true, listOf(xaireWrapArena(Pair(nth(0L, vals), nth(1L, vals)), astk)))
+                )
+            }
+            "rt_f64_box" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_f64_box",
+                    vals,
+                    run {
+                        val fv = xaireUnwrapF64(nth(0L, vals))
+                        if (f64p(fv)) {
+                            Pair(true, listOf(xaireWrapArena(fv, astk)))
+                        } else {
+                            xaireTrap("type", "rt_f64_box expects f64")
                         }
+                    }
+                )
+            }
+            "rt_f64_unbox" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_f64_unbox",
+                    vals,
+                    xaireOkStar(
+                        (fv(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(),
+                        Pair(true, listOf(xaireMkF64(fv)))
                     )
-                }
-                "rt_u64_to_val", "rt_w1d_u64_to_val" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        run {
-                            val iv = xaireUnwrapInt(nth(0L, vals))
-                            if (numberp(iv)) {
-                                val u = xaireUwrap(iv, 64L)
-                                Pair(true, listOf(if (xaireFixnumP(u) != null) u else xaireWrapArena(u, astk)))
-                            } else {
-                                xaireTrap("type", rname + " expects i64")
-                            }
-                        }
+                )
+            }
+            "rt_b_f64_vec_sum_u", "rt_b_f64_vec_dot_u" -> {
+                val bname = if (rname == "rt_b_f64_vec_sum_u") "rt_b_f64_vec_sum" else "rt_b_f64_vec_dot"
+                xaireOkStar(
+                    (rs(xaireCallPackedRt(bname, xairePackedRtSpec(bname), vals, st)))(),
+                    xaireOkStar((fv(xaireRtUnboxF64(rs.first, dgen, mem)))(), Pair(true, listOf(xaireMkF64(fv))))
+                )
+            }
+            "rt_b_f64_vec_axpy_u", "rt_fbip_f64_vec_axpy_u", "rt_b_f64_vec_scale_u" -> {
+                val scaleP = rname == "rt_b_f64_vec_scale_u"
+                val bname = if (scaleP != null) "rt_b_f64_vec_scale" else "rt_b_f64_vec_axpy"
+                val fv = if (xaireListLen(vals) == (if (scaleP != null) 2L else 3L)) xaireUnwrapF64(nth(if (scaleP != null) 1L else 0L, vals)) else null
+                if (!f64p(fv)) {
+                    xaireTrap("type", rname + " expects its operands and an f64 scalar")
+                } else {
+                    val bv = xaireWrapArena(fv, astk)
+                    xaireCallPackedRt(
+                        bname,
+                        xairePackedRtSpec(bname),
+                        if (scaleP != null) listOf(vals.first, bv) else Pair(bv, vals.second),
+                        st
                     )
-                }
-                "rt_w1d_val_to_low_u64" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_w1d_val_to_low_u64",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            if (numberp(dv) && !f64p(dv)) Pair(true, listOf(xaireMkI64(xaireI64Wrap(dv)))) else xaireTrap("type", "Expected integer")
-                        )
-                    )
-                }
-                "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable" -> {
-                    xaireReqArity(1L, rname, vals, Pair(true, listOf(xaireMkI64(0L))))
-                }
-                "rt_b_f64_add", "rt_b_f64_sub", "rt_b_f64_mul", "rt_b_f64_div" -> {
-                    xaireReqArity(
-                        2L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1L, vals), dgen, mem))),
-                            run {
-                                val r = run {
-                                    when (rname) {
-                                        "rt_b_f64_add" -> {
-                                            fa + fb
-                                        }
-                                        "rt_b_f64_sub" -> {
-                                            fa - fb
-                                        }
-                                        "rt_b_f64_mul" -> {
-                                            fa * fb
-                                        }
-                                        else -> {
-                                            fa / fb
-                                        }
-                                    }
-                                }
-                                Pair(true, listOf(xaireWrapArena(r, astk)))
-                            }
-                        )
-                    )
-                }
-                "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits" -> {
-                    xaireCallRtFpx(rname, vals, st)
-                }
-                "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                val r = run {
-                                    when (rname) {
-                                        "rt_b_f64_sqrt" -> {
-                                            f64sqrt(fa)
-                                        }
-                                        "rt_b_f64_floor" -> {
-                                            kotlin.math.floor(fa)
-                                        }
-                                        "rt_b_f64_ceil" -> {
-                                            kotlin.math.ceil(fa)
-                                        }
-                                        else -> {
-                                            kotlin.math.truncate(fa)
-                                        }
-                                    }
-                                }
-                                Pair(true, listOf(xaireWrapArena(r, astk)))
-                            }
-                        )
-                    )
-                }
-                "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq" -> {
-                    xaireReqArity(
-                        2L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1L, vals), dgen, mem))),
-                            run {
-                                val res = run {
-                                    when (rname) {
-                                        "rt_b_f64_lt" -> {
-                                            fa < fb
-                                        }
-                                        "rt_b_f64_gt" -> {
-                                            fa > fb
-                                        }
-                                        else -> {
-                                            fa == fb
-                                        }
-                                    }
-                                }
-                                Pair(true, listOf(if (res != null) true else null))
-                            }
-                        )
-                    )
-                }
-                else -> {
-                    xaireCallRtNumStr(rname, vals, st)
                 }
             }
+            "rt_val_to_i64", "rt_val_to_raw_i64" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            when {
+                                !numberp(dv) -> {
+                                    xaireTrap("type", rname + " expects integer")
+                                }
+                                (dv < -9223372036854775808L || dv > 9223372036854775807L) -> {
+                                    xaireTrap(
+                                        "overflow",
+                                        if (rname == "rt_val_to_raw_i64") "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)" else "rt_val_to_i64 integer out of i64 range"
+                                    )
+                                }
+                                else -> {
+                                    Pair(true, listOf(xaireMkI64(dv)))
+                                }
+                            }
+                        }
+                    )
+                )
+            }
+            "rt_i64_to_val", "rt_w1d_i64_to_val" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    run {
+                        val iv = xaireUnwrapInt(nth(0L, vals))
+                        if (numberp(iv)) {
+                            Pair(true, listOf(if (xaireFixnumP(iv) != null) iv else xaireWrapArena(iv, astk)))
+                        } else {
+                            xaireTrap("type", rname + " expects i64")
+                        }
+                    }
+                )
+            }
+            "rt_u64_to_val", "rt_w1d_u64_to_val" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    run {
+                        val iv = xaireUnwrapInt(nth(0L, vals))
+                        if (numberp(iv)) {
+                            val u = xaireUwrap(iv, 64L)
+                            Pair(true, listOf(if (xaireFixnumP(u) != null) u else xaireWrapArena(u, astk)))
+                        } else {
+                            xaireTrap("type", rname + " expects i64")
+                        }
+                    }
+                )
+            }
+            "rt_w1d_val_to_low_u64" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_w1d_val_to_low_u64",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        if (numberp(dv) && !f64p(dv)) Pair(true, listOf(xaireMkI64(xaireI64Wrap(dv)))) else xaireTrap("type", "Expected integer")
+                    )
+                )
+            }
+            "rt_w1d_in_nursery", "rt_w1d_strbuf_writable", "rt_w1d_vec_writable" -> {
+                xaireReqArity(1L, rname, vals, Pair(true, listOf(xaireMkI64(0L))))
+            }
+            "rt_b_f64_add", "rt_b_f64_sub", "rt_b_f64_mul", "rt_b_f64_div" -> {
+                xaireReqArity(
+                    2L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1L, vals), dgen, mem))),
+                        run {
+                            val r = run {
+                                when (rname) {
+                                    "rt_b_f64_add" -> {
+                                        fa + fb
+                                    }
+                                    "rt_b_f64_sub" -> {
+                                        fa - fb
+                                    }
+                                    "rt_b_f64_mul" -> {
+                                        fa * fb
+                                    }
+                                    else -> {
+                                        fa / fb
+                                    }
+                                }
+                            }
+                            Pair(true, listOf(xaireWrapArena(r, astk)))
+                        }
+                    )
+                )
+            }
+            "rt_b_f64_fma", "rt_b_f32_fma", "rt_b_f16_bits_to_f32", "rt_b_f32_to_f16_bits" -> {
+                xaireCallRtFpx(rname, vals, st)
+            }
+            "rt_b_f64_sqrt", "rt_b_f64_floor", "rt_b_f64_ceil", "rt_b_f64_trunc" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            val r = run {
+                                when (rname) {
+                                    "rt_b_f64_sqrt" -> {
+                                        f64sqrt(fa)
+                                    }
+                                    "rt_b_f64_floor" -> {
+                                        kotlin.math.floor(fa)
+                                    }
+                                    "rt_b_f64_ceil" -> {
+                                        kotlin.math.ceil(fa)
+                                    }
+                                    else -> {
+                                        kotlin.math.truncate(fa)
+                                    }
+                                }
+                            }
+                            Pair(true, listOf(xaireWrapArena(r, astk)))
+                        }
+                    )
+                )
+            }
+            "rt_b_f64_lt", "rt_b_f64_gt", "rt_b_f64_eq" -> {
+                xaireReqArity(
+                    2L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (fa(xaireRtUnboxF64(nth(0L, vals), dgen, mem)))(fb(xaireRtUnboxF64(nth(1L, vals), dgen, mem))),
+                        run {
+                            val res = run {
+                                when (rname) {
+                                    "rt_b_f64_lt" -> {
+                                        fa < fb
+                                    }
+                                    "rt_b_f64_gt" -> {
+                                        fa > fb
+                                    }
+                                    else -> {
+                                        fa == fb
+                                    }
+                                }
+                            }
+                            Pair(true, listOf(if (res != null) true else null))
+                        }
+                    )
+                )
+            }
+            else -> {
+                xaireCallRtNumStr(rname, vals, st)
+            }
         }
-    )
+    })
 }
 
 // Runtime routines for generic arithmetic/comparison, equality, vectors and string access,
 // falling through to `xaire-call-rt-conv` for unmatched names.
 // !caps: !try
 private fun xaireCallRtNumStr(rname: String, vals: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithRtCtx(
-        run {
-            when (rname) {
-                "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul" -> {
-                    xaireRtNumBinop(rname, vals, dgen, astk, mem)
-                }
-                "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold" -> {
-                    xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
-                }
-                "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq" -> {
-                    xaireRtNumCmp(rname, vals, dgen, mem)
-                }
-                "rt_b_equal" -> {
-                    xaireReqArity(
-                        2L,
-                        "rt_b_equal",
-                        vals,
-                        xaireOkStar(
-                            (eqr(xaireDeepEqualWl(listOf(Pair(nth(0L, vals), nth(1L, vals))), dgen, mem)))(),
-                            Pair(true, listOf(if (eqr != null) true else null))
-                        )
+    return xaireWithRtCtx(run {
+        when (rname) {
+            "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul" -> {
+                xaireRtNumBinop(rname, vals, dgen, astk, mem)
+            }
+            "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold" -> {
+                xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
+            }
+            "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq" -> {
+                xaireRtNumCmp(rname, vals, dgen, mem)
+            }
+            "rt_b_equal" -> {
+                xaireReqArity(
+                    2L,
+                    "rt_b_equal",
+                    vals,
+                    xaireOkStar(
+                        (eqr(xaireDeepEqualWl(listOf(Pair(nth(0L, vals), nth(1L, vals))), dgen, mem)))(),
+                        Pair(true, listOf(if (eqr != null) true else null))
                     )
-                }
-                "rt_b_numberp" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_numberp",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            Pair(true, listOf(if (!(xaireRawP(dv) != null) && numberp(dv)) true else null))
-                        )
+                )
+            }
+            "rt_b_numberp" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_numberp",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        Pair(true, listOf(if (!(xaireRawP(dv) != null) && numberp(dv)) true else null))
                     )
-                }
-                "rt_b_vec" -> {
-                    Pair(true, listOf(xaireWrapArena(xaireListToVec(vals), astk)))
-                }
-                "rt_b_vec_make" -> {
-                    xaireReqArity(
-                        2L,
-                        "rt_b_vec_make",
-                        vals,
-                        xaireOkStar(
-                            (dn(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            xairePackedApply("rt_b_vec_make", vecMake, listOf(dn, nth(1L, vals)), astk, mem)
-                        )
+                )
+            }
+            "rt_b_vec" -> {
+                Pair(true, listOf(xaireWrapArena(xaireListToVec(vals), astk)))
+            }
+            "rt_b_vec_make" -> {
+                xaireReqArity(
+                    2L,
+                    "rt_b_vec_make",
+                    vals,
+                    xaireOkStar(
+                        (dn(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        xairePackedApply("rt_b_vec_make", vecMake, listOf(dn, nth(1L, vals)), astk, mem)
                     )
-                }
-                "rt_b_list_to_vec" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_list_to_vec",
-                        vals,
-                        xaireOkStar(
-                            (elems(xaireFlattenApplyTail(nth(0L, vals), dgen, mem, null)))(),
-                            if (xaireListLen(elems) > 33554432L) xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") else Pair(true, listOf(xaireWrapArena(xaireListToVec(elems), astk)))
-                        )
+                )
+            }
+            "rt_b_list_to_vec" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_list_to_vec",
+                    vals,
+                    xaireOkStar(
+                        (elems(xaireFlattenApplyTail(nth(0L, vals), dgen, mem, null)))(),
+                        if (xaireListLen(elems) > 33554432L) xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") else Pair(true, listOf(xaireWrapArena(xaireListToVec(elems), astk)))
                     )
-                }
-                "rt_b_vec_len", "rt_b_length" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                val vlen = xaireVecLenVal(dv, mem)
-                                when {
-                                    vlen != null -> {
-                                        Pair(true, listOf(vlen))
-                                    }
-                                    (rname == "rt_b_length" && stringp(dv)) -> {
-                                        Pair(true, listOf(dv.size))
-                                    }
-                                    rname == "rt_b_length" -> {
-                                        xaireRtListLength(dv, dgen, mem, 0L)
-                                    }
-                                    else -> {
-                                        xaireTrap("type", "rt_b_vec_len expects vec or struct")
-                                    }
+                )
+            }
+            "rt_b_vec_len", "rt_b_length" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            val vlen = xaireVecLenVal(dv, mem)
+                            when {
+                                vlen != null -> {
+                                    Pair(true, listOf(vlen))
+                                }
+                                (rname == "rt_b_length" && stringp(dv)) -> {
+                                    Pair(true, listOf(dv.size))
+                                }
+                                rname == "rt_b_length" -> {
+                                    xaireRtListLength(dv, dgen, mem, 0L)
+                                }
+                                else -> {
+                                    xaireTrap("type", "rt_b_vec_len expects vec or struct")
                                 }
                             }
-                        )
+                        }
                     )
-                }
-                "rt_b_vec_ref" -> {
-                    xaireReqArity(
-                        2L,
-                        "rt_b_vec_ref",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1L, vals), "rt_b_vec_ref", mem, astk))),
-                            Pair(true, listOf(rv))
-                        )
+                )
+            }
+            "rt_b_vec_ref" -> {
+                xaireReqArity(
+                    2L,
+                    "rt_b_vec_ref",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1L, vals), "rt_b_vec_ref", mem, astk))),
+                        Pair(true, listOf(rv))
                     )
-                }
-                "rt_b_vec_set", "rt_fbip_vec_set" -> {
-                    xaireReqArity(
-                        3L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                when {
-                                    vecp(dv) -> {
-                                        xaireOkStar(
-                                            (idx(xaireResolveIdx(nth(1L, vals), dv.size, rname)))(),
-                                            Pair(true, listOf(xaireWrapArena(vecSet(dv, idx, nth(2L, vals)), astk)))
-                                        )
-                                    }
-                                    (xaireTagHeadP(dv, "xaire-struct")) != null -> {
-                                        val fs = nth(2L, dv)
-                                        xaireOkStar(
-                                            (idx(xaireResolveIdx(nth(1L, vals), xaireListLen(fs), rname)))(),
-                                            Pair(true, listOf(xaireWrapArena(xaireMkStruct(nth(1L, dv), xaireListSet(fs, idx, nth(2L, vals))), astk)))
-                                        )
-                                    }
-                                    ((xaireTagHeadP(dv, "xaire-href")) != null &&
-                                        nth(2L, dv) == 5L &&
-                                        xaireHrefHdrKind(nth(1L, dv), mem) == 104L) -> {
-                                        val addr = nth(1L, dv)
-                                        val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
-                                        xaireOkStar(
-                                            (idx(xaireResolveIdx(nth(1L, vals), vlen, rname)))(),
-                                            run {
-                                                val nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0L, vlen, null))
-                                                Pair(true, listOf(xaireWrapArena(vecSet(nv, idx, nth(2L, vals)), astk)))
-                                            }
-                                        )
-                                    }
-                                    else -> {
-                                        xaireTrap("type", rname + " expects vec or struct")
-                                    }
-                                }
-                            }
-                        )
-                    )
-                }
-                "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail" -> {
-                    xaireRtVecx(rname, vals, st)
-                }
-                "rt_b_string_eq_at" -> {
-                    xaireRtStringEqAt(vals, dgen, mem)
-                }
-                "rt_b_string_join" -> {
-                    xaireRtStringJoin(vals, dgen, mem, astk)
-                }
-                "rt_b_string_length" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_string_length",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            if (stringp(dv)) Pair(true, listOf(dv.size)) else xaireTrap("type", "rt_b_string_length expects string")
-                        )
-                    )
-                }
-                "rt_b_string_find" -> {
-                    xaireRtStringFind(vals, dgen)
-                }
-                "rt_b_char_code_at" -> {
-                    xaireReqArity(
-                        2L,
-                        "rt_b_char_code_at",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                if (!stringp(dv)) {
-                                    xaireTrap("type", "rt_b_char_code_at expects string")
-                                } else {
+                )
+            }
+            "rt_b_vec_set", "rt_fbip_vec_set" -> {
+                xaireReqArity(
+                    3L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            when {
+                                vecp(dv) -> {
                                     xaireOkStar(
-                                        (idx(xaireResolveIdx(nth(1L, vals), dv.size, "rt_b_char_code_at")))(),
-                                        Pair(true, listOf(charCodeAt(dv, idx)))
+                                        (idx(xaireResolveIdx(nth(1L, vals), dv.size, rname)))(),
+                                        Pair(true, listOf(xaireWrapArena(vecSet(dv, idx, nth(2L, vals)), astk)))
                                     )
                                 }
-                            }
-                        )
-                    )
-                }
-                "rt_b_string_ref" -> {
-                    xaireReqArity(
-                        2L,
-                        "rt_b_string_ref",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                if (!stringp(dv)) {
-                                    xaireTrap("type", "rt_b_string_ref expects string")
-                                } else {
+                                (xaireTagHeadP(dv, "xaire-struct")) != null -> {
+                                    val fs = nth(2L, dv)
                                     xaireOkStar(
-                                        (iv(xaireReqFixnum(nth(1L, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, dv.size, "rt_b_string_ref"))),
-                                        Pair(true, listOf(xaireWrapArena(stringRef(dv, idx), astk)))
+                                        (idx(xaireResolveIdx(nth(1L, vals), xaireListLen(fs), rname)))(),
+                                        Pair(true, listOf(xaireWrapArena(xaireMkStruct(nth(1L, dv), xaireListSet(fs, idx, nth(2L, vals))), astk)))
                                     )
                                 }
-                            }
-                        )
-                    )
-                }
-                "rt_b_char_code" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_char_code",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            if (!stringp(dv)) xaireTrap("type", "rt_b_char_code expects string") else Pair(true, listOf(if (dv.size == 0L) 0L else charCode(dv)))
-                        )
-                    )
-                }
-                "rt_b_substring" -> {
-                    xaireReqArity(
-                        3L,
-                        "rt_b_substring",
-                        vals,
-                        xaireOkStar(
-                            (ds(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                if (!stringp(ds)) {
-                                    xaireTrap("type", "rt_b_substring expects string")
-                                } else {
+                                ((xaireTagHeadP(dv, "xaire-href")) != null &&
+                                    nth(2L, dv) == 5L &&
+                                    xaireHrefHdrKind(nth(1L, dv), mem) == 104L) -> {
+                                    val addr = nth(1L, dv)
+                                    val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
                                     xaireOkStar(
-                                        (s0(xaireReqFixnum(nth(1L, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2L, vals), dgen, "rt_b_substring"))),
+                                        (idx(xaireResolveIdx(nth(1L, vals), vlen, rname)))(),
                                         run {
-                                            val slen = ds.size
-                                            val si = xaireClampStrIdx(s0, slen)
-                                            val ei = xaireClampStrIdx(e0, slen)
-                                            Pair(true, listOf(xaireWrapArena(if (ei <= si) "" else sub(ds, si, ei), astk)))
+                                            val nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0L, vlen, null))
+                                            Pair(true, listOf(xaireWrapArena(vecSet(nv, idx, nth(2L, vals)), astk)))
                                         }
                                     )
                                 }
-                            }
-                        )
-                    )
-                }
-                "rt_b_string_downcase" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_string_downcase",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            if (stringp(dv)) Pair(true, listOf(xaireWrapArena(stringDowncase(dv), astk))) else xaireTrap("type", "rt_b_string_downcase expects string")
-                        )
-                    )
-                }
-                "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase" -> {
-                    xaireReqArity(
-                        1L,
-                        rname,
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                when {
-                                    !stringp(dv) -> {
-                                        xaireTrap("type", "Expected string")
-                                    }
-                                    rname == "rt_b_bytes_ascii_upcase" -> {
-                                        Pair(true, listOf(xaireWrapArena(bytesAsciiUpcase(dv), astk)))
-                                    }
-                                    else -> {
-                                        Pair(true, listOf(xaireWrapArena(bytesAsciiDowncase(dv), astk)))
-                                    }
+                                else -> {
+                                    xaireTrap("type", rname + " expects vec or struct")
                                 }
                             }
-                        )
+                        }
                     )
-                }
-                "rt_b_string_to_number" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_string_to_number",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            run {
-                                if (!stringp(dv)) {
-                                    xaireTrap("type", "rt_b_string_to_number expects string")
-                                } else {
-                                    val iv = dv.toLong()
-                                    Pair(true, listOf(if (xaireFixnumP(iv) != null) iv else xaireWrapArena(iv, astk)))
+                )
+            }
+            "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail" -> {
+                xaireRtVecx(rname, vals, st)
+            }
+            "rt_b_string_eq_at" -> {
+                xaireRtStringEqAt(vals, dgen, mem)
+            }
+            "rt_b_string_join" -> {
+                xaireRtStringJoin(vals, dgen, mem, astk)
+            }
+            "rt_b_string_length" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_string_length",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        if (stringp(dv)) Pair(true, listOf(dv.size)) else xaireTrap("type", "rt_b_string_length expects string")
+                    )
+                )
+            }
+            "rt_b_string_find" -> {
+                xaireRtStringFind(vals, dgen)
+            }
+            "rt_b_char_code_at" -> {
+                xaireReqArity(
+                    2L,
+                    "rt_b_char_code_at",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            if (!stringp(dv)) {
+                                xaireTrap("type", "rt_b_char_code_at expects string")
+                            } else {
+                                xaireOkStar(
+                                    (idx(xaireResolveIdx(nth(1L, vals), dv.size, "rt_b_char_code_at")))(),
+                                    Pair(true, listOf(charCodeAt(dv, idx)))
+                                )
+                            }
+                        }
+                    )
+                )
+            }
+            "rt_b_string_ref" -> {
+                xaireReqArity(
+                    2L,
+                    "rt_b_string_ref",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            if (!stringp(dv)) {
+                                xaireTrap("type", "rt_b_string_ref expects string")
+                            } else {
+                                xaireOkStar(
+                                    (iv(xaireReqFixnum(nth(1L, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, dv.size, "rt_b_string_ref"))),
+                                    Pair(true, listOf(xaireWrapArena(stringRef(dv, idx), astk)))
+                                )
+                            }
+                        }
+                    )
+                )
+            }
+            "rt_b_char_code" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_char_code",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        if (!stringp(dv)) xaireTrap("type", "rt_b_char_code expects string") else Pair(true, listOf(if (dv.size == 0L) 0L else charCode(dv)))
+                    )
+                )
+            }
+            "rt_b_substring" -> {
+                xaireReqArity(
+                    3L,
+                    "rt_b_substring",
+                    vals,
+                    xaireOkStar(
+                        (ds(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            if (!stringp(ds)) {
+                                xaireTrap("type", "rt_b_substring expects string")
+                            } else {
+                                xaireOkStar(
+                                    (s0(xaireReqFixnum(nth(1L, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2L, vals), dgen, "rt_b_substring"))),
+                                    run {
+                                        val slen = ds.size
+                                        val si = xaireClampStrIdx(s0, slen)
+                                        val ei = xaireClampStrIdx(e0, slen)
+                                        Pair(true, listOf(xaireWrapArena(if (ei <= si) "" else sub(ds, si, ei), astk)))
+                                    }
+                                )
+                            }
+                        }
+                    )
+                )
+            }
+            "rt_b_string_downcase" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_string_downcase",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        if (stringp(dv)) Pair(true, listOf(xaireWrapArena(stringDowncase(dv), astk))) else xaireTrap("type", "rt_b_string_downcase expects string")
+                    )
+                )
+            }
+            "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase" -> {
+                xaireReqArity(
+                    1L,
+                    rname,
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            when {
+                                !stringp(dv) -> {
+                                    xaireTrap("type", "Expected string")
+                                }
+                                rname == "rt_b_bytes_ascii_upcase" -> {
+                                    Pair(true, listOf(xaireWrapArena(bytesAsciiUpcase(dv), astk)))
+                                }
+                                else -> {
+                                    Pair(true, listOf(xaireWrapArena(bytesAsciiDowncase(dv), astk)))
                                 }
                             }
-                        )
+                        }
                     )
-                }
-                "rt_b_string_to_symbol" -> {
-                    xaireReqArity(
-                        1L,
-                        "rt_b_string_to_symbol",
-                        vals,
-                        xaireOkStar(
-                            (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
-                            if (stringp(dv)) Pair(true, listOf(stringToSymbol(dv))) else xaireTrap("type", "rt_b_string_to_symbol expects string")
-                        )
+                )
+            }
+            "rt_b_string_to_number" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_string_to_number",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        run {
+                            if (!stringp(dv)) {
+                                xaireTrap("type", "rt_b_string_to_number expects string")
+                            } else {
+                                val iv = dv.toLong()
+                                Pair(true, listOf(if (xaireFixnumP(iv) != null) iv else xaireWrapArena(iv, astk)))
+                            }
+                        }
                     )
-                }
-                else -> {
-                    xaireCallRtConv(rname, vals, st)
-                }
+                )
+            }
+            "rt_b_string_to_symbol" -> {
+                xaireReqArity(
+                    1L,
+                    "rt_b_string_to_symbol",
+                    vals,
+                    xaireOkStar(
+                        (dv(xaireDerefMem(nth(0L, vals), dgen, mem)))(),
+                        if (stringp(dv)) Pair(true, listOf(stringToSymbol(dv))) else xaireTrap("type", "rt_b_string_to_symbol expects string")
+                    )
+                )
+            }
+            else -> {
+                xaireCallRtConv(rname, vals, st)
             }
         }
-    )
+    })
 }
 
 // Runtime routines for symbol/int/f64 conversions, list `nth`/`reverse`, string append and map
@@ -2566,119 +2562,173 @@ fun xaireWithLmemCtx(vararg body: Any?): Any? {
 // Executes AIR-L heap allocation, tagging, `l.addr` and plain/atomic loads and stores (incl. indexed),
 // delegating atomics, memcpy/memset and TC slot ops to `xaire-eval-l-mem-atomic`.
 fun xaireEvalLMem(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithLmemCtx(
-        run {
-            when (op) {
-                "l.alloc", "l.alloc.fill" -> {
-                    val need = if (op == "l.alloc.fill") 3L else 2L
-                    if (xaireListLen(args) < need) {
-                        xaireTrap("arity", op + " missing args")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(args, env, mdata, vt)))(
-                                sz(xaireReqInt(nth(0L, vals), op)),
-                                hdr(xaireReqInt(nth(1L, vals), op))
-                            ),
-                            run {
-                                if (sz < 0L) {
-                                    xaireTrap("bounds", "l.alloc negative size")
-                                } else {
-                                    val asz = run {
-                                        val a = ((sz + 7L) / 8L) * 8L
-                                        if (a < 8L) {
-                                            8L
-                                        } else {
-                                            a
-                                        }
-                                    }
-                                    val fcost = if (op == "l.alloc.fill") 1L + (asz / 8L) else 1L
-                                    if ((xaireStFuel(st) - fcost) < 0L) {
-                                        xaireTrap("fuel", op + " fuel limit exhausted")
+    return xaireWithLmemCtx(run {
+        when (op) {
+            "l.alloc", "l.alloc.fill" -> {
+                val need = if (op == "l.alloc.fill") 3L else 2L
+                if (xaireListLen(args) < need) {
+                    xaireTrap("arity", op + " missing args")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(args, env, mdata, vt)))(
+                            sz(xaireReqInt(nth(0L, vals), op)),
+                            hdr(xaireReqInt(nth(1L, vals), op))
+                        ),
+                        run {
+                            if (sz < 0L) {
+                                xaireTrap("bounds", "l.alloc negative size")
+                            } else {
+                                val asz = run {
+                                    val a = ((sz + 7L) / 8L) * 8L
+                                    if (a < 8L) {
+                                        8L
                                     } else {
-                                        val base = hp
-                                        val m1 = xaireMemStore(mem, base, "i64", xaireMkI64(hdr))
-                                        val m2 = if (op == "l.alloc.fill") xaireAllocFillLoop(m1, base, 8L, asz, nth(2L, vals)) else m1
-                                        val agen1 = if (xaireStAstk(st) == null) agen else xaireRecordAllocGen(agen, base, 0L, asz, xaireStAstk(st).first.first)
-                                        xaireFinishMem(
-                                            st,
-                                            dsts,
-                                            listOf(xaireMkPtr(base)),
-                                            facts,
-                                            agen1,
-                                            m2,
-                                            hp + asz,
-                                            tc,
-                                            fcost,
-                                            (asize + (base to asz))
-                                        )
+                                        a
                                     }
                                 }
-                            }
-                        )
-                    }
-                }
-                "l.tag" -> {
-                    xaireReqMinArity(
-                        2L,
-                        "l.tag",
-                        args,
-                        xaireOkStar(
-                            (vals(xaireEvalOps(args, env, mdata, vt)))(addr(xaireBaseAddr(nth(0L, vals), dgen, agen))),
-                            run {
-                                val tg = xaireUnwrapInt(nth(1L, vals))
-                                if (tg == null || tg < 0L || tg > 7L) {
-                                    xaireTrap("bounds", "l.tag invalid tag")
+                                val fcost = if (op == "l.alloc.fill") 1L + (asz / 8L) else 1L
+                                if ((xaireStFuel(st) - fcost) < 0L) {
+                                    xaireTrap("fuel", op + " fuel limit exhausted")
                                 } else {
-                                    xaireFinish1(st, dsts, xaireMkHref(addr, tg), facts)
+                                    val base = hp
+                                    val m1 = xaireMemStore(mem, base, "i64", xaireMkI64(hdr))
+                                    val m2 = if (op == "l.alloc.fill") xaireAllocFillLoop(m1, base, 8L, asz, nth(2L, vals)) else m1
+                                    val agen1 = if (xaireStAstk(st) == null) agen else xaireRecordAllocGen(agen, base, 0L, asz, xaireStAstk(st).first.first)
+                                    xaireFinishMem(
+                                        st,
+                                        dsts,
+                                        listOf(xaireMkPtr(base)),
+                                        facts,
+                                        agen1,
+                                        m2,
+                                        hp + asz,
+                                        tc,
+                                        fcost,
+                                        (asize + (base to asz))
+                                    )
                                 }
                             }
-                        )
+                        }
                     )
                 }
-                "l.addr" -> {
-                    xaireReqMinArity(
-                        1L,
-                        "l.addr",
-                        args,
-                        xaireOkStar(
-                            (vals(xaireEvalOps(args, env, mdata, vt)))(dv(xaireDeref(nth(0L, vals), dgen))),
-                            run {
-                                val addr = run {
-                                    when {
-                                        (xaireTagHeadP(dv, "xaire-href")) != null -> {
-                                            nth(1L, dv)
-                                        }
-                                        (xaireTagHeadP(dv, "xaire-ptr")) != null -> {
-                                            val p = nth(1L, dv)
-                                            p - (p % 8L)
-                                        }
-                                        dv == null -> {
-                                            0L
-                                        }
-                                        xaireFixnumP(dv) != null -> {
-                                            xaireUwrap(dv * 8L, 64L)
-                                        }
-                                        else -> {
-                                            0L
-                                        }
+            }
+            "l.tag" -> {
+                xaireReqMinArity(
+                    2L,
+                    "l.tag",
+                    args,
+                    xaireOkStar(
+                        (vals(xaireEvalOps(args, env, mdata, vt)))(addr(xaireBaseAddr(nth(0L, vals), dgen, agen))),
+                        run {
+                            val tg = xaireUnwrapInt(nth(1L, vals))
+                            if (tg == null || tg < 0L || tg > 7L) {
+                                xaireTrap("bounds", "l.tag invalid tag")
+                            } else {
+                                xaireFinish1(st, dsts, xaireMkHref(addr, tg), facts)
+                            }
+                        }
+                    )
+                )
+            }
+            "l.addr" -> {
+                xaireReqMinArity(
+                    1L,
+                    "l.addr",
+                    args,
+                    xaireOkStar(
+                        (vals(xaireEvalOps(args, env, mdata, vt)))(dv(xaireDeref(nth(0L, vals), dgen))),
+                        run {
+                            val addr = run {
+                                when {
+                                    (xaireTagHeadP(dv, "xaire-href")) != null -> {
+                                        nth(1L, dv)
+                                    }
+                                    (xaireTagHeadP(dv, "xaire-ptr")) != null -> {
+                                        val p = nth(1L, dv)
+                                        p - (p % 8L)
+                                    }
+                                    dv == null -> {
+                                        0L
+                                    }
+                                    xaireFixnumP(dv) != null -> {
+                                        xaireUwrap(dv * 8L, 64L)
+                                    }
+                                    else -> {
+                                        0L
                                     }
                                 }
-                                xaireFinish1(st, dsts, xaireMkPtr(addr), facts)
                             }
-                        )
+                            xaireFinish1(st, dsts, xaireMkPtr(addr), facts)
+                        }
+                    )
+                )
+            }
+            "l.load", "l.load.imm", "l.load.vol", "l.load.acq", "l.load.sc" -> {
+                val mr = xaireExtractMtyAndRest(args, d0ty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 2L) {
+                    xaireTrap("arity", op + " expects base and off")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(off(xaireReqInt(nth(1L, vals), op))),
+                        run {
+                            val (okh, hres) = xaireHostLoadShortcut(op, mty, nth(0L, vals), off, dgen)
+                            when {
+                                okh == "err" -> {
+                                    Pair(null, hres)
+                                }
+                                okh != null -> {
+                                    xaireFinish1(st, dsts, hres, facts)
+                                }
+                                else -> {
+                                    val isAtom = (op == "l.load.acq" || op == "l.load.sc")
+                                    xaireOkStar(
+                                        (baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + off, dgen, agen))),
+                                        if (isAtom != null && !((eff % xaireTypeBytes(mty)) == 0L)) xaireTrap("bounds", op + ": unaligned atomic access") else xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
+                                    )
+                                }
+                            }
+                        }
                     )
                 }
-                "l.load", "l.load.imm", "l.load.vol", "l.load.acq", "l.load.sc" -> {
-                    val mr = xaireExtractMtyAndRest(args, d0ty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 2L) {
-                        xaireTrap("arity", op + " expects base and off")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(off(xaireReqInt(nth(1L, vals), op))),
-                            run {
-                                val (okh, hres) = xaireHostLoadShortcut(op, mty, nth(0L, vals), off, dgen)
+            }
+            "l.store", "l.store.vol", "l.store.rel", "l.store.sc", "l.store.wb" -> {
+                val mr = xaireExtractMtyAndRest(args, if (op == "l.store.wb") "val" else null)
+                val mty0 = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 3L) {
+                    xaireTrap("arity", op + " expects base, off, val")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(),
+                        run {
+                            val mty = if (mty0 == null) xaireOpValType(nth(2L, rem), vt) else mty0
+                            val alignW = if (op == "l.store.rel" || op == "l.store.sc") xaireTypeBytes(mty) else null
+                            xaireOkStar(
+                                (eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, alignW)))(nm(xaireMemStoreSafe(mem, eff, mty, nth(2L, vals), op))),
+                                Pair(true, xaireStWithMem(st, pc + 1L, env, agen, nm, hp, tc, 1L, asize))
+                            )
+                        }
+                    )
+                }
+            }
+            "l.loadx" -> {
+                val mr = xaireExtractMtyAndRest(args, d0ty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 2L) {
+                    xaireTrap("arity", "l.loadx expects base and idx")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(idx(xaireReqInt(nth(1L, vals), op))),
+                        run {
+                            val scale = if (xaireListLen(vals) >= 3L) xaireUnwrapInt(nth(2L, vals)) else 8L
+                            val disp = if (xaireListLen(vals) >= 4L) xaireUnwrapInt(nth(3L, vals)) else 0L
+                            if (scale == null || disp == null) {
+                                xaireTrap("type", "l.loadx scale/disp must be integer")
+                            } else {
+                                val (okh, hres) = xaireHostLoadxShortcut(nth(0L, vals), idx, scale, disp, mty, dgen)
                                 when {
                                     okh == "err" -> {
                                         Pair(null, hres)
@@ -2687,292 +2737,234 @@ fun xaireEvalLMem(inst: XaaeAnyList, st: XaaeState): Any? {
                                         xaireFinish1(st, dsts, hres, facts)
                                     }
                                     else -> {
-                                        val isAtom = (op == "l.load.acq" || op == "l.load.sc")
                                         xaireOkStar(
-                                            (baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + off, dgen, agen))),
-                                            if (isAtom != null && !((eff % xaireTypeBytes(mty)) == 0L)) xaireTrap("bounds", op + ": unaligned atomic access") else xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
+                                            (baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen))),
+                                            xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
                                         )
                                     }
                                 }
                             }
-                        )
-                    }
+                        }
+                    )
                 }
-                "l.store", "l.store.vol", "l.store.rel", "l.store.sc", "l.store.wb" -> {
-                    val mr = xaireExtractMtyAndRest(args, if (op == "l.store.wb") "val" else null)
-                    val mty0 = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 3L) {
-                        xaireTrap("arity", op + " expects base, off, val")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(),
-                            run {
-                                val mty = if (mty0 == null) xaireOpValType(nth(2L, rem), vt) else mty0
-                                val alignW = if (op == "l.store.rel" || op == "l.store.sc") xaireTypeBytes(mty) else null
+            }
+            "l.storex" -> {
+                val mr = xaireExtractMtyAndRest(args, null)
+                val mty0 = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 3L) {
+                    xaireTrap("arity", "l.storex expects base, idx, val")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(
+                            baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)),
+                            idx(xaireReqInt(nth(1L, vals), op))
+                        ),
+                        run {
+                            val nvals = xaireListLen(vals)
+                            val scale = if (nvals >= 4L) xaireUnwrapInt(nth(2L, vals)) else 8L
+                            val disp = if (nvals >= 5L) xaireUnwrapInt(nth(3L, vals)) else 0L
+                            val sval = reverse(vals).first
+                            val mty = if (mty0 == null) xaireOpValType(reverse(rem).first, vt) else mty0
+                            if (scale == null || disp == null) {
+                                xaireTrap("type", "l.storex scale/disp must be integer")
+                            } else {
                                 xaireOkStar(
-                                    (eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, alignW)))(nm(xaireMemStoreSafe(mem, eff, mty, nth(2L, vals), op))),
+                                    (eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen)))(nm(xaireMemStoreSafe(mem, eff, mty, sval, op))),
                                     Pair(true, xaireStWithMem(st, pc + 1L, env, agen, nm, hp, tc, 1L, asize))
                                 )
                             }
-                        )
-                    }
-                }
-                "l.loadx" -> {
-                    val mr = xaireExtractMtyAndRest(args, d0ty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 2L) {
-                        xaireTrap("arity", "l.loadx expects base and idx")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(idx(xaireReqInt(nth(1L, vals), op))),
-                            run {
-                                val scale = if (xaireListLen(vals) >= 3L) xaireUnwrapInt(nth(2L, vals)) else 8L
-                                val disp = if (xaireListLen(vals) >= 4L) xaireUnwrapInt(nth(3L, vals)) else 0L
-                                if (scale == null || disp == null) {
-                                    xaireTrap("type", "l.loadx scale/disp must be integer")
-                                } else {
-                                    val (okh, hres) = xaireHostLoadxShortcut(nth(0L, vals), idx, scale, disp, mty, dgen)
-                                    when {
-                                        okh == "err" -> {
-                                            Pair(null, hres)
-                                        }
-                                        okh != null -> {
-                                            xaireFinish1(st, dsts, hres, facts)
-                                        }
-                                        else -> {
-                                            xaireOkStar(
-                                                (baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)))(eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen))),
-                                                xaireFinish1(st, dsts, xaireMemLoad(mem, eff, mty), facts)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        )
-                    }
-                }
-                "l.storex" -> {
-                    val mr = xaireExtractMtyAndRest(args, null)
-                    val mty0 = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 3L) {
-                        xaireTrap("arity", "l.storex expects base, idx, val")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(
-                                baddr(xaireBaseAddr(nth(0L, vals), dgen, agen)),
-                                idx(xaireReqInt(nth(1L, vals), op))
-                            ),
-                            run {
-                                val nvals = xaireListLen(vals)
-                                val scale = if (nvals >= 4L) xaireUnwrapInt(nth(2L, vals)) else 8L
-                                val disp = if (nvals >= 5L) xaireUnwrapInt(nth(3L, vals)) else 0L
-                                val sval = reverse(vals).first
-                                val mty = if (mty0 == null) xaireOpValType(reverse(rem).first, vt) else mty0
-                                if (scale == null || disp == null) {
-                                    xaireTrap("type", "l.storex scale/disp must be integer")
-                                } else {
-                                    xaireOkStar(
-                                        (eff(xaireCheckAddrLive(baddr + ((idx * scale) + disp), dgen, agen)))(nm(xaireMemStoreSafe(mem, eff, mty, sval, op))),
-                                        Pair(true, xaireStWithMem(st, pc + 1L, env, agen, nm, hp, tc, 1L, asize))
-                                    )
-                                }
-                            }
-                        )
-                    }
-                }
-                else -> {
-                    xaireEvalLMemAtomic(inst, st)
+                        }
+                    )
                 }
             }
+            else -> {
+                xaireEvalLMemAtomic(inst, st)
+            }
         }
-    )
+    })
 }
 
 // Executes AIR-L atomics (`l.cas`, `l.xchg`, `l.xadd`), fuel-charged `l.memcpy`/`l.memset`,
 // and TC slot `l.tc.load`/`l.tc.store`, trapping on any other memory op.
 private fun xaireEvalLMemAtomic(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithLmemCtx(
-        run {
-            when (op) {
-                "l.cas" -> {
-                    val mr = xaireExtractMtyAndRest(args, d0ty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 4L) {
-                        xaireTrap("arity", "l.cas expects base, off, old, new")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, xaireTypeBytes(mty)))),
-                            run {
-                                val cur = xaireMemLoad(mem, eff, mty)
-                                val eqp = xaireCasEqP(mty, cur, nth(2L, vals))
-                                xaireOkStar(
-                                    (nm(if (eqp != null) xaireMemStoreSafe(mem, eff, mty, nth(3L, vals), op) else Pair(true, mem)))(),
-                                    run {
-                                        val res = if (xaireListLen(dsts) == 2L) listOf(cur, xaireMkB1(eqp)) else listOf(cur)
-                                        xaireFinishMem(st, dsts, res, facts, agen, nm, hp, tc, 1L, asize)
-                                    }
-                                )
-                            }
-                        )
-                    }
-                }
-                "l.xchg", "l.xadd" -> {
-                    val mr = xaireExtractMtyAndRest(args, d0ty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 3L) {
-                        xaireTrap("arity", op + " expects base, off, val")
-                    } else {
-                        xaireOkStar(
-                            (vals(xaireEvalOps(rem, env, mdata, vt)))(eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, xaireTypeBytes(mty)))),
-                            run {
-                                val cur = xaireMemLoad(mem, eff, mty)
-                                val arg = nth(2L, vals)
-                                xaireOkStar(
-                                    (newv(
-                                        run {
-                                            if (op == "l.xchg") {
-                                                Pair(true, arg)
-                                            } else {
-                                                xaireOkStar(
-                                                    (ia(xaireReqInt(arg, op)))(),
-                                                    run {
-                                                        val ic = xaireUnwrapInt(cur)
-                                                        Pair(true, xaireMkIntTyped((if (numberp(ic)) ic else 0L) + ia, mty))
-                                                    }
-                                                )
-                                            }
-                                        }
-                                    ))(nm(xaireMemStoreSafe(mem, eff, mty, newv, op))),
-                                    xaireFinishMem(st, dsts, listOf(cur), facts, agen, nm, hp, tc, 1L, asize)
-                                )
-                            }
-                        )
-                    }
-                }
-                "l.memcpy", "l.memset" -> {
-                    xaireReqMinArity(
-                        3L,
-                        op,
-                        args,
-                        xaireOkStar(
-                            (vals(xaireEvalOps(args, env, mdata, vt)))(
-                                daddr(xaireBaseAddr(nth(0L, vals), dgen, agen)),
-                                arg1(if (op == "l.memcpy") xaireBaseAddr(nth(1L, vals), dgen, agen) else xaireReqInt(nth(1L, vals), op)),
-                                n(xaireReqInt(nth(2L, vals), op))
-                            ),
-                            run {
-                                when {
-                                    n < 0L -> {
-                                        xaireTrap("bounds", op + " negative length")
-                                    }
-                                    (xaireStFuel(st) - (1L + n)) < 0L -> {
-                                        xaireTrap("fuel", op + " fuel limit exhausted")
-                                    }
-                                    else -> {
-                                        val nm = if (op == "l.memcpy") xaireMemcpy(mem, daddr, arg1, n) else xaireMemsetLoop(mem, daddr, arg1, 0L, n)
-                                        Pair(true, xaireStWithMem(st, pc + 1L, env, agen, nm, hp, tc, 1L + n, asize))
-                                    }
-                                }
-                            }
-                        )
-                    )
-                }
-                "l.tc.load" -> {
-                    val mr = xaireExtractMtyAndRest(args, d0ty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    val nrem = xaireListLen(rem)
-                    val sname = if (pairp(rem) && pairp(rem.first)) nth(1L, rem.first) else ""
-                    val sinfo = xaireTcSlotInfo(sname)
-                    val qw = xaireTcSlotQwords(sname)
-                    when {
-                        sinfo == null -> {
-                            xaireTrap("user", "unknown TC slot: " + sname)
-                        }
-                        (!(nrem == 1L) && !(nrem == 2L)) -> {
-                            xaireTrap("arity", "l.tc.load expects slot [idx]")
-                        }
-                        else -> {
+    return xaireWithLmemCtx(run {
+        when (op) {
+            "l.cas" -> {
+                val mr = xaireExtractMtyAndRest(args, d0ty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 4L) {
+                    xaireTrap("arity", "l.cas expects base, off, old, new")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, xaireTypeBytes(mty)))),
+                        run {
+                            val cur = xaireMemLoad(mem, eff, mty)
+                            val eqp = xaireCasEqP(mty, cur, nth(2L, vals))
                             xaireOkStar(
-                                (ivals(xaireEvalOps(rem.second, env, mdata, vt)))(idx(if (pairp(ivals)) xaireReqInt(ivals.first, op) else Pair(true, 0L))),
+                                (nm(if (eqp != null) xaireMemStoreSafe(mem, eff, mty, nth(3L, vals), op) else Pair(true, mem)))(),
                                 run {
-                                    if (pairp(ivals) && (idx < 0L || idx >= qw)) {
-                                        xaireTrap("bounds", "l.tc.load index out of bounds for " + sname)
-                                    } else {
-                                        val rawV = tc[nth(0L, sinfo) + (idx * 8L)]
-                                        val res = run {
-                                            when {
-                                                rawV != null -> {
-                                                    rawV
-                                                }
-                                                (nth(1L, sinfo)) != null -> {
-                                                    null
-                                                }
-                                                mty == "val" -> {
-                                                    null
-                                                }
-                                                mty == "ptr" -> {
-                                                    xaireMkPtr(0L)
-                                                }
-                                                mty == "f64" -> {
-                                                    xaireMkF64(0L.toDouble())
-                                                }
-                                                else -> {
-                                                    xaireMkI64(0L)
-                                                }
-                                            }
-                                        }
-                                        xaireFinish1(st, dsts, res, facts)
-                                    }
+                                    val res = if (xaireListLen(dsts) == 2L) listOf(cur, xaireMkB1(eqp)) else listOf(cur)
+                                    xaireFinishMem(st, dsts, res, facts, agen, nm, hp, tc, 1L, asize)
                                 }
                             )
                         }
-                    }
+                    )
                 }
-                "l.tc.store" -> {
-                    val mr = xaireExtractMtyAndRest(args, null)
-                    val rem = mr.second
-                    val sname = if (pairp(rem) && pairp(rem.first)) nth(1L, rem.first) else ""
-                    val sinfo = xaireTcSlotInfo(sname)
-                    val qw = xaireTcSlotQwords(sname)
-                    if (sinfo == null) {
+            }
+            "l.xchg", "l.xadd" -> {
+                val mr = xaireExtractMtyAndRest(args, d0ty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 3L) {
+                    xaireTrap("arity", op + " expects base, off, val")
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem, env, mdata, vt)))(eff(xaireResolveMemAddr(nth(0L, vals), nth(1L, vals), op, dgen, agen, xaireTypeBytes(mty)))),
+                        run {
+                            val cur = xaireMemLoad(mem, eff, mty)
+                            val arg = nth(2L, vals)
+                            xaireOkStar(
+                                (newv(
+                                    run {
+                                        if (op == "l.xchg") {
+                                            Pair(true, arg)
+                                        } else {
+                                            xaireOkStar(
+                                                (ia(xaireReqInt(arg, op)))(),
+                                                run {
+                                                    val ic = xaireUnwrapInt(cur)
+                                                    Pair(true, xaireMkIntTyped((if (numberp(ic)) ic else 0L) + ia, mty))
+                                                }
+                                            )
+                                        }
+                                    }
+                                ))(nm(xaireMemStoreSafe(mem, eff, mty, newv, op))),
+                                xaireFinishMem(st, dsts, listOf(cur), facts, agen, nm, hp, tc, 1L, asize)
+                            )
+                        }
+                    )
+                }
+            }
+            "l.memcpy", "l.memset" -> {
+                xaireReqMinArity(
+                    3L,
+                    op,
+                    args,
+                    xaireOkStar(
+                        (vals(xaireEvalOps(args, env, mdata, vt)))(
+                            daddr(xaireBaseAddr(nth(0L, vals), dgen, agen)),
+                            arg1(if (op == "l.memcpy") xaireBaseAddr(nth(1L, vals), dgen, agen) else xaireReqInt(nth(1L, vals), op)),
+                            n(xaireReqInt(nth(2L, vals), op))
+                        ),
+                        run {
+                            when {
+                                n < 0L -> {
+                                    xaireTrap("bounds", op + " negative length")
+                                }
+                                (xaireStFuel(st) - (1L + n)) < 0L -> {
+                                    xaireTrap("fuel", op + " fuel limit exhausted")
+                                }
+                                else -> {
+                                    val nm = if (op == "l.memcpy") xaireMemcpy(mem, daddr, arg1, n) else xaireMemsetLoop(mem, daddr, arg1, 0L, n)
+                                    Pair(true, xaireStWithMem(st, pc + 1L, env, agen, nm, hp, tc, 1L + n, asize))
+                                }
+                            }
+                        }
+                    )
+                )
+            }
+            "l.tc.load" -> {
+                val mr = xaireExtractMtyAndRest(args, d0ty)
+                val mty = mr.first
+                val rem = mr.second
+                val nrem = xaireListLen(rem)
+                val sname = if (pairp(rem) && pairp(rem.first)) nth(1L, rem.first) else ""
+                val sinfo = xaireTcSlotInfo(sname)
+                val qw = xaireTcSlotQwords(sname)
+                when {
+                    sinfo == null -> {
                         xaireTrap("user", "unknown TC slot: " + sname)
-                    } else {
+                    }
+                    (!(nrem == 1L) && !(nrem == 2L)) -> {
+                        xaireTrap("arity", "l.tc.load expects slot [idx]")
+                    }
+                    else -> {
                         xaireOkStar(
-                            (vals(xaireEvalOps(rem.second, env, mdata, vt)))(),
+                            (ivals(xaireEvalOps(rem.second, env, mdata, vt)))(idx(if (pairp(ivals)) xaireReqInt(ivals.first, op) else Pair(true, 0L))),
                             run {
-                                val nvals = xaireListLen(vals)
-                                if (nvals < 1L || nvals > 2L) {
-                                    xaireTrap("arity", "l.tc.store expects slot [idx] val")
+                                if (pairp(ivals) && (idx < 0L || idx >= qw)) {
+                                    xaireTrap("bounds", "l.tc.load index out of bounds for " + sname)
                                 } else {
-                                    xaireOkStar(
-                                        (idx(if (nvals == 2L) xaireReqInt(nth(0L, vals), op) else Pair(true, 0L)))(),
-                                        run {
-                                            if (nvals == 2L && (idx < 0L || idx >= qw)) {
-                                                xaireTrap("bounds", "l.tc.store index out of bounds for " + sname)
-                                            } else {
-                                                val sv = if (nvals == 2L) nth(1L, vals) else nth(0L, vals)
-                                                val ntc = (tc + (nth(0L, sinfo) + (idx * 8L) to sv))
-                                                Pair(true, xaireStWithMem(st, pc + 1L, env, agen, mem, hp, ntc, 1L, asize))
+                                    val rawV = tc[nth(0L, sinfo) + (idx * 8L)]
+                                    val res = run {
+                                        when {
+                                            rawV != null -> {
+                                                rawV
+                                            }
+                                            (nth(1L, sinfo)) != null -> {
+                                                null
+                                            }
+                                            mty == "val" -> {
+                                                null
+                                            }
+                                            mty == "ptr" -> {
+                                                xaireMkPtr(0L)
+                                            }
+                                            mty == "f64" -> {
+                                                xaireMkF64(0L.toDouble())
+                                            }
+                                            else -> {
+                                                xaireMkI64(0L)
                                             }
                                         }
-                                    )
+                                    }
+                                    xaireFinish1(st, dsts, res, facts)
                                 }
                             }
                         )
                     }
                 }
-                else -> {
-                    xaireTrap("user", "unhandled mem op " + op)
+            }
+            "l.tc.store" -> {
+                val mr = xaireExtractMtyAndRest(args, null)
+                val rem = mr.second
+                val sname = if (pairp(rem) && pairp(rem.first)) nth(1L, rem.first) else ""
+                val sinfo = xaireTcSlotInfo(sname)
+                val qw = xaireTcSlotQwords(sname)
+                if (sinfo == null) {
+                    xaireTrap("user", "unknown TC slot: " + sname)
+                } else {
+                    xaireOkStar(
+                        (vals(xaireEvalOps(rem.second, env, mdata, vt)))(),
+                        run {
+                            val nvals = xaireListLen(vals)
+                            if (nvals < 1L || nvals > 2L) {
+                                xaireTrap("arity", "l.tc.store expects slot [idx] val")
+                            } else {
+                                xaireOkStar(
+                                    (idx(if (nvals == 2L) xaireReqInt(nth(0L, vals), op) else Pair(true, 0L)))(),
+                                    run {
+                                        if (nvals == 2L && (idx < 0L || idx >= qw)) {
+                                            xaireTrap("bounds", "l.tc.store index out of bounds for " + sname)
+                                        } else {
+                                            val sv = if (nvals == 2L) nth(1L, vals) else nth(0L, vals)
+                                            val ntc = (tc + (nth(0L, sinfo) + (idx * 8L) to sv))
+                                            Pair(true, xaireStWithMem(st, pc + 1L, env, agen, mem, hp, ntc, 1L, asize))
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    )
                 }
             }
+            else -> {
+                xaireTrap("user", "unhandled mem op " + op)
+            }
         }
-    )
+    })
 }
 
 // Initializes payload slots (from offset 8 to limit) of an `l.alloc.fill` allocation with a repeated fill value.

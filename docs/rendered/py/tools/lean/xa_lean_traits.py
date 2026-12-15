@@ -1814,119 +1814,110 @@ def xal_t9c_rebuild(forms: Any, ilow: list[Any], ginst: list[Any], acc: list[Any
 # Drives the whole lowering once a trait construct is present in the program.
 # local
 def xal_t9c_run(forms0: Any) -> XalRespair:
-    return xal_let_ok(
-        (decls(xal_t9c_decl_names(forms0, {})))(),
-        xal_let_ok(
-            (tr(xal_t9c_collect_traits(forms0, {}, {}, decls)))(),
-            (
-                lambda traits, owners:
-                    xal_let_ok(
-                        (_sup(xal_t9c_check_supers(map_keys(traits), traits)))(),
-                        (
-                            lambda mr0:
-                                (
-                                    lambda mts0:
-                                        (
-                                            lambda pairs0:
-                                                xal_let_ok(
-                                                    (pimpls(xal_t9c_collect_param_impls(forms0, traits, None)))(),
-                                                    xal_let_ok(
-                                                        (_vp(xal_t9c_validate_pimpls(pimpls, pimpls, xal_t9c_concrete_ctys(forms0, mts0, None), traits)))(),
-                                                        xal_let_ok(
-                                                            (work(
-                                                                (
-                                                                    cons(True, None)
-                                                                    if (pimpls is None)
-                                                                    else xal_t9c_sort_demands(xal_t9c_demand_types(forms0, mts0, None), 0, None)
-                                                                )
-                                                            ))(),
-                                                            xal_let_ok(
-                                                                (insts(
-                                                                    (
-                                                                        cons(True, None)
-                                                                        if (pimpls is None)
-                                                                        else xal_t9c_gen_param_impls(work, pimpls, xal_t9c_seed_impls(pairs0, {}), mts0, 0, None)
-                                                                    )
-                                                                ))(),
-                                                                (
-                                                                    lambda forms:
-                                                                        (
-                                                                            lambda pairs:
-                                                                                xal_let_ok(
-                                                                                    (_si(xal_t9c_check_super_impls(pairs, pairs, traits)))(),
-                                                                                    (
-                                                                                        lambda mr:
-                                                                                            (
-                                                                                                lambda mts:
-                                                                                                    (
-                                                                                                        lambda cands:
-                                                                                                            (
-                                                                                                                lambda sops:
-                                                                                                                    xal_let_ok(
-                                                                                                                        (cr(xal_t9c_collect_defs(forms, traits, {}, owners, decls, None, {}, None, mts, insts)))(),
-                                                                                                                        xal_let_ok(
-                                                                                                                            (ginst(xal_t9c_expand_all(al_at(cr, 3), al_at(cr, 0), cands, 64, None)))(),
-                                                                                                                            (
-                                                                                                                                lambda tsigs:
-                                                                                                                                    (
-                                                                                                                                        lambda aerr:
-                                                                                                                                            (
-                                                                                                                                                cons(None, aerr)
-                                                                                                                                                if al_truthy(aerr)
-                                                                                                                                                else (
-                                                                                                                                                    lambda out:
-                                                                                                                                                        (
-                                                                                                                                                            lambda psigs:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda can_fold_fn:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda ctx:
-                                                                                                                                                                                xal_let_ok((_c(xal_t9c_check_generics(al_at(cr, 3), ctx)))(), xal_t9c_resolve_forms(out, ctx, None))
-                                                                                                                                                                        )([
-                                                                                                                                                                                owners,
-                                                                                                                                                                                traits,
-                                                                                                                                                                                al_at(cr, 0),
-                                                                                                                                                                                al_at(cr, 2),
-                                                                                                                                                                                xal_t9c_defret_sops(map_keys(sops), sops, xal_t9c_defret(out, mts, {})),
-                                                                                                                                                                                {},
-                                                                                                                                                                                sym("rw"),
-                                                                                                                                                                                mts,
-                                                                                                                                                                                psigs,
-                                                                                                                                                                                tsigs,
-                                                                                                                                                                                {},
-                                                                                                                                                                                can_fold_fn
-                                                                                                                                                                            ])
-                                                                                                                                                                )(al_bool((not (("functionp" in decls) or
-                                                                                                                                                                        ("functionp" in owners) or
-                                                                                                                                                                        ("functionp" in al_at(cr, 2)) or
-                                                                                                                                                                        ("functionp" in psigs) or
-                                                                                                                                                                        (sym("functionp") in tsigs) or
-                                                                                                                                                                        al_truthy(xal_t9c_macro_or_progn_defines_p(forms, "functionp"))))))
-                                                                                                                                                        )(xal_t9c_psigs(forms, mts, {}))
-                                                                                                                                                )(xal_t9c_rebuild(forms, al_at(cr, 1), ginst, None))
-                                                                                                                                            )
-                                                                                                                                    )(xat9_alias_error(tsigs))
-                                                                                                                            )(xat9_signatures(forms, {}))
-                                                                                                                        )
-                                                                                                                    )
-                                                                                                            )(xal_t9c_sops(forms, mts, {}))
-                                                                                                    )(xal_append_fast(["i64", "bool", "str"], tail(mr)))
-                                                                                            )(head(mr))
-                                                                                    )(xal_t9c_mts(forms))
-                                                                                )
-                                                                        )(xal_append_fast(pairs0, xal_t9c_inst_pairs(insts, mts0, None)))
-                                                                )((forms0 if (insts is None) else xal_append_fast(forms0, insts)))
-                                                            )
-                                                        )
+    return xal_let_ok((decls(xal_t9c_decl_names(forms0, {})))(), xal_let_ok((tr(xal_t9c_collect_traits(forms0, {}, {}, decls)))(), (
+        lambda traits, owners:
+            xal_let_ok((_sup(xal_t9c_check_supers(map_keys(traits), traits)))(), (
+                lambda mr0:
+                    (
+                        lambda mts0:
+                            (
+                                lambda pairs0:
+                                    xal_let_ok(
+                                        (pimpls(xal_t9c_collect_param_impls(forms0, traits, None)))(),
+                                        xal_let_ok(
+                                            (_vp(xal_t9c_validate_pimpls(pimpls, pimpls, xal_t9c_concrete_ctys(forms0, mts0, None), traits)))(),
+                                            xal_let_ok(
+                                                (work(
+                                                    (
+                                                        cons(True, None)
+                                                        if (pimpls is None)
+                                                        else xal_t9c_sort_demands(xal_t9c_demand_types(forms0, mts0, None), 0, None)
                                                     )
+                                                ))(),
+                                                xal_let_ok(
+                                                    (insts(
+                                                        (
+                                                            cons(True, None)
+                                                            if (pimpls is None)
+                                                            else xal_t9c_gen_param_impls(work, pimpls, xal_t9c_seed_impls(pairs0, {}), mts0, 0, None)
+                                                        )
+                                                    ))(),
+                                                    (
+                                                        lambda forms:
+                                                            (
+                                                                lambda pairs:
+                                                                    xal_let_ok(
+                                                                        (_si(xal_t9c_check_super_impls(pairs, pairs, traits)))(),
+                                                                        (
+                                                                            lambda mr:
+                                                                                (
+                                                                                    lambda mts:
+                                                                                        (
+                                                                                            lambda cands:
+                                                                                                (
+                                                                                                    lambda sops:
+                                                                                                        xal_let_ok(
+                                                                                                            (cr(xal_t9c_collect_defs(forms, traits, {}, owners, decls, None, {}, None, mts, insts)))(),
+                                                                                                            xal_let_ok(
+                                                                                                                (ginst(xal_t9c_expand_all(al_at(cr, 3), al_at(cr, 0), cands, 64, None)))(),
+                                                                                                                (
+                                                                                                                    lambda tsigs:
+                                                                                                                        (
+                                                                                                                            lambda aerr:
+                                                                                                                                (
+                                                                                                                                    cons(None, aerr)
+                                                                                                                                    if al_truthy(aerr)
+                                                                                                                                    else (
+                                                                                                                                        lambda out:
+                                                                                                                                            (
+                                                                                                                                                lambda psigs:
+                                                                                                                                                    (
+                                                                                                                                                        lambda can_fold_fn:
+                                                                                                                                                            (
+                                                                                                                                                                lambda ctx:
+                                                                                                                                                                    xal_let_ok((_c(xal_t9c_check_generics(al_at(cr, 3), ctx)))(), xal_t9c_resolve_forms(out, ctx, None))
+                                                                                                                                                            )([
+                                                                                                                                                                    owners,
+                                                                                                                                                                    traits,
+                                                                                                                                                                    al_at(cr, 0),
+                                                                                                                                                                    al_at(cr, 2),
+                                                                                                                                                                    xal_t9c_defret_sops(map_keys(sops), sops, xal_t9c_defret(out, mts, {})),
+                                                                                                                                                                    {},
+                                                                                                                                                                    sym("rw"),
+                                                                                                                                                                    mts,
+                                                                                                                                                                    psigs,
+                                                                                                                                                                    tsigs,
+                                                                                                                                                                    {},
+                                                                                                                                                                    can_fold_fn
+                                                                                                                                                                ])
+                                                                                                                                                    )(al_bool((not (("functionp" in decls) or
+                                                                                                                                                            ("functionp" in owners) or
+                                                                                                                                                            ("functionp" in al_at(cr, 2)) or
+                                                                                                                                                            ("functionp" in psigs) or
+                                                                                                                                                            (sym("functionp") in tsigs) or
+                                                                                                                                                            al_truthy(xal_t9c_macro_or_progn_defines_p(forms, "functionp"))))))
+                                                                                                                                            )(xal_t9c_psigs(forms, mts, {}))
+                                                                                                                                    )(xal_t9c_rebuild(forms, al_at(cr, 1), ginst, None))
+                                                                                                                                )
+                                                                                                                        )(xat9_alias_error(tsigs))
+                                                                                                                )(xat9_signatures(forms, {}))
+                                                                                                            )
+                                                                                                        )
+                                                                                                )(xal_t9c_sops(forms, mts, {}))
+                                                                                        )(xal_append_fast(["i64", "bool", "str"], tail(mr)))
+                                                                                )(head(mr))
+                                                                        )(xal_t9c_mts(forms))
+                                                                    )
+                                                            )(xal_append_fast(pairs0, xal_t9c_inst_pairs(insts, mts0, None)))
+                                                    )((forms0 if (insts is None) else xal_append_fast(forms0, insts)))
                                                 )
-                                        )(xal_t9c_impl_pairs(forms0, mts0, None))
-                                )(head(mr0))
-                        )(xal_t9c_mts(forms0))
-                    )
-            )(head(tr), tail(tr))
-        )
-    )
+                                            )
+                                        )
+                                    )
+                            )(xal_t9c_impl_pairs(forms0, mts0, None))
+                    )(head(mr0))
+            )(xal_t9c_mts(forms0)))
+    )(head(tr), tail(tr))))
 
 # True when the program declares a module, where thread pre-expansion must not run before flattening.
 # local

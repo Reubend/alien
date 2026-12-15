@@ -6482,311 +6482,306 @@ private fun xavFsTestA64PrivIsa(rtB: List<Any?>, rtBp: List<Any?>): String? {
     if (e3 != null) {
         return e3
     } else {
-        return xavFsRunRows(
+        return xavFsRunRows(listOf(
             listOf(
-                listOf(
-                    "a64-pos-fences",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("dmb-oshld"),
-                            listOf("dmb-osh"),
-                            listOf("dsb-sy"),
-                            listOf("dsb-ish"),
-                            listOf("dsb-ishst"),
-                            listOf("isb"),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("ret")
-                        )
-                    ),
-                    true,
-                    null
+                "a64-pos-fences",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("dmb-oshld"),
+                        listOf("dmb-osh"),
+                        listOf("dsb-sy"),
+                        listOf("dsb-ish"),
+                        listOf("dsb-ishst"),
+                        listOf("isb"),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("ret")
+                    )
                 ),
-                listOf(
-                    "a64-pos-llsc-stp-pre-x13x14",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("stp-pre", 13L, 14L, 31L, -2L),
-                            listOf("movz", 13L, 1L, 0L),
-                            listOf("movz", 14L, 2L, 0L),
-                            listOf("ldp-post", 13L, 14L, 31L, 2L),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    true,
-                    null
-                ),
-                listOf(
-                    "a64-neg-llsc-stp-pre-x13-ret",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("stp-pre", 13L, 14L, 31L, -2L),
-                            listOf("movz", 13L, 1L, 0L),
-                            listOf("movz", 14L, 2L, 0L),
-                            listOf("ldp-post", 13L, 14L, 31L, 2L),
-                            listOf("mov-rr", 0L, 13L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "call-clobbered dead register"
-                ),
-                listOf(
-                    "a64-neg-mrs-16640",
-                    xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 16640L), listOf("ret"))),
-                    null,
-                    "disallowed mrs-sysreg encoding: 16640"
-                ),
-                listOf(
-                    "a64-neg-msr-16640",
-                    xavFsA64V2Dump(listOf(listOf("msr-sysreg", 0L, 16640L), listOf("ret"))),
-                    null,
-                    "disallowed msr-sysreg encoding: 16640"
-                ),
-                listOf(
-                    "a64-neg-mrs-unlisted",
-                    xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 16512L), listOf("ret"))),
-                    null,
-                    "disallowed mrs-sysreg encoding: 16512"
-                ),
-                listOf(
-                    "a64-neg-mrs-wo",
-                    xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 18013L), listOf("ret"))),
-                    null,
-                    "disallowed mrs-sysreg encoding: 18013"
-                ),
-                listOf(
-                    "a64-neg-msr-ro",
-                    xavFsA64V2Dump(listOf(listOf("msr-sysreg", 0L, 24322L), listOf("ret"))),
-                    null,
-                    "disallowed msr-sysreg encoding: 24322"
-                ),
-                listOf(
-                    "a64-neg-msr-x28",
-                    xavFsA64V2Dump(listOf(listOf("msr-sysreg", 28L, 24345L), listOf("ret"))),
-                    null,
-                    "forbidden msr-sysreg from x28"
-                ),
-                listOf(
-                    "a64-neg-msr-tc-copy",
-                    xavFsA64V2Dump(listOf(listOf("mov-rr", 0L, 28L), listOf("msr-sysreg", 0L, 24345L), listOf("ret"))),
-                    null,
-                    "TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-neg-dc-cvac-x28",
-                    xavFsA64V2Dump(listOf(listOf("dc-cvac", 28L), listOf("ret"))),
-                    null,
-                    "forbidden dc-cvac from x28"
-                ),
-                listOf(
-                    "a64-neg-dc-civac-x28",
-                    xavFsA64V2Dump(listOf(listOf("dc-civac", 28L), listOf("ret"))),
-                    null,
-                    "forbidden dc-civac from x28"
-                ),
-                listOf(
-                    "a64-neg-dc-ivac-x28",
-                    xavFsA64V2Dump(listOf(listOf("dc-ivac", 28L), listOf("ret"))),
-                    null,
-                    "forbidden dc-ivac from x28"
-                ),
-                listOf(
-                    "a64-neg-ic-ivau-x28",
-                    xavFsA64V2Dump(listOf(listOf("ic-ivau", 28L), listOf("ret"))),
-                    null,
-                    "forbidden ic-ivau from x28"
-                ),
-                listOf(
-                    "a64-neg-dc-cvac-tc",
-                    xavFsA64V2Dump(listOf(listOf("mov-rr", 0L, 28L), listOf("dc-cvac", 0L), listOf("ret"))),
-                    null,
-                    "TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-neg-dc-civac-tc",
-                    xavFsA64V2Dump(listOf(listOf("add-i", 0L, 28L, 16L), listOf("dc-civac", 0L), listOf("ret"))),
-                    null,
-                    "TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-pos-dc-cvac-sp-derived",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("add-i", 0L, 31L, 0L),
-                            listOf("dc-cvac", 0L),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("ret")
-                        )
-                    ),
-                    true,
-                    null
-                ),
-                listOf(
-                    "a64-neg-dc-ivac-x29-frame",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("dc-ivac", 29L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "frame pointer x29"
-                ),
-                listOf(
-                    "a64-neg-dc-ivac-sp-derived",
-                    xavFsA64V2Dump(listOf(listOf("add-i", 0L, 31L, 0L), listOf("dc-ivac", 0L), listOf("ret"))),
-                    null,
-                    "frame/stack/TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-neg-dc-ivac-unk",
-                    xavFsA64V2Dump(listOf(listOf("add-r", 0L, 28L, 1L), listOf("dc-ivac", 0L), listOf("ret"))),
-                    null,
-                    "TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-neg-ic-ivau-unk",
-                    xavFsA64V2Dump(listOf(listOf("add-r", 0L, 28L, 1L), listOf("ic-ivau", 0L), listOf("ret"))),
-                    null,
-                    "TC/unknown pointer"
-                ),
-                listOf(
-                    "a64-neg-hvc-1",
-                    xavFsA64V2Dump(listOf(listOf("hvc", 1L), listOf("ret"))),
-                    null,
-                    "only #0 allowed"
-                ),
-                listOf(
-                    "a64-neg-smc-1",
-                    xavFsA64V2Dump(listOf(listOf("smc", 1L), listOf("ret"))),
-                    null,
-                    "only #0 allowed"
-                ),
-                listOf(
-                    "a64-neg-dead-hvc-1",
-                    xavFsA64V2Dump(listOf(listOf("movz", 0L, 7L, 0L), listOf("ret"), listOf("hvc", 1L))),
-                    null,
-                    "only #0 allowed"
-                ),
-                listOf(
-                    "a64-neg-tlbi-asid",
-                    xavFsA64V2Dump(listOf(listOf("tlbi-aside1is", 0L), listOf("ret"))),
-                    null,
-                    "tlbi-aside1is"
-                ),
-                listOf(
-                    "a64-neg-tlbi-va",
-                    xavFsA64V2Dump(listOf(listOf("tlbi-vae1is", 0L), listOf("ret"))),
-                    null,
-                    "tlbi-vae1is"
-                ),
-                listOf(
-                    "a64-neg-daifset",
-                    xavFsA64V2Dump(listOf(listOf("msr-daifset", 2L), listOf("ret"))),
-                    null,
-                    "msr-daifset"
-                ),
-                listOf(
-                    "a64-neg-daifclr",
-                    xavFsA64V2Dump(listOf(listOf("msr-daifclr", 2L), listOf("ret"))),
-                    null,
-                    "msr-daifclr"
-                ),
-                listOf(
-                    "a64-neg-dead-tlbi",
-                    xavFsA64V2Dump(listOf(listOf("movz", 0L, 7L, 0L), listOf("ret"), listOf("tlbi-aside1is", 0L))),
-                    null,
-                    "tlbi-aside1is"
-                ),
-                listOf(
-                    "a64-neg-svc",
-                    xavFsA64V2Dump(listOf(listOf("svc", 0L), listOf("ret"))),
-                    null,
-                    "forbidden privileged/system instruction: svc"
-                ),
-                listOf(
-                    "a64-neg-blr",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("blr", 0L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "unvalidated indirect call blr"
-                ),
-                listOf(
-                    "a64-neg-rt-io",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("bl", "rt_b_read_file"),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "rt_b_read_file"
-                ),
-                listOf(
-                    "a64-neg-rt-fd-open",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("bl", "rt_b_fd_open"),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "rt_b_fd_open"
-                ),
-                listOf(
-                    "a64-neg-rt-ffi",
-                    xavFsA64V2Dump(
-                        listOf(
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("bl", "rt_b_ffi_call"),
-                            listOf("movz", 0L, 7L, 0L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    ),
-                    null,
-                    "rt_b_ffi_call"
-                )
+                true,
+                null
             ),
-            rtBp,
-            "aarch64",
-            true
-        )
+            listOf(
+                "a64-pos-llsc-stp-pre-x13x14",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("sub-i", 31L, 31L, 32L),
+                        listOf("stp-pre", 13L, 14L, 31L, -2L),
+                        listOf("movz", 13L, 1L, 0L),
+                        listOf("movz", 14L, 2L, 0L),
+                        listOf("ldp-post", 13L, 14L, 31L, 2L),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                true,
+                null
+            ),
+            listOf(
+                "a64-neg-llsc-stp-pre-x13-ret",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("sub-i", 31L, 31L, 32L),
+                        listOf("stp-pre", 13L, 14L, 31L, -2L),
+                        listOf("movz", 13L, 1L, 0L),
+                        listOf("movz", 14L, 2L, 0L),
+                        listOf("ldp-post", 13L, 14L, 31L, 2L),
+                        listOf("mov-rr", 0L, 13L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "call-clobbered dead register"
+            ),
+            listOf(
+                "a64-neg-mrs-16640",
+                xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 16640L), listOf("ret"))),
+                null,
+                "disallowed mrs-sysreg encoding: 16640"
+            ),
+            listOf(
+                "a64-neg-msr-16640",
+                xavFsA64V2Dump(listOf(listOf("msr-sysreg", 0L, 16640L), listOf("ret"))),
+                null,
+                "disallowed msr-sysreg encoding: 16640"
+            ),
+            listOf(
+                "a64-neg-mrs-unlisted",
+                xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 16512L), listOf("ret"))),
+                null,
+                "disallowed mrs-sysreg encoding: 16512"
+            ),
+            listOf(
+                "a64-neg-mrs-wo",
+                xavFsA64V2Dump(listOf(listOf("mrs-sysreg", 0L, 18013L), listOf("ret"))),
+                null,
+                "disallowed mrs-sysreg encoding: 18013"
+            ),
+            listOf(
+                "a64-neg-msr-ro",
+                xavFsA64V2Dump(listOf(listOf("msr-sysreg", 0L, 24322L), listOf("ret"))),
+                null,
+                "disallowed msr-sysreg encoding: 24322"
+            ),
+            listOf(
+                "a64-neg-msr-x28",
+                xavFsA64V2Dump(listOf(listOf("msr-sysreg", 28L, 24345L), listOf("ret"))),
+                null,
+                "forbidden msr-sysreg from x28"
+            ),
+            listOf(
+                "a64-neg-msr-tc-copy",
+                xavFsA64V2Dump(listOf(listOf("mov-rr", 0L, 28L), listOf("msr-sysreg", 0L, 24345L), listOf("ret"))),
+                null,
+                "TC/unknown pointer"
+            ),
+            listOf(
+                "a64-neg-dc-cvac-x28",
+                xavFsA64V2Dump(listOf(listOf("dc-cvac", 28L), listOf("ret"))),
+                null,
+                "forbidden dc-cvac from x28"
+            ),
+            listOf(
+                "a64-neg-dc-civac-x28",
+                xavFsA64V2Dump(listOf(listOf("dc-civac", 28L), listOf("ret"))),
+                null,
+                "forbidden dc-civac from x28"
+            ),
+            listOf(
+                "a64-neg-dc-ivac-x28",
+                xavFsA64V2Dump(listOf(listOf("dc-ivac", 28L), listOf("ret"))),
+                null,
+                "forbidden dc-ivac from x28"
+            ),
+            listOf(
+                "a64-neg-ic-ivau-x28",
+                xavFsA64V2Dump(listOf(listOf("ic-ivau", 28L), listOf("ret"))),
+                null,
+                "forbidden ic-ivau from x28"
+            ),
+            listOf(
+                "a64-neg-dc-cvac-tc",
+                xavFsA64V2Dump(listOf(listOf("mov-rr", 0L, 28L), listOf("dc-cvac", 0L), listOf("ret"))),
+                null,
+                "TC/unknown pointer"
+            ),
+            listOf(
+                "a64-neg-dc-civac-tc",
+                xavFsA64V2Dump(listOf(listOf("add-i", 0L, 28L, 16L), listOf("dc-civac", 0L), listOf("ret"))),
+                null,
+                "TC/unknown pointer"
+            ),
+            listOf(
+                "a64-pos-dc-cvac-sp-derived",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("add-i", 0L, 31L, 0L),
+                        listOf("dc-cvac", 0L),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("ret")
+                    )
+                ),
+                true,
+                null
+            ),
+            listOf(
+                "a64-neg-dc-ivac-x29-frame",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("dc-ivac", 29L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "frame pointer x29"
+            ),
+            listOf(
+                "a64-neg-dc-ivac-sp-derived",
+                xavFsA64V2Dump(listOf(listOf("add-i", 0L, 31L, 0L), listOf("dc-ivac", 0L), listOf("ret"))),
+                null,
+                "frame/stack/TC/unknown pointer"
+            ),
+            listOf(
+                "a64-neg-dc-ivac-unk",
+                xavFsA64V2Dump(listOf(listOf("add-r", 0L, 28L, 1L), listOf("dc-ivac", 0L), listOf("ret"))),
+                null,
+                "TC/unknown pointer"
+            ),
+            listOf(
+                "a64-neg-ic-ivau-unk",
+                xavFsA64V2Dump(listOf(listOf("add-r", 0L, 28L, 1L), listOf("ic-ivau", 0L), listOf("ret"))),
+                null,
+                "TC/unknown pointer"
+            ),
+            listOf(
+                "a64-neg-hvc-1",
+                xavFsA64V2Dump(listOf(listOf("hvc", 1L), listOf("ret"))),
+                null,
+                "only #0 allowed"
+            ),
+            listOf(
+                "a64-neg-smc-1",
+                xavFsA64V2Dump(listOf(listOf("smc", 1L), listOf("ret"))),
+                null,
+                "only #0 allowed"
+            ),
+            listOf(
+                "a64-neg-dead-hvc-1",
+                xavFsA64V2Dump(listOf(listOf("movz", 0L, 7L, 0L), listOf("ret"), listOf("hvc", 1L))),
+                null,
+                "only #0 allowed"
+            ),
+            listOf(
+                "a64-neg-tlbi-asid",
+                xavFsA64V2Dump(listOf(listOf("tlbi-aside1is", 0L), listOf("ret"))),
+                null,
+                "tlbi-aside1is"
+            ),
+            listOf(
+                "a64-neg-tlbi-va",
+                xavFsA64V2Dump(listOf(listOf("tlbi-vae1is", 0L), listOf("ret"))),
+                null,
+                "tlbi-vae1is"
+            ),
+            listOf(
+                "a64-neg-daifset",
+                xavFsA64V2Dump(listOf(listOf("msr-daifset", 2L), listOf("ret"))),
+                null,
+                "msr-daifset"
+            ),
+            listOf(
+                "a64-neg-daifclr",
+                xavFsA64V2Dump(listOf(listOf("msr-daifclr", 2L), listOf("ret"))),
+                null,
+                "msr-daifclr"
+            ),
+            listOf(
+                "a64-neg-dead-tlbi",
+                xavFsA64V2Dump(listOf(listOf("movz", 0L, 7L, 0L), listOf("ret"), listOf("tlbi-aside1is", 0L))),
+                null,
+                "tlbi-aside1is"
+            ),
+            listOf(
+                "a64-neg-svc",
+                xavFsA64V2Dump(listOf(listOf("svc", 0L), listOf("ret"))),
+                null,
+                "forbidden privileged/system instruction: svc"
+            ),
+            listOf(
+                "a64-neg-blr",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("blr", 0L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "unvalidated indirect call blr"
+            ),
+            listOf(
+                "a64-neg-rt-io",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("bl", "rt_b_read_file"),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "rt_b_read_file"
+            ),
+            listOf(
+                "a64-neg-rt-fd-open",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("bl", "rt_b_fd_open"),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "rt_b_fd_open"
+            ),
+            listOf(
+                "a64-neg-rt-ffi",
+                xavFsA64V2Dump(
+                    listOf(
+                        listOf("stp-pre", 29L, 30L, 31L, -2L),
+                        listOf("mov-rr", 29L, 31L),
+                        listOf("bl", "rt_b_ffi_call"),
+                        listOf("movz", 0L, 7L, 0L),
+                        listOf("mov-rr", 31L, 29L),
+                        listOf("ldp-post", 29L, 30L, 31L, 2L),
+                        listOf("ret")
+                    )
+                ),
+                null,
+                "rt_b_ffi_call"
+            )
+        ), rtBp, "aarch64", true)
     }
 }
 
@@ -7084,132 +7079,75 @@ fun xavRunFsIrvTests(rtA: List<Any?>, rtB: List<Any?>): String? {
 // !caps: (!fs !exec !try)
 fun xavRunA64Selftest(comp: String, td: String, rtA: List<Any?>, verbose: Any?): List<Any?> {
     val rtB = xavMakeRtTablesOpts(true)
-    val negs = xavA64AcrNeg(
-        xavPolAcrInternal(),
+    val negs = xavA64AcrNeg(xavPolAcrInternal(), append(xavA64NegPrivCases(), append(xavA64NegFrameCases(), append(xavA64NegPolicyCases(), append(xavA64NegHardeningCases(), append(xavA64NegRound2Cases(), append(xavA64NegB4CasesA(), append(xavA64NegB4CasesB(), append(xavA64NegW6A7CasesA(), append(xavA64NegW6A7CasesB(), append(xavA64NegW6A6Cases(), append(xavA64NegW6BCases(), append(xavA64NegW6CatchCases(), append(xavA64NegW6ReviewCases(), append(xavA64NegVecCases(), append(xavA64NegW7FuelCases(), append(xavA64NegW7EnvCases(), append(xavA64NegW8Cases(), append(xavA64NegW8r2Cases(), append(
+        xavA64NegW87Cases(),
         append(
-            xavA64NegPrivCases(),
+            xavA64NegR85bCases(),
             append(
-                xavA64NegFrameCases(),
+                xavA64NegW93EntryCases(),
                 append(
-                    xavA64NegPolicyCases(),
+                    xavA64NegW93AllocCases(),
                     append(
-                        xavA64NegHardeningCases(),
+                        xavA64IsrX9NegCases(),
                         append(
-                            xavA64NegRound2Cases(),
+                            xavA64NegFrameLinkCases(),
                             append(
-                                xavA64NegB4CasesA(),
+                                xavA64NegTcLinkCases(),
                                 append(
-                                    xavA64NegB4CasesB(),
+                                    xavA64NegR141cCases(),
                                     append(
-                                        xavA64NegW6A7CasesA(),
+                                        xavA64NegVscrCases(),
                                         append(
-                                            xavA64NegW6A7CasesB(),
+                                            xavA64NegR159Cases(),
                                             append(
-                                                xavA64NegW6A6Cases(),
+                                                xavA64NegR159CasesB(),
                                                 append(
-                                                    xavA64NegW6BCases(),
+                                                    xavA64NegR159bCases(),
                                                     append(
-                                                        xavA64NegW6CatchCases(),
+                                                        xavA64NegR159bCasesB(),
                                                         append(
-                                                            xavA64NegW6ReviewCases(),
+                                                            xavA64NegR159cCases(),
                                                             append(
-                                                                xavA64NegVecCases(),
+                                                                xavA64NegR159cCasesB(),
                                                                 append(
-                                                                    xavA64NegW7FuelCases(),
+                                                                    xavA64NegR181bCases(),
                                                                     append(
-                                                                        xavA64NegW7EnvCases(),
+                                                                        xavA64W2D4aNegCases(),
                                                                         append(
-                                                                            xavA64NegW8Cases(),
+                                                                            xavA64NegR191StagedCases(),
                                                                             append(
-                                                                                xavA64NegW8r2Cases(),
+                                                                                xavA64NegR191UnwrittenCases(),
                                                                                 append(
-                                                                                    xavA64NegW87Cases(),
+                                                                                    xavA64NegR191bCdCases(),
                                                                                     append(
-                                                                                        xavA64NegR85bCases(),
+                                                                                        xavA64NegR191cCasesA(),
                                                                                         append(
-                                                                                            xavA64NegW93EntryCases(),
+                                                                                            xavA64NegR191cCasesB(),
                                                                                             append(
-                                                                                                xavA64NegW93AllocCases(),
+                                                                                                xavA64NegR191dCasesA(),
                                                                                                 append(
-                                                                                                    xavA64IsrX9NegCases(),
+                                                                                                    xavA64NegR191dCasesB(),
                                                                                                     append(
-                                                                                                        xavA64NegFrameLinkCases(),
+                                                                                                        xavA64NegR191eCasesA(),
                                                                                                         append(
-                                                                                                            xavA64NegTcLinkCases(),
+                                                                                                            xavA64NegR191eCasesB(),
                                                                                                             append(
-                                                                                                                xavA64NegR141cCases(),
+                                                                                                                xavA64NegR191fCasesA(),
                                                                                                                 append(
-                                                                                                                    xavA64NegVscrCases(),
+                                                                                                                    xavA64NegR191fCasesB(),
                                                                                                                     append(
-                                                                                                                        xavA64NegR159Cases(),
+                                                                                                                        xavA64NegR191gCasesA(),
                                                                                                                         append(
-                                                                                                                            xavA64NegR159CasesB(),
+                                                                                                                            xavA64NegR191gCasesB(),
                                                                                                                             append(
-                                                                                                                                xavA64NegR159bCases(),
+                                                                                                                                xavA64NegR191hCasesA(),
                                                                                                                                 append(
-                                                                                                                                    xavA64NegR159bCasesB(),
+                                                                                                                                    xavA64NegR191hCasesB(),
                                                                                                                                     append(
-                                                                                                                                        xavA64NegR159cCases(),
+                                                                                                                                        xavA64NegR191hCasesC(),
                                                                                                                                         append(
-                                                                                                                                            xavA64NegR159cCasesB(),
-                                                                                                                                            append(
-                                                                                                                                                xavA64NegR181bCases(),
-                                                                                                                                                append(
-                                                                                                                                                    xavA64W2D4aNegCases(),
-                                                                                                                                                    append(
-                                                                                                                                                        xavA64NegR191StagedCases(),
-                                                                                                                                                        append(
-                                                                                                                                                            xavA64NegR191UnwrittenCases(),
-                                                                                                                                                            append(
-                                                                                                                                                                xavA64NegR191bCdCases(),
-                                                                                                                                                                append(
-                                                                                                                                                                    xavA64NegR191cCasesA(),
-                                                                                                                                                                    append(
-                                                                                                                                                                        xavA64NegR191cCasesB(),
-                                                                                                                                                                        append(
-                                                                                                                                                                            xavA64NegR191dCasesA(),
-                                                                                                                                                                            append(
-                                                                                                                                                                                xavA64NegR191dCasesB(),
-                                                                                                                                                                                append(
-                                                                                                                                                                                    xavA64NegR191eCasesA(),
-                                                                                                                                                                                    append(
-                                                                                                                                                                                        xavA64NegR191eCasesB(),
-                                                                                                                                                                                        append(
-                                                                                                                                                                                            xavA64NegR191fCasesA(),
-                                                                                                                                                                                            append(
-                                                                                                                                                                                                xavA64NegR191fCasesB(),
-                                                                                                                                                                                                append(
-                                                                                                                                                                                                    xavA64NegR191gCasesA(),
-                                                                                                                                                                                                    append(
-                                                                                                                                                                                                        xavA64NegR191gCasesB(),
-                                                                                                                                                                                                        append(
-                                                                                                                                                                                                            xavA64NegR191hCasesA(),
-                                                                                                                                                                                                            append(
-                                                                                                                                                                                                                xavA64NegR191hCasesB(),
-                                                                                                                                                                                                                append(
-                                                                                                                                                                                                                    xavA64NegR191hCasesC(),
-                                                                                                                                                                                                                    append(
-                                                                                                                                                                                                                        xavA64NegR191iCases(),
-                                                                                                                                                                                                                        append(xavA64NegM8InterprocCases(), append(xavA64NegR1074Cases(), xavA64NegCspCases()))
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                )
-                                                                                                                                                                                                            )
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                    )
-                                                                                                                                                                                                )
-                                                                                                                                                                                            )
-                                                                                                                                                                                        )
-                                                                                                                                                                                    )
-                                                                                                                                                                                )
-                                                                                                                                                                            )
-                                                                                                                                                                        )
-                                                                                                                                                                    )
-                                                                                                                                                                )
-                                                                                                                                                            )
-                                                                                                                                                        )
-                                                                                                                                                    )
-                                                                                                                                                )
-                                                                                                                                            )
+                                                                                                                                            xavA64NegR191iCases(),
+                                                                                                                                            append(xavA64NegM8InterprocCases(), append(xavA64NegR1074Cases(), xavA64NegCspCases()))
                                                                                                                                         )
                                                                                                                                     )
                                                                                                                                 )
@@ -7243,7 +7181,7 @@ fun xavRunA64Selftest(comp: String, td: String, rtA: List<Any?>, verbose: Any?):
                 )
             )
         )
-    )
+    ))))))))))))))))))))
     val poss = xavA64AcrPos(
         xavPolAcrPublic(),
         append(

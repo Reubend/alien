@@ -551,276 +551,274 @@ func xaireCallRt(rname string, vals XaaeAnyList, st XaaeState) any {
 // local
 // !caps: !try
 func xaireCallRtNumStr(rname string, vals XaaeAnyList, st XaaeState) any {
-	return xaireWithRtCtx(
-		func() any {
-			__xar_case_k := rname
-			switch __xar_case_k {
-			case "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul":
-				return xaireRtNumBinop(rname, vals, dgen, astk, mem)
-			case "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold":
-				return xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
-			case "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq":
-				return xaireRtNumCmp(rname, vals, dgen, mem)
-			case "rt_b_equal":
-				return xaireReqArity(
-					2,
-					"rt_b_equal",
-					vals,
-					xaireOkStar(
-						(eqr(xaireDeepEqualWl([]any{alCons(nth(0, vals), nth(1, vals))}, dgen, mem)))(),
-						alValues(true, []any{func() any { if alTruthy(eqr) { return true }; return nil }()}),
-					),
-				)
-			case "rt_b_numberp":
-				return xaireReqArity(
-					1,
-					"rt_b_numberp",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						alValues(true, []any{func() any { if ((!alTruthy(xaireRawP(dv))) && numberp(dv)) { return true }; return nil }()}),
-					),
-				)
-			case "rt_b_vec":
-				return alValues(true, []any{xaireWrapArena(xaireListToVec(vals), astk)})
-			case "rt_b_vec_make":
-				return xaireReqArity(
-					2,
-					"rt_b_vec_make",
-					vals,
-					xaireOkStar(
-						(dn(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						xairePackedApply("rt_b_vec_make", vecMake, []any{dn, nth(1, vals)}, astk, mem),
-					),
-				)
-			case "rt_b_list_to_vec":
-				return xaireReqArity(
-					1,
-					"rt_b_list_to_vec",
-					vals,
-					xaireOkStar(
-						(elems(xaireFlattenApplyTail(nth(0, vals), dgen, mem, nil)))(),
-						func() any { if (xaireListLen(elems) > 33554432) { return xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") }; return alValues(true, []any{xaireWrapArena(xaireListToVec(elems), astk)}) }(),
-					),
-				)
-			case "rt_b_vec_len", "rt_b_length":
-				return xaireReqArity(
-					1,
-					rname,
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							vlen := xaireVecLenVal(dv, mem)
-							if (!(vlen == nil)) {
-								return alValues(true, []any{vlen})
-							} else if (alEqual(rname, "rt_b_length") && stringp(dv)) {
-								return alValues(true, []any{alLen(dv)})
-							} else if alEqual(rname, "rt_b_length") {
-								return xaireRtListLength(dv, dgen, mem, 0)
-							} else {
-								return xaireTrap("type", "rt_b_vec_len expects vec or struct")
-							}
-						}(),
-					),
-				)
-			case "rt_b_vec_ref":
-				return xaireReqArity(
-					2,
-					"rt_b_vec_ref",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1, vals), "rt_b_vec_ref", mem, astk))),
-						alValues(true, []any{rv}),
-					),
-				)
-			case "rt_b_vec_set", "rt_fbip_vec_set":
-				return xaireReqArity(
-					3,
-					rname,
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if vecp(dv) {
-								return xaireOkStar(
-									(idx(xaireResolveIdx(nth(1, vals), alLen(dv), rname)))(),
-									alValues(true, []any{xaireWrapArena(vecSet(dv, idx, nth(2, vals)), astk)}),
-								)
-							} else if alTruthy(xaireTagHeadP(dv, alSym("xaire-struct"))) {
-								fs := nth(2, dv)
-								return xaireOkStar(
-									(idx(xaireResolveIdx(nth(1, vals), xaireListLen(fs), rname)))(),
-									alValues(true, []any{xaireWrapArena(xaireMkStruct(nth(1, dv), xaireListSet(fs, idx, nth(2, vals))), astk)}),
-								)
-							} else if (alTruthy(xaireTagHeadP(dv, alSym("xaire-href"))) &&
-								(nth(2, dv) == 5) &&
-								alEqual(xaireHrefHdrKind(nth(1, dv), mem), 104)) {
-								addr := nth(1, dv)
-								vlen := xaireUnwrapInt(xaireMemLoad(mem, (addr + 8), "i64"))
-								return xaireOkStar(
-									(idx(xaireResolveIdx(nth(1, vals), vlen, rname)))(),
-									func() any {
-										nv := xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
-										return alValues(true, []any{xaireWrapArena(vecSet(nv, idx, nth(2, vals)), astk)})
-									}(),
-								)
-							} else {
-								return xaireTrap("type", alCat(rname, " expects vec or struct"))
-							}
-						}(),
-					),
-				)
-			case "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail":
-				return xaireRtVecx(rname, vals, st)
-			case "rt_b_string_eq_at":
-				return xaireRtStringEqAt(vals, dgen, mem)
-			case "rt_b_string_join":
-				return xaireRtStringJoin(vals, dgen, mem, astk)
-			case "rt_b_string_length":
-				return xaireReqArity(
-					1,
-					"rt_b_string_length",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any { if stringp(dv) { return alValues(true, []any{alLen(dv)}) }; return xaireTrap("type", "rt_b_string_length expects string") }(),
-					),
-				)
-			case "rt_b_string_find":
-				return xaireRtStringFind(vals, dgen)
-			case "rt_b_char_code_at":
-				return xaireReqArity(
-					2,
-					"rt_b_char_code_at",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if (!stringp(dv)) {
-								return xaireTrap("type", "rt_b_char_code_at expects string")
-							} else {
-								return xaireOkStar(
-									(idx(xaireResolveIdx(nth(1, vals), alLen(dv), "rt_b_char_code_at")))(),
-									alValues(true, []any{alAt(dv, idx)}),
-								)
-							}
-						}(),
-					),
-				)
-			case "rt_b_string_ref":
-				return xaireReqArity(
-					2,
-					"rt_b_string_ref",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if (!stringp(dv)) {
-								return xaireTrap("type", "rt_b_string_ref expects string")
-							} else {
-								return xaireOkStar(
-									(iv(xaireReqFixnum(nth(1, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, alLen(dv), "rt_b_string_ref"))),
-									alValues(true, []any{xaireWrapArena(stringRef(dv, idx), astk)}),
-								)
-							}
-						}(),
-					),
-				)
-			case "rt_b_char_code":
-				return xaireReqArity(
-					1,
-					"rt_b_char_code",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any { if (!stringp(dv)) { return xaireTrap("type", "rt_b_char_code expects string") }; return alValues(true, []any{func() any { if (alLen(dv) == 0) { return 0 }; return charCode(dv) }()}) }(),
-					),
-				)
-			case "rt_b_substring":
-				return xaireReqArity(
-					3,
-					"rt_b_substring",
-					vals,
-					xaireOkStar(
-						(ds(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if (!stringp(ds)) {
-								return xaireTrap("type", "rt_b_substring expects string")
-							} else {
-								return xaireOkStar(
-									(s0(xaireReqFixnum(nth(1, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2, vals), dgen, "rt_b_substring"))),
-									func() any {
-										slen := alLen(ds)
-										si := xaireClampStrIdx(s0, slen)
-										ei := xaireClampStrIdx(e0, slen)
-										return alValues(true, []any{xaireWrapArena(func() any { if (ei <= si) { return "" }; return alSub(ds, si, ei) }(), astk)})
-									}(),
-								)
-							}
-						}(),
-					),
-				)
-			case "rt_b_string_downcase":
-				return xaireReqArity(
-					1,
-					"rt_b_string_downcase",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any { if stringp(dv) { return alValues(true, []any{xaireWrapArena(stringDowncase(dv), astk)}) }; return xaireTrap("type", "rt_b_string_downcase expects string") }(),
-					),
-				)
-			case "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase":
-				return xaireReqArity(
-					1,
-					rname,
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if (!stringp(dv)) {
-								return xaireTrap("type", "Expected string")
-							} else if alEqual(rname, "rt_b_bytes_ascii_upcase") {
-								return alValues(true, []any{xaireWrapArena(bytesAsciiUpcase(dv), astk)})
-							} else {
-								return alValues(true, []any{xaireWrapArena(bytesAsciiDowncase(dv), astk)})
-							}
-						}(),
-					),
-				)
-			case "rt_b_string_to_number":
-				return xaireReqArity(
-					1,
-					"rt_b_string_to_number",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any {
-							if (!stringp(dv)) {
-								return xaireTrap("type", "rt_b_string_to_number expects string")
-							} else {
-								iv := alInt(dv)
-								return alValues(true, []any{func() any { if alTruthy(xaireFixnumP(iv)) { return iv }; return xaireWrapArena(iv, astk) }()})
-							}
-						}(),
-					),
-				)
-			case "rt_b_string_to_symbol":
-				return xaireReqArity(
-					1,
-					"rt_b_string_to_symbol",
-					vals,
-					xaireOkStar(
-						(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
-						func() any { if stringp(dv) { return alValues(true, []any{alSym(dv)}) }; return xaireTrap("type", "rt_b_string_to_symbol expects string") }(),
-					),
-				)
-			default:
-				return xaireCallRtConv(rname, vals, st)
-			}
-		}(),
-	)
+	return xaireWithRtCtx(func() any {
+		__xar_case_k := rname
+		switch __xar_case_k {
+		case "rt_add2", "rt_sub2", "rt_mul2", "rt_div2", "rt_mod2", "rt_b_add", "rt_b_sub", "rt_b_mul":
+			return xaireRtNumBinop(rname, vals, dgen, astk, mem)
+		case "rt_add2_fold", "rt_sub2_fold", "rt_mul2_fold":
+			return xaireRtNumBinop(xaireRtFoldBase(rname), vals, dgen, astk, mem)
+		case "rt_b_lt", "rt_b_le", "rt_b_gt", "rt_b_ge", "rt_b_num_eq":
+			return xaireRtNumCmp(rname, vals, dgen, mem)
+		case "rt_b_equal":
+			return xaireReqArity(
+				2,
+				"rt_b_equal",
+				vals,
+				xaireOkStar(
+					(eqr(xaireDeepEqualWl([]any{alCons(nth(0, vals), nth(1, vals))}, dgen, mem)))(),
+					alValues(true, []any{func() any { if alTruthy(eqr) { return true }; return nil }()}),
+				),
+			)
+		case "rt_b_numberp":
+			return xaireReqArity(
+				1,
+				"rt_b_numberp",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					alValues(true, []any{func() any { if ((!alTruthy(xaireRawP(dv))) && numberp(dv)) { return true }; return nil }()}),
+				),
+			)
+		case "rt_b_vec":
+			return alValues(true, []any{xaireWrapArena(xaireListToVec(vals), astk)})
+		case "rt_b_vec_make":
+			return xaireReqArity(
+				2,
+				"rt_b_vec_make",
+				vals,
+				xaireOkStar(
+					(dn(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					xairePackedApply("rt_b_vec_make", vecMake, []any{dn, nth(1, vals)}, astk, mem),
+				),
+			)
+		case "rt_b_list_to_vec":
+			return xaireReqArity(
+				1,
+				"rt_b_list_to_vec",
+				vals,
+				xaireOkStar(
+					(elems(xaireFlattenApplyTail(nth(0, vals), dgen, mem, nil)))(),
+					func() any { if (xaireListLen(elems) > 33554432) { return xaireTrap("bounds", "rt_b_list_to_vec: vector size out of range") }; return alValues(true, []any{xaireWrapArena(xaireListToVec(elems), astk)}) }(),
+				),
+			)
+		case "rt_b_vec_len", "rt_b_length":
+			return xaireReqArity(
+				1,
+				rname,
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						vlen := xaireVecLenVal(dv, mem)
+						if (!(vlen == nil)) {
+							return alValues(true, []any{vlen})
+						} else if (alEqual(rname, "rt_b_length") && stringp(dv)) {
+							return alValues(true, []any{alLen(dv)})
+						} else if alEqual(rname, "rt_b_length") {
+							return xaireRtListLength(dv, dgen, mem, 0)
+						} else {
+							return xaireTrap("type", "rt_b_vec_len expects vec or struct")
+						}
+					}(),
+				),
+			)
+		case "rt_b_vec_ref":
+			return xaireReqArity(
+				2,
+				"rt_b_vec_ref",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(rv(xaireVecRefVal(dv, nth(1, vals), "rt_b_vec_ref", mem, astk))),
+					alValues(true, []any{rv}),
+				),
+			)
+		case "rt_b_vec_set", "rt_fbip_vec_set":
+			return xaireReqArity(
+				3,
+				rname,
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if vecp(dv) {
+							return xaireOkStar(
+								(idx(xaireResolveIdx(nth(1, vals), alLen(dv), rname)))(),
+								alValues(true, []any{xaireWrapArena(vecSet(dv, idx, nth(2, vals)), astk)}),
+							)
+						} else if alTruthy(xaireTagHeadP(dv, alSym("xaire-struct"))) {
+							fs := nth(2, dv)
+							return xaireOkStar(
+								(idx(xaireResolveIdx(nth(1, vals), xaireListLen(fs), rname)))(),
+								alValues(true, []any{xaireWrapArena(xaireMkStruct(nth(1, dv), xaireListSet(fs, idx, nth(2, vals))), astk)}),
+							)
+						} else if (alTruthy(xaireTagHeadP(dv, alSym("xaire-href"))) &&
+							(nth(2, dv) == 5) &&
+							alEqual(xaireHrefHdrKind(nth(1, dv), mem), 104)) {
+							addr := nth(1, dv)
+							vlen := xaireUnwrapInt(xaireMemLoad(mem, (addr + 8), "i64"))
+							return xaireOkStar(
+								(idx(xaireResolveIdx(nth(1, vals), vlen, rname)))(),
+								func() any {
+									nv := xaireListToVec(xaireHrefVecToList(mem, addr, 0, vlen, nil))
+									return alValues(true, []any{xaireWrapArena(vecSet(nv, idx, nth(2, vals)), astk)})
+								}(),
+							)
+						} else {
+							return xaireTrap("type", alCat(rname, " expects vec or struct"))
+						}
+					}(),
+				),
+			)
+		case "rt_b_vecx_append", "rt_b_vecx_push", "rt_b_vecx_sub", "rt_b_vecx_take", "rt_b_vecx_drop", "rt_b_vecx_tail":
+			return xaireRtVecx(rname, vals, st)
+		case "rt_b_string_eq_at":
+			return xaireRtStringEqAt(vals, dgen, mem)
+		case "rt_b_string_join":
+			return xaireRtStringJoin(vals, dgen, mem, astk)
+		case "rt_b_string_length":
+			return xaireReqArity(
+				1,
+				"rt_b_string_length",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any { if stringp(dv) { return alValues(true, []any{alLen(dv)}) }; return xaireTrap("type", "rt_b_string_length expects string") }(),
+				),
+			)
+		case "rt_b_string_find":
+			return xaireRtStringFind(vals, dgen)
+		case "rt_b_char_code_at":
+			return xaireReqArity(
+				2,
+				"rt_b_char_code_at",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if (!stringp(dv)) {
+							return xaireTrap("type", "rt_b_char_code_at expects string")
+						} else {
+							return xaireOkStar(
+								(idx(xaireResolveIdx(nth(1, vals), alLen(dv), "rt_b_char_code_at")))(),
+								alValues(true, []any{alAt(dv, idx)}),
+							)
+						}
+					}(),
+				),
+			)
+		case "rt_b_string_ref":
+			return xaireReqArity(
+				2,
+				"rt_b_string_ref",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if (!stringp(dv)) {
+							return xaireTrap("type", "rt_b_string_ref expects string")
+						} else {
+							return xaireOkStar(
+								(iv(xaireReqFixnum(nth(1, vals), dgen, "rt_b_string_ref")))(idx(xaireResolveIdx(iv, alLen(dv), "rt_b_string_ref"))),
+								alValues(true, []any{xaireWrapArena(stringRef(dv, idx), astk)}),
+							)
+						}
+					}(),
+				),
+			)
+		case "rt_b_char_code":
+			return xaireReqArity(
+				1,
+				"rt_b_char_code",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any { if (!stringp(dv)) { return xaireTrap("type", "rt_b_char_code expects string") }; return alValues(true, []any{func() any { if (alLen(dv) == 0) { return 0 }; return charCode(dv) }()}) }(),
+				),
+			)
+		case "rt_b_substring":
+			return xaireReqArity(
+				3,
+				"rt_b_substring",
+				vals,
+				xaireOkStar(
+					(ds(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if (!stringp(ds)) {
+							return xaireTrap("type", "rt_b_substring expects string")
+						} else {
+							return xaireOkStar(
+								(s0(xaireReqFixnum(nth(1, vals), dgen, "rt_b_substring")))(e0(xaireReqFixnum(nth(2, vals), dgen, "rt_b_substring"))),
+								func() any {
+									slen := alLen(ds)
+									si := xaireClampStrIdx(s0, slen)
+									ei := xaireClampStrIdx(e0, slen)
+									return alValues(true, []any{xaireWrapArena(func() any { if (ei <= si) { return "" }; return alSub(ds, si, ei) }(), astk)})
+								}(),
+							)
+						}
+					}(),
+				),
+			)
+		case "rt_b_string_downcase":
+			return xaireReqArity(
+				1,
+				"rt_b_string_downcase",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any { if stringp(dv) { return alValues(true, []any{xaireWrapArena(stringDowncase(dv), astk)}) }; return xaireTrap("type", "rt_b_string_downcase expects string") }(),
+				),
+			)
+		case "rt_b_bytes_ascii_upcase", "rt_b_bytes_ascii_downcase":
+			return xaireReqArity(
+				1,
+				rname,
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if (!stringp(dv)) {
+							return xaireTrap("type", "Expected string")
+						} else if alEqual(rname, "rt_b_bytes_ascii_upcase") {
+							return alValues(true, []any{xaireWrapArena(bytesAsciiUpcase(dv), astk)})
+						} else {
+							return alValues(true, []any{xaireWrapArena(bytesAsciiDowncase(dv), astk)})
+						}
+					}(),
+				),
+			)
+		case "rt_b_string_to_number":
+			return xaireReqArity(
+				1,
+				"rt_b_string_to_number",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any {
+						if (!stringp(dv)) {
+							return xaireTrap("type", "rt_b_string_to_number expects string")
+						} else {
+							iv := alInt(dv)
+							return alValues(true, []any{func() any { if alTruthy(xaireFixnumP(iv)) { return iv }; return xaireWrapArena(iv, astk) }()})
+						}
+					}(),
+				),
+			)
+		case "rt_b_string_to_symbol":
+			return xaireReqArity(
+				1,
+				"rt_b_string_to_symbol",
+				vals,
+				xaireOkStar(
+					(dv(xaireDerefMem(nth(0, vals), dgen, mem)))(),
+					func() any { if stringp(dv) { return alValues(true, []any{alSym(dv)}) }; return xaireTrap("type", "rt_b_string_to_symbol expects string") }(),
+				),
+			)
+		default:
+			return xaireCallRtConv(rname, vals, st)
+		}
+	}())
 }
 
 // Runtime routines for symbol/int/f64 conversions, list `nth`/`reverse`, string append and map

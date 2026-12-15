@@ -462,143 +462,138 @@ xar_st_t9b_types_all_langs(Td) ->
         false ->
             Forms = al_cdr(Pres),
             RsForms = al_cdr(RsPres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')),
-                begin
-                    RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
-                    CppOut = xar_st_m_rs(Src, Forms, "cpp", nil),
-                    xar_with_py_js_check(
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')), begin
+                RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
+                CppOut = xar_st_m_rs(Src, Forms, "cpp", nil),
+                xar_with_py_js_check(
+                    Td,
+                    "t9bty",
+                    py,
+                    js,
+                    'py-syn-ok',
+                    'py-syn-err',
+                    'js-syn-ok',
+                    'js-syn-err',
+                    xar_st_m_with_val(
                         Td,
-                        "t9bty",
-                        py,
-                        js,
-                        'py-syn-ok',
-                        'py-syn-err',
-                        'js-syn-ok',
-                        'js-syn-err',
-                        xar_st_m_with_val(
-                            Td,
-                            (ts_ok('ts-err', "t9b_typing.ts", ts, "ts"))(go_ok('go-err', "t9b_typing.go", 'go-out', "go"), rs_ok('rs-err', "t9b_typing.rs", RsLive, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9b_cpp.cpp", CppOut, "cpp")),
-                            begin
-                                Nodeb = xar_which_cached("node", Td),
-                                JsRun = xar_exec_expect_ok(
-                                    "node",
-                                    Nodeb,
-                                    [Nodeb, "-"],
-                                    (js ++ "\n" ++ xar_st_t9b_js_tail()),
-                                    "15",
-                                    "t9b-types node",
-                                    (Td ++ "/x")
-                                ),
-                                PyRun = xar_st_run_py(Td, "t9b-types python", py, xar_st_t9b_py_tail(), "15"),
-                                PyChk = xar_st_t9b_py_ok(py),
-                                JsChk = xar_st_t9b_js_ok(js),
-                                TsChk = xar_st_t9b_ts_ok(ts),
-                                RsChk = xar_st_t9b_rs_ok(rs, RsLive),
-                                GoChk = xar_st_t9b_go_ok('go-out'),
-                                ErlChk = xar_st_t9b_erl_ok('erl-out'),
-                                CppChk = xar_st_t9b_cpp_ok(CppOut),
-                                CmpOk = xar_st_t9b_cmp_ok('cmp-src', 'cmp-ast'),
-                                ExtOk = xar_st_t9b_ext_ok(),
-                                Ok = case al_truthy('py-syn-ok') of
-                                    true ->
-                                        case al_truthy('js-syn-ok') of
-                                            true ->
-                                                case al_truthy('ts-ok') of
-                                                    true ->
-                                                        case al_truthy('go-ok') of
-                                                            true ->
-                                                                case al_truthy('rs-ok') of
-                                                                    true ->
-                                                                        case al_truthy('erl-ok') of
-                                                                            true ->
-                                                                                case al_truthy('cpp-ok') of
-                                                                                    true ->
-                                                                                        case al_truthy(PyRun) of
-                                                                                            true ->
-                                                                                                case al_truthy(JsRun) of
-                                                                                                    true ->
-                                                                                                        case al_truthy(PyChk) of
-                                                                                                            true ->
-                                                                                                                case al_truthy(JsChk) of
-                                                                                                                    true ->
-                                                                                                                        case al_truthy(TsChk) of
-                                                                                                                            true ->
-                                                                                                                                case al_truthy(RsChk) of
-                                                                                                                                    true ->
-                                                                                                                                        case al_truthy(GoChk) of
-                                                                                                                                            true ->
-                                                                                                                                                case al_truthy(ErlChk) of
-                                                                                                                                                    true ->
-                                                                                                                                                        case al_truthy(CppChk) of
-                                                                                                                                                            true ->
-                                                                                                                                                                case al_truthy(CmpOk) of true -> ExtOk; false -> nil end;
-                                                                                                                                                            false -> nil
-                                                                                                                                                        end;
-                                                                                                                                                    false -> nil
-                                                                                                                                                end;
-                                                                                                                                            false -> nil
-                                                                                                                                        end;
-                                                                                                                                    false -> nil
-                                                                                                                                end;
-                                                                                                                            false -> nil
-                                                                                                                        end;
-                                                                                                                    false -> nil
-                                                                                                                end;
-                                                                                                            false -> nil
-                                                                                                        end;
-                                                                                                    false -> nil
-                                                                                                end;
-                                                                                            false -> nil
-                                                                                        end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end,
-                                xar_st_report(
-                                    "t9b-types-all-langs",
-                                    Ok,
-                                    case al_truthy(Ok) of
-                                        true -> "effect-parameterized struct/data/type (declared and imported) and length-indexed vectors across all 8 targets + py/js run=15 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok";
-                                        false ->
-                                            (xar_st_m_okstrs(
-                                        ("py-syn")('py-syn-ok', 'py-syn-err'),
-                                        ("js-syn")('js-syn-ok', 'js-syn-err'),
-                                        ("ts")('ts-ok', 'ts-err'),
-                                        ("go")('go-ok', 'go-err'),
-                                        ("rs")('rs-ok', 'rs-err'),
-                                        ("erl")('erl-ok', 'erl-err'),
-                                        ("cpp")('cpp-ok', 'cpp-err')
-                                    ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ xar_st_m_tf(JsRun) ++ xar_st_m_flags(
-                                        ("py")(PyChk),
-                                        ("js")(JsChk),
-                                        ("ts-c")(TsChk),
-                                        ("rs-c")(RsChk),
-                                        ("go-c")(GoChk),
-                                        ("erl-c")(ErlChk),
-                                        ("cpp-c")(CppChk),
-                                        ("ext")(ExtOk),
-                                        ("cmp")(CmpOk)
-                                    ))
-                                    end
-                                )
-                            end
-                        )
+                        (ts_ok('ts-err', "t9b_typing.ts", ts, "ts"))(go_ok('go-err', "t9b_typing.go", 'go-out', "go"), rs_ok('rs-err', "t9b_typing.rs", RsLive, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9b_cpp.cpp", CppOut, "cpp")),
+                        begin
+                            Nodeb = xar_which_cached("node", Td),
+                            JsRun = xar_exec_expect_ok(
+                                "node",
+                                Nodeb,
+                                [Nodeb, "-"],
+                                (js ++ "\n" ++ xar_st_t9b_js_tail()),
+                                "15",
+                                "t9b-types node",
+                                (Td ++ "/x")
+                            ),
+                            PyRun = xar_st_run_py(Td, "t9b-types python", py, xar_st_t9b_py_tail(), "15"),
+                            PyChk = xar_st_t9b_py_ok(py),
+                            JsChk = xar_st_t9b_js_ok(js),
+                            TsChk = xar_st_t9b_ts_ok(ts),
+                            RsChk = xar_st_t9b_rs_ok(rs, RsLive),
+                            GoChk = xar_st_t9b_go_ok('go-out'),
+                            ErlChk = xar_st_t9b_erl_ok('erl-out'),
+                            CppChk = xar_st_t9b_cpp_ok(CppOut),
+                            CmpOk = xar_st_t9b_cmp_ok('cmp-src', 'cmp-ast'),
+                            ExtOk = xar_st_t9b_ext_ok(),
+                            Ok = case al_truthy('py-syn-ok') of
+                                true ->
+                                    case al_truthy('js-syn-ok') of
+                                        true ->
+                                            case al_truthy('ts-ok') of
+                                                true ->
+                                                    case al_truthy('go-ok') of
+                                                        true ->
+                                                            case al_truthy('rs-ok') of
+                                                                true ->
+                                                                    case al_truthy('erl-ok') of
+                                                                        true ->
+                                                                            case al_truthy('cpp-ok') of
+                                                                                true ->
+                                                                                    case al_truthy(PyRun) of
+                                                                                        true ->
+                                                                                            case al_truthy(JsRun) of
+                                                                                                true ->
+                                                                                                    case al_truthy(PyChk) of
+                                                                                                        true ->
+                                                                                                            case al_truthy(JsChk) of
+                                                                                                                true ->
+                                                                                                                    case al_truthy(TsChk) of
+                                                                                                                        true ->
+                                                                                                                            case al_truthy(RsChk) of
+                                                                                                                                true ->
+                                                                                                                                    case al_truthy(GoChk) of
+                                                                                                                                        true ->
+                                                                                                                                            case al_truthy(ErlChk) of
+                                                                                                                                                true ->
+                                                                                                                                                    case al_truthy(CppChk) of
+                                                                                                                                                        true ->
+                                                                                                                                                            case al_truthy(CmpOk) of true -> ExtOk; false -> nil end;
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end;
+                                                                                                                                                false -> nil
+                                                                                                                                            end;
+                                                                                                                                        false -> nil
+                                                                                                                                    end;
+                                                                                                                                false -> nil
+                                                                                                                            end;
+                                                                                                                        false -> nil
+                                                                                                                    end;
+                                                                                                                false -> nil
+                                                                                                            end;
+                                                                                                        false -> nil
+                                                                                                    end;
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end,
+                            xar_st_report(
+                                "t9b-types-all-langs",
+                                Ok,
+                                case al_truthy(Ok) of
+                                    true -> "effect-parameterized struct/data/type (declared and imported) and length-indexed vectors across all 8 targets + py/js run=15 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok";
+                                    false ->
+                                        (xar_st_m_okstrs(
+                                    ("py-syn")('py-syn-ok', 'py-syn-err'),
+                                    ("js-syn")('js-syn-ok', 'js-syn-err'),
+                                    ("ts")('ts-ok', 'ts-err'),
+                                    ("go")('go-ok', 'go-err'),
+                                    ("rs")('rs-ok', 'rs-err'),
+                                    ("erl")('erl-ok', 'erl-err'),
+                                    ("cpp")('cpp-ok', 'cpp-err')
+                                ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ xar_st_m_tf(JsRun) ++ xar_st_m_flags(
+                                    ("py")(PyChk),
+                                    ("js")(JsChk),
+                                    ("ts-c")(TsChk),
+                                    ("rs-c")(RsChk),
+                                    ("go-c")(GoChk),
+                                    ("erl-c")(ErlChk),
+                                    ("cpp-c")(CppChk),
+                                    ("ext")(ExtOk),
+                                    ("cmp")(CmpOk)
+                                ))
+                                end
+                            )
+                        end
                     )
-                end
-            )
+                )
+            end)
     end.
 
 %% Alien source exercising every Wave-T9C trait form: trait declarations with method headers, impls
@@ -905,141 +900,136 @@ xar_st_t9c_traits_all_langs(Td) ->
         true -> xar_st_report("t9c-traits-all-langs", nil, "parse error in t9c-traits-all-langs fixture");
         false ->
             Forms = al_cdr(Pres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp'), cpp_out("cpp")),
-                xar_with_py_js_check(
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp'), cpp_out("cpp")), xar_with_py_js_check(
+                Td,
+                "t9ctr",
+                py,
+                js,
+                'py-syn-ok',
+                'py-syn-err',
+                'js-syn-ok',
+                'js-syn-err',
+                xar_st_m_with_val(
                     Td,
-                    "t9ctr",
-                    py,
-                    js,
-                    'py-syn-ok',
-                    'py-syn-err',
-                    'js-syn-ok',
-                    'js-syn-err',
-                    xar_st_m_with_val(
-                        Td,
-                        (ts_ok('ts-err', "t9c_traits.ts", ts, "ts"))(go_ok('go-err', "t9c_traits.go", 'go-out', "go"), rs_ok('rs-err', "t9c_traits.rs", rs, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9c_cpp.cpp", 'cpp-out', "cpp")),
-                        begin
-                            Nodeb = xar_which_cached("node", Td),
-                            JsRun = xar_exec_expect_ok(
-                                "node",
-                                Nodeb,
-                                [Nodeb, "-"],
-                                (js ++ "\n" ++ xar_st_t9c_js_tail()),
-                                "8:1",
-                                "t9c-traits node",
-                                (Td ++ "/x")
-                            ),
-                            PyRun = xar_st_run_py(Td, "t9c-traits python", py, xar_st_t9c_py_tail(), "8:1"),
-                            PyChk = xar_st_t9c_py_ok(py),
-                            JsChk = xar_st_t9c_js_ok(js),
-                            TsChk = xar_st_t9c_ts_ok(ts),
-                            RsChk = xar_st_t9c_rs_ok(rs),
-                            GoChk = xar_st_t9c_go_ok('go-out'),
-                            ErlChk = xar_st_t9c_erl_ok('erl-out'),
-                            CppChk = xar_st_t9c_cpp_ok('cpp-out'),
-                            CmpOk = xar_st_t9c_cmp_ok('cmp-src', 'cmp-ast'),
-                            Edge = xar_st_t9c_edge_check(Td),
-                            EdgeOk = al_at(Edge, 0),
-                            Ok = case al_truthy('py-syn-ok') of
-                                true ->
-                                    case al_truthy('js-syn-ok') of
-                                        true ->
-                                            case al_truthy('ts-ok') of
-                                                true ->
-                                                    case al_truthy('go-ok') of
-                                                        true ->
-                                                            case al_truthy('rs-ok') of
-                                                                true ->
-                                                                    case al_truthy('erl-ok') of
-                                                                        true ->
-                                                                            case al_truthy('cpp-ok') of
-                                                                                true ->
-                                                                                    case al_truthy(PyRun) of
-                                                                                        true ->
-                                                                                            case al_truthy(JsRun) of
-                                                                                                true ->
-                                                                                                    case al_truthy(PyChk) of
-                                                                                                        true ->
-                                                                                                            case al_truthy(JsChk) of
-                                                                                                                true ->
-                                                                                                                    case al_truthy(TsChk) of
-                                                                                                                        true ->
-                                                                                                                            case al_truthy(RsChk) of
-                                                                                                                                true ->
-                                                                                                                                    case al_truthy(GoChk) of
-                                                                                                                                        true ->
-                                                                                                                                            case al_truthy(ErlChk) of
-                                                                                                                                                true ->
-                                                                                                                                                    case al_truthy(CppChk) of
-                                                                                                                                                        true ->
-                                                                                                                                                            case al_truthy(CmpOk) of true -> EdgeOk; false -> nil end;
-                                                                                                                                                        false -> nil
-                                                                                                                                                    end;
-                                                                                                                                                false -> nil
-                                                                                                                                            end;
-                                                                                                                                        false -> nil
-                                                                                                                                    end;
-                                                                                                                                false -> nil
-                                                                                                                            end;
-                                                                                                                        false -> nil
-                                                                                                                    end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            xar_st_report(
-                                "t9c-traits-all-langs",
-                                Ok,
-                                case al_truthy(Ok) of
-                                    true -> "lightweight traits, impls and constrained generics across all 8 targets + py/js run=8:1 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact + edge battery ok";
-                                    false ->
-                                        (xar_st_m_okstrs(
-                                    ("py-syn")('py-syn-ok', 'py-syn-err'),
-                                    ("js-syn")('js-syn-ok', 'js-syn-err'),
-                                    ("ts")('ts-ok', 'ts-err'),
-                                    ("go")('go-ok', 'go-err'),
-                                    ("rs")('rs-ok', 'rs-err'),
-                                    ("erl")('erl-ok', 'erl-err'),
-                                    ("cpp")('cpp-ok', 'cpp-err')
-                                ) ++ xar_st_m_flags(
-                                    ("py-run")(PyRun),
-                                    ("js-run")(JsRun),
-                                    ("py")(PyChk),
-                                    ("js")(JsChk),
-                                    ("ts-c")(TsChk),
-                                    ("rs-c")(RsChk),
-                                    ("go-c")(GoChk),
-                                    ("erl-c")(ErlChk),
-                                    ("cpp-c")(CppChk),
-                                    ("cmp")(CmpOk)
-                                ) ++ " " ++ al_at(Edge, 1))
-                                end
-                            )
-                        end
-                    )
+                    (ts_ok('ts-err', "t9c_traits.ts", ts, "ts"))(go_ok('go-err', "t9c_traits.go", 'go-out', "go"), rs_ok('rs-err', "t9c_traits.rs", rs, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9c_cpp.cpp", 'cpp-out', "cpp")),
+                    begin
+                        Nodeb = xar_which_cached("node", Td),
+                        JsRun = xar_exec_expect_ok(
+                            "node",
+                            Nodeb,
+                            [Nodeb, "-"],
+                            (js ++ "\n" ++ xar_st_t9c_js_tail()),
+                            "8:1",
+                            "t9c-traits node",
+                            (Td ++ "/x")
+                        ),
+                        PyRun = xar_st_run_py(Td, "t9c-traits python", py, xar_st_t9c_py_tail(), "8:1"),
+                        PyChk = xar_st_t9c_py_ok(py),
+                        JsChk = xar_st_t9c_js_ok(js),
+                        TsChk = xar_st_t9c_ts_ok(ts),
+                        RsChk = xar_st_t9c_rs_ok(rs),
+                        GoChk = xar_st_t9c_go_ok('go-out'),
+                        ErlChk = xar_st_t9c_erl_ok('erl-out'),
+                        CppChk = xar_st_t9c_cpp_ok('cpp-out'),
+                        CmpOk = xar_st_t9c_cmp_ok('cmp-src', 'cmp-ast'),
+                        Edge = xar_st_t9c_edge_check(Td),
+                        EdgeOk = al_at(Edge, 0),
+                        Ok = case al_truthy('py-syn-ok') of
+                            true ->
+                                case al_truthy('js-syn-ok') of
+                                    true ->
+                                        case al_truthy('ts-ok') of
+                                            true ->
+                                                case al_truthy('go-ok') of
+                                                    true ->
+                                                        case al_truthy('rs-ok') of
+                                                            true ->
+                                                                case al_truthy('erl-ok') of
+                                                                    true ->
+                                                                        case al_truthy('cpp-ok') of
+                                                                            true ->
+                                                                                case al_truthy(PyRun) of
+                                                                                    true ->
+                                                                                        case al_truthy(JsRun) of
+                                                                                            true ->
+                                                                                                case al_truthy(PyChk) of
+                                                                                                    true ->
+                                                                                                        case al_truthy(JsChk) of
+                                                                                                            true ->
+                                                                                                                case al_truthy(TsChk) of
+                                                                                                                    true ->
+                                                                                                                        case al_truthy(RsChk) of
+                                                                                                                            true ->
+                                                                                                                                case al_truthy(GoChk) of
+                                                                                                                                    true ->
+                                                                                                                                        case al_truthy(ErlChk) of
+                                                                                                                                            true ->
+                                                                                                                                                case al_truthy(CppChk) of
+                                                                                                                                                    true ->
+                                                                                                                                                        case al_truthy(CmpOk) of true -> EdgeOk; false -> nil end;
+                                                                                                                                                    false -> nil
+                                                                                                                                                end;
+                                                                                                                                            false -> nil
+                                                                                                                                        end;
+                                                                                                                                    false -> nil
+                                                                                                                                end;
+                                                                                                                            false -> nil
+                                                                                                                        end;
+                                                                                                                    false -> nil
+                                                                                                                end;
+                                                                                                            false -> nil
+                                                                                                        end;
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end,
+                        xar_st_report(
+                            "t9c-traits-all-langs",
+                            Ok,
+                            case al_truthy(Ok) of
+                                true -> "lightweight traits, impls and constrained generics across all 8 targets + py/js run=8:1 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact + edge battery ok";
+                                false ->
+                                    (xar_st_m_okstrs(
+                                ("py-syn")('py-syn-ok', 'py-syn-err'),
+                                ("js-syn")('js-syn-ok', 'js-syn-err'),
+                                ("ts")('ts-ok', 'ts-err'),
+                                ("go")('go-ok', 'go-err'),
+                                ("rs")('rs-ok', 'rs-err'),
+                                ("erl")('erl-ok', 'erl-err'),
+                                ("cpp")('cpp-ok', 'cpp-err')
+                            ) ++ xar_st_m_flags(
+                                ("py-run")(PyRun),
+                                ("js-run")(JsRun),
+                                ("py")(PyChk),
+                                ("js")(JsChk),
+                                ("ts-c")(TsChk),
+                                ("rs-c")(RsChk),
+                                ("go-c")(GoChk),
+                                ("erl-c")(ErlChk),
+                                ("cpp-c")(CppChk),
+                                ("cmp")(CmpOk)
+                            ) ++ " " ++ al_at(Edge, 1))
+                            end
+                        )
+                    end
                 )
-            )
+            ))
     end.
 
 %% Alien fixture for W10-Render gap (a): multi-type-param same-trait calls, non-zero dispatch index,

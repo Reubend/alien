@@ -2968,212 +2968,206 @@ xan_vc_eval_fn_call(Fname, Brs, Genv, ExpK, Acc) ->
             Ens = al_at(Sig, 4),
             Decs = al_at(Sig, 5),
             IsRec = al_at(Sig, 6),
-            xan_let_ok(
-                (inst(xan_vc_inst_fn_sig(Sig, Aks, ExpK, xan_ge_smap(Genv), xan_ge_dmap(Genv), Fname)))(),
-                begin
-                    Pkinds = al_at(inst, 0),
-                    RawRetK = al_at(inst, 1),
-                    RetK = xan_unwrap_single_val(RawRetK),
-                    InstTpBind = al_at(inst, 2),
-                    GCall = case maps:is_key(Fname, xan_ge_fnmap(Genv)) of
-                        true ->
-                            Dc = maps:get(Fname, xan_ge_fnmap(Genv), nil),
-                            Otctx = xan_ge_tctx(Genv),
-                            Ntctx = al_vec([
-                                al_at(Otctx, 0),
-                                al_at(Otctx, 1),
-                                InstTpBind,
-                                xan_mod_bind_syms(al_at(Dc, 10), #{}),
-                                xan_mod_bind_syms(al_at(Dc, 11), #{})
-                            ]),
-                            xan_ge_with_inline(Genv, xan_ge_idepth(Genv), Ntctx);
-                        false -> xan_ge_with_scope(Genv, xan_ge_idepth(Genv), InstTpBind)
-                    end,
-                    Gs = xan_sig_param_guards(Sig),
-                    RetGuarded = ((not al_truthy(xan_sig_ret_bare_tparam_p(Sig))) andalso
-                        (not al_truthy(xan_values_kind_p(FormalRetK)))),
-                    ResK = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(Sig, 10), RawRetK, al_at(Sig, 8))),
-                    InContract = (xan_st_mode(St0) =:= off),
-                    BoolNtId = case maps:is_key(Fname, xan_ge_fnmap(Genv)) of
-                        true ->
-                            xan_vc_bool_nt_id_body_p(al_at(maps:get(Fname, xan_ge_fnmap(Genv), nil), 9));
-                        false -> nil
-                    end,
-                    OutK = case ((al_truthy(InContract) andalso (not al_truthy(xan_values_kind_p(ResK)))) orelse
-                        (al_truthy(BoolNtId) andalso (not al_truthy(xan_values_kind_p(ResK))))) of
-                        true -> xan_utd_kind(ResK);
-                        false -> ResK
-                    end,
+            xan_let_ok((inst(xan_vc_inst_fn_sig(Sig, Aks, ExpK, xan_ge_smap(Genv), xan_ge_dmap(Genv), Fname)))(), begin
+                Pkinds = al_at(inst, 0),
+                RawRetK = al_at(inst, 1),
+                RetK = xan_unwrap_single_val(RawRetK),
+                InstTpBind = al_at(inst, 2),
+                GCall = case maps:is_key(Fname, xan_ge_fnmap(Genv)) of
+                    true ->
+                        Dc = maps:get(Fname, xan_ge_fnmap(Genv), nil),
+                        Otctx = xan_ge_tctx(Genv),
+                        Ntctx = al_vec([
+                            al_at(Otctx, 0),
+                            al_at(Otctx, 1),
+                            InstTpBind,
+                            xan_mod_bind_syms(al_at(Dc, 10), #{}),
+                            xan_mod_bind_syms(al_at(Dc, 11), #{})
+                        ]),
+                        xan_ge_with_inline(Genv, xan_ge_idepth(Genv), Ntctx);
+                    false -> xan_ge_with_scope(Genv, xan_ge_idepth(Genv), InstTpBind)
+                end,
+                Gs = xan_sig_param_guards(Sig),
+                RetGuarded = ((not al_truthy(xan_sig_ret_bare_tparam_p(Sig))) andalso
+                    (not al_truthy(xan_values_kind_p(FormalRetK)))),
+                ResK = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(Sig, 10), RawRetK, al_at(Sig, 8))),
+                InContract = (xan_st_mode(St0) =:= off),
+                BoolNtId = case maps:is_key(Fname, xan_ge_fnmap(Genv)) of
+                    true ->
+                        xan_vc_bool_nt_id_body_p(al_at(maps:get(Fname, xan_ge_fnmap(Genv), nil), 9));
+                    false -> nil
+                end,
+                OutK = case ((al_truthy(InContract) andalso (not al_truthy(xan_values_kind_p(ResK)))) orelse
+                    (al_truthy(BoolNtId) andalso (not al_truthy(xan_values_kind_p(ResK))))) of
+                    true -> xan_utd_kind(ResK);
+                    false -> ResK
+                end,
+                xan_let_ok((c_ar(xan_t18_check_container_args(Aids, Aks, Pkinds, St0, GCall, Fname, nil)))(), begin
+                    St0_1 = al_car('c-ar'),
+                    Aks_1 = al_cdr('c-ar'),
                     xan_let_ok(
-                        (c_ar(xan_t18_check_container_args(Aids, Aks, Pkinds, St0, GCall, Fname, nil)))(),
+                        (tchk(xan_vc_check_arg_kinds(Aks_1, Pkinds, Fname)))(a__ul(
+                            xan_t14_utd_inv_args(
+                                Aks_1,
+                                Aids,
+                                St0_1,
+                                Pkinds,
+                                xan_ge_smap(Genv),
+                                xan_ge_dmap(Genv),
+                                ("call to " ++ al_str(Fname))
+                            )
+                        ), cchk(
+                            case al_truthy(InContract) of
+                                true -> xan_vc_contract_guard_check(Aks_1, Pkinds, xan_sig_param_guarded_p(Sig), Fname);
+                                false -> [true]
+                            end
+                        ), st_a0(
+                            xan_vc_guard_int_args(
+                                Aids,
+                                Aks_1,
+                                Pkinds,
+                                Gs,
+                                xan_fx_min(),
+                                xan_fx_max(),
+                                St0_1,
+                                ("call to " ++ al_str(Fname) ++ " i64 arg fix61")
+                            )
+                        ), st_a(
+                            case (InstTpBind =:= nil orelse InstTpBind =:= []) of
+                                true -> al_cons(true, 'st-a0');
+                                false -> xan_t12_prove_symset_args(Aids, Aks_1, Pkinds, 'st-a0', GCall, Fname)
+                            end
+                        )),
                         begin
-                            St0_1 = al_car('c-ar'),
-                            Aks_1 = al_cdr('c-ar'),
+                            Cenv = xan_vc_bind_call_env(Pnames, Aids, Aks_1, Pkinds, Gs, #{}),
                             xan_let_ok(
-                                (tchk(xan_vc_check_arg_kinds(Aks_1, Pkinds, Fname)))(a__ul(
-                                    xan_t14_utd_inv_args(
-                                        Aks_1,
-                                        Aids,
-                                        St0_1,
-                                        Pkinds,
-                                        xan_ge_smap(Genv),
-                                        xan_ge_dmap(Genv),
-                                        ("call to " ++ al_str(Fname))
+                                (st1r(
+                                    xan_vc_prove_preds_on_st(
+                                        Reqs,
+                                        Cenv,
+                                        xan_st_ev_off('st-a'),
+                                        GCall,
+                                        ("requires of " ++ al_str(Fname))
                                     )
-                                ), cchk(
-                                    case al_truthy(InContract) of
-                                        true -> xan_vc_contract_guard_check(Aks_1, Pkinds, xan_sig_param_guarded_p(Sig), Fname);
-                                        false -> [true]
-                                    end
-                                ), st_a0(
-                                    xan_vc_guard_int_args(
-                                        Aids,
-                                        Aks_1,
-                                        Pkinds,
-                                        Gs,
-                                        xan_fx_min(),
-                                        xan_fx_max(),
-                                        St0_1,
-                                        ("call to " ++ al_str(Fname) ++ " i64 arg fix61")
-                                    )
-                                ), st_a(
-                                    case (InstTpBind =:= nil orelse InstTpBind =:= []) of
-                                        true -> al_cons(true, 'st-a0');
-                                        false -> xan_t12_prove_symset_args(Aids, Aks_1, Pkinds, 'st-a0', GCall, Fname)
-                                    end
-                                )),
+                                ))(),
                                 begin
-                                    Cenv = xan_vc_bind_call_env(Pnames, Aids, Aks_1, Pkinds, Gs, #{}),
-                                    xan_let_ok(
-                                        (st1r(
-                                            xan_vc_prove_preds_on_st(
-                                                Reqs,
-                                                Cenv,
-                                                xan_st_ev_off('st-a'),
-                                                GCall,
-                                                ("requires of " ++ al_str(Fname))
-                                            )
-                                        ))(),
-                                        begin
-                                            St1 = xan_st_ev_restore(st1r, 'st-a'),
-                                            case (Fname =:= xan_ge_cur_fn(Genv)) of
-                                                true -> xan_let_ok(
-                                                    (s3r(
-                                                        case (not al_null(xan_ge_cur_decs(Genv))) of
-                                                            true ->
-                                                                xan_let_ok(
-                                                                    (mr(xan_vc_eval_measures(Decs, Cenv, xan_st_ev_off(St1), GCall, nil)))(),
-                                                                    begin
-                                                                        ArgDecs = al_car(mr),
-                                                                        S2 = al_cdr(mr),
-                                                                        xan_let_ok(
-                                                                            (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(Genv), S2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(ArgDecs, nn1, "decreases recursive"))),
-                                                                            xan_vc_prove_lex_dec(xan_ge_cur_decs(Genv), ArgDecs, nn2)
-                                                                        )
-                                                                    end
-                                                                );
-                                                            false -> xan_vc_prove_adt_dec(xan_ge_cur_adts(Genv), Aids, St1)
-                                                        end
-                                                    ))(),
-                                                    begin
-                                                        S3 = xan_st_ev_restore(s3r, St1),
-                                                        Ar = xan_st_app(S3, ("fn:" ++ al_str(Fname)), al_cons(fn, Fname), Aids, RetK),
-                                                        Rid = al_car(Ar),
+                                    St1 = xan_st_ev_restore(st1r, 'st-a'),
+                                    case (Fname =:= xan_ge_cur_fn(Genv)) of
+                                        true -> xan_let_ok(
+                                            (s3r(
+                                                case (not al_null(xan_ge_cur_decs(Genv))) of
+                                                    true ->
                                                         xan_let_ok(
-                                                            (s4e(xan_st_event(al_cdr(Ar), al_cons(call, al_str(Fname)), Aids)))(),
+                                                            (mr(xan_vc_eval_measures(Decs, Cenv, xan_st_ev_off(St1), GCall, nil)))(),
                                                             begin
-                                                                S4 = case al_truthy(InContract) of
-                                                                    true -> s4e;
-                                                                    false -> case (xan_unwrap_single_val(FormalRetK) =:= int) of
-                                                                        true -> xan_st_assume_range(s4e, Rid, xan_fx_min(), xan_fx_max());
-                                                                        false -> case (al_truthy(RetGuarded) andalso al_truthy(xan_tuple_kind_p(ResK))) of
-                                                                            true -> xan_st_assume_tuple_len(s4e, Rid, ResK);
-                                                                            false -> s4e
-                                                                        end
-                                                                    end
-                                                                end,
-                                                                IhEnv = al_put(Cenv, result, al_cons(Rid, ResK)),
+                                                                ArgDecs = al_car(mr),
+                                                                S2 = al_cdr(mr),
                                                                 xan_let_ok(
-                                                                    (ihr(
-                                                                        xan_vc_assume_preds(
-                                                                            case al_truthy(InContract) of
-                                                                                true -> nil;
-                                                                                false -> Ens
-                                                                            end,
-                                                                            IhEnv,
-                                                                            [xan_st_ev_off(S4)],
-                                                                            GCall
-                                                                        )
-                                                                    ))(),
-                                                                    xan_vc_eval_fn_call(
-                                                                        Fname,
-                                                                        al_cdr(Brs),
-                                                                        Genv,
-                                                                        ExpK,
-                                                                        xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, S4, nil), Rid, OutK, nil), Acc)
-                                                                    )
+                                                                    (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(Genv), S2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(ArgDecs, nn1, "decreases recursive"))),
+                                                                    xan_vc_prove_lex_dec(xan_ge_cur_decs(Genv), ArgDecs, nn2)
                                                                 )
                                                             end
+                                                        );
+                                                    false -> xan_vc_prove_adt_dec(xan_ge_cur_adts(Genv), Aids, St1)
+                                                end
+                                            ))(),
+                                            begin
+                                                S3 = xan_st_ev_restore(s3r, St1),
+                                                Ar = xan_st_app(S3, ("fn:" ++ al_str(Fname)), al_cons(fn, Fname), Aids, RetK),
+                                                Rid = al_car(Ar),
+                                                xan_let_ok(
+                                                    (s4e(xan_st_event(al_cdr(Ar), al_cons(call, al_str(Fname)), Aids)))(),
+                                                    begin
+                                                        S4 = case al_truthy(InContract) of
+                                                            true -> s4e;
+                                                            false -> case (xan_unwrap_single_val(FormalRetK) =:= int) of
+                                                                true -> xan_st_assume_range(s4e, Rid, xan_fx_min(), xan_fx_max());
+                                                                false -> case (al_truthy(RetGuarded) andalso al_truthy(xan_tuple_kind_p(ResK))) of
+                                                                    true -> xan_st_assume_tuple_len(s4e, Rid, ResK);
+                                                                    false -> s4e
+                                                                end
+                                                            end
+                                                        end,
+                                                        IhEnv = al_put(Cenv, result, al_cons(Rid, ResK)),
+                                                        xan_let_ok(
+                                                            (ihr(
+                                                                xan_vc_assume_preds(
+                                                                    case al_truthy(InContract) of
+                                                                        true -> nil;
+                                                                        false -> Ens
+                                                                    end,
+                                                                    IhEnv,
+                                                                    [xan_st_ev_off(S4)],
+                                                                    GCall
+                                                                )
+                                                            ))(),
+                                                            xan_vc_eval_fn_call(
+                                                                Fname,
+                                                                al_cdr(Brs),
+                                                                Genv,
+                                                                ExpK,
+                                                                xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, S4, nil), Rid, OutK, nil), Acc)
+                                                            )
                                                         )
                                                     end
-                                                );
-                                                false -> case ((not al_truthy(IsRec)) andalso
-                                                    (xan_ge_idepth(Genv) < 4) andalso
-                                                    maps:is_key(Fname, xan_ge_fnmap(Genv))) of
-                                                    true -> D = maps:get(Fname, xan_ge_fnmap(Genv), nil),
-                                                    GenvIn = xan_ge_with_inline(GCall, al_wrap((xan_ge_idepth(Genv) + 1)), xan_ge_tctx(GCall)),
-                                                    xan_let_ok(
-                                                        (ir(xan_vc_eval_progn(al_at(D, 9), Cenv, St1, GenvIn, RetK)))(gr(xan_vc_guard_ret_brs(ir, RetK, RetGuarded, nil))),
-                                                        xan_vc_eval_fn_call(Fname, al_cdr(Brs), Genv, ExpK, xan_rev_append(gr, Acc))
-                                                    );
-                                                    false -> Ar_1 = xan_st_app(St1, ("fn:" ++ al_str(Fname)), al_cons(fn, Fname), Aids, RetK),
-                                                    Rid_1 = al_car(Ar_1),
-                                                    xan_let_ok(
-                                                        (s2e(xan_st_event(al_cdr(Ar_1), al_cons(call, al_str(Fname)), Aids)))(),
-                                                        begin
-                                                            S2_1 = case al_truthy(InContract) of
-                                                                true -> s2e;
-                                                                false -> case (xan_unwrap_single_val(FormalRetK) =:= int) of
-                                                                    true -> xan_st_assume_range(s2e, Rid_1, xan_fx_min(), xan_fx_max());
-                                                                    false -> case (al_truthy(RetGuarded) andalso al_truthy(xan_tuple_kind_p(ResK))) of
-                                                                        true -> xan_st_assume_tuple_len(s2e, Rid_1, ResK);
-                                                                        false -> s2e
-                                                                    end
-                                                                end
-                                                            end,
-                                                            EEnv = al_put(Cenv, result, al_cons(Rid_1, ResK)),
-                                                            xan_let_ok(
-                                                                (er(
-                                                                    xan_vc_assume_preds(
-                                                                        case al_truthy(InContract) of
-                                                                            true -> nil;
-                                                                            false -> Ens
-                                                                        end,
-                                                                        EEnv,
-                                                                        [xan_st_ev_off(S2_1)],
-                                                                        GCall
-                                                                    )
-                                                                ))(),
-                                                                xan_vc_eval_fn_call(
-                                                                    Fname,
-                                                                    al_cdr(Brs),
-                                                                    Genv,
-                                                                    ExpK,
-                                                                    xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, S2_1, nil), Rid_1, OutK, nil), Acc)
-                                                                )
-                                                            )
+                                                )
+                                            end
+                                        );
+                                        false -> case ((not al_truthy(IsRec)) andalso
+                                            (xan_ge_idepth(Genv) < 4) andalso
+                                            maps:is_key(Fname, xan_ge_fnmap(Genv))) of
+                                            true -> D = maps:get(Fname, xan_ge_fnmap(Genv), nil),
+                                            GenvIn = xan_ge_with_inline(GCall, al_wrap((xan_ge_idepth(Genv) + 1)), xan_ge_tctx(GCall)),
+                                            xan_let_ok(
+                                                (ir(xan_vc_eval_progn(al_at(D, 9), Cenv, St1, GenvIn, RetK)))(gr(xan_vc_guard_ret_brs(ir, RetK, RetGuarded, nil))),
+                                                xan_vc_eval_fn_call(Fname, al_cdr(Brs), Genv, ExpK, xan_rev_append(gr, Acc))
+                                            );
+                                            false -> Ar_1 = xan_st_app(St1, ("fn:" ++ al_str(Fname)), al_cons(fn, Fname), Aids, RetK),
+                                            Rid_1 = al_car(Ar_1),
+                                            xan_let_ok(
+                                                (s2e(xan_st_event(al_cdr(Ar_1), al_cons(call, al_str(Fname)), Aids)))(),
+                                                begin
+                                                    S2_1 = case al_truthy(InContract) of
+                                                        true -> s2e;
+                                                        false -> case (xan_unwrap_single_val(FormalRetK) =:= int) of
+                                                            true -> xan_st_assume_range(s2e, Rid_1, xan_fx_min(), xan_fx_max());
+                                                            false -> case (al_truthy(RetGuarded) andalso al_truthy(xan_tuple_kind_p(ResK))) of
+                                                                true -> xan_st_assume_tuple_len(s2e, Rid_1, ResK);
+                                                                false -> s2e
+                                                            end
                                                         end
+                                                    end,
+                                                    EEnv = al_put(Cenv, result, al_cons(Rid_1, ResK)),
+                                                    xan_let_ok(
+                                                        (er(
+                                                            xan_vc_assume_preds(
+                                                                case al_truthy(InContract) of
+                                                                    true -> nil;
+                                                                    false -> Ens
+                                                                end,
+                                                                EEnv,
+                                                                [xan_st_ev_off(S2_1)],
+                                                                GCall
+                                                            )
+                                                        ))(),
+                                                        xan_vc_eval_fn_call(
+                                                            Fname,
+                                                            al_cdr(Brs),
+                                                            Genv,
+                                                            ExpK,
+                                                            xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, S2_1, nil), Rid_1, OutK, nil), Acc)
+                                                        )
                                                     )
                                                 end
-                                            end
+                                            )
                                         end
-                                    )
+                                    end
                                 end
                             )
                         end
                     )
-                end
-            )
+                end)
+            end)
     end.
 
 %% Allocate fresh symbolic variables for a function's or lambda's parameters with per-param runtime-guard flags;

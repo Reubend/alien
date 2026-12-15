@@ -70,90 +70,77 @@ def xar_st_wave2_typing(td):
         return xar_st_report("wave2-typing-all-langs", None, tail(pres))
     else:
         forms = tail(pres)
-        return xar_st_m_render_src(
-            src,
-            forms,
-            py("py")(
-                js("js"),
-                ts("ts"),
-                rs("rust"),
-                go_out(_go),
-                erl_out("erl"),
-                cmp_src(_cmp_src),
-                cmp_ast(_cmp)
-            ),
-            xar_with_py_js_check(
-                td,
-                "w2ty",
-                py,
-                js,
-                py_syn_ok,
-                py_syn_err,
-                js_syn_ok,
-                js_syn_err,
-                xar_st_m_with_val(
-                    td,
-                    (go_fmt_ok(go_fmt_err, "w2_typing.go", go_out, "go"))(erlc_ok(erlc_err, "alien_mod.erl", erl_out, "erl")),
-                    (
-                        lambda pyb:
-                            (
-                                lambda nodeb:
-                                    (
-                                        lambda py_want:
-                                            (
-                                                lambda js_want:
-                                                    (
-                                                        lambda py_run, py_det:
-                                                            (
-                                                                lambda js_run, js_det:
-                                                                    (
-                                                                        lambda py_chk:
-                                                                            (
-                                                                                lambda js_chk:
-                                                                                    (
-                                                                                        lambda ts_chk:
-                                                                                            (
-                                                                                                lambda rs_chk:
-                                                                                                    (
-                                                                                                        lambda go_chk:
-                                                                                                            (
-                                                                                                                lambda erl_chk:
-                                                                                                                    (
-                                                                                                                        lambda cmp_src_ok:
-                                                                                                                            (
-                                                                                                                                lambda cmp_ast_ok:
-                                                                                                                                    (
-                                                                                                                                        lambda ok:
-                                                                                                                                            (
-                                                                                                                                                lambda edge_ok, edge_err:
+        return xar_st_m_render_src(src, forms, py("py")(
+            js("js"),
+            ts("ts"),
+            rs("rust"),
+            go_out(_go),
+            erl_out("erl"),
+            cmp_src(_cmp_src),
+            cmp_ast(_cmp)
+        ), xar_with_py_js_check(td, "w2ty", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (go_fmt_ok(go_fmt_err, "w2_typing.go", go_out, "go"))(erlc_ok(erlc_err, "alien_mod.erl", erl_out, "erl")), (
+            lambda pyb:
+                (
+                    lambda nodeb:
+                        (
+                            lambda py_want:
+                                (
+                                    lambda js_want:
+                                        (
+                                            lambda py_run, py_det:
+                                                (
+                                                    lambda js_run, js_det:
+                                                        (
+                                                            lambda py_chk:
+                                                                (
+                                                                    lambda js_chk:
+                                                                        (
+                                                                            lambda ts_chk:
+                                                                                (
+                                                                                    lambda rs_chk:
+                                                                                        (
+                                                                                            lambda go_chk:
+                                                                                                (
+                                                                                                    lambda erl_chk:
+                                                                                                        (
+                                                                                                            lambda cmp_src_ok:
+                                                                                                                (
+                                                                                                                    lambda cmp_ast_ok:
+                                                                                                                        (
+                                                                                                                            lambda ok:
+                                                                                                                                (
+                                                                                                                                    lambda edge_ok, edge_err:
+                                                                                                                                        (
+                                                                                                                                            lambda all_ok:
+                                                                                                                                                xar_st_report(
+                                                                                                                                                    "wave2-typing-all-langs",
+                                                                                                                                                    all_ok,
                                                                                                                                                     (
-                                                                                                                                                        lambda all_ok:
-                                                                                                                                                            xar_st_report(
-                                                                                                                                                                "wave2-typing-all-langs",
-                                                                                                                                                                all_ok,
-                                                                                                                                                                (
-                                                                                                                                                                    ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" + xar_live_skip_note(py_det, js_det))
-                                                                                                                                                                    if al_truthy(all_ok)
-                                                                                                                                                                    else (xar_st_m_okstrs(
-                                                                                                                                                                        "py_syn"(py_syn_ok, py_syn_err),
-                                                                                                                                                                        "js_syn"(js_syn_ok, js_syn_err),
-                                                                                                                                                                        "gofmt"(go_fmt_ok, go_fmt_err),
-                                                                                                                                                                        "erlc"(erlc_ok, erlc_err)
-                                                                                                                                                                    ) + " py_run=" + ("t" if al_truthy(py_run) else ("nil:" + py_det)) + " js_run=" + ("t" if al_truthy(js_run) else ("nil:" + js_det)) + xar_st_m_flags(
-                                                                                                                                                                        "py"(py_chk),
-                                                                                                                                                                        "js"(js_chk),
-                                                                                                                                                                        "ts"(ts_chk),
-                                                                                                                                                                        "rs"(rs_chk),
-                                                                                                                                                                        "go"(go_chk),
-                                                                                                                                                                        "erl"(erl_chk),
-                                                                                                                                                                        "cmp_src"(cmp_src_ok),
-                                                                                                                                                                        "cmp_ast"(cmp_ast_ok)
-                                                                                                                                                                    ) + " " + edge_err)
-                                                                                                                                                                )
-                                                                                                                                                            )
-                                                                                                                                                    )((edge_ok if al_truthy(ok) else None))
-                                                                                                                                            )(*(xar_st_wave2_edge_checks(td)))
-                                                                                                                                    )((
+                                                                                                                                                        ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" + xar_live_skip_note(py_det, js_det))
+                                                                                                                                                        if al_truthy(all_ok)
+                                                                                                                                                        else (xar_st_m_okstrs(
+                                                                                                                                                            "py_syn"(py_syn_ok, py_syn_err),
+                                                                                                                                                            "js_syn"(js_syn_ok, js_syn_err),
+                                                                                                                                                            "gofmt"(go_fmt_ok, go_fmt_err),
+                                                                                                                                                            "erlc"(erlc_ok, erlc_err)
+                                                                                                                                                        ) + " py_run=" + ("t" if al_truthy(py_run) else ("nil:" + py_det)) + " js_run=" + ("t" if al_truthy(js_run) else ("nil:" + js_det)) + xar_st_m_flags(
+                                                                                                                                                            "py"(py_chk),
+                                                                                                                                                            "js"(js_chk),
+                                                                                                                                                            "ts"(ts_chk),
+                                                                                                                                                            "rs"(rs_chk),
+                                                                                                                                                            "go"(go_chk),
+                                                                                                                                                            "erl"(erl_chk),
+                                                                                                                                                            "cmp_src"(cmp_src_ok),
+                                                                                                                                                            "cmp_ast"(cmp_ast_ok)
+                                                                                                                                                        ) + " " + edge_err)
+                                                                                                                                                    )
+                                                                                                                                                )
+                                                                                                                                        )((edge_ok if al_truthy(ok) else None))
+                                                                                                                                )(*(xar_st_wave2_edge_checks(td)))
+                                                                                                                        )((
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        (
                                                                                                                                             (
                                                                                                                                                 (
                                                                                                                                                     (
@@ -161,197 +148,191 @@ def xar_st_wave2_typing(td):
                                                                                                                                                             (
                                                                                                                                                                 (
                                                                                                                                                                     (
-                                                                                                                                                                        (
-                                                                                                                                                                            (
-                                                                                                                                                                                (
-                                                                                                                                                                                    ((cmp_ast_ok if al_truthy(cmp_src_ok) else None) if al_truthy(erl_chk) else None)
-                                                                                                                                                                                    if al_truthy(go_chk)
-                                                                                                                                                                                    else None
-                                                                                                                                                                                )
-                                                                                                                                                                                if al_truthy(rs_chk)
-                                                                                                                                                                                else None
-                                                                                                                                                                            )
-                                                                                                                                                                            if al_truthy(ts_chk)
-                                                                                                                                                                            else None
-                                                                                                                                                                        )
-                                                                                                                                                                        if al_truthy(js_chk)
+                                                                                                                                                                        ((cmp_ast_ok if al_truthy(cmp_src_ok) else None) if al_truthy(erl_chk) else None)
+                                                                                                                                                                        if al_truthy(go_chk)
                                                                                                                                                                         else None
                                                                                                                                                                     )
-                                                                                                                                                                    if al_truthy(py_chk)
+                                                                                                                                                                    if al_truthy(rs_chk)
                                                                                                                                                                     else None
                                                                                                                                                                 )
-                                                                                                                                                                if al_truthy(js_run)
+                                                                                                                                                                if al_truthy(ts_chk)
                                                                                                                                                                 else None
                                                                                                                                                             )
-                                                                                                                                                            if al_truthy(py_run)
+                                                                                                                                                            if al_truthy(js_chk)
                                                                                                                                                             else None
                                                                                                                                                         )
-                                                                                                                                                        if al_truthy(erlc_ok)
+                                                                                                                                                        if al_truthy(py_chk)
                                                                                                                                                         else None
                                                                                                                                                     )
-                                                                                                                                                    if al_truthy(go_fmt_ok)
+                                                                                                                                                    if al_truthy(js_run)
                                                                                                                                                     else None
                                                                                                                                                 )
-                                                                                                                                                if al_truthy(js_syn_ok)
+                                                                                                                                                if al_truthy(py_run)
                                                                                                                                                 else None
                                                                                                                                             )
-                                                                                                                                            if al_truthy(py_syn_ok)
+                                                                                                                                            if al_truthy(erlc_ok)
                                                                                                                                             else None
-                                                                                                                                        ))
-                                                                                                                            )((
-                                                                                                                                    xar_st_m_chk(
-                                                                                                                                        cmp_ast,
-                                                                                                                                        _has(
-                                                                                                                                            "(type score i64)",
-                                                                                                                                            "(type env (map str i64))",
-                                                                                                                                            "(type (table v) (map str v))",
-                                                                                                                                            "(type thunk (fn () i64))",
-                                                                                                                                            "(def (swap a b)",
-                                                                                                                                            "(def- (id t)",
-                                                                                                                                            "(def (apply-fn a b)",
-                                                                                                                                            "(def- (const-fn a b)"
-                                                                                                                                        ),
-                                                                                                                                        _no("(fn nil ", "(defun ", "(defun-local ")
+                                                                                                                                        )
+                                                                                                                                        if al_truthy(go_fmt_ok)
+                                                                                                                                        else None
                                                                                                                                     )
-                                                                                                                                    if (not (head(xar_parse_lisp(cmp_ast)) is None))
+                                                                                                                                    if al_truthy(js_syn_ok)
                                                                                                                                     else None
-                                                                                                                                ))
-                                                                                                                    )((
-                                                                                                                            xar_st_m_chk(
-                                                                                                                                cmp_src,
-                                                                                                                                _has(
-                                                                                                                                    "(type Score i64)",
-                                                                                                                                    "(type Env (map str i64))",
-                                                                                                                                    "(type (Table v) (map str v))",
-                                                                                                                                    "(type Thunk (fn () i64))",
-                                                                                                                                    "(def (swap a b) ((p (pair a b))) -> (pair b a)",
-                                                                                                                                    "(def- (id t) ((x t)) -> t",
-                                                                                                                                    "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
-                                                                                                                                    "(def- (const-fn a b) ((x a) (y b)) -> a"
-                                                                                                                                ),
-                                                                                                                                _no("(defun ", "(defun-local ")
-                                                                                                                            )
-                                                                                                                            if (not (head(xar_parse_lisp(cmp_src)) is None))
-                                                                                                                            else None
-                                                                                                                        ))
-                                                                                                            )(xar_has_all(
-                                                                                                                    erl_out,
-                                                                                                                    "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
-                                                                                                                    "-type score() :: integer().",
-                                                                                                                    "-type env() :: #{string() => integer()}.",
-                                                                                                                    "-type table(V) :: #{string() => V}.",
-                                                                                                                    "-type thunk() :: fun(() -> integer()).",
-                                                                                                                    "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
-                                                                                                                    "-type phantom(_V) :: integer().",
-                                                                                                                    "-type polymod__boxtable(V) :: #{string() => V}.",
-                                                                                                                    "-spec swap({A, B}) -> {B, A}.",
-                                                                                                                    "-spec id(T) -> T.",
-                                                                                                                    "-spec run_thunk(fun(() -> integer())) -> score().",
-                                                                                                                    "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
-                                                                                                                    "polymod__mswap/1",
-                                                                                                                    "-spec polymod__mswap({A, B}) -> {B, A}.",
-                                                                                                                    "al_vecp(P)",
-                                                                                                                    "al_len(P)",
-                                                                                                                    "al_at(P, 0)"
-                                                                                                                ))
-                                                                                                    )(xar_has_all(
-                                                                                                            go_out,
-                                                                                                            "type Score = int64",
-                                                                                                            "type Env = map[string]int64",
-                                                                                                            "type Table[V any] = map[string]V",
-                                                                                                            "type Thunk = func() int64",
-                                                                                                            "type Mapper[A any, B any] = func([]A, func(A) B) []B",
-                                                                                                            "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
-                                                                                                            "func id[T any](x T) T",
-                                                                                                            "func runThunk(f func() int64) Score",
-                                                                                                            "func combine2(f func(int64, string) bool, n int64, s string) bool",
-                                                                                                            "type Polymod__BoxTable[V any] = map[string]V",
-                                                                                                            "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
-                                                                                                        ))
-                                                                                            )(xar_has_all(
-                                                                                                    rs,
-                                                                                                    "pub type Score = i64;",
-                                                                                                    "pub type Env = HashMap<String, i64>;",
-                                                                                                    "pub type Table<V> = HashMap<String, V>;",
-                                                                                                    "pub type Thunk = Box<dyn Fn() -> i64>;",
-                                                                                                    "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
-                                                                                                    "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
-                                                                                                    "fn id<T>(x: T) -> T",
-                                                                                                    "let y: T = x;",
-                                                                                                    "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
-                                                                                                    "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
-                                                                                                    "pub mod polymod",
-                                                                                                    "pub type BoxTable<V> = HashMap<String, V>;",
-                                                                                                    "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
-                                                                                                ))
-                                                                                    )(xar_has_all(
-                                                                                            ts,
-                                                                                            "export type Score = bigint;",
-                                                                                            "export type Env = ReadonlyMap<string, bigint>;",
-                                                                                            "export type Table<V> = ReadonlyMap<string, V>;",
-                                                                                            "export type Thunk = (() => bigint);",
-                                                                                            "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
-                                                                                            "export function swap<A, B>(p: [A, B]): [B, A]",
-                                                                                            "function id<T>(x: T): T",
-                                                                                            "const y: T = x;",
-                                                                                            "export function runThunk(f: (() => bigint)): Score",
-                                                                                            "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
-                                                                                            "export namespace polymod",
-                                                                                            "export type BoxTable<V> = ReadonlyMap<string, V>;",
-                                                                                            "export function mswap<A, B>(p: [A, B]): [B, A]"
-                                                                                        ))
-                                                                            )(xar_has_all(
-                                                                                    js,
-                                                                                    "/** @typedef {bigint} Score */",
-                                                                                    "/** @typedef {ReadonlyMap<string, bigint>} Env */",
-                                                                                    "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
-                                                                                    "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
-                                                                                    "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
-                                                                                    "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
-                                                                                    "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
-                                                                                ))
-                                                                    )(xar_has_all(
-                                                                            py,
-                                                                            "# Integer score alias.\ntype Score = int",
-                                                                            "# String-to-i64 environment map.\ntype Env = dict[str, int]",
-                                                                            "type Table[V] = dict[str, V]",
-                                                                            "type Thunk = Callable[[], int]",
-                                                                            "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
-                                                                            "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-                                                                            "def id[T](x: T) -> T:",
-                                                                            "y: T = x",
-                                                                            "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
-                                                                            "def run_thunk(f: Callable[[], int]) -> Score:",
-                                                                            "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
-                                                                            "type Polymod__BoxTable[V] = dict[str, V]",
-                                                                            "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-                                                                            "polymod__mid("
-                                                                        ))
-                                                            )(*(xar_exec_expect(
-                                                                    "node",
-                                                                    nodeb,
-                                                                    [nodeb, "-"],
-                                                                    (js + "\nconsole.log(useMod().map(String).join(','));\n"),
-                                                                    js_want,
-                                                                    "wave2-typing node",
-                                                                    (td + "/x")
-                                                                )))
-                                                    )(*(xar_exec_expect(
-                                                            "python3",
-                                                            pyb,
-                                                            [pyb, "-"],
-                                                            (py + "\nprint(use_mod())\n"),
-                                                            py_want,
-                                                            "wave2-typing python",
-                                                            (td + "/x")
-                                                        )))
-                                            )("42,7,99,5,20")
-                                    )("[42, 7, 99, 5, 20]")
-                            )(xar_which_cached("node", td))
-                    )(xar_which_cached("python3", td))
-                )
-            )
-        )
+                                                                                                                                )
+                                                                                                                                if al_truthy(py_syn_ok)
+                                                                                                                                else None
+                                                                                                                            ))
+                                                                                                                )((
+                                                                                                                        xar_st_m_chk(
+                                                                                                                            cmp_ast,
+                                                                                                                            _has(
+                                                                                                                                "(type score i64)",
+                                                                                                                                "(type env (map str i64))",
+                                                                                                                                "(type (table v) (map str v))",
+                                                                                                                                "(type thunk (fn () i64))",
+                                                                                                                                "(def (swap a b)",
+                                                                                                                                "(def- (id t)",
+                                                                                                                                "(def (apply-fn a b)",
+                                                                                                                                "(def- (const-fn a b)"
+                                                                                                                            ),
+                                                                                                                            _no("(fn nil ", "(defun ", "(defun-local ")
+                                                                                                                        )
+                                                                                                                        if (not (head(xar_parse_lisp(cmp_ast)) is None))
+                                                                                                                        else None
+                                                                                                                    ))
+                                                                                                        )((
+                                                                                                                xar_st_m_chk(
+                                                                                                                    cmp_src,
+                                                                                                                    _has(
+                                                                                                                        "(type Score i64)",
+                                                                                                                        "(type Env (map str i64))",
+                                                                                                                        "(type (Table v) (map str v))",
+                                                                                                                        "(type Thunk (fn () i64))",
+                                                                                                                        "(def (swap a b) ((p (pair a b))) -> (pair b a)",
+                                                                                                                        "(def- (id t) ((x t)) -> t",
+                                                                                                                        "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
+                                                                                                                        "(def- (const-fn a b) ((x a) (y b)) -> a"
+                                                                                                                    ),
+                                                                                                                    _no("(defun ", "(defun-local ")
+                                                                                                                )
+                                                                                                                if (not (head(xar_parse_lisp(cmp_src)) is None))
+                                                                                                                else None
+                                                                                                            ))
+                                                                                                )(xar_has_all(
+                                                                                                        erl_out,
+                                                                                                        "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
+                                                                                                        "-type score() :: integer().",
+                                                                                                        "-type env() :: #{string() => integer()}.",
+                                                                                                        "-type table(V) :: #{string() => V}.",
+                                                                                                        "-type thunk() :: fun(() -> integer()).",
+                                                                                                        "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
+                                                                                                        "-type phantom(_V) :: integer().",
+                                                                                                        "-type polymod__boxtable(V) :: #{string() => V}.",
+                                                                                                        "-spec swap({A, B}) -> {B, A}.",
+                                                                                                        "-spec id(T) -> T.",
+                                                                                                        "-spec run_thunk(fun(() -> integer())) -> score().",
+                                                                                                        "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
+                                                                                                        "polymod__mswap/1",
+                                                                                                        "-spec polymod__mswap({A, B}) -> {B, A}.",
+                                                                                                        "al_vecp(P)",
+                                                                                                        "al_len(P)",
+                                                                                                        "al_at(P, 0)"
+                                                                                                    ))
+                                                                                        )(xar_has_all(
+                                                                                                go_out,
+                                                                                                "type Score = int64",
+                                                                                                "type Env = map[string]int64",
+                                                                                                "type Table[V any] = map[string]V",
+                                                                                                "type Thunk = func() int64",
+                                                                                                "type Mapper[A any, B any] = func([]A, func(A) B) []B",
+                                                                                                "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
+                                                                                                "func id[T any](x T) T",
+                                                                                                "func runThunk(f func() int64) Score",
+                                                                                                "func combine2(f func(int64, string) bool, n int64, s string) bool",
+                                                                                                "type Polymod__BoxTable[V any] = map[string]V",
+                                                                                                "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
+                                                                                            ))
+                                                                                )(xar_has_all(
+                                                                                        rs,
+                                                                                        "pub type Score = i64;",
+                                                                                        "pub type Env = HashMap<String, i64>;",
+                                                                                        "pub type Table<V> = HashMap<String, V>;",
+                                                                                        "pub type Thunk = Box<dyn Fn() -> i64>;",
+                                                                                        "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
+                                                                                        "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
+                                                                                        "fn id<T>(x: T) -> T",
+                                                                                        "let y: T = x;",
+                                                                                        "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
+                                                                                        "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
+                                                                                        "pub mod polymod",
+                                                                                        "pub type BoxTable<V> = HashMap<String, V>;",
+                                                                                        "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
+                                                                                    ))
+                                                                        )(xar_has_all(
+                                                                                ts,
+                                                                                "export type Score = bigint;",
+                                                                                "export type Env = ReadonlyMap<string, bigint>;",
+                                                                                "export type Table<V> = ReadonlyMap<string, V>;",
+                                                                                "export type Thunk = (() => bigint);",
+                                                                                "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
+                                                                                "export function swap<A, B>(p: [A, B]): [B, A]",
+                                                                                "function id<T>(x: T): T",
+                                                                                "const y: T = x;",
+                                                                                "export function runThunk(f: (() => bigint)): Score",
+                                                                                "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
+                                                                                "export namespace polymod",
+                                                                                "export type BoxTable<V> = ReadonlyMap<string, V>;",
+                                                                                "export function mswap<A, B>(p: [A, B]): [B, A]"
+                                                                            ))
+                                                                )(xar_has_all(
+                                                                        js,
+                                                                        "/** @typedef {bigint} Score */",
+                                                                        "/** @typedef {ReadonlyMap<string, bigint>} Env */",
+                                                                        "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
+                                                                        "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
+                                                                        "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
+                                                                        "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
+                                                                        "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
+                                                                    ))
+                                                        )(xar_has_all(
+                                                                py,
+                                                                "# Integer score alias.\ntype Score = int",
+                                                                "# String-to-i64 environment map.\ntype Env = dict[str, int]",
+                                                                "type Table[V] = dict[str, V]",
+                                                                "type Thunk = Callable[[], int]",
+                                                                "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
+                                                                "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+                                                                "def id[T](x: T) -> T:",
+                                                                "y: T = x",
+                                                                "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
+                                                                "def run_thunk(f: Callable[[], int]) -> Score:",
+                                                                "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
+                                                                "type Polymod__BoxTable[V] = dict[str, V]",
+                                                                "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+                                                                "polymod__mid("
+                                                            ))
+                                                )(*(xar_exec_expect(
+                                                        "node",
+                                                        nodeb,
+                                                        [nodeb, "-"],
+                                                        (js + "\nconsole.log(useMod().map(String).join(','));\n"),
+                                                        js_want,
+                                                        "wave2-typing node",
+                                                        (td + "/x")
+                                                    )))
+                                        )(*(xar_exec_expect(
+                                                "python3",
+                                                pyb,
+                                                [pyb, "-"],
+                                                (py + "\nprint(use_mod())\n"),
+                                                py_want,
+                                                "wave2-typing python",
+                                                (td + "/x")
+                                            )))
+                                )("42,7,99,5,20")
+                        )("[42, 7, 99, 5, 20]")
+                )(xar_which_cached("node", td))
+        )(xar_which_cached("python3", td)))))
 
 # Sol-1 + Rev-H1: CLI compact stdout must preserve EOF-only `#!` (exact bytes 23 21) on pipe, file, compound redirect, unlinked fd (0 files created), and socketpair.
 # !caps: (!io !fs !exec !try)
@@ -466,202 +447,183 @@ def xar_st_neon_n23_n24_n25(td):
         (head(p_let) is None)):
         return xar_st_report("neon-n23-n24-n25", None, "parse failure in regression test sources")
     else:
-        return xar_st_m_render_src(
-            src_mac,
-            tail(p_mac),
-            m_py("py")(m_js("js"), m_ts("ts"), m_rs("rust")),
-            (
-                lambda mrs_out:
-                    (
-                        lambda ts_out:
-                            (
-                                lambda let_rs:
-                                    xar_with_py_js_check(
-                                        td,
-                                        "n23m",
-                                        m_py,
-                                        m_js,
-                                        py_ok,
-                                        py_err,
-                                        js_ok,
-                                        js_err,
-                                        xar_st_m_with_val(
-                                            td,
-                                            (mts_ok(mts_err, "n23_mac.ts", m_ts, "ts"))(
-                                                ts_ok(ts_err, "n24_hoist.ts", ts_out, "ts"),
-                                                mrs_ok(mrs_err, "n23_typed_mac.rs", mrs_out, "rust"),
-                                                lrs_ok(lrs_err, "n25_let_fn.rs", let_rs, "rust")
-                                            ),
-                                            (
-                                                lambda n23_chk:
-                                                    (
-                                                        lambda imp_s_pos:
-                                                            (
-                                                                lambda imp_s_dup:
-                                                                    (
-                                                                        lambda ns_a_pos:
-                                                                            (
-                                                                                lambda imp_j_pos:
-                                                                                    (
-                                                                                        lambda ns_b_pos:
-                                                                                            (
-                                                                                                lambda n24_chk:
-                                                                                                    (
-                                                                                                        lambda n25_chk:
+        return xar_st_m_render_src(src_mac, tail(p_mac), m_py("py")(m_js("js"), m_ts("ts"), m_rs("rust")), (
+            lambda mrs_out:
+                (
+                    lambda ts_out:
+                        (
+                            lambda let_rs:
+                                xar_with_py_js_check(td, "n23m", m_py, m_js, py_ok, py_err, js_ok, js_err, xar_st_m_with_val(td, (mts_ok(mts_err, "n23_mac.ts", m_ts, "ts"))(
+                                    ts_ok(ts_err, "n24_hoist.ts", ts_out, "ts"),
+                                    mrs_ok(mrs_err, "n23_typed_mac.rs", mrs_out, "rust"),
+                                    lrs_ok(lrs_err, "n25_let_fn.rs", let_rs, "rust")
+                                ), (
+                                    lambda n23_chk:
+                                        (
+                                            lambda imp_s_pos:
+                                                (
+                                                    lambda imp_s_dup:
+                                                        (
+                                                            lambda ns_a_pos:
+                                                                (
+                                                                    lambda imp_j_pos:
+                                                                        (
+                                                                            lambda ns_b_pos:
+                                                                                (
+                                                                                    lambda n24_chk:
+                                                                                        (
+                                                                                            lambda n25_chk:
+                                                                                                (
+                                                                                                    lambda ok:
+                                                                                                        xar_st_report(
+                                                                                                            "neon-n23-n24-n25",
+                                                                                                            ok,
                                                                                                             (
-                                                                                                                lambda ok:
-                                                                                                                    xar_st_report(
-                                                                                                                        "neon-n23-n24-n25",
-                                                                                                                        ok,
-                                                                                                                        (
-                                                                                                                            "N-23 defmacro (Py/JS/TS/Rust), N-24 TS hoisted imports + dedup + docs, N-25 Rust let/let* fn bindings"
-                                                                                                                            if al_truthy(ok)
-                                                                                                                            else (xar_st_m_okstrs(
-                                                                                                                                "py"(py_ok, py_err),
-                                                                                                                                "js"(js_ok, js_err),
-                                                                                                                                "mts"(mts_ok, mts_err),
-                                                                                                                                "ts"(ts_ok, ts_err),
-                                                                                                                                "mrs"(mrs_ok, mrs_err),
-                                                                                                                                "lrs"(lrs_ok, lrs_err)
-                                                                                                                            ) + xar_st_m_flags("n23"(n23_chk), "n24"(n24_chk), "n25"(n25_chk)) + " errs=" + py_err + "|" + js_err + "|" + mts_err + "|" + ts_err + "|" + mrs_err + "|" + lrs_err)
-                                                                                                                        )
-                                                                                                                    )
-                                                                                                            )((
-                                                                                                                    (
-                                                                                                                        (
-                                                                                                                            (
-                                                                                                                                (
-                                                                                                                                    (
-                                                                                                                                        ((n25_chk if al_truthy(n24_chk) else None) if al_truthy(n23_chk) else None)
-                                                                                                                                        if al_truthy(lrs_ok)
-                                                                                                                                        else None
-                                                                                                                                    )
-                                                                                                                                    if al_truthy(mrs_ok)
-                                                                                                                                    else None
-                                                                                                                                )
-                                                                                                                                if al_truthy(ts_ok)
-                                                                                                                                else None
-                                                                                                                            )
-                                                                                                                            if al_truthy(mts_ok)
-                                                                                                                            else None
-                                                                                                                        )
-                                                                                                                        if al_truthy(js_ok)
-                                                                                                                        else None
-                                                                                                                    )
-                                                                                                                    if al_truthy(py_ok)
-                                                                                                                    else None
-                                                                                                                ))
-                                                                                                    )(xar_st_m_chk(
-                                                                                                            let_rs,
-                                                                                                            _has(
-                                                                                                                "let h = g;",
-                                                                                                                "let k = h;",
-                                                                                                                "let h = (|x: i64| -> i64 {",
-                                                                                                                "let ys: Vec<Box<dyn Fn(i64) -> i64>> = xs;",
-                                                                                                                "let q: (Box<dyn Fn(i64) -> i64>, i64) = p;"
-                                                                                                            ),
-                                                                                                            _no("let h: impl Fn", "let k: impl Fn")
-                                                                                                        ))
-                                                                                            )((
-                                                                                                    (
+                                                                                                                "N-23 defmacro (Py/JS/TS/Rust), N-24 TS hoisted imports + dedup + docs, N-25 Rust let/let* fn bindings"
+                                                                                                                if al_truthy(ok)
+                                                                                                                else (xar_st_m_okstrs(
+                                                                                                                    "py"(py_ok, py_err),
+                                                                                                                    "js"(js_ok, js_err),
+                                                                                                                    "mts"(mts_ok, mts_err),
+                                                                                                                    "ts"(ts_ok, ts_err),
+                                                                                                                    "mrs"(mrs_ok, mrs_err),
+                                                                                                                    "lrs"(lrs_ok, lrs_err)
+                                                                                                                ) + xar_st_m_flags("n23"(n23_chk), "n24"(n24_chk), "n25"(n25_chk)) + " errs=" + py_err + "|" + js_err + "|" + mts_err + "|" + ts_err + "|" + mrs_err + "|" + lrs_err)
+                                                                                                            )
+                                                                                                        )
+                                                                                                )((
                                                                                                         (
                                                                                                             (
                                                                                                                 (
                                                                                                                     (
                                                                                                                         (
-                                                                                                                            xar_st_m_chk(
-                                                                                                                                ts_out,
-                                                                                                                                _has(
-                                                                                                                                    "import * as result from \"./result\";",
-                                                                                                                                    "import { join } from \"./path\";",
-                                                                                                                                    "  /** Child doc after imports. */\n  export function fa("
-                                                                                                                                ),
-                                                                                                                                _no("  import ")
-                                                                                                                            )
-                                                                                                                            if (imp_j_pos < ns_b_pos)
+                                                                                                                            ((n25_chk if al_truthy(n24_chk) else None) if al_truthy(n23_chk) else None)
+                                                                                                                            if al_truthy(lrs_ok)
                                                                                                                             else None
                                                                                                                         )
-                                                                                                                        if (ns_b_pos >= 0)
+                                                                                                                        if al_truthy(mrs_ok)
                                                                                                                         else None
                                                                                                                     )
-                                                                                                                    if (imp_j_pos >= 0)
+                                                                                                                    if al_truthy(ts_ok)
                                                                                                                     else None
                                                                                                                 )
-                                                                                                                if (imp_s_pos < ns_a_pos)
+                                                                                                                if al_truthy(mts_ok)
                                                                                                                 else None
                                                                                                             )
-                                                                                                            if (ns_a_pos >= 0)
+                                                                                                            if al_truthy(js_ok)
                                                                                                             else None
                                                                                                         )
-                                                                                                        if (imp_s_dup < 0)
+                                                                                                        if al_truthy(py_ok)
+                                                                                                        else None
+                                                                                                    ))
+                                                                                        )(xar_st_m_chk(
+                                                                                                let_rs,
+                                                                                                _has(
+                                                                                                    "let h = g;",
+                                                                                                    "let k = h;",
+                                                                                                    "let h = (|x: i64| -> i64 {",
+                                                                                                    "let ys: Vec<Box<dyn Fn(i64) -> i64>> = xs;",
+                                                                                                    "let q: (Box<dyn Fn(i64) -> i64>, i64) = p;"
+                                                                                                ),
+                                                                                                _no("let h: impl Fn", "let k: impl Fn")
+                                                                                            ))
+                                                                                )((
+                                                                                        (
+                                                                                            (
+                                                                                                (
+                                                                                                    (
+                                                                                                        (
+                                                                                                            (
+                                                                                                                xar_st_m_chk(
+                                                                                                                    ts_out,
+                                                                                                                    _has(
+                                                                                                                        "import * as result from \"./result\";",
+                                                                                                                        "import { join } from \"./path\";",
+                                                                                                                        "  /** Child doc after imports. */\n  export function fa("
+                                                                                                                    ),
+                                                                                                                    _no("  import ")
+                                                                                                                )
+                                                                                                                if (imp_j_pos < ns_b_pos)
+                                                                                                                else None
+                                                                                                            )
+                                                                                                            if (ns_b_pos >= 0)
+                                                                                                            else None
+                                                                                                        )
+                                                                                                        if (imp_j_pos >= 0)
                                                                                                         else None
                                                                                                     )
-                                                                                                    if (imp_s_pos >= 0)
+                                                                                                    if (imp_s_pos < ns_a_pos)
                                                                                                     else None
-                                                                                                ))
-                                                                                    )(string_find(ts_out, "/** Second module doc. */\nexport namespace mod_b", 0))
-                                                                            )(string_find(ts_out, "import * as j from \"./json\";", 0))
-                                                                    )(string_find(ts_out, "/** First module doc. */\nexport namespace mod_a", 0))
-                                                            )((
-                                                                    -1
-                                                                    if (imp_s_pos < 0)
-                                                                    else string_find(ts_out, "import * as s from \"./str\";", al_wrap((imp_s_pos + 1)))
-                                                                ))
-                                                    )(string_find(ts_out, "import * as s from \"./str\";", 0))
-                                            )((
+                                                                                                )
+                                                                                                if (ns_a_pos >= 0)
+                                                                                                else None
+                                                                                            )
+                                                                                            if (imp_s_dup < 0)
+                                                                                            else None
+                                                                                        )
+                                                                                        if (imp_s_pos >= 0)
+                                                                                        else None
+                                                                                    ))
+                                                                        )(string_find(ts_out, "/** Second module doc. */\nexport namespace mod_b", 0))
+                                                                )(string_find(ts_out, "import * as j from \"./json\";", 0))
+                                                        )(string_find(ts_out, "/** First module doc. */\nexport namespace mod_a", 0))
+                                                )((
+                                                        -1
+                                                        if (imp_s_pos < 0)
+                                                        else string_find(ts_out, "import * as s from \"./str\";", al_wrap((imp_s_pos + 1)))
+                                                    ))
+                                        )(string_find(ts_out, "import * as s from \"./str\";", 0))
+                                )((
+                                        (
+                                            (
+                                                (
                                                     (
                                                         (
                                                             (
-                                                                (
-                                                                    (
-                                                                        (
-                                                                            xar_has_all(
-                                                                                m_rs,
-                                                                                "/// Top-level addition macro.\n// macro\npub fn add_mac(a: Val, b: Val) -> Val",
-                                                                                "    /// Captures thunk error.\n    // macro\n    pub fn try_it(thunk: Val) -> Val",
-                                                                                "    // macro\n    pub fn when_mac(c: Val, body: Val) -> Val"
-                                                                            )
-                                                                            if al_truthy(xar_has_all(
-                                                                                m_ts,
-                                                                                "import * as result from \"./result\";",
-                                                                                "// macro\nexport function addMac(a: unknown, b: unknown): unknown",
-                                                                                "  // macro\n  export function whenMac(c: unknown, ...body: readonly unknown[]): unknown"
-                                                                            ))
-                                                                            else None
-                                                                        )
-                                                                        if al_truthy(xar_has_all(
-                                                                            m_js,
-                                                                            "/** Top-level addition macro. */\n// macro\nfunction addMac(a, b)",
-                                                                            "// macro\nfunction m_mac__whenMac(c, ...body)"
-                                                                        ))
-                                                                        else None
-                                                                    )
-                                                                    if al_truthy(xar_has_all(
-                                                                        m_py,
-                                                                        "# Top-level addition macro.\n# macro\ndef add_mac(a, b):",
-                                                                        "# macro\ndef m_mac__try_it(thunk):",
-                                                                        "# macro\ndef m_mac__when_mac(c, *body):"
-                                                                    ))
-                                                                    else None
+                                                                xar_has_all(
+                                                                    m_rs,
+                                                                    "/// Top-level addition macro.\n// macro\npub fn add_mac(a: Val, b: Val) -> Val",
+                                                                    "    /// Captures thunk error.\n    // macro\n    pub fn try_it(thunk: Val) -> Val",
+                                                                    "    // macro\n    pub fn when_mac(c: Val, body: Val) -> Val"
                                                                 )
-                                                                if (not al_truthy(xar_str_contains_p(m_rs, "defmacro(")))
+                                                                if al_truthy(xar_has_all(
+                                                                    m_ts,
+                                                                    "import * as result from \"./result\";",
+                                                                    "// macro\nexport function addMac(a: unknown, b: unknown): unknown",
+                                                                    "  // macro\n  export function whenMac(c: unknown, ...body: readonly unknown[]): unknown"
+                                                                ))
                                                                 else None
                                                             )
-                                                            if (not al_truthy(xar_str_contains_p(m_ts, "defmacro(")))
+                                                            if al_truthy(xar_has_all(
+                                                                m_js,
+                                                                "/** Top-level addition macro. */\n// macro\nfunction addMac(a, b)",
+                                                                "// macro\nfunction m_mac__whenMac(c, ...body)"
+                                                            ))
                                                             else None
                                                         )
-                                                        if (not al_truthy(xar_str_contains_p(m_js, "defmacro(")))
+                                                        if al_truthy(xar_has_all(
+                                                            m_py,
+                                                            "# Top-level addition macro.\n# macro\ndef add_mac(a, b):",
+                                                            "# macro\ndef m_mac__try_it(thunk):",
+                                                            "# macro\ndef m_mac__when_mac(c, *body):"
+                                                        ))
                                                         else None
                                                     )
-                                                    if (not al_truthy(xar_str_contains_p(m_py, "defmacro(")))
+                                                    if (not al_truthy(xar_str_contains_p(m_rs, "defmacro(")))
                                                     else None
-                                                ))
+                                                )
+                                                if (not al_truthy(xar_str_contains_p(m_ts, "defmacro(")))
+                                                else None
+                                            )
+                                            if (not al_truthy(xar_str_contains_p(m_js, "defmacro(")))
+                                            else None
                                         )
-                                    )
-                            )(xar_st_m_rs(src_rs_let, tail(p_let), "rust", None))
-                    )(xar_st_m_rs(src_ts, tail(p_ts), "ts", None))
-            )(xar_st_m_rs(src_mac_rs, tail(p_mrs), "rust", None))
-        )
+                                        if (not al_truthy(xar_str_contains_p(m_py, "defmacro(")))
+                                        else None
+                                    ))))
+                        )(xar_st_m_rs(src_rs_let, tail(p_let), "rust", None))
+                )(xar_st_m_rs(src_ts, tail(p_ts), "ts", None))
+        )(xar_st_m_rs(src_mac_rs, tail(p_mrs), "rust", None)))
 
 # Check Wave-T7 tuple, binding, narrowing, callable and future types across the seven original targets.
 # Exercise effect polymorphism and validate output with the host tools when available.
@@ -673,93 +635,80 @@ def xar_st_t7_types_all_langs(td):
         return xar_st_report("t7-types-all-langs", None, tail(pres))
     else:
         forms = tail(pres)
-        return xar_st_m_render_src(
-            src,
-            forms,
-            py("py")(
-                js("js"),
-                ts("ts"),
-                rs("rust"),
-                go_out(_go),
-                erl_out("erl"),
-                cmp_src(_cmp_src),
-                cmp_ast(_cmp)
-            ),
-            xar_with_py_js_check(
-                td,
-                "t7ty",
-                py,
-                js,
-                py_syn_ok,
-                py_syn_err,
-                js_syn_ok,
-                js_syn_err,
-                xar_st_m_with_val(
-                    td,
-                    (ts_ok(ts_err, "t7_typing.ts", ts, "ts"))(
-                        go_ok(go_err, "t7_typing.go", go_out, "go"),
-                        erl_ok(erl_err, "alien_mod.erl", erl_out, "erl")
-                    ),
-                    (
-                        lambda pyb:
-                            (
-                                lambda nodeb:
-                                    (
-                                        lambda py_want:
-                                            (
-                                                lambda js_want:
-                                                    (
-                                                        lambda py_run0, py_det:
-                                                            (
-                                                                lambda js_run, js_det:
-                                                                    (
-                                                                        lambda py_any_src:
-                                                                            (
-                                                                                lambda py_any_p:
-                                                                                    (
-                                                                                        lambda py_any_ok:
-                                                                                            (
-                                                                                                lambda py_run:
-                                                                                                    (
-                                                                                                        lambda py_chk:
-                                                                                                            (
-                                                                                                                lambda js_chk:
-                                                                                                                    (
-                                                                                                                        lambda ts_chk:
-                                                                                                                            (
-                                                                                                                                lambda rs_chk:
-                                                                                                                                    (
-                                                                                                                                        lambda go_chk:
-                                                                                                                                            (
-                                                                                                                                                lambda erl_chk:
-                                                                                                                                                    (
-                                                                                                                                                        lambda cmp_ok:
+        return xar_st_m_render_src(src, forms, py("py")(
+            js("js"),
+            ts("ts"),
+            rs("rust"),
+            go_out(_go),
+            erl_out("erl"),
+            cmp_src(_cmp_src),
+            cmp_ast(_cmp)
+        ), xar_with_py_js_check(td, "t7ty", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (ts_ok(ts_err, "t7_typing.ts", ts, "ts"))(
+            go_ok(go_err, "t7_typing.go", go_out, "go"),
+            erl_ok(erl_err, "alien_mod.erl", erl_out, "erl")
+        ), (
+            lambda pyb:
+                (
+                    lambda nodeb:
+                        (
+                            lambda py_want:
+                                (
+                                    lambda js_want:
+                                        (
+                                            lambda py_run0, py_det:
+                                                (
+                                                    lambda js_run, js_det:
+                                                        (
+                                                            lambda py_any_src:
+                                                                (
+                                                                    lambda py_any_p:
+                                                                        (
+                                                                            lambda py_any_ok:
+                                                                                (
+                                                                                    lambda py_run:
+                                                                                        (
+                                                                                            lambda py_chk:
+                                                                                                (
+                                                                                                    lambda js_chk:
+                                                                                                        (
+                                                                                                            lambda ts_chk:
+                                                                                                                (
+                                                                                                                    lambda rs_chk:
+                                                                                                                        (
+                                                                                                                            lambda go_chk:
+                                                                                                                                (
+                                                                                                                                    lambda erl_chk:
+                                                                                                                                        (
+                                                                                                                                            lambda cmp_ok:
+                                                                                                                                                (
+                                                                                                                                                    lambda ok:
+                                                                                                                                                        xar_st_report(
+                                                                                                                                                            "t7-types-all-langs",
+                                                                                                                                                            ok,
                                                                                                                                                             (
-                                                                                                                                                                lambda ok:
-                                                                                                                                                                    xar_st_report(
-                                                                                                                                                                        "t7-types-all-langs",
-                                                                                                                                                                        ok,
-                                                                                                                                                                        (
-                                                                                                                                                                            ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" + xar_live_skip_note(py_det, js_det))
-                                                                                                                                                                            if al_truthy(ok)
-                                                                                                                                                                            else (xar_st_m_okstrs(
-                                                                                                                                                                                "py-syn"(py_syn_ok, py_syn_err),
-                                                                                                                                                                                "js-syn"(js_syn_ok, js_syn_err),
-                                                                                                                                                                                "ts"(ts_ok, ts_err),
-                                                                                                                                                                                "go"(go_ok, go_err),
-                                                                                                                                                                                "erl"(erl_ok, erl_err)
-                                                                                                                                                                            ) + " py-run=" + ("t" if al_truthy(py_run) else ("nil(" + py_det + ")")) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
-                                                                                                                                                                                "py"(py_chk),
-                                                                                                                                                                                "js"(js_chk),
-                                                                                                                                                                                "ts-c"(ts_chk),
-                                                                                                                                                                                "rs"(rs_chk),
-                                                                                                                                                                                "go-c"(go_chk),
-                                                                                                                                                                                "erl-c"(erl_chk),
-                                                                                                                                                                                "cmp"(cmp_ok)
-                                                                                                                                                                            ))
-                                                                                                                                                                        )
-                                                                                                                                                                    )
-                                                                                                                                                            )((
+                                                                                                                                                                ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" + xar_live_skip_note(py_det, js_det))
+                                                                                                                                                                if al_truthy(ok)
+                                                                                                                                                                else (xar_st_m_okstrs(
+                                                                                                                                                                    "py-syn"(py_syn_ok, py_syn_err),
+                                                                                                                                                                    "js-syn"(js_syn_ok, js_syn_err),
+                                                                                                                                                                    "ts"(ts_ok, ts_err),
+                                                                                                                                                                    "go"(go_ok, go_err),
+                                                                                                                                                                    "erl"(erl_ok, erl_err)
+                                                                                                                                                                ) + " py-run=" + ("t" if al_truthy(py_run) else ("nil(" + py_det + ")")) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
+                                                                                                                                                                    "py"(py_chk),
+                                                                                                                                                                    "js"(js_chk),
+                                                                                                                                                                    "ts-c"(ts_chk),
+                                                                                                                                                                    "rs"(rs_chk),
+                                                                                                                                                                    "go-c"(go_chk),
+                                                                                                                                                                    "erl-c"(erl_chk),
+                                                                                                                                                                    "cmp"(cmp_ok)
+                                                                                                                                                                ))
+                                                                                                                                                            )
+                                                                                                                                                        )
+                                                                                                                                                )((
+                                                                                                                                                        (
+                                                                                                                                                            (
+                                                                                                                                                                (
                                                                                                                                                                     (
                                                                                                                                                                         (
                                                                                                                                                                             (
@@ -767,251 +716,245 @@ def xar_st_t7_types_all_langs(td):
                                                                                                                                                                                     (
                                                                                                                                                                                         (
                                                                                                                                                                                             (
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    (
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            ((cmp_ok if al_truthy(erl_chk) else None) if al_truthy(go_chk) else None)
-                                                                                                                                                                                                            if al_truthy(rs_chk)
-                                                                                                                                                                                                            else None
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                        if al_truthy(ts_chk)
-                                                                                                                                                                                                        else None
-                                                                                                                                                                                                    )
-                                                                                                                                                                                                    if al_truthy(js_chk)
-                                                                                                                                                                                                    else None
-                                                                                                                                                                                                )
-                                                                                                                                                                                                if al_truthy(py_chk)
+                                                                                                                                                                                                ((cmp_ok if al_truthy(erl_chk) else None) if al_truthy(go_chk) else None)
+                                                                                                                                                                                                if al_truthy(rs_chk)
                                                                                                                                                                                                 else None
                                                                                                                                                                                             )
-                                                                                                                                                                                            if al_truthy(js_run)
+                                                                                                                                                                                            if al_truthy(ts_chk)
                                                                                                                                                                                             else None
                                                                                                                                                                                         )
-                                                                                                                                                                                        if al_truthy(py_run)
+                                                                                                                                                                                        if al_truthy(js_chk)
                                                                                                                                                                                         else None
                                                                                                                                                                                     )
-                                                                                                                                                                                    if al_truthy(erl_ok)
+                                                                                                                                                                                    if al_truthy(py_chk)
                                                                                                                                                                                     else None
                                                                                                                                                                                 )
-                                                                                                                                                                                if al_truthy(go_ok)
+                                                                                                                                                                                if al_truthy(js_run)
                                                                                                                                                                                 else None
                                                                                                                                                                             )
-                                                                                                                                                                            if al_truthy(ts_ok)
+                                                                                                                                                                            if al_truthy(py_run)
                                                                                                                                                                             else None
                                                                                                                                                                         )
-                                                                                                                                                                        if al_truthy(js_syn_ok)
+                                                                                                                                                                        if al_truthy(erl_ok)
                                                                                                                                                                         else None
                                                                                                                                                                     )
-                                                                                                                                                                    if al_truthy(py_syn_ok)
-                                                                                                                                                                    else None
-                                                                                                                                                                ))
-                                                                                                                                                    )((
-                                                                                                                                                            (
-                                                                                                                                                                (
-                                                                                                                                                                    (
-                                                                                                                                                                        xar_has_all(
-                                                                                                                                                                            cmp_ast,
-                                                                                                                                                                            "(? i64)",
-                                                                                                                                                                            "(tuple i64 str bool)",
-                                                                                                                                                                            "(future i64)",
-                                                                                                                                                                            "(fn () i64 ())",
-                                                                                                                                                                            "(fn (a) b !e)",
-                                                                                                                                                                            "(def (option-map a b !e)",
-                                                                                                                                                                            "(lambda ((x i64) y) -> i64",
-                                                                                                                                                                            "(bind ((a i64) (b str))"
-                                                                                                                                                                        )
-                                                                                                                                                                        if al_truthy(xar_has_all(
-                                                                                                                                                                            cmp_src,
-                                                                                                                                                                            "(? i64)",
-                                                                                                                                                                            "(tuple i64 str bool)",
-                                                                                                                                                                            "(future i64)",
-                                                                                                                                                                            "(fn () i64 ())",
-                                                                                                                                                                            "(fn (a) b !e)",
-                                                                                                                                                                            "(def (option-map a b !e)",
-                                                                                                                                                                            "(lambda ((x i64) y) -> i64",
-                                                                                                                                                                            "(bind ((a i64) (b str))"
-                                                                                                                                                                        ))
-                                                                                                                                                                        else None
-                                                                                                                                                                    )
-                                                                                                                                                                    if (not al_truthy(xar_str_contains_p(cmp_ast, "verylongreturntypename\n      nil")))
+                                                                                                                                                                    if al_truthy(go_ok)
                                                                                                                                                                     else None
                                                                                                                                                                 )
-                                                                                                                                                                if (not (head(xar_parse_lisp(cmp_ast)) is None))
+                                                                                                                                                                if al_truthy(ts_ok)
                                                                                                                                                                 else None
                                                                                                                                                             )
-                                                                                                                                                            if (not (head(xar_parse_lisp(cmp_src)) is None))
+                                                                                                                                                            if al_truthy(js_syn_ok)
                                                                                                                                                             else None
-                                                                                                                                                        ))
-                                                                                                                                            )(xar_st_m_chk(
-                                                                                                                                                    erl_out,
-                                                                                                                                                    _has(
-                                                                                                                                                        "-type effalias(A) :: fun((A) -> A).",
-                                                                                                                                                        "-type maybeint() :: integer() | nil.",
-                                                                                                                                                        "-type triple() :: {integer(), string(), boolean()}.",
-                                                                                                                                                        "-type single() :: {integer()}.",
-                                                                                                                                                        "-type intfut() :: any().",
-                                                                                                                                                        "-type anyfut() :: any().",
-                                                                                                                                                        "-type purethunk() :: fun(() -> integer()).",
-                                                                                                                                                        "-type iocb() :: fun((integer()) -> string()).",
-                                                                                                                                                        "-type retone() :: integer().",
-                                                                                                                                                        "-type rettwo() :: {integer(), string()}.",
-                                                                                                                                                        "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
-                                                                                                                                                        "% -spec pair_vals(integer()) -> {integer(), string()}.",
-                                                                                                                                                        "{values, A, B} = pair_vals(N)",
-                                                                                                                                                        "Add = fun(X, Y) -> (X + Y) end",
-                                                                                                                                                        "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
-                                                                                                                                                        "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
-                                                                                                                                                    ),
-                                                                                                                                                    _no("effalias(A,")
-                                                                                                                                                ))
-                                                                                                                                    )(xar_st_m_chk(
-                                                                                                                                            go_out,
-                                                                                                                                            _has(
-                                                                                                                                                "type MaybeInt = *int64",
-                                                                                                                                                "type Triple = []any",
-                                                                                                                                                "type Single = []any",
-                                                                                                                                                "type IntFut = any",
-                                                                                                                                                "type AnyFut = any",
-                                                                                                                                                "type PureThunk = func() int64",
-                                                                                                                                                "type IoCb = func(int64) string",
-                                                                                                                                                "type RetOne = int64",
-                                                                                                                                                "func emptyVals() any {",
-                                                                                                                                                "func maybeInc(x *int64, xs []*int64) *int64",
-                                                                                                                                                "func pairVals(n int64) (int64, string)",
-                                                                                                                                                "a, b := pairVals(n)",
-                                                                                                                                                "c, d := a, alLen(b)",
-                                                                                                                                                "add := func(x int64, y any) int64 {",
-                                                                                                                                                "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
-                                                                                                                                                "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
-                                                                                                                                            ),
-                                                                                                                                            _no("optionMap[A any, B any,")
-                                                                                                                                        ))
-                                                                                                                            )(xar_st_m_chk(
-                                                                                                                                    rs,
-                                                                                                                                    _has(
-                                                                                                                                        "pub type MaybeInt = Option<i64>;",
-                                                                                                                                        "pub type Triple = (i64, String, bool);",
-                                                                                                                                        "pub type Single = (i64,);",
-                                                                                                                                        "pub type IntFut = Future<i64>;",
-                                                                                                                                        "pub type AnyFut = Future<Value>;",
-                                                                                                                                        "pub type PureThunk = Box<dyn Fn() -> i64>;",
-                                                                                                                                        "pub type IoCb = Box<dyn Fn(i64) -> String>;",
-                                                                                                                                        "pub type RetOne = i64;",
-                                                                                                                                        "pub type RetTwo = (i64, String);",
-                                                                                                                                        "let (a, b): (i64, String) = pair_vals(n);",
-                                                                                                                                        "let (c, d): (i64, _) = (a, b.len());",
-                                                                                                                                        "let add = (|x: i64, y| -> i64 {",
-                                                                                                                                        "let inc = (|z: i64| {",
-                                                                                                                                        "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
-                                                                                                                                        "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
-                                                                                                                                    ),
-                                                                                                                                    _no("option_map<A, B,")
-                                                                                                                                ))
-                                                                                                                    )(xar_st_m_chk(
-                                                                                                                            ts,
-                                                                                                                            _has(
-                                                                                                                                "export type MaybeInt = bigint | null;",
-                                                                                                                                "export type MaybeFn = ((a0: bigint) => bigint) | null;",
-                                                                                                                                "export type Triple = [bigint, string, boolean];",
-                                                                                                                                "export type Single = [bigint];",
-                                                                                                                                "export type IntFut = Promise<bigint>;",
-                                                                                                                                "export type AnyFut = Promise<any>;",
-                                                                                                                                "export type PureThunk = (() => bigint);",
-                                                                                                                                "export type IoCb = ((a0: bigint) => string);",
-                                                                                                                                "export type RetOne = bigint;",
-                                                                                                                                "export type RetTwo = [bigint, string];",
-                                                                                                                                "export function singleVal(n: bigint): bigint {\n  return n;",
-                                                                                                                                "const a: bigint = singleVal(n);",
-                                                                                                                                "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
-                                                                                                                                "const [a, b]: [bigint, string] = pairVals(n);",
-                                                                                                                                "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
-                                                                                                                                "const add = ((x: bigint, y: any): bigint => {",
-                                                                                                                                "const inc = ((z: bigint) => {",
-                                                                                                                                "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
-                                                                                                                                "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
-                                                                                                                            ),
-                                                                                                                            _no("optionMap<A, B,")
-                                                                                                                        ))
-                                                                                                            )(xar_st_m_chk(
-                                                                                                                    js,
-                                                                                                                    _has(
-                                                                                                                        "@typedef {(bigint | null)} MaybeInt",
-                                                                                                                        "@typedef {[bigint, string, boolean]} Triple",
-                                                                                                                        "@typedef {Promise<bigint>} IntFut",
-                                                                                                                        "@typedef {Promise<any>} AnyFut",
-                                                                                                                        "const [a, b] = pairVals(n);",
-                                                                                                                        "const [c, d] = [a, al_len(b)];",
-                                                                                                                        "const a = singleVal(n);",
-                                                                                                                        "const add = ((x, y) => {",
-                                                                                                                        "@template A, B",
-                                                                                                                        "@caps !e",
-                                                                                                                        "function optionMap(o, f)"
-                                                                                                                    ),
-                                                                                                                    _no("@template A, B,", "@caps (!reset !buf)")
-                                                                                                                ))
-                                                                                                    )(xar_st_m_chk(
-                                                                                                            py,
-                                                                                                            _has(
-                                                                                                                "| 2 effectful]",
-                                                                                                                "_bangreset(_bangbuf)",
-                                                                                                                "type MaybeInt = int | None",
-                                                                                                                "type Triple = tuple[int, str, bool]",
-                                                                                                                "type Single = tuple[int]",
-                                                                                                                "type IntFut = Future[int]",
-                                                                                                                "type AnyFut = Future[Any]",
-                                                                                                                "type PureThunk = Callable[[], int]",
-                                                                                                                "type IoCb = Callable[[int], str]",
-                                                                                                                "type RetOne = int",
-                                                                                                                "type RetTwo = tuple[int, str]",
-                                                                                                                "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
-                                                                                                                "a, b = pair_vals(n)",
-                                                                                                                "c, d = (a, al_len(b))",
-                                                                                                                "add = (lambda x, y: (x + y))",
-                                                                                                                "inc = (lambda z: (z + 1))",
-                                                                                                                "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
-                                                                                                                "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
-                                                                                                                "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
-                                                                                                            ),
-                                                                                                            _no("def option_map[A, B,", "# !caps: (!reset !buf)")
-                                                                                                        ))
-                                                                                            )((py_run0 if al_truthy(py_any_ok) else None))
-                                                                                    )((
-                                                                                            True
-                                                                                            if ((head(py_any_p) is None) or al_equal(pyb, ""))
-                                                                                            else (
-                                                                                                lambda pya:
-                                                                                                    (
-                                                                                                        lambda rr:
-                                                                                                            (al_bool(al_num_eq(head(rr), 0)) and al_equal(xar_trim(head(tail(rr))), "(1,)"))
-                                                                                                    )(sys_exec([pyb, "-"], (pya + "\nprint(any_tup((1,), 2))\n")))
-                                                                                            )(xar_st_m_rs(py_any_src, tail(py_any_p), "py", None))
-                                                                                        ))
-                                                                            )(xar_parse_lisp(py_any_src))
-                                                                    )("(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n")
-                                                            )(*(xar_exec_expect(
-                                                                    "node",
-                                                                    nodeb,
-                                                                    [nodeb, "-"],
-                                                                    (js + "\nconsole.log(String(t7Demo()));\n"),
-                                                                    js_want,
-                                                                    "t7-types node",
-                                                                    (td + "/x")
-                                                                )))
-                                                    )(*(xar_exec_expect(
-                                                            "python3",
-                                                            pyb,
-                                                            [pyb, "-"],
-                                                            (py + "\nprint(t7_demo())\n"),
-                                                            py_want,
-                                                            "t7-types python",
-                                                            (td + "/x")
-                                                        )))
-                                            )("47")
-                                    )("47")
-                            )(xar_which_cached("node", td))
-                    )(xar_which_cached("python3", td))
-                )
-            )
-        )
+                                                                                                                                                        )
+                                                                                                                                                        if al_truthy(py_syn_ok)
+                                                                                                                                                        else None
+                                                                                                                                                    ))
+                                                                                                                                        )((
+                                                                                                                                                (
+                                                                                                                                                    (
+                                                                                                                                                        (
+                                                                                                                                                            xar_has_all(
+                                                                                                                                                                cmp_ast,
+                                                                                                                                                                "(? i64)",
+                                                                                                                                                                "(tuple i64 str bool)",
+                                                                                                                                                                "(future i64)",
+                                                                                                                                                                "(fn () i64 ())",
+                                                                                                                                                                "(fn (a) b !e)",
+                                                                                                                                                                "(def (option-map a b !e)",
+                                                                                                                                                                "(lambda ((x i64) y) -> i64",
+                                                                                                                                                                "(bind ((a i64) (b str))"
+                                                                                                                                                            )
+                                                                                                                                                            if al_truthy(xar_has_all(
+                                                                                                                                                                cmp_src,
+                                                                                                                                                                "(? i64)",
+                                                                                                                                                                "(tuple i64 str bool)",
+                                                                                                                                                                "(future i64)",
+                                                                                                                                                                "(fn () i64 ())",
+                                                                                                                                                                "(fn (a) b !e)",
+                                                                                                                                                                "(def (option-map a b !e)",
+                                                                                                                                                                "(lambda ((x i64) y) -> i64",
+                                                                                                                                                                "(bind ((a i64) (b str))"
+                                                                                                                                                            ))
+                                                                                                                                                            else None
+                                                                                                                                                        )
+                                                                                                                                                        if (not al_truthy(xar_str_contains_p(cmp_ast, "verylongreturntypename\n      nil")))
+                                                                                                                                                        else None
+                                                                                                                                                    )
+                                                                                                                                                    if (not (head(xar_parse_lisp(cmp_ast)) is None))
+                                                                                                                                                    else None
+                                                                                                                                                )
+                                                                                                                                                if (not (head(xar_parse_lisp(cmp_src)) is None))
+                                                                                                                                                else None
+                                                                                                                                            ))
+                                                                                                                                )(xar_st_m_chk(
+                                                                                                                                        erl_out,
+                                                                                                                                        _has(
+                                                                                                                                            "-type effalias(A) :: fun((A) -> A).",
+                                                                                                                                            "-type maybeint() :: integer() | nil.",
+                                                                                                                                            "-type triple() :: {integer(), string(), boolean()}.",
+                                                                                                                                            "-type single() :: {integer()}.",
+                                                                                                                                            "-type intfut() :: any().",
+                                                                                                                                            "-type anyfut() :: any().",
+                                                                                                                                            "-type purethunk() :: fun(() -> integer()).",
+                                                                                                                                            "-type iocb() :: fun((integer()) -> string()).",
+                                                                                                                                            "-type retone() :: integer().",
+                                                                                                                                            "-type rettwo() :: {integer(), string()}.",
+                                                                                                                                            "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
+                                                                                                                                            "% -spec pair_vals(integer()) -> {integer(), string()}.",
+                                                                                                                                            "{values, A, B} = pair_vals(N)",
+                                                                                                                                            "Add = fun(X, Y) -> (X + Y) end",
+                                                                                                                                            "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
+                                                                                                                                            "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
+                                                                                                                                        ),
+                                                                                                                                        _no("effalias(A,")
+                                                                                                                                    ))
+                                                                                                                        )(xar_st_m_chk(
+                                                                                                                                go_out,
+                                                                                                                                _has(
+                                                                                                                                    "type MaybeInt = *int64",
+                                                                                                                                    "type Triple = []any",
+                                                                                                                                    "type Single = []any",
+                                                                                                                                    "type IntFut = any",
+                                                                                                                                    "type AnyFut = any",
+                                                                                                                                    "type PureThunk = func() int64",
+                                                                                                                                    "type IoCb = func(int64) string",
+                                                                                                                                    "type RetOne = int64",
+                                                                                                                                    "func emptyVals() any {",
+                                                                                                                                    "func maybeInc(x *int64, xs []*int64) *int64",
+                                                                                                                                    "func pairVals(n int64) (int64, string)",
+                                                                                                                                    "a, b := pairVals(n)",
+                                                                                                                                    "c, d := a, alLen(b)",
+                                                                                                                                    "add := func(x int64, y any) int64 {",
+                                                                                                                                    "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
+                                                                                                                                    "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
+                                                                                                                                ),
+                                                                                                                                _no("optionMap[A any, B any,")
+                                                                                                                            ))
+                                                                                                                )(xar_st_m_chk(
+                                                                                                                        rs,
+                                                                                                                        _has(
+                                                                                                                            "pub type MaybeInt = Option<i64>;",
+                                                                                                                            "pub type Triple = (i64, String, bool);",
+                                                                                                                            "pub type Single = (i64,);",
+                                                                                                                            "pub type IntFut = Future<i64>;",
+                                                                                                                            "pub type AnyFut = Future<Value>;",
+                                                                                                                            "pub type PureThunk = Box<dyn Fn() -> i64>;",
+                                                                                                                            "pub type IoCb = Box<dyn Fn(i64) -> String>;",
+                                                                                                                            "pub type RetOne = i64;",
+                                                                                                                            "pub type RetTwo = (i64, String);",
+                                                                                                                            "let (a, b): (i64, String) = pair_vals(n);",
+                                                                                                                            "let (c, d): (i64, _) = (a, b.len());",
+                                                                                                                            "let add = (|x: i64, y| -> i64 {",
+                                                                                                                            "let inc = (|z: i64| {",
+                                                                                                                            "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
+                                                                                                                            "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
+                                                                                                                        ),
+                                                                                                                        _no("option_map<A, B,")
+                                                                                                                    ))
+                                                                                                        )(xar_st_m_chk(
+                                                                                                                ts,
+                                                                                                                _has(
+                                                                                                                    "export type MaybeInt = bigint | null;",
+                                                                                                                    "export type MaybeFn = ((a0: bigint) => bigint) | null;",
+                                                                                                                    "export type Triple = [bigint, string, boolean];",
+                                                                                                                    "export type Single = [bigint];",
+                                                                                                                    "export type IntFut = Promise<bigint>;",
+                                                                                                                    "export type AnyFut = Promise<any>;",
+                                                                                                                    "export type PureThunk = (() => bigint);",
+                                                                                                                    "export type IoCb = ((a0: bigint) => string);",
+                                                                                                                    "export type RetOne = bigint;",
+                                                                                                                    "export type RetTwo = [bigint, string];",
+                                                                                                                    "export function singleVal(n: bigint): bigint {\n  return n;",
+                                                                                                                    "const a: bigint = singleVal(n);",
+                                                                                                                    "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
+                                                                                                                    "const [a, b]: [bigint, string] = pairVals(n);",
+                                                                                                                    "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
+                                                                                                                    "const add = ((x: bigint, y: any): bigint => {",
+                                                                                                                    "const inc = ((z: bigint) => {",
+                                                                                                                    "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
+                                                                                                                    "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
+                                                                                                                ),
+                                                                                                                _no("optionMap<A, B,")
+                                                                                                            ))
+                                                                                                )(xar_st_m_chk(
+                                                                                                        js,
+                                                                                                        _has(
+                                                                                                            "@typedef {(bigint | null)} MaybeInt",
+                                                                                                            "@typedef {[bigint, string, boolean]} Triple",
+                                                                                                            "@typedef {Promise<bigint>} IntFut",
+                                                                                                            "@typedef {Promise<any>} AnyFut",
+                                                                                                            "const [a, b] = pairVals(n);",
+                                                                                                            "const [c, d] = [a, al_len(b)];",
+                                                                                                            "const a = singleVal(n);",
+                                                                                                            "const add = ((x, y) => {",
+                                                                                                            "@template A, B",
+                                                                                                            "@caps !e",
+                                                                                                            "function optionMap(o, f)"
+                                                                                                        ),
+                                                                                                        _no("@template A, B,", "@caps (!reset !buf)")
+                                                                                                    ))
+                                                                                        )(xar_st_m_chk(
+                                                                                                py,
+                                                                                                _has(
+                                                                                                    "| 2 effectful]",
+                                                                                                    "_bangreset(_bangbuf)",
+                                                                                                    "type MaybeInt = int | None",
+                                                                                                    "type Triple = tuple[int, str, bool]",
+                                                                                                    "type Single = tuple[int]",
+                                                                                                    "type IntFut = Future[int]",
+                                                                                                    "type AnyFut = Future[Any]",
+                                                                                                    "type PureThunk = Callable[[], int]",
+                                                                                                    "type IoCb = Callable[[int], str]",
+                                                                                                    "type RetOne = int",
+                                                                                                    "type RetTwo = tuple[int, str]",
+                                                                                                    "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
+                                                                                                    "a, b = pair_vals(n)",
+                                                                                                    "c, d = (a, al_len(b))",
+                                                                                                    "add = (lambda x, y: (x + y))",
+                                                                                                    "inc = (lambda z: (z + 1))",
+                                                                                                    "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
+                                                                                                    "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
+                                                                                                    "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
+                                                                                                ),
+                                                                                                _no("def option_map[A, B,", "# !caps: (!reset !buf)")
+                                                                                            ))
+                                                                                )((py_run0 if al_truthy(py_any_ok) else None))
+                                                                        )((
+                                                                                True
+                                                                                if ((head(py_any_p) is None) or al_equal(pyb, ""))
+                                                                                else (
+                                                                                    lambda pya:
+                                                                                        (
+                                                                                            lambda rr:
+                                                                                                (al_bool(al_num_eq(head(rr), 0)) and al_equal(xar_trim(head(tail(rr))), "(1,)"))
+                                                                                        )(sys_exec([pyb, "-"], (pya + "\nprint(any_tup((1,), 2))\n")))
+                                                                                )(xar_st_m_rs(py_any_src, tail(py_any_p), "py", None))
+                                                                            ))
+                                                                )(xar_parse_lisp(py_any_src))
+                                                        )("(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n")
+                                                )(*(xar_exec_expect(
+                                                        "node",
+                                                        nodeb,
+                                                        [nodeb, "-"],
+                                                        (js + "\nconsole.log(String(t7Demo()));\n"),
+                                                        js_want,
+                                                        "t7-types node",
+                                                        (td + "/x")
+                                                    )))
+                                        )(*(xar_exec_expect(
+                                                "python3",
+                                                pyb,
+                                                [pyb, "-"],
+                                                (py + "\nprint(t7_demo())\n"),
+                                                py_want,
+                                                "t7-types python",
+                                                (td + "/x")
+                                            )))
+                                )("47")
+                        )("47")
+                )(xar_which_cached("node", td))
+        )(xar_which_cached("python3", td)))))
 
 # Compute the longest single line length in a rendered output string for readability checks.
 def xar_st_max_line_len_loop(s: str, i: int, n: int, mx: int) -> int:
@@ -1179,106 +1122,61 @@ def xar_st_neon_r1_r9(td):
         (head(p9) is None)):
         return (None, "parse error in r1-r9 fixtures")
     else:
-        return xar_st_m_render(
-            tail(p1),
-            r1_js("js")(r1_ts("ts"), r1_go("go")),
-            (
-                lambda r2_erl:
-                    (
-                        lambda r2_rs:
-                            (
-                                lambda r2_go:
-                                    (
-                                        lambda r3_ts:
-                                            (
-                                                lambda r456_erl:
-                                                    (
-                                                        lambda r7_py:
-                                                            xar_st_m_render(
-                                                                tail(p8),
-                                                                r8_py("py")(r8_js("js"), r8_go("go"), r8_erl("erl")),
-                                                                xar_st_m_render(
-                                                                    tail(p9),
-                                                                    r9_py("py")(r9_go("go"), r9_erl("erl")),
-                                                                    (
-                                                                        lambda f_r1js:
-                                                                            (
-                                                                                lambda f_r1ts:
-                                                                                    (
-                                                                                        lambda f_r1go:
-                                                                                            (
-                                                                                                lambda f_r3ts:
-                                                                                                    (write_file(f_r1js, r1_js), write_file(f_r1ts, r1_ts), write_file(f_r1go, r1_go), write_file(f_r3ts, r3_ts), (
-                                                                                                        lambda ok1j, e1j:
-                                                                                                            (
-                                                                                                                lambda ok1t, e1t:
-                                                                                                                    (
-                                                                                                                        lambda ok1g, e1g:
-                                                                                                                            (
-                                                                                                                                lambda ok2e, e2e:
-                                                                                                                                    (
-                                                                                                                                        lambda ok3t, e3t:
-                                                                                                                                            (
-                                                                                                                                                lambda ok456, e456:
-                                                                                                                                                    (
-                                                                                                                                                        lambda ok8e, e8e:
-                                                                                                                                                            (
-                                                                                                                                                                lambda ok9e, e9e:
-                                                                                                                                                                    (xar_safe_unlink(f_r1js), xar_safe_unlink(f_r1ts), xar_safe_unlink(f_r1go), xar_safe_unlink(f_r3ts), (
-                                                                                                                                                                        lambda ok7:
-                                                                                                                                                                            (
-                                                                                                                                                                                lambda ok8p:
-                                                                                                                                                                                    (
-                                                                                                                                                                                        lambda nodeb:
-                                                                                                                                                                                            (
-                                                                                                                                                                                                lambda ok8j:
-                                                                                                                                                                                                    (
-                                                                                                                                                                                                        lambda txt_ok:
-                                                                                                                                                                                                            (
-                                                                                                                                                                                                                lambda all_ok:
-                                                                                                                                                                                                                    (all_ok, (
-                                                                                                                                                                                                                        ""
-                                                                                                                                                                                                                        if al_truthy(all_ok)
-                                                                                                                                                                                                                        else ("r1-r9[1j=" + xar_okstr(ok1j, e1j) + " 1t=" + xar_okstr(ok1t, e1t) + " 1g=" + xar_okstr(ok1g, e1g) + " 2e=" + xar_okstr(ok2e, e2e) + " 3t=" + xar_okstr(ok3t, e3t) + " 456=" + xar_okstr(ok456, e456) + " 8e=" + xar_okstr(ok8e, e8e) + " 9e=" + xar_okstr(ok9e, e9e) + xar_st_m_flags("7"(ok7), "8p"(ok8p), "8j"(ok8j), "txt"(txt_ok)) + "]")
-                                                                                                                                                                                                                    ))
-                                                                                                                                                                                                            )((
-                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                    ((txt_ok if al_truthy(ok8j) else None) if al_truthy(ok8p) else None)
-                                                                                                                                                                                                                                                    if al_truthy(ok7)
-                                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                if al_truthy(ok9e)
-                                                                                                                                                                                                                                                else None
-                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                            if al_truthy(ok8e)
-                                                                                                                                                                                                                                            else None
-                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                        if al_truthy(ok456)
-                                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                    if al_truthy(ok3t)
-                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                if al_truthy(ok2e)
-                                                                                                                                                                                                                                else None
-                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                            if al_truthy(ok1g)
-                                                                                                                                                                                                                            else None
-                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                        if al_truthy(ok1t)
-                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                    if al_truthy(ok1j)
-                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                ))
-                                                                                                                                                                                                    )((
+        return xar_st_m_render(tail(p1), r1_js("js")(r1_ts("ts"), r1_go("go")), (
+            lambda r2_erl:
+                (
+                    lambda r2_rs:
+                        (
+                            lambda r2_go:
+                                (
+                                    lambda r3_ts:
+                                        (
+                                            lambda r456_erl:
+                                                (
+                                                    lambda r7_py:
+                                                        xar_st_m_render(tail(p8), r8_py("py")(r8_js("js"), r8_go("go"), r8_erl("erl")), xar_st_m_render(tail(p9), r9_py("py")(r9_go("go"), r9_erl("erl")), (
+                                                            lambda f_r1js:
+                                                                (
+                                                                    lambda f_r1ts:
+                                                                        (
+                                                                            lambda f_r1go:
+                                                                                (
+                                                                                    lambda f_r3ts:
+                                                                                        (write_file(f_r1js, r1_js), write_file(f_r1ts, r1_ts), write_file(f_r1go, r1_go), write_file(f_r3ts, r3_ts), (
+                                                                                            lambda ok1j, e1j:
+                                                                                                (
+                                                                                                    lambda ok1t, e1t:
+                                                                                                        (
+                                                                                                            lambda ok1g, e1g:
+                                                                                                                (
+                                                                                                                    lambda ok2e, e2e:
+                                                                                                                        (
+                                                                                                                            lambda ok3t, e3t:
+                                                                                                                                (
+                                                                                                                                    lambda ok456, e456:
+                                                                                                                                        (
+                                                                                                                                            lambda ok8e, e8e:
+                                                                                                                                                (
+                                                                                                                                                    lambda ok9e, e9e:
+                                                                                                                                                        (xar_safe_unlink(f_r1js), xar_safe_unlink(f_r1ts), xar_safe_unlink(f_r1go), xar_safe_unlink(f_r3ts), (
+                                                                                                                                                            lambda ok7:
+                                                                                                                                                                (
+                                                                                                                                                                    lambda ok8p:
+                                                                                                                                                                        (
+                                                                                                                                                                            lambda nodeb:
+                                                                                                                                                                                (
+                                                                                                                                                                                    lambda ok8j:
+                                                                                                                                                                                        (
+                                                                                                                                                                                            lambda txt_ok:
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    lambda all_ok:
+                                                                                                                                                                                                        (all_ok, (
+                                                                                                                                                                                                            ""
+                                                                                                                                                                                                            if al_truthy(all_ok)
+                                                                                                                                                                                                            else ("r1-r9[1j=" + xar_okstr(ok1j, e1j) + " 1t=" + xar_okstr(ok1t, e1t) + " 1g=" + xar_okstr(ok1g, e1g) + " 2e=" + xar_okstr(ok2e, e2e) + " 3t=" + xar_okstr(ok3t, e3t) + " 456=" + xar_okstr(ok456, e456) + " 8e=" + xar_okstr(ok8e, e8e) + " 9e=" + xar_okstr(ok9e, e9e) + xar_st_m_flags("7"(ok7), "8p"(ok8p), "8j"(ok8j), "txt"(txt_ok)) + "]")
+                                                                                                                                                                                                        ))
+                                                                                                                                                                                                )((
+                                                                                                                                                                                                        (
                                                                                                                                                                                                             (
                                                                                                                                                                                                                 (
                                                                                                                                                                                                                     (
@@ -1286,68 +1184,101 @@ def xar_st_neon_r1_r9(td):
                                                                                                                                                                                                                             (
                                                                                                                                                                                                                                 (
                                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                                        xar_has_all(r9_erl, "sum_all(1, [2, 3])", "m_var([4, 5, 6])")
-                                                                                                                                                                                                                                        if al_truthy(xar_has_all(r9_go, "func sumAll(a any, xs ...any) any", "func mVar(xs ...any) any"))
+                                                                                                                                                                                                                                        ((txt_ok if al_truthy(ok8j) else None) if al_truthy(ok8p) else None)
+                                                                                                                                                                                                                                        if al_truthy(ok7)
                                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                                    if al_truthy(xar_has_all(r9_py, "def sum_all(a, *xs):", "def m_var(*xs):"))
+                                                                                                                                                                                                                                    if al_truthy(ok9e)
                                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                                if al_truthy(xar_str_contains_p(r8_go, "alVecFromList("))
+                                                                                                                                                                                                                                if al_truthy(ok8e)
                                                                                                                                                                                                                                 else None
                                                                                                                                                                                                                             )
-                                                                                                                                                                                                                            if al_truthy(xar_st_m_chk(r456_erl, _has("make_pair2(A1, A1_1)"), _no("ri22b_p(X)")))
+                                                                                                                                                                                                                            if al_truthy(ok456)
                                                                                                                                                                                                                             else None
                                                                                                                                                                                                                         )
-                                                                                                                                                                                                                        if al_truthy(xar_st_m_chk(r3_ts, _has("adt.core.unwrapOr(adt.core.Some(7n), 0n)"), _no("import adt = adt.core;")))
+                                                                                                                                                                                                                        if al_truthy(ok3t)
                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                    if al_truthy(xar_str_contains_p(r2_go, "alList(alSym(\"unquote\"), alUnquote(x))"))
+                                                                                                                                                                                                                    if al_truthy(ok2e)
                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                if al_truthy(xar_str_contains_p(r2_erl, "[quasiquote, ['+', [unquote, X], 1]]"))
+                                                                                                                                                                                                                if al_truthy(ok1g)
                                                                                                                                                                                                                 else None
                                                                                                                                                                                                             )
-                                                                                                                                                                                                            if al_truthy(xar_st_m_chk(
-                                                                                                                                                                                                                r2_rs,
-                                                                                                                                                                                                                _has("#[repr(transparent)]", "pub struct Score(pub i64);"),
-                                                                                                                                                                                                                _no("newtype(", "al_toplevel")
-                                                                                                                                                                                                            ))
+                                                                                                                                                                                                            if al_truthy(ok1t)
                                                                                                                                                                                                             else None
-                                                                                                                                                                                                        ))
-                                                                                                                                                                                            )(xar_exec_expect_ok(
-                                                                                                                                                                                                    "node",
-                                                                                                                                                                                                    nodeb,
-                                                                                                                                                                                                    [nodeb, "-"],
-                                                                                                                                                                                                    (r8_js + "\nconsole.log(main().map(String).join(','));\n"),
-                                                                                                                                                                                                    "2,2.5",
-                                                                                                                                                                                                    "r8 f64-vec js",
-                                                                                                                                                                                                    (td + "/x")
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                        if al_truthy(ok1j)
+                                                                                                                                                                                                        else None
+                                                                                                                                                                                                    ))
+                                                                                                                                                                                        )((
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            xar_has_all(r9_erl, "sum_all(1, [2, 3])", "m_var([4, 5, 6])")
+                                                                                                                                                                                                                            if al_truthy(xar_has_all(r9_go, "func sumAll(a any, xs ...any) any", "func mVar(xs ...any) any"))
+                                                                                                                                                                                                                            else None
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                        if al_truthy(xar_has_all(r9_py, "def sum_all(a, *xs):", "def m_var(*xs):"))
+                                                                                                                                                                                                                        else None
+                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                    if al_truthy(xar_str_contains_p(r8_go, "alVecFromList("))
+                                                                                                                                                                                                                    else None
+                                                                                                                                                                                                                )
+                                                                                                                                                                                                                if al_truthy(xar_st_m_chk(r456_erl, _has("make_pair2(A1, A1_1)"), _no("ri22b_p(X)")))
+                                                                                                                                                                                                                else None
+                                                                                                                                                                                                            )
+                                                                                                                                                                                                            if al_truthy(xar_st_m_chk(r3_ts, _has("adt.core.unwrapOr(adt.core.Some(7n), 0n)"), _no("import adt = adt.core;")))
+                                                                                                                                                                                                            else None
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                        if al_truthy(xar_str_contains_p(r2_go, "alList(alSym(\"unquote\"), alUnquote(x))"))
+                                                                                                                                                                                                        else None
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    if al_truthy(xar_str_contains_p(r2_erl, "[quasiquote, ['+', [unquote, X], 1]]"))
+                                                                                                                                                                                                    else None
+                                                                                                                                                                                                )
+                                                                                                                                                                                                if al_truthy(xar_st_m_chk(
+                                                                                                                                                                                                    r2_rs,
+                                                                                                                                                                                                    _has("#[repr(transparent)]", "pub struct Score(pub i64);"),
+                                                                                                                                                                                                    _no("newtype(", "al_toplevel")
                                                                                                                                                                                                 ))
-                                                                                                                                                                                    )(xar_which_cached("node", td))
-                                                                                                                                                                            )(xar_st_run_py(td, "r8 f64-vec py", r8_py, "print(main())", "[2, 2.5]"))
-                                                                                                                                                                    )(xar_st_run_py(td, "r7 wildcard", r7_py, "print(main())", "2")))[-1]
-                                                                                                                                                            )(*(xar_st_check_erl_str(td, r9_erl)))
-                                                                                                                                                    )(*(xar_st_check_erl_str(td, r8_erl)))
-                                                                                                                                            )(*(xar_st_check_erl_str(td, r456_erl)))
-                                                                                                                                    )(*(xar_validate_ts(f_r3ts)))
-                                                                                                                            )(*(xar_st_check_erl_str(td, r2_erl)))
-                                                                                                                    )(*(xar_validate_go(f_r1go)))
-                                                                                                            )(*(xar_validate_ts(f_r1ts)))
-                                                                                                    )(*(xar_validate_js(f_r1js))))[-1]
-                                                                                            )(xar_path_join(td, "r3.ts"))
-                                                                                    )(xar_path_join(td, "r1.go"))
-                                                                            )(xar_path_join(td, "r1.ts"))
-                                                                    )(xar_path_join(td, "r1.js"))
-                                                                )
-                                                            )
-                                                    )(xar_st_m_r(tail(p7), "py", None))
-                                            )(xar_st_m_rs(s_r456, tail(p456), "erl", None))
-                                    )(xar_st_m_rs(s_r3, tail(p3), "ts", None))
-                            )(xar_st_m_r(tail(p2), "go", None))
-                    )(xar_st_m_r(tail(p2r), "rust", None))
-            )(xar_st_m_r(tail(p2), "erl", None))
-        )
+                                                                                                                                                                                                else None
+                                                                                                                                                                                            ))
+                                                                                                                                                                                )(xar_exec_expect_ok(
+                                                                                                                                                                                        "node",
+                                                                                                                                                                                        nodeb,
+                                                                                                                                                                                        [nodeb, "-"],
+                                                                                                                                                                                        (r8_js + "\nconsole.log(main().map(String).join(','));\n"),
+                                                                                                                                                                                        "2,2.5",
+                                                                                                                                                                                        "r8 f64-vec js",
+                                                                                                                                                                                        (td + "/x")
+                                                                                                                                                                                    ))
+                                                                                                                                                                        )(xar_which_cached("node", td))
+                                                                                                                                                                )(xar_st_run_py(td, "r8 f64-vec py", r8_py, "print(main())", "[2, 2.5]"))
+                                                                                                                                                        )(xar_st_run_py(td, "r7 wildcard", r7_py, "print(main())", "2")))[-1]
+                                                                                                                                                )(*(xar_st_check_erl_str(td, r9_erl)))
+                                                                                                                                        )(*(xar_st_check_erl_str(td, r8_erl)))
+                                                                                                                                )(*(xar_st_check_erl_str(td, r456_erl)))
+                                                                                                                        )(*(xar_validate_ts(f_r3ts)))
+                                                                                                                )(*(xar_st_check_erl_str(td, r2_erl)))
+                                                                                                        )(*(xar_validate_go(f_r1go)))
+                                                                                                )(*(xar_validate_ts(f_r1ts)))
+                                                                                        )(*(xar_validate_js(f_r1js))))[-1]
+                                                                                )(xar_path_join(td, "r3.ts"))
+                                                                        )(xar_path_join(td, "r1.go"))
+                                                                )(xar_path_join(td, "r1.ts"))
+                                                        )(xar_path_join(td, "r1.js"))))
+                                                )(xar_st_m_r(tail(p7), "py", None))
+                                        )(xar_st_m_rs(s_r456, tail(p456), "erl", None))
+                                )(xar_st_m_rs(s_r3, tail(p3), "ts", None))
+                        )(xar_st_m_r(tail(p2), "go", None))
+                )(xar_st_m_r(tail(p2r), "rust", None))
+        )(xar_st_m_r(tail(p2), "erl", None)))
 
 # Compile and execute an Erlang rendered module via `erlc` + `erl -noshell`, checking output equals
 # `want` (reporting `[SKIP]` when `erlc` or `erl` is absent).
@@ -1425,103 +1356,55 @@ def xar_st_neon_r10_r17(td):
         r11_go = xar_st_m_rgo(s_r11, tail(p11), None)
         r12_py = xar_st_m_rs(s_r12_py, tail(p12p), "py", None)
         r12_erl = xar_st_m_rs(s_r12_erl, tail(p12e), "erl", None)
-        return xar_st_m_render_src(
-            s_r13,
-            tail(p13),
-            r13_py("py")(r13_go(_go)),
-            (
-                lambda r14_py:
-                    (
-                        lambda r15_js:
-                            xar_st_m_render(
-                                tail(p16),
-                                r16_go("go")(r16_erl("erl")),
+        return xar_st_m_render_src(s_r13, tail(p13), r13_py("py")(r13_go(_go)), (
+            lambda r14_py:
+                (
+                    lambda r15_js:
+                        xar_st_m_render(tail(p16), r16_go("go")(r16_erl("erl")), (
+                            lambda r17_out:
                                 (
-                                    lambda r17_out:
+                                    lambda f11:
                                         (
-                                            lambda f11:
+                                            lambda f12p:
                                                 (
-                                                    lambda f12p:
+                                                    lambda f13g:
                                                         (
-                                                            lambda f13g:
-                                                                (
-                                                                    lambda f16g:
-                                                                        (write_file(f11, r11_go), write_file(f12p, r12_py), write_file(f13g, r13_go), write_file(f16g, r16_go), (
-                                                                            lambda ok10, e10:
+                                                            lambda f16g:
+                                                                (write_file(f11, r11_go), write_file(f12p, r12_py), write_file(f13g, r13_go), write_file(f16g, r16_go), (
+                                                                    lambda ok10, e10:
+                                                                        (
+                                                                            lambda ok11, e11:
                                                                                 (
-                                                                                    lambda ok11, e11:
+                                                                                    lambda ok12p, e12p:
                                                                                         (
-                                                                                            lambda ok12p, e12p:
+                                                                                            lambda ok12e, e12e:
                                                                                                 (
-                                                                                                    lambda ok12e, e12e:
+                                                                                                    lambda ok13g, e13g:
                                                                                                         (
-                                                                                                            lambda ok13g, e13g:
+                                                                                                            lambda ok16g, e16g:
                                                                                                                 (
-                                                                                                                    lambda ok16g, e16g:
-                                                                                                                        (
-                                                                                                                            lambda ok16e, e16e:
-                                                                                                                                (xar_safe_unlink(f11), xar_safe_unlink(f12p), xar_safe_unlink(f13g), xar_safe_unlink(f16g), (
-                                                                                                                                    lambda ok10r:
+                                                                                                                    lambda ok16e, e16e:
+                                                                                                                        (xar_safe_unlink(f11), xar_safe_unlink(f12p), xar_safe_unlink(f13g), xar_safe_unlink(f16g), (
+                                                                                                                            lambda ok10r:
+                                                                                                                                (
+                                                                                                                                    lambda ok13p:
                                                                                                                                         (
-                                                                                                                                            lambda ok13p:
+                                                                                                                                            lambda ok14p:
                                                                                                                                                 (
-                                                                                                                                                    lambda ok14p:
+                                                                                                                                                    lambda nodeb:
                                                                                                                                                         (
-                                                                                                                                                            lambda nodeb:
+                                                                                                                                                            lambda ok15j:
                                                                                                                                                                 (
-                                                                                                                                                                    lambda ok15j:
+                                                                                                                                                                    lambda ok17b:
                                                                                                                                                                         (
-                                                                                                                                                                            lambda ok17b:
+                                                                                                                                                                            lambda txt_ok:
                                                                                                                                                                                 (
-                                                                                                                                                                                    lambda txt_ok:
-                                                                                                                                                                                        (
-                                                                                                                                                                                            lambda all_ok:
-                                                                                                                                                                                                (all_ok, (
-                                                                                                                                                                                                    ""
-                                                                                                                                                                                                    if al_truthy(all_ok)
-                                                                                                                                                                                                    else ("r10-r17[10=" + xar_okstr(ok10, e10) + " 10r=" + xar_st_m_tf(ok10r) + " 11=" + xar_okstr(ok11, e11) + " 12p=" + xar_okstr(ok12p, e12p) + " 12e=" + xar_okstr(ok12e, e12e) + " 13g=" + xar_okstr(ok13g, e13g) + " 16g=" + xar_okstr(ok16g, e16g) + " 16e=" + xar_okstr(ok16e, e16e) + xar_st_m_flags("13p"(ok13p), "14p"(ok14p), "15j"(ok15j), "17b"(ok17b), "txt"(txt_ok)) + "]")
-                                                                                                                                                                                                ))
-                                                                                                                                                                                        )((
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    (
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            (
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    ((txt_ok if al_truthy(ok17b) else None) if al_truthy(ok15j) else None)
-                                                                                                                                                                                                                                    if al_truthy(ok14p)
-                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                if al_truthy(ok13p)
-                                                                                                                                                                                                                                else None
-                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                            if al_truthy(ok16e)
-                                                                                                                                                                                                                            else None
-                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                        if al_truthy(ok16g)
-                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                    if al_truthy(ok13g)
-                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                )
-                                                                                                                                                                                                                if al_truthy(ok12e)
-                                                                                                                                                                                                                else None
-                                                                                                                                                                                                            )
-                                                                                                                                                                                                            if al_truthy(ok12p)
-                                                                                                                                                                                                            else None
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                        if al_truthy(ok11)
-                                                                                                                                                                                                        else None
-                                                                                                                                                                                                    )
-                                                                                                                                                                                                    if al_truthy(ok10r)
-                                                                                                                                                                                                    else None
-                                                                                                                                                                                                )
-                                                                                                                                                                                                if al_truthy(ok10)
-                                                                                                                                                                                                else None
-                                                                                                                                                                                            ))
+                                                                                                                                                                                    lambda all_ok:
+                                                                                                                                                                                        (all_ok, (
+                                                                                                                                                                                            ""
+                                                                                                                                                                                            if al_truthy(all_ok)
+                                                                                                                                                                                            else ("r10-r17[10=" + xar_okstr(ok10, e10) + " 10r=" + xar_st_m_tf(ok10r) + " 11=" + xar_okstr(ok11, e11) + " 12p=" + xar_okstr(ok12p, e12p) + " 12e=" + xar_okstr(ok12e, e12e) + " 13g=" + xar_okstr(ok13g, e13g) + " 16g=" + xar_okstr(ok16g, e16g) + " 16e=" + xar_okstr(ok16e, e16e) + xar_st_m_flags("13p"(ok13p), "14p"(ok14p), "15j"(ok15j), "17b"(ok17b), "txt"(txt_ok)) + "]")
+                                                                                                                                                                                        ))
                                                                                                                                                                                 )((
                                                                                                                                                                                         (
                                                                                                                                                                                             (
@@ -1531,69 +1414,108 @@ def xar_st_neon_r10_r17(td):
                                                                                                                                                                                                             (
                                                                                                                                                                                                                 (
                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                        xar_has_all(r17_out, "; Alien: (defun f (x)", "(def f (x) (cat x \"!\"))")
-                                                                                                                                                                                                                        if al_truthy(xar_has_all(r16_erl, "(64 band 63)", "al_cons(1, T)"))
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            ((txt_ok if al_truthy(ok17b) else None) if al_truthy(ok15j) else None)
+                                                                                                                                                                                                                            if al_truthy(ok14p)
+                                                                                                                                                                                                                            else None
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                        if al_truthy(ok13p)
                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                    if al_truthy(xar_str_contains_p(r16_go, "alShl(1, 64)"))
+                                                                                                                                                                                                                    if al_truthy(ok16e)
                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                if al_truthy(xar_str_contains_p(r15_js, "al_equal("))
+                                                                                                                                                                                                                if al_truthy(ok16g)
                                                                                                                                                                                                                 else None
                                                                                                                                                                                                             )
-                                                                                                                                                                                                            if al_truthy(xar_has_all(r14_py, "from __future__ import annotations", "al_div(1.0, 0.0)"))
+                                                                                                                                                                                                            if al_truthy(ok13g)
                                                                                                                                                                                                             else None
                                                                                                                                                                                                         )
-                                                                                                                                                                                                        if al_truthy(xar_st_m_chk(r13_go, _has("GBox[int64]{V: 9}"), _no("type GBox[A any] interface")))
+                                                                                                                                                                                                        if al_truthy(ok12e)
                                                                                                                                                                                                         else None
                                                                                                                                                                                                     )
-                                                                                                                                                                                                    if (not al_truthy(xar_str_contains_p(r13_py, "GBox = GBox[A]")))
+                                                                                                                                                                                                    if al_truthy(ok12p)
                                                                                                                                                                                                     else None
                                                                                                                                                                                                 )
-                                                                                                                                                                                                if (bytes_find_byte(r12_py, 0, 0) < 0)
+                                                                                                                                                                                                if al_truthy(ok11)
                                                                                                                                                                                                 else None
                                                                                                                                                                                             )
-                                                                                                                                                                                            if al_truthy(xar_has_all(
-                                                                                                                                                                                                r11_go,
-                                                                                                                                                                                                "if __xar_v, ok := __xar_m.(Va); ok",
-                                                                                                                                                                                                "if __xar_v, ok := __xar_m.(Vb); ok",
-                                                                                                                                                                                                "x := __xar_v.V"
-                                                                                                                                                                                            ))
+                                                                                                                                                                                            if al_truthy(ok10r)
                                                                                                                                                                                             else None
                                                                                                                                                                                         )
-                                                                                                                                                                                        if al_truthy(xar_has_all(r10_erl, "al_f64(", "error:badarg ->", "_h"))
+                                                                                                                                                                                        if al_truthy(ok10)
                                                                                                                                                                                         else None
                                                                                                                                                                                     ))
-                                                                                                                                                                        )(xar_st_r17_improper_case_ok(tail(p17b), ["py", "js", "ts", "rust", "go", "erl"]))
-                                                                                                                                                                )(xar_exec_expect_ok(
-                                                                                                                                                                        "node",
-                                                                                                                                                                        nodeb,
-                                                                                                                                                                        [nodeb, "-"],
-                                                                                                                                                                        (r15_js + "\nconsole.log(main().join(','));\n"),
-                                                                                                                                                                        "list,vec,miss",
-                                                                                                                                                                        "r15 js quote match",
-                                                                                                                                                                        (td + "/x")
-                                                                                                                                                                    ))
-                                                                                                                                                        )(xar_which_cached("node", td))
-                                                                                                                                                )(xar_st_run_py(td, "r14 py f64div", r14_py, "print(main())", "[inf, 7]"))
-                                                                                                                                        )(xar_st_run_py(td, "r13 py gbox", r13_py, "print(main())", "9"))
-                                                                                                                                )(xar_st_run_erl(td, "r10 erl huge f64", r10_erl, "alien_mod:main()", "[al_inf,al_neg_inf,1]")))[-1]
-                                                                                                                        )(*(xar_st_check_erl_str(td, r16_erl)))
-                                                                                                                )(*(xar_validate_go(f16g)))
-                                                                                                        )(*(xar_validate_go(f13g)))
-                                                                                                )(*(xar_st_check_erl_str(td, r12_erl)))
-                                                                                        )(*(xar_validate_py(f12p)))
-                                                                                )(*(xar_validate_go(f11)))
-                                                                        )(*(xar_st_check_erl_str(td, r10_erl))))[-1]
-                                                                )(xar_path_join(td, "r16.go"))
-                                                        )(xar_path_join(td, "r13.go"))
-                                                )(xar_path_join(td, "r12.py"))
-                                        )(xar_path_join(td, "r11.go"))
-                                )(xar_st_m_rcmp_src(s_r17_cmp, tail(p17c), map_put({}, "annotate", True)))
-                            )
-                    )(xar_st_m_r(tail(p15), "js", None))
-            )(xar_st_m_r(tail(p14), "py", None))
-        )
+                                                                                                                                                                        )((
+                                                                                                                                                                                (
+                                                                                                                                                                                    (
+                                                                                                                                                                                        (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                xar_has_all(r17_out, "; Alien: (defun f (x)", "(def f (x) (cat x \"!\"))")
+                                                                                                                                                                                                                if al_truthy(xar_has_all(r16_erl, "(64 band 63)", "al_cons(1, T)"))
+                                                                                                                                                                                                                else None
+                                                                                                                                                                                                            )
+                                                                                                                                                                                                            if al_truthy(xar_str_contains_p(r16_go, "alShl(1, 64)"))
+                                                                                                                                                                                                            else None
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                        if al_truthy(xar_str_contains_p(r15_js, "al_equal("))
+                                                                                                                                                                                                        else None
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    if al_truthy(xar_has_all(r14_py, "from __future__ import annotations", "al_div(1.0, 0.0)"))
+                                                                                                                                                                                                    else None
+                                                                                                                                                                                                )
+                                                                                                                                                                                                if al_truthy(xar_st_m_chk(r13_go, _has("GBox[int64]{V: 9}"), _no("type GBox[A any] interface")))
+                                                                                                                                                                                                else None
+                                                                                                                                                                                            )
+                                                                                                                                                                                            if (not al_truthy(xar_str_contains_p(r13_py, "GBox = GBox[A]")))
+                                                                                                                                                                                            else None
+                                                                                                                                                                                        )
+                                                                                                                                                                                        if (bytes_find_byte(r12_py, 0, 0) < 0)
+                                                                                                                                                                                        else None
+                                                                                                                                                                                    )
+                                                                                                                                                                                    if al_truthy(xar_has_all(
+                                                                                                                                                                                        r11_go,
+                                                                                                                                                                                        "if __xar_v, ok := __xar_m.(Va); ok",
+                                                                                                                                                                                        "if __xar_v, ok := __xar_m.(Vb); ok",
+                                                                                                                                                                                        "x := __xar_v.V"
+                                                                                                                                                                                    ))
+                                                                                                                                                                                    else None
+                                                                                                                                                                                )
+                                                                                                                                                                                if al_truthy(xar_has_all(r10_erl, "al_f64(", "error:badarg ->", "_h"))
+                                                                                                                                                                                else None
+                                                                                                                                                                            ))
+                                                                                                                                                                )(xar_st_r17_improper_case_ok(tail(p17b), ["py", "js", "ts", "rust", "go", "erl"]))
+                                                                                                                                                        )(xar_exec_expect_ok(
+                                                                                                                                                                "node",
+                                                                                                                                                                nodeb,
+                                                                                                                                                                [nodeb, "-"],
+                                                                                                                                                                (r15_js + "\nconsole.log(main().join(','));\n"),
+                                                                                                                                                                "list,vec,miss",
+                                                                                                                                                                "r15 js quote match",
+                                                                                                                                                                (td + "/x")
+                                                                                                                                                            ))
+                                                                                                                                                )(xar_which_cached("node", td))
+                                                                                                                                        )(xar_st_run_py(td, "r14 py f64div", r14_py, "print(main())", "[inf, 7]"))
+                                                                                                                                )(xar_st_run_py(td, "r13 py gbox", r13_py, "print(main())", "9"))
+                                                                                                                        )(xar_st_run_erl(td, "r10 erl huge f64", r10_erl, "alien_mod:main()", "[al_inf,al_neg_inf,1]")))[-1]
+                                                                                                                )(*(xar_st_check_erl_str(td, r16_erl)))
+                                                                                                        )(*(xar_validate_go(f16g)))
+                                                                                                )(*(xar_validate_go(f13g)))
+                                                                                        )(*(xar_st_check_erl_str(td, r12_erl)))
+                                                                                )(*(xar_validate_py(f12p)))
+                                                                        )(*(xar_validate_go(f11)))
+                                                                )(*(xar_st_check_erl_str(td, r10_erl))))[-1]
+                                                        )(xar_path_join(td, "r16.go"))
+                                                )(xar_path_join(td, "r13.go"))
+                                        )(xar_path_join(td, "r12.py"))
+                                )(xar_path_join(td, "r11.go"))
+                        )(xar_st_m_rcmp_src(s_r17_cmp, tail(p17c), map_put({}, "annotate", True))))
+                )(xar_st_m_r(tail(p15), "js", None))
+        )(xar_st_m_r(tail(p14), "py", None)))
 
 # Regression suite covering all 17 renderer audit findings (R1 through R17) across Py/JS/TS/Rust/Go/Erlang/compact.
 # !caps: (!io !fs !exec !try)
@@ -1649,97 +1571,57 @@ def xar_st_neon_adv_h1_h6(td):
         (head(ph6) is None)):
         return (None, "parse error in adv h1-h6")
     else:
-        return xar_st_m_render(
-            tail(ph1),
-            h1_py("py")(h1_js("js"), h1_go("go"), h1_erl("erl")),
-            (
-                lambda h2a_ts:
-                    (
-                        lambda h2b_ts:
-                            (
-                                lambda h2c_ts:
-                                    xar_st_m_render_src(
-                                        s_h3,
-                                        tail(ph3),
-                                        h3_py("py")(h3_go(_go)),
+        return xar_st_m_render(tail(ph1), h1_py("py")(h1_js("js"), h1_go("go"), h1_erl("erl")), (
+            lambda h2a_ts:
+                (
+                    lambda h2b_ts:
+                        (
+                            lambda h2c_ts:
+                                xar_st_m_render_src(s_h3, tail(ph3), h3_py("py")(h3_go(_go)), (
+                                    lambda h4_erl:
                                         (
-                                            lambda h4_erl:
+                                            lambda h5_erl:
                                                 (
-                                                    lambda h5_erl:
+                                                    lambda h6_rs:
                                                         (
-                                                            lambda h6_rs:
+                                                            lambda f_h1j:
                                                                 (
-                                                                    lambda f_h1j:
+                                                                    lambda f_h2a:
                                                                         (
-                                                                            lambda f_h2a:
+                                                                            lambda f_h2b:
                                                                                 (
-                                                                                    lambda f_h2b:
+                                                                                    lambda f_h2c:
                                                                                         (
-                                                                                            lambda f_h2c:
-                                                                                                (
-                                                                                                    lambda f_h3g:
-                                                                                                        (write_file(f_h1j, h1_js), write_file(f_h2a, h2a_ts), write_file(f_h2b, h2b_ts), write_file(f_h2c, h2c_ts), write_file(f_h3g, h3_go), (
-                                                                                                            lambda ok1j, e1j:
+                                                                                            lambda f_h3g:
+                                                                                                (write_file(f_h1j, h1_js), write_file(f_h2a, h2a_ts), write_file(f_h2b, h2b_ts), write_file(f_h2c, h2c_ts), write_file(f_h3g, h3_go), (
+                                                                                                    lambda ok1j, e1j:
+                                                                                                        (
+                                                                                                            lambda ok1e, e1e:
                                                                                                                 (
-                                                                                                                    lambda ok1e, e1e:
+                                                                                                                    lambda ok2a, e2a:
                                                                                                                         (
-                                                                                                                            lambda ok2a, e2a:
+                                                                                                                            lambda ok2b, e2b:
                                                                                                                                 (
-                                                                                                                                    lambda ok2b, e2b:
+                                                                                                                                    lambda ok2c, e2c:
                                                                                                                                         (
-                                                                                                                                            lambda ok2c, e2c:
+                                                                                                                                            lambda ok3g, e3g:
                                                                                                                                                 (
-                                                                                                                                                    lambda ok3g, e3g:
+                                                                                                                                                    lambda ok4e, e4e:
                                                                                                                                                         (
-                                                                                                                                                            lambda ok4e, e4e:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda ok5e, e5e:
-                                                                                                                                                                        (xar_safe_unlink(f_h1j), xar_safe_unlink(f_h2a), xar_safe_unlink(f_h2b), xar_safe_unlink(f_h2c), xar_safe_unlink(f_h3g), (
-                                                                                                                                                                            lambda ok1p:
+                                                                                                                                                            lambda ok5e, e5e:
+                                                                                                                                                                (xar_safe_unlink(f_h1j), xar_safe_unlink(f_h2a), xar_safe_unlink(f_h2b), xar_safe_unlink(f_h2c), xar_safe_unlink(f_h3g), (
+                                                                                                                                                                    lambda ok1p:
+                                                                                                                                                                        (
+                                                                                                                                                                            lambda ok3p:
                                                                                                                                                                                 (
-                                                                                                                                                                                    lambda ok3p:
+                                                                                                                                                                                    lambda txt_ok:
                                                                                                                                                                                         (
-                                                                                                                                                                                            lambda txt_ok:
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    lambda all_ok:
-                                                                                                                                                                                                        (all_ok, (
-                                                                                                                                                                                                            ""
-                                                                                                                                                                                                            if al_truthy(all_ok)
-                                                                                                                                                                                                            else ("h1-h6[1j=" + xar_okstr(ok1j, e1j) + " 1e=" + xar_okstr(ok1e, e1e) + " 2a=" + xar_okstr(ok2a, e2a) + " 2b=" + xar_okstr(ok2b, e2b) + " 2c=" + xar_okstr(ok2c, e2c) + " 3g=" + xar_okstr(ok3g, e3g) + " 4e=" + xar_okstr(ok4e, e4e) + " 5e=" + xar_okstr(ok5e, e5e) + xar_st_m_flags("1p"(ok1p), "3p"(ok3p), "txt"(txt_ok)) + "]")
-                                                                                                                                                                                                        ))
-                                                                                                                                                                                                )((
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            (
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    ((txt_ok if al_truthy(ok3p) else None) if al_truthy(ok1p) else None)
-                                                                                                                                                                                                                                    if al_truthy(ok5e)
-                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                if al_truthy(ok4e)
-                                                                                                                                                                                                                                else None
-                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                            if al_truthy(ok3g)
-                                                                                                                                                                                                                            else None
-                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                        if al_truthy(ok2c)
-                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                    if al_truthy(ok2b)
-                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                )
-                                                                                                                                                                                                                if al_truthy(ok2a)
-                                                                                                                                                                                                                else None
-                                                                                                                                                                                                            )
-                                                                                                                                                                                                            if al_truthy(ok1e)
-                                                                                                                                                                                                            else None
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                        if al_truthy(ok1j)
-                                                                                                                                                                                                        else None
-                                                                                                                                                                                                    ))
+                                                                                                                                                                                            lambda all_ok:
+                                                                                                                                                                                                (all_ok, (
+                                                                                                                                                                                                    ""
+                                                                                                                                                                                                    if al_truthy(all_ok)
+                                                                                                                                                                                                    else ("h1-h6[1j=" + xar_okstr(ok1j, e1j) + " 1e=" + xar_okstr(ok1e, e1e) + " 2a=" + xar_okstr(ok2a, e2a) + " 2b=" + xar_okstr(ok2b, e2b) + " 2c=" + xar_okstr(ok2c, e2c) + " 3g=" + xar_okstr(ok3g, e3g) + " 4e=" + xar_okstr(ok4e, e4e) + " 5e=" + xar_okstr(ok5e, e5e) + xar_st_m_flags("1p"(ok1p), "3p"(ok3p), "txt"(txt_ok)) + "]")
+                                                                                                                                                                                                ))
                                                                                                                                                                                         )((
                                                                                                                                                                                                 (
                                                                                                                                                                                                     (
@@ -1747,69 +1629,100 @@ def xar_st_neon_adv_h1_h6(td):
                                                                                                                                                                                                             (
                                                                                                                                                                                                                 (
                                                                                                                                                                                                                     (
-                                                                                                                                                                                                                        xar_st_m_chk(h6_rs, _has("pub fn _wild(", "_wild(0)"), _no("pub fn _("))
-                                                                                                                                                                                                                        if al_truthy(xar_has_all(h4_erl, "pair3_a_1(#pair3{a_1 = Val})", "pair3_a_1_2(#pair3{a_1_2 = Val})"))
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            ((txt_ok if al_truthy(ok3p) else None) if al_truthy(ok1p) else None)
+                                                                                                                                                                                                                            if al_truthy(ok5e)
+                                                                                                                                                                                                                            else None
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                        if al_truthy(ok4e)
                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                    if al_truthy(xar_has_all(
-                                                                                                                                                                                                                        h3_go,
-                                                                                                                                                                                                                        "type GBoxVariant[A any] struct",
-                                                                                                                                                                                                                        "GBoxVariant[int64]{V: 9}",
-                                                                                                                                                                                                                        "GEmpty[int64]{}",
-                                                                                                                                                                                                                        "type BoxVariant struct",
-                                                                                                                                                                                                                        "BoxVariant{V: 9}"
-                                                                                                                                                                                                                    ))
+                                                                                                                                                                                                                    if al_truthy(ok3g)
                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                if al_truthy(xar_has_all(
-                                                                                                                                                                                                                    h2c_ts,
-                                                                                                                                                                                                                    "import * as s from \"./ext/foo\";",
-                                                                                                                                                                                                                    "import * as s_2 from \"./ext/bar\";",
-                                                                                                                                                                                                                    "s_2.b()"
-                                                                                                                                                                                                                ))
+                                                                                                                                                                                                                if al_truthy(ok2c)
                                                                                                                                                                                                                 else None
                                                                                                                                                                                                             )
-                                                                                                                                                                                                            if al_truthy(xar_has_all(h2b_ts, "import * as a_2 from \"./ext/pkg\";", "a_2.g()"))
+                                                                                                                                                                                                            if al_truthy(ok2b)
                                                                                                                                                                                                             else None
                                                                                                                                                                                                         )
-                                                                                                                                                                                                        if al_truthy(xar_st_m_chk(h2a_ts, _has("tag === \"None\"", "tag === \"Some\""), _no("tag === \"a.b.")))
+                                                                                                                                                                                                        if al_truthy(ok2a)
                                                                                                                                                                                                         else None
                                                                                                                                                                                                     )
-                                                                                                                                                                                                    if al_truthy(xar_has_all(h1_erl, "al_truthy(T)", "when ((T =/= nil) andalso (T =/= false))"))
+                                                                                                                                                                                                    if al_truthy(ok1e)
                                                                                                                                                                                                     else None
                                                                                                                                                                                                 )
-                                                                                                                                                                                                if al_truthy(xar_has_all(h1_go, "alTruthy(t)", "alAnd(t,", "alOr(t,"))
+                                                                                                                                                                                                if al_truthy(ok1j)
                                                                                                                                                                                                 else None
                                                                                                                                                                                             ))
-                                                                                                                                                                                )(xar_st_run_py(td, "h3 multi-variant py", h3_py, "print(main())", "[[9, 0], [9, 0]]"))
-                                                                                                                                                                        )(xar_st_run_py(
-                                                                                                                                                                                td,
-                                                                                                                                                                                "h1 bound t py",
-                                                                                                                                                                                h1_py,
-                                                                                                                                                                                "print(main())",
-                                                                                                                                                                                "[2, 1, 1, [None, 99, True], [99, 0, None], [99, 5, None], None, 2, 0, 1]"
-                                                                                                                                                                            )))[-1]
-                                                                                                                                                                )(*(xar_st_check_erl_str(td, h5_erl)))
-                                                                                                                                                        )(*(xar_st_check_erl_str(td, h4_erl)))
-                                                                                                                                                )(*(xar_validate_go(f_h3g)))
-                                                                                                                                        )(*(xar_validate_ts(f_h2c)))
-                                                                                                                                )(*(xar_validate_ts(f_h2b)))
-                                                                                                                        )(*(xar_validate_ts(f_h2a)))
-                                                                                                                )(*(xar_st_check_erl_str(td, h1_erl)))
-                                                                                                        )(*(xar_validate_js(f_h1j))))[-1]
-                                                                                                )(xar_path_join(td, "h3.go"))
-                                                                                        )(xar_path_join(td, "h2c.ts"))
-                                                                                )(xar_path_join(td, "h2b.ts"))
-                                                                        )(xar_path_join(td, "h2a.ts"))
-                                                                )(xar_path_join(td, "h1.js"))
-                                                        )(xar_st_m_r(tail(ph6), "rust", None))
-                                                )(xar_st_m_r(tail(ph5), "erl", None))
-                                        )(xar_st_m_r(tail(ph4), "erl", None))
-                                    )
-                            )(xar_st_m_rs(s_h2c, tail(ph2c), "ts", None))
-                    )(xar_st_m_rs(s_h2b, tail(ph2b), "ts", None))
-            )(xar_st_m_rs(s_h2a, tail(ph2a), "ts", None))
-        )
+                                                                                                                                                                                )((
+                                                                                                                                                                                        (
+                                                                                                                                                                                            (
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                xar_st_m_chk(h6_rs, _has("pub fn _wild(", "_wild(0)"), _no("pub fn _("))
+                                                                                                                                                                                                                if al_truthy(xar_has_all(h4_erl, "pair3_a_1(#pair3{a_1 = Val})", "pair3_a_1_2(#pair3{a_1_2 = Val})"))
+                                                                                                                                                                                                                else None
+                                                                                                                                                                                                            )
+                                                                                                                                                                                                            if al_truthy(xar_has_all(
+                                                                                                                                                                                                                h3_go,
+                                                                                                                                                                                                                "type GBoxVariant[A any] struct",
+                                                                                                                                                                                                                "GBoxVariant[int64]{V: 9}",
+                                                                                                                                                                                                                "GEmpty[int64]{}",
+                                                                                                                                                                                                                "type BoxVariant struct",
+                                                                                                                                                                                                                "BoxVariant{V: 9}"
+                                                                                                                                                                                                            ))
+                                                                                                                                                                                                            else None
+                                                                                                                                                                                                        )
+                                                                                                                                                                                                        if al_truthy(xar_has_all(
+                                                                                                                                                                                                            h2c_ts,
+                                                                                                                                                                                                            "import * as s from \"./ext/foo\";",
+                                                                                                                                                                                                            "import * as s_2 from \"./ext/bar\";",
+                                                                                                                                                                                                            "s_2.b()"
+                                                                                                                                                                                                        ))
+                                                                                                                                                                                                        else None
+                                                                                                                                                                                                    )
+                                                                                                                                                                                                    if al_truthy(xar_has_all(h2b_ts, "import * as a_2 from \"./ext/pkg\";", "a_2.g()"))
+                                                                                                                                                                                                    else None
+                                                                                                                                                                                                )
+                                                                                                                                                                                                if al_truthy(xar_st_m_chk(h2a_ts, _has("tag === \"None\"", "tag === \"Some\""), _no("tag === \"a.b.")))
+                                                                                                                                                                                                else None
+                                                                                                                                                                                            )
+                                                                                                                                                                                            if al_truthy(xar_has_all(h1_erl, "al_truthy(T)", "when ((T =/= nil) andalso (T =/= false))"))
+                                                                                                                                                                                            else None
+                                                                                                                                                                                        )
+                                                                                                                                                                                        if al_truthy(xar_has_all(h1_go, "alTruthy(t)", "alAnd(t,", "alOr(t,"))
+                                                                                                                                                                                        else None
+                                                                                                                                                                                    ))
+                                                                                                                                                                        )(xar_st_run_py(td, "h3 multi-variant py", h3_py, "print(main())", "[[9, 0], [9, 0]]"))
+                                                                                                                                                                )(xar_st_run_py(
+                                                                                                                                                                        td,
+                                                                                                                                                                        "h1 bound t py",
+                                                                                                                                                                        h1_py,
+                                                                                                                                                                        "print(main())",
+                                                                                                                                                                        "[2, 1, 1, [None, 99, True], [99, 0, None], [99, 5, None], None, 2, 0, 1]"
+                                                                                                                                                                    )))[-1]
+                                                                                                                                                        )(*(xar_st_check_erl_str(td, h5_erl)))
+                                                                                                                                                )(*(xar_st_check_erl_str(td, h4_erl)))
+                                                                                                                                        )(*(xar_validate_go(f_h3g)))
+                                                                                                                                )(*(xar_validate_ts(f_h2c)))
+                                                                                                                        )(*(xar_validate_ts(f_h2b)))
+                                                                                                                )(*(xar_validate_ts(f_h2a)))
+                                                                                                        )(*(xar_st_check_erl_str(td, h1_erl)))
+                                                                                                )(*(xar_validate_js(f_h1j))))[-1]
+                                                                                        )(xar_path_join(td, "h3.go"))
+                                                                                )(xar_path_join(td, "h2c.ts"))
+                                                                        )(xar_path_join(td, "h2b.ts"))
+                                                                )(xar_path_join(td, "h2a.ts"))
+                                                        )(xar_path_join(td, "h1.js"))
+                                                )(xar_st_m_r(tail(ph6), "rust", None))
+                                        )(xar_st_m_r(tail(ph5), "erl", None))
+                                )(xar_st_m_r(tail(ph4), "erl", None)))
+                        )(xar_st_m_rs(s_h2c, tail(ph2c), "ts", None))
+                )(xar_st_m_rs(s_h2b, tail(ph2b), "ts", None))
+        )(xar_st_m_rs(s_h2a, tail(ph2a), "ts", None)))
 
 # Verify adversarial review findings M1..M4 and L1..L2 (top/mod JS/TS let blocks, Python int f64/,
 # Go negative/63 shift helpers, Go typed guard IIFE, Go vec-sum, Python param-only annotations).
@@ -2310,98 +2223,92 @@ def xar_st_w8_bug_render(td):
         (head(p3a) is None)):
         return xar_st_report("w8-bug-render", None, "parse error in w8-bug-render self-test")
     else:
-        return xar_st_m_render_src(
-            s1,
-            tail(p1),
-            r1_py("py")(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")),
-            xar_st_m_render_src(
-                s1m,
-                tail(p1m),
-                r1m_py("py")(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")),
+        return xar_st_m_render_src(s1, tail(p1), r1_py("py")(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")), xar_st_m_render_src(s1m, tail(p1m), r1m_py("py")(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")), (
+            lambda r2_cmp:
                 (
-                    lambda r2_cmp:
+                    lambda f_py:
                         (
-                            lambda f_py:
+                            lambda f_js:
                                 (
-                                    lambda f_js:
+                                    lambda f_ts:
                                         (
-                                            lambda f_ts:
+                                            lambda f_rs:
                                                 (
-                                                    lambda f_rs:
+                                                    lambda f_go:
                                                         (
-                                                            lambda f_go:
+                                                            lambda fm_ts:
                                                                 (
-                                                                    lambda fm_ts:
+                                                                    lambda fm_rs:
                                                                         (
-                                                                            lambda fm_rs:
-                                                                                (
-                                                                                    lambda fm_go:
-                                                                                        (write_file(f_py, r1_py), write_file(f_js, r1_js), write_file(f_ts, r1_ts), write_file(f_rs, r1_rs), write_file(f_go, r1_go), write_file(fm_ts, r1m_ts), write_file(fm_rs, r1m_rs), write_file(fm_go, r1m_go), (
-                                                                                            lambda okp, ep:
+                                                                            lambda fm_go:
+                                                                                (write_file(f_py, r1_py), write_file(f_js, r1_js), write_file(f_ts, r1_ts), write_file(f_rs, r1_rs), write_file(f_go, r1_go), write_file(fm_ts, r1m_ts), write_file(fm_rs, r1m_rs), write_file(fm_go, r1m_go), (
+                                                                                    lambda okp, ep:
+                                                                                        (
+                                                                                            lambda okj, ej:
                                                                                                 (
-                                                                                                    lambda okj, ej:
+                                                                                                    lambda okt, et:
                                                                                                         (
-                                                                                                            lambda okt, et:
+                                                                                                            lambda okr, er:
                                                                                                                 (
-                                                                                                                    lambda okr, er:
+                                                                                                                    lambda okg, eg:
                                                                                                                         (
-                                                                                                                            lambda okg, eg:
+                                                                                                                            lambda oke, ee:
                                                                                                                                 (
-                                                                                                                                    lambda oke, ee:
+                                                                                                                                    lambda okmt, emt:
                                                                                                                                         (
-                                                                                                                                            lambda okmt, emt:
+                                                                                                                                            lambda okmr, emr:
                                                                                                                                                 (
-                                                                                                                                                    lambda okmr, emr:
-                                                                                                                                                        (
-                                                                                                                                                            lambda okmg, emg:
-                                                                                                                                                                (xar_safe_unlink(f_py), xar_safe_unlink(f_js), xar_safe_unlink(f_ts), xar_safe_unlink(f_rs), xar_safe_unlink(f_go), xar_safe_unlink(fm_ts), xar_safe_unlink(fm_rs), xar_safe_unlink(fm_go), (
-                                                                                                                                                                    lambda rv3:
+                                                                                                                                                    lambda okmg, emg:
+                                                                                                                                                        (xar_safe_unlink(f_py), xar_safe_unlink(f_js), xar_safe_unlink(f_ts), xar_safe_unlink(f_rs), xar_safe_unlink(f_go), xar_safe_unlink(fm_ts), xar_safe_unlink(fm_rs), xar_safe_unlink(fm_go), (
+                                                                                                                                                            lambda rv3:
+                                                                                                                                                                (
+                                                                                                                                                                    lambda rv3m:
                                                                                                                                                                         (
-                                                                                                                                                                            lambda rv3m:
+                                                                                                                                                                            lambda rv3a:
                                                                                                                                                                                 (
-                                                                                                                                                                                    lambda rv3a:
+                                                                                                                                                                                    lambda ok3, e3:
                                                                                                                                                                                         (
-                                                                                                                                                                                            lambda ok3, e3:
+                                                                                                                                                                                            lambda ok3m, e3m:
                                                                                                                                                                                                 (
-                                                                                                                                                                                                    lambda ok3m, e3m:
+                                                                                                                                                                                                    lambda ok3a, e3a:
                                                                                                                                                                                                         (
-                                                                                                                                                                                                            lambda ok3a, e3a:
+                                                                                                                                                                                                            lambda t1_ok:
                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                    lambda t1_ok:
+                                                                                                                                                                                                                    lambda tm_ok:
                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                            lambda tm_ok:
+                                                                                                                                                                                                                            lambda c2_ok:
                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                    lambda c2_ok:
+                                                                                                                                                                                                                                    lambda sa_ok:
                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                            lambda sa_ok:
+                                                                                                                                                                                                                                            lambda sm_ok:
                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                    lambda sm_ok:
+                                                                                                                                                                                                                                                    lambda cm:
                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                            lambda cm:
+                                                                                                                                                                                                                                                            lambda cm_ok:
                                                                                                                                                                                                                                                                 (
-                                                                                                                                                                                                                                                                    lambda cm_ok:
+                                                                                                                                                                                                                                                                    lambda all_ok:
+                                                                                                                                                                                                                                                                        xar_st_report(
+                                                                                                                                                                                                                                                                            "w8-bug-render",
+                                                                                                                                                                                                                                                                            all_ok,
+                                                                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                                                                "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok"
+                                                                                                                                                                                                                                                                                if al_truthy(all_ok)
+                                                                                                                                                                                                                                                                                else (xar_st_m_okstrs(
+                                                                                                                                                                                                                                                                                    "py"(okp, ep),
+                                                                                                                                                                                                                                                                                    "js"(okj, ej),
+                                                                                                                                                                                                                                                                                    "ts"(okt, et),
+                                                                                                                                                                                                                                                                                    "rs"(okr, er),
+                                                                                                                                                                                                                                                                                    "go"(okg, eg),
+                                                                                                                                                                                                                                                                                    "erl"(oke, ee),
+                                                                                                                                                                                                                                                                                    "mts"(okmt, emt),
+                                                                                                                                                                                                                                                                                    "mrs"(okmr, emr),
+                                                                                                                                                                                                                                                                                    "mgo"(okmg, emg)
+                                                                                                                                                                                                                                                                                ) + xar_st_m_flags("t1"(t1_ok), "tm"(tm_ok), "c2"(c2_ok)) + " [" + e3 + "] [" + e3m + "] [" + e3a + "]" + xar_st_m_flags("sa"(sa_ok), "sm"(sm_ok)) + " [" + al_at(cm, 1) + "]")
+                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                )((
                                                                                                                                                                                                                                                                         (
-                                                                                                                                                                                                                                                                            lambda all_ok:
-                                                                                                                                                                                                                                                                                xar_st_report(
-                                                                                                                                                                                                                                                                                    "w8-bug-render",
-                                                                                                                                                                                                                                                                                    all_ok,
-                                                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                                                        "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok"
-                                                                                                                                                                                                                                                                                        if al_truthy(all_ok)
-                                                                                                                                                                                                                                                                                        else (xar_st_m_okstrs(
-                                                                                                                                                                                                                                                                                            "py"(okp, ep),
-                                                                                                                                                                                                                                                                                            "js"(okj, ej),
-                                                                                                                                                                                                                                                                                            "ts"(okt, et),
-                                                                                                                                                                                                                                                                                            "rs"(okr, er),
-                                                                                                                                                                                                                                                                                            "go"(okg, eg),
-                                                                                                                                                                                                                                                                                            "erl"(oke, ee),
-                                                                                                                                                                                                                                                                                            "mts"(okmt, emt),
-                                                                                                                                                                                                                                                                                            "mrs"(okmr, emr),
-                                                                                                                                                                                                                                                                                            "mgo"(okmg, emg)
-                                                                                                                                                                                                                                                                                        ) + xar_st_m_flags("t1"(t1_ok), "tm"(tm_ok), "c2"(c2_ok)) + " [" + e3 + "] [" + e3m + "] [" + e3a + "]" + xar_st_m_flags("sa"(sa_ok), "sm"(sm_ok)) + " [" + al_at(cm, 1) + "]")
-                                                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                                        )((
+                                                                                                                                                                                                                                                                            (
                                                                                                                                                                                                                                                                                 (
                                                                                                                                                                                                                                                                                     (
                                                                                                                                                                                                                                                                                         (
@@ -2414,132 +2321,128 @@ def xar_st_w8_bug_render(td):
                                                                                                                                                                                                                                                                                                                     (
                                                                                                                                                                                                                                                                                                                         (
                                                                                                                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                                                                                                                        ((cm_ok if al_truthy(sm_ok) else None) if al_truthy(sa_ok) else None)
-                                                                                                                                                                                                                                                                                                                                        if al_truthy(ok3a)
-                                                                                                                                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                                                                                                                    if al_truthy(ok3m)
-                                                                                                                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                                                                                                                if al_truthy(ok3)
+                                                                                                                                                                                                                                                                                                                                ((cm_ok if al_truthy(sm_ok) else None) if al_truthy(sa_ok) else None)
+                                                                                                                                                                                                                                                                                                                                if al_truthy(ok3a)
                                                                                                                                                                                                                                                                                                                                 else None
                                                                                                                                                                                                                                                                                                                             )
-                                                                                                                                                                                                                                                                                                                            if al_truthy(c2_ok)
+                                                                                                                                                                                                                                                                                                                            if al_truthy(ok3m)
                                                                                                                                                                                                                                                                                                                             else None
                                                                                                                                                                                                                                                                                                                         )
-                                                                                                                                                                                                                                                                                                                        if al_truthy(tm_ok)
+                                                                                                                                                                                                                                                                                                                        if al_truthy(ok3)
                                                                                                                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                                                                                                                    if al_truthy(t1_ok)
+                                                                                                                                                                                                                                                                                                                    if al_truthy(c2_ok)
                                                                                                                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                                                                                                                if al_truthy(okmg)
+                                                                                                                                                                                                                                                                                                                if al_truthy(tm_ok)
                                                                                                                                                                                                                                                                                                                 else None
                                                                                                                                                                                                                                                                                                             )
-                                                                                                                                                                                                                                                                                                            if al_truthy(okmr)
+                                                                                                                                                                                                                                                                                                            if al_truthy(t1_ok)
                                                                                                                                                                                                                                                                                                             else None
                                                                                                                                                                                                                                                                                                         )
-                                                                                                                                                                                                                                                                                                        if al_truthy(okmt)
+                                                                                                                                                                                                                                                                                                        if al_truthy(okmg)
                                                                                                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                                                                                                    if al_truthy(oke)
+                                                                                                                                                                                                                                                                                                    if al_truthy(okmr)
                                                                                                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                                                                                                if al_truthy(okg)
+                                                                                                                                                                                                                                                                                                if al_truthy(okmt)
                                                                                                                                                                                                                                                                                                 else None
                                                                                                                                                                                                                                                                                             )
-                                                                                                                                                                                                                                                                                            if al_truthy(okr)
+                                                                                                                                                                                                                                                                                            if al_truthy(oke)
                                                                                                                                                                                                                                                                                             else None
                                                                                                                                                                                                                                                                                         )
-                                                                                                                                                                                                                                                                                        if al_truthy(okt)
+                                                                                                                                                                                                                                                                                        if al_truthy(okg)
                                                                                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                                                                                     )
-                                                                                                                                                                                                                                                                                    if al_truthy(okj)
+                                                                                                                                                                                                                                                                                    if al_truthy(okr)
                                                                                                                                                                                                                                                                                     else None
                                                                                                                                                                                                                                                                                 )
-                                                                                                                                                                                                                                                                                if al_truthy(okp)
+                                                                                                                                                                                                                                                                                if al_truthy(okt)
                                                                                                                                                                                                                                                                                 else None
-                                                                                                                                                                                                                                                                            ))
-                                                                                                                                                                                                                                                                )(al_at(cm, 0))
-                                                                                                                                                                                                                                                        )(xar_st_w8_ctor_mangle(td))
-                                                                                                                                                                                                                                                )(xar_st_w8_slash_mod_ok(rv3m, rv3a))
-                                                                                                                                                                                                                                        )(xar_st_w8_slash_adt_ok(rv3))
-                                                                                                                                                                                                                                )(xar_st_m_chk(
-                                                                                                                                                                                                                                        r2_cmp,
-                                                                                                                                                                                                                                        _has(
-                                                                                                                                                                                                                                            "(def f ((x (map-get i64))) |->| (map-get i64) x)",
-                                                                                                                                                                                                                                            "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
-                                                                                                                                                                                                                                        ),
-                                                                                                                                                                                                                                        _no("(get i64)")
-                                                                                                                                                                                                                                    ))
-                                                                                                                                                                                                                        )((
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                        xar_has_all(r1m_go, "type MDivA =", "M__MyStruct")
-                                                                                                                                                                                                                                        if al_truthy(xar_has_all(r1m_rs, "pub type MDivA =", "m::MyStruct"))
-                                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                    if al_truthy(xar_has_all(r1m_ts, "export type MDivA =", "m.MyStruct"))
-                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                if al_truthy(xar_has_all(r1m_py, "type MDivA =", "M__MyStruct"))
-                                                                                                                                                                                                                                else None
+                                                                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                                                                            if al_truthy(okj)
+                                                                                                                                                                                                                                                                            else None
+                                                                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                                                                        if al_truthy(okp)
+                                                                                                                                                                                                                                                                        else None
+                                                                                                                                                                                                                                                                    ))
+                                                                                                                                                                                                                                                        )(al_at(cm, 0))
+                                                                                                                                                                                                                                                )(xar_st_w8_ctor_mangle(td))
+                                                                                                                                                                                                                                        )(xar_st_w8_slash_mod_ok(rv3m, rv3a))
+                                                                                                                                                                                                                                )(xar_st_w8_slash_adt_ok(rv3))
+                                                                                                                                                                                                                        )(xar_st_m_chk(
+                                                                                                                                                                                                                                r2_cmp,
+                                                                                                                                                                                                                                _has(
+                                                                                                                                                                                                                                    "(def f ((x (map-get i64))) |->| (map-get i64) x)",
+                                                                                                                                                                                                                                    "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
+                                                                                                                                                                                                                                ),
+                                                                                                                                                                                                                                _no("(get i64)")
                                                                                                                                                                                                                             ))
                                                                                                                                                                                                                 )((
                                                                                                                                                                                                                         (
                                                                                                                                                                                                                             (
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                                            al_bool((not al_truthy(xar_str_contains_p(r1_py, "t.TDivA")))) and
-                                                                                                                                                                                                                                            (
-                                                                                                                                                                                                                                                al_bool((not al_truthy(xar_str_contains_p(r1_rs, "t::TDivA")))) and
-                                                                                                                                                                                                                                                al_bool((not al_truthy(xar_str_contains_p(r1_go, "t.TDivA"))))
-                                                                                                                                                                                                                                            )
-                                                                                                                                                                                                                                        )
-                                                                                                                                                                                                                                        if al_truthy(xar_has_all(r1_go, "type TDivA =", "type SDivA struct"))
-                                                                                                                                                                                                                                        else None
-                                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                                    if al_truthy(xar_has_all(r1_rs, "pub type TDivA =", "pub struct SDivA"))
-                                                                                                                                                                                                                                    else None
-                                                                                                                                                                                                                                )
-                                                                                                                                                                                                                                if al_truthy(xar_has_all(r1_ts, "export type TDivA =", "export interface SDivA"))
+                                                                                                                                                                                                                                xar_has_all(r1m_go, "type MDivA =", "M__MyStruct")
+                                                                                                                                                                                                                                if al_truthy(xar_has_all(r1m_rs, "pub type MDivA =", "m::MyStruct"))
                                                                                                                                                                                                                                 else None
                                                                                                                                                                                                                             )
-                                                                                                                                                                                                                            if al_truthy(xar_has_all(r1_js, "TDivA", "class SDivA"))
+                                                                                                                                                                                                                            if al_truthy(xar_has_all(r1m_ts, "export type MDivA =", "m.MyStruct"))
                                                                                                                                                                                                                             else None
                                                                                                                                                                                                                         )
-                                                                                                                                                                                                                        if al_truthy(xar_has_all(r1_py, "type TDivA =", "class SDivA:"))
+                                                                                                                                                                                                                        if al_truthy(xar_has_all(r1m_py, "type MDivA =", "M__MyStruct"))
                                                                                                                                                                                                                         else None
                                                                                                                                                                                                                     ))
-                                                                                                                                                                                                        )(*(xar_st_validate_all7(td, "w8_s3a", rv3a, None)))
-                                                                                                                                                                                                )(*(xar_st_validate_all7(td, "w8_s3m", rv3m, True)))
-                                                                                                                                                                                        )(*(xar_st_validate_all7(td, "w8_s3", rv3, True)))
-                                                                                                                                                                                )(xar_st_render_all7(s3a, tail(p3a)))
-                                                                                                                                                                        )(xar_st_render_all7(s3m, tail(p3m)))
-                                                                                                                                                                )(xar_st_render_all7(s3, tail(p3))))[-1]
-                                                                                                                                                        )(*(xar_validate_go(fm_go)))
-                                                                                                                                                )(*(xar_validate_rust(fm_rs, td)))
-                                                                                                                                        )(*(xar_validate_ts(fm_ts)))
-                                                                                                                                )(*(xar_st_check_erl_str(td, r1_er)))
-                                                                                                                        )(*(xar_validate_go(f_go)))
-                                                                                                                )(*(xar_validate_rust(f_rs, td)))
-                                                                                                        )(*(xar_validate_ts(f_ts)))
-                                                                                                )(*(xar_validate_js(f_js)))
-                                                                                        )(*(xar_validate_py(f_py))))[-1]
-                                                                                )(xar_path_join(td, "w8_r1m.go"))
-                                                                        )(xar_path_join(td, "w8_r1m.rs"))
-                                                                )(xar_path_join(td, "w8_r1m.ts"))
-                                                        )(xar_path_join(td, "w8_r1.go"))
-                                                )(xar_path_join(td, "w8_r1.rs"))
-                                        )(xar_path_join(td, "w8_r1.ts"))
-                                )(xar_path_join(td, "w8_r1.js"))
-                        )(xar_path_join(td, "w8_r1.py"))
-                )(xar_st_m_rcmp_src(s2, tail(p2), None))
-            )
-        )
+                                                                                                                                                                                                        )((
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        (
+                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                (
+                                                                                                                                                                                                                                    al_bool((not al_truthy(xar_str_contains_p(r1_py, "t.TDivA")))) and
+                                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                                        al_bool((not al_truthy(xar_str_contains_p(r1_rs, "t::TDivA")))) and
+                                                                                                                                                                                                                                        al_bool((not al_truthy(xar_str_contains_p(r1_go, "t.TDivA"))))
+                                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                                )
+                                                                                                                                                                                                                                if al_truthy(xar_has_all(r1_go, "type TDivA =", "type SDivA struct"))
+                                                                                                                                                                                                                                else None
+                                                                                                                                                                                                                            )
+                                                                                                                                                                                                                            if al_truthy(xar_has_all(r1_rs, "pub type TDivA =", "pub struct SDivA"))
+                                                                                                                                                                                                                            else None
+                                                                                                                                                                                                                        )
+                                                                                                                                                                                                                        if al_truthy(xar_has_all(r1_ts, "export type TDivA =", "export interface SDivA"))
+                                                                                                                                                                                                                        else None
+                                                                                                                                                                                                                    )
+                                                                                                                                                                                                                    if al_truthy(xar_has_all(r1_js, "TDivA", "class SDivA"))
+                                                                                                                                                                                                                    else None
+                                                                                                                                                                                                                )
+                                                                                                                                                                                                                if al_truthy(xar_has_all(r1_py, "type TDivA =", "class SDivA:"))
+                                                                                                                                                                                                                else None
+                                                                                                                                                                                                            ))
+                                                                                                                                                                                                )(*(xar_st_validate_all7(td, "w8_s3a", rv3a, None)))
+                                                                                                                                                                                        )(*(xar_st_validate_all7(td, "w8_s3m", rv3m, True)))
+                                                                                                                                                                                )(*(xar_st_validate_all7(td, "w8_s3", rv3, True)))
+                                                                                                                                                                        )(xar_st_render_all7(s3a, tail(p3a)))
+                                                                                                                                                                )(xar_st_render_all7(s3m, tail(p3m)))
+                                                                                                                                                        )(xar_st_render_all7(s3, tail(p3))))[-1]
+                                                                                                                                                )(*(xar_validate_go(fm_go)))
+                                                                                                                                        )(*(xar_validate_rust(fm_rs, td)))
+                                                                                                                                )(*(xar_validate_ts(fm_ts)))
+                                                                                                                        )(*(xar_st_check_erl_str(td, r1_er)))
+                                                                                                                )(*(xar_validate_go(f_go)))
+                                                                                                        )(*(xar_validate_rust(f_rs, td)))
+                                                                                                )(*(xar_validate_ts(f_ts)))
+                                                                                        )(*(xar_validate_js(f_js)))
+                                                                                )(*(xar_validate_py(f_py))))[-1]
+                                                                        )(xar_path_join(td, "w8_r1m.go"))
+                                                                )(xar_path_join(td, "w8_r1m.rs"))
+                                                        )(xar_path_join(td, "w8_r1m.ts"))
+                                                )(xar_path_join(td, "w8_r1.go"))
+                                        )(xar_path_join(td, "w8_r1.rs"))
+                                )(xar_path_join(td, "w8_r1.ts"))
+                        )(xar_path_join(td, "w8_r1.js"))
+                )(xar_path_join(td, "w8_r1.py"))
+        )(xar_st_m_rcmp_src(s2, tail(p2), None))))
 
 # Alien source exercising every Wave-T9A typing form: closed unions `(or T1 T2 ...)` (bare, nested,
 # generic, and inside `list`/`fn`/`pid`), typed actor handles `(pid M)`, and typed plus untyped
@@ -2784,94 +2687,81 @@ def xar_st_t9a_types_all_langs(td):
         forms = tail(pres)
         rs_forms = tail(rs_pres)
         cx_forms = tail(cx_pres)
-        return xar_st_m_render_src(
-            src,
-            forms,
-            py("py")(
-                js("js"),
-                ts("ts"),
-                rs("rust"),
-                go_out(_go),
-                erl_out("erl"),
-                cmp_src(_cmp_src),
-                cmp_ast(_cmp)
-            ),
-            (
-                lambda rs_live:
-                    (
-                        lambda cpp_out:
-                            (
-                                lambda cpp_x:
-                                    xar_with_py_js_check(
-                                        td,
-                                        "t9aty",
-                                        py,
-                                        js,
-                                        py_syn_ok,
-                                        py_syn_err,
-                                        js_syn_ok,
-                                        js_syn_err,
-                                        xar_st_m_with_val(
-                                            td,
-                                            (ts_ok(ts_err, "t9a_typing.ts", ts, "ts"))(
-                                                go_ok(go_err, "t9a_typing.go", go_out, "go"),
-                                                rs_ok(rs_err, "t9a_typing.rs", (xar_st_t9a_rs_shim() + rs_live), "rust"),
-                                                erl_ok(erl_err, "alien_mod.erl", erl_out, "erl"),
-                                                cpp_ok(cpp_err, "t9a_cpp.cpp", cpp_out, "cpp"),
-                                                cppx_ok(cppx_err, "t9a_cpp_x.cpp", cpp_x, "cpp")
-                                            ),
-                                            (
-                                                lambda nodeb:
-                                                    (
-                                                        lambda js_run, js_det:
-                                                            (
-                                                                lambda py_run:
-                                                                    (
-                                                                        lambda py_chk:
-                                                                            (
-                                                                                lambda js_chk:
-                                                                                    (
-                                                                                        lambda ts_chk:
-                                                                                            (
-                                                                                                lambda rs_chk:
-                                                                                                    (
-                                                                                                        lambda go_chk:
-                                                                                                            (
-                                                                                                                lambda erl_chk:
-                                                                                                                    (
-                                                                                                                        lambda cmp_ok:
-                                                                                                                            (
-                                                                                                                                lambda cpp_chk:
+        return xar_st_m_render_src(src, forms, py("py")(
+            js("js"),
+            ts("ts"),
+            rs("rust"),
+            go_out(_go),
+            erl_out("erl"),
+            cmp_src(_cmp_src),
+            cmp_ast(_cmp)
+        ), (
+            lambda rs_live:
+                (
+                    lambda cpp_out:
+                        (
+                            lambda cpp_x:
+                                xar_with_py_js_check(td, "t9aty", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (ts_ok(ts_err, "t9a_typing.ts", ts, "ts"))(
+                                    go_ok(go_err, "t9a_typing.go", go_out, "go"),
+                                    rs_ok(rs_err, "t9a_typing.rs", (xar_st_t9a_rs_shim() + rs_live), "rust"),
+                                    erl_ok(erl_err, "alien_mod.erl", erl_out, "erl"),
+                                    cpp_ok(cpp_err, "t9a_cpp.cpp", cpp_out, "cpp"),
+                                    cppx_ok(cppx_err, "t9a_cpp_x.cpp", cpp_x, "cpp")
+                                ), (
+                                    lambda nodeb:
+                                        (
+                                            lambda js_run, js_det:
+                                                (
+                                                    lambda py_run:
+                                                        (
+                                                            lambda py_chk:
+                                                                (
+                                                                    lambda js_chk:
+                                                                        (
+                                                                            lambda ts_chk:
+                                                                                (
+                                                                                    lambda rs_chk:
+                                                                                        (
+                                                                                            lambda go_chk:
+                                                                                                (
+                                                                                                    lambda erl_chk:
+                                                                                                        (
+                                                                                                            lambda cmp_ok:
+                                                                                                                (
+                                                                                                                    lambda cpp_chk:
+                                                                                                                        (
+                                                                                                                            lambda ok:
+                                                                                                                                xar_st_report(
+                                                                                                                                    "t9a-types-all-langs",
+                                                                                                                                    ok,
                                                                                                                                     (
-                                                                                                                                        lambda ok:
-                                                                                                                                            xar_st_report(
-                                                                                                                                                "t9a-types-all-langs",
-                                                                                                                                                ok,
-                                                                                                                                                (
-                                                                                                                                                    ("closed unions, typed (pid M) actors and typed &rest across all 8 targets + py/js run=19 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok" + xar_live_skip_note(js_det, ""))
-                                                                                                                                                    if al_truthy(ok)
-                                                                                                                                                    else (xar_st_m_okstrs(
-                                                                                                                                                        "py-syn"(py_syn_ok, py_syn_err),
-                                                                                                                                                        "js-syn"(js_syn_ok, js_syn_err),
-                                                                                                                                                        "ts"(ts_ok, ts_err),
-                                                                                                                                                        "go"(go_ok, go_err),
-                                                                                                                                                        "rs"(rs_ok, rs_err),
-                                                                                                                                                        "erl"(erl_ok, erl_err),
-                                                                                                                                                        "cpp"(cpp_ok, cpp_err),
-                                                                                                                                                        "cppx"(cppx_ok, cppx_err)
-                                                                                                                                                    ) + " py-run=" + xar_st_m_tf(py_run) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
-                                                                                                                                                        "py"(py_chk),
-                                                                                                                                                        "js"(js_chk),
-                                                                                                                                                        "ts-c"(ts_chk),
-                                                                                                                                                        "rs-c"(rs_chk),
-                                                                                                                                                        "go-c"(go_chk),
-                                                                                                                                                        "erl-c"(erl_chk),
-                                                                                                                                                        "cpp-c"(cpp_chk),
-                                                                                                                                                        "cmp"(cmp_ok)
-                                                                                                                                                    ))
-                                                                                                                                                )
-                                                                                                                                            )
-                                                                                                                                    )((
+                                                                                                                                        ("closed unions, typed (pid M) actors and typed &rest across all 8 targets + py/js run=19 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok" + xar_live_skip_note(js_det, ""))
+                                                                                                                                        if al_truthy(ok)
+                                                                                                                                        else (xar_st_m_okstrs(
+                                                                                                                                            "py-syn"(py_syn_ok, py_syn_err),
+                                                                                                                                            "js-syn"(js_syn_ok, js_syn_err),
+                                                                                                                                            "ts"(ts_ok, ts_err),
+                                                                                                                                            "go"(go_ok, go_err),
+                                                                                                                                            "rs"(rs_ok, rs_err),
+                                                                                                                                            "erl"(erl_ok, erl_err),
+                                                                                                                                            "cpp"(cpp_ok, cpp_err),
+                                                                                                                                            "cppx"(cppx_ok, cppx_err)
+                                                                                                                                        ) + " py-run=" + xar_st_m_tf(py_run) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
+                                                                                                                                            "py"(py_chk),
+                                                                                                                                            "js"(js_chk),
+                                                                                                                                            "ts-c"(ts_chk),
+                                                                                                                                            "rs-c"(rs_chk),
+                                                                                                                                            "go-c"(go_chk),
+                                                                                                                                            "erl-c"(erl_chk),
+                                                                                                                                            "cpp-c"(cpp_chk),
+                                                                                                                                            "cmp"(cmp_ok)
+                                                                                                                                        ))
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                        )((
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        (
                                                                                                                                             (
                                                                                                                                                 (
                                                                                                                                                     (
@@ -2883,91 +2773,85 @@ def xar_st_t9a_types_all_langs(td):
                                                                                                                                                                             (
                                                                                                                                                                                 (
                                                                                                                                                                                     (
-                                                                                                                                                                                        (
-                                                                                                                                                                                            (
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    ((cmp_ok if al_truthy(cpp_chk) else None) if al_truthy(erl_chk) else None)
-                                                                                                                                                                                                    if al_truthy(go_chk)
-                                                                                                                                                                                                    else None
-                                                                                                                                                                                                )
-                                                                                                                                                                                                if al_truthy(rs_chk)
-                                                                                                                                                                                                else None
-                                                                                                                                                                                            )
-                                                                                                                                                                                            if al_truthy(ts_chk)
-                                                                                                                                                                                            else None
-                                                                                                                                                                                        )
-                                                                                                                                                                                        if al_truthy(js_chk)
+                                                                                                                                                                                        ((cmp_ok if al_truthy(cpp_chk) else None) if al_truthy(erl_chk) else None)
+                                                                                                                                                                                        if al_truthy(go_chk)
                                                                                                                                                                                         else None
                                                                                                                                                                                     )
-                                                                                                                                                                                    if al_truthy(py_chk)
+                                                                                                                                                                                    if al_truthy(rs_chk)
                                                                                                                                                                                     else None
                                                                                                                                                                                 )
-                                                                                                                                                                                if al_truthy(js_run)
+                                                                                                                                                                                if al_truthy(ts_chk)
                                                                                                                                                                                 else None
                                                                                                                                                                             )
-                                                                                                                                                                            if al_truthy(py_run)
+                                                                                                                                                                            if al_truthy(js_chk)
                                                                                                                                                                             else None
                                                                                                                                                                         )
-                                                                                                                                                                        if al_truthy(cppx_ok)
+                                                                                                                                                                        if al_truthy(py_chk)
                                                                                                                                                                         else None
                                                                                                                                                                     )
-                                                                                                                                                                    if al_truthy(cpp_ok)
+                                                                                                                                                                    if al_truthy(js_run)
                                                                                                                                                                     else None
                                                                                                                                                                 )
-                                                                                                                                                                if al_truthy(erl_ok)
+                                                                                                                                                                if al_truthy(py_run)
                                                                                                                                                                 else None
                                                                                                                                                             )
-                                                                                                                                                            if al_truthy(rs_ok)
+                                                                                                                                                            if al_truthy(cppx_ok)
                                                                                                                                                             else None
                                                                                                                                                         )
-                                                                                                                                                        if al_truthy(go_ok)
+                                                                                                                                                        if al_truthy(cpp_ok)
                                                                                                                                                         else None
                                                                                                                                                     )
-                                                                                                                                                    if al_truthy(ts_ok)
+                                                                                                                                                    if al_truthy(erl_ok)
                                                                                                                                                     else None
                                                                                                                                                 )
-                                                                                                                                                if al_truthy(js_syn_ok)
+                                                                                                                                                if al_truthy(rs_ok)
                                                                                                                                                 else None
                                                                                                                                             )
-                                                                                                                                            if al_truthy(py_syn_ok)
+                                                                                                                                            if al_truthy(go_ok)
                                                                                                                                             else None
-                                                                                                                                        ))
-                                                                                                                            )(xar_st_t9a_cpp_ok(cpp_out, cpp_x))
-                                                                                                                    )(xar_st_t9a_cmp_ok(cmp_src, cmp_ast))
-                                                                                                            )(xar_st_t9a_erl_ok(erl_out))
-                                                                                                    )(xar_st_t9a_go_ok(go_out))
-                                                                                            )((
-                                                                                                    xar_has_all(
-                                                                                                        rs_live,
-                                                                                                        "pub type Nested = AlienVal<(i64, String, bool)>;",
-                                                                                                        "pub fn t9a_rs_union(x: AlienVal<(i64, String)>) -> AlienVal<(i64, String)> {",
-                                                                                                        "pub fn t9a_rs_pid(p: Pid<i64>) -> Pid<i64> {",
-                                                                                                        "pub fn t9a_rs_rest(a: i64, xs: Vec<i64>) -> i64 {",
-                                                                                                        "(t9a_rs_rest(1, vec![2, 3, 4]) + t9a_rs_rest(5, vec![]))"
-                                                                                                    )
-                                                                                                    if al_truthy(xar_st_t9a_rs_ok(rs))
-                                                                                                    else None
-                                                                                                ))
-                                                                                    )(xar_st_t9a_ts_ok(ts))
-                                                                            )(xar_st_t9a_js_ok(js))
-                                                                    )(xar_st_t9a_py_ok(py))
-                                                            )(xar_st_run_py(td, "t9a-types python", py, xar_st_t9a_py_tail(), "19"))
-                                                    )(*(xar_exec_expect(
-                                                            "node",
-                                                            nodeb,
-                                                            [nodeb, "-"],
-                                                            (js + "\n" + xar_st_t9a_js_tail()),
-                                                            "19",
-                                                            "t9a-types node",
-                                                            (td + "/x")
-                                                        )))
-                                            )(xar_which_cached("node", td))
-                                        )
-                                    )
-                            )(xar_st_m_rs(cx_src, cx_forms, "cpp", None))
-                    )(xar_st_m_rs(src, forms, "cpp", None))
-            )(xar_st_m_rs(rs_src, rs_forms, "rust", None))
-        )
+                                                                                                                                        )
+                                                                                                                                        if al_truthy(ts_ok)
+                                                                                                                                        else None
+                                                                                                                                    )
+                                                                                                                                    if al_truthy(js_syn_ok)
+                                                                                                                                    else None
+                                                                                                                                )
+                                                                                                                                if al_truthy(py_syn_ok)
+                                                                                                                                else None
+                                                                                                                            ))
+                                                                                                                )(xar_st_t9a_cpp_ok(cpp_out, cpp_x))
+                                                                                                        )(xar_st_t9a_cmp_ok(cmp_src, cmp_ast))
+                                                                                                )(xar_st_t9a_erl_ok(erl_out))
+                                                                                        )(xar_st_t9a_go_ok(go_out))
+                                                                                )((
+                                                                                        xar_has_all(
+                                                                                            rs_live,
+                                                                                            "pub type Nested = AlienVal<(i64, String, bool)>;",
+                                                                                            "pub fn t9a_rs_union(x: AlienVal<(i64, String)>) -> AlienVal<(i64, String)> {",
+                                                                                            "pub fn t9a_rs_pid(p: Pid<i64>) -> Pid<i64> {",
+                                                                                            "pub fn t9a_rs_rest(a: i64, xs: Vec<i64>) -> i64 {",
+                                                                                            "(t9a_rs_rest(1, vec![2, 3, 4]) + t9a_rs_rest(5, vec![]))"
+                                                                                        )
+                                                                                        if al_truthy(xar_st_t9a_rs_ok(rs))
+                                                                                        else None
+                                                                                    ))
+                                                                        )(xar_st_t9a_ts_ok(ts))
+                                                                )(xar_st_t9a_js_ok(js))
+                                                        )(xar_st_t9a_py_ok(py))
+                                                )(xar_st_run_py(td, "t9a-types python", py, xar_st_t9a_py_tail(), "19"))
+                                        )(*(xar_exec_expect(
+                                                "node",
+                                                nodeb,
+                                                [nodeb, "-"],
+                                                (js + "\n" + xar_st_t9a_js_tail()),
+                                                "19",
+                                                "t9a-types node",
+                                                (td + "/x")
+                                            )))
+                                )(xar_which_cached("node", td))))
+                        )(xar_st_m_rs(cx_src, cx_forms, "cpp", None))
+                )(xar_st_m_rs(src, forms, "cpp", None))
+        )(xar_st_m_rs(rs_src, rs_forms, "rust", None)))
 
 # Write one rendered C++20 test program to a temporary `.cpp` file, syntax-check via `g++ -std=c++20 -fsyntax-only`, and unlink it.
 # !caps: (!io !fs !exec)
@@ -3266,86 +3150,73 @@ def xar_st_t9a_fixes(td):
         forms = tail(pres)
         rs_forms = tail(rs_pres)
         or_forms = tail(or_pres)
-        return xar_st_m_render_src(
-            src,
-            forms,
-            py("py")(js("js"), ts("ts"), rs("rust"), go_out(_go), erl_out("erl"), cpp_out("cpp")),
-            (
-                lambda rs_live:
-                    (
-                        lambda or_cpp:
-                            (
-                                lambda cmp_src:
-                                    xar_with_py_js_check(
-                                        td,
-                                        "t9afix",
-                                        py,
-                                        js,
-                                        py_syn_ok,
-                                        py_syn_err,
-                                        js_syn_ok,
-                                        js_syn_err,
-                                        xar_st_m_with_val(
-                                            td,
-                                            (ts_ok(ts_err, "t9a_fix.ts", ts, "ts"))(
-                                                go_ok(go_err, "t9a_fix.go", go_out, "go"),
-                                                rs_ok(rs_err, "t9a_fix.rs", rs_live, "rust"),
-                                                erl_ok(erl_err, "alien_mod.erl", erl_out, "erl"),
-                                                cpp_ok(cpp_err, "t9a_fix_cpp.cpp", cpp_out, "cpp"),
-                                                orc_ok(orc_err, "t9a_fix_or.cpp", or_cpp, "cpp")
-                                            ),
-                                            (
-                                                lambda nodeb:
-                                                    (
-                                                        lambda js_run, js_det:
-                                                            (
-                                                                lambda py_run:
-                                                                    (
-                                                                        lambda py_chk:
-                                                                            (
-                                                                                lambda js_chk:
-                                                                                    (
-                                                                                        lambda ts_chk:
-                                                                                            (
-                                                                                                lambda rs_chk:
-                                                                                                    (
-                                                                                                        lambda go_chk:
-                                                                                                            (
-                                                                                                                lambda erl_chk:
-                                                                                                                    (
-                                                                                                                        lambda cpp_chk:
-                                                                                                                            (
-                                                                                                                                lambda cmp_chk:
+        return xar_st_m_render_src(src, forms, py("py")(js("js"), ts("ts"), rs("rust"), go_out(_go), erl_out("erl"), cpp_out("cpp")), (
+            lambda rs_live:
+                (
+                    lambda or_cpp:
+                        (
+                            lambda cmp_src:
+                                xar_with_py_js_check(td, "t9afix", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (ts_ok(ts_err, "t9a_fix.ts", ts, "ts"))(
+                                    go_ok(go_err, "t9a_fix.go", go_out, "go"),
+                                    rs_ok(rs_err, "t9a_fix.rs", rs_live, "rust"),
+                                    erl_ok(erl_err, "alien_mod.erl", erl_out, "erl"),
+                                    cpp_ok(cpp_err, "t9a_fix_cpp.cpp", cpp_out, "cpp"),
+                                    orc_ok(orc_err, "t9a_fix_or.cpp", or_cpp, "cpp")
+                                ), (
+                                    lambda nodeb:
+                                        (
+                                            lambda js_run, js_det:
+                                                (
+                                                    lambda py_run:
+                                                        (
+                                                            lambda py_chk:
+                                                                (
+                                                                    lambda js_chk:
+                                                                        (
+                                                                            lambda ts_chk:
+                                                                                (
+                                                                                    lambda rs_chk:
+                                                                                        (
+                                                                                            lambda go_chk:
+                                                                                                (
+                                                                                                    lambda erl_chk:
+                                                                                                        (
+                                                                                                            lambda cpp_chk:
+                                                                                                                (
+                                                                                                                    lambda cmp_chk:
+                                                                                                                        (
+                                                                                                                            lambda ok:
+                                                                                                                                xar_st_report(
+                                                                                                                                    "t9a-fixes",
+                                                                                                                                    ok,
                                                                                                                                     (
-                                                                                                                                        lambda ok:
-                                                                                                                                            xar_st_report(
-                                                                                                                                                "t9a-fixes",
-                                                                                                                                                ok,
-                                                                                                                                                (
-                                                                                                                                                    ("H14 aliased &rest elements, H15 narrowed union/nullable returns, H16 packed &rest lambdas, H17 (or T nil) nullables across all 8 targets + py/js run=44 + TS/gofmt/rustc/erlc/g++ -std=c++20 (t9a_or_basic_ok too)" + xar_live_skip_note(js_det, ""))
-                                                                                                                                                    if al_truthy(ok)
-                                                                                                                                                    else (xar_st_m_okstrs(
-                                                                                                                                                        "py-syn"(py_syn_ok, py_syn_err),
-                                                                                                                                                        "js-syn"(js_syn_ok, js_syn_err),
-                                                                                                                                                        "ts"(ts_ok, ts_err),
-                                                                                                                                                        "go"(go_ok, go_err),
-                                                                                                                                                        "rs"(rs_ok, rs_err),
-                                                                                                                                                        "erl"(erl_ok, erl_err),
-                                                                                                                                                        "cpp"(cpp_ok, cpp_err),
-                                                                                                                                                        "or-cpp"(orc_ok, orc_err)
-                                                                                                                                                    ) + " py-run=" + xar_st_m_tf(py_run) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
-                                                                                                                                                        "py"(py_chk),
-                                                                                                                                                        "js"(js_chk),
-                                                                                                                                                        "ts-c"(ts_chk),
-                                                                                                                                                        "rs-c"(rs_chk),
-                                                                                                                                                        "go-c"(go_chk),
-                                                                                                                                                        "erl-c"(erl_chk),
-                                                                                                                                                        "cpp-c"(cpp_chk),
-                                                                                                                                                        "cmp"(cmp_chk)
-                                                                                                                                                    ))
-                                                                                                                                                )
-                                                                                                                                            )
-                                                                                                                                    )((
+                                                                                                                                        ("H14 aliased &rest elements, H15 narrowed union/nullable returns, H16 packed &rest lambdas, H17 (or T nil) nullables across all 8 targets + py/js run=44 + TS/gofmt/rustc/erlc/g++ -std=c++20 (t9a_or_basic_ok too)" + xar_live_skip_note(js_det, ""))
+                                                                                                                                        if al_truthy(ok)
+                                                                                                                                        else (xar_st_m_okstrs(
+                                                                                                                                            "py-syn"(py_syn_ok, py_syn_err),
+                                                                                                                                            "js-syn"(js_syn_ok, js_syn_err),
+                                                                                                                                            "ts"(ts_ok, ts_err),
+                                                                                                                                            "go"(go_ok, go_err),
+                                                                                                                                            "rs"(rs_ok, rs_err),
+                                                                                                                                            "erl"(erl_ok, erl_err),
+                                                                                                                                            "cpp"(cpp_ok, cpp_err),
+                                                                                                                                            "or-cpp"(orc_ok, orc_err)
+                                                                                                                                        ) + " py-run=" + xar_st_m_tf(py_run) + " js-run=" + ("t" if al_truthy(js_run) else ("nil(" + js_det + ")")) + xar_st_m_flags(
+                                                                                                                                            "py"(py_chk),
+                                                                                                                                            "js"(js_chk),
+                                                                                                                                            "ts-c"(ts_chk),
+                                                                                                                                            "rs-c"(rs_chk),
+                                                                                                                                            "go-c"(go_chk),
+                                                                                                                                            "erl-c"(erl_chk),
+                                                                                                                                            "cpp-c"(cpp_chk),
+                                                                                                                                            "cmp"(cmp_chk)
+                                                                                                                                        ))
+                                                                                                                                    )
+                                                                                                                                )
+                                                                                                                        )((
+                                                                                                                                (
+                                                                                                                                    (
+                                                                                                                                        (
                                                                                                                                             (
                                                                                                                                                 (
                                                                                                                                                     (
@@ -3357,80 +3228,74 @@ def xar_st_t9a_fixes(td):
                                                                                                                                                                             (
                                                                                                                                                                                 (
                                                                                                                                                                                     (
-                                                                                                                                                                                        (
-                                                                                                                                                                                            (
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    ((cmp_chk if al_truthy(cpp_chk) else None) if al_truthy(erl_chk) else None)
-                                                                                                                                                                                                    if al_truthy(go_chk)
-                                                                                                                                                                                                    else None
-                                                                                                                                                                                                )
-                                                                                                                                                                                                if al_truthy(rs_chk)
-                                                                                                                                                                                                else None
-                                                                                                                                                                                            )
-                                                                                                                                                                                            if al_truthy(ts_chk)
-                                                                                                                                                                                            else None
-                                                                                                                                                                                        )
-                                                                                                                                                                                        if al_truthy(js_chk)
+                                                                                                                                                                                        ((cmp_chk if al_truthy(cpp_chk) else None) if al_truthy(erl_chk) else None)
+                                                                                                                                                                                        if al_truthy(go_chk)
                                                                                                                                                                                         else None
                                                                                                                                                                                     )
-                                                                                                                                                                                    if al_truthy(py_chk)
+                                                                                                                                                                                    if al_truthy(rs_chk)
                                                                                                                                                                                     else None
                                                                                                                                                                                 )
-                                                                                                                                                                                if al_truthy(js_run)
+                                                                                                                                                                                if al_truthy(ts_chk)
                                                                                                                                                                                 else None
                                                                                                                                                                             )
-                                                                                                                                                                            if al_truthy(py_run)
+                                                                                                                                                                            if al_truthy(js_chk)
                                                                                                                                                                             else None
                                                                                                                                                                         )
-                                                                                                                                                                        if al_truthy(orc_ok)
+                                                                                                                                                                        if al_truthy(py_chk)
                                                                                                                                                                         else None
                                                                                                                                                                     )
-                                                                                                                                                                    if al_truthy(cpp_ok)
+                                                                                                                                                                    if al_truthy(js_run)
                                                                                                                                                                     else None
                                                                                                                                                                 )
-                                                                                                                                                                if al_truthy(erl_ok)
+                                                                                                                                                                if al_truthy(py_run)
                                                                                                                                                                 else None
                                                                                                                                                             )
-                                                                                                                                                            if al_truthy(rs_ok)
+                                                                                                                                                            if al_truthy(orc_ok)
                                                                                                                                                             else None
                                                                                                                                                         )
-                                                                                                                                                        if al_truthy(go_ok)
+                                                                                                                                                        if al_truthy(cpp_ok)
                                                                                                                                                         else None
                                                                                                                                                     )
-                                                                                                                                                    if al_truthy(ts_ok)
+                                                                                                                                                    if al_truthy(erl_ok)
                                                                                                                                                     else None
                                                                                                                                                 )
-                                                                                                                                                if al_truthy(js_syn_ok)
+                                                                                                                                                if al_truthy(rs_ok)
                                                                                                                                                 else None
                                                                                                                                             )
-                                                                                                                                            if al_truthy(py_syn_ok)
+                                                                                                                                            if al_truthy(go_ok)
                                                                                                                                             else None
-                                                                                                                                        ))
-                                                                                                                            )(xar_has_all(cmp_src, "(type T9afNullI (or i64 nil))", "((a i64) &rest (xs T9afIds))"))
-                                                                                                                    )(xar_st_t9a_fix_cpp_ok(cpp_out))
-                                                                                                            )(xar_st_t9a_fix_erl_ok(erl_out))
-                                                                                                    )(xar_st_t9a_fix_go_ok(go_out))
-                                                                                            )(xar_st_t9a_fix_rs_ok(rs, rs_live))
-                                                                                    )(xar_st_t9a_fix_ts_ok(ts))
-                                                                            )(xar_st_t9a_fix_js_ok(js))
-                                                                    )(xar_st_t9a_fix_py_ok(py))
-                                                            )(xar_st_run_py(td, "t9a-fixes python", py, xar_st_t9a_fix_py_tail(), "44"))
-                                                    )(*(xar_exec_expect(
-                                                            "node",
-                                                            nodeb,
-                                                            [nodeb, "-"],
-                                                            (js + "\n" + xar_st_t9a_fix_js_tail()),
-                                                            "44",
-                                                            "t9a-fixes node",
-                                                            (td + "/x")
-                                                        )))
-                                            )(xar_which_cached("node", td))
-                                        )
-                                    )
-                            )(xar_st_m_rcmp_src(src, forms, {}))
-                    )(xar_st_m_rs(or_src, or_forms, "cpp", None))
-            )(xar_st_m_rs(rs_src, rs_forms, "rust", None))
-        )
+                                                                                                                                        )
+                                                                                                                                        if al_truthy(ts_ok)
+                                                                                                                                        else None
+                                                                                                                                    )
+                                                                                                                                    if al_truthy(js_syn_ok)
+                                                                                                                                    else None
+                                                                                                                                )
+                                                                                                                                if al_truthy(py_syn_ok)
+                                                                                                                                else None
+                                                                                                                            ))
+                                                                                                                )(xar_has_all(cmp_src, "(type T9afNullI (or i64 nil))", "((a i64) &rest (xs T9afIds))"))
+                                                                                                        )(xar_st_t9a_fix_cpp_ok(cpp_out))
+                                                                                                )(xar_st_t9a_fix_erl_ok(erl_out))
+                                                                                        )(xar_st_t9a_fix_go_ok(go_out))
+                                                                                )(xar_st_t9a_fix_rs_ok(rs, rs_live))
+                                                                        )(xar_st_t9a_fix_ts_ok(ts))
+                                                                )(xar_st_t9a_fix_js_ok(js))
+                                                        )(xar_st_t9a_fix_py_ok(py))
+                                                )(xar_st_run_py(td, "t9a-fixes python", py, xar_st_t9a_fix_py_tail(), "44"))
+                                        )(*(xar_exec_expect(
+                                                "node",
+                                                nodeb,
+                                                [nodeb, "-"],
+                                                (js + "\n" + xar_st_t9a_fix_js_tail()),
+                                                "44",
+                                                "t9a-fixes node",
+                                                (td + "/x")
+                                            )))
+                                )(xar_which_cached("node", td))))
+                        )(xar_st_m_rcmp_src(src, forms, {}))
+                )(xar_st_m_rs(or_src, or_forms, "cpp", None))
+        )(xar_st_m_rs(rs_src, rs_forms, "rust", None)))
 
 # Build a `depth`-deep nested `(pt-x (pt-x ... p))` Alien expression to verify O(N) rendering (C-C7 regression guard).
 def xar_st_cpp_nest_acc(depth, inner):

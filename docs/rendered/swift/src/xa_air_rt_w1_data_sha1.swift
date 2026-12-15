@@ -511,178 +511,170 @@ private func xaAirRtW1dHmacSha1Routines() -> Any? {
 
 /// Generated routine `rt_w1d_aes_dec_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES decryption in place.
 private func xaAirRtW1dAesDecPlanesRoutine() -> Any? {
-    return [
-        "routine",
-        "rt_w1d_aes_dec_planes",
-        [["rkp", "ptr"], ["nr", "i64"], ["pl", "ptr"]],
-        "->",
-        nil,
-        ["attrs", "noguard"],
+    return ["routine", "rt_w1d_aes_dec_planes", [["rkp", "ptr"], ["nr", "i64"], ["pl", "ptr"]], "->", nil, ["attrs", "noguard"], [
+        "let*",
         [
-            "let*",
+            ["top", "i64", ["shl", "nr", 6]],
+            ["p0", "i64", ["xor", ["load", "i64", "pl", 0], ["load", "i64", "rkp", "top"]]],
+            ["p1", "i64", ["xor", ["load", "i64", "pl", 8], ["load", "i64", "rkp", ["+", "top", 8]]]],
+            ["p2", "i64", ["xor", ["load", "i64", "pl", 16], ["load", "i64", "rkp", ["+", "top", 16]]]],
+            ["p3", "i64", ["xor", ["load", "i64", "pl", 24], ["load", "i64", "rkp", ["+", "top", 24]]]],
+            ["p4", "i64", ["xor", ["load", "i64", "pl", 32], ["load", "i64", "rkp", ["+", "top", 32]]]],
+            ["p5", "i64", ["xor", ["load", "i64", "pl", 40], ["load", "i64", "rkp", ["+", "top", 40]]]],
+            ["p6", "i64", ["xor", ["load", "i64", "pl", 48], ["load", "i64", "rkp", ["+", "top", 48]]]],
+            ["p7", "i64", ["xor", ["load", "i64", "pl", 56], ["load", "i64", "rkp", ["+", "top", 56]]]],
+            ["r", "i64", ["-", "nr", 1]]
+        ],
+        [
+            "while",
+            [">=", "r", 0],
             [
-                ["top", "i64", ["shl", "nr", 6]],
-                ["p0", "i64", ["xor", ["load", "i64", "pl", 0], ["load", "i64", "rkp", "top"]]],
-                ["p1", "i64", ["xor", ["load", "i64", "pl", 8], ["load", "i64", "rkp", ["+", "top", 8]]]],
-                ["p2", "i64", ["xor", ["load", "i64", "pl", 16], ["load", "i64", "rkp", ["+", "top", 16]]]],
-                ["p3", "i64", ["xor", ["load", "i64", "pl", 24], ["load", "i64", "rkp", ["+", "top", 24]]]],
-                ["p4", "i64", ["xor", ["load", "i64", "pl", 32], ["load", "i64", "rkp", ["+", "top", 32]]]],
-                ["p5", "i64", ["xor", ["load", "i64", "pl", 40], ["load", "i64", "rkp", ["+", "top", 40]]]],
-                ["p6", "i64", ["xor", ["load", "i64", "pl", 48], ["load", "i64", "rkp", ["+", "top", 48]]]],
-                ["p7", "i64", ["xor", ["load", "i64", "pl", 56], ["load", "i64", "rkp", ["+", "top", 56]]]],
-                ["r", "i64", ["-", "nr", 1]]
-            ],
-            [
-                "while",
-                [">=", "r", 0],
+                "let*",
                 [
-                    "let*",
+                    ["ro", "i64", ["shl", "r", 6]],
+                    ["q0", "i64", xaAirRtW1dAesIsr("p0")],
+                    ["q1", "i64", xaAirRtW1dAesIsr("p1")],
+                    ["q2", "i64", xaAirRtW1dAesIsr("p2")],
+                    ["q3", "i64", xaAirRtW1dAesIsr("p3")],
+                    ["q4", "i64", xaAirRtW1dAesIsr("p4")],
+                    ["q5", "i64", xaAirRtW1dAesIsr("p5")],
+                    ["q6", "i64", xaAirRtW1dAesIsr("p6")],
+                    ["q7", "i64", xaAirRtW1dAesIsr("p7")],
+                    ["a0", "i64", ["xor", ["xor", "q7", "q5"], ["xor", "q2", -1]]],
+                    ["a1", "i64", ["xor", ["xor", "q0", "q6"], "q3"]],
+                    ["a2", "i64", ["xor", ["xor", "q1", "q7"], ["xor", "q4", -1]]],
+                    ["a3", "i64", ["xor", ["xor", "q2", "q0"], "q5"]],
+                    ["a4", "i64", ["xor", ["xor", "q3", "q1"], "q6"]],
+                    ["a5", "i64", ["xor", ["xor", "q4", "q2"], "q7"]],
+                    ["a6", "i64", ["xor", ["xor", "q5", "q3"], "q0"]],
+                    ["a7", "i64", ["xor", ["xor", "q6", "q4"], "q1"]]
+                ],
+                xaAirRtW1dAesBpSbox(
+                    -1,
+                    ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"],
+                    ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"],
                     [
-                        ["ro", "i64", ["shl", "r", 6]],
-                        ["q0", "i64", xaAirRtW1dAesIsr("p0")],
-                        ["q1", "i64", xaAirRtW1dAesIsr("p1")],
-                        ["q2", "i64", xaAirRtW1dAesIsr("p2")],
-                        ["q3", "i64", xaAirRtW1dAesIsr("p3")],
-                        ["q4", "i64", xaAirRtW1dAesIsr("p4")],
-                        ["q5", "i64", xaAirRtW1dAesIsr("p5")],
-                        ["q6", "i64", xaAirRtW1dAesIsr("p6")],
-                        ["q7", "i64", xaAirRtW1dAesIsr("p7")],
-                        ["a0", "i64", ["xor", ["xor", "q7", "q5"], ["xor", "q2", -1]]],
-                        ["a1", "i64", ["xor", ["xor", "q0", "q6"], "q3"]],
-                        ["a2", "i64", ["xor", ["xor", "q1", "q7"], ["xor", "q4", -1]]],
-                        ["a3", "i64", ["xor", ["xor", "q2", "q0"], "q5"]],
-                        ["a4", "i64", ["xor", ["xor", "q3", "q1"], "q6"]],
-                        ["a5", "i64", ["xor", ["xor", "q4", "q2"], "q7"]],
-                        ["a6", "i64", ["xor", ["xor", "q5", "q3"], "q0"]],
-                        ["a7", "i64", ["xor", ["xor", "q6", "q4"], "q1"]]
-                    ],
-                    xaAirRtW1dAesBpSbox(
-                        -1,
-                        ["a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"],
-                        ["s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"],
+                        "let*",
                         [
-                            "let*",
                             [
+                                "c0",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s7", "s5"], ["xor", "s2", -1]], ["load", "i64", "rkp", "ro"]]
+                            ],
+                            [
+                                "c1",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s0", "s6"], "s3"], ["load", "i64", "rkp", ["+", "ro", 8]]]
+                            ],
+                            [
+                                "c2",
+                                "i64",
                                 [
-                                    "c0",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s7", "s5"], ["xor", "s2", -1]], ["load", "i64", "rkp", "ro"]]
-                                ],
-                                [
-                                    "c1",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s0", "s6"], "s3"], ["load", "i64", "rkp", ["+", "ro", 8]]]
-                                ],
-                                [
-                                    "c2",
-                                    "i64",
-                                    [
-                                        "xor",
-                                        ["xor", ["xor", "s1", "s7"], ["xor", "s4", -1]],
-                                        ["load", "i64", "rkp", ["+", "ro", 16]]
-                                    ]
-                                ],
-                                [
-                                    "c3",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s2", "s0"], "s5"], ["load", "i64", "rkp", ["+", "ro", 24]]]
-                                ],
-                                [
-                                    "c4",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s3", "s1"], "s6"], ["load", "i64", "rkp", ["+", "ro", 32]]]
-                                ],
-                                [
-                                    "c5",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s4", "s2"], "s7"], ["load", "i64", "rkp", ["+", "ro", 40]]]
-                                ],
-                                [
-                                    "c6",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s5", "s3"], "s0"], ["load", "i64", "rkp", ["+", "ro", 48]]]
-                                ],
-                                [
-                                    "c7",
-                                    "i64",
-                                    ["xor", ["xor", ["xor", "s6", "s4"], "s1"], ["load", "i64", "rkp", ["+", "ro", 56]]]
+                                    "xor",
+                                    ["xor", ["xor", "s1", "s7"], ["xor", "s4", -1]],
+                                    ["load", "i64", "rkp", ["+", "ro", 16]]
                                 ]
                             ],
                             [
-                                "if",
-                                [">", "r", 0],
+                                "c3",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s2", "s0"], "s5"], ["load", "i64", "rkp", ["+", "ro", 24]]]
+                            ],
+                            [
+                                "c4",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s3", "s1"], "s6"], ["load", "i64", "rkp", ["+", "ro", 32]]]
+                            ],
+                            [
+                                "c5",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s4", "s2"], "s7"], ["load", "i64", "rkp", ["+", "ro", 40]]]
+                            ],
+                            [
+                                "c6",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s5", "s3"], "s0"], ["load", "i64", "rkp", ["+", "ro", 48]]]
+                            ],
+                            [
+                                "c7",
+                                "i64",
+                                ["xor", ["xor", ["xor", "s6", "s4"], "s1"], ["load", "i64", "rkp", ["+", "ro", 56]]]
+                            ]
+                        ],
+                        [
+                            "if",
+                            [">", "r", 0],
+                            [
+                                "let*",
                                 [
-                                    "let*",
-                                    [
-                                        ["d0", "i64", ["xor", "c0", xaAirRtW1dAesRr2("c0")]],
-                                        ["d1", "i64", ["xor", "c1", xaAirRtW1dAesRr2("c1")]],
-                                        ["d2", "i64", ["xor", "c2", xaAirRtW1dAesRr2("c2")]],
-                                        ["d3", "i64", ["xor", "c3", xaAirRtW1dAesRr2("c3")]],
-                                        ["d4", "i64", ["xor", "c4", xaAirRtW1dAesRr2("c4")]],
-                                        ["d5", "i64", ["xor", "c5", xaAirRtW1dAesRr2("c5")]],
-                                        ["d6", "i64", ["xor", "c6", xaAirRtW1dAesRr2("c6")]],
-                                        ["d7", "i64", ["xor", "c7", xaAirRtW1dAesRr2("c7")]],
-                                        ["b0", "i64", ["xor", "c0", "d6"]],
-                                        ["b1", "i64", ["xor", "c1", ["xor", "d7", "d6"]]],
-                                        ["b2", "i64", ["xor", "c2", ["xor", "d0", "d7"]]],
-                                        ["b3", "i64", ["xor", "c3", ["xor", "d1", "d6"]]],
-                                        ["b4", "i64", ["xor", "c4", ["xor", ["xor", "d2", "d7"], "d6"]]],
-                                        ["b5", "i64", ["xor", "c5", ["xor", "d3", "d7"]]],
-                                        ["b6", "i64", ["xor", "c6", "d4"]],
-                                        ["b7", "i64", ["xor", "c7", "d5"]],
-                                        ["v0", "i64", xaAirRtW1dAesRr1("b0")],
-                                        ["v1", "i64", xaAirRtW1dAesRr1("b1")],
-                                        ["v2", "i64", xaAirRtW1dAesRr1("b2")],
-                                        ["v3", "i64", xaAirRtW1dAesRr1("b3")],
-                                        ["v4", "i64", xaAirRtW1dAesRr1("b4")],
-                                        ["v5", "i64", xaAirRtW1dAesRr1("b5")],
-                                        ["v6", "i64", xaAirRtW1dAesRr1("b6")],
-                                        ["v7", "i64", xaAirRtW1dAesRr1("b7")],
-                                        ["t0", "i64", ["xor", "b0", "v0"]],
-                                        ["t1", "i64", ["xor", "b1", "v1"]],
-                                        ["t2", "i64", ["xor", "b2", "v2"]],
-                                        ["t3", "i64", ["xor", "b3", "v3"]],
-                                        ["t4", "i64", ["xor", "b4", "v4"]],
-                                        ["t5", "i64", ["xor", "b5", "v5"]],
-                                        ["t6", "i64", ["xor", "b6", "v6"]],
-                                        ["t7", "i64", ["xor", "b7", "v7"]]
-                                    ],
-                                    ["set!", "p0", ["xor", ["xor", "t7", "v0"], xaAirRtW1dAesRr2("t0")]],
-                                    ["set!", "p1", ["xor", ["xor", ["xor", "t0", "t7"], "v1"], xaAirRtW1dAesRr2("t1")]],
-                                    ["set!", "p2", ["xor", ["xor", "t1", "v2"], xaAirRtW1dAesRr2("t2")]],
-                                    ["set!", "p3", ["xor", ["xor", ["xor", "t2", "t7"], "v3"], xaAirRtW1dAesRr2("t3")]],
-                                    ["set!", "p4", ["xor", ["xor", ["xor", "t3", "t7"], "v4"], xaAirRtW1dAesRr2("t4")]],
-                                    ["set!", "p5", ["xor", ["xor", "t4", "v5"], xaAirRtW1dAesRr2("t5")]],
-                                    ["set!", "p6", ["xor", ["xor", "t5", "v6"], xaAirRtW1dAesRr2("t6")]],
-                                    ["set!", "p7", ["xor", ["xor", "t6", "v7"], xaAirRtW1dAesRr2("t7")]]
+                                    ["d0", "i64", ["xor", "c0", xaAirRtW1dAesRr2("c0")]],
+                                    ["d1", "i64", ["xor", "c1", xaAirRtW1dAesRr2("c1")]],
+                                    ["d2", "i64", ["xor", "c2", xaAirRtW1dAesRr2("c2")]],
+                                    ["d3", "i64", ["xor", "c3", xaAirRtW1dAesRr2("c3")]],
+                                    ["d4", "i64", ["xor", "c4", xaAirRtW1dAesRr2("c4")]],
+                                    ["d5", "i64", ["xor", "c5", xaAirRtW1dAesRr2("c5")]],
+                                    ["d6", "i64", ["xor", "c6", xaAirRtW1dAesRr2("c6")]],
+                                    ["d7", "i64", ["xor", "c7", xaAirRtW1dAesRr2("c7")]],
+                                    ["b0", "i64", ["xor", "c0", "d6"]],
+                                    ["b1", "i64", ["xor", "c1", ["xor", "d7", "d6"]]],
+                                    ["b2", "i64", ["xor", "c2", ["xor", "d0", "d7"]]],
+                                    ["b3", "i64", ["xor", "c3", ["xor", "d1", "d6"]]],
+                                    ["b4", "i64", ["xor", "c4", ["xor", ["xor", "d2", "d7"], "d6"]]],
+                                    ["b5", "i64", ["xor", "c5", ["xor", "d3", "d7"]]],
+                                    ["b6", "i64", ["xor", "c6", "d4"]],
+                                    ["b7", "i64", ["xor", "c7", "d5"]],
+                                    ["v0", "i64", xaAirRtW1dAesRr1("b0")],
+                                    ["v1", "i64", xaAirRtW1dAesRr1("b1")],
+                                    ["v2", "i64", xaAirRtW1dAesRr1("b2")],
+                                    ["v3", "i64", xaAirRtW1dAesRr1("b3")],
+                                    ["v4", "i64", xaAirRtW1dAesRr1("b4")],
+                                    ["v5", "i64", xaAirRtW1dAesRr1("b5")],
+                                    ["v6", "i64", xaAirRtW1dAesRr1("b6")],
+                                    ["v7", "i64", xaAirRtW1dAesRr1("b7")],
+                                    ["t0", "i64", ["xor", "b0", "v0"]],
+                                    ["t1", "i64", ["xor", "b1", "v1"]],
+                                    ["t2", "i64", ["xor", "b2", "v2"]],
+                                    ["t3", "i64", ["xor", "b3", "v3"]],
+                                    ["t4", "i64", ["xor", "b4", "v4"]],
+                                    ["t5", "i64", ["xor", "b5", "v5"]],
+                                    ["t6", "i64", ["xor", "b6", "v6"]],
+                                    ["t7", "i64", ["xor", "b7", "v7"]]
                                 ],
-                                [
-                                    "progn",
-                                    ["set!", "p0", "c0"],
-                                    ["set!", "p1", "c1"],
-                                    ["set!", "p2", "c2"],
-                                    ["set!", "p3", "c3"],
-                                    ["set!", "p4", "c4"],
-                                    ["set!", "p5", "c5"],
-                                    ["set!", "p6", "c6"],
-                                    ["set!", "p7", "c7"]
-                                ]
+                                ["set!", "p0", ["xor", ["xor", "t7", "v0"], xaAirRtW1dAesRr2("t0")]],
+                                ["set!", "p1", ["xor", ["xor", ["xor", "t0", "t7"], "v1"], xaAirRtW1dAesRr2("t1")]],
+                                ["set!", "p2", ["xor", ["xor", "t1", "v2"], xaAirRtW1dAesRr2("t2")]],
+                                ["set!", "p3", ["xor", ["xor", ["xor", "t2", "t7"], "v3"], xaAirRtW1dAesRr2("t3")]],
+                                ["set!", "p4", ["xor", ["xor", ["xor", "t3", "t7"], "v4"], xaAirRtW1dAesRr2("t4")]],
+                                ["set!", "p5", ["xor", ["xor", "t4", "v5"], xaAirRtW1dAesRr2("t5")]],
+                                ["set!", "p6", ["xor", ["xor", "t5", "v6"], xaAirRtW1dAesRr2("t6")]],
+                                ["set!", "p7", ["xor", ["xor", "t6", "v7"], xaAirRtW1dAesRr2("t7")]]
+                            ],
+                            [
+                                "progn",
+                                ["set!", "p0", "c0"],
+                                ["set!", "p1", "c1"],
+                                ["set!", "p2", "c2"],
+                                ["set!", "p3", "c3"],
+                                ["set!", "p4", "c4"],
+                                ["set!", "p5", "c5"],
+                                ["set!", "p6", "c6"],
+                                ["set!", "p7", "c7"]
                             ]
                         ]
-                    ),
-                    ["set!", "r", ["-", "r", 1]]
-                ]
-            ],
-            ["store", "i64", "pl", 0, "p0"],
-            ["store", "i64", "pl", 8, "p1"],
-            ["store", "i64", "pl", 16, "p2"],
-            ["store", "i64", "pl", 24, "p3"],
-            ["store", "i64", "pl", 32, "p4"],
-            ["store", "i64", "pl", 40, "p5"],
-            ["store", "i64", "pl", 48, "p6"],
-            ["store", "i64", "pl", 56, "p7"]
-        ]
-    ]
+                    ]
+                ),
+                ["set!", "r", ["-", "r", 1]]
+            ]
+        ],
+        ["store", "i64", "pl", 0, "p0"],
+        ["store", "i64", "pl", 8, "p1"],
+        ["store", "i64", "pl", 16, "p2"],
+        ["store", "i64", "pl", 24, "p3"],
+        ["store", "i64", "pl", 32, "p4"],
+        ["store", "i64", "pl", 40, "p5"],
+        ["store", "i64", "pl", 48, "p6"],
+        ["store", "i64", "pl", 56, "p7"]
+    ]]
 }
 
 /// Portable constant-time bitsliced AES-128/256 inverse block cipher and ECB builtins.

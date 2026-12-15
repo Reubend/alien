@@ -724,369 +724,350 @@ func xaAcrP3RetireRoutines() -> Any? {
 
 /// Emit ring creation, per-shard ring setup, queue reset and deferred ring enable.
 private func xaAcrReactorUringSetupRoutines() -> Any? {
-    return [
+    return [["routine", "rt_acr_uring_open", [["multi", "i64"], ["mode", "i64"]], "->", ["i64"], ["attrs", "noguard"], ["let*", [
         [
-            "routine",
-            "rt_acr_uring_open",
-            [["multi", "i64"], ["mode", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
+            "test_gen",
+            "i64",
             [
-                "let*",
+                "call",
+                "rt_acr_parse_env_u64",
+                ["val->i64", ["data", "acr_d_env_uring_test_gen"]],
+                25,
+                0,
+                0,
+                2147483646
+            ]
+        ],
+        [
+            "test_fail",
+            "i64",
+            [
+                "call",
+                "rt_acr_parse_env_u64",
+                ["val->i64", ["data", "acr_d_env_uring_test_fail"]],
+                32,
+                0,
+                0,
+                2147483646
+            ]
+        ],
+        ["p", "i64", ["ptr->i64", ["alloca", 120]]],
+        ["probe", "i64", ["ptr->i64", ["alloca", 136]]],
+        ["ops", "i64", ["if", ["!=", "multi", 0], 15, 8]],
+        ["i", "i64", 0]
+    ], [
+        "while",
+        ["<", "i", 120],
+        ["store", "i64", ["i64->ptr", "p"], "i", 0],
+        ["set!", "i", ["+", "i", 8]]
+    ], [
+        "if",
+        ["!=", "mode", 0],
+        ["store", "i32", ["i64->ptr", "p"], 8, ["trunc", "i32", ["or", "mode", 64]]]
+    ], [
+        "let*",
+        [
+            ["fd", "i64", ["call", "rt_acr_sys_io_uring_setup", 256, "p"]],
+            ["feat", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 20]]]
+        ],
+        ["if", ["<", "fd", 0], ["ret", 0]],
+        ["set!", "i", 0],
+        [
+            "while",
+            ["<", "i", ["+", 16, ["shl", "ops", 3]]],
+            ["store", "i64", ["i64->ptr", "probe"], "i", 0],
+            ["set!", "i", ["+", "i", 8]]
+        ],
+        [
+            "let*",
+            [["cancel", "i64", ["-", "ops", 1]], ["off", "i64", ["+", 16, ["shl", "cancel", 3]]]],
+            [
+                "if",
                 [
-                    [
-                        "test_gen",
-                        "i64",
-                        [
-                            "call",
-                            "rt_acr_parse_env_u64",
-                            ["val->i64", ["data", "acr_d_env_uring_test_gen"]],
-                            25,
-                            0,
-                            0,
-                            2147483646
-                        ]
-                    ],
-                    [
-                        "test_fail",
-                        "i64",
-                        [
-                            "call",
-                            "rt_acr_parse_env_u64",
-                            ["val->i64", ["data", "acr_d_env_uring_test_fail"]],
-                            32,
-                            0,
-                            0,
-                            2147483646
-                        ]
-                    ],
-                    ["p", "i64", ["ptr->i64", ["alloca", 120]]],
-                    ["probe", "i64", ["ptr->i64", ["alloca", 136]]],
-                    ["ops", "i64", ["if", ["!=", "multi", 0], 15, 8]],
-                    ["i", "i64", 0]
+                    "or",
+                    ["!=", ["and", "feat", 258], 258],
+                    ["<", ["call", "rt_acr_sys_io_uring_register", "fd", 8, "probe", "ops"], 0],
+                    ["<", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], 1]], "ops"],
+                    ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], 64]], 6],
+                    ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], "off"]], "cancel"],
+                    ["==", ["and", ["zext", "i64", ["load", "i16", ["i64->ptr", "probe"], 66]], 1], 0],
+                    ["==", ["and", ["zext", "i64", ["load", "i16", ["i64->ptr", "probe"], ["+", "off", 2]]], 1], 0],
+                    ["and", ["==", "mode", 0], ["<", ["call", "rt_acr_sys_io_uring_enter", "fd", 0, 0, 0, 0, 0], 0]]
                 ],
+                ["progn", ["sys-void", "close", "fd"], ["ret", 0]]
+            ]
+        ],
+        [
+            "let*",
+            [
+                ["ne", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 0]]],
+                ["nc", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 4]]],
+                ["arr", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 64]]],
+                ["cqe", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 100]]],
+                ["sl", "i64", ["+", "arr", ["*", "ne", 4]]],
+                ["cl", "i64", ["+", "cqe", ["*", "nc", 16]]],
+                ["one", "i64", ["and", "feat", 1]],
+                ["slen", "i64", ["if", ["and", ["!=", "one", 0], [">", "cl", "sl"]], "cl", "sl"]],
+                ["elen", "i64", ["*", "ne", 64]],
+                ["r", "i64", 0]
+            ],
+            [
+                "if",
                 [
-                    "while",
-                    ["<", "i", 120],
-                    ["store", "i64", ["i64->ptr", "p"], "i", 0],
-                    ["set!", "i", ["+", "i", 8]]
+                    "or",
+                    ["<=", "ne", 0],
+                    [">", "ne", 256],
+                    ["!=", ["and", "ne", ["-", "ne", 1]], 0],
+                    ["<", "nc", "ne"],
+                    ["!=", ["and", "nc", ["-", "nc", 1]], 0]
                 ],
+                ["progn", ["sys-void", "close", "fd"], ["ret", 0]]
+            ],
+            ["set!", "r", ["sys", "mmap", 0, 8192, 3, 34, -1, 0]],
+            ["if", ["<=", "r", 0], ["progn", ["sys-void", "close", "fd"], ["ret", 0]]],
+            ["store", "i64", ["i64->ptr", "r"], 0, "fd"],
+            ["store", "i64", ["i64->ptr", "r"], 32, "slen"],
+            ["store", "i64", ["i64->ptr", "r"], 40, "cl"],
+            ["store", "i64", ["i64->ptr", "r"], 48, "elen"],
+            ["store", "i64", ["i64->ptr", "r"], 224, ["+", "r", 384]],
+            ["store", "i64", ["i64->ptr", "r"], 232, ["if", ["==", "mode", 0], 1, 0]],
+            ["store", "i64", ["i64->ptr", "r"], 240, "mode"],
+            [
+                "if",
+                ["!=", ["and", "mode", 8192], 0],
                 [
-                    "if",
-                    ["!=", "mode", 0],
-                    ["store", "i32", ["i64->ptr", "p"], 8, ["trunc", "i32", ["or", "mode", 64]]]
+                    "store",
+                    "i64",
+                    ["i64->ptr", "r"],
+                    4184,
+                    ["load-acq", "i64", ["i64->ptr", ["sym-addr", "acr_uring_batch_on"]], 0]
+                ]
+            ],
+            [
+                "let",
+                [["sq", "i64", ["sys", "mmap", 0, "slen", 3, 1, "fd", 0]]],
+                ["if", ["<=", "sq", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
+                ["store", "i64", ["i64->ptr", "r"], 8, "sq"],
+                [
+                    "let",
+                    [["cq", "i64", ["if", ["!=", "one", 0], "sq", ["sys", "mmap", 0, "cl", 3, 1, "fd", 134217728]]]],
+                    ["if", ["<=", "cq", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
+                    ["store", "i64", ["i64->ptr", "r"], 16, "cq"],
+                    [
+                        "let",
+                        [["es", "i64", ["sys", "mmap", 0, "elen", 3, 1, "fd", 268435456]]],
+                        ["if", ["<=", "es", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
+                        ["store", "i64", ["i64->ptr", "r"], 24, "es"]
+                    ]
                 ],
                 [
                     "let*",
                     [
-                        ["fd", "i64", ["call", "rt_acr_sys_io_uring_setup", 256, "p"]],
-                        ["feat", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 20]]]
-                    ],
-                    ["if", ["<", "fd", 0], ["ret", 0]],
-                    ["set!", "i", 0],
-                    [
-                        "while",
-                        ["<", "i", ["+", 16, ["shl", "ops", 3]]],
-                        ["store", "i64", ["i64->ptr", "probe"], "i", 0],
-                        ["set!", "i", ["+", "i", 8]]
-                    ],
-                    [
-                        "let*",
-                        [["cancel", "i64", ["-", "ops", 1]], ["off", "i64", ["+", 16, ["shl", "cancel", 3]]]],
+                        ["cq", "i64", ["load", "i64", ["i64->ptr", "r"], 16]],
                         [
-                            "if",
+                            "sm",
+                            "i64",
                             [
-                                "or",
-                                ["!=", ["and", "feat", 258], 258],
-                                ["<", ["call", "rt_acr_sys_io_uring_register", "fd", 8, "probe", "ops"], 0],
-                                ["<", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], 1]], "ops"],
-                                ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], 64]], 6],
-                                ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "probe"], "off"]], "cancel"],
-                                ["==", ["and", ["zext", "i64", ["load", "i16", ["i64->ptr", "probe"], 66]], 1], 0],
-                                ["==", ["and", ["zext", "i64", ["load", "i16", ["i64->ptr", "probe"], ["+", "off", 2]]], 1], 0],
-                                ["and", ["==", "mode", 0], ["<", ["call", "rt_acr_sys_io_uring_enter", "fd", 0, 0, 0, 0, 0], 0]]
-                            ],
-                            ["progn", ["sys-void", "close", "fd"], ["ret", 0]]
-                        ]
-                    ],
-                    [
-                        "let*",
-                        [
-                            ["ne", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 0]]],
-                            ["nc", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 4]]],
-                            ["arr", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 64]]],
-                            ["cqe", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 100]]],
-                            ["sl", "i64", ["+", "arr", ["*", "ne", 4]]],
-                            ["cl", "i64", ["+", "cqe", ["*", "nc", 16]]],
-                            ["one", "i64", ["and", "feat", 1]],
-                            ["slen", "i64", ["if", ["and", ["!=", "one", 0], [">", "cl", "sl"]], "cl", "sl"]],
-                            ["elen", "i64", ["*", "ne", 64]],
-                            ["r", "i64", 0]
-                        ],
-                        [
-                            "if",
-                            [
-                                "or",
-                                ["<=", "ne", 0],
-                                [">", "ne", 256],
-                                ["!=", ["and", "ne", ["-", "ne", 1]], 0],
-                                ["<", "nc", "ne"],
-                                ["!=", ["and", "nc", ["-", "nc", 1]], 0]
-                            ],
-                            ["progn", ["sys-void", "close", "fd"], ["ret", 0]]
-                        ],
-                        ["set!", "r", ["sys", "mmap", 0, 8192, 3, 34, -1, 0]],
-                        ["if", ["<=", "r", 0], ["progn", ["sys-void", "close", "fd"], ["ret", 0]]],
-                        ["store", "i64", ["i64->ptr", "r"], 0, "fd"],
-                        ["store", "i64", ["i64->ptr", "r"], 32, "slen"],
-                        ["store", "i64", ["i64->ptr", "r"], 40, "cl"],
-                        ["store", "i64", ["i64->ptr", "r"], 48, "elen"],
-                        ["store", "i64", ["i64->ptr", "r"], 224, ["+", "r", 384]],
-                        ["store", "i64", ["i64->ptr", "r"], 232, ["if", ["==", "mode", 0], 1, 0]],
-                        ["store", "i64", ["i64->ptr", "r"], 240, "mode"],
-                        [
-                            "if",
-                            ["!=", ["and", "mode", 8192], 0],
-                            [
-                                "store",
+                                "zext",
                                 "i64",
-                                ["i64->ptr", "r"],
-                                4184,
-                                ["load-acq", "i64", ["i64->ptr", ["sym-addr", "acr_uring_batch_on"]], 0]
+                                [
+                                    "load",
+                                    "i32",
+                                    ["i64->ptr", ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 48]]]],
+                                    0
+                                ]
                             ]
                         ],
                         [
-                            "let",
-                            [["sq", "i64", ["sys", "mmap", 0, "slen", 3, 1, "fd", 0]]],
-                            ["if", ["<=", "sq", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
-                            ["store", "i64", ["i64->ptr", "r"], 8, "sq"],
+                            "cm",
+                            "i64",
                             [
-                                "let",
-                                [["cq", "i64", ["if", ["!=", "one", 0], "sq", ["sys", "mmap", 0, "cl", 3, 1, "fd", 134217728]]]],
-                                ["if", ["<=", "cq", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
-                                ["store", "i64", ["i64->ptr", "r"], 16, "cq"],
+                                "zext",
+                                "i64",
                                 [
-                                    "let",
-                                    [["es", "i64", ["sys", "mmap", 0, "elen", 3, 1, "fd", 268435456]]],
-                                    ["if", ["<=", "es", 0], ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]],
-                                    ["store", "i64", ["i64->ptr", "r"], 24, "es"]
+                                    "load",
+                                    "i32",
+                                    ["i64->ptr", ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 88]]]],
+                                    0
                                 ]
-                            ],
-                            [
-                                "let*",
-                                [
-                                    ["cq", "i64", ["load", "i64", ["i64->ptr", "r"], 16]],
-                                    [
-                                        "sm",
-                                        "i64",
-                                        [
-                                            "zext",
-                                            "i64",
-                                            [
-                                                "load",
-                                                "i32",
-                                                ["i64->ptr", ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 48]]]],
-                                                0
-                                            ]
-                                        ]
-                                    ],
-                                    [
-                                        "cm",
-                                        "i64",
-                                        [
-                                            "zext",
-                                            "i64",
-                                            [
-                                                "load",
-                                                "i32",
-                                                ["i64->ptr", ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 88]]]],
-                                                0
-                                            ]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    "if",
-                                    [
-                                        "or",
-                                        ["!=", "sm", ["-", "ne", 1]],
-                                        ["!=", "cm", ["-", "nc", 1]],
-                                        [
-                                            "!=",
-                                            [
-                                                "zext",
-                                                "i64",
-                                                [
-                                                    "load",
-                                                    "i32",
-                                                    ["i64->ptr", ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 52]]]],
-                                                    0
-                                                ]
-                                            ],
-                                            "ne"
-                                        ],
-                                        [
-                                            "!=",
-                                            [
-                                                "zext",
-                                                "i64",
-                                                [
-                                                    "load",
-                                                    "i32",
-                                                    ["i64->ptr", ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 92]]]],
-                                                    0
-                                                ]
-                                            ],
-                                            "nc"
-                                        ]
-                                    ],
-                                    ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]
-                                ],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    56,
-                                    ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 40]]]
-                                ],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    64,
-                                    ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 44]]]
-                                ],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    168,
-                                    ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 56]]]
-                                ],
-                                ["store", "i64", ["i64->ptr", "r"], 72, ["+", "sq", "arr"]],
-                                ["store", "i64", ["i64->ptr", "r"], 80, "sm"],
-                                ["store", "i64", ["i64->ptr", "r"], 88, "ne"],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    96,
-                                    ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 80]]]
-                                ],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    104,
-                                    ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 84]]]
-                                ],
-                                ["store", "i64", ["i64->ptr", "r"], 112, ["+", "cq", "cqe"]],
-                                ["store", "i64", ["i64->ptr", "r"], 120, "cm"],
-                                [
-                                    "store",
-                                    "i64",
-                                    ["i64->ptr", "r"],
-                                    136,
-                                    ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 96]]]
-                                ]
-                            ],
-                            ["store", "i64", ["i64->ptr", "r"], 128, "test_gen"],
-                            ["store", "i64", ["i64->ptr", "r"], 160, "test_fail"],
-                            ["ret", "r"]
+                            ]
                         ]
-                    ]
-                ]
-            ]
-        ],
-        [
-            "routine",
-            "rt_acr_uring_init_shards",
-            [["shards", "i64"], ["ns", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
-            [
-                "let",
-                [["i", "i64", 0]],
-                [
-                    "while",
-                    ["<", "i", "ns"],
+                    ],
                     [
-                        "let",
-                        [["ring", "i64", ["call", "rt_acr_uring_open", 0, 0]]],
+                        "if",
                         [
-                            "if",
-                            ["==", "ring", 0],
+                            "or",
+                            ["!=", "sm", ["-", "ne", 1]],
+                            ["!=", "cm", ["-", "nc", 1]],
                             [
-                                "progn",
+                                "!=",
                                 [
-                                    "while",
-                                    [">", "i", 0],
-                                    ["set!", "i", ["-", "i", 1]],
+                                    "zext",
+                                    "i64",
                                     [
-                                        "let",
-                                        [["sb", "i64", ["+", "shards", ["shl", "i", 7]]]],
-                                        ["call-void", "rt_acr_uring_dispose", ["load", "i64", ["i64->ptr", "sb"], 40]],
-                                        ["store", "i64", ["i64->ptr", "sb"], 40, 0]
+                                        "load",
+                                        "i32",
+                                        ["i64->ptr", ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 52]]]],
+                                        0
                                     ]
                                 ],
-                                ["ret"]
+                                "ne"
+                            ],
+                            [
+                                "!=",
+                                [
+                                    "zext",
+                                    "i64",
+                                    [
+                                        "load",
+                                        "i32",
+                                        ["i64->ptr", ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 92]]]],
+                                        0
+                                    ]
+                                ],
+                                "nc"
                             ]
                         ],
-                        ["store", "i64", ["i64->ptr", ["+", "shards", ["shl", "i", 7]]], 40, "ring"]
+                        ["progn", ["call-void", "rt_acr_uring_dispose", "r"], ["ret", 0]]
                     ],
-                    ["set!", "i", ["+", "i", 1]]
-                ]
-            ]
-        ],
-        [
-            "routine",
-            "rt_acr_uring_queue_locked",
-            [["sb", "i64"], ["w", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
-            [
-                "let",
-                [["last", "i64", ["load", "i64", ["i64->ptr", "sb"], 56]]],
-                ["store", "i64", ["i64->ptr", "w"], 96, 0],
-                ["store", "i64", ["i64->ptr", "sb"], 56, "w"],
-                [
-                    "if",
-                    ["==", "last", 0],
                     [
-                        "progn",
-                        ["store", "i64", ["i64->ptr", "sb"], 48, "w"],
-                        ["call-void", "rt_acr_uring_kick", "sb"]
-                    ],
-                    ["store", "i64", ["i64->ptr", "last"], 96, "w"]
-                ]
-            ]
-        ],
-        [
-            "routine",
-            "rt_acr_uring_enable_locked",
-            [["r", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
-            ["if", ["!=", ["load", "i64", ["i64->ptr", "r"], 232], 0], ["ret", 1]],
-            [
-                "let",
-                [
-                    [
-                        "rc",
+                        "store",
                         "i64",
-                        ["call", "rt_acr_sys_io_uring_register", ["load", "i64", ["i64->ptr", "r"], 0], 12, 0, 0]
+                        ["i64->ptr", "r"],
+                        56,
+                        ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 40]]]
+                    ],
+                    [
+                        "store",
+                        "i64",
+                        ["i64->ptr", "r"],
+                        64,
+                        ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 44]]]
+                    ],
+                    [
+                        "store",
+                        "i64",
+                        ["i64->ptr", "r"],
+                        168,
+                        ["+", "sq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 56]]]
+                    ],
+                    ["store", "i64", ["i64->ptr", "r"], 72, ["+", "sq", "arr"]],
+                    ["store", "i64", ["i64->ptr", "r"], 80, "sm"],
+                    ["store", "i64", ["i64->ptr", "r"], 88, "ne"],
+                    [
+                        "store",
+                        "i64",
+                        ["i64->ptr", "r"],
+                        96,
+                        ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 80]]]
+                    ],
+                    [
+                        "store",
+                        "i64",
+                        ["i64->ptr", "r"],
+                        104,
+                        ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 84]]]
+                    ],
+                    ["store", "i64", ["i64->ptr", "r"], 112, ["+", "cq", "cqe"]],
+                    ["store", "i64", ["i64->ptr", "r"], 120, "cm"],
+                    [
+                        "store",
+                        "i64",
+                        ["i64->ptr", "r"],
+                        136,
+                        ["+", "cq", ["zext", "i64", ["load", "i32", ["i64->ptr", "p"], 96]]]
                     ]
                 ],
-                ["if", ["<", "rc", 0], ["progn", ["store-rel", "i64", ["i64->ptr", "r"], 216, 1], ["ret", 0]]]
-            ],
-            ["store-rel", "i64", ["i64->ptr", "r"], 232, 1],
-            ["ret", 1]
+                ["store", "i64", ["i64->ptr", "r"], 128, "test_gen"],
+                ["store", "i64", ["i64->ptr", "r"], 160, "test_fail"],
+                ["ret", "r"]
+            ]
         ]
-    ]
+    ]]], [
+        "routine",
+        "rt_acr_uring_init_shards",
+        [["shards", "i64"], ["ns", "i64"]],
+        "->",
+        nil,
+        ["attrs", "noguard"],
+        [
+            "let",
+            [["i", "i64", 0]],
+            [
+                "while",
+                ["<", "i", "ns"],
+                [
+                    "let",
+                    [["ring", "i64", ["call", "rt_acr_uring_open", 0, 0]]],
+                    [
+                        "if",
+                        ["==", "ring", 0],
+                        [
+                            "progn",
+                            [
+                                "while",
+                                [">", "i", 0],
+                                ["set!", "i", ["-", "i", 1]],
+                                [
+                                    "let",
+                                    [["sb", "i64", ["+", "shards", ["shl", "i", 7]]]],
+                                    ["call-void", "rt_acr_uring_dispose", ["load", "i64", ["i64->ptr", "sb"], 40]],
+                                    ["store", "i64", ["i64->ptr", "sb"], 40, 0]
+                                ]
+                            ],
+                            ["ret"]
+                        ]
+                    ],
+                    ["store", "i64", ["i64->ptr", ["+", "shards", ["shl", "i", 7]]], 40, "ring"]
+                ],
+                ["set!", "i", ["+", "i", 1]]
+            ]
+        ]
+    ], [
+        "routine",
+        "rt_acr_uring_queue_locked",
+        [["sb", "i64"], ["w", "i64"]],
+        "->",
+        nil,
+        ["attrs", "noguard"],
+        [
+            "let",
+            [["last", "i64", ["load", "i64", ["i64->ptr", "sb"], 56]]],
+            ["store", "i64", ["i64->ptr", "w"], 96, 0],
+            ["store", "i64", ["i64->ptr", "sb"], 56, "w"],
+            [
+                "if",
+                ["==", "last", 0],
+                [
+                    "progn",
+                    ["store", "i64", ["i64->ptr", "sb"], 48, "w"],
+                    ["call-void", "rt_acr_uring_kick", "sb"]
+                ],
+                ["store", "i64", ["i64->ptr", "last"], 96, "w"]
+            ]
+        ]
+    ], [
+        "routine",
+        "rt_acr_uring_enable_locked",
+        [["r", "i64"]],
+        "->",
+        ["i64"],
+        ["attrs", "noguard"],
+        ["if", ["!=", ["load", "i64", ["i64->ptr", "r"], 232], 0], ["ret", 1]],
+        [
+            "let",
+            [
+                [
+                    "rc",
+                    "i64",
+                    ["call", "rt_acr_sys_io_uring_register", ["load", "i64", ["i64->ptr", "r"], 0], 12, 0, 0]
+                ]
+            ],
+            ["if", ["<", "rc", 0], ["progn", ["store-rel", "i64", ["i64->ptr", "r"], 216, 1], ["ret", 0]]]
+        ],
+        ["store-rel", "i64", ["i64->ptr", "r"], 232, 1],
+        ["ret", 1]
+    ]]
 }
 
 /// Emit ring mode probing, SQE reservation, flushing and the overflow SQ queue.
@@ -2771,208 +2752,36 @@ private func xaAcrReactorUringRepollRoutines() -> Any? {
 
 /// Emit the worker inline poll, cancel slots, SQE fill and waiter token lookup.
 private func xaAcrReactorUringInlineRoutines() -> Any? {
-    return [
+    return [[
+        "routine",
+        "rt_acr_uring_inline_poll",
+        [["sb", "i64"], ["r", "i64"], ["ns", "i64"], ["own", "i64"]],
+        "->",
+        ["i64"],
+        ["attrs", "noguard"],
         [
-            "routine",
-            "rt_acr_uring_inline_poll",
-            [["sb", "i64"], ["r", "i64"], ["ns", "i64"], ["own", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
+            "let",
+            [["wake", "i64", 0], ["may_wait", "i64", "ns"], ["pass", "i64", 0]],
             [
-                "let",
-                [["wake", "i64", 0], ["may_wait", "i64", "ns"], ["pass", "i64", 0]],
+                "if",
                 [
-                    "if",
+                    "and",
+                    ["!=", "own", 0],
+                    ["==", ["load", "i64", ["i64->ptr", "r"], 176], 1],
+                    ["==", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0],
+                    ["==", ["load-acq", "i64", ["i64->ptr", "r"], 312], 0],
+                    ["or", ["==", "ns", 0], ["==", ["load-acq", "i64", ["i64->ptr", "r"], 4200], 0]],
+                    ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
                     [
-                        "and",
-                        ["!=", "own", 0],
-                        ["==", ["load", "i64", ["i64->ptr", "r"], 176], 1],
-                        ["==", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0],
-                        ["==", ["load-acq", "i64", ["i64->ptr", "r"], 312], 0],
-                        ["or", ["==", "ns", 0], ["==", ["load-acq", "i64", ["i64->ptr", "r"], 4200], 0]],
-                        ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
-                        [
-                            "==",
-                            ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
-                            ["trunc", "i32", 0]
-                        ],
-                        ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0]
+                        "==",
+                        ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
+                        ["trunc", "i32", 0]
                     ],
-                    [
-                        "progn",
-                        ["if", ["!=", "ns", 0], ["call-void", "rt_acr_uring_spin", "r", "ns"]],
-                        [
-                            "if",
-                            [
-                                "and",
-                                ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
-                                ["!=", ["call", "rt_acr_uring_needs_enter", "r"], 0]
-                            ],
-                            ["call-void", "rt_acr_uring_wait", "r", 0]
-                        ],
-                        [
-                            "if",
-                            ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
-                            ["if", ["!=", "ns", 0], ["call-void", "rt_acr_uring_wait", "r", "ns"], ["ret", 0]]
-                        ],
-                        [
-                            "if",
-                            [
-                                "and",
-                                ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
-                                ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
-                                [
-                                    "==",
-                                    ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
-                                    ["trunc", "i32", 0]
-                                ]
-                            ],
-                            ["ret", 0]
-                        ],
-                        ["set!", "may_wait", 0]
-                    ]
+                    ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0]
                 ],
                 [
-                    "while",
-                    ["<", "pass", 2],
-                    ["call-void", "rt_spin_lock", "sb"],
-                    [
-                        "if",
-                        ["!=", ["call", "rt_acr_uring_cq_ready", "r"], 0],
-                        ["set!", "wake", ["call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"]]
-                    ],
-                    [
-                        "if",
-                        [
-                            "and",
-                            ["!=", "own", 0],
-                            ["!=", "may_wait", 0],
-                            ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]
-                        ],
-                        ["call-void", "rt_acr_upb_accept_idle_locked", "sb", "r"]
-                    ],
-                    [
-                        "if",
-                        [
-                            "and",
-                            ["!=", "own", 0],
-                            ["!=", "pass", 0],
-                            ["!=", ["load", "i64", ["i64->ptr", "r"], 4184], 0],
-                            ["!=", ["load", "i64", ["i64->ptr", "r"], 392], 0]
-                        ],
-                        ["call", "rt_acr_uring_submit_locked", "sb", "r"]
-                    ],
-                    [
-                        "if",
-                        [
-                            "and",
-                            ["!=", "own", 0],
-                            ["==", "pass", 0],
-                            ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
-                            [">=", ["load", "i64", ["i64->ptr", "r"], 160], 0],
-                            ["!=", ["call", "rt_acr_uring_enable_locked", "r"], 0]
-                        ],
-                        [
-                            "let*",
-                            [
-                                ["bridge", "i64", ["load", "i64", ["i64->ptr", "r"], 176]],
-                                ["queued", "i64", ["load", "i64", ["i64->ptr", "r"], 392]]
-                            ],
-                            ["if", ["==", "bridge", 2], ["set!", "may_wait", 0]],
-                            [
-                                "if",
-                                ["!=", "bridge", 1],
-                                ["set!", "wake", ["call", "rt_acr_uring_bridge_locked", "sb", "r", "wake"]]
-                            ],
-                            [
-                                "if",
-                                [
-                                    "or",
-                                    ["!=", "queued", 0],
-                                    ["!=", "bridge", 1],
-                                    ["!=", ["load", "i64", ["i64->ptr", "r"], 312], 0]
-                                ],
-                                ["call", "rt_acr_uring_poll_submit_locked", "sb", "r"]
-                            ],
-                            [
-                                "let",
-                                [["n", "i64", ["call", "rt_acr_uring_pending", "r"]]],
-                                [
-                                    "if",
-                                    ["and", ["!=", "n", 0], ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]],
-                                    [
-                                        "progn",
-                                        [
-                                            "call-void",
-                                            "rt_acr_uring_batch_wait_locked",
-                                            "sb",
-                                            "r",
-                                            "n",
-                                            ["if", ["==", "wake", 0], "may_wait", 0]
-                                        ],
-                                        ["set!", "may_wait", 0],
-                                        ["set!", "pass", 1]
-                                    ]
-                                ]
-                            ],
-                            [
-                                "if",
-                                [
-                                    "and",
-                                    ["!=", ["call", "rt_acr_uring_cq_ready", "r"], 0],
-                                    ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]
-                                ],
-                                [
-                                    "progn",
-                                    ["set!", "wake", ["call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"]],
-                                    ["if", ["==", ["load", "i64", ["i64->ptr", "r"], 176], 2], ["set!", "may_wait", 0]],
-                                    [
-                                        "if",
-                                        ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0],
-                                        ["call", "rt_acr_uring_submit_locked", "sb", "r"]
-                                    ],
-                                    ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0], ["set!", "may_wait", 0]]
-                                ]
-                            ]
-                        ]
-                    ],
-                    [
-                        "if",
-                        [
-                            "or",
-                            ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
-                            ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0],
-                            [
-                                "!=",
-                                ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
-                                ["trunc", "i32", 0]
-                            ]
-                        ],
-                        [
-                            "progn",
-                            ["set!", "wake", ["call", "rt_acr_uring_migrate_locked", "sb", "r", "wake"]],
-                            ["call-void", "rt_spin_unlock", "sb"],
-                            ["ret", "wake"]
-                        ]
-                    ],
-                    [
-                        "if",
-                        ["and", ["==", "own", 0], ["==", "wake", 0], [">", ["load", "i64", ["i64->ptr", "sb"], 32], 0]],
-                        ["set!", "wake", ["call", "rt_acr_uring_peer_locked", "sb", "r"]]
-                    ],
-                    ["call-void", "rt_spin_unlock", "sb"],
-                    [
-                        "if",
-                        [
-                            "or",
-                            ["==", "own", 0],
-                            ["!=", "pass", 0],
-                            ["and", ["!=", "wake", 0], ["==", ["call", "rt_acr_uring_needs_enter", "r"], 0]]
-                        ],
-                        ["ret", "wake"]
-                    ],
-                    ["if", ["!=", "wake", 0], ["set!", "may_wait", 0]],
+                    "progn",
+                    ["if", ["!=", "ns", 0], ["call-void", "rt_acr_uring_spin", "r", "ns"]],
                     [
                         "if",
                         [
@@ -2985,19 +2794,189 @@ private func xaAcrReactorUringInlineRoutines() -> Any? {
                     [
                         "if",
                         ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                        ["if", ["!=", "ns", 0], ["call-void", "rt_acr_uring_wait", "r", "ns"], ["ret", 0]]
+                    ],
+                    [
+                        "if",
+                        [
+                            "and",
+                            ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                            ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
+                            [
+                                "==",
+                                ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
+                                ["trunc", "i32", 0]
+                            ]
+                        ],
+                        ["ret", 0]
+                    ],
+                    ["set!", "may_wait", 0]
+                ]
+            ],
+            [
+                "while",
+                ["<", "pass", 2],
+                ["call-void", "rt_spin_lock", "sb"],
+                [
+                    "if",
+                    ["!=", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                    ["set!", "wake", ["call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"]]
+                ],
+                [
+                    "if",
+                    [
+                        "and",
+                        ["!=", "own", 0],
+                        ["!=", "may_wait", 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]
+                    ],
+                    ["call-void", "rt_acr_upb_accept_idle_locked", "sb", "r"]
+                ],
+                [
+                    "if",
+                    [
+                        "and",
+                        ["!=", "own", 0],
+                        ["!=", "pass", 0],
+                        ["!=", ["load", "i64", ["i64->ptr", "r"], 4184], 0],
+                        ["!=", ["load", "i64", ["i64->ptr", "r"], 392], 0]
+                    ],
+                    ["call", "rt_acr_uring_submit_locked", "sb", "r"]
+                ],
+                [
+                    "if",
+                    [
+                        "and",
+                        ["!=", "own", 0],
+                        ["==", "pass", 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
+                        [">=", ["load", "i64", ["i64->ptr", "r"], 160], 0],
+                        ["!=", ["call", "rt_acr_uring_enable_locked", "r"], 0]
+                    ],
+                    [
+                        "let*",
+                        [
+                            ["bridge", "i64", ["load", "i64", ["i64->ptr", "r"], 176]],
+                            ["queued", "i64", ["load", "i64", ["i64->ptr", "r"], 392]]
+                        ],
+                        ["if", ["==", "bridge", 2], ["set!", "may_wait", 0]],
                         [
                             "if",
-                            ["!=", "may_wait", 0],
-                            ["call-void", "rt_acr_uring_wait", "r", "may_wait"],
-                            ["ret", "wake"]
+                            ["!=", "bridge", 1],
+                            ["set!", "wake", ["call", "rt_acr_uring_bridge_locked", "sb", "r", "wake"]]
+                        ],
+                        [
+                            "if",
+                            [
+                                "or",
+                                ["!=", "queued", 0],
+                                ["!=", "bridge", 1],
+                                ["!=", ["load", "i64", ["i64->ptr", "r"], 312], 0]
+                            ],
+                            ["call", "rt_acr_uring_poll_submit_locked", "sb", "r"]
+                        ],
+                        [
+                            "let",
+                            [["n", "i64", ["call", "rt_acr_uring_pending", "r"]]],
+                            [
+                                "if",
+                                ["and", ["!=", "n", 0], ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]],
+                                [
+                                    "progn",
+                                    [
+                                        "call-void",
+                                        "rt_acr_uring_batch_wait_locked",
+                                        "sb",
+                                        "r",
+                                        "n",
+                                        ["if", ["==", "wake", 0], "may_wait", 0]
+                                    ],
+                                    ["set!", "may_wait", 0],
+                                    ["set!", "pass", 1]
+                                ]
+                            ]
+                        ],
+                        [
+                            "if",
+                            [
+                                "and",
+                                ["!=", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                                ["==", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0]
+                            ],
+                            [
+                                "progn",
+                                ["set!", "wake", ["call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"]],
+                                ["if", ["==", ["load", "i64", ["i64->ptr", "r"], 176], 2], ["set!", "may_wait", 0]],
+                                [
+                                    "if",
+                                    ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0],
+                                    ["call", "rt_acr_uring_submit_locked", "sb", "r"]
+                                ],
+                                ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 392], 0], ["set!", "may_wait", 0]]
+                            ]
+                        ]
+                    ]
+                ],
+                [
+                    "if",
+                    [
+                        "or",
+                        ["!=", ["load-acq", "i64", ["i64->ptr", "r"], 216], 0],
+                        ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0],
+                        [
+                            "!=",
+                            ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 136]], 0],
+                            ["trunc", "i32", 0]
                         ]
                     ],
-                    ["set!", "pass", 1]
+                    [
+                        "progn",
+                        ["set!", "wake", ["call", "rt_acr_uring_migrate_locked", "sb", "r", "wake"]],
+                        ["call-void", "rt_spin_unlock", "sb"],
+                        ["ret", "wake"]
+                    ]
                 ],
-                ["ret", "wake"]
-            ]
+                [
+                    "if",
+                    ["and", ["==", "own", 0], ["==", "wake", 0], [">", ["load", "i64", ["i64->ptr", "sb"], 32], 0]],
+                    ["set!", "wake", ["call", "rt_acr_uring_peer_locked", "sb", "r"]]
+                ],
+                ["call-void", "rt_spin_unlock", "sb"],
+                [
+                    "if",
+                    [
+                        "or",
+                        ["==", "own", 0],
+                        ["!=", "pass", 0],
+                        ["and", ["!=", "wake", 0], ["==", ["call", "rt_acr_uring_needs_enter", "r"], 0]]
+                    ],
+                    ["ret", "wake"]
+                ],
+                ["if", ["!=", "wake", 0], ["set!", "may_wait", 0]],
+                [
+                    "if",
+                    [
+                        "and",
+                        ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                        ["!=", ["call", "rt_acr_uring_needs_enter", "r"], 0]
+                    ],
+                    ["call-void", "rt_acr_uring_wait", "r", 0]
+                ],
+                [
+                    "if",
+                    ["==", ["call", "rt_acr_uring_cq_ready", "r"], 0],
+                    [
+                        "if",
+                        ["!=", "may_wait", 0],
+                        ["call-void", "rt_acr_uring_wait", "r", "may_wait"],
+                        ["ret", "wake"]
+                    ]
+                ],
+                ["set!", "pass", 1]
+            ],
+            ["ret", "wake"]
         ]
-    ]
+    ]]
 }
 
 /// Emit cancel slot lookup, SQE encoding and waiter token allocation.
@@ -3590,281 +3569,118 @@ private func xaAcrReactorUringStageRoutines() -> Any? {
 
 /// Emit the dedicated oneshot ring reactor thread loop.
 private func xaAcrReactorUringEntryRoutines() -> Any? {
-    return [
+    return [["routine", "rt_acr_uring_entry", [["sb", "i64"]], "->", nil, ["attrs", "noguard"], ["let*", [
+        ["r", "i64", ["load", "i64", ["i64->ptr", "sb"], 40]],
+        ["fd", "i64", ["load", "i64", ["i64->ptr", "r"], 0]],
+        ["epfd", "i64", ["load", "i64", ["i64->ptr", "sb"], 8]],
+        ["whd", "i64", ["+", "sb", 24]],
+        ["sh", "i64", ["load", "i64", ["i64->ptr", "r"], 56]],
+        ["st", "i64", ["load", "i64", ["i64->ptr", "r"], 64]],
+        ["ch", "i64", ["load", "i64", ["i64->ptr", "r"], 96]],
+        ["ct", "i64", ["load", "i64", ["i64->ptr", "r"], 104]],
+        ["cq", "i64", ["load", "i64", ["i64->ptr", "r"], 112]],
+        ["cm", "i64", ["load", "i64", ["i64->ptr", "r"], 120]],
+        ["overflow", "i64", ["load", "i64", ["i64->ptr", "r"], 136]],
+        ["evbuf", "i64", ["ptr->i64", ["alloca", 1024]]],
+        ["arg", "i64", ["ptr->i64", ["alloca", 24]]],
+        ["ts", "i64", ["ptr->i64", ["alloca", 16]]],
+        ["retry_ts", "i64", ["ptr->i64", ["alloca", 16]]],
+        ["arm", "i64", 1],
+        ["retries", "i64", 0],
+        ["failed", "i64", 0]
+    ], ["store", "i64", ["i64->ptr", "retry_ts"], 0, 0], ["store", "i64", ["i64->ptr", "retry_ts"], 8, 1000000], ["store", "i64", ["i64->ptr", "arg"], 0, 0], ["store", "i64", ["i64->ptr", "arg"], 8, 0], ["store", "i64", ["i64->ptr", "arg"], 16, "ts"], ["while", ["==", "failed", 0], [
+        "let",
+        [["wake", "i64", 0], ["submit", "i64", 0], ["more", "i64", 0], ["next", "i64", 0]],
+        ["call-void", "rt_spin_lock", "sb"],
         [
-            "routine",
-            "rt_acr_uring_entry",
-            [["sb", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
+            "if",
+            ["!=", ["load-acq", "i32", ["i64->ptr", "overflow"], 0], ["trunc", "i32", 0]],
+            ["set!", "failed", 1]
+        ],
+        [
+            "let",
             [
-                "let*",
+                ["h", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "ch"], 0]]],
+                ["t0", "i64", ["zext", "i64", ["load-acq", "i32", ["i64->ptr", "ct"], 0]]]
+            ],
+            ["if", ["!=", "h", "t0"], ["set!", "retries", 0]],
+            [
+                "while",
+                ["and", ["==", "failed", 0], ["!=", "h", "t0"]],
                 [
-                    ["r", "i64", ["load", "i64", ["i64->ptr", "sb"], 40]],
-                    ["fd", "i64", ["load", "i64", ["i64->ptr", "r"], 0]],
-                    ["epfd", "i64", ["load", "i64", ["i64->ptr", "sb"], 8]],
-                    ["whd", "i64", ["+", "sb", 24]],
-                    ["sh", "i64", ["load", "i64", ["i64->ptr", "r"], 56]],
-                    ["st", "i64", ["load", "i64", ["i64->ptr", "r"], 64]],
-                    ["ch", "i64", ["load", "i64", ["i64->ptr", "r"], 96]],
-                    ["ct", "i64", ["load", "i64", ["i64->ptr", "r"], 104]],
-                    ["cq", "i64", ["load", "i64", ["i64->ptr", "r"], 112]],
-                    ["cm", "i64", ["load", "i64", ["i64->ptr", "r"], 120]],
-                    ["overflow", "i64", ["load", "i64", ["i64->ptr", "r"], 136]],
-                    ["evbuf", "i64", ["ptr->i64", ["alloca", 1024]]],
-                    ["arg", "i64", ["ptr->i64", ["alloca", 24]]],
-                    ["ts", "i64", ["ptr->i64", ["alloca", 16]]],
-                    ["retry_ts", "i64", ["ptr->i64", ["alloca", 16]]],
-                    ["arm", "i64", 1],
-                    ["retries", "i64", 0],
-                    ["failed", "i64", 0]
-                ],
-                ["store", "i64", ["i64->ptr", "retry_ts"], 0, 0],
-                ["store", "i64", ["i64->ptr", "retry_ts"], 8, 1000000],
-                ["store", "i64", ["i64->ptr", "arg"], 0, 0],
-                ["store", "i64", ["i64->ptr", "arg"], 8, 0],
-                ["store", "i64", ["i64->ptr", "arg"], 16, "ts"],
-                [
-                    "while",
-                    ["==", "failed", 0],
+                    "let*",
                     [
-                        "let",
-                        [["wake", "i64", 0], ["submit", "i64", 0], ["more", "i64", 0], ["next", "i64", 0]],
-                        ["call-void", "rt_spin_lock", "sb"],
+                        ["p", "ptr", ["i64->ptr", ["+", "cq", ["shl", ["and", "h", "cm"], 4]]]],
+                        ["id", "i64", ["load", "i64", "p", 0]],
+                        ["res", "i64", ["sext", "i64", ["load", "i32", "p", 8]]]
+                    ],
+                    [
+                        "if",
+                        ["==", "id", 0],
                         [
                             "if",
-                            ["!=", ["load-acq", "i32", ["i64->ptr", "overflow"], 0], ["trunc", "i32", 0]],
-                            ["set!", "failed", 1]
-                        ],
-                        [
-                            "let",
-                            [
-                                ["h", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "ch"], 0]]],
-                                ["t0", "i64", ["zext", "i64", ["load-acq", "i32", ["i64->ptr", "ct"], 0]]]
-                            ],
-                            ["if", ["!=", "h", "t0"], ["set!", "retries", 0]],
-                            [
-                                "while",
-                                ["and", ["==", "failed", 0], ["!=", "h", "t0"]],
-                                [
-                                    "let*",
-                                    [
-                                        ["p", "ptr", ["i64->ptr", ["+", "cq", ["shl", ["and", "h", "cm"], 4]]]],
-                                        ["id", "i64", ["load", "i64", "p", 0]],
-                                        ["res", "i64", ["sext", "i64", ["load", "i32", "p", 8]]]
-                                    ],
-                                    [
-                                        "if",
-                                        ["==", "id", 0],
-                                        [
-                                            "if",
-                                            ["<", "res", 0],
-                                            ["set!", "failed", 1],
-                                            [
-                                                "let",
-                                                [["n", "i64", ["call", "rt_acr_sys_epoll_pwait", "epfd", "evbuf", 64, 0, 0, 8]]],
-                                                [
-                                                    "if",
-                                                    [">", "n", 0],
-                                                    [
-                                                        "let-mv",
-                                                        [["ready", "i64"], ["info", "i64"]],
-                                                        ["call", "rt_acr_reactor_dispatch_locked", "sb", "evbuf", "n", "wake"],
-                                                        ["set!", "wake", "ready"],
-                                                        ["if", ["!=", ["and", "info", 1], 0], ["call-void", "rt_acr_reactor_evfd_drain", "sb"]]
-                                                    ],
-                                                    ["if", ["and", ["<", "n", 0], ["!=", "n", -4]], ["set!", "failed", 1]]
-                                                ],
-                                                ["set!", "arm", 1]
-                                            ]
-                                        ],
-                                        [
-                                            "if",
-                                            ["<", "id", 0],
-                                            [
-                                                "if",
-                                                ["and", ["<", "res", 0], ["!=", "res", -2], ["!=", "res", -114]],
-                                                ["set!", "failed", 1],
-                                                [
-                                                    "let",
-                                                    [["slot", "i64", ["call", "rt_acr_uring_cancel_slot", "r", "id"]]],
-                                                    [
-                                                        "if",
-                                                        ["!=", "slot", 0],
-                                                        ["set!", "wake", ["call", "rt_acr_uring_cancel_done", "slot", 2, "wake"]]
-                                                    ]
-                                                ]
-                                            ],
-                                            [
-                                                "let",
-                                                [["w", "i64", ["call", "rt_acr_uring_find_locked", "whd", "id"]]],
-                                                [
-                                                    "if",
-                                                    ["!=", "w", 0],
-                                                    [
-                                                        "if",
-                                                        ["<", "res", 0],
-                                                        ["set!", "failed", 1],
-                                                        [
-                                                            "progn",
-                                                            ["call-void", "rt_acr_reactor_unlink_locked", "whd", "w"],
-                                                            ["store", "i64", ["i64->ptr", "w"], 48, "res"],
-                                                            ["store", "i64", ["i64->ptr", "w"], 0, "wake"],
-                                                            ["set!", "wake", "w"]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        "let",
-                                                        [["slot", "i64", ["call", "rt_acr_uring_cancel_slot", "r", ["xor", "id", -1]]]],
-                                                        [
-                                                            "if",
-                                                            ["!=", "slot", 0],
-                                                            ["set!", "wake", ["call", "rt_acr_uring_cancel_done", "slot", 1, "wake"]]
-                                                        ]
-                                                    ]
-                                                ]
-                                            ]
-                                        ]
-                                    ]
-                                ],
-                                ["set!", "h", ["and", ["+", "h", 1], 4294967295]]
-                            ],
-                            ["store-rel", "i32", ["i64->ptr", "ch"], 0, ["trunc", "i32", "h"]]
-                        ],
-                        [
-                            "if",
-                            ["==", "failed", 0],
-                            [
-                                "progn",
-                                [
-                                    "if",
-                                    ["!=", ["load", "i64", ["i64->ptr", "sb"], 32], 0],
-                                    [
-                                        "let*",
-                                        [
-                                            ["now", "i64", ["call", "rt_acr_now_ns"]],
-                                            ["sample", "i64", ["if", ["<", "now", 0], 9223372036854775807, "now"]]
-                                        ],
-                                        [
-                                            "while",
-                                            ["==", 1, 1],
-                                            [
-                                                "let-mv",
-                                                [["deadline", "i64"], ["ready", "i64"]],
-                                                ["call", "rt_acr_reactor_expire_locked", "sb", "sample", "wake"],
-                                                ["set!", "next", "deadline"],
-                                                ["set!", "wake", "ready"]
-                                            ],
-                                            ["if", ["or", ["==", "next", 0], [">", "next", "sample"]], ["break"]],
-                                            ["call-void", "rt_spin_unlock", "sb"],
-                                            ["call-void", "rt_acr_reactor_wake_list", "wake"],
-                                            ["set!", "wake", 0],
-                                            ["call-void", "rt_spin_lock", "sb"]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    "let",
-                                    [
-                                        ["tail", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "st"], 0]]],
-                                        ["head", "i64", ["zext", "i64", ["load-acq", "i32", ["i64->ptr", "sh"], 0]]]
-                                    ],
-                                    [
-                                        "if",
-                                        ["==", "head", "tail"],
-                                        [
-                                            "if",
-                                            ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0],
-                                            ["set!", "failed", 1],
-                                            [
-                                                "let-mv",
-                                                [["count", "i64"], ["ready", "i64"], ["backlog", "i64"]],
-                                                ["call", "rt_acr_uring_stage_locked", "sb", "r", "tail", "arm", "wake"],
-                                                ["set!", "submit", "count"],
-                                                ["set!", "wake", "ready"],
-                                                ["set!", "more", ["if", ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0], 1, "backlog"]],
-                                                ["set!", "arm", 0]
-                                            ]
-                                        ],
-                                        ["progn", ["set!", "submit", ["and", ["-", "tail", "head"], 4294967295]], ["set!", "more", 1]]
-                                    ]
-                                ]
-                            ]
-                        ],
-                        ["call-void", "rt_spin_unlock", "sb"],
-                        ["call-void", "rt_acr_reactor_wake_list", "wake"],
-                        [
-                            "if",
-                            ["==", "failed", 0],
+                            ["<", "res", 0],
+                            ["set!", "failed", 1],
                             [
                                 "let",
-                                [
-                                    ["flags", "i64", 1],
-                                    ["ap", "i64", 0],
-                                    ["alen", "i64", 0],
-                                    ["minc", "i64", ["if", ["==", "more", 0], 1, 0]]
-                                ],
+                                [["n", "i64", ["call", "rt_acr_sys_epoll_pwait", "epfd", "evbuf", 64, 0, 0, 8]]],
                                 [
                                     "if",
-                                    ["and", ["!=", "minc", 0], ["!=", "next", 0]],
+                                    [">", "n", 0],
                                     [
-                                        "let",
-                                        [["ns", "i64", ["-", "next", ["call", "rt_acr_now_ns"]]]],
-                                        [
-                                            "if",
-                                            ["<=", "ns", 0],
-                                            ["set!", "minc", 0],
-                                            [
-                                                "progn",
-                                                ["store", "i64", ["i64->ptr", "ts"], 0, ["sdiv", "ns", 1000000000]],
-                                                ["store", "i64", ["i64->ptr", "ts"], 8, ["urem", "ns", 1000000000]],
-                                                ["set!", "flags", 9],
-                                                ["set!", "ap", "arg"],
-                                                ["set!", "alen", 24]
-                                            ]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    "if",
-                                    [
-                                        "and",
-                                        ["==", "minc", 0],
-                                        ["==", "submit", 0],
-                                        [
-                                            "==",
-                                            [
-                                                "and",
-                                                ["zext", "i64", ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 168]], 0]],
-                                                6
-                                            ],
-                                            0
-                                        ]
+                                        "let-mv",
+                                        [["ready", "i64"], ["info", "i64"]],
+                                        ["call", "rt_acr_reactor_dispatch_locked", "sb", "evbuf", "n", "wake"],
+                                        ["set!", "wake", "ready"],
+                                        ["if", ["!=", ["and", "info", 1], 0], ["call-void", "rt_acr_reactor_evfd_drain", "sb"]]
                                     ],
-                                    ["continue"]
+                                    ["if", ["and", ["<", "n", 0], ["!=", "n", -4]], ["set!", "failed", 1]]
                                 ],
+                                ["set!", "arm", 1]
+                            ]
+                        ],
+                        [
+                            "if",
+                            ["<", "id", 0],
+                            [
+                                "if",
+                                ["and", ["<", "res", 0], ["!=", "res", -2], ["!=", "res", -114]],
+                                ["set!", "failed", 1],
                                 [
                                     "let",
+                                    [["slot", "i64", ["call", "rt_acr_uring_cancel_slot", "r", "id"]]],
                                     [
+                                        "if",
+                                        ["!=", "slot", 0],
+                                        ["set!", "wake", ["call", "rt_acr_uring_cancel_done", "slot", 2, "wake"]]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "let",
+                                [["w", "i64", ["call", "rt_acr_uring_find_locked", "whd", "id"]]],
+                                [
+                                    "if",
+                                    ["!=", "w", 0],
+                                    [
+                                        "if",
+                                        ["<", "res", 0],
+                                        ["set!", "failed", 1],
                                         [
-                                            "rc",
-                                            "i64",
-                                            ["call", "rt_acr_sys_io_uring_enter", "fd", "submit", "minc", "flags", "ap", "alen"]
+                                            "progn",
+                                            ["call-void", "rt_acr_reactor_unlink_locked", "whd", "w"],
+                                            ["store", "i64", ["i64->ptr", "w"], 48, "res"],
+                                            ["store", "i64", ["i64->ptr", "w"], 0, "wake"],
+                                            ["set!", "wake", "w"]
                                         ]
                                     ],
                                     [
-                                        "if",
-                                        ["or", ["==", "rc", -11], ["==", "rc", -16]],
+                                        "let",
+                                        [["slot", "i64", ["call", "rt_acr_uring_cancel_slot", "r", ["xor", "id", -1]]]],
                                         [
-                                            "progn",
-                                            ["set!", "retries", ["+", "retries", 1]],
-                                            ["if", [">=", "retries", 64], ["set!", "failed", 1], ["sys-void", "nanosleep", "retry_ts", 0]]
-                                        ],
-                                        [
-                                            "progn",
-                                            ["set!", "retries", 0],
-                                            ["if", ["and", ["<", "rc", 0], ["!=", "rc", -4], ["!=", "rc", -62]], ["set!", "failed", 1]]
+                                            "if",
+                                            ["!=", "slot", 0],
+                                            ["set!", "wake", ["call", "rt_acr_uring_cancel_done", "slot", 1, "wake"]]
                                         ]
                                     ]
                                 ]
@@ -3872,11 +3688,149 @@ private func xaAcrReactorUringEntryRoutines() -> Any? {
                         ]
                     ]
                 ],
-                ["call-void", "rt_acr_uring_fail", "sb", "r"],
-                ["tailcall", "rt_acr_reactor_entry", "sb"]
+                ["set!", "h", ["and", ["+", "h", 1], 4294967295]]
+            ],
+            ["store-rel", "i32", ["i64->ptr", "ch"], 0, ["trunc", "i32", "h"]]
+        ],
+        [
+            "if",
+            ["==", "failed", 0],
+            [
+                "progn",
+                [
+                    "if",
+                    ["!=", ["load", "i64", ["i64->ptr", "sb"], 32], 0],
+                    [
+                        "let*",
+                        [
+                            ["now", "i64", ["call", "rt_acr_now_ns"]],
+                            ["sample", "i64", ["if", ["<", "now", 0], 9223372036854775807, "now"]]
+                        ],
+                        [
+                            "while",
+                            ["==", 1, 1],
+                            [
+                                "let-mv",
+                                [["deadline", "i64"], ["ready", "i64"]],
+                                ["call", "rt_acr_reactor_expire_locked", "sb", "sample", "wake"],
+                                ["set!", "next", "deadline"],
+                                ["set!", "wake", "ready"]
+                            ],
+                            ["if", ["or", ["==", "next", 0], [">", "next", "sample"]], ["break"]],
+                            ["call-void", "rt_spin_unlock", "sb"],
+                            ["call-void", "rt_acr_reactor_wake_list", "wake"],
+                            ["set!", "wake", 0],
+                            ["call-void", "rt_spin_lock", "sb"]
+                        ]
+                    ]
+                ],
+                [
+                    "let",
+                    [
+                        ["tail", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", "st"], 0]]],
+                        ["head", "i64", ["zext", "i64", ["load-acq", "i32", ["i64->ptr", "sh"], 0]]]
+                    ],
+                    [
+                        "if",
+                        ["==", "head", "tail"],
+                        [
+                            "if",
+                            ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0],
+                            ["set!", "failed", 1],
+                            [
+                                "let-mv",
+                                [["count", "i64"], ["ready", "i64"], ["backlog", "i64"]],
+                                ["call", "rt_acr_uring_stage_locked", "sb", "r", "tail", "arm", "wake"],
+                                ["set!", "submit", "count"],
+                                ["set!", "wake", "ready"],
+                                ["set!", "more", ["if", ["<", ["load", "i64", ["i64->ptr", "r"], 160], 0], 1, "backlog"]],
+                                ["set!", "arm", 0]
+                            ]
+                        ],
+                        ["progn", ["set!", "submit", ["and", ["-", "tail", "head"], 4294967295]], ["set!", "more", 1]]
+                    ]
+                ]
+            ]
+        ],
+        ["call-void", "rt_spin_unlock", "sb"],
+        ["call-void", "rt_acr_reactor_wake_list", "wake"],
+        [
+            "if",
+            ["==", "failed", 0],
+            [
+                "let",
+                [
+                    ["flags", "i64", 1],
+                    ["ap", "i64", 0],
+                    ["alen", "i64", 0],
+                    ["minc", "i64", ["if", ["==", "more", 0], 1, 0]]
+                ],
+                [
+                    "if",
+                    ["and", ["!=", "minc", 0], ["!=", "next", 0]],
+                    [
+                        "let",
+                        [["ns", "i64", ["-", "next", ["call", "rt_acr_now_ns"]]]],
+                        [
+                            "if",
+                            ["<=", "ns", 0],
+                            ["set!", "minc", 0],
+                            [
+                                "progn",
+                                ["store", "i64", ["i64->ptr", "ts"], 0, ["sdiv", "ns", 1000000000]],
+                                ["store", "i64", ["i64->ptr", "ts"], 8, ["urem", "ns", 1000000000]],
+                                ["set!", "flags", 9],
+                                ["set!", "ap", "arg"],
+                                ["set!", "alen", 24]
+                            ]
+                        ]
+                    ]
+                ],
+                [
+                    "if",
+                    [
+                        "and",
+                        ["==", "minc", 0],
+                        ["==", "submit", 0],
+                        [
+                            "==",
+                            [
+                                "and",
+                                ["zext", "i64", ["load-acq", "i32", ["i64->ptr", ["load", "i64", ["i64->ptr", "r"], 168]], 0]],
+                                6
+                            ],
+                            0
+                        ]
+                    ],
+                    ["continue"]
+                ],
+                [
+                    "let",
+                    [
+                        [
+                            "rc",
+                            "i64",
+                            ["call", "rt_acr_sys_io_uring_enter", "fd", "submit", "minc", "flags", "ap", "alen"]
+                        ]
+                    ],
+                    [
+                        "if",
+                        ["or", ["==", "rc", -11], ["==", "rc", -16]],
+                        [
+                            "progn",
+                            ["set!", "retries", ["+", "retries", 1]],
+                            ["if", [">=", "retries", 64], ["set!", "failed", 1], ["sys-void", "nanosleep", "retry_ts", 0]]
+                        ],
+                        [
+                            "progn",
+                            ["set!", "retries", 0],
+                            ["if", ["and", ["<", "rc", 0], ["!=", "rc", -4], ["!=", "rc", -62]], ["set!", "failed", 1]]
+                        ]
+                    ]
+                ]
             ]
         ]
-    ]
+    ]], ["call-void", "rt_acr_uring_fail", "sb", "r"], ["tailcall", "rt_acr_reactor_entry", "sb"]]]]
 }
 
 /// Return the optional ring backends: dedicated oneshot or worker-integrated multishot.

@@ -2219,177 +2219,89 @@ private func xaireExecHVecSetStr(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
 /// AIR-H map get/put, `h.rev.reuse`, struct construction/access and closure creation.
 // !caps: (!io !try)
 private func xaireExecHMapStruct(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
-    return xaireWithInstCtx(
-        ({
-            switch inst.0 {
-            case "h.map.get":
-                if xaireListLen(args) < 2 {
-                    return (nil, ["trap", "arity", "h.map.get expects 2 args"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let (okd, dm) = xaireDeref(nth(0, vals), dgen)
-                        if okd == nil {
-                            return (nil, dm)
-                        } else {
-                            let (okc, err) = xaireCheckNoDeadWl([nth(1, vals)], dgen, xaireStAgen(st))
-                            if okc == nil {
-                                return (nil, err)
-                            } else {
-                                let (okd2, dk) = xaireDeref(nth(1, vals), dgen)
-                                if okd2 == nil {
-                                    return (nil, dk)
-                                } else if !mapp(dm) {
-                                    return (nil, ["trap", "type", "h.map.get expects map"])
-                                } else {
-                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireMapGetKey(dm, dk, mem)], env, facts, chkf, dgen, mem, fn[1])
-                                    if ok2 == nil {
-                                        return (nil, nenv)
-                                    } else {
-                                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            case "h.map.put", "h.map.put.reuse":
-                if xaireListLen(args) < 3 {
-                    return (nil, ["trap", "arity", op + " expects 3 args"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let (okd, dm) = xaireDeref(nth(0, vals), dgen)
-                        if okd == nil {
-                            return (nil, dm)
-                        } else {
-                            let (okc, err) = xaireCheckNoDeadWl([nth(1, vals)], dgen, xaireStAgen(st))
-                            if okc == nil {
-                                return (nil, err)
-                            } else {
-                                let (okd2, dk) = xaireDeref(nth(1, vals), dgen)
-                                if okd2 == nil {
-                                    return (nil, dk)
-                                } else if !mapp(dm) {
-                                    return (nil, ["trap", "type", op + " expects map"])
-                                } else {
-                                    let res = xaireWrapArena(xaireMapPutKey(dm, dk, nth(2, vals), mem), astk)
-                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
-                                    if ok2 == nil {
-                                        return (nil, nenv)
-                                    } else {
-                                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            case "h.rev.reuse":
-                if xaireListLen(args) < 1 {
-                    return (nil, ["trap", "arity", "h.rev.reuse expects 1 or 2 args"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let tail = (xaireListLen(vals) >= 2 ? nth(1, vals) : nil)
-                        let (okr, revl) = xaireRevAppendDeref(nth(0, vals), tail, dgen, mem)
-                        if okr == nil {
-                            return (nil, revl)
-                        } else {
-                            let res = xaireWrapArena(revl, astk)
-                            let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
-                            if ok2 == nil {
-                                return (nil, nenv)
-                            } else {
-                                return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                            }
-                        }
-                    }
-                }
-            case "h.struct.new":
-                let hasK = (pairp(args) && (nth(0, args)).0 == "imm-kind")
-                let kname = (hasK != nil ? nth(1, nth(0, args)) : "vec")
-                let fargs = (hasK != nil ? args.1 : args)
-                let (ok, vals) = xaireEvalOps(fargs, env, mdata, vt)
+    return xaireWithInstCtx(({
+        switch inst.0 {
+        case "h.map.get":
+            if xaireListLen(args) < 2 {
+                return (nil, ["trap", "arity", "h.map.get expects 2 args"])
+            } else {
+                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
                 if ok == nil {
                     return (nil, vals)
                 } else {
-                    let res = xaireWrapArena(xaireMkStruct(kname, vals), astk)
-                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
-                    if ok2 == nil {
-                        return (nil, nenv)
+                    let (okd, dm) = xaireDeref(nth(0, vals), dgen)
+                    if okd == nil {
+                        return (nil, dm)
                     } else {
-                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                    }
-                }
-            case "h.struct.get":
-                let hasK = (pairp(args) && (nth(0, args)).0 == "imm-kind")
-                let kname = (hasK != nil ? nth(1, nth(0, args)) : nil)
-                let rem = (hasK != nil ? args.1 : args)
-                if xaireListLen(rem) < 2 {
-                    return (nil, ["trap", "arity", "h.struct.get expects struct and index"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let (okd, ds) = xaireDeref(nth(0, vals), dgen)
-                        if okd == nil {
-                            return (nil, ds)
+                        let (okc, err) = xaireCheckNoDeadWl([nth(1, vals)], dgen, xaireStAgen(st))
+                        if okc == nil {
+                            return (nil, err)
                         } else {
-                            let idx = xaireUnwrapStrictInt(nth(1, vals))
-                            if idx == nil {
-                                return (nil, ["trap", "type", "h.struct.get expects int index"])
-                            } else if (xaireTagHeadP(ds, "xaire-struct")) != nil {
-                                if (kname != nil && !(kname == nth(1, ds))) {
-                                    return (nil, ["trap", "type", "h.struct.get kind mismatch: expected " + kname])
-                                } else {
-                                    let fs = nth(2, ds)
-                                    if (idx < 0 || idx >= xaireListLen(fs)) {
-                                        return (nil, ["trap", "bounds", "h.struct.get index out of bounds"])
-                                    } else {
-                                        let (ok2, nenv) = xaireBindDstsLoop(dsts, [nth(idx, fs)], env, facts, chkf, dgen, mem, fn[1])
-                                        if ok2 == nil {
-                                            return (nil, nenv)
-                                        } else {
-                                            return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                                        }
-                                    }
-                                }
-                            } else if vecp(ds) {
-                                if (idx < 0 || idx >= Int64(ds.count)) {
-                                    return (nil, ["trap", "bounds", "h.struct.get index out of bounds"])
-                                } else {
-                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [ds[Int(idx)]], env, facts, chkf, dgen, mem, fn[1])
-                                    if ok2 == nil {
-                                        return (nil, nenv)
-                                    } else {
-                                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                                    }
-                                }
+                            let (okd2, dk) = xaireDeref(nth(1, vals), dgen)
+                            if okd2 == nil {
+                                return (nil, dk)
+                            } else if !mapp(dm) {
+                                return (nil, ["trap", "type", "h.map.get expects map"])
                             } else {
-                                return (nil, ["trap", "type", "h.struct.get expects struct or vec"])
+                                let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireMapGetKey(dm, dk, mem)], env, facts, chkf, dgen, mem, fn[1])
+                                if ok2 == nil {
+                                    return (nil, nenv)
+                                } else {
+                                    return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                                }
                             }
                         }
                     }
                 }
-            case "h.clo.new":
-                if (xaireListLen(args) < 1 || (nth(1, nth(0, args))) == nil) {
-                    return (nil, ["trap", "arity", "h.clo.new expects closure fn name"])
+            }
+        case "h.map.put", "h.map.put.reuse":
+            if xaireListLen(args) < 3 {
+                return (nil, ["trap", "arity", op + " expects 3 args"])
+            } else {
+                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if ok == nil {
+                    return (nil, vals)
                 } else {
-                    let cname = nth(1, nth(0, args))
-                    let (ok, caps) = xaireEvalOps(args.1, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, caps)
+                    let (okd, dm) = xaireDeref(nth(0, vals), dgen)
+                    if okd == nil {
+                        return (nil, dm)
                     } else {
-                        let clo = ((stringp(cname) && Int64(cname.count) > 7 && sub(cname, 0, 7) == "__xa_b_") ? ["xaire-clo", sub(cname, 7, Int64(cname.count)), caps, "builtin"] : xaireMkClo(cname, caps))
-                        let res = xaireWrapArena(clo, astk)
+                        let (okc, err) = xaireCheckNoDeadWl([nth(1, vals)], dgen, xaireStAgen(st))
+                        if okc == nil {
+                            return (nil, err)
+                        } else {
+                            let (okd2, dk) = xaireDeref(nth(1, vals), dgen)
+                            if okd2 == nil {
+                                return (nil, dk)
+                            } else if !mapp(dm) {
+                                return (nil, ["trap", "type", op + " expects map"])
+                            } else {
+                                let res = xaireWrapArena(xaireMapPutKey(dm, dk, nth(2, vals), mem), astk)
+                                let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
+                                if ok2 == nil {
+                                    return (nil, nenv)
+                                } else {
+                                    return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        case "h.rev.reuse":
+            if xaireListLen(args) < 1 {
+                return (nil, ["trap", "arity", "h.rev.reuse expects 1 or 2 args"])
+            } else {
+                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if ok == nil {
+                    return (nil, vals)
+                } else {
+                    let tail = (xaireListLen(vals) >= 2 ? nth(1, vals) : nil)
+                    let (okr, revl) = xaireRevAppendDeref(nth(0, vals), tail, dgen, mem)
+                    if okr == nil {
+                        return (nil, revl)
+                    } else {
+                        let res = xaireWrapArena(revl, astk)
                         let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
                         if ok2 == nil {
                             return (nil, nenv)
@@ -2398,11 +2310,97 @@ private func xaireExecHMapStruct(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
                         }
                     }
                 }
-            default:
-                return (nil, ["trap", "user", "unsupported instruction: " + op])
             }
-        }())
-    )
+        case "h.struct.new":
+            let hasK = (pairp(args) && (nth(0, args)).0 == "imm-kind")
+            let kname = (hasK != nil ? nth(1, nth(0, args)) : "vec")
+            let fargs = (hasK != nil ? args.1 : args)
+            let (ok, vals) = xaireEvalOps(fargs, env, mdata, vt)
+            if ok == nil {
+                return (nil, vals)
+            } else {
+                let res = xaireWrapArena(xaireMkStruct(kname, vals), astk)
+                let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
+                if ok2 == nil {
+                    return (nil, nenv)
+                } else {
+                    return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                }
+            }
+        case "h.struct.get":
+            let hasK = (pairp(args) && (nth(0, args)).0 == "imm-kind")
+            let kname = (hasK != nil ? nth(1, nth(0, args)) : nil)
+            let rem = (hasK != nil ? args.1 : args)
+            if xaireListLen(rem) < 2 {
+                return (nil, ["trap", "arity", "h.struct.get expects struct and index"])
+            } else {
+                let (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
+                if ok == nil {
+                    return (nil, vals)
+                } else {
+                    let (okd, ds) = xaireDeref(nth(0, vals), dgen)
+                    if okd == nil {
+                        return (nil, ds)
+                    } else {
+                        let idx = xaireUnwrapStrictInt(nth(1, vals))
+                        if idx == nil {
+                            return (nil, ["trap", "type", "h.struct.get expects int index"])
+                        } else if (xaireTagHeadP(ds, "xaire-struct")) != nil {
+                            if (kname != nil && !(kname == nth(1, ds))) {
+                                return (nil, ["trap", "type", "h.struct.get kind mismatch: expected " + kname])
+                            } else {
+                                let fs = nth(2, ds)
+                                if (idx < 0 || idx >= xaireListLen(fs)) {
+                                    return (nil, ["trap", "bounds", "h.struct.get index out of bounds"])
+                                } else {
+                                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [nth(idx, fs)], env, facts, chkf, dgen, mem, fn[1])
+                                    if ok2 == nil {
+                                        return (nil, nenv)
+                                    } else {
+                                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                                    }
+                                }
+                            }
+                        } else if vecp(ds) {
+                            if (idx < 0 || idx >= Int64(ds.count)) {
+                                return (nil, ["trap", "bounds", "h.struct.get index out of bounds"])
+                            } else {
+                                let (ok2, nenv) = xaireBindDstsLoop(dsts, [ds[Int(idx)]], env, facts, chkf, dgen, mem, fn[1])
+                                if ok2 == nil {
+                                    return (nil, nenv)
+                                } else {
+                                    return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                                }
+                            }
+                        } else {
+                            return (nil, ["trap", "type", "h.struct.get expects struct or vec"])
+                        }
+                    }
+                }
+            }
+        case "h.clo.new":
+            if (xaireListLen(args) < 1 || (nth(1, nth(0, args))) == nil) {
+                return (nil, ["trap", "arity", "h.clo.new expects closure fn name"])
+            } else {
+                let cname = nth(1, nth(0, args))
+                let (ok, caps) = xaireEvalOps(args.1, env, mdata, vt)
+                if ok == nil {
+                    return (nil, caps)
+                } else {
+                    let clo = ((stringp(cname) && Int64(cname.count) > 7 && sub(cname, 0, 7) == "__xa_b_") ? ["xaire-clo", sub(cname, 7, Int64(cname.count)), caps, "builtin"] : xaireMkClo(cname, caps))
+                    let res = xaireWrapArena(clo, astk)
+                    let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
+                    if ok2 == nil {
+                        return (nil, nenv)
+                    } else {
+                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                    }
+                }
+            }
+        default:
+            return (nil, ["trap", "user", "unsupported instruction: " + op])
+        }
+    }()))
 }
 
 /// AIR-H catch frames, generational arena enter/exit with evacuation, and `h.fuel` accounting.
@@ -2994,197 +2992,195 @@ private func xaireExecLInt(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
 /// AIR-L `l.bitcast`, `l.val.bits` tagged-word hashing, `l.fix.word` and the float arithmetic/conversion ops.
 // !caps: (!io !try)
 private func xaireExecLConv(_ inst: XaaeAnyList, _ st: XaaeState) -> Any? {
-    return xaireWithInstCtx(
-        ({
-            switch inst.0 {
-            case "l.bitcast":
-                let dty = (pairp(dsts) ? nth(1, dsts.0) : "i64")
-                let mr = xaireExtractMtyAndRest(args, dty)
-                let mty = mr.0
-                let rem = mr.1
-                if xaireListLen(rem) < 1 {
-                    return (nil, ["trap", "arity", "l.bitcast expects 1 operand"])
-                } else {
-                    let sty = xaireOpValType(rem.0, vt)
-                    let (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let v0 = nth(0, vals)
-                        let (okr, res) = ({
-                            if (mty == "f64" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
-                                let (oki, iv) = xaireReqInt(v0, op)
-                                if oki == nil {
-                                    return (nil, iv)
-                                } else {
-                                    return (true, xaireMkF64(xaireBitsToF64(iv)))
-                                }
-                            } else if (mty == "i64" && (sty == "f64" || (xaireTagHeadP(v0, "xaire-f64")) != nil)) {
-                                let (okf, fv) = xaireReqF64(v0, op)
-                                if okf == nil {
-                                    return (nil, fv)
-                                } else {
-                                    return (true, xaireMkI64(xaireF64ToBits(fv)))
-                                }
-                            } else if (mty == "f32" && (sty == "i32" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
-                                let (oki, iv) = xaireReqInt(v0, op)
-                                if oki == nil {
-                                    return (nil, iv)
-                                } else {
-                                    return (true, xaireMkF64(xaireBits32ToF64(iv)))
-                                }
-                            } else if (mty == "i32" && (sty == "f32" || (xaireTagHeadP(v0, "xaire-f64")) != nil)) {
-                                let (okf, fv) = xaireReqF64(v0, op)
-                                if okf == nil {
-                                    return (nil, fv)
-                                } else {
-                                    return (true, xaireMkIntTyped(xaireF64ToBits32(fv), "i32"))
-                                }
-                            } else if (mty == "ptr" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
-                                let (oki, iv) = xaireReqInt(v0, op)
-                                if oki == nil {
-                                    return (nil, iv)
-                                } else {
-                                    return (true, xaireMkPtr(iv))
-                                }
-                            } else if (mty == "i64" && (sty == "ptr" || (xaireTagHeadP(v0, "xaire-ptr")) != nil)) {
-                                let (oki, iv) = xaireReqInt(v0, op)
-                                if oki == nil {
-                                    return (nil, iv)
-                                } else {
-                                    return (true, xaireMkI64(iv))
-                                }
-                            } else if (mty == "i64" && (sty == "val" || !(xaireRawP(v0) != nil))) {
-                                let (okd, dv) = xaireDeref(v0, dgen)
-                                if okd == nil {
-                                    return (nil, dv)
-                                } else {
-                                    return (true, xaireMkI64(xaireValToWord64(dv)))
-                                }
-                            } else if (mty == "val" &&
-                                (sty == "i64" ||
-                                    (xaireTagHeadP(v0, "xaire-i64")) != nil ||
-                                    (xaireTagHeadP(v0, "xaire-ptr")) != nil)) {
-                                let (oki, iv) = xaireReqInt(v0, op)
-                                if oki == nil {
-                                    return (nil, iv)
-                                } else {
-                                    return (true, xaireWord64ToVal(xaireUwrap(iv, 64)))
-                                }
-                            } else {
-                                return (true, v0)
-                            }
-                        }())
-                        if okr == nil {
-                            return (nil, res)
-                        } else {
-                            let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
-                            if ok2 == nil {
-                                return (nil, nenv)
-                            } else {
-                                return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                            }
-                        }
-                    }
-                }
-            case "l.val.bits":
-                if xaireListLen(args) < 1 {
-                    return (nil, ["trap", "arity", "l.val.bits expects 1 operand"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let (okd, dv) = xaireDeref(nth(0, vals), dgen)
-                        if okd == nil {
-                            return (nil, dv)
-                        } else {
-                            let w64 = ({
-                                if ((xaireTagHeadP(dv, "xaire-href")) != nil ||
-                                    (xaireTagHeadP(dv, "xaire-ptr")) != nil ||
-                                    (xaireTagHeadP(dv, "xaire-i64")) != nil ||
-                                    (xaireTagHeadP(dv, "xaire-f64")) != nil ||
-                                    (xaireTagHeadP(dv, "xaire-b1")) != nil ||
-                                    dv == nil ||
-                                    dv == true ||
-                                    xaireFixnumP(dv) != nil) {
-                                    return xaireValToWord64(dv)
-                                } else if numberp(dv) {
-                                    return (xaireStrHash56("B:" + String(dv)) * 8) + 6
-                                } else if symbolp(dv) {
-                                    return (xaireStrHash56("S:" + symbolToString(dv)) * 8) + 3
-                                } else if stringp(dv) {
-                                    return (xaireStrHash56("T:" + dv) * 8) + 2
-                                } else if (xaireTagHeadP(dv, "xaire-clo")) != nil {
-                                    return (xaireStrHash56("C:" + formatSexp(dv)) * 8) + 4
-                                } else if (xaireTagHeadP(dv, "xaire-hamt-fallback")) != nil {
-                                    return 341
-                                } else if f64p(dv) {
-                                    return (xaireStrHash56("F:" + String(xaireF64ToBits(dv))) * 8) + 5
-                                } else if (pairp(dv) && !(xaireRawP(dv) != nil) && !(xaireSpecialValP(dv) != nil)) {
-                                    return (xaireStrHash56("P:" + xaireFormatVal(dv)) * 8) + 1
-                                } else {
-                                    let (okt, tg) = xaireValTag(dv, dgen, mem)
-                                    if (okt != nil && numberp(tg) && tg >= 1 && tg <= 6) {
-                                        return (xaireStrHash56("V:" + xaireFormatVal(dv)) * 8) + tg
-                                    } else {
-                                        return 0
-                                    }
-                                }
-                            }())
-                            let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireMkI64(w64)], env, facts, chkf, dgen, mem, fn[1])
-                            if ok2 == nil {
-                                return (nil, nenv)
-                            } else {
-                                return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                            }
-                        }
-                    }
-                }
-            case "l.fix.word":
-                if xaireListLen(args) < 1 {
-                    return (nil, ["trap", "arity", "l.fix.word expects 1 operand"])
-                } else {
-                    let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if ok == nil {
-                        return (nil, vals)
-                    } else {
-                        let (oki, w) = xaireReqInt(nth(0, vals), op)
-                        if oki == nil {
-                            return (nil, w)
-                        } else {
-                            let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireFixWordToVal(w)], env, facts, chkf, dgen, mem, fn[1])
-                            if ok2 == nil {
-                                return (nil, nenv)
-                            } else {
-                                return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
-                            }
-                        }
-                    }
-                }
-            case "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow":
-                let d0ty = (pairp(dsts) ? nth(1, dsts.0) : "f64")
-                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+    return xaireWithInstCtx(({
+        switch inst.0 {
+        case "l.bitcast":
+            let dty = (pairp(dsts) ? nth(1, dsts.0) : "i64")
+            let mr = xaireExtractMtyAndRest(args, dty)
+            let mty = mr.0
+            let rem = mr.1
+            if xaireListLen(rem) < 1 {
+                return (nil, ["trap", "arity", "l.bitcast expects 1 operand"])
+            } else {
+                let sty = xaireOpValType(rem.0, vt)
+                let (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
                 if ok == nil {
                     return (nil, vals)
                 } else {
-                    let (ok3, res) = xaireEvalLFloat(op, vals, d0ty)
-                    if ok3 == nil {
+                    let v0 = nth(0, vals)
+                    let (okr, res) = ({
+                        if (mty == "f64" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
+                            let (oki, iv) = xaireReqInt(v0, op)
+                            if oki == nil {
+                                return (nil, iv)
+                            } else {
+                                return (true, xaireMkF64(xaireBitsToF64(iv)))
+                            }
+                        } else if (mty == "i64" && (sty == "f64" || (xaireTagHeadP(v0, "xaire-f64")) != nil)) {
+                            let (okf, fv) = xaireReqF64(v0, op)
+                            if okf == nil {
+                                return (nil, fv)
+                            } else {
+                                return (true, xaireMkI64(xaireF64ToBits(fv)))
+                            }
+                        } else if (mty == "f32" && (sty == "i32" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
+                            let (oki, iv) = xaireReqInt(v0, op)
+                            if oki == nil {
+                                return (nil, iv)
+                            } else {
+                                return (true, xaireMkF64(xaireBits32ToF64(iv)))
+                            }
+                        } else if (mty == "i32" && (sty == "f32" || (xaireTagHeadP(v0, "xaire-f64")) != nil)) {
+                            let (okf, fv) = xaireReqF64(v0, op)
+                            if okf == nil {
+                                return (nil, fv)
+                            } else {
+                                return (true, xaireMkIntTyped(xaireF64ToBits32(fv), "i32"))
+                            }
+                        } else if (mty == "ptr" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != nil)) {
+                            let (oki, iv) = xaireReqInt(v0, op)
+                            if oki == nil {
+                                return (nil, iv)
+                            } else {
+                                return (true, xaireMkPtr(iv))
+                            }
+                        } else if (mty == "i64" && (sty == "ptr" || (xaireTagHeadP(v0, "xaire-ptr")) != nil)) {
+                            let (oki, iv) = xaireReqInt(v0, op)
+                            if oki == nil {
+                                return (nil, iv)
+                            } else {
+                                return (true, xaireMkI64(iv))
+                            }
+                        } else if (mty == "i64" && (sty == "val" || !(xaireRawP(v0) != nil))) {
+                            let (okd, dv) = xaireDeref(v0, dgen)
+                            if okd == nil {
+                                return (nil, dv)
+                            } else {
+                                return (true, xaireMkI64(xaireValToWord64(dv)))
+                            }
+                        } else if (mty == "val" &&
+                            (sty == "i64" ||
+                                (xaireTagHeadP(v0, "xaire-i64")) != nil ||
+                                (xaireTagHeadP(v0, "xaire-ptr")) != nil)) {
+                            let (oki, iv) = xaireReqInt(v0, op)
+                            if oki == nil {
+                                return (nil, iv)
+                            } else {
+                                return (true, xaireWord64ToVal(xaireUwrap(iv, 64)))
+                            }
+                        } else {
+                            return (true, v0)
+                        }
+                    }())
+                    if okr == nil {
                         return (nil, res)
                     } else {
-                        let (ok4, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
-                        if ok4 == nil {
+                        let (ok2, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
+                        if ok2 == nil {
                             return (nil, nenv)
                         } else {
                             return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
                         }
                     }
                 }
-            default:
-                return (nil, ["trap", "user", "unsupported instruction: " + op])
             }
-        }())
-    )
+        case "l.val.bits":
+            if xaireListLen(args) < 1 {
+                return (nil, ["trap", "arity", "l.val.bits expects 1 operand"])
+            } else {
+                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if ok == nil {
+                    return (nil, vals)
+                } else {
+                    let (okd, dv) = xaireDeref(nth(0, vals), dgen)
+                    if okd == nil {
+                        return (nil, dv)
+                    } else {
+                        let w64 = ({
+                            if ((xaireTagHeadP(dv, "xaire-href")) != nil ||
+                                (xaireTagHeadP(dv, "xaire-ptr")) != nil ||
+                                (xaireTagHeadP(dv, "xaire-i64")) != nil ||
+                                (xaireTagHeadP(dv, "xaire-f64")) != nil ||
+                                (xaireTagHeadP(dv, "xaire-b1")) != nil ||
+                                dv == nil ||
+                                dv == true ||
+                                xaireFixnumP(dv) != nil) {
+                                return xaireValToWord64(dv)
+                            } else if numberp(dv) {
+                                return (xaireStrHash56("B:" + String(dv)) * 8) + 6
+                            } else if symbolp(dv) {
+                                return (xaireStrHash56("S:" + symbolToString(dv)) * 8) + 3
+                            } else if stringp(dv) {
+                                return (xaireStrHash56("T:" + dv) * 8) + 2
+                            } else if (xaireTagHeadP(dv, "xaire-clo")) != nil {
+                                return (xaireStrHash56("C:" + formatSexp(dv)) * 8) + 4
+                            } else if (xaireTagHeadP(dv, "xaire-hamt-fallback")) != nil {
+                                return 341
+                            } else if f64p(dv) {
+                                return (xaireStrHash56("F:" + String(xaireF64ToBits(dv))) * 8) + 5
+                            } else if (pairp(dv) && !(xaireRawP(dv) != nil) && !(xaireSpecialValP(dv) != nil)) {
+                                return (xaireStrHash56("P:" + xaireFormatVal(dv)) * 8) + 1
+                            } else {
+                                let (okt, tg) = xaireValTag(dv, dgen, mem)
+                                if (okt != nil && numberp(tg) && tg >= 1 && tg <= 6) {
+                                    return (xaireStrHash56("V:" + xaireFormatVal(dv)) * 8) + tg
+                                } else {
+                                    return 0
+                                }
+                            }
+                        }())
+                        let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireMkI64(w64)], env, facts, chkf, dgen, mem, fn[1])
+                        if ok2 == nil {
+                            return (nil, nenv)
+                        } else {
+                            return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                        }
+                    }
+                }
+            }
+        case "l.fix.word":
+            if xaireListLen(args) < 1 {
+                return (nil, ["trap", "arity", "l.fix.word expects 1 operand"])
+            } else {
+                let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if ok == nil {
+                    return (nil, vals)
+                } else {
+                    let (oki, w) = xaireReqInt(nth(0, vals), op)
+                    if oki == nil {
+                        return (nil, w)
+                    } else {
+                        let (ok2, nenv) = xaireBindDstsLoop(dsts, [xaireFixWordToVal(w)], env, facts, chkf, dgen, mem, fn[1])
+                        if ok2 == nil {
+                            return (nil, nenv)
+                        } else {
+                            return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                        }
+                    }
+                }
+            }
+        case "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow":
+            let d0ty = (pairp(dsts) ? nth(1, dsts.0) : "f64")
+            let (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+            if ok == nil {
+                return (nil, vals)
+            } else {
+                let (ok3, res) = xaireEvalLFloat(op, vals, d0ty)
+                if ok3 == nil {
+                    return (nil, res)
+                } else {
+                    let (ok4, nenv) = xaireBindDstsLoop(dsts, [res], env, facts, chkf, dgen, mem, fn[1])
+                    if ok4 == nil {
+                        return (nil, nenv)
+                    } else {
+                        return (true, xaireStWithPc(st, fn, blk, pc + 1, nenv))
+                    }
+                }
+            }
+        default:
+            return (nil, ["trap", "user", "unsupported instruction: " + op])
+        }
+    }()))
 }
 
 /// AIR-L float compare, cycle counter, closure self, CPU feature probe and raw pointer/word conversions.

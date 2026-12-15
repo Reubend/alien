@@ -2781,186 +2781,183 @@ pub fn xan_vc_eval_fn_call(fname: Val, brs: Val, genv: Val, exp_k: Val, acc: Val
         let ens = al_at(sig, 4);
         let decs = al_at(sig, 5);
         let is_rec = al_at(sig, 6);
-        xan_let_ok(
-            (inst(xan_vc_inst_fn_sig(sig, aks, exp_k, xan_ge_smap(genv), xan_ge_dmap(genv), fname)))(),
-            {
-                let pkinds = al_at(inst, 0);
-                let raw_ret_k = al_at(inst, 1);
-                let ret_k = xan_unwrap_single_val(raw_ret_k);
-                let inst_tp_bind = al_at(inst, 2);
-                let g_call = if xan_ge_fnmap(genv).contains_key(fname) {
-                    {
-                        let dc = xan_ge_fnmap(genv).get(fname);
-                        let otctx = xan_ge_tctx(genv);
-                        let ntctx = vec![
-                            al_at(otctx, 0),
-                            al_at(otctx, 1),
-                            inst_tp_bind,
-                            xan_mod_bind_syms(al_at(dc, 10), HashMap::new()),
-                            xan_mod_bind_syms(al_at(dc, 11), HashMap::new())
-                        ];
-                        xan_ge_with_inline(genv, xan_ge_idepth(genv), ntctx)
-                    }
-                } else {
-                    xan_ge_with_scope(genv, xan_ge_idepth(genv), inst_tp_bind)
-                };
-                let gs = xan_sig_param_guards(sig);
-                let ret_guarded = (
-                    (!al_truthy(&(xan_sig_ret_bare_tparam_p(sig)))) &&
-                    (!al_truthy(&(xan_values_kind_p(formal_ret_k))))
-                );
-                let res_k = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(sig, 10), raw_ret_k, al_at(sig, 8)));
-                let in_contract = al_eq(xan_st_mode(st0), sym("off"));
-                let bool_nt_id = if xan_ge_fnmap(genv).contains_key(fname) {
-                    xan_vc_bool_nt_id_body_p(al_at(xan_ge_fnmap(genv).get(fname), 9))
-                } else {
-                    None
-                };
-                let out_k = if ((al_truthy(&(in_contract)) && (!al_truthy(&(xan_values_kind_p(res_k))))) ||
-                        (al_truthy(&(bool_nt_id)) && (!al_truthy(&(xan_values_kind_p(res_k)))))) {
-                    xan_utd_kind(res_k)
-                } else {
-                    res_k
-                };
-                xan_let_ok(
-                    (c_ar(xan_t18_check_container_args(aids, aks, pkinds, st0, g_call, fname, None)))(),
-                    {
-                        let st0_2 = head(c_ar);
-                        let aks_2 = tail(c_ar);
-                        xan_let_ok(
-                            (tchk(xan_vc_check_arg_kinds(aks_2, pkinds, fname)))(
-                                _ul(
-                                    xan_t14_utd_inv_args(
-                                        aks_2,
-                                        aids,
-                                        st0_2,
-                                        pkinds,
-                                        xan_ge_smap(genv),
-                                        xan_ge_dmap(genv),
-                                        concat("call to ", fname.to_string())
-                                    )
-                                ),
-                                cchk(
-                                    if al_truthy(&(in_contract)) {
-                                        xan_vc_contract_guard_check(aks_2, pkinds, xan_sig_param_guarded_p(sig), fname)
-                                    } else {
-                                        cons(true, None)
-                                    }
-                                ),
-                                st_a0(
-                                    xan_vc_guard_int_args(
-                                        aids,
-                                        aks_2,
-                                        pkinds,
-                                        gs,
-                                        xan_fx_min(),
-                                        xan_fx_max(),
-                                        st0_2,
-                                        concat("call to ", fname.to_string(), " i64 arg fix61")
-                                    )
-                                ),
-                                st_a(
-                                    if inst_tp_bind.is_none() {
-                                        cons(true, st_a0)
-                                    } else {
-                                        xan_t12_prove_symset_args(aids, aks_2, pkinds, st_a0, g_call, fname)
-                                    }
+        xan_let_ok((inst(xan_vc_inst_fn_sig(sig, aks, exp_k, xan_ge_smap(genv), xan_ge_dmap(genv), fname)))(), {
+            let pkinds = al_at(inst, 0);
+            let raw_ret_k = al_at(inst, 1);
+            let ret_k = xan_unwrap_single_val(raw_ret_k);
+            let inst_tp_bind = al_at(inst, 2);
+            let g_call = if xan_ge_fnmap(genv).contains_key(fname) {
+                {
+                    let dc = xan_ge_fnmap(genv).get(fname);
+                    let otctx = xan_ge_tctx(genv);
+                    let ntctx = vec![
+                        al_at(otctx, 0),
+                        al_at(otctx, 1),
+                        inst_tp_bind,
+                        xan_mod_bind_syms(al_at(dc, 10), HashMap::new()),
+                        xan_mod_bind_syms(al_at(dc, 11), HashMap::new())
+                    ];
+                    xan_ge_with_inline(genv, xan_ge_idepth(genv), ntctx)
+                }
+            } else {
+                xan_ge_with_scope(genv, xan_ge_idepth(genv), inst_tp_bind)
+            };
+            let gs = xan_sig_param_guards(sig);
+            let ret_guarded = (
+                (!al_truthy(&(xan_sig_ret_bare_tparam_p(sig)))) &&
+                (!al_truthy(&(xan_values_kind_p(formal_ret_k))))
+            );
+            let res_k = xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(sig, 10), raw_ret_k, al_at(sig, 8)));
+            let in_contract = al_eq(xan_st_mode(st0), sym("off"));
+            let bool_nt_id = if xan_ge_fnmap(genv).contains_key(fname) {
+                xan_vc_bool_nt_id_body_p(al_at(xan_ge_fnmap(genv).get(fname), 9))
+            } else {
+                None
+            };
+            let out_k = if ((al_truthy(&(in_contract)) && (!al_truthy(&(xan_values_kind_p(res_k))))) ||
+                    (al_truthy(&(bool_nt_id)) && (!al_truthy(&(xan_values_kind_p(res_k)))))) {
+                xan_utd_kind(res_k)
+            } else {
+                res_k
+            };
+            xan_let_ok(
+                (c_ar(xan_t18_check_container_args(aids, aks, pkinds, st0, g_call, fname, None)))(),
+                {
+                    let st0_2 = head(c_ar);
+                    let aks_2 = tail(c_ar);
+                    xan_let_ok(
+                        (tchk(xan_vc_check_arg_kinds(aks_2, pkinds, fname)))(
+                            _ul(
+                                xan_t14_utd_inv_args(
+                                    aks_2,
+                                    aids,
+                                    st0_2,
+                                    pkinds,
+                                    xan_ge_smap(genv),
+                                    xan_ge_dmap(genv),
+                                    concat("call to ", fname.to_string())
                                 )
                             ),
-                            {
-                                let cenv = xan_vc_bind_call_env(pnames, aids, aks_2, pkinds, gs, HashMap::new());
-                                xan_let_ok(
-                                    (st1r(
-                                        xan_vc_prove_preds_on_st(
-                                            reqs,
-                                            cenv,
-                                            xan_st_ev_off(st_a),
-                                            g_call,
-                                            concat("requires of ", fname.to_string())
-                                        )
-                                    ))(),
-                                    {
-                                        let st1 = xan_st_ev_restore(st1r, st_a);
-                                        if al_eq(fname, xan_ge_cur_fn(genv)) {
-                                            xan_let_ok(
-                                                (s3r(
-                                                    if (!xan_ge_cur_decs(genv).is_none()) {
-                                                        xan_let_ok(
-                                                            (mr(xan_vc_eval_measures(decs, cenv, xan_st_ev_off(st1), g_call, None)))(),
-                                                            {
-                                                                let arg_decs = head(mr);
-                                                                let s2 = tail(mr);
-                                                                xan_let_ok(
-                                                                    (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(genv), s2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(arg_decs, nn1, "decreases recursive"))),
-                                                                    xan_vc_prove_lex_dec(xan_ge_cur_decs(genv), arg_decs, nn2)
-                                                                )
-                                                            }
-                                                        )
-                                                    } else {
-                                                        xan_vc_prove_adt_dec(xan_ge_cur_adts(genv), aids, st1)
-                                                    }
-                                                ))(),
-                                                {
-                                                    let s3 = xan_st_ev_restore(s3r, st1);
-                                                    let ar = xan_st_app(s3, concat("fn:", fname.to_string()), cons(sym("fn"), fname), aids, ret_k);
-                                                    let rid = head(ar);
+                            cchk(
+                                if al_truthy(&(in_contract)) {
+                                    xan_vc_contract_guard_check(aks_2, pkinds, xan_sig_param_guarded_p(sig), fname)
+                                } else {
+                                    cons(true, None)
+                                }
+                            ),
+                            st_a0(
+                                xan_vc_guard_int_args(
+                                    aids,
+                                    aks_2,
+                                    pkinds,
+                                    gs,
+                                    xan_fx_min(),
+                                    xan_fx_max(),
+                                    st0_2,
+                                    concat("call to ", fname.to_string(), " i64 arg fix61")
+                                )
+                            ),
+                            st_a(
+                                if inst_tp_bind.is_none() {
+                                    cons(true, st_a0)
+                                } else {
+                                    xan_t12_prove_symset_args(aids, aks_2, pkinds, st_a0, g_call, fname)
+                                }
+                            )
+                        ),
+                        {
+                            let cenv = xan_vc_bind_call_env(pnames, aids, aks_2, pkinds, gs, HashMap::new());
+                            xan_let_ok(
+                                (st1r(
+                                    xan_vc_prove_preds_on_st(
+                                        reqs,
+                                        cenv,
+                                        xan_st_ev_off(st_a),
+                                        g_call,
+                                        concat("requires of ", fname.to_string())
+                                    )
+                                ))(),
+                                {
+                                    let st1 = xan_st_ev_restore(st1r, st_a);
+                                    if al_eq(fname, xan_ge_cur_fn(genv)) {
+                                        xan_let_ok(
+                                            (s3r(
+                                                if (!xan_ge_cur_decs(genv).is_none()) {
                                                     xan_let_ok(
-                                                        (s4e(xan_st_event(tail(ar), cons(sym("call"), fname.to_string()), aids)))(),
+                                                        (mr(xan_vc_eval_measures(decs, cenv, xan_st_ev_off(st1), g_call, None)))(),
                                                         {
-                                                            let s4 = (if al_truthy(&(in_contract)) { s4e } else { (if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) { xan_st_assume_range(s4e, rid, xan_fx_min(), xan_fx_max()) } else { (if (al_truthy(&(ret_guarded)) && al_truthy(&(xan_tuple_kind_p(res_k)))) { xan_st_assume_tuple_len(s4e, rid, res_k) } else { s4e }) }) });
-                                                            let ih_env = map_put(cenv, sym("result"), cons(rid, res_k));
+                                                            let arg_decs = head(mr);
+                                                            let s2 = tail(mr);
                                                             xan_let_ok(
-                                                                (ihr(
-                                                                    xan_vc_assume_preds(
-                                                                        (if al_truthy(&(in_contract)) { None } else { ens }),
-                                                                        ih_env,
-                                                                        vec![xan_st_ev_off(s4)],
-                                                                        g_call
-                                                                    )
-                                                                ))(),
-                                                                xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, s4, None), rid, out_k, None), acc))
+                                                                (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(genv), s2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(arg_decs, nn1, "decreases recursive"))),
+                                                                xan_vc_prove_lex_dec(xan_ge_cur_decs(genv), arg_decs, nn2)
                                                             )
                                                         }
                                                     )
+                                                } else {
+                                                    xan_vc_prove_adt_dec(xan_ge_cur_adts(genv), aids, st1)
                                                 }
-                                            )
-                                        } else if ((!al_truthy(&(is_rec))) && (xan_ge_idepth(genv) < 4) && xan_ge_fnmap(genv).contains_key(fname)) {
-                                            let d = xan_ge_fnmap(genv).get(fname);
-                                            let genv_in = xan_ge_with_inline(g_call, al_wrap((xan_ge_idepth(genv) + 1)), xan_ge_tctx(g_call));
-                                            xan_let_ok(
-                                                (ir(xan_vc_eval_progn(al_at(d, 9), cenv, st1, genv_in, ret_k)))(gr(xan_vc_guard_ret_brs(ir, ret_k, ret_guarded, None))),
-                                                xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(gr, acc))
-                                            )
-                                        } else {
-                                            let ar = xan_st_app(st1, concat("fn:", fname.to_string()), cons(sym("fn"), fname), aids, ret_k);
-                                            let rid = head(ar);
-                                            xan_let_ok(
-                                                (s2e(xan_st_event(tail(ar), cons(sym("call"), fname.to_string()), aids)))(),
-                                                {
-                                                    let s2 = (if al_truthy(&(in_contract)) { s2e } else { (if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) { xan_st_assume_range(s2e, rid, xan_fx_min(), xan_fx_max()) } else { (if (al_truthy(&(ret_guarded)) && al_truthy(&(xan_tuple_kind_p(res_k)))) { xan_st_assume_tuple_len(s2e, rid, res_k) } else { s2e }) }) });
-                                                    let e_env = map_put(cenv, sym("result"), cons(rid, res_k));
-                                                    xan_let_ok(
-                                                        (er(
-                                                            xan_vc_assume_preds(
-                                                                (if al_truthy(&(in_contract)) { None } else { ens }),
-                                                                e_env,
-                                                                vec![xan_st_ev_off(s2)],
-                                                                g_call
-                                                            )
-                                                        ))(),
-                                                        xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, s2, None), rid, out_k, None), acc))
-                                                    )
-                                                }
-                                            )
-                                        }
+                                            ))(),
+                                            {
+                                                let s3 = xan_st_ev_restore(s3r, st1);
+                                                let ar = xan_st_app(s3, concat("fn:", fname.to_string()), cons(sym("fn"), fname), aids, ret_k);
+                                                let rid = head(ar);
+                                                xan_let_ok(
+                                                    (s4e(xan_st_event(tail(ar), cons(sym("call"), fname.to_string()), aids)))(),
+                                                    {
+                                                        let s4 = (if al_truthy(&(in_contract)) { s4e } else { (if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) { xan_st_assume_range(s4e, rid, xan_fx_min(), xan_fx_max()) } else { (if (al_truthy(&(ret_guarded)) && al_truthy(&(xan_tuple_kind_p(res_k)))) { xan_st_assume_tuple_len(s4e, rid, res_k) } else { s4e }) }) });
+                                                        let ih_env = map_put(cenv, sym("result"), cons(rid, res_k));
+                                                        xan_let_ok(
+                                                            (ihr(
+                                                                xan_vc_assume_preds(
+                                                                    (if al_truthy(&(in_contract)) { None } else { ens }),
+                                                                    ih_env,
+                                                                    vec![xan_st_ev_off(s4)],
+                                                                    g_call
+                                                                )
+                                                            ))(),
+                                                            xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, s4, None), rid, out_k, None), acc))
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                        )
+                                    } else if ((!al_truthy(&(is_rec))) && (xan_ge_idepth(genv) < 4) && xan_ge_fnmap(genv).contains_key(fname)) {
+                                        let d = xan_ge_fnmap(genv).get(fname);
+                                        let genv_in = xan_ge_with_inline(g_call, al_wrap((xan_ge_idepth(genv) + 1)), xan_ge_tctx(g_call));
+                                        xan_let_ok(
+                                            (ir(xan_vc_eval_progn(al_at(d, 9), cenv, st1, genv_in, ret_k)))(gr(xan_vc_guard_ret_brs(ir, ret_k, ret_guarded, None))),
+                                            xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(gr, acc))
+                                        )
+                                    } else {
+                                        let ar = xan_st_app(st1, concat("fn:", fname.to_string()), cons(sym("fn"), fname), aids, ret_k);
+                                        let rid = head(ar);
+                                        xan_let_ok(
+                                            (s2e(xan_st_event(tail(ar), cons(sym("call"), fname.to_string()), aids)))(),
+                                            {
+                                                let s2 = (if al_truthy(&(in_contract)) { s2e } else { (if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) { xan_st_assume_range(s2e, rid, xan_fx_min(), xan_fx_max()) } else { (if (al_truthy(&(ret_guarded)) && al_truthy(&(xan_tuple_kind_p(res_k)))) { xan_st_assume_tuple_len(s2e, rid, res_k) } else { s2e }) }) });
+                                                let e_env = map_put(cenv, sym("result"), cons(rid, res_k));
+                                                xan_let_ok(
+                                                    (er(
+                                                        xan_vc_assume_preds(
+                                                            (if al_truthy(&(in_contract)) { None } else { ens }),
+                                                            e_env,
+                                                            vec![xan_st_ev_off(s2)],
+                                                            g_call
+                                                        )
+                                                    ))(),
+                                                    xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, s2, None), rid, out_k, None), acc))
+                                                )
+                                            }
+                                        )
                                     }
-                                )
-                            }
-                        )
-                    }
-                )
-            }
-        )
+                                }
+                            )
+                        }
+                    )
+                }
+            )
+        })
     }
 }
 

@@ -1126,117 +1126,114 @@ def xan_vc_check_lambda_brs(brs, ret_k, has_ret, inf_k, vc_acc, cert_acc):
 
 # Symbolically verify (lambda params [-> RetType] body...) and return a pure fn-typed term without leaking inner hyps.
 def xan_vc_eval_lambda(expr, env, st, genv, exp_k):
-    return xan_let_ok(
-        (lv(xan_split_lambda(expr, "verified function")))(),
-        (
-            cons(
-                None,
-                "Verification error: variadic &rest lambda is not modeled in verified pure code (fails closed)"
-            )
-            if al_truthy(al_at(lv, 6))
-            else (
-                lambda pnames:
-                    (
-                        lambda pspecs:
-                            (
-                                lambda has_ret:
-                                    (
-                                        lambda raw_ret:
-                                            (
-                                                lambda body:
-                                                    (
-                                                        lambda np:
-                                                            (
-                                                                lambda pguards:
-                                                                    (
-                                                                        lambda inner_ek:
-                                                                            (
-                                                                                lambda ek_body:
-                                                                                    (
-                                                                                        lambda exp_pks:
-                                                                                            (
-                                                                                                lambda exp_rk:
-                                                                                                    xan_let_ok(
-                                                                                                        (pk_pair(xan_vc_resolve_lambda_params(pspecs, exp_pks, genv, None, None)))(
-                                                                                                            ret_k(
-                                                                                                                (
-                                                                                                                    xan_let_ok(
-                                                                                                                        (rk(xan_vc_resolve_local_kind(raw_ret, genv, True, "lambda return type")))(),
-                                                                                                                        (
-                                                                                                                            cons(None, ("Unique '!' type is forbidden in lambda return type: " + str(head(rk))))
-                                                                                                                            if al_truthy(xan_type_is_unique_p(head(rk)))
-                                                                                                                            else cons(True, tail(rk))
-                                                                                                                        )
-                                                                                                                    )
-                                                                                                                    if al_truthy(has_ret)
-                                                                                                                    else cons(True, exp_rk)
-                                                                                                                )
-                                                                                                            )
-                                                                                                        ),
-                                                                                                        (
-                                                                                                            lambda pkinds:
-                                                                                                                (
-                                                                                                                    lambda env_pkinds:
-                                                                                                                        (
-                                                                                                                            lambda base_vc:
-                                                                                                                                (
-                                                                                                                                    lambda base_cert:
-                                                                                                                                        (
-                                                                                                                                            lambda st_in:
-                                                                                                                                                (
-                                                                                                                                                    lambda pv:
-                                                                                                                                                        (
-                                                                                                                                                            lambda st1:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda lam_env:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda g_lam:
-                                                                                                                                                                                xan_let_ok(
-                                                                                                                                                                                    (brs(xan_vc_eval_progn(body, lam_env, st1, g_lam, ret_k)))(chk(xan_vc_check_lambda_brs(brs, ret_k, has_ret, None, 0, 0))),
-                                                                                                                                                                                    (
-                                                                                                                                                                                        lambda final_rk:
-                                                                                                                                                                                            (
-                                                                                                                                                                                                lambda fn_k:
-                                                                                                                                                                                                    (
-                                                                                                                                                                                                        lambda st_cnt:
-                                                                                                                                                                                                            (
-                                                                                                                                                                                                                lambda lam_desc:
-                                                                                                                                                                                                                    (
-                                                                                                                                                                                                                        lambda ar:
-                                                                                                                                                                                                                            cons(True, [[head(ar), fn_k, tail(ar)]])
-                                                                                                                                                                                                                    )(xan_st_alloc_fresh(st_cnt, [sym("var"), "__lambda", xan_t12_term_kind_view(fn_k), lam_desc]))
-                                                                                                                                                                                                            )([pnames, pkinds, pguards, has_ret, final_rk, body, env])
-                                                                                                                                                                                                    )(xan_st_with_counts(st, al_wrap((base_vc + al_at(chk, 1))), al_wrap((base_cert + al_at(chk, 2)))))
-                                                                                                                                                                                            )(cons(sym("fn"), cons(pkinds, final_rk)))
-                                                                                                                                                                                    )(al_at(chk, 0))
-                                                                                                                                                                                )
-                                                                                                                                                                        )(xan_ge_for_lambda(genv))
-                                                                                                                                                                )(al_at(pv, 1))
-                                                                                                                                                        )(al_at(pv, 0))
-                                                                                                                                                )(xan_vc_alloc_params_g(pnames, env_pkinds, pguards, 0, st_in, env, None, None, True))
-                                                                                                                                        )(xan_st_with_evs(xan_st_with_counts(st, 0, 0), None, None))
-                                                                                                                                )(al_at(st, 7))
-                                                                                                                        )(al_at(st, 6))
-                                                                                                                )(tail(pk_pair))
-                                                                                                        )(head(pk_pair))
-                                                                                                    )
-                                                                                            )((tail(ek_body) if pairp(ek_body) else None))
-                                                                                    )((
-                                                                                            head(ek_body)
-                                                                                            if (pairp(ek_body) and al_num_eq(xan_proper_list_len(head(ek_body)), np))
-                                                                                            else None
-                                                                                        ))
-                                                                            )((tail(inner_ek) if (pairp(inner_ek) and al_eq(head(inner_ek), sym("fn"))) else (tail(tail(inner_ek)) if (pairp(inner_ek) and al_eq(head(inner_ek), sym("fn-eff"))) else None)))
-                                                                    )((tail(exp_k) if al_truthy(xan_opt_kind_p(exp_k)) else exp_k))
-                                                            )(xan_vc_lambda_param_guards(pspecs, None))
-                                                    )(xan_proper_list_len(pnames))
-                                            )(al_at(lv, 5))
-                                    )(al_at(lv, 4))
-                            )(al_at(lv, 3))
-                    )(al_at(lv, 1))
-            )(al_at(lv, 0))
+    return xan_let_ok((lv(xan_split_lambda(expr, "verified function")))(), (
+        cons(
+            None,
+            "Verification error: variadic &rest lambda is not modeled in verified pure code (fails closed)"
         )
-    )
+        if al_truthy(al_at(lv, 6))
+        else (
+            lambda pnames:
+                (
+                    lambda pspecs:
+                        (
+                            lambda has_ret:
+                                (
+                                    lambda raw_ret:
+                                        (
+                                            lambda body:
+                                                (
+                                                    lambda np:
+                                                        (
+                                                            lambda pguards:
+                                                                (
+                                                                    lambda inner_ek:
+                                                                        (
+                                                                            lambda ek_body:
+                                                                                (
+                                                                                    lambda exp_pks:
+                                                                                        (
+                                                                                            lambda exp_rk:
+                                                                                                xan_let_ok(
+                                                                                                    (pk_pair(xan_vc_resolve_lambda_params(pspecs, exp_pks, genv, None, None)))(
+                                                                                                        ret_k(
+                                                                                                            (
+                                                                                                                xan_let_ok(
+                                                                                                                    (rk(xan_vc_resolve_local_kind(raw_ret, genv, True, "lambda return type")))(),
+                                                                                                                    (
+                                                                                                                        cons(None, ("Unique '!' type is forbidden in lambda return type: " + str(head(rk))))
+                                                                                                                        if al_truthy(xan_type_is_unique_p(head(rk)))
+                                                                                                                        else cons(True, tail(rk))
+                                                                                                                    )
+                                                                                                                )
+                                                                                                                if al_truthy(has_ret)
+                                                                                                                else cons(True, exp_rk)
+                                                                                                            )
+                                                                                                        )
+                                                                                                    ),
+                                                                                                    (
+                                                                                                        lambda pkinds:
+                                                                                                            (
+                                                                                                                lambda env_pkinds:
+                                                                                                                    (
+                                                                                                                        lambda base_vc:
+                                                                                                                            (
+                                                                                                                                lambda base_cert:
+                                                                                                                                    (
+                                                                                                                                        lambda st_in:
+                                                                                                                                            (
+                                                                                                                                                lambda pv:
+                                                                                                                                                    (
+                                                                                                                                                        lambda st1:
+                                                                                                                                                            (
+                                                                                                                                                                lambda lam_env:
+                                                                                                                                                                    (
+                                                                                                                                                                        lambda g_lam:
+                                                                                                                                                                            xan_let_ok(
+                                                                                                                                                                                (brs(xan_vc_eval_progn(body, lam_env, st1, g_lam, ret_k)))(chk(xan_vc_check_lambda_brs(brs, ret_k, has_ret, None, 0, 0))),
+                                                                                                                                                                                (
+                                                                                                                                                                                    lambda final_rk:
+                                                                                                                                                                                        (
+                                                                                                                                                                                            lambda fn_k:
+                                                                                                                                                                                                (
+                                                                                                                                                                                                    lambda st_cnt:
+                                                                                                                                                                                                        (
+                                                                                                                                                                                                            lambda lam_desc:
+                                                                                                                                                                                                                (
+                                                                                                                                                                                                                    lambda ar:
+                                                                                                                                                                                                                        cons(True, [[head(ar), fn_k, tail(ar)]])
+                                                                                                                                                                                                                )(xan_st_alloc_fresh(st_cnt, [sym("var"), "__lambda", xan_t12_term_kind_view(fn_k), lam_desc]))
+                                                                                                                                                                                                        )([pnames, pkinds, pguards, has_ret, final_rk, body, env])
+                                                                                                                                                                                                )(xan_st_with_counts(st, al_wrap((base_vc + al_at(chk, 1))), al_wrap((base_cert + al_at(chk, 2)))))
+                                                                                                                                                                                        )(cons(sym("fn"), cons(pkinds, final_rk)))
+                                                                                                                                                                                )(al_at(chk, 0))
+                                                                                                                                                                            )
+                                                                                                                                                                    )(xan_ge_for_lambda(genv))
+                                                                                                                                                            )(al_at(pv, 1))
+                                                                                                                                                    )(al_at(pv, 0))
+                                                                                                                                            )(xan_vc_alloc_params_g(pnames, env_pkinds, pguards, 0, st_in, env, None, None, True))
+                                                                                                                                    )(xan_st_with_evs(xan_st_with_counts(st, 0, 0), None, None))
+                                                                                                                            )(al_at(st, 7))
+                                                                                                                    )(al_at(st, 6))
+                                                                                                            )(tail(pk_pair))
+                                                                                                    )(head(pk_pair))
+                                                                                                )
+                                                                                        )((tail(ek_body) if pairp(ek_body) else None))
+                                                                                )((
+                                                                                        head(ek_body)
+                                                                                        if (pairp(ek_body) and al_num_eq(xan_proper_list_len(head(ek_body)), np))
+                                                                                        else None
+                                                                                    ))
+                                                                        )((tail(inner_ek) if (pairp(inner_ek) and al_eq(head(inner_ek), sym("fn"))) else (tail(tail(inner_ek)) if (pairp(inner_ek) and al_eq(head(inner_ek), sym("fn-eff"))) else None)))
+                                                                )((tail(exp_k) if al_truthy(xan_opt_kind_p(exp_k)) else exp_k))
+                                                        )(xan_vc_lambda_param_guards(pspecs, None))
+                                                )(xan_proper_list_len(pnames))
+                                        )(al_at(lv, 5))
+                                )(al_at(lv, 4))
+                        )(al_at(lv, 3))
+                )(al_at(lv, 1))
+        )(al_at(lv, 0))
+    ))
 
 # Partition symbolic `or` operand branches into truthy short-circuit results and falsy continuation states.
 def xan_vc_eval_or_split_brs(brs, tbr_acc, fst_acc):
@@ -2531,199 +2528,193 @@ def xan_vc_eval_fn_call(fname, brs, genv, exp_k, acc):
         ens = al_at(sig, 4)
         decs = al_at(sig, 5)
         is_rec = al_at(sig, 6)
-        return xan_let_ok(
-            (inst(xan_vc_inst_fn_sig(sig, aks, exp_k, xan_ge_smap(genv), xan_ge_dmap(genv), fname)))(),
-            (
-                lambda pkinds:
-                    (
-                        lambda raw_ret_k:
-                            (
-                                lambda ret_k:
-                                    (
-                                        lambda inst_tp_bind:
-                                            (
-                                                lambda g_call:
-                                                    (
-                                                        lambda gs:
-                                                            (
-                                                                lambda ret_guarded:
-                                                                    (
-                                                                        lambda res_k:
-                                                                            (
-                                                                                lambda in_contract:
-                                                                                    (
-                                                                                        lambda bool_nt_id:
-                                                                                            (
-                                                                                                lambda out_k:
-                                                                                                    xan_let_ok(
-                                                                                                        (c_ar(xan_t18_check_container_args(aids, aks, pkinds, st0, g_call, fname, None)))(),
-                                                                                                        (
-                                                                                                            lambda st0_2, aks_2:
-                                                                                                                xan_let_ok(
-                                                                                                                    (tchk(xan_vc_check_arg_kinds(aks_2, pkinds, fname)))(
-                                                                                                                        _ul(
-                                                                                                                            xan_t14_utd_inv_args(
-                                                                                                                                aks_2,
-                                                                                                                                aids,
-                                                                                                                                st0_2,
-                                                                                                                                pkinds,
-                                                                                                                                xan_ge_smap(genv),
-                                                                                                                                xan_ge_dmap(genv),
-                                                                                                                                ("call to " + str(fname))
-                                                                                                                            )
-                                                                                                                        ),
-                                                                                                                        cchk(
-                                                                                                                            (
-                                                                                                                                xan_vc_contract_guard_check(aks_2, pkinds, xan_sig_param_guarded_p(sig), fname)
-                                                                                                                                if al_truthy(in_contract)
-                                                                                                                                else cons(True, None)
-                                                                                                                            )
-                                                                                                                        ),
-                                                                                                                        st_a0(
-                                                                                                                            xan_vc_guard_int_args(
-                                                                                                                                aids,
-                                                                                                                                aks_2,
-                                                                                                                                pkinds,
-                                                                                                                                gs,
-                                                                                                                                xan_fx_min(),
-                                                                                                                                xan_fx_max(),
-                                                                                                                                st0_2,
-                                                                                                                                ("call to " + str(fname) + " i64 arg fix61")
-                                                                                                                            )
-                                                                                                                        ),
-                                                                                                                        st_a(
-                                                                                                                            (
-                                                                                                                                cons(True, st_a0)
-                                                                                                                                if (inst_tp_bind is None)
-                                                                                                                                else xan_t12_prove_symset_args(aids, aks_2, pkinds, st_a0, g_call, fname)
-                                                                                                                            )
-                                                                                                                        )
-                                                                                                                    ),
+        return xan_let_ok((inst(xan_vc_inst_fn_sig(sig, aks, exp_k, xan_ge_smap(genv), xan_ge_dmap(genv), fname)))(), (
+            lambda pkinds:
+                (
+                    lambda raw_ret_k:
+                        (
+                            lambda ret_k:
+                                (
+                                    lambda inst_tp_bind:
+                                        (
+                                            lambda g_call:
+                                                (
+                                                    lambda gs:
+                                                        (
+                                                            lambda ret_guarded:
+                                                                (
+                                                                    lambda res_k:
+                                                                        (
+                                                                            lambda in_contract:
+                                                                                (
+                                                                                    lambda bool_nt_id:
+                                                                                        (
+                                                                                            lambda out_k:
+                                                                                                xan_let_ok((c_ar(xan_t18_check_container_args(aids, aks, pkinds, st0, g_call, fname, None)))(), (
+                                                                                                    lambda st0_2, aks_2:
+                                                                                                        xan_let_ok(
+                                                                                                            (tchk(xan_vc_check_arg_kinds(aks_2, pkinds, fname)))(
+                                                                                                                _ul(
+                                                                                                                    xan_t14_utd_inv_args(
+                                                                                                                        aks_2,
+                                                                                                                        aids,
+                                                                                                                        st0_2,
+                                                                                                                        pkinds,
+                                                                                                                        xan_ge_smap(genv),
+                                                                                                                        xan_ge_dmap(genv),
+                                                                                                                        ("call to " + str(fname))
+                                                                                                                    )
+                                                                                                                ),
+                                                                                                                cchk(
                                                                                                                     (
-                                                                                                                        lambda cenv:
-                                                                                                                            xan_let_ok(
-                                                                                                                                (st1r(xan_vc_prove_preds_on_st(reqs, cenv, xan_st_ev_off(st_a), g_call, ("requires of " + str(fname)))))(),
-                                                                                                                                (
-                                                                                                                                    lambda st1:
-                                                                                                                                        (xan_let_ok(
-                                                                                                                                            (s3r(
-                                                                                                                                                (
-                                                                                                                                                    xan_let_ok(
-                                                                                                                                                        (mr(xan_vc_eval_measures(decs, cenv, xan_st_ev_off(st1), g_call, None)))(),
-                                                                                                                                                        (
-                                                                                                                                                            lambda arg_decs:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda s2:
-                                                                                                                                                                        xan_let_ok(
-                                                                                                                                                                            (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(genv), s2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(arg_decs, nn1, "decreases recursive"))),
-                                                                                                                                                                            xan_vc_prove_lex_dec(xan_ge_cur_decs(genv), arg_decs, nn2)
-                                                                                                                                                                        )
-                                                                                                                                                                )(tail(mr))
-                                                                                                                                                        )(head(mr))
-                                                                                                                                                    )
-                                                                                                                                                    if (not (xan_ge_cur_decs(genv) is None))
-                                                                                                                                                    else xan_vc_prove_adt_dec(xan_ge_cur_adts(genv), aids, st1)
-                                                                                                                                                )
-                                                                                                                                            ))(),
-                                                                                                                                            (
-                                                                                                                                                lambda s3:
-                                                                                                                                                    (
-                                                                                                                                                        lambda ar:
-                                                                                                                                                            (
-                                                                                                                                                                lambda rid:
-                                                                                                                                                                    xan_let_ok(
-                                                                                                                                                                        (s4e(xan_st_event(tail(ar), cons(sym("call"), str(fname)), aids)))(),
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda s4:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda ih_env:
-                                                                                                                                                                                        xan_let_ok(
-                                                                                                                                                                                            (ihr(xan_vc_assume_preds((None if al_truthy(in_contract) else ens), ih_env, [xan_st_ev_off(s4)], g_call)))(),
-                                                                                                                                                                                            xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, s4, None), rid, out_k, None), acc))
-                                                                                                                                                                                        )
-                                                                                                                                                                                )(map_put(cenv, sym("result"), cons(rid, res_k)))
-                                                                                                                                                                        )((s4e if al_truthy(in_contract) else (xan_st_assume_range(s4e, rid, xan_fx_min(), xan_fx_max()) if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) else (xan_st_assume_tuple_len(s4e, rid, res_k) if (al_truthy(ret_guarded) and al_truthy(xan_tuple_kind_p(res_k))) else s4e))))
-                                                                                                                                                                    )
-                                                                                                                                                            )(head(ar))
-                                                                                                                                                    )(xan_st_app(s3, ("fn:" + str(fname)), cons(sym("fn"), fname), aids, ret_k))
-                                                                                                                                            )(xan_st_ev_restore(s3r, st1))
-                                                                                                                                        ) if al_eq(fname, xan_ge_cur_fn(genv)) else ((
-                                                                                                                                            lambda d:
-                                                                                                                                                (
-                                                                                                                                                    lambda genv_in:
-                                                                                                                                                        xan_let_ok(
-                                                                                                                                                            (ir(xan_vc_eval_progn(al_at(d, 9), cenv, st1, genv_in, ret_k)))(gr(xan_vc_guard_ret_brs(ir, ret_k, ret_guarded, None))),
-                                                                                                                                                            xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(gr, acc))
-                                                                                                                                                        )
-                                                                                                                                                )(xan_ge_with_inline(g_call, al_wrap((xan_ge_idepth(genv) + 1)), xan_ge_tctx(g_call)))
-                                                                                                                                        )(xan_ge_fnmap(genv).get(fname)) if ((not al_truthy(is_rec)) and (xan_ge_idepth(genv) < 4) and (fname in xan_ge_fnmap(genv))) else (
-                                                                                                                                            lambda ar:
-                                                                                                                                                (
-                                                                                                                                                    lambda rid:
-                                                                                                                                                        xan_let_ok(
-                                                                                                                                                            (s2e(xan_st_event(tail(ar), cons(sym("call"), str(fname)), aids)))(),
-                                                                                                                                                            (
-                                                                                                                                                                lambda s2:
-                                                                                                                                                                    (
-                                                                                                                                                                        lambda e_env:
-                                                                                                                                                                            xan_let_ok(
-                                                                                                                                                                                (er(xan_vc_assume_preds((None if al_truthy(in_contract) else ens), e_env, [xan_st_ev_off(s2)], g_call)))(),
-                                                                                                                                                                                xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, s2, None), rid, out_k, None), acc))
-                                                                                                                                                                            )
-                                                                                                                                                                    )(map_put(cenv, sym("result"), cons(rid, res_k)))
-                                                                                                                                                            )((s2e if al_truthy(in_contract) else (xan_st_assume_range(s2e, rid, xan_fx_min(), xan_fx_max()) if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) else (xan_st_assume_tuple_len(s2e, rid, res_k) if (al_truthy(ret_guarded) and al_truthy(xan_tuple_kind_p(res_k))) else s2e))))
-                                                                                                                                                        )
-                                                                                                                                                )(head(ar))
-                                                                                                                                        )(xan_st_app(st1, ("fn:" + str(fname)), cons(sym("fn"), fname), aids, ret_k))))
-                                                                                                                                )(xan_st_ev_restore(st1r, st_a))
-                                                                                                                            )
-                                                                                                                    )(xan_vc_bind_call_env(pnames, aids, aks_2, pkinds, gs, {}))
+                                                                                                                        xan_vc_contract_guard_check(aks_2, pkinds, xan_sig_param_guarded_p(sig), fname)
+                                                                                                                        if al_truthy(in_contract)
+                                                                                                                        else cons(True, None)
+                                                                                                                    )
+                                                                                                                ),
+                                                                                                                st_a0(
+                                                                                                                    xan_vc_guard_int_args(
+                                                                                                                        aids,
+                                                                                                                        aks_2,
+                                                                                                                        pkinds,
+                                                                                                                        gs,
+                                                                                                                        xan_fx_min(),
+                                                                                                                        xan_fx_max(),
+                                                                                                                        st0_2,
+                                                                                                                        ("call to " + str(fname) + " i64 arg fix61")
+                                                                                                                    )
+                                                                                                                ),
+                                                                                                                st_a(
+                                                                                                                    (
+                                                                                                                        cons(True, st_a0)
+                                                                                                                        if (inst_tp_bind is None)
+                                                                                                                        else xan_t12_prove_symset_args(aids, aks_2, pkinds, st_a0, g_call, fname)
+                                                                                                                    )
                                                                                                                 )
-                                                                                                        )(head(c_ar), tail(c_ar))
-                                                                                                    )
-                                                                                            )((
-                                                                                                    xan_utd_kind(res_k)
-                                                                                                    if ((al_truthy(in_contract) and (not al_truthy(xan_values_kind_p(res_k)))) or
-                                                                                                        (al_truthy(bool_nt_id) and (not al_truthy(xan_values_kind_p(res_k)))))
-                                                                                                    else res_k
-                                                                                                ))
-                                                                                    )((
-                                                                                            xan_vc_bool_nt_id_body_p(al_at(xan_ge_fnmap(genv).get(fname), 9))
-                                                                                            if (fname in xan_ge_fnmap(genv))
-                                                                                            else None
-                                                                                        ))
-                                                                            )(al_eq(xan_st_mode(st0), sym("off")))
-                                                                    )(xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(sig, 10), raw_ret_k, al_at(sig, 8))))
-                                                            )((
-                                                                    al_bool((not al_truthy(xan_sig_ret_bare_tparam_p(sig)))) and
-                                                                    al_bool((not al_truthy(xan_values_kind_p(formal_ret_k))))
-                                                                ))
-                                                    )(xan_sig_param_guards(sig))
-                                            )((
-                                                    (
-                                                        lambda dc:
-                                                            (
-                                                                lambda otctx:
-                                                                    (
-                                                                        lambda ntctx:
-                                                                            xan_ge_with_inline(genv, xan_ge_idepth(genv), ntctx)
-                                                                    )([
-                                                                            al_at(otctx, 0),
-                                                                            al_at(otctx, 1),
-                                                                            inst_tp_bind,
-                                                                            xan_mod_bind_syms(al_at(dc, 10), {}),
-                                                                            xan_mod_bind_syms(al_at(dc, 11), {})
-                                                                        ])
-                                                            )(xan_ge_tctx(genv))
-                                                    )(xan_ge_fnmap(genv).get(fname))
-                                                    if (fname in xan_ge_fnmap(genv))
-                                                    else xan_ge_with_scope(genv, xan_ge_idepth(genv), inst_tp_bind)
-                                                ))
-                                    )(al_at(inst, 2))
-                            )(xan_unwrap_single_val(raw_ret_k))
-                    )(al_at(inst, 1))
-            )(al_at(inst, 0))
-        )
+                                                                                                            ),
+                                                                                                            (
+                                                                                                                lambda cenv:
+                                                                                                                    xan_let_ok(
+                                                                                                                        (st1r(xan_vc_prove_preds_on_st(reqs, cenv, xan_st_ev_off(st_a), g_call, ("requires of " + str(fname)))))(),
+                                                                                                                        (
+                                                                                                                            lambda st1:
+                                                                                                                                (xan_let_ok(
+                                                                                                                                    (s3r(
+                                                                                                                                        (
+                                                                                                                                            xan_let_ok(
+                                                                                                                                                (mr(xan_vc_eval_measures(decs, cenv, xan_st_ev_off(st1), g_call, None)))(),
+                                                                                                                                                (
+                                                                                                                                                    lambda arg_decs:
+                                                                                                                                                        (
+                                                                                                                                                            lambda s2:
+                                                                                                                                                                xan_let_ok(
+                                                                                                                                                                    (nn1(xan_vc_prove_all_nonneg(xan_ge_cur_decs(genv), s2, "decreases current")))(nn2(xan_vc_prove_all_nonneg(arg_decs, nn1, "decreases recursive"))),
+                                                                                                                                                                    xan_vc_prove_lex_dec(xan_ge_cur_decs(genv), arg_decs, nn2)
+                                                                                                                                                                )
+                                                                                                                                                        )(tail(mr))
+                                                                                                                                                )(head(mr))
+                                                                                                                                            )
+                                                                                                                                            if (not (xan_ge_cur_decs(genv) is None))
+                                                                                                                                            else xan_vc_prove_adt_dec(xan_ge_cur_adts(genv), aids, st1)
+                                                                                                                                        )
+                                                                                                                                    ))(),
+                                                                                                                                    (
+                                                                                                                                        lambda s3:
+                                                                                                                                            (
+                                                                                                                                                lambda ar:
+                                                                                                                                                    (
+                                                                                                                                                        lambda rid:
+                                                                                                                                                            xan_let_ok(
+                                                                                                                                                                (s4e(xan_st_event(tail(ar), cons(sym("call"), str(fname)), aids)))(),
+                                                                                                                                                                (
+                                                                                                                                                                    lambda s4:
+                                                                                                                                                                        (
+                                                                                                                                                                            lambda ih_env:
+                                                                                                                                                                                xan_let_ok(
+                                                                                                                                                                                    (ihr(xan_vc_assume_preds((None if al_truthy(in_contract) else ens), ih_env, [xan_st_ev_off(s4)], g_call)))(),
+                                                                                                                                                                                    xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(ihr, s4, None), rid, out_k, None), acc))
+                                                                                                                                                                                )
+                                                                                                                                                                        )(map_put(cenv, sym("result"), cons(rid, res_k)))
+                                                                                                                                                                )((s4e if al_truthy(in_contract) else (xan_st_assume_range(s4e, rid, xan_fx_min(), xan_fx_max()) if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) else (xan_st_assume_tuple_len(s4e, rid, res_k) if (al_truthy(ret_guarded) and al_truthy(xan_tuple_kind_p(res_k))) else s4e))))
+                                                                                                                                                            )
+                                                                                                                                                    )(head(ar))
+                                                                                                                                            )(xan_st_app(s3, ("fn:" + str(fname)), cons(sym("fn"), fname), aids, ret_k))
+                                                                                                                                    )(xan_st_ev_restore(s3r, st1))
+                                                                                                                                ) if al_eq(fname, xan_ge_cur_fn(genv)) else ((
+                                                                                                                                    lambda d:
+                                                                                                                                        (
+                                                                                                                                            lambda genv_in:
+                                                                                                                                                xan_let_ok(
+                                                                                                                                                    (ir(xan_vc_eval_progn(al_at(d, 9), cenv, st1, genv_in, ret_k)))(gr(xan_vc_guard_ret_brs(ir, ret_k, ret_guarded, None))),
+                                                                                                                                                    xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(gr, acc))
+                                                                                                                                                )
+                                                                                                                                        )(xan_ge_with_inline(g_call, al_wrap((xan_ge_idepth(genv) + 1)), xan_ge_tctx(g_call)))
+                                                                                                                                )(xan_ge_fnmap(genv).get(fname)) if ((not al_truthy(is_rec)) and (xan_ge_idepth(genv) < 4) and (fname in xan_ge_fnmap(genv))) else (
+                                                                                                                                    lambda ar:
+                                                                                                                                        (
+                                                                                                                                            lambda rid:
+                                                                                                                                                xan_let_ok(
+                                                                                                                                                    (s2e(xan_st_event(tail(ar), cons(sym("call"), str(fname)), aids)))(),
+                                                                                                                                                    (
+                                                                                                                                                        lambda s2:
+                                                                                                                                                            (
+                                                                                                                                                                lambda e_env:
+                                                                                                                                                                    xan_let_ok(
+                                                                                                                                                                        (er(xan_vc_assume_preds((None if al_truthy(in_contract) else ens), e_env, [xan_st_ev_off(s2)], g_call)))(),
+                                                                                                                                                                        xan_vc_eval_fn_call(fname, tail(brs), genv, exp_k, xan_rev_append(xan_vc_sts_to_brs(xan_st_ev_restore_list(er, s2, None), rid, out_k, None), acc))
+                                                                                                                                                                    )
+                                                                                                                                                            )(map_put(cenv, sym("result"), cons(rid, res_k)))
+                                                                                                                                                    )((s2e if al_truthy(in_contract) else (xan_st_assume_range(s2e, rid, xan_fx_min(), xan_fx_max()) if al_eq(xan_unwrap_single_val(formal_ret_k), sym("int")) else (xan_st_assume_tuple_len(s2e, rid, res_k) if (al_truthy(ret_guarded) and al_truthy(xan_tuple_kind_p(res_k))) else s2e))))
+                                                                                                                                                )
+                                                                                                                                        )(head(ar))
+                                                                                                                                )(xan_st_app(st1, ("fn:" + str(fname)), cons(sym("fn"), fname), aids, ret_k))))
+                                                                                                                        )(xan_st_ev_restore(st1r, st_a))
+                                                                                                                    )
+                                                                                                            )(xan_vc_bind_call_env(pnames, aids, aks_2, pkinds, gs, {}))
+                                                                                                        )
+                                                                                                )(head(c_ar), tail(c_ar)))
+                                                                                        )((
+                                                                                                xan_utd_kind(res_k)
+                                                                                                if ((al_truthy(in_contract) and (not al_truthy(xan_values_kind_p(res_k)))) or
+                                                                                                    (al_truthy(bool_nt_id) and (not al_truthy(xan_values_kind_p(res_k)))))
+                                                                                                else res_k
+                                                                                            ))
+                                                                                )((
+                                                                                        xan_vc_bool_nt_id_body_p(al_at(xan_ge_fnmap(genv).get(fname), 9))
+                                                                                        if (fname in xan_ge_fnmap(genv))
+                                                                                        else None
+                                                                                    ))
+                                                                        )(al_eq(xan_st_mode(st0), sym("off")))
+                                                                )(xan_unwrap_single_val(xan_mark_poly_ret_kind(al_at(sig, 10), raw_ret_k, al_at(sig, 8))))
+                                                        )((
+                                                                al_bool((not al_truthy(xan_sig_ret_bare_tparam_p(sig)))) and
+                                                                al_bool((not al_truthy(xan_values_kind_p(formal_ret_k))))
+                                                            ))
+                                                )(xan_sig_param_guards(sig))
+                                        )((
+                                                (
+                                                    lambda dc:
+                                                        (
+                                                            lambda otctx:
+                                                                (
+                                                                    lambda ntctx:
+                                                                        xan_ge_with_inline(genv, xan_ge_idepth(genv), ntctx)
+                                                                )([
+                                                                        al_at(otctx, 0),
+                                                                        al_at(otctx, 1),
+                                                                        inst_tp_bind,
+                                                                        xan_mod_bind_syms(al_at(dc, 10), {}),
+                                                                        xan_mod_bind_syms(al_at(dc, 11), {})
+                                                                    ])
+                                                        )(xan_ge_tctx(genv))
+                                                )(xan_ge_fnmap(genv).get(fname))
+                                                if (fname in xan_ge_fnmap(genv))
+                                                else xan_ge_with_scope(genv, xan_ge_idepth(genv), inst_tp_bind)
+                                            ))
+                                )(al_at(inst, 2))
+                        )(xan_unwrap_single_val(raw_ret_k))
+                )(al_at(inst, 1))
+        )(al_at(inst, 0)))
 
 # Allocate fresh symbolic variables for a function's or lambda's parameters with per-param runtime-guard flags;
 # unguarded (bare lambda) and bool/(? bool) parameters are bound as unvalidated (utd) without fix61/tuple assumptions.

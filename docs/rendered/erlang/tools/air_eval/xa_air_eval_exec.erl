@@ -62,251 +62,249 @@ xaire_call_rt_fpx(Rname, Vals, St) ->
 % !caps: !try
 % -spec xaire_call_rt(string(), xaae_any_list(), xaae_state()) -> any().
 xaire_call_rt(Rname, Vals, St) ->
-    xaire_with_rt_ctx(
-        [case Rname of
-            AlCase_1 when AlCase_1 =:= "rt_b_car"; AlCase_1 =:= "rt_b_cdr"; AlCase_1 =:= "rt_b_caar"; AlCase_1 =:= "rt_b_cadr"; AlCase_1 =:= "rt_b_cdar"; AlCase_1 =:= "rt_b_cddr" -> xaire_rt_accessor(Rname, Vals, dgen, mem);
-            AlCase_2 when AlCase_2 =:= "rt_b_len"; AlCase_2 =:= "rt_b_at"; AlCase_2 =:= "rt_b_elt" -> xaire_rt_sequence(Rname, Vals, dgen, mem, St);
-            AlCase_3 when AlCase_3 =:= "rt_b_member"; AlCase_3 =:= "rt_b_assoc" -> xaire_req_arity(
-                2,
-                Rname,
-                Vals,
-                xaire_rt_list_search(al_car(Vals), al_nth(1, Vals), (Rname =:= "rt_b_assoc"), dgen, mem)
-            );
-            "rt_b_append" -> xaire_rt_append_loop(al_car(Vals), al_cdr(Vals), nil, dgen, mem, astk);
-            AlCase_4 when AlCase_4 =:= "rt_b_map_keys"; AlCase_4 =:= "rt_b_map_del"; AlCase_4 =:= "rt_b_map_from_pairs"; AlCase_4 =:= "rt_b_map_merge" -> xaire_rt_map_op(Rname, Vals, dgen, agen, mem, astk);
-            AlCase_5 when AlCase_5 =:= "rt_b_str"; AlCase_5 =:= "rt_b_number_to_string"; AlCase_5 =:= "rt_b_symbol_to_string"; AlCase_5 =:= "rt_b_format_sexp"; AlCase_5 =:= "rt_b_format_program"; AlCase_5 =:= "rt_b_parse_lisp"; AlCase_5 =:= "rt_b_sha256"; AlCase_5 =:= "rt_b_hmac_sha256" -> xaire_rt_text_op(Rname, Vals, dgen, agen, mem, astk);
-            "rt_b_future" -> xaire_req_arity(
-                1,
-                "rt_b_future",
-                Vals,
-                xaire_ok_star_(
-                    (dc(xaire_deref(al_nth(0, Vals), dgen)))(),
-                    case al_truthy(xaire_tag_head_p(dc, 'xaire-clo')) of
-                        true -> {values, true, [xaire_wrap_arena(xaire_mk_fut(al_nth(0, Vals)), astk)]};
-                        false -> xaire_trap("type", "rt_b_future expects closure")
-                    end
-                )
-            );
-            AlCase_6 when AlCase_6 =:= "rt_b_futurep"; AlCase_6 =:= "rt_b_strbufp" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                begin
-                    Kind = case (Rname =:= "rt_b_strbufp") of
-                        true -> "strbuf";
-                        false -> "future"
-                    end,
-                    xaire_ok_star_(
-                        (res(xaire_val_is_kind_p(al_car(Vals), Kind, dgen, mem)))(),
-                        {values, true, [
-                            case al_truthy(res) of
-                                true -> true;
-                                false -> nil
-                            end
-                        ]}
-                    )
-                end
-            );
-            AlCase_7 when AlCase_7 =:= "rt_cons_slow"; AlCase_7 =:= "rt_b_cons" -> xaire_req_arity(
-                2,
-                Rname,
-                Vals,
-                {values, true, [xaire_wrap_arena(al_cons(al_nth(0, Vals), al_nth(1, Vals)), astk)]}
-            );
-            "rt_f64_box" -> xaire_req_arity(
-                1,
-                "rt_f64_box",
-                Vals,
-                begin
-                    Fv = xaire_unwrap_f64(al_nth(0, Vals)),
-                    case is_float(Fv) of
-                        true -> {values, true, [xaire_wrap_arena(Fv, astk)]};
-                        false -> xaire_trap("type", "rt_f64_box expects f64")
-                    end
-                end
-            );
-            "rt_f64_unbox" -> xaire_req_arity(
-                1,
-                "rt_f64_unbox",
-                Vals,
-                xaire_ok_star_(
-                    (fv(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(),
-                    {values, true, [xaire_mk_f64(fv)]}
-                )
-            );
-            AlCase_8 when AlCase_8 =:= "rt_b_f64_vec_sum_u"; AlCase_8 =:= "rt_b_f64_vec_dot_u" -> Bname = case (Rname =:= "rt_b_f64_vec_sum_u") of
-                true -> "rt_b_f64_vec_sum";
-                false -> "rt_b_f64_vec_dot"
-            end,
+    xaire_with_rt_ctx([case Rname of
+        AlCase_1 when AlCase_1 =:= "rt_b_car"; AlCase_1 =:= "rt_b_cdr"; AlCase_1 =:= "rt_b_caar"; AlCase_1 =:= "rt_b_cadr"; AlCase_1 =:= "rt_b_cdar"; AlCase_1 =:= "rt_b_cddr" -> xaire_rt_accessor(Rname, Vals, dgen, mem);
+        AlCase_2 when AlCase_2 =:= "rt_b_len"; AlCase_2 =:= "rt_b_at"; AlCase_2 =:= "rt_b_elt" -> xaire_rt_sequence(Rname, Vals, dgen, mem, St);
+        AlCase_3 when AlCase_3 =:= "rt_b_member"; AlCase_3 =:= "rt_b_assoc" -> xaire_req_arity(
+            2,
+            Rname,
+            Vals,
+            xaire_rt_list_search(al_car(Vals), al_nth(1, Vals), (Rname =:= "rt_b_assoc"), dgen, mem)
+        );
+        "rt_b_append" -> xaire_rt_append_loop(al_car(Vals), al_cdr(Vals), nil, dgen, mem, astk);
+        AlCase_4 when AlCase_4 =:= "rt_b_map_keys"; AlCase_4 =:= "rt_b_map_del"; AlCase_4 =:= "rt_b_map_from_pairs"; AlCase_4 =:= "rt_b_map_merge" -> xaire_rt_map_op(Rname, Vals, dgen, agen, mem, astk);
+        AlCase_5 when AlCase_5 =:= "rt_b_str"; AlCase_5 =:= "rt_b_number_to_string"; AlCase_5 =:= "rt_b_symbol_to_string"; AlCase_5 =:= "rt_b_format_sexp"; AlCase_5 =:= "rt_b_format_program"; AlCase_5 =:= "rt_b_parse_lisp"; AlCase_5 =:= "rt_b_sha256"; AlCase_5 =:= "rt_b_hmac_sha256" -> xaire_rt_text_op(Rname, Vals, dgen, agen, mem, astk);
+        "rt_b_future" -> xaire_req_arity(
+            1,
+            "rt_b_future",
+            Vals,
             xaire_ok_star_(
-                (rs(xaire_call_packed_rt(Bname, xaire_packed_rt_spec(Bname), Vals, St)))(),
-                xaire_ok_star_(
-                    (fv(xaire_rt_unbox_f64(al_car(rs), dgen, mem)))(),
-                    {values, true, [xaire_mk_f64(fv)]}
-                )
-            );
-            AlCase_9 when AlCase_9 =:= "rt_b_f64_vec_axpy_u"; AlCase_9 =:= "rt_fbip_f64_vec_axpy_u"; AlCase_9 =:= "rt_b_f64_vec_scale_u" -> ScaleP = (Rname =:= "rt_b_f64_vec_scale_u"),
-            Bname_1 = case al_truthy(ScaleP) of
-                true -> "rt_b_f64_vec_scale";
-                false -> "rt_b_f64_vec_axpy"
-            end,
-            Fv_1 = case (xaire_list_len(Vals) == case al_truthy(ScaleP) of
-                true -> 2;
-                false -> 3
-            end) of
-                true ->
-                    xaire_unwrap_f64(
-                        al_nth(case al_truthy(ScaleP) of
-                            true -> 1;
-                            false -> 0
-                        end, Vals)
-                    );
-                false -> nil
-            end,
-            case (not is_float(Fv_1)) of
-                true -> xaire_trap("type", (Rname ++ " expects its operands and an f64 scalar"));
-                false ->
-                    Bv = xaire_wrap_arena(Fv_1, astk),
-                    xaire_call_packed_rt(
-                        Bname_1,
-                        xaire_packed_rt_spec(Bname_1),
-                        case al_truthy(ScaleP) of
-                            true -> [al_car(Vals), Bv];
-                            false -> al_cons(Bv, al_cdr(Vals))
-                        end,
-                        St
-                    )
-            end;
-            AlCase_10 when AlCase_10 =:= "rt_val_to_i64"; AlCase_10 =:= "rt_val_to_raw_i64" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_number(dv)) of
-                        true -> xaire_trap("type", (Rname ++ " expects integer"));
-                        false -> case ((dv < -9223372036854775808) orelse (dv > 9223372036854775807)) of
-                            true -> xaire_trap(
-                                "overflow",
-                                case (Rname =:= "rt_val_to_raw_i64") of
-                                    true -> "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)";
-                                    false -> "rt_val_to_i64 integer out of i64 range"
-                                end
-                            );
-                            false -> {values, true, [xaire_mk_i64(dv)]}
-                        end
-                    end
-                )
-            );
-            AlCase_11 when AlCase_11 =:= "rt_i64_to_val"; AlCase_11 =:= "rt_w1d_i64_to_val" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                begin
-                    Iv = xaire_unwrap_int(al_nth(0, Vals)),
-                    case is_number(Iv) of
-                        true ->
-                            {values, true, [
-                    case al_truthy(xaire_fixnum_p(Iv)) of
-                        true -> Iv;
-                        false -> xaire_wrap_arena(Iv, astk)
-                    end
-                ]};
-                        false -> xaire_trap("type", (Rname ++ " expects i64"))
-                    end
+                (dc(xaire_deref(al_nth(0, Vals), dgen)))(),
+                case al_truthy(xaire_tag_head_p(dc, 'xaire-clo')) of
+                    true -> {values, true, [xaire_wrap_arena(xaire_mk_fut(al_nth(0, Vals)), astk)]};
+                    false -> xaire_trap("type", "rt_b_future expects closure")
                 end
-            );
-            AlCase_12 when AlCase_12 =:= "rt_u64_to_val"; AlCase_12 =:= "rt_w1d_u64_to_val" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                begin
-                    Iv_1 = xaire_unwrap_int(al_nth(0, Vals)),
-                    case is_number(Iv_1) of
-                        true ->
-                            U = xaire_uwrap(Iv_1, 64),
-                            {values, true, [
-                    case al_truthy(xaire_fixnum_p(U)) of
-                        true -> U;
-                        false -> xaire_wrap_arena(U, astk)
-                    end
-                ]};
-                        false -> xaire_trap("type", (Rname ++ " expects i64"))
-                    end
-                end
-            );
-            "rt_w1d_val_to_low_u64" -> xaire_req_arity(
-                1,
-                "rt_w1d_val_to_low_u64",
-                Vals,
+            )
+        );
+        AlCase_6 when AlCase_6 =:= "rt_b_futurep"; AlCase_6 =:= "rt_b_strbufp" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            begin
+                Kind = case (Rname =:= "rt_b_strbufp") of
+                    true -> "strbuf";
+                    false -> "future"
+                end,
                 xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (is_number(dv) andalso (not is_float(dv))) of
-                        true -> {values, true, [xaire_mk_i64(xaire_i64_wrap(dv))]};
-                        false -> xaire_trap("type", "Expected integer")
-                    end
-                )
-            );
-            AlCase_13 when AlCase_13 =:= "rt_w1d_in_nursery"; AlCase_13 =:= "rt_w1d_strbuf_writable"; AlCase_13 =:= "rt_w1d_vec_writable" -> xaire_req_arity(1, Rname, Vals, {values, true, [xaire_mk_i64(0)]});
-            AlCase_14 when AlCase_14 =:= "rt_b_f64_add"; AlCase_14 =:= "rt_b_f64_sub"; AlCase_14 =:= "rt_b_f64_mul"; AlCase_14 =:= "rt_b_f64_div" -> xaire_req_arity(
-                2,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(fb(xaire_rt_unbox_f64(al_nth(1, Vals), dgen, mem))),
-                    begin
-                        R = case Rname of
-                            "rt_b_f64_add" -> (fa + fb);
-                            "rt_b_f64_sub" -> (fa - fb);
-                            "rt_b_f64_mul" -> (fa * fb);
-                            _ -> (fa / fb)
-                        end,
-                        {values, true, [xaire_wrap_arena(R, astk)]}
-                    end
-                )
-            );
-            AlCase_15 when AlCase_15 =:= "rt_b_f64_fma"; AlCase_15 =:= "rt_b_f32_fma"; AlCase_15 =:= "rt_b_f16_bits_to_f32"; AlCase_15 =:= "rt_b_f32_to_f16_bits" -> xaire_call_rt_fpx(Rname, Vals, St);
-            AlCase_16 when AlCase_16 =:= "rt_b_f64_sqrt"; AlCase_16 =:= "rt_b_f64_floor"; AlCase_16 =:= "rt_b_f64_ceil"; AlCase_16 =:= "rt_b_f64_trunc" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(),
-                    begin
-                        R_1 = case Rname of
-                            "rt_b_f64_sqrt" -> f64sqrt(fa);
-                            "rt_b_f64_floor" -> math:floor(fa);
-                            "rt_b_f64_ceil" -> math:ceil(fa);
-                            _ -> al_f64_trunc(fa)
-                        end,
-                        {values, true, [xaire_wrap_arena(R_1, astk)]}
-                    end
-                )
-            );
-            AlCase_17 when AlCase_17 =:= "rt_b_f64_lt"; AlCase_17 =:= "rt_b_f64_gt"; AlCase_17 =:= "rt_b_f64_eq" -> xaire_req_arity(
-                2,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(fb(xaire_rt_unbox_f64(al_nth(1, Vals), dgen, mem))),
-                    begin
-                        Res = case Rname of
-                            "rt_b_f64_lt" -> (fa < fb);
-                            "rt_b_f64_gt" -> (fa > fb);
-                            _ -> (fa == fb)
-                        end,
-                        {values, true, [
-                        case al_truthy(Res) of
+                    (res(xaire_val_is_kind_p(al_car(Vals), Kind, dgen, mem)))(),
+                    {values, true, [
+                        case al_truthy(res) of
                             true -> true;
                             false -> nil
                         end
                     ]}
-                    end
                 )
-            );
-            _ -> xaire_call_rt_num_str(Rname, Vals, St)
-        end]
-    ).
+            end
+        );
+        AlCase_7 when AlCase_7 =:= "rt_cons_slow"; AlCase_7 =:= "rt_b_cons" -> xaire_req_arity(
+            2,
+            Rname,
+            Vals,
+            {values, true, [xaire_wrap_arena(al_cons(al_nth(0, Vals), al_nth(1, Vals)), astk)]}
+        );
+        "rt_f64_box" -> xaire_req_arity(
+            1,
+            "rt_f64_box",
+            Vals,
+            begin
+                Fv = xaire_unwrap_f64(al_nth(0, Vals)),
+                case is_float(Fv) of
+                    true -> {values, true, [xaire_wrap_arena(Fv, astk)]};
+                    false -> xaire_trap("type", "rt_f64_box expects f64")
+                end
+            end
+        );
+        "rt_f64_unbox" -> xaire_req_arity(
+            1,
+            "rt_f64_unbox",
+            Vals,
+            xaire_ok_star_(
+                (fv(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(),
+                {values, true, [xaire_mk_f64(fv)]}
+            )
+        );
+        AlCase_8 when AlCase_8 =:= "rt_b_f64_vec_sum_u"; AlCase_8 =:= "rt_b_f64_vec_dot_u" -> Bname = case (Rname =:= "rt_b_f64_vec_sum_u") of
+            true -> "rt_b_f64_vec_sum";
+            false -> "rt_b_f64_vec_dot"
+        end,
+        xaire_ok_star_(
+            (rs(xaire_call_packed_rt(Bname, xaire_packed_rt_spec(Bname), Vals, St)))(),
+            xaire_ok_star_(
+                (fv(xaire_rt_unbox_f64(al_car(rs), dgen, mem)))(),
+                {values, true, [xaire_mk_f64(fv)]}
+            )
+        );
+        AlCase_9 when AlCase_9 =:= "rt_b_f64_vec_axpy_u"; AlCase_9 =:= "rt_fbip_f64_vec_axpy_u"; AlCase_9 =:= "rt_b_f64_vec_scale_u" -> ScaleP = (Rname =:= "rt_b_f64_vec_scale_u"),
+        Bname_1 = case al_truthy(ScaleP) of
+            true -> "rt_b_f64_vec_scale";
+            false -> "rt_b_f64_vec_axpy"
+        end,
+        Fv_1 = case (xaire_list_len(Vals) == case al_truthy(ScaleP) of
+            true -> 2;
+            false -> 3
+        end) of
+            true ->
+                xaire_unwrap_f64(
+                    al_nth(case al_truthy(ScaleP) of
+                        true -> 1;
+                        false -> 0
+                    end, Vals)
+                );
+            false -> nil
+        end,
+        case (not is_float(Fv_1)) of
+            true -> xaire_trap("type", (Rname ++ " expects its operands and an f64 scalar"));
+            false ->
+                Bv = xaire_wrap_arena(Fv_1, astk),
+                xaire_call_packed_rt(
+                    Bname_1,
+                    xaire_packed_rt_spec(Bname_1),
+                    case al_truthy(ScaleP) of
+                        true -> [al_car(Vals), Bv];
+                        false -> al_cons(Bv, al_cdr(Vals))
+                    end,
+                    St
+                )
+        end;
+        AlCase_10 when AlCase_10 =:= "rt_val_to_i64"; AlCase_10 =:= "rt_val_to_raw_i64" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_number(dv)) of
+                    true -> xaire_trap("type", (Rname ++ " expects integer"));
+                    false -> case ((dv < -9223372036854775808) orelse (dv > 9223372036854775807)) of
+                        true -> xaire_trap(
+                            "overflow",
+                            case (Rname =:= "rt_val_to_raw_i64") of
+                                true -> "i64 overflow: value is outside the 64-bit raw i64 range (-9223372036854775808 to 9223372036854775807)";
+                                false -> "rt_val_to_i64 integer out of i64 range"
+                            end
+                        );
+                        false -> {values, true, [xaire_mk_i64(dv)]}
+                    end
+                end
+            )
+        );
+        AlCase_11 when AlCase_11 =:= "rt_i64_to_val"; AlCase_11 =:= "rt_w1d_i64_to_val" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            begin
+                Iv = xaire_unwrap_int(al_nth(0, Vals)),
+                case is_number(Iv) of
+                    true ->
+                        {values, true, [
+                case al_truthy(xaire_fixnum_p(Iv)) of
+                    true -> Iv;
+                    false -> xaire_wrap_arena(Iv, astk)
+                end
+            ]};
+                    false -> xaire_trap("type", (Rname ++ " expects i64"))
+                end
+            end
+        );
+        AlCase_12 when AlCase_12 =:= "rt_u64_to_val"; AlCase_12 =:= "rt_w1d_u64_to_val" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            begin
+                Iv_1 = xaire_unwrap_int(al_nth(0, Vals)),
+                case is_number(Iv_1) of
+                    true ->
+                        U = xaire_uwrap(Iv_1, 64),
+                        {values, true, [
+                case al_truthy(xaire_fixnum_p(U)) of
+                    true -> U;
+                    false -> xaire_wrap_arena(U, astk)
+                end
+            ]};
+                    false -> xaire_trap("type", (Rname ++ " expects i64"))
+                end
+            end
+        );
+        "rt_w1d_val_to_low_u64" -> xaire_req_arity(
+            1,
+            "rt_w1d_val_to_low_u64",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (is_number(dv) andalso (not is_float(dv))) of
+                    true -> {values, true, [xaire_mk_i64(xaire_i64_wrap(dv))]};
+                    false -> xaire_trap("type", "Expected integer")
+                end
+            )
+        );
+        AlCase_13 when AlCase_13 =:= "rt_w1d_in_nursery"; AlCase_13 =:= "rt_w1d_strbuf_writable"; AlCase_13 =:= "rt_w1d_vec_writable" -> xaire_req_arity(1, Rname, Vals, {values, true, [xaire_mk_i64(0)]});
+        AlCase_14 when AlCase_14 =:= "rt_b_f64_add"; AlCase_14 =:= "rt_b_f64_sub"; AlCase_14 =:= "rt_b_f64_mul"; AlCase_14 =:= "rt_b_f64_div" -> xaire_req_arity(
+            2,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(fb(xaire_rt_unbox_f64(al_nth(1, Vals), dgen, mem))),
+                begin
+                    R = case Rname of
+                        "rt_b_f64_add" -> (fa + fb);
+                        "rt_b_f64_sub" -> (fa - fb);
+                        "rt_b_f64_mul" -> (fa * fb);
+                        _ -> (fa / fb)
+                    end,
+                    {values, true, [xaire_wrap_arena(R, astk)]}
+                end
+            )
+        );
+        AlCase_15 when AlCase_15 =:= "rt_b_f64_fma"; AlCase_15 =:= "rt_b_f32_fma"; AlCase_15 =:= "rt_b_f16_bits_to_f32"; AlCase_15 =:= "rt_b_f32_to_f16_bits" -> xaire_call_rt_fpx(Rname, Vals, St);
+        AlCase_16 when AlCase_16 =:= "rt_b_f64_sqrt"; AlCase_16 =:= "rt_b_f64_floor"; AlCase_16 =:= "rt_b_f64_ceil"; AlCase_16 =:= "rt_b_f64_trunc" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(),
+                begin
+                    R_1 = case Rname of
+                        "rt_b_f64_sqrt" -> f64sqrt(fa);
+                        "rt_b_f64_floor" -> math:floor(fa);
+                        "rt_b_f64_ceil" -> math:ceil(fa);
+                        _ -> al_f64_trunc(fa)
+                    end,
+                    {values, true, [xaire_wrap_arena(R_1, astk)]}
+                end
+            )
+        );
+        AlCase_17 when AlCase_17 =:= "rt_b_f64_lt"; AlCase_17 =:= "rt_b_f64_gt"; AlCase_17 =:= "rt_b_f64_eq" -> xaire_req_arity(
+            2,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (fa(xaire_rt_unbox_f64(al_nth(0, Vals), dgen, mem)))(fb(xaire_rt_unbox_f64(al_nth(1, Vals), dgen, mem))),
+                begin
+                    Res = case Rname of
+                        "rt_b_f64_lt" -> (fa < fb);
+                        "rt_b_f64_gt" -> (fa > fb);
+                        _ -> (fa == fb)
+                    end,
+                    {values, true, [
+                    case al_truthy(Res) of
+                        true -> true;
+                        false -> nil
+                    end
+                ]}
+                end
+            )
+        );
+        _ -> xaire_call_rt_num_str(Rname, Vals, St)
+    end]).
 
 %% Runtime routines for generic arithmetic/comparison, equality, vectors and string access,
 %% falling through to `xaire-call-rt-conv` for unmatched names.
@@ -314,282 +312,280 @@ xaire_call_rt(Rname, Vals, St) ->
 % !caps: !try
 % -spec xaire_call_rt_num_str(string(), xaae_any_list(), xaae_state()) -> any().
 xaire_call_rt_num_str(Rname, Vals, St) ->
-    xaire_with_rt_ctx(
-        [case Rname of
-            AlCase_1 when AlCase_1 =:= "rt_add2"; AlCase_1 =:= "rt_sub2"; AlCase_1 =:= "rt_mul2"; AlCase_1 =:= "rt_div2"; AlCase_1 =:= "rt_mod2"; AlCase_1 =:= "rt_b_add"; AlCase_1 =:= "rt_b_sub"; AlCase_1 =:= "rt_b_mul" -> xaire_rt_num_binop(Rname, Vals, dgen, astk, mem);
-            AlCase_2 when AlCase_2 =:= "rt_add2_fold"; AlCase_2 =:= "rt_sub2_fold"; AlCase_2 =:= "rt_mul2_fold" -> xaire_rt_num_binop(xaire_rt_fold_base(Rname), Vals, dgen, astk, mem);
-            AlCase_3 when AlCase_3 =:= "rt_b_lt"; AlCase_3 =:= "rt_b_le"; AlCase_3 =:= "rt_b_gt"; AlCase_3 =:= "rt_b_ge"; AlCase_3 =:= "rt_b_num_eq" -> xaire_rt_num_cmp(Rname, Vals, dgen, mem);
-            "rt_b_equal" -> xaire_req_arity(
-                2,
-                "rt_b_equal",
-                Vals,
-                xaire_ok_star_(
-                    (eqr(xaire_deep_equal_wl([al_cons(al_nth(0, Vals), al_nth(1, Vals))], dgen, mem)))(),
-                    {values, true, [
-                        case al_truthy(eqr) of
-                            true -> true;
-                            false -> nil
-                        end
-                    ]}
-                )
-            );
-            "rt_b_numberp" -> xaire_req_arity(
-                1,
-                "rt_b_numberp",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    {values, true, [
-                        case ((not al_truthy(xaire_raw_p(dv))) andalso is_number(dv)) of
-                            true -> true;
-                            false -> nil
-                        end
-                    ]}
-                )
-            );
-            "rt_b_vec" -> {values, true, [xaire_wrap_arena(xaire_list_to_vec(Vals), astk)]};
-            "rt_b_vec_make" -> xaire_req_arity(
-                2,
-                "rt_b_vec_make",
-                Vals,
-                xaire_ok_star_(
-                    (dn(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    xaire_packed_apply("rt_b_vec_make", 'vec-make', [dn, al_nth(1, Vals)], astk, mem)
-                )
-            );
-            "rt_b_list_to_vec" -> xaire_req_arity(
-                1,
-                "rt_b_list_to_vec",
-                Vals,
-                xaire_ok_star_(
-                    (elems(xaire_flatten_apply_tail(al_nth(0, Vals), dgen, mem, nil)))(),
-                    case (xaire_list_len(elems) > 33554432) of
-                        true -> xaire_trap("bounds", "rt_b_list_to_vec: vector size out of range");
-                        false -> {values, true, [xaire_wrap_arena(xaire_list_to_vec(elems), astk)]}
+    xaire_with_rt_ctx([case Rname of
+        AlCase_1 when AlCase_1 =:= "rt_add2"; AlCase_1 =:= "rt_sub2"; AlCase_1 =:= "rt_mul2"; AlCase_1 =:= "rt_div2"; AlCase_1 =:= "rt_mod2"; AlCase_1 =:= "rt_b_add"; AlCase_1 =:= "rt_b_sub"; AlCase_1 =:= "rt_b_mul" -> xaire_rt_num_binop(Rname, Vals, dgen, astk, mem);
+        AlCase_2 when AlCase_2 =:= "rt_add2_fold"; AlCase_2 =:= "rt_sub2_fold"; AlCase_2 =:= "rt_mul2_fold" -> xaire_rt_num_binop(xaire_rt_fold_base(Rname), Vals, dgen, astk, mem);
+        AlCase_3 when AlCase_3 =:= "rt_b_lt"; AlCase_3 =:= "rt_b_le"; AlCase_3 =:= "rt_b_gt"; AlCase_3 =:= "rt_b_ge"; AlCase_3 =:= "rt_b_num_eq" -> xaire_rt_num_cmp(Rname, Vals, dgen, mem);
+        "rt_b_equal" -> xaire_req_arity(
+            2,
+            "rt_b_equal",
+            Vals,
+            xaire_ok_star_(
+                (eqr(xaire_deep_equal_wl([al_cons(al_nth(0, Vals), al_nth(1, Vals))], dgen, mem)))(),
+                {values, true, [
+                    case al_truthy(eqr) of
+                        true -> true;
+                        false -> nil
                     end
-                )
-            );
-            AlCase_4 when AlCase_4 =:= "rt_b_vec_len"; AlCase_4 =:= "rt_b_length" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    begin
-                        Vlen = xaire_vec_len_val(dv, mem),
-                        case (not (Vlen =:= nil orelse Vlen =:= [])) of
-                            true -> {values, true, [Vlen]};
-                            false -> case ((Rname =:= "rt_b_length") andalso is_list(dv)) of
-                                true -> {values, true, [al_len(dv)]};
-                                false -> case (Rname =:= "rt_b_length") of
-                                    true -> xaire_rt_list_length(dv, dgen, mem, 0);
-                                    false -> xaire_trap("type", "rt_b_vec_len expects vec or struct")
-                                end
+                ]}
+            )
+        );
+        "rt_b_numberp" -> xaire_req_arity(
+            1,
+            "rt_b_numberp",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                {values, true, [
+                    case ((not al_truthy(xaire_raw_p(dv))) andalso is_number(dv)) of
+                        true -> true;
+                        false -> nil
+                    end
+                ]}
+            )
+        );
+        "rt_b_vec" -> {values, true, [xaire_wrap_arena(xaire_list_to_vec(Vals), astk)]};
+        "rt_b_vec_make" -> xaire_req_arity(
+            2,
+            "rt_b_vec_make",
+            Vals,
+            xaire_ok_star_(
+                (dn(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                xaire_packed_apply("rt_b_vec_make", 'vec-make', [dn, al_nth(1, Vals)], astk, mem)
+            )
+        );
+        "rt_b_list_to_vec" -> xaire_req_arity(
+            1,
+            "rt_b_list_to_vec",
+            Vals,
+            xaire_ok_star_(
+                (elems(xaire_flatten_apply_tail(al_nth(0, Vals), dgen, mem, nil)))(),
+                case (xaire_list_len(elems) > 33554432) of
+                    true -> xaire_trap("bounds", "rt_b_list_to_vec: vector size out of range");
+                    false -> {values, true, [xaire_wrap_arena(xaire_list_to_vec(elems), astk)]}
+                end
+            )
+        );
+        AlCase_4 when AlCase_4 =:= "rt_b_vec_len"; AlCase_4 =:= "rt_b_length" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                begin
+                    Vlen = xaire_vec_len_val(dv, mem),
+                    case (not (Vlen =:= nil orelse Vlen =:= [])) of
+                        true -> {values, true, [Vlen]};
+                        false -> case ((Rname =:= "rt_b_length") andalso is_list(dv)) of
+                            true -> {values, true, [al_len(dv)]};
+                            false -> case (Rname =:= "rt_b_length") of
+                                true -> xaire_rt_list_length(dv, dgen, mem, 0);
+                                false -> xaire_trap("type", "rt_b_vec_len expects vec or struct")
                             end
                         end
                     end
-                )
-            );
-            "rt_b_vec_ref" -> xaire_req_arity(
-                2,
-                "rt_b_vec_ref",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(rv(xaire_vec_ref_val(dv, al_nth(1, Vals), "rt_b_vec_ref", mem, astk))),
-                    {values, true, [rv]}
-                )
-            );
-            AlCase_5 when AlCase_5 =:= "rt_b_vec_set"; AlCase_5 =:= "rt_fbip_vec_set" -> xaire_req_arity(
-                3,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (is_tuple(dv) andalso element(1, dv) =:= al_vec) of
-                        true -> xaire_ok_star_(
-                            (idx(xaire_resolve_idx(al_nth(1, Vals), al_len(dv), Rname)))(),
-                            {values, true, [xaire_wrap_arena(vec_set(dv, idx, al_nth(2, Vals)), astk)]}
+                end
+            )
+        );
+        "rt_b_vec_ref" -> xaire_req_arity(
+            2,
+            "rt_b_vec_ref",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(rv(xaire_vec_ref_val(dv, al_nth(1, Vals), "rt_b_vec_ref", mem, astk))),
+                {values, true, [rv]}
+            )
+        );
+        AlCase_5 when AlCase_5 =:= "rt_b_vec_set"; AlCase_5 =:= "rt_fbip_vec_set" -> xaire_req_arity(
+            3,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (is_tuple(dv) andalso element(1, dv) =:= al_vec) of
+                    true -> xaire_ok_star_(
+                        (idx(xaire_resolve_idx(al_nth(1, Vals), al_len(dv), Rname)))(),
+                        {values, true, [xaire_wrap_arena(vec_set(dv, idx, al_nth(2, Vals)), astk)]}
+                    );
+                    false -> case al_truthy(xaire_tag_head_p(dv, 'xaire-struct')) of
+                        true -> Fs = al_nth(2, dv),
+                        xaire_ok_star_(
+                            (idx(xaire_resolve_idx(al_nth(1, Vals), xaire_list_len(Fs), Rname)))(),
+                            {values, true, [xaire_wrap_arena(xaire_mk_struct(al_nth(1, dv), xaire_list_set(Fs, idx, al_nth(2, Vals))), astk)]}
                         );
-                        false -> case al_truthy(xaire_tag_head_p(dv, 'xaire-struct')) of
-                            true -> Fs = al_nth(2, dv),
+                        false -> case (al_truthy(xaire_tag_head_p(dv, 'xaire-href')) andalso
+                            (al_nth(2, dv) == 5) andalso
+                            (xaire_href_hdr_kind(al_nth(1, dv), mem) =:= 104)) of
+                            true -> Addr = al_nth(1, dv),
+                            Vlen_1 = xaire_unwrap_int(xaire_mem_load(mem, (Addr + 8), "i64")),
                             xaire_ok_star_(
-                                (idx(xaire_resolve_idx(al_nth(1, Vals), xaire_list_len(Fs), Rname)))(),
-                                {values, true, [xaire_wrap_arena(xaire_mk_struct(al_nth(1, dv), xaire_list_set(Fs, idx, al_nth(2, Vals))), astk)]}
-                            );
-                            false -> case (al_truthy(xaire_tag_head_p(dv, 'xaire-href')) andalso
-                                (al_nth(2, dv) == 5) andalso
-                                (xaire_href_hdr_kind(al_nth(1, dv), mem) =:= 104)) of
-                                true -> Addr = al_nth(1, dv),
-                                Vlen_1 = xaire_unwrap_int(xaire_mem_load(mem, (Addr + 8), "i64")),
-                                xaire_ok_star_(
-                                    (idx(xaire_resolve_idx(al_nth(1, Vals), Vlen_1, Rname)))(),
-                                    begin
-                                        Nv = xaire_list_to_vec(xaire_href_vec_to_list(mem, Addr, 0, Vlen_1, nil)),
-                                        {values, true, [xaire_wrap_arena(vec_set(Nv, idx, al_nth(2, Vals)), astk)]}
-                                    end
-                                );
-                                false -> xaire_trap("type", (Rname ++ " expects vec or struct"))
-                            end
-                        end
-                    end
-                )
-            );
-            AlCase_6 when AlCase_6 =:= "rt_b_vecx_append"; AlCase_6 =:= "rt_b_vecx_push"; AlCase_6 =:= "rt_b_vecx_sub"; AlCase_6 =:= "rt_b_vecx_take"; AlCase_6 =:= "rt_b_vecx_drop"; AlCase_6 =:= "rt_b_vecx_tail" -> xaire_rt_vecx(Rname, Vals, St);
-            "rt_b_string_eq_at" -> xaire_rt_string_eq_at(Vals, dgen, mem);
-            "rt_b_string_join" -> xaire_rt_string_join(Vals, dgen, mem, astk);
-            "rt_b_string_length" -> xaire_req_arity(
-                1,
-                "rt_b_string_length",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case is_list(dv) of
-                        true -> {values, true, [al_len(dv)]};
-                        false -> xaire_trap("type", "rt_b_string_length expects string")
-                    end
-                )
-            );
-            "rt_b_string_find" -> xaire_rt_string_find(Vals, dgen);
-            "rt_b_char_code_at" -> xaire_req_arity(
-                2,
-                "rt_b_char_code_at",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(dv)) of
-                        true -> xaire_trap("type", "rt_b_char_code_at expects string");
-                        false ->
-                            xaire_ok_star_(
-                                (idx(xaire_resolve_idx(al_nth(1, Vals), al_len(dv), "rt_b_char_code_at")))(),
-                                {values, true, [al_at(dv, idx)]}
-                            )
-                    end
-                )
-            );
-            "rt_b_string_ref" -> xaire_req_arity(
-                2,
-                "rt_b_string_ref",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(dv)) of
-                        true -> xaire_trap("type", "rt_b_string_ref expects string");
-                        false ->
-                            xaire_ok_star_(
-                                (iv(xaire_req_fixnum(al_nth(1, Vals), dgen, "rt_b_string_ref")))(idx(xaire_resolve_idx(iv, al_len(dv), "rt_b_string_ref"))),
-                                {values, true, [xaire_wrap_arena(string_ref(dv, idx), astk)]}
-                            )
-                    end
-                )
-            );
-            "rt_b_char_code" -> xaire_req_arity(
-                1,
-                "rt_b_char_code",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(dv)) of
-                        true -> xaire_trap("type", "rt_b_char_code expects string");
-                        false ->
-                            {values, true, [
-                        case (al_len(dv) == 0) of
-                            true -> 0;
-                            false -> char_code(dv)
-                        end
-                    ]}
-                    end
-                )
-            );
-            "rt_b_substring" -> xaire_req_arity(
-                3,
-                "rt_b_substring",
-                Vals,
-                xaire_ok_star_(
-                    (ds(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(ds)) of
-                        true -> xaire_trap("type", "rt_b_substring expects string");
-                        false ->
-                            xaire_ok_star_(
-                                (s0(xaire_req_fixnum(al_nth(1, Vals), dgen, "rt_b_substring")))(e0(xaire_req_fixnum(al_nth(2, Vals), dgen, "rt_b_substring"))),
+                                (idx(xaire_resolve_idx(al_nth(1, Vals), Vlen_1, Rname)))(),
                                 begin
-                                    Slen = al_len(ds),
-                                    Si = xaire_clamp_str_idx(s0, Slen),
-                                    Ei = xaire_clamp_str_idx(e0, Slen),
-                                    {values, true, [
-                                    xaire_wrap_arena(
-                                        case (Ei =< Si) of
-                                            true -> "";
-                                            false -> al_sub(ds, Si, Ei)
-                                        end,
-                                        astk
-                                    )
-                                ]}
+                                    Nv = xaire_list_to_vec(xaire_href_vec_to_list(mem, Addr, 0, Vlen_1, nil)),
+                                    {values, true, [xaire_wrap_arena(vec_set(Nv, idx, al_nth(2, Vals)), astk)]}
                                 end
-                            )
-                    end
-                )
-            );
-            "rt_b_string_downcase" -> xaire_req_arity(
-                1,
-                "rt_b_string_downcase",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case is_list(dv) of
-                        true -> {values, true, [xaire_wrap_arena(string:lowercase(dv), astk)]};
-                        false -> xaire_trap("type", "rt_b_string_downcase expects string")
-                    end
-                )
-            );
-            AlCase_7 when AlCase_7 =:= "rt_b_bytes_ascii_upcase"; AlCase_7 =:= "rt_b_bytes_ascii_downcase" -> xaire_req_arity(
-                1,
-                Rname,
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(dv)) of
-                        true -> xaire_trap("type", "Expected string");
-                        false -> case (Rname =:= "rt_b_bytes_ascii_upcase") of
-                            true -> {values, true, [xaire_wrap_arena(bytes_ascii_upcase(dv), astk)]};
-                            false -> {values, true, [xaire_wrap_arena(bytes_ascii_downcase(dv), astk)]}
+                            );
+                            false -> xaire_trap("type", (Rname ++ " expects vec or struct"))
                         end
                     end
-                )
-            );
-            "rt_b_string_to_number" -> xaire_req_arity(
-                1,
-                "rt_b_string_to_number",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case (not is_list(dv)) of
-                        true -> xaire_trap("type", "rt_b_string_to_number expects string");
-                        false ->
-                            Iv = al_int(dv),
-                            {values, true, [
-                        case al_truthy(xaire_fixnum_p(Iv)) of
-                            true -> Iv;
-                            false -> xaire_wrap_arena(Iv, astk)
-                        end
-                    ]}
+                end
+            )
+        );
+        AlCase_6 when AlCase_6 =:= "rt_b_vecx_append"; AlCase_6 =:= "rt_b_vecx_push"; AlCase_6 =:= "rt_b_vecx_sub"; AlCase_6 =:= "rt_b_vecx_take"; AlCase_6 =:= "rt_b_vecx_drop"; AlCase_6 =:= "rt_b_vecx_tail" -> xaire_rt_vecx(Rname, Vals, St);
+        "rt_b_string_eq_at" -> xaire_rt_string_eq_at(Vals, dgen, mem);
+        "rt_b_string_join" -> xaire_rt_string_join(Vals, dgen, mem, astk);
+        "rt_b_string_length" -> xaire_req_arity(
+            1,
+            "rt_b_string_length",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case is_list(dv) of
+                    true -> {values, true, [al_len(dv)]};
+                    false -> xaire_trap("type", "rt_b_string_length expects string")
+                end
+            )
+        );
+        "rt_b_string_find" -> xaire_rt_string_find(Vals, dgen);
+        "rt_b_char_code_at" -> xaire_req_arity(
+            2,
+            "rt_b_char_code_at",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(dv)) of
+                    true -> xaire_trap("type", "rt_b_char_code_at expects string");
+                    false ->
+                        xaire_ok_star_(
+                            (idx(xaire_resolve_idx(al_nth(1, Vals), al_len(dv), "rt_b_char_code_at")))(),
+                            {values, true, [al_at(dv, idx)]}
+                        )
+                end
+            )
+        );
+        "rt_b_string_ref" -> xaire_req_arity(
+            2,
+            "rt_b_string_ref",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(dv)) of
+                    true -> xaire_trap("type", "rt_b_string_ref expects string");
+                    false ->
+                        xaire_ok_star_(
+                            (iv(xaire_req_fixnum(al_nth(1, Vals), dgen, "rt_b_string_ref")))(idx(xaire_resolve_idx(iv, al_len(dv), "rt_b_string_ref"))),
+                            {values, true, [xaire_wrap_arena(string_ref(dv, idx), astk)]}
+                        )
+                end
+            )
+        );
+        "rt_b_char_code" -> xaire_req_arity(
+            1,
+            "rt_b_char_code",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(dv)) of
+                    true -> xaire_trap("type", "rt_b_char_code expects string");
+                    false ->
+                        {values, true, [
+                    case (al_len(dv) == 0) of
+                        true -> 0;
+                        false -> char_code(dv)
                     end
-                )
-            );
-            "rt_b_string_to_symbol" -> xaire_req_arity(
-                1,
-                "rt_b_string_to_symbol",
-                Vals,
-                xaire_ok_star_(
-                    (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
-                    case is_list(dv) of
-                        true -> {values, true, [al_sym(dv)]};
-                        false -> xaire_trap("type", "rt_b_string_to_symbol expects string")
+                ]}
+                end
+            )
+        );
+        "rt_b_substring" -> xaire_req_arity(
+            3,
+            "rt_b_substring",
+            Vals,
+            xaire_ok_star_(
+                (ds(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(ds)) of
+                    true -> xaire_trap("type", "rt_b_substring expects string");
+                    false ->
+                        xaire_ok_star_(
+                            (s0(xaire_req_fixnum(al_nth(1, Vals), dgen, "rt_b_substring")))(e0(xaire_req_fixnum(al_nth(2, Vals), dgen, "rt_b_substring"))),
+                            begin
+                                Slen = al_len(ds),
+                                Si = xaire_clamp_str_idx(s0, Slen),
+                                Ei = xaire_clamp_str_idx(e0, Slen),
+                                {values, true, [
+                                xaire_wrap_arena(
+                                    case (Ei =< Si) of
+                                        true -> "";
+                                        false -> al_sub(ds, Si, Ei)
+                                    end,
+                                    astk
+                                )
+                            ]}
+                            end
+                        )
+                end
+            )
+        );
+        "rt_b_string_downcase" -> xaire_req_arity(
+            1,
+            "rt_b_string_downcase",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case is_list(dv) of
+                    true -> {values, true, [xaire_wrap_arena(string:lowercase(dv), astk)]};
+                    false -> xaire_trap("type", "rt_b_string_downcase expects string")
+                end
+            )
+        );
+        AlCase_7 when AlCase_7 =:= "rt_b_bytes_ascii_upcase"; AlCase_7 =:= "rt_b_bytes_ascii_downcase" -> xaire_req_arity(
+            1,
+            Rname,
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(dv)) of
+                    true -> xaire_trap("type", "Expected string");
+                    false -> case (Rname =:= "rt_b_bytes_ascii_upcase") of
+                        true -> {values, true, [xaire_wrap_arena(bytes_ascii_upcase(dv), astk)]};
+                        false -> {values, true, [xaire_wrap_arena(bytes_ascii_downcase(dv), astk)]}
                     end
-                )
-            );
-            _ -> xaire_call_rt_conv(Rname, Vals, St)
-        end]
-    ).
+                end
+            )
+        );
+        "rt_b_string_to_number" -> xaire_req_arity(
+            1,
+            "rt_b_string_to_number",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case (not is_list(dv)) of
+                    true -> xaire_trap("type", "rt_b_string_to_number expects string");
+                    false ->
+                        Iv = al_int(dv),
+                        {values, true, [
+                    case al_truthy(xaire_fixnum_p(Iv)) of
+                        true -> Iv;
+                        false -> xaire_wrap_arena(Iv, astk)
+                    end
+                ]}
+                end
+            )
+        );
+        "rt_b_string_to_symbol" -> xaire_req_arity(
+            1,
+            "rt_b_string_to_symbol",
+            Vals,
+            xaire_ok_star_(
+                (dv(xaire_deref_mem(al_nth(0, Vals), dgen, mem)))(),
+                case is_list(dv) of
+                    true -> {values, true, [al_sym(dv)]};
+                    false -> xaire_trap("type", "rt_b_string_to_symbol expects string")
+                end
+            )
+        );
+        _ -> xaire_call_rt_conv(Rname, Vals, St)
+    end]).
 
 %% Runtime routines for symbol/int/f64 conversions, list `nth`/`reverse`, string append and map
 %% construction/length, falling through to `xaire-call-rt-map`.
@@ -2310,415 +2306,411 @@ xaire_with_lmem_ctx(Body) ->
 %% delegating atomics, memcpy/memset and TC slot ops to `xaire-eval-l-mem-atomic`.
 % -spec xaire_eval_l_mem(xaae_any_list(), xaae_state()) -> any().
 xaire_eval_l_mem(Inst, St) ->
-    xaire_with_lmem_ctx(
-        [case op of
-            AlCase_1 when AlCase_1 =:= "l.alloc"; AlCase_1 =:= "l.alloc.fill" -> Need = case (op =:= "l.alloc.fill") of
-                true -> 3;
-                false -> 2
-            end,
-            case (xaire_list_len(args) < Need) of
-                true -> xaire_trap("arity", (op ++ " missing args"));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(args, env, mdata, vt)))(sz(xaire_req_int(al_nth(0, vals), op)), hdr(xaire_req_int(al_nth(1, vals), op))),
-                        case (sz < 0) of
-                            true -> xaire_trap("bounds", "l.alloc negative size");
-                            false ->
-                                Asz = begin
-                                    A = (al_div((sz + 7), 8) * 8),
-                                    case (A < 8) of
-                                        true -> 8;
-                                        false -> A
-                                    end
-                                end,
-                                Fcost = case (op =:= "l.alloc.fill") of
-                                    true -> (1 + al_div(Asz, 8));
-                                    false -> 1
-                                end,
-                                case ((xaire_st_fuel(St) - Fcost) < 0) of
-                                    true -> xaire_trap("fuel", (op ++ " fuel limit exhausted"));
-                                    false ->
-                                        Base = hp,
-                                        M1 = xaire_mem_store(mem, Base, "i64", xaire_mk_i64(hdr)),
-                                        M2 = case (op =:= "l.alloc.fill") of
-                                            true -> xaire_alloc_fill_loop(M1, Base, 8, Asz, al_nth(2, vals));
-                                            false -> M1
-                                        end,
-                                        Agen1 = case al_null(xaire_st_astk(St)) of
-                                            true -> agen;
-                                            false -> xaire_record_alloc_gen(agen, Base, 0, Asz, al_car(al_car(xaire_st_astk(St))))
-                                        end,
-                                        xaire_finish_mem(
-                                            St,
-                                            dsts,
-                                            [xaire_mk_ptr(Base)],
-                                            facts,
-                                            Agen1,
-                                            M2,
-                                            (hp + Asz),
-                                            tc,
-                                            Fcost,
-                                            al_put(asize, Base, Asz)
-                                        )
-                                end
-                        end
-                    )
-            end;
-            "l.tag" -> xaire_req_min_arity(
-                2,
-                "l.tag",
-                args,
+    xaire_with_lmem_ctx([case op of
+        AlCase_1 when AlCase_1 =:= "l.alloc"; AlCase_1 =:= "l.alloc.fill" -> Need = case (op =:= "l.alloc.fill") of
+            true -> 3;
+            false -> 2
+        end,
+        case (xaire_list_len(args) < Need) of
+            true -> xaire_trap("arity", (op ++ " missing args"));
+            false ->
                 xaire_ok_star_(
-                    (vals(xaire_eval_ops(args, env, mdata, vt)))(addr(xaire_base_addr(al_nth(0, vals), dgen, agen))),
-                    begin
-                        Tg = xaire_unwrap_int(al_nth(1, vals)),
-                        case ((Tg =:= nil orelse Tg =:= []) orelse (Tg < 0) orelse (Tg > 7)) of
-                            true -> xaire_trap("bounds", "l.tag invalid tag");
-                            false -> xaire_finish1(St, dsts, xaire_mk_href(addr, Tg), facts)
-                        end
-                    end
-                )
-            );
-            "l.addr" -> xaire_req_min_arity(
-                1,
-                "l.addr",
-                args,
-                xaire_ok_star_(
-                    (vals(xaire_eval_ops(args, env, mdata, vt)))(dv(xaire_deref(al_nth(0, vals), dgen))),
-                    begin
-                        Addr = case al_truthy(xaire_tag_head_p(dv, 'xaire-href')) of
-                            true -> al_nth(1, dv);
-                            false -> case al_truthy(xaire_tag_head_p(dv, 'xaire-ptr')) of
-                                true -> P = al_nth(1, dv),
-                                (P - al_mod(P, 8));
-                                false -> case (dv =:= nil orelse dv =:= []) of
-                                    true -> 0;
-                                    false -> case al_truthy(xaire_fixnum_p(dv)) of
-                                        true -> xaire_uwrap((dv * 8), 64);
-                                        false -> 0
-                                    end
+                    (vals(xaire_eval_ops(args, env, mdata, vt)))(sz(xaire_req_int(al_nth(0, vals), op)), hdr(xaire_req_int(al_nth(1, vals), op))),
+                    case (sz < 0) of
+                        true -> xaire_trap("bounds", "l.alloc negative size");
+                        false ->
+                            Asz = begin
+                                A = (al_div((sz + 7), 8) * 8),
+                                case (A < 8) of
+                                    true -> 8;
+                                    false -> A
                                 end
-                            end
-                        end,
-                        xaire_finish1(St, dsts, xaire_mk_ptr(Addr), facts)
-                    end
-                )
-            );
-            AlCase_2 when AlCase_2 =:= "l.load"; AlCase_2 =:= "l.load.imm"; AlCase_2 =:= "l.load.vol"; AlCase_2 =:= "l.load.acq"; AlCase_2 =:= "l.load.sc" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
-            Mty = al_car(Mr),
-            Rem = al_cdr(Mr),
-            case (xaire_list_len(Rem) < 2) of
-                true -> xaire_trap("arity", (op ++ " expects base and off"));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem, env, mdata, vt)))(off(xaire_req_int(al_nth(1, vals), op))),
-                        begin
-                            {values, Okh, Hres} = xaire_host_load_shortcut(op, Mty, al_nth(0, vals), off, dgen),
-                            case (Okh =:= err) of
-                                true -> {values, nil, Hres};
-                                false -> case (not (Okh =:= nil orelse Okh =:= [])) of
-                                    true -> xaire_finish1(St, dsts, Hres, facts);
-                                    false -> IsAtom = ((op =:= "l.load.acq") orelse (op =:= "l.load.sc")),
-                                    xaire_ok_star_(
-                                        (baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)))(eff(xaire_check_addr_live((baddr + off), dgen, agen))),
-                                        case (al_truthy(IsAtom) andalso (not (al_mod(eff, xaire_type_bytes(Mty)) == 0))) of
-                                            true -> xaire_trap("bounds", (op ++ ": unaligned atomic access"));
-                                            false -> xaire_finish1(St, dsts, xaire_mem_load(mem, eff, Mty), facts)
-                                        end
+                            end,
+                            Fcost = case (op =:= "l.alloc.fill") of
+                                true -> (1 + al_div(Asz, 8));
+                                false -> 1
+                            end,
+                            case ((xaire_st_fuel(St) - Fcost) < 0) of
+                                true -> xaire_trap("fuel", (op ++ " fuel limit exhausted"));
+                                false ->
+                                    Base = hp,
+                                    M1 = xaire_mem_store(mem, Base, "i64", xaire_mk_i64(hdr)),
+                                    M2 = case (op =:= "l.alloc.fill") of
+                                        true -> xaire_alloc_fill_loop(M1, Base, 8, Asz, al_nth(2, vals));
+                                        false -> M1
+                                    end,
+                                    Agen1 = case al_null(xaire_st_astk(St)) of
+                                        true -> agen;
+                                        false -> xaire_record_alloc_gen(agen, Base, 0, Asz, al_car(al_car(xaire_st_astk(St))))
+                                    end,
+                                    xaire_finish_mem(
+                                        St,
+                                        dsts,
+                                        [xaire_mk_ptr(Base)],
+                                        facts,
+                                        Agen1,
+                                        M2,
+                                        (hp + Asz),
+                                        tc,
+                                        Fcost,
+                                        al_put(asize, Base, Asz)
                                     )
-                                end
                             end
-                        end
-                    )
-            end;
-            AlCase_3 when AlCase_3 =:= "l.store"; AlCase_3 =:= "l.store.vol"; AlCase_3 =:= "l.store.rel"; AlCase_3 =:= "l.store.sc"; AlCase_3 =:= "l.store.wb" -> Mr_1 = xaire_extract_mty_and_rest(
-                args,
-                case (op =:= "l.store.wb") of
-                    true -> "val";
-                    false -> nil
+                    end
+                )
+        end;
+        "l.tag" -> xaire_req_min_arity(
+            2,
+            "l.tag",
+            args,
+            xaire_ok_star_(
+                (vals(xaire_eval_ops(args, env, mdata, vt)))(addr(xaire_base_addr(al_nth(0, vals), dgen, agen))),
+                begin
+                    Tg = xaire_unwrap_int(al_nth(1, vals)),
+                    case ((Tg =:= nil orelse Tg =:= []) orelse (Tg < 0) orelse (Tg > 7)) of
+                        true -> xaire_trap("bounds", "l.tag invalid tag");
+                        false -> xaire_finish1(St, dsts, xaire_mk_href(addr, Tg), facts)
+                    end
                 end
-            ),
-            Mty0 = al_car(Mr_1),
-            Rem_1 = al_cdr(Mr_1),
-            case (xaire_list_len(Rem_1) < 3) of
-                true -> xaire_trap("arity", (op ++ " expects base, off, val"));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
-                        begin
-                            Mty_1 = case (Mty0 =:= nil orelse Mty0 =:= []) of
-                                true -> xaire_op_val_type(al_nth(2, Rem_1), vt);
-                                false -> Mty0
-                            end,
-                            AlignW = case ((op =:= "l.store.rel") orelse (op =:= "l.store.sc")) of
-                                true -> xaire_type_bytes(Mty_1);
-                                false -> nil
-                            end,
-                            xaire_ok_star_(
-                                (eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, AlignW)))(nm(xaire_mem_store_safe(mem, eff, Mty_1, al_nth(2, vals), op))),
-                                {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, nm, hp, tc, 1, asize)}
-                            )
+            )
+        );
+        "l.addr" -> xaire_req_min_arity(
+            1,
+            "l.addr",
+            args,
+            xaire_ok_star_(
+                (vals(xaire_eval_ops(args, env, mdata, vt)))(dv(xaire_deref(al_nth(0, vals), dgen))),
+                begin
+                    Addr = case al_truthy(xaire_tag_head_p(dv, 'xaire-href')) of
+                        true -> al_nth(1, dv);
+                        false -> case al_truthy(xaire_tag_head_p(dv, 'xaire-ptr')) of
+                            true -> P = al_nth(1, dv),
+                            (P - al_mod(P, 8));
+                            false -> case (dv =:= nil orelse dv =:= []) of
+                                true -> 0;
+                                false -> case al_truthy(xaire_fixnum_p(dv)) of
+                                    true -> xaire_uwrap((dv * 8), 64);
+                                    false -> 0
+                                end
+                            end
                         end
-                    )
-            end;
-            "l.loadx" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
-            Mty_2 = al_car(Mr_2),
-            Rem_2 = al_cdr(Mr_2),
-            case (xaire_list_len(Rem_2) < 2) of
-                true -> xaire_trap("arity", "l.loadx expects base and idx");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_2, env, mdata, vt)))(idx(xaire_req_int(al_nth(1, vals), op))),
-                        begin
-                            Scale = case (xaire_list_len(vals) >= 3) of
-                                true -> xaire_unwrap_int(al_nth(2, vals));
-                                false -> 8
-                            end,
-                            Disp = case (xaire_list_len(vals) >= 4) of
-                                true -> xaire_unwrap_int(al_nth(3, vals));
-                                false -> 0
-                            end,
-                            case ((Scale =:= nil orelse Scale =:= []) orelse (Disp =:= nil orelse Disp =:= [])) of
-                                true -> xaire_trap("type", "l.loadx scale/disp must be integer");
-                                false ->
-                                    {values, Okh_1, Hres_1} = xaire_host_loadx_shortcut(al_nth(0, vals), idx, Scale, Disp, Mty_2, dgen),
-                                    case (Okh_1 =:= err) of
-                                        true -> {values, nil, Hres_1};
-                                        false -> case (not (Okh_1 =:= nil orelse Okh_1 =:= [])) of
-                                            true -> xaire_finish1(St, dsts, Hres_1, facts);
-                                            false -> xaire_ok_star_(
-                                                (baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)))(eff(xaire_check_addr_live((baddr + ((idx * Scale) + Disp)), dgen, agen))),
-                                                xaire_finish1(St, dsts, xaire_mem_load(mem, eff, Mty_2), facts)
-                                            )
-                                        end
+                    end,
+                    xaire_finish1(St, dsts, xaire_mk_ptr(Addr), facts)
+                end
+            )
+        );
+        AlCase_2 when AlCase_2 =:= "l.load"; AlCase_2 =:= "l.load.imm"; AlCase_2 =:= "l.load.vol"; AlCase_2 =:= "l.load.acq"; AlCase_2 =:= "l.load.sc" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
+        Mty = al_car(Mr),
+        Rem = al_cdr(Mr),
+        case (xaire_list_len(Rem) < 2) of
+            true -> xaire_trap("arity", (op ++ " expects base and off"));
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem, env, mdata, vt)))(off(xaire_req_int(al_nth(1, vals), op))),
+                    begin
+                        {values, Okh, Hres} = xaire_host_load_shortcut(op, Mty, al_nth(0, vals), off, dgen),
+                        case (Okh =:= err) of
+                            true -> {values, nil, Hres};
+                            false -> case (not (Okh =:= nil orelse Okh =:= [])) of
+                                true -> xaire_finish1(St, dsts, Hres, facts);
+                                false -> IsAtom = ((op =:= "l.load.acq") orelse (op =:= "l.load.sc")),
+                                xaire_ok_star_(
+                                    (baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)))(eff(xaire_check_addr_live((baddr + off), dgen, agen))),
+                                    case (al_truthy(IsAtom) andalso (not (al_mod(eff, xaire_type_bytes(Mty)) == 0))) of
+                                        true -> xaire_trap("bounds", (op ++ ": unaligned atomic access"));
+                                        false -> xaire_finish1(St, dsts, xaire_mem_load(mem, eff, Mty), facts)
                                     end
+                                )
                             end
                         end
-                    )
-            end;
-            "l.storex" -> Mr_3 = xaire_extract_mty_and_rest(args, nil),
-            Mty0_1 = al_car(Mr_3),
-            Rem_3 = al_cdr(Mr_3),
-            case (xaire_list_len(Rem_3) < 3) of
-                true -> xaire_trap("arity", "l.storex expects base, idx, val");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_3, env, mdata, vt)))(baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)), idx(xaire_req_int(al_nth(1, vals), op))),
-                        begin
-                            Nvals = xaire_list_len(vals),
-                            Scale_1 = case (Nvals >= 4) of
-                                true -> xaire_unwrap_int(al_nth(2, vals));
-                                false -> 8
-                            end,
-                            Disp_1 = case (Nvals >= 5) of
-                                true -> xaire_unwrap_int(al_nth(3, vals));
-                                false -> 0
-                            end,
-                            Sval = al_car(lists:reverse(vals)),
-                            Mty_3 = case (Mty0_1 =:= nil orelse Mty0_1 =:= []) of
-                                true -> xaire_op_val_type(al_car(lists:reverse(Rem_3)), vt);
-                                false -> Mty0_1
-                            end,
-                            case ((Scale_1 =:= nil orelse Scale_1 =:= []) orelse (Disp_1 =:= nil orelse Disp_1 =:= [])) of
-                                true -> xaire_trap("type", "l.storex scale/disp must be integer");
-                                false ->
-                                    xaire_ok_star_(
-                                        (eff(xaire_check_addr_live((baddr + ((idx * Scale_1) + Disp_1)), dgen, agen)))(nm(xaire_mem_store_safe(mem, eff, Mty_3, Sval, op))),
-                                        {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, nm, hp, tc, 1, asize)}
-                                    )
-                            end
+                    end
+                )
+        end;
+        AlCase_3 when AlCase_3 =:= "l.store"; AlCase_3 =:= "l.store.vol"; AlCase_3 =:= "l.store.rel"; AlCase_3 =:= "l.store.sc"; AlCase_3 =:= "l.store.wb" -> Mr_1 = xaire_extract_mty_and_rest(
+            args,
+            case (op =:= "l.store.wb") of
+                true -> "val";
+                false -> nil
+            end
+        ),
+        Mty0 = al_car(Mr_1),
+        Rem_1 = al_cdr(Mr_1),
+        case (xaire_list_len(Rem_1) < 3) of
+            true -> xaire_trap("arity", (op ++ " expects base, off, val"));
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
+                    begin
+                        Mty_1 = case (Mty0 =:= nil orelse Mty0 =:= []) of
+                            true -> xaire_op_val_type(al_nth(2, Rem_1), vt);
+                            false -> Mty0
+                        end,
+                        AlignW = case ((op =:= "l.store.rel") orelse (op =:= "l.store.sc")) of
+                            true -> xaire_type_bytes(Mty_1);
+                            false -> nil
+                        end,
+                        xaire_ok_star_(
+                            (eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, AlignW)))(nm(xaire_mem_store_safe(mem, eff, Mty_1, al_nth(2, vals), op))),
+                            {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, nm, hp, tc, 1, asize)}
+                        )
+                    end
+                )
+        end;
+        "l.loadx" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
+        Mty_2 = al_car(Mr_2),
+        Rem_2 = al_cdr(Mr_2),
+        case (xaire_list_len(Rem_2) < 2) of
+            true -> xaire_trap("arity", "l.loadx expects base and idx");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_2, env, mdata, vt)))(idx(xaire_req_int(al_nth(1, vals), op))),
+                    begin
+                        Scale = case (xaire_list_len(vals) >= 3) of
+                            true -> xaire_unwrap_int(al_nth(2, vals));
+                            false -> 8
+                        end,
+                        Disp = case (xaire_list_len(vals) >= 4) of
+                            true -> xaire_unwrap_int(al_nth(3, vals));
+                            false -> 0
+                        end,
+                        case ((Scale =:= nil orelse Scale =:= []) orelse (Disp =:= nil orelse Disp =:= [])) of
+                            true -> xaire_trap("type", "l.loadx scale/disp must be integer");
+                            false ->
+                                {values, Okh_1, Hres_1} = xaire_host_loadx_shortcut(al_nth(0, vals), idx, Scale, Disp, Mty_2, dgen),
+                                case (Okh_1 =:= err) of
+                                    true -> {values, nil, Hres_1};
+                                    false -> case (not (Okh_1 =:= nil orelse Okh_1 =:= [])) of
+                                        true -> xaire_finish1(St, dsts, Hres_1, facts);
+                                        false -> xaire_ok_star_(
+                                            (baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)))(eff(xaire_check_addr_live((baddr + ((idx * Scale) + Disp)), dgen, agen))),
+                                            xaire_finish1(St, dsts, xaire_mem_load(mem, eff, Mty_2), facts)
+                                        )
+                                    end
+                                end
                         end
-                    )
-            end;
-            _ -> xaire_eval_l_mem_atomic(Inst, St)
-        end]
-    ).
+                    end
+                )
+        end;
+        "l.storex" -> Mr_3 = xaire_extract_mty_and_rest(args, nil),
+        Mty0_1 = al_car(Mr_3),
+        Rem_3 = al_cdr(Mr_3),
+        case (xaire_list_len(Rem_3) < 3) of
+            true -> xaire_trap("arity", "l.storex expects base, idx, val");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_3, env, mdata, vt)))(baddr(xaire_base_addr(al_nth(0, vals), dgen, agen)), idx(xaire_req_int(al_nth(1, vals), op))),
+                    begin
+                        Nvals = xaire_list_len(vals),
+                        Scale_1 = case (Nvals >= 4) of
+                            true -> xaire_unwrap_int(al_nth(2, vals));
+                            false -> 8
+                        end,
+                        Disp_1 = case (Nvals >= 5) of
+                            true -> xaire_unwrap_int(al_nth(3, vals));
+                            false -> 0
+                        end,
+                        Sval = al_car(lists:reverse(vals)),
+                        Mty_3 = case (Mty0_1 =:= nil orelse Mty0_1 =:= []) of
+                            true -> xaire_op_val_type(al_car(lists:reverse(Rem_3)), vt);
+                            false -> Mty0_1
+                        end,
+                        case ((Scale_1 =:= nil orelse Scale_1 =:= []) orelse (Disp_1 =:= nil orelse Disp_1 =:= [])) of
+                            true -> xaire_trap("type", "l.storex scale/disp must be integer");
+                            false ->
+                                xaire_ok_star_(
+                                    (eff(xaire_check_addr_live((baddr + ((idx * Scale_1) + Disp_1)), dgen, agen)))(nm(xaire_mem_store_safe(mem, eff, Mty_3, Sval, op))),
+                                    {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, nm, hp, tc, 1, asize)}
+                                )
+                        end
+                    end
+                )
+        end;
+        _ -> xaire_eval_l_mem_atomic(Inst, St)
+    end]).
 
 %% Executes AIR-L atomics (`l.cas`, `l.xchg`, `l.xadd`), fuel-charged `l.memcpy`/`l.memset`,
 %% and TC slot `l.tc.load`/`l.tc.store`, trapping on any other memory op.
 % local
 % -spec xaire_eval_l_mem_atomic(xaae_any_list(), xaae_state()) -> any().
 xaire_eval_l_mem_atomic(Inst, St) ->
-    xaire_with_lmem_ctx(
-        [case op of
-            "l.cas" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
-            Mty = al_car(Mr),
-            Rem = al_cdr(Mr),
-            case (xaire_list_len(Rem) < 4) of
-                true -> xaire_trap("arity", "l.cas expects base, off, old, new");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, xaire_type_bytes(Mty)))),
-                        begin
-                            Cur = xaire_mem_load(mem, eff, Mty),
-                            Eqp = xaire_cas_eq_p(Mty, Cur, al_nth(2, vals)),
-                            xaire_ok_star_(
-                                (nm(
-                                    case al_truthy(Eqp) of
-                                        true -> xaire_mem_store_safe(mem, eff, Mty, al_nth(3, vals), op);
-                                        false -> {values, true, mem}
-                                    end
-                                ))(),
-                                begin
-                                    Res = case (xaire_list_len(dsts) == 2) of
-                                        true -> [Cur, xaire_mk_b1(Eqp)];
-                                        false -> [Cur]
-                                    end,
-                                    xaire_finish_mem(St, dsts, Res, facts, agen, nm, hp, tc, 1, asize)
-                                end
-                            )
-                        end
-                    )
-            end;
-            AlCase_1 when AlCase_1 =:= "l.xchg"; AlCase_1 =:= "l.xadd" -> Mr_1 = xaire_extract_mty_and_rest(args, d0ty),
-            Mty_1 = al_car(Mr_1),
-            Rem_1 = al_cdr(Mr_1),
-            case (xaire_list_len(Rem_1) < 3) of
-                true -> xaire_trap("arity", (op ++ " expects base, off, val"));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, xaire_type_bytes(Mty_1)))),
-                        begin
-                            Cur_1 = xaire_mem_load(mem, eff, Mty_1),
-                            Arg = al_nth(2, vals),
-                            xaire_ok_star_(
-                                (newv(
-                                    case (op =:= "l.xchg") of
-                                        true -> {values, true, Arg};
-                                        false ->
-                                            xaire_ok_star_(
-                                                (ia(xaire_req_int(Arg, op)))(),
-                                                begin
-                                                    Ic = xaire_unwrap_int(Cur_1),
-                                                    {values, true, xaire_mk_int_typed(
-                                                    (case is_number(Ic) of
-                                                        true -> Ic;
-                                                        false -> 0
-                                                    end + ia),
-                                                    Mty_1
-                                                )}
-                                                end
-                                            )
-                                    end
-                                ))(nm(xaire_mem_store_safe(mem, eff, Mty_1, newv, op))),
-                                xaire_finish_mem(St, dsts, [Cur_1], facts, agen, nm, hp, tc, 1, asize)
-                            )
-                        end
-                    )
-            end;
-            AlCase_2 when AlCase_2 =:= "l.memcpy"; AlCase_2 =:= "l.memset" -> xaire_req_min_arity(
-                3,
-                op,
-                args,
+    xaire_with_lmem_ctx([case op of
+        "l.cas" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
+        Mty = al_car(Mr),
+        Rem = al_cdr(Mr),
+        case (xaire_list_len(Rem) < 4) of
+            true -> xaire_trap("arity", "l.cas expects base, off, old, new");
+            false ->
                 xaire_ok_star_(
-                    (vals(xaire_eval_ops(args, env, mdata, vt)))(daddr(xaire_base_addr(al_nth(0, vals), dgen, agen)), arg1(
-                        case (op =:= "l.memcpy") of
-                            true -> xaire_base_addr(al_nth(1, vals), dgen, agen);
-                            false -> xaire_req_int(al_nth(1, vals), op)
+                    (vals(xaire_eval_ops(Rem, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, xaire_type_bytes(Mty)))),
+                    begin
+                        Cur = xaire_mem_load(mem, eff, Mty),
+                        Eqp = xaire_cas_eq_p(Mty, Cur, al_nth(2, vals)),
+                        xaire_ok_star_(
+                            (nm(
+                                case al_truthy(Eqp) of
+                                    true -> xaire_mem_store_safe(mem, eff, Mty, al_nth(3, vals), op);
+                                    false -> {values, true, mem}
+                                end
+                            ))(),
+                            begin
+                                Res = case (xaire_list_len(dsts) == 2) of
+                                    true -> [Cur, xaire_mk_b1(Eqp)];
+                                    false -> [Cur]
+                                end,
+                                xaire_finish_mem(St, dsts, Res, facts, agen, nm, hp, tc, 1, asize)
+                            end
+                        )
+                    end
+                )
+        end;
+        AlCase_1 when AlCase_1 =:= "l.xchg"; AlCase_1 =:= "l.xadd" -> Mr_1 = xaire_extract_mty_and_rest(args, d0ty),
+        Mty_1 = al_car(Mr_1),
+        Rem_1 = al_cdr(Mr_1),
+        case (xaire_list_len(Rem_1) < 3) of
+            true -> xaire_trap("arity", (op ++ " expects base, off, val"));
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, xaire_type_bytes(Mty_1)))),
+                    begin
+                        Cur_1 = xaire_mem_load(mem, eff, Mty_1),
+                        Arg = al_nth(2, vals),
+                        xaire_ok_star_(
+                            (newv(
+                                case (op =:= "l.xchg") of
+                                    true -> {values, true, Arg};
+                                    false ->
+                                        xaire_ok_star_(
+                                            (ia(xaire_req_int(Arg, op)))(),
+                                            begin
+                                                Ic = xaire_unwrap_int(Cur_1),
+                                                {values, true, xaire_mk_int_typed(
+                                                (case is_number(Ic) of
+                                                    true -> Ic;
+                                                    false -> 0
+                                                end + ia),
+                                                Mty_1
+                                            )}
+                                            end
+                                        )
+                                end
+                            ))(nm(xaire_mem_store_safe(mem, eff, Mty_1, newv, op))),
+                            xaire_finish_mem(St, dsts, [Cur_1], facts, agen, nm, hp, tc, 1, asize)
+                        )
+                    end
+                )
+        end;
+        AlCase_2 when AlCase_2 =:= "l.memcpy"; AlCase_2 =:= "l.memset" -> xaire_req_min_arity(
+            3,
+            op,
+            args,
+            xaire_ok_star_(
+                (vals(xaire_eval_ops(args, env, mdata, vt)))(daddr(xaire_base_addr(al_nth(0, vals), dgen, agen)), arg1(
+                    case (op =:= "l.memcpy") of
+                        true -> xaire_base_addr(al_nth(1, vals), dgen, agen);
+                        false -> xaire_req_int(al_nth(1, vals), op)
+                    end
+                ), n(xaire_req_int(al_nth(2, vals), op))),
+                case (n < 0) of
+                    true -> xaire_trap("bounds", (op ++ " negative length"));
+                    false -> case ((xaire_st_fuel(St) - (1 + n)) < 0) of
+                        true -> xaire_trap("fuel", (op ++ " fuel limit exhausted"));
+                        false -> Nm = case (op =:= "l.memcpy") of
+                            true -> xaire_memcpy(mem, daddr, arg1, n);
+                            false -> xaire_memset_loop(mem, daddr, arg1, 0, n)
+                        end,
+                        {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, Nm, hp, tc, (1 + n), asize)}
+                    end
+                end
+            )
+        );
+        "l.tc.load" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
+        Mty_2 = al_car(Mr_2),
+        Rem_2 = al_cdr(Mr_2),
+        Nrem = xaire_list_len(Rem_2),
+        Sname = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_pairp(al_car(Rem_2))) of
+            true -> al_nth(1, al_car(Rem_2));
+            false -> ""
+        end,
+        Sinfo = xaire_tc_slot_info(Sname),
+        Qw = xaire_tc_slot_qwords(Sname),
+        case (Sinfo =:= nil orelse Sinfo =:= []) of
+            true -> xaire_trap("user", ("unknown TC slot: " ++ Sname));
+            false -> case ((not (Nrem == 1)) andalso (not (Nrem == 2))) of
+                true -> xaire_trap("arity", "l.tc.load expects slot [idx]");
+                false -> xaire_ok_star_(
+                    (ivals(xaire_eval_ops(al_cdr(Rem_2), env, mdata, vt)))(idx(
+                        case (is_list(ivals) andalso ivals =/= []) of
+                            true -> xaire_req_int(al_car(ivals), op);
+                            false -> {values, true, 0}
                         end
-                    ), n(xaire_req_int(al_nth(2, vals), op))),
-                    case (n < 0) of
-                        true -> xaire_trap("bounds", (op ++ " negative length"));
-                        false -> case ((xaire_st_fuel(St) - (1 + n)) < 0) of
-                            true -> xaire_trap("fuel", (op ++ " fuel limit exhausted"));
-                            false -> Nm = case (op =:= "l.memcpy") of
-                                true -> xaire_memcpy(mem, daddr, arg1, n);
-                                false -> xaire_memset_loop(mem, daddr, arg1, 0, n)
+                    )),
+                    case ((is_list(ivals) andalso ivals =/= []) andalso ((idx < 0) orelse (idx >= Qw))) of
+                        true -> xaire_trap("bounds", ("l.tc.load index out of bounds for " ++ Sname));
+                        false ->
+                            RawV = maps:get((al_nth(0, Sinfo) + (idx * 8)), tc, nil),
+                            Res_1 = case (not (RawV =:= nil orelse RawV =:= [])) of
+                                true -> RawV;
+                                false -> case al_truthy(al_nth(1, Sinfo)) of
+                                    true -> nil;
+                                    false -> case (Mty_2 =:= "val") of
+                                        true -> nil;
+                                        false -> case (Mty_2 =:= "ptr") of
+                                            true -> xaire_mk_ptr(0);
+                                            false -> case (Mty_2 =:= "f64") of
+                                                true -> xaire_mk_f64(0.0);
+                                                false -> xaire_mk_i64(0)
+                                            end
+                                        end
+                                    end
+                                end
                             end,
-                            {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, Nm, hp, tc, (1 + n), asize)}
+                            xaire_finish1(St, dsts, Res_1, facts)
+                    end
+                )
+            end
+        end;
+        "l.tc.store" -> Mr_3 = xaire_extract_mty_and_rest(args, nil),
+        Rem_3 = al_cdr(Mr_3),
+        Sname_1 = case ((is_list(Rem_3) andalso Rem_3 =/= []) andalso al_pairp(al_car(Rem_3))) of
+            true -> al_nth(1, al_car(Rem_3));
+            false -> ""
+        end,
+        Sinfo_1 = xaire_tc_slot_info(Sname_1),
+        Qw_1 = xaire_tc_slot_qwords(Sname_1),
+        case (Sinfo_1 =:= nil orelse Sinfo_1 =:= []) of
+            true -> xaire_trap("user", ("unknown TC slot: " ++ Sname_1));
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(al_cdr(Rem_3), env, mdata, vt)))(),
+                    begin
+                        Nvals = xaire_list_len(vals),
+                        case ((Nvals < 1) orelse (Nvals > 2)) of
+                            true -> xaire_trap("arity", "l.tc.store expects slot [idx] val");
+                            false ->
+                                xaire_ok_star_(
+                                    (idx(
+                                        case (Nvals == 2) of
+                                            true -> xaire_req_int(al_nth(0, vals), op);
+                                            false -> {values, true, 0}
+                                        end
+                                    ))(),
+                                    case ((Nvals == 2) andalso ((idx < 0) orelse (idx >= Qw_1))) of
+                                        true -> xaire_trap("bounds", ("l.tc.store index out of bounds for " ++ Sname_1));
+                                        false ->
+                                            Sv = case (Nvals == 2) of
+                                                true -> al_nth(1, vals);
+                                                false -> al_nth(0, vals)
+                                            end,
+                                            Ntc = al_put(tc, (al_nth(0, Sinfo_1) + (idx * 8)), Sv),
+                                            {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, mem, hp, Ntc, 1, asize)}
+                                    end
+                                )
                         end
                     end
                 )
-            );
-            "l.tc.load" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
-            Mty_2 = al_car(Mr_2),
-            Rem_2 = al_cdr(Mr_2),
-            Nrem = xaire_list_len(Rem_2),
-            Sname = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_pairp(al_car(Rem_2))) of
-                true -> al_nth(1, al_car(Rem_2));
-                false -> ""
-            end,
-            Sinfo = xaire_tc_slot_info(Sname),
-            Qw = xaire_tc_slot_qwords(Sname),
-            case (Sinfo =:= nil orelse Sinfo =:= []) of
-                true -> xaire_trap("user", ("unknown TC slot: " ++ Sname));
-                false -> case ((not (Nrem == 1)) andalso (not (Nrem == 2))) of
-                    true -> xaire_trap("arity", "l.tc.load expects slot [idx]");
-                    false -> xaire_ok_star_(
-                        (ivals(xaire_eval_ops(al_cdr(Rem_2), env, mdata, vt)))(idx(
-                            case (is_list(ivals) andalso ivals =/= []) of
-                                true -> xaire_req_int(al_car(ivals), op);
-                                false -> {values, true, 0}
-                            end
-                        )),
-                        case ((is_list(ivals) andalso ivals =/= []) andalso ((idx < 0) orelse (idx >= Qw))) of
-                            true -> xaire_trap("bounds", ("l.tc.load index out of bounds for " ++ Sname));
-                            false ->
-                                RawV = maps:get((al_nth(0, Sinfo) + (idx * 8)), tc, nil),
-                                Res_1 = case (not (RawV =:= nil orelse RawV =:= [])) of
-                                    true -> RawV;
-                                    false -> case al_truthy(al_nth(1, Sinfo)) of
-                                        true -> nil;
-                                        false -> case (Mty_2 =:= "val") of
-                                            true -> nil;
-                                            false -> case (Mty_2 =:= "ptr") of
-                                                true -> xaire_mk_ptr(0);
-                                                false -> case (Mty_2 =:= "f64") of
-                                                    true -> xaire_mk_f64(0.0);
-                                                    false -> xaire_mk_i64(0)
-                                                end
-                                            end
-                                        end
-                                    end
-                                end,
-                                xaire_finish1(St, dsts, Res_1, facts)
-                        end
-                    )
-                end
-            end;
-            "l.tc.store" -> Mr_3 = xaire_extract_mty_and_rest(args, nil),
-            Rem_3 = al_cdr(Mr_3),
-            Sname_1 = case ((is_list(Rem_3) andalso Rem_3 =/= []) andalso al_pairp(al_car(Rem_3))) of
-                true -> al_nth(1, al_car(Rem_3));
-                false -> ""
-            end,
-            Sinfo_1 = xaire_tc_slot_info(Sname_1),
-            Qw_1 = xaire_tc_slot_qwords(Sname_1),
-            case (Sinfo_1 =:= nil orelse Sinfo_1 =:= []) of
-                true -> xaire_trap("user", ("unknown TC slot: " ++ Sname_1));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(al_cdr(Rem_3), env, mdata, vt)))(),
-                        begin
-                            Nvals = xaire_list_len(vals),
-                            case ((Nvals < 1) orelse (Nvals > 2)) of
-                                true -> xaire_trap("arity", "l.tc.store expects slot [idx] val");
-                                false ->
-                                    xaire_ok_star_(
-                                        (idx(
-                                            case (Nvals == 2) of
-                                                true -> xaire_req_int(al_nth(0, vals), op);
-                                                false -> {values, true, 0}
-                                            end
-                                        ))(),
-                                        case ((Nvals == 2) andalso ((idx < 0) orelse (idx >= Qw_1))) of
-                                            true -> xaire_trap("bounds", ("l.tc.store index out of bounds for " ++ Sname_1));
-                                            false ->
-                                                Sv = case (Nvals == 2) of
-                                                    true -> al_nth(1, vals);
-                                                    false -> al_nth(0, vals)
-                                                end,
-                                                Ntc = al_put(tc, (al_nth(0, Sinfo_1) + (idx * 8)), Sv),
-                                                {values, true, xaire_st_with_mem(St, al_wrap((pc + 1)), env, agen, mem, hp, Ntc, 1, asize)}
-                                        end
-                                    )
-                            end
-                        end
-                    )
-            end;
-            _ -> xaire_trap("user", ("unhandled mem op " ++ op))
-        end]
-    ).
+        end;
+        _ -> xaire_trap("user", ("unhandled mem op " ++ op))
+    end]).
 
 %% Initializes payload slots (from offset 8 to limit) of an `l.alloc.fill` allocation with a repeated fill value.
 % -spec xaire_alloc_fill_loop(xaae_mem_map(), any(), any(), any(), any()) -> xaae_mem_map().
@@ -2834,362 +2826,358 @@ xaire_eval_v_f16(Op, Args, Env, Mdata, Vt) ->
 %% `xaire-eval-simd-lanes`.
 % -spec xaire_eval_simd(xaae_any_list(), xaae_state()) -> any().
 xaire_eval_simd(Inst, St) ->
-    xaire_with_simd_ctx(
-        [case op of
-            "v.load" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
-            Vty = al_car(Mr),
-            Rem = al_cdr(Mr),
-            case ((not ((is_list(Vty) andalso Vty =/= []) andalso (al_car(Vty) =:= vec))) orelse
-                (xaire_list_len(Rem) < 2)) of
-                true -> xaire_trap("type", "v.load invalid vector type or args");
-                false ->
-                    Ety = al_nth(1, Vty),
-                    Lanes = al_nth(2, Vty),
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, nil))),
-                        xaire_finish1(
-                            St,
-                            dsts,
-                            xaire_mk_vec(Ety, xaire_simd_load_loop(mem, eff, Ety, xaire_type_bytes(Ety), 0, Lanes, nil)),
-                            facts
-                        )
+    xaire_with_simd_ctx([case op of
+        "v.load" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
+        Vty = al_car(Mr),
+        Rem = al_cdr(Mr),
+        case ((not ((is_list(Vty) andalso Vty =/= []) andalso (al_car(Vty) =:= vec))) orelse
+            (xaire_list_len(Rem) < 2)) of
+            true -> xaire_trap("type", "v.load invalid vector type or args");
+            false ->
+                Ety = al_nth(1, Vty),
+                Lanes = al_nth(2, Vty),
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem, env, mdata, vt)))(eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, nil))),
+                    xaire_finish1(
+                        St,
+                        dsts,
+                        xaire_mk_vec(Ety, xaire_simd_load_loop(mem, eff, Ety, xaire_type_bytes(Ety), 0, Lanes, nil)),
+                        facts
                     )
-            end;
-            "v.store" -> Mr_1 = xaire_extract_mty_and_rest(args, nil),
-            Rem_1 = al_cdr(Mr_1),
-            case (xaire_list_len(Rem_1) < 3) of
-                true -> xaire_trap("arity", "v.store expects base, off, vec");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
-                        begin
-                            Vv = al_nth(2, vals),
-                            case (not al_truthy(xaire_tag_head_p(Vv, 'xaire-vec'))) of
-                                true -> xaire_trap("type", "v.store expects vector value");
-                                false ->
-                                    xaire_ok_star_(
-                                        (eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, nil)))(),
-                                        begin
-                                            Ety_1 = al_nth(1, Vv),
-                                            Nm = xaire_simd_store_loop(mem, eff, Ety_1, xaire_type_bytes(Ety_1), al_nth(2, Vv), 0),
-                                            {values, true, xaire_st_with_mem(
-                                            St,
-                                            al_wrap((pc + 1)),
-                                            env,
-                                            agen,
-                                            Nm,
-                                            al_at(St, 11),
-                                            al_at(St, 12),
-                                            1,
-                                            al_at(St, 20)
-                                        )}
+                )
+        end;
+        "v.store" -> Mr_1 = xaire_extract_mty_and_rest(args, nil),
+        Rem_1 = al_cdr(Mr_1),
+        case (xaire_list_len(Rem_1) < 3) of
+            true -> xaire_trap("arity", "v.store expects base, off, vec");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
+                    begin
+                        Vv = al_nth(2, vals),
+                        case (not al_truthy(xaire_tag_head_p(Vv, 'xaire-vec'))) of
+                            true -> xaire_trap("type", "v.store expects vector value");
+                            false ->
+                                xaire_ok_star_(
+                                    (eff(xaire_resolve_mem_addr(al_nth(0, vals), al_nth(1, vals), op, dgen, agen, nil)))(),
+                                    begin
+                                        Ety_1 = al_nth(1, Vv),
+                                        Nm = xaire_simd_store_loop(mem, eff, Ety_1, xaire_type_bytes(Ety_1), al_nth(2, Vv), 0),
+                                        {values, true, xaire_st_with_mem(
+                                        St,
+                                        al_wrap((pc + 1)),
+                                        env,
+                                        agen,
+                                        Nm,
+                                        al_at(St, 11),
+                                        al_at(St, 12),
+                                        1,
+                                        al_at(St, 20)
+                                    )}
+                                    end
+                                )
+                        end
+                    end
+                )
+        end;
+        "v.broadcast" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
+        Vty_1 = al_car(Mr_2),
+        Rem_2 = al_cdr(Mr_2),
+        case ((not ((is_list(Vty_1) andalso Vty_1 =/= []) andalso (al_car(Vty_1) =:= vec))) orelse
+            (xaire_list_len(Rem_2) < 1)) of
+            true -> xaire_trap("type", "v.broadcast invalid vector type or args");
+            false ->
+                Ety_2 = al_nth(1, Vty_1),
+                Lanes_1 = al_nth(2, Vty_1),
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_2, env, mdata, vt)))(sv(
+                        case ((Ety_2 =:= "f64") orelse (Ety_2 =:= "f32")) of
+                            true ->
+                                xaire_ok_star_(
+                                    (fv(xaire_req_f64(al_nth(0, vals), op)))(),
+                                    {values, true, xaire_simd_f64_to_lane(
+                                        Ety_2,
+                                        case (Ety_2 =:= "f32") of
+                                            true -> xaire_round_f32(fv);
+                                            false -> fv
                                         end
-                                    )
+                                    )}
+                                );
+                            false ->
+                                xaire_ok_star_(
+                                    (iv(xaire_req_int(al_nth(0, vals), op)))(),
+                                    {values, true, xaire_int_wrap(iv, xaire_type_bits(Ety_2))}
+                                )
+                        end
+                    )),
+                    xaire_finish1(St, dsts, xaire_mk_vec(Ety_2, xaire_simd_bcast_loop(Lanes_1, sv, nil)), facts)
+                )
+        end;
+        AlCase_1 when AlCase_1 =:= "v.add"; AlCase_1 =:= "v.sub"; AlCase_1 =:= "v.mul"; AlCase_1 =:= "v.min"; AlCase_1 =:= "v.max"; AlCase_1 =:= "v.cmpeq"; AlCase_1 =:= "v.cmpgt"; AlCase_1 =:= "v.or"; AlCase_1 =:= "v.and"; AlCase_1 =:= "v.xor" -> case (xaire_list_len(args) < 2) of
+            true -> xaire_trap("arity", (op ++ " expects 2 vectors"));
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(args, env, mdata, vt)))(),
+                    begin
+                        V0 = al_nth(0, vals),
+                        V1 = al_nth(1, vals),
+                        case ((not al_truthy(xaire_tag_head_p(V0, 'xaire-vec'))) orelse
+                            (not al_truthy(xaire_tag_head_p(V1, 'xaire-vec'))) orelse
+                            (not (al_nth(1, V0) =:= al_nth(1, V1))) orelse
+                            (not (xaire_list_len(al_nth(2, V0)) == xaire_list_len(al_nth(2, V1))))) of
+                            true -> xaire_trap("type", (op ++ " expects matching xaire-vec operands"));
+                            false ->
+                                Ety_3 = al_nth(1, V0),
+                                Lanes_2 = case ((op =:= "v.or") orelse (op =:= "v.and") orelse (op =:= "v.xor")) of
+                                    true -> xaire_simd_bit_loop(op, Ety_3, al_nth(2, V0), al_nth(2, V1), nil);
+                                    false -> xaire_simd_map2(op, Ety_3, al_nth(2, V0), al_nth(2, V1), nil)
+                                end,
+                                xaire_finish1(St, dsts, xaire_mk_vec(Ety_3, Lanes_2), facts)
+                        end
+                    end
+                )
+        end;
+        "v.sdot" -> xaire_ok_star_(
+            (vs(xaire_eval_ops(args, env, mdata, vt)))(v(xaire_sdot(al_nth(0, vs), al_nth(1, vs), al_nth(2, vs)))),
+            xaire_finish1(St, dsts, v, facts)
+        );
+        "v.fma" -> case (xaire_list_len(args) < 3) of
+            true -> xaire_trap("arity", "v.fma expects 3 vectors");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(args, env, mdata, vt)))(),
+                    begin
+                        V0_1 = al_nth(0, vals),
+                        V1_1 = al_nth(1, vals),
+                        V2 = al_nth(2, vals),
+                        case ((not al_truthy(xaire_tag_head_p(V0_1, 'xaire-vec'))) orelse
+                            (not al_truthy(xaire_tag_head_p(V1_1, 'xaire-vec'))) orelse
+                            (not al_truthy(xaire_tag_head_p(V2, 'xaire-vec'))) orelse
+                            (not (al_nth(1, V0_1) =:= al_nth(1, V1_1))) orelse
+                            (not (al_nth(1, V0_1) =:= al_nth(1, V2))) orelse
+                            (not (xaire_list_len(al_nth(2, V0_1)) == xaire_list_len(al_nth(2, V1_1)))) orelse
+                            (not (xaire_list_len(al_nth(2, V0_1)) == xaire_list_len(al_nth(2, V2))))) of
+                            true -> xaire_trap("type", "v.fma expects matching xaire-vec operands");
+                            false ->
+                                Ety_4 = al_nth(1, V0_1),
+                                xaire_finish1(
+                                    St,
+                                    dsts,
+                                    xaire_mk_vec(Ety_4, xaire_simd_map3(Ety_4, al_nth(2, V0_1), al_nth(2, V1_1), al_nth(2, V2), nil)),
+                                    facts
+                                )
+                        end
+                    end
+                )
+        end;
+        "v.movemask" -> HasTy = ((is_list(args) andalso args =/= []) andalso (al_car(al_car(args)) =:= 'imm-type')),
+        Mty = case al_truthy(HasTy) of
+            true -> al_nth(1, al_car(args));
+            false -> nil
+        end,
+        Rem_3 = case al_truthy(HasTy) of
+            true -> al_cdr(args);
+            false -> args
+        end,
+        case (not (xaire_list_len(Rem_3) == 1)) of
+            true -> xaire_trap("arity", "v.movemask expects exactly 1 vector");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_3, env, mdata, vt)))(),
+                    begin
+                        V0_2 = al_nth(0, vals),
+                        case (not al_truthy(xaire_tag_head_p(V0_2, 'xaire-vec'))) of
+                            true -> xaire_trap("type", "v.movemask expects xaire-vec");
+                            false -> case (not al_truthy(xaire_simd_vec_matches_mty_p(V0_2, Mty))) of
+                                true -> xaire_trap("type", "v.movemask operand mismatches imm-type");
+                                false -> xaire_finish1(
+                                    St,
+                                    dsts,
+                                    xaire_mk_i64(xaire_simd_movemask_loop(al_nth(1, V0_2), al_nth(2, V0_2), 1, 0)),
+                                    facts
+                                )
                             end
                         end
-                    )
-            end;
-            "v.broadcast" -> Mr_2 = xaire_extract_mty_and_rest(args, d0ty),
-            Vty_1 = al_car(Mr_2),
-            Rem_2 = al_cdr(Mr_2),
-            case ((not ((is_list(Vty_1) andalso Vty_1 =/= []) andalso (al_car(Vty_1) =:= vec))) orelse
-                (xaire_list_len(Rem_2) < 1)) of
-                true -> xaire_trap("type", "v.broadcast invalid vector type or args");
-                false ->
-                    Ety_2 = al_nth(1, Vty_1),
-                    Lanes_1 = al_nth(2, Vty_1),
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_2, env, mdata, vt)))(sv(
-                            case ((Ety_2 =:= "f64") orelse (Ety_2 =:= "f32")) of
-                                true ->
-                                    xaire_ok_star_(
-                                        (fv(xaire_req_f64(al_nth(0, vals), op)))(),
-                                        {values, true, xaire_simd_f64_to_lane(
-                                            Ety_2,
-                                            case (Ety_2 =:= "f32") of
-                                                true -> xaire_round_f32(fv);
-                                                false -> fv
-                                            end
-                                        )}
-                                    );
-                                false ->
-                                    xaire_ok_star_(
-                                        (iv(xaire_req_int(al_nth(0, vals), op)))(),
-                                        {values, true, xaire_int_wrap(iv, xaire_type_bits(Ety_2))}
-                                    )
-                            end
-                        )),
-                        xaire_finish1(St, dsts, xaire_mk_vec(Ety_2, xaire_simd_bcast_loop(Lanes_1, sv, nil)), facts)
-                    )
-            end;
-            AlCase_1 when AlCase_1 =:= "v.add"; AlCase_1 =:= "v.sub"; AlCase_1 =:= "v.mul"; AlCase_1 =:= "v.min"; AlCase_1 =:= "v.max"; AlCase_1 =:= "v.cmpeq"; AlCase_1 =:= "v.cmpgt"; AlCase_1 =:= "v.or"; AlCase_1 =:= "v.and"; AlCase_1 =:= "v.xor" -> case (xaire_list_len(args) < 2) of
-                true -> xaire_trap("arity", (op ++ " expects 2 vectors"));
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(args, env, mdata, vt)))(),
-                        begin
-                            V0 = al_nth(0, vals),
-                            V1 = al_nth(1, vals),
-                            case ((not al_truthy(xaire_tag_head_p(V0, 'xaire-vec'))) orelse
-                                (not al_truthy(xaire_tag_head_p(V1, 'xaire-vec'))) orelse
-                                (not (al_nth(1, V0) =:= al_nth(1, V1))) orelse
-                                (not (xaire_list_len(al_nth(2, V0)) == xaire_list_len(al_nth(2, V1))))) of
-                                true -> xaire_trap("type", (op ++ " expects matching xaire-vec operands"));
-                                false ->
-                                    Ety_3 = al_nth(1, V0),
-                                    Lanes_2 = case ((op =:= "v.or") orelse (op =:= "v.and") orelse (op =:= "v.xor")) of
-                                        true -> xaire_simd_bit_loop(op, Ety_3, al_nth(2, V0), al_nth(2, V1), nil);
-                                        false -> xaire_simd_map2(op, Ety_3, al_nth(2, V0), al_nth(2, V1), nil)
-                                    end,
-                                    xaire_finish1(St, dsts, xaire_mk_vec(Ety_3, Lanes_2), facts)
-                            end
-                        end
-                    )
-            end;
-            "v.sdot" -> xaire_ok_star_(
-                (vs(xaire_eval_ops(args, env, mdata, vt)))(v(xaire_sdot(al_nth(0, vs), al_nth(1, vs), al_nth(2, vs)))),
-                xaire_finish1(St, dsts, v, facts)
-            );
-            "v.fma" -> case (xaire_list_len(args) < 3) of
-                true -> xaire_trap("arity", "v.fma expects 3 vectors");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(args, env, mdata, vt)))(),
-                        begin
-                            V0_1 = al_nth(0, vals),
-                            V1_1 = al_nth(1, vals),
-                            V2 = al_nth(2, vals),
-                            case ((not al_truthy(xaire_tag_head_p(V0_1, 'xaire-vec'))) orelse
-                                (not al_truthy(xaire_tag_head_p(V1_1, 'xaire-vec'))) orelse
-                                (not al_truthy(xaire_tag_head_p(V2, 'xaire-vec'))) orelse
-                                (not (al_nth(1, V0_1) =:= al_nth(1, V1_1))) orelse
-                                (not (al_nth(1, V0_1) =:= al_nth(1, V2))) orelse
-                                (not (xaire_list_len(al_nth(2, V0_1)) == xaire_list_len(al_nth(2, V1_1)))) orelse
-                                (not (xaire_list_len(al_nth(2, V0_1)) == xaire_list_len(al_nth(2, V2))))) of
-                                true -> xaire_trap("type", "v.fma expects matching xaire-vec operands");
-                                false ->
-                                    Ety_4 = al_nth(1, V0_1),
-                                    xaire_finish1(
-                                        St,
-                                        dsts,
-                                        xaire_mk_vec(Ety_4, xaire_simd_map3(Ety_4, al_nth(2, V0_1), al_nth(2, V1_1), al_nth(2, V2), nil)),
-                                        facts
-                                    )
-                            end
-                        end
-                    )
-            end;
-            "v.movemask" -> HasTy = ((is_list(args) andalso args =/= []) andalso (al_car(al_car(args)) =:= 'imm-type')),
-            Mty = case al_truthy(HasTy) of
-                true -> al_nth(1, al_car(args));
-                false -> nil
-            end,
-            Rem_3 = case al_truthy(HasTy) of
-                true -> al_cdr(args);
-                false -> args
-            end,
-            case (not (xaire_list_len(Rem_3) == 1)) of
-                true -> xaire_trap("arity", "v.movemask expects exactly 1 vector");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_3, env, mdata, vt)))(),
-                        begin
-                            V0_2 = al_nth(0, vals),
-                            case (not al_truthy(xaire_tag_head_p(V0_2, 'xaire-vec'))) of
-                                true -> xaire_trap("type", "v.movemask expects xaire-vec");
-                                false -> case (not al_truthy(xaire_simd_vec_matches_mty_p(V0_2, Mty))) of
-                                    true -> xaire_trap("type", "v.movemask operand mismatches imm-type");
-                                    false -> xaire_finish1(
-                                        St,
-                                        dsts,
-                                        xaire_mk_i64(xaire_simd_movemask_loop(al_nth(1, V0_2), al_nth(2, V0_2), 1, 0)),
-                                        facts
-                                    )
-                                end
-                            end
-                        end
-                    )
-            end;
-            _ -> xaire_eval_simd_lanes(Inst, St)
-        end]
-    ).
+                    end
+                )
+        end;
+        _ -> xaire_eval_simd_lanes(Inst, St)
+    end]).
 
 %% Executes the lane-wise SIMD ops `v.div`, `v.sqrt` (f64 lanes only), `v.reduce`, `v.widen`, `v.extract` and the
 %% no-op `v.zeroupper`, trapping on any other SIMD op.
 % local
 % -spec xaire_eval_simd_lanes(xaae_any_list(), xaae_state()) -> any().
 xaire_eval_simd_lanes(Inst, St) ->
-    xaire_with_simd_ctx(
-        [case op of
-            AlCase_1 when AlCase_1 =:= "v.f16.widen"; AlCase_1 =:= "v.f16.narrow" -> xaire_ok_star_((v(xaire_eval_v_f16(op, args, env, mdata, vt)))(), xaire_finish1(St, dsts, v, facts));
-            AlCase_2 when AlCase_2 =:= "v.div"; AlCase_2 =:= "v.sqrt" -> N = case (op =:= "v.div") of
-                true -> 2;
-                false -> 1
-            end,
-            case (not (xaire_list_len(args) == N)) of
-                true ->
-                    xaire_trap(
-                        "arity",
-                        (op ++ case (N == 2) of
-                            true -> " expects 2 vectors";
-                            false -> " expects 1 vector"
-                        end)
-                    );
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(args, env, mdata, vt)))(),
-                        begin
-                            V0 = al_nth(0, vals),
-                            V1 = al_nth(al_wrap((N - 1)), vals),
-                            case ((not al_truthy(xaire_tag_head_p(V0, 'xaire-vec'))) orelse
-                                (not al_truthy(xaire_tag_head_p(V1, 'xaire-vec'))) orelse
-                                (not (al_nth(1, V0) =:= "f64")) orelse
-                                (not (al_nth(1, V1) =:= "f64")) orelse
-                                (not (xaire_list_len(al_nth(2, V0)) == xaire_list_len(al_nth(2, V1))))) of
-                                true -> xaire_trap("type", (op ++ " expects matching f64 xaire-vec operands"));
-                                false ->
-                                    xaire_finish1(
-                                        St,
-                                        dsts,
-                                        xaire_mk_vec("f64", xaire_simd_fdiv_sqrt_loop(op, al_nth(2, V0), al_nth(2, V1), nil)),
-                                        facts
-                                    )
-                            end
+    xaire_with_simd_ctx([case op of
+        AlCase_1 when AlCase_1 =:= "v.f16.widen"; AlCase_1 =:= "v.f16.narrow" -> xaire_ok_star_((v(xaire_eval_v_f16(op, args, env, mdata, vt)))(), xaire_finish1(St, dsts, v, facts));
+        AlCase_2 when AlCase_2 =:= "v.div"; AlCase_2 =:= "v.sqrt" -> N = case (op =:= "v.div") of
+            true -> 2;
+            false -> 1
+        end,
+        case (not (xaire_list_len(args) == N)) of
+            true ->
+                xaire_trap(
+                    "arity",
+                    (op ++ case (N == 2) of
+                        true -> " expects 2 vectors";
+                        false -> " expects 1 vector"
+                    end)
+                );
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(args, env, mdata, vt)))(),
+                    begin
+                        V0 = al_nth(0, vals),
+                        V1 = al_nth(al_wrap((N - 1)), vals),
+                        case ((not al_truthy(xaire_tag_head_p(V0, 'xaire-vec'))) orelse
+                            (not al_truthy(xaire_tag_head_p(V1, 'xaire-vec'))) orelse
+                            (not (al_nth(1, V0) =:= "f64")) orelse
+                            (not (al_nth(1, V1) =:= "f64")) orelse
+                            (not (xaire_list_len(al_nth(2, V0)) == xaire_list_len(al_nth(2, V1))))) of
+                            true -> xaire_trap("type", (op ++ " expects matching f64 xaire-vec operands"));
+                            false ->
+                                xaire_finish1(
+                                    St,
+                                    dsts,
+                                    xaire_mk_vec("f64", xaire_simd_fdiv_sqrt_loop(op, al_nth(2, V0), al_nth(2, V1), nil)),
+                                    facts
+                                )
                         end
-                    )
-            end;
-            "v.reduce" -> HasRop = ((is_list(args) andalso args =/= []) andalso (al_car(al_car(args)) =:= 'imm-sym')),
-            Rop = case al_truthy(HasRop) of
-                true -> string:lowercase(al_nth(1, al_car(args)));
-                false -> "add"
-            end,
-            Rem0 = case al_truthy(HasRop) of
-                true -> al_cdr(args);
-                false -> args
-            end,
-            HasTy = ((is_list(Rem0) andalso Rem0 =/= []) andalso (al_car(al_car(Rem0)) =:= 'imm-type')),
-            Mty = case al_truthy(HasTy) of
-                true -> al_nth(1, al_car(Rem0));
-                false -> nil
-            end,
-            Rem = case al_truthy(HasTy) of
-                true -> al_cdr(Rem0);
-                false -> Rem0
-            end,
-            case (not (xaire_list_len(Rem) == 1)) of
-                true -> xaire_trap("arity", "v.reduce expects exactly 1 vector");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem, env, mdata, vt)))(),
-                        begin
-                            V0_1 = al_nth(0, vals),
-                            case ((not al_truthy(xaire_tag_head_p(V0_1, 'xaire-vec'))) orelse al_null(al_nth(2, V0_1))) of
-                                true -> xaire_trap("type", "v.reduce expects non-empty xaire-vec");
-                                false -> case (not al_truthy(xaire_simd_vec_matches_mty_p(V0_1, Mty))) of
-                                    true -> xaire_trap("type", "v.reduce operand mismatches imm-type");
-                                    false -> Ety = al_nth(1, V0_1),
-                                    Es = al_nth(2, V0_1),
-                                    IsFl = ((Ety =:= "f64") orelse (Ety =:= "f32")),
-                                    case (not al_truthy(xaire_simd_reduce_op_ok_p(Rop, IsFl))) of
-                                        true -> xaire_trap("type", ("v.reduce invalid reduction op " ++ Rop));
-                                        false ->
-                                            Init = case al_truthy(IsFl) of
-                                                true -> xaire_simd_lane_to_f64(Ety, al_car(Es));
-                                                false -> al_car(Es)
-                                            end,
-                                            Red0 = xaire_simd_reduce_loop(Rop, Ety, al_cdr(Es), Init),
-                                            Red = case (Ety =:= "f32") of
-                                                true -> xaire_round_f32(Red0);
-                                                false -> Red0
-                                            end,
-                                            Res = case al_truthy(IsFl) of
-                                                true -> xaire_mk_f64(Red);
-                                                false -> xaire_mk_int_typed(Red, Ety)
-                                            end,
-                                            xaire_finish1(St, dsts, Res, facts)
-                                    end
+                    end
+                )
+        end;
+        "v.reduce" -> HasRop = ((is_list(args) andalso args =/= []) andalso (al_car(al_car(args)) =:= 'imm-sym')),
+        Rop = case al_truthy(HasRop) of
+            true -> string:lowercase(al_nth(1, al_car(args)));
+            false -> "add"
+        end,
+        Rem0 = case al_truthy(HasRop) of
+            true -> al_cdr(args);
+            false -> args
+        end,
+        HasTy = ((is_list(Rem0) andalso Rem0 =/= []) andalso (al_car(al_car(Rem0)) =:= 'imm-type')),
+        Mty = case al_truthy(HasTy) of
+            true -> al_nth(1, al_car(Rem0));
+            false -> nil
+        end,
+        Rem = case al_truthy(HasTy) of
+            true -> al_cdr(Rem0);
+            false -> Rem0
+        end,
+        case (not (xaire_list_len(Rem) == 1)) of
+            true -> xaire_trap("arity", "v.reduce expects exactly 1 vector");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem, env, mdata, vt)))(),
+                    begin
+                        V0_1 = al_nth(0, vals),
+                        case ((not al_truthy(xaire_tag_head_p(V0_1, 'xaire-vec'))) orelse al_null(al_nth(2, V0_1))) of
+                            true -> xaire_trap("type", "v.reduce expects non-empty xaire-vec");
+                            false -> case (not al_truthy(xaire_simd_vec_matches_mty_p(V0_1, Mty))) of
+                                true -> xaire_trap("type", "v.reduce operand mismatches imm-type");
+                                false -> Ety = al_nth(1, V0_1),
+                                Es = al_nth(2, V0_1),
+                                IsFl = ((Ety =:= "f64") orelse (Ety =:= "f32")),
+                                case (not al_truthy(xaire_simd_reduce_op_ok_p(Rop, IsFl))) of
+                                    true -> xaire_trap("type", ("v.reduce invalid reduction op " ++ Rop));
+                                    false ->
+                                        Init = case al_truthy(IsFl) of
+                                            true -> xaire_simd_lane_to_f64(Ety, al_car(Es));
+                                            false -> al_car(Es)
+                                        end,
+                                        Red0 = xaire_simd_reduce_loop(Rop, Ety, al_cdr(Es), Init),
+                                        Red = case (Ety =:= "f32") of
+                                            true -> xaire_round_f32(Red0);
+                                            false -> Red0
+                                        end,
+                                        Res = case al_truthy(IsFl) of
+                                            true -> xaire_mk_f64(Red);
+                                            false -> xaire_mk_int_typed(Red, Ety)
+                                        end,
+                                        xaire_finish1(St, dsts, Res, facts)
                                 end
                             end
                         end
-                    )
-            end;
-            "v.widen" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
-            Vty = al_car(Mr),
-            Rem_1 = al_cdr(Mr),
-            case ((not ((is_list(Vty) andalso Vty =/= []) andalso (al_car(Vty) =:= vec))) orelse
-                (not (xaire_list_len(Rem_1) == 1))) of
-                true -> xaire_trap("type", "v.widen invalid vector type or args");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
-                        begin
-                            V0_2 = al_nth(0, vals),
-                            case ((not al_truthy(xaire_tag_head_p(V0_2, 'xaire-vec'))) orelse
-                                (xaire_list_len(al_nth(2, V0_2)) < al_nth(2, Vty))) of
-                                true -> xaire_trap("type", "v.widen expects a xaire-vec with enough lanes");
-                                false ->
-                                    Res_1 = xaire_mk_vec(
-                                        al_nth(1, Vty),
-                                        xaire_simd_widen_loop(al_nth(1, V0_2), al_nth(1, Vty), al_nth(2, V0_2), al_nth(2, Vty), nil)
-                                    ),
-                                    xaire_finish1(St, dsts, Res_1, facts)
-                            end
+                    end
+                )
+        end;
+        "v.widen" -> Mr = xaire_extract_mty_and_rest(args, d0ty),
+        Vty = al_car(Mr),
+        Rem_1 = al_cdr(Mr),
+        case ((not ((is_list(Vty) andalso Vty =/= []) andalso (al_car(Vty) =:= vec))) orelse
+            (not (xaire_list_len(Rem_1) == 1))) of
+            true -> xaire_trap("type", "v.widen invalid vector type or args");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops(Rem_1, env, mdata, vt)))(),
+                    begin
+                        V0_2 = al_nth(0, vals),
+                        case ((not al_truthy(xaire_tag_head_p(V0_2, 'xaire-vec'))) orelse
+                            (xaire_list_len(al_nth(2, V0_2)) < al_nth(2, Vty))) of
+                            true -> xaire_trap("type", "v.widen expects a xaire-vec with enough lanes");
+                            false ->
+                                Res_1 = xaire_mk_vec(
+                                    al_nth(1, Vty),
+                                    xaire_simd_widen_loop(al_nth(1, V0_2), al_nth(1, Vty), al_nth(2, V0_2), al_nth(2, Vty), nil)
+                                ),
+                                xaire_finish1(St, dsts, Res_1, facts)
                         end
-                    )
-            end;
-            "v.extract" -> Mr_1 = xaire_extract_mty_and_rest(args, d0ty),
-            Rty = al_car(Mr_1),
-            Rem_2 = al_cdr(Mr_1),
-            KOp = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_pairp(al_cdr(Rem_2))) of
-                true -> al_nth(1, Rem_2);
-                false -> nil
-            end,
-            K = case ((is_list(KOp) andalso KOp =/= []) andalso (al_car(KOp) =:= 'imm-i')) of
-                true -> al_nth(1, KOp);
-                false -> -1
-            end,
-            case ((Rty =:= nil orelse Rty =:= []) orelse (K < 0) orelse (not (xaire_list_len(Rem_2) == 2))) of
-                true -> xaire_trap("type", "v.extract expects a type, a vector and an immediate index");
-                false ->
-                    xaire_ok_star_(
-                        (vals(xaire_eval_ops_loop([al_car(Rem_2)], env, mdata, vt, nil)))(),
-                        begin
-                            V0_3 = al_nth(0, vals),
-                            Ety_1 = case al_truthy(xaire_tag_head_p(V0_3, 'xaire-vec')) of
-                                true -> al_nth(1, V0_3);
-                                false -> nil
-                            end,
-                            Es_1 = case (Ety_1 =:= nil orelse Ety_1 =:= []) of
-                                true -> nil;
-                                false -> al_nth(2, V0_3)
-                            end,
-                            VecP = ((is_list(Rty) andalso Rty =/= []) andalso (al_car(Rty) =:= vec)),
-                            M = case al_truthy(VecP) of
-                                true -> al_nth(2, Rty);
-                                false -> 1
-                            end,
-                            First = (K * M),
-                            case ((Ety_1 =:= nil orelse Ety_1 =:= []) orelse ((First + M) > xaire_list_len(Es_1))) of
-                                true -> xaire_trap("type", "v.extract lane or part out of range");
-                                false ->
-                                    Part = xaire_simd_take(xaire_simd_drop(Es_1, First), M, nil),
-                                    Lane = al_car(Part),
-                                    Res_2 = case al_truthy(VecP) of
-                                        true -> xaire_mk_vec(Ety_1, Part);
-                                        false -> case ((Ety_1 =:= "f64") orelse (Ety_1 =:= "f32")) of
-                                            true -> xaire_mk_f64(xaire_simd_lane_to_f64(Ety_1, Lane));
-                                            false -> xaire_mk_int_typed(Lane, Ety_1)
-                                        end
-                                    end,
-                                    xaire_finish1(St, dsts, Res_2, facts)
-                            end
+                    end
+                )
+        end;
+        "v.extract" -> Mr_1 = xaire_extract_mty_and_rest(args, d0ty),
+        Rty = al_car(Mr_1),
+        Rem_2 = al_cdr(Mr_1),
+        KOp = case ((is_list(Rem_2) andalso Rem_2 =/= []) andalso al_pairp(al_cdr(Rem_2))) of
+            true -> al_nth(1, Rem_2);
+            false -> nil
+        end,
+        K = case ((is_list(KOp) andalso KOp =/= []) andalso (al_car(KOp) =:= 'imm-i')) of
+            true -> al_nth(1, KOp);
+            false -> -1
+        end,
+        case ((Rty =:= nil orelse Rty =:= []) orelse (K < 0) orelse (not (xaire_list_len(Rem_2) == 2))) of
+            true -> xaire_trap("type", "v.extract expects a type, a vector and an immediate index");
+            false ->
+                xaire_ok_star_(
+                    (vals(xaire_eval_ops_loop([al_car(Rem_2)], env, mdata, vt, nil)))(),
+                    begin
+                        V0_3 = al_nth(0, vals),
+                        Ety_1 = case al_truthy(xaire_tag_head_p(V0_3, 'xaire-vec')) of
+                            true -> al_nth(1, V0_3);
+                            false -> nil
+                        end,
+                        Es_1 = case (Ety_1 =:= nil orelse Ety_1 =:= []) of
+                            true -> nil;
+                            false -> al_nth(2, V0_3)
+                        end,
+                        VecP = ((is_list(Rty) andalso Rty =/= []) andalso (al_car(Rty) =:= vec)),
+                        M = case al_truthy(VecP) of
+                            true -> al_nth(2, Rty);
+                            false -> 1
+                        end,
+                        First = (K * M),
+                        case ((Ety_1 =:= nil orelse Ety_1 =:= []) orelse ((First + M) > xaire_list_len(Es_1))) of
+                            true -> xaire_trap("type", "v.extract lane or part out of range");
+                            false ->
+                                Part = xaire_simd_take(xaire_simd_drop(Es_1, First), M, nil),
+                                Lane = al_car(Part),
+                                Res_2 = case al_truthy(VecP) of
+                                    true -> xaire_mk_vec(Ety_1, Part);
+                                    false -> case ((Ety_1 =:= "f64") orelse (Ety_1 =:= "f32")) of
+                                        true -> xaire_mk_f64(xaire_simd_lane_to_f64(Ety_1, Lane));
+                                        false -> xaire_mk_int_typed(Lane, Ety_1)
+                                    end
+                                end,
+                                xaire_finish1(St, dsts, Res_2, facts)
                         end
-                    )
-            end;
-            "v.zeroupper" -> {values, true, xaire_st_with_pc(St, fn, blk, al_wrap((pc + 1)), env)};
-            _ -> xaire_trap("user", ("unknown simd op " ++ op))
-        end]
-    ).
+                    end
+                )
+        end;
+        "v.zeroupper" -> {values, true, xaire_st_with_pc(St, fn, blk, al_wrap((pc + 1)), env)};
+        _ -> xaire_trap("user", ("unknown simd op " ++ op))
+    end]).
 
 %% Allocates a fresh mutable register-file `!vec` (for `nregs <= 48`) with slot 0 = nil, slot 1 = slot-map, slots 2..n-1 = unbound.
 % !unique: -> (!vec any)

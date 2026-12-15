@@ -1731,184 +1731,165 @@ xar_st_fid_src() ->
 %% parallel `let`, truthiness, equality, indexing, 61-bit wrap, and BigInts.
 % !caps: (!io !fs !exec)
 xar_st_fidelity(Td) ->
-    xar_with_parsed(
-        "render-fidelity",
-        forms,
-        xar_st_fid_src(),
-        xar_st_m_render(
-            forms,
-            (py("py"))(js("js"), ts("ts"), rs("rust")),
-            [xar_with_py_js_check(
-                Td,
-                "fid",
-                py,
-                js,
-                'py-ok',
-                'py-err',
-                'js-ok',
-                'js-err',
-                begin
-                    MPy = xar_has_all(
-                        py,
-                        "def foo_bar(x)",
-                        "def foo_bar_2(x)",
-                        "foo_bar_2(1)",
-                        "def a_p_2(x)",
-                        "def class__2(x)"
-                    ),
-                    MJs = xar_has_all(js, "function fooBar(x)", "function foo_bar(x)", "function aP(x)", "function aP_2(x)"),
-                    MRs = xar_has_all(rs, "fn foo_bar(x", "fn foo_bar_2(x", "fn a_p_2(x"),
-                    DPy = xar_has_all(py, "al_div(a, b)", "def al_div(a, b):", "(a % b)", "al_wrap((a // b))"),
-                    DJs = xar_st_m_chk(
-                        js,
-                        [a__has("al_div(a, b)", "al_mod(a, b)", "function al_div(a, b)", "function al_mod(a, b)"), a__no("(a / b)", "(a % b)")]
-                    ),
-                    DTs = xar_has_all(ts, "al_div(a, b)", "function al_mod(a: any, b: any)"),
-                    DRs = xar_st_m_chk(
-                        rs,
-                        [a__has(
-                            "al_div(a, b)",
-                            "al_mod(a, b)",
-                            "fn al_div(a: i64, b: i64)",
-                            "(if (a == 1) { 42 } else { None })"
-                        ), a__no("(a / b)")]
-                    ),
-                    LRs = xar_has_all(rs, "let x_2 = y;", "let y_2 = x;"),
-                    LPy = xar_has_all(py, "x_2 = y", "y_2 = x", "x_2 = 2"),
-                    TPy = xar_st_m_chk(
-                        py,
-                        [a__has(
-                            "if al_truthy(x):",
-                            "def al_truthy(x)",
-                            "al_truthy(a)",
-                            "al_or(",
-                            "((a < 1) and al_truthy(g(b)))"
-                        ), a__no("if x:")]
-                    ),
-                    TJs = xar_st_m_chk(js, [a__has("if (al_truthy(x))", "const al_truthy ="), a__no("if (x)")]),
-                    TTs = xar_str_contains_p(ts, "al_truthy(x)"),
-                    EJs = xar_has_all(js, "al_equal(a, b)", "al_eq(a, b)", "function al_equal(a, b)"),
-                    EPy = xar_has_all(py, "al_eq(a, b)", "def al_eq(a, b)"),
-                    IAll = case al_truthy(xar_str_contains_p(py, "al_at(v, -1)")) of
-                        true ->
-                            case al_truthy(xar_str_contains_p(js, "al_at(v, -1n)")) of
-                                true ->
-                                    case al_truthy(xar_str_contains_p(rs, "al_vec_ref(v, -2)")) of
-                                        true ->
-                                            case al_truthy(xar_str_contains_p(js, "al_vec_ref(v, 1n)")) of
-                                                true ->
-                                                    xar_str_contains_p(py, "v[1]");
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end,
-                    WAll = case al_truthy(xar_has_all(py, "al_wrap((a + 1))", "def al_wrap(x)")) of
-                        true ->
-                            case al_truthy(xar_str_contains_p(js, "al_wrap((a * a))")) of
-                                true ->
-                                    case al_truthy(xar_str_contains_p(rs, "al_wrap((a << 3))")) of
-                                        true ->
-                                            xar_str_contains_p(ts, "al_wrap((-a))");
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end,
-                    BAll = case al_truthy(xar_str_contains_p(js, "100000000000000000000n")) of
-                        true ->
-                            case al_truthy(xar_str_contains_p(py, "return 100000000000000000000")) of
-                                true ->
-                                    xar_str_contains_p(rs, "100000000000000000000i128");
-                                false -> nil
-                            end;
-                        false -> nil
-                    end,
-                    Ok = case al_truthy('py-ok') of
-                        true ->
-                            case al_truthy('js-ok') of
-                                true ->
-                                    case al_truthy(MPy) of
-                                        true ->
-                                            case al_truthy(MJs) of
-                                                true ->
-                                                    case al_truthy(MRs) of
-                                                        true ->
-                                                            case al_truthy(DPy) of
-                                                                true ->
-                                                                    case al_truthy(DJs) of
-                                                                        true ->
-                                                                            case al_truthy(DTs) of
-                                                                                true ->
-                                                                                    case al_truthy(DRs) of
-                                                                                        true ->
-                                                                                            case al_truthy(LRs) of
-                                                                                                true ->
-                                                                                                    case al_truthy(LPy) of
-                                                                                                        true ->
-                                                                                                            case al_truthy(TPy) of
-                                                                                                                true ->
-                                                                                                                    case al_truthy(TJs) of
-                                                                                                                        true ->
-                                                                                                                            case al_truthy(TTs) of
-                                                                                                                                true ->
-                                                                                                                                    case al_truthy(EJs) of
-                                                                                                                                        true ->
-                                                                                                                                            case al_truthy(EPy) of
-                                                                                                                                                true ->
-                                                                                                                                                    case al_truthy(IAll) of
-                                                                                                                                                        true ->
-                                                                                                                                                            case al_truthy(WAll) of true -> BAll; false -> nil end;
-                                                                                                                                                        false -> nil
-                                                                                                                                                    end;
-                                                                                                                                                false -> nil
-                                                                                                                                            end;
-                                                                                                                                        false -> nil
-                                                                                                                                    end;
-                                                                                                                                false -> nil
-                                                                                                                            end;
-                                                                                                                        false -> nil
-                                                                                                                    end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end;
-                        false -> nil
-                    end,
-                    xar_st_report(
-                        "render-fidelity",
-                        Ok,
-                        case al_truthy(Ok) of
-                            true -> "injective names, floored div/mod, parallel let, truthiness, equality, negative at, fx wrap, bigint ok";
-                            false -> (xar_st_m_okstrs([("py_ok")('py-ok', 'py-err'), ("js_ok")('js-ok', 'js-err')]) ++ " mangle=" ++ xar_st_m_tf(MPy) ++ xar_st_m_tf(MJs) ++ xar_st_m_tf(MRs) ++ " div=" ++ xar_st_m_tf(DPy) ++ xar_st_m_tf(DJs) ++ xar_st_m_tf(DTs) ++ xar_st_m_tf(DRs) ++ " let=" ++ xar_st_m_tf(LRs) ++ xar_st_m_tf(LPy) ++ " truthy=" ++ xar_st_m_tf(TPy) ++ xar_st_m_tf(TJs) ++ xar_st_m_tf(TTs) ++ " eq=" ++ xar_st_m_tf(EJs) ++ xar_st_m_tf(EPy) ++ xar_st_m_flags([("at")(IAll), ("wrap")(WAll), ("big")(BAll)]) ++ " py_err=" ++ 'py-err' ++ " js_err=" ++ 'js-err')
-                        end
-                    )
-                end
-            )]
+    xar_with_parsed("render-fidelity", forms, xar_st_fid_src(), xar_st_m_render(forms, (py("py"))(js("js"), ts("ts"), rs("rust")), [xar_with_py_js_check(Td, "fid", py, js, 'py-ok', 'py-err', 'js-ok', 'js-err', begin
+        MPy = xar_has_all(
+            py,
+            "def foo_bar(x)",
+            "def foo_bar_2(x)",
+            "foo_bar_2(1)",
+            "def a_p_2(x)",
+            "def class__2(x)"
+        ),
+        MJs = xar_has_all(js, "function fooBar(x)", "function foo_bar(x)", "function aP(x)", "function aP_2(x)"),
+        MRs = xar_has_all(rs, "fn foo_bar(x", "fn foo_bar_2(x", "fn a_p_2(x"),
+        DPy = xar_has_all(py, "al_div(a, b)", "def al_div(a, b):", "(a % b)", "al_wrap((a // b))"),
+        DJs = xar_st_m_chk(
+            js,
+            [a__has("al_div(a, b)", "al_mod(a, b)", "function al_div(a, b)", "function al_mod(a, b)"), a__no("(a / b)", "(a % b)")]
+        ),
+        DTs = xar_has_all(ts, "al_div(a, b)", "function al_mod(a: any, b: any)"),
+        DRs = xar_st_m_chk(
+            rs,
+            [a__has(
+                "al_div(a, b)",
+                "al_mod(a, b)",
+                "fn al_div(a: i64, b: i64)",
+                "(if (a == 1) { 42 } else { None })"
+            ), a__no("(a / b)")]
+        ),
+        LRs = xar_has_all(rs, "let x_2 = y;", "let y_2 = x;"),
+        LPy = xar_has_all(py, "x_2 = y", "y_2 = x", "x_2 = 2"),
+        TPy = xar_st_m_chk(
+            py,
+            [a__has(
+                "if al_truthy(x):",
+                "def al_truthy(x)",
+                "al_truthy(a)",
+                "al_or(",
+                "((a < 1) and al_truthy(g(b)))"
+            ), a__no("if x:")]
+        ),
+        TJs = xar_st_m_chk(js, [a__has("if (al_truthy(x))", "const al_truthy ="), a__no("if (x)")]),
+        TTs = xar_str_contains_p(ts, "al_truthy(x)"),
+        EJs = xar_has_all(js, "al_equal(a, b)", "al_eq(a, b)", "function al_equal(a, b)"),
+        EPy = xar_has_all(py, "al_eq(a, b)", "def al_eq(a, b)"),
+        IAll = case al_truthy(xar_str_contains_p(py, "al_at(v, -1)")) of
+            true ->
+                case al_truthy(xar_str_contains_p(js, "al_at(v, -1n)")) of
+                    true ->
+                        case al_truthy(xar_str_contains_p(rs, "al_vec_ref(v, -2)")) of
+                            true ->
+                                case al_truthy(xar_str_contains_p(js, "al_vec_ref(v, 1n)")) of
+                                    true ->
+                                        xar_str_contains_p(py, "v[1]");
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end;
+            false -> nil
+        end,
+        WAll = case al_truthy(xar_has_all(py, "al_wrap((a + 1))", "def al_wrap(x)")) of
+            true ->
+                case al_truthy(xar_str_contains_p(js, "al_wrap((a * a))")) of
+                    true ->
+                        case al_truthy(xar_str_contains_p(rs, "al_wrap((a << 3))")) of
+                            true ->
+                                xar_str_contains_p(ts, "al_wrap((-a))");
+                            false -> nil
+                        end;
+                    false -> nil
+                end;
+            false -> nil
+        end,
+        BAll = case al_truthy(xar_str_contains_p(js, "100000000000000000000n")) of
+            true ->
+                case al_truthy(xar_str_contains_p(py, "return 100000000000000000000")) of
+                    true ->
+                        xar_str_contains_p(rs, "100000000000000000000i128");
+                    false -> nil
+                end;
+            false -> nil
+        end,
+        Ok = case al_truthy('py-ok') of
+            true ->
+                case al_truthy('js-ok') of
+                    true ->
+                        case al_truthy(MPy) of
+                            true ->
+                                case al_truthy(MJs) of
+                                    true ->
+                                        case al_truthy(MRs) of
+                                            true ->
+                                                case al_truthy(DPy) of
+                                                    true ->
+                                                        case al_truthy(DJs) of
+                                                            true ->
+                                                                case al_truthy(DTs) of
+                                                                    true ->
+                                                                        case al_truthy(DRs) of
+                                                                            true ->
+                                                                                case al_truthy(LRs) of
+                                                                                    true ->
+                                                                                        case al_truthy(LPy) of
+                                                                                            true ->
+                                                                                                case al_truthy(TPy) of
+                                                                                                    true ->
+                                                                                                        case al_truthy(TJs) of
+                                                                                                            true ->
+                                                                                                                case al_truthy(TTs) of
+                                                                                                                    true ->
+                                                                                                                        case al_truthy(EJs) of
+                                                                                                                            true ->
+                                                                                                                                case al_truthy(EPy) of
+                                                                                                                                    true ->
+                                                                                                                                        case al_truthy(IAll) of
+                                                                                                                                            true ->
+                                                                                                                                                case al_truthy(WAll) of true -> BAll; false -> nil end;
+                                                                                                                                            false -> nil
+                                                                                                                                        end;
+                                                                                                                                    false -> nil
+                                                                                                                                end;
+                                                                                                                            false -> nil
+                                                                                                                        end;
+                                                                                                                    false -> nil
+                                                                                                                end;
+                                                                                                            false -> nil
+                                                                                                        end;
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end;
+            false -> nil
+        end,
+        xar_st_report(
+            "render-fidelity",
+            Ok,
+            case al_truthy(Ok) of
+                true -> "injective names, floored div/mod, parallel let, truthiness, equality, negative at, fx wrap, bigint ok";
+                false -> (xar_st_m_okstrs([("py_ok")('py-ok', 'py-err'), ("js_ok")('js-ok', 'js-err')]) ++ " mangle=" ++ xar_st_m_tf(MPy) ++ xar_st_m_tf(MJs) ++ xar_st_m_tf(MRs) ++ " div=" ++ xar_st_m_tf(DPy) ++ xar_st_m_tf(DJs) ++ xar_st_m_tf(DTs) ++ xar_st_m_tf(DRs) ++ " let=" ++ xar_st_m_tf(LRs) ++ xar_st_m_tf(LPy) ++ " truthy=" ++ xar_st_m_tf(TPy) ++ xar_st_m_tf(TJs) ++ xar_st_m_tf(TTs) ++ " eq=" ++ xar_st_m_tf(EJs) ++ xar_st_m_tf(EPy) ++ xar_st_m_flags([("at")(IAll), ("wrap")(WAll), ("big")(BAll)]) ++ " py_err=" ++ 'py-err' ++ " js_err=" ++ 'js-err')
+            end
         )
-    ).
+    end)])).
 
 %% Assert that typed builtins (`string-length`, `vec-ref`, `number-to-string`, etc.) are never
 %% rewritten to non-equivalent polymorphic aliases.
@@ -3062,167 +3043,162 @@ xar_st_sym_case(Td) ->
 % !caps: (!io !fs !exec)
 xar_st_docblocks(Td) ->
     Src = (";;; FILE-HEADER-MUST-NOT-ATTACH\n" ++ ";;; Second file header line\n" ++ "\n" ++ ";;; ========\n" ++ ";; --------\n" ++ ";; Core math module.\r\n" ++ "(module doc.math\n" ++ "  (export Box make-box Val ok-p add-safe)\n" ++ "  ;; Tagged value ADT.\n" ++ "  (data Val (Empty) (Num (v i64))) ;; TRAILING-MUST-NOT-ATTACH\n" ++ "  (struct Box (x i64))\n" ++ "\n" ++ "  ;; Adds x and y; handles tricky chars: */ alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n" ++ "  ;;\n" ++ "  ;;   - preserves extra leading space\n" ++ "  (def add-safe ((x i64) (y i64)) -> i64\n" ++ "    (+ x y)))\n" ++ "\n" ++ "(import doc.math :as dm)\n" ++ "\n" ++ ";; Private helper after elided inline import.\n" ++ "(def- helper-double ((n i64)) -> i64\n" ++ "  (dm/add-safe n n))\n" ++ "\n" ++ ";;; ========\n" ++ ";;; SECTION-BANNER-MUST-NOT-ATTACH\n" ++ ";;; ========\n" ++ "(def no-doc-after-divider ((n i64)) -> i64 n)\n" ++ "\n" ++ ";; Pipe-escaped function docblock.\n" ++ "(def |pipe-fn| ((x i64)) -> i64 x)\n" ++ "\n" ++ ";; Macro docblock.\n" ++ "(defmacro id-mac (x) x)\n"),
-    xar_with_parsed(
-        "docblocks",
-        forms,
+    xar_with_parsed("docblocks", forms, Src, xar_st_m_render_src(
         Src,
-        xar_st_m_render_src(
-            Src,
-            forms,
-            (py_out("py"))(js_out("js"), ts_out("ts"), rs_out("rust"), go_out("go"), erl_out("erl"), py_ann("py", true), js_ann("js", true), rs_ann("rust", true)),
-            [xar_with_py_js_check(
+        forms,
+        (py_out("py"))(js_out("js"), ts_out("ts"), rs_out("rust"), go_out("go"), erl_out("erl"), py_ann("py", true), js_ann("js", true), rs_ann("rust", true)),
+        [xar_with_py_js_check(
+            Td,
+            "doc",
+            'py-out',
+            'js-out',
+            'py-ok',
+            'py-err',
+            'js-ok',
+            'js-err',
+            xar_with_py_js_check(
                 Td,
-                "doc",
-                'py-out',
-                'js-out',
-                'py-ok',
-                'py-err',
-                'js-ok',
-                'js-err',
-                xar_with_py_js_check(
-                    Td,
-                    "docann",
-                    'py-ann',
-                    'js-ann',
-                    'pya-ok',
-                    'pya-err',
-                    'jsa-ok',
-                    'jsa-err',
-                    begin
-                        PyChk = case al_truthy(xar_has_all(
-                            'py-out',
-                            "# Core math module.\n# module doc.math",
-                            "# Tagged value ADT.\n",
-                            "# Adds x and y; handles tricky chars: */ alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n#\n#   - preserves extra leading space\n",
-                            "# Private helper after elided inline import.\n# local\ndef helper_double",
-                            "# Pipe-escaped function docblock.\n",
-                            "# Macro docblock.\n"
-                        )) of
-                            true ->
-                                case al_truthy(xar_has_all('py-ann', "# Alien: ", "# Private helper after elided inline import.")) of
-                                    true ->
-                                        xar_st_m_has_none(
-                                            'py-out',
-                                            ["FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========", "--------", "\r"]
-                                        );
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end,
-                        JsChk = case al_truthy(xar_has_all(
-                            'js-out',
-                            "/** Core math module. */\n// module doc.math",
-                            "/** Tagged value ADT. */\n",
-                            "/**\n * Adds x and y; handles tricky chars: * / alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n *\n *   - preserves extra leading space\n */\n",
-                            "/** Private helper after elided inline import. */\n// local\n",
-                            "/** Macro docblock. */\n"
-                        )) of
-                            true ->
-                                case al_truthy(xar_has_all('js-ann', "// Alien: ", "/** Private helper after elided inline import. */")) of
-                                    true ->
-                                        xar_st_m_has_none(
-                                            'js-out',
-                                            ["*/ alert(1)", "FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========"]
-                                        );
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end,
-                        TsChk = xar_st_m_chk(
-                            'ts-out',
-                            [a__has(
-                                "/** Core math module. */\nexport namespace doc.math",
-                                "  /** Tagged value ADT. */\n",
-                                "  /**\n   * Adds x and y; handles tricky chars: * / alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n   *\n   *   - preserves extra leading space\n   */\n",
-                                "/** Private helper after elided inline import. */\n"
-                            ), a__no(
-                                "*/ alert(1)",
-                                "FILE-HEADER-MUST-NOT-ATTACH",
-                                "SECTION-BANNER-MUST-NOT-ATTACH",
-                                "TRAILING-MUST-NOT-ATTACH"
-                            )]
-                        ),
-                        RsChk = case al_truthy(xar_has_all(
-                            'rs-out',
-                            "/// Core math module.\npub mod doc {",
-                            "        /// Tagged value ADT.\n",
-                            "        /// Adds x and y; handles tricky chars: */ alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n        ///\n        ///   - preserves extra leading space\n        pub fn add_safe",
-                            "/// Private helper after elided inline import.\n// local\nfn helper_double",
-                            "/// Macro docblock.\n"
-                        )) of
-                            true ->
-                                case al_truthy(xar_has_all('rs-ann', "// Alien: ", "/// Private helper after elided inline import.")) of
-                                    true ->
-                                        xar_st_m_has_none(
-                                            'rs-out',
-                                            ["FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========"]
-                                        );
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end,
-                        GoChk = xar_st_m_chk(
-                            'go-out',
-                            [a__has(
-                                "// Core math module.\n// module doc.math",
-                                "// Pipe-escaped function docblock.\nfunc pipeFn",
-                                "// Private helper after elided inline import.\n// local\nfunc helperDouble"
-                            ), a__no("FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH")]
-                        ),
-                        ErlChk = xar_st_m_chk(
-                            'erl-out',
-                            [a__has(
-                                "%% Core math module.\n% module doc.math",
-                                "%% Pipe-escaped function docblock.\n% -spec pipe_fn(",
-                                "%% Private helper after elided inline import.\n% local\n"
-                            ), a__no("FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH")]
-                        ),
-                        Ok = case al_truthy('py-ok') of
-                            true ->
-                                case al_truthy('js-ok') of
-                                    true ->
-                                        case al_truthy('pya-ok') of
-                                            true ->
-                                                case al_truthy('jsa-ok') of
-                                                    true ->
-                                                        case al_truthy(PyChk) of
-                                                            true ->
-                                                                case al_truthy(JsChk) of
-                                                                    true ->
-                                                                        case al_truthy(TsChk) of
-                                                                            true ->
-                                                                                case al_truthy(RsChk) of
-                                                                                    true ->
-                                                                                        case al_truthy(GoChk) of true -> ErlChk; false -> nil end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end,
-                        xar_st_report(
-                            "docblocks",
-                            Ok,
-                            case al_truthy(Ok) of
-                                true -> "docblocks preserved in py/js/ts/rust/go/erl (nested module indent, */ escape, |pipe-fn|, --annotate, banners/dividers/trailing skipped)";
-                                false -> (xar_st_m_okstrs([("py_ok")('py-ok', 'py-err'), ("js_ok")('js-ok', 'js-err'), ("pya_ok")('pya-ok', 'pya-err'), ("jsa_ok")('jsa-ok', 'jsa-err')]) ++ xar_st_m_flags([("py_chk")(PyChk), ("js_chk")(JsChk), ("ts_chk")(TsChk), ("rs_chk")(RsChk), ("go_chk")(GoChk), ("erl_chk")(ErlChk)]) ++ " py_err=" ++ 'py-err' ++ " js_err=" ++ 'js-err')
-                            end
-                        )
-                    end
-                )
-            )]
-        )
-    ).
+                "docann",
+                'py-ann',
+                'js-ann',
+                'pya-ok',
+                'pya-err',
+                'jsa-ok',
+                'jsa-err',
+                begin
+                    PyChk = case al_truthy(xar_has_all(
+                        'py-out',
+                        "# Core math module.\n# module doc.math",
+                        "# Tagged value ADT.\n",
+                        "# Adds x and y; handles tricky chars: */ alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n#\n#   - preserves extra leading space\n",
+                        "# Private helper after elided inline import.\n# local\ndef helper_double",
+                        "# Pipe-escaped function docblock.\n",
+                        "# Macro docblock.\n"
+                    )) of
+                        true ->
+                            case al_truthy(xar_has_all('py-ann', "# Alien: ", "# Private helper after elided inline import.")) of
+                                true ->
+                                    xar_st_m_has_none(
+                                        'py-out',
+                                        ["FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========", "--------", "\r"]
+                                    );
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    JsChk = case al_truthy(xar_has_all(
+                        'js-out',
+                        "/** Core math module. */\n// module doc.math",
+                        "/** Tagged value ADT. */\n",
+                        "/**\n * Adds x and y; handles tricky chars: * / alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n *\n *   - preserves extra leading space\n */\n",
+                        "/** Private helper after elided inline import. */\n// local\n",
+                        "/** Macro docblock. */\n"
+                    )) of
+                        true ->
+                            case al_truthy(xar_has_all('js-ann', "// Alien: ", "/** Private helper after elided inline import. */")) of
+                                true ->
+                                    xar_st_m_has_none(
+                                        'js-out',
+                                        ["*/ alert(1)", "FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========"]
+                                    );
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    TsChk = xar_st_m_chk(
+                        'ts-out',
+                        [a__has(
+                            "/** Core math module. */\nexport namespace doc.math",
+                            "  /** Tagged value ADT. */\n",
+                            "  /**\n   * Adds x and y; handles tricky chars: * / alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n   *\n   *   - preserves extra leading space\n   */\n",
+                            "/** Private helper after elided inline import. */\n"
+                        ), a__no(
+                            "*/ alert(1)",
+                            "FILE-HEADER-MUST-NOT-ATTACH",
+                            "SECTION-BANNER-MUST-NOT-ATTACH",
+                            "TRAILING-MUST-NOT-ATTACH"
+                        )]
+                    ),
+                    RsChk = case al_truthy(xar_has_all(
+                        'rs-out',
+                        "/// Core math module.\npub mod doc {",
+                        "        /// Tagged value ADT.\n",
+                        "        /// Adds x and y; handles tricky chars: */ alert(1), \"\"\"triple\"\"\", 'q', \\bs, λ.\n        ///\n        ///   - preserves extra leading space\n        pub fn add_safe",
+                        "/// Private helper after elided inline import.\n// local\nfn helper_double",
+                        "/// Macro docblock.\n"
+                    )) of
+                        true ->
+                            case al_truthy(xar_has_all('rs-ann', "// Alien: ", "/// Private helper after elided inline import.")) of
+                                true ->
+                                    xar_st_m_has_none(
+                                        'rs-out',
+                                        ["FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH", "========"]
+                                    );
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    GoChk = xar_st_m_chk(
+                        'go-out',
+                        [a__has(
+                            "// Core math module.\n// module doc.math",
+                            "// Pipe-escaped function docblock.\nfunc pipeFn",
+                            "// Private helper after elided inline import.\n// local\nfunc helperDouble"
+                        ), a__no("FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH")]
+                    ),
+                    ErlChk = xar_st_m_chk(
+                        'erl-out',
+                        [a__has(
+                            "%% Core math module.\n% module doc.math",
+                            "%% Pipe-escaped function docblock.\n% -spec pipe_fn(",
+                            "%% Private helper after elided inline import.\n% local\n"
+                        ), a__no("FILE-HEADER-MUST-NOT-ATTACH", "SECTION-BANNER-MUST-NOT-ATTACH", "TRAILING-MUST-NOT-ATTACH")]
+                    ),
+                    Ok = case al_truthy('py-ok') of
+                        true ->
+                            case al_truthy('js-ok') of
+                                true ->
+                                    case al_truthy('pya-ok') of
+                                        true ->
+                                            case al_truthy('jsa-ok') of
+                                                true ->
+                                                    case al_truthy(PyChk) of
+                                                        true ->
+                                                            case al_truthy(JsChk) of
+                                                                true ->
+                                                                    case al_truthy(TsChk) of
+                                                                        true ->
+                                                                            case al_truthy(RsChk) of
+                                                                                true ->
+                                                                                    case al_truthy(GoChk) of true -> ErlChk; false -> nil end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end,
+                    xar_st_report(
+                        "docblocks",
+                        Ok,
+                        case al_truthy(Ok) of
+                            true -> "docblocks preserved in py/js/ts/rust/go/erl (nested module indent, */ escape, |pipe-fn|, --annotate, banners/dividers/trailing skipped)";
+                            false -> (xar_st_m_okstrs([("py_ok")('py-ok', 'py-err'), ("js_ok")('js-ok', 'js-err'), ("pya_ok")('pya-ok', 'pya-err'), ("jsa_ok")('jsa-ok', 'jsa-err')]) ++ xar_st_m_flags([("py_chk")(PyChk), ("js_chk")(JsChk), ("ts_chk")(TsChk), ("rs_chk")(RsChk), ("go_chk")(GoChk), ("erl_chk")(ErlChk)]) ++ " py_err=" ++ 'py-err' ++ " js_err=" ++ 'js-err')
+                        end
+                    )
+                end
+            )
+        )]
+    )).
 
 %% Write one rendered Go test program to a temporary `.go` file, syntax-check it via `gofmt`, and unlink it.
 % !caps: (!io !fs !exec)

@@ -529,268 +529,249 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     return xar_st_report("wave2-typing-all-langs", nullptr, al_tail(pres));
   } else {
     const auto forms = al_tail(pres);
-    return xar_st_m_render_src(
-      src,
-      forms,
-      py("py")(js("js"), ts("ts"), rs("rust"), go_out(al_sym(":go")), erl_out("erl"), cmp_src(al_sym(":cmp-src")), cmp_ast(al_sym(":cmp"))),
-      xar_with_py_js_check(
-        td,
-        "w2ty",
+    return xar_st_m_render_src(src, forms, py("py")(js("js"), ts("ts"), rs("rust"), go_out(al_sym(":go")), erl_out("erl"), cmp_src(al_sym(":cmp-src")), cmp_ast(al_sym(":cmp"))), xar_with_py_js_check(td, "w2ty", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (go_fmt_ok(go_fmt_err, "w2_typing.go", go_out, "go"))(erlc_ok(erlc_err, "alien_mod.erl", erl_out, "erl")), [&]() -> AlVal {
+      const auto pyb = xar_which_cached("python3", td);
+      const auto nodeb = xar_which_cached("node", td);
+      const auto py_want = "[42, 7, 99, 5, 20]";
+      const auto js_want = "42,7,99,5,20";
+      const auto [py_run, py_det] = xar_exec_expect(
+        "python3",
+        pyb,
+        al_list(pyb, "-"),
+        al_cat(py, "\nprint(use_mod())\n"),
+        py_want,
+        "wave2-typing python",
+        al_cat(td, "/x")
+      );
+      const auto [js_run, js_det] = xar_exec_expect(
+        "node",
+        nodeb,
+        al_list(nodeb, "-"),
+        al_cat(js, "\nconsole.log(useMod().map(String).join(','));\n"),
+        js_want,
+        "wave2-typing node",
+        al_cat(td, "/x")
+      );
+      const auto py_chk = xar_has_all(
         py,
+        "# Integer score alias.\ntype Score = int",
+        "# String-to-i64 environment map.\ntype Env = dict[str, int]",
+        "type Table[V] = dict[str, V]",
+        "type Thunk = Callable[[], int]",
+        "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
+        "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+        "def id[T](x: T) -> T:",
+        "y: T = x",
+        "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
+        "def run_thunk(f: Callable[[], int]) -> Score:",
+        "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
+        "type Polymod__BoxTable[V] = dict[str, V]",
+        "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+        "polymod__mid("
+      );
+      const auto js_chk = xar_has_all(
         js,
+        "/** @typedef {bigint} Score */",
+        "/** @typedef {ReadonlyMap<string, bigint>} Env */",
+        "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
+        "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
+        "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
+        "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
+        "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
+      );
+      const auto ts_chk = xar_has_all(
+        ts,
+        "export type Score = bigint;",
+        "export type Env = ReadonlyMap<string, bigint>;",
+        "export type Table<V> = ReadonlyMap<string, V>;",
+        "export type Thunk = (() => bigint);",
+        "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
+        "export function swap<A, B>(p: [A, B]): [B, A]",
+        "function id<T>(x: T): T",
+        "const y: T = x;",
+        "export function runThunk(f: (() => bigint)): Score",
+        "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
+        "export namespace polymod",
+        "export type BoxTable<V> = ReadonlyMap<string, V>;",
+        "export function mswap<A, B>(p: [A, B]): [B, A]"
+      );
+      const auto rs_chk = xar_has_all(
+        rs,
+        "pub type Score = i64;",
+        "pub type Env = HashMap<String, i64>;",
+        "pub type Table<V> = HashMap<String, V>;",
+        "pub type Thunk = Box<dyn Fn() -> i64>;",
+        "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
+        "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
+        "fn id<T>(x: T) -> T",
+        "let y: T = x;",
+        "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
+        "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
+        "pub mod polymod",
+        "pub type BoxTable<V> = HashMap<String, V>;",
+        "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
+      );
+      const auto go_chk = xar_has_all(
+        go_out,
+        "type Score = int64",
+        "type Env = map[string]int64",
+        "type Table[V any] = map[string]V",
+        "type Thunk = func() int64",
+        "type Mapper[A any, B any] = func([]A, func(A) B) []B",
+        "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
+        "func id[T any](x T) T",
+        "func runThunk(f func() int64) Score",
+        "func combine2(f func(int64, string) bool, n int64, s string) bool",
+        "type Polymod__BoxTable[V any] = map[string]V",
+        "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
+      );
+      const auto erl_chk = xar_has_all(
+        erl_out,
+        "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
+        "-type score() :: integer().",
+        "-type env() :: #{string() => integer()}.",
+        "-type table(V) :: #{string() => V}.",
+        "-type thunk() :: fun(() -> integer()).",
+        "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
+        "-type phantom(_V) :: integer().",
+        "-type polymod__boxtable(V) :: #{string() => V}.",
+        "-spec swap({A, B}) -> {B, A}.",
+        "-spec id(T) -> T.",
+        "-spec run_thunk(fun(() -> integer())) -> score().",
+        "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
+        "polymod__mswap/1",
+        "-spec polymod__mswap({A, B}) -> {B, A}.",
+        "al_vecp(P)",
+        "al_len(P)",
+        "al_at(P, 0)"
+      );
+      const auto cmp_src_ok = al_and(
+        (!al_is_null(al_head(xar_parse_lisp(cmp_src)))),
+        [&]() -> AlVal {
+          return xar_st_m_chk(
+            cmp_src,
+            _has(
+              "(type Score i64)",
+              "(type Env (map str i64))",
+              "(type (Table v) (map str v))",
+              "(type Thunk (fn () i64))",
+              "(def (swap a b) ((p (pair a b))) -> (pair b a)",
+              "(def- (id t) ((x t)) -> t",
+              "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
+              "(def- (const-fn a b) ((x a) (y b)) -> a"
+            ),
+            _no("(defun ", "(defun-local ")
+          );
+        }
+      );
+      const auto cmp_ast_ok = al_and(
+        (!al_is_null(al_head(xar_parse_lisp(cmp_ast)))),
+        [&]() -> AlVal {
+          return xar_st_m_chk(
+            cmp_ast,
+            _has(
+              "(type score i64)",
+              "(type env (map str i64))",
+              "(type (table v) (map str v))",
+              "(type thunk (fn () i64))",
+              "(def (swap a b)",
+              "(def- (id t)",
+              "(def (apply-fn a b)",
+              "(def- (const-fn a b)"
+            ),
+            _no("(fn nil ", "(defun ", "(defun-local ")
+          );
+        }
+      );
+      const auto ok = al_and(
         py_syn_ok,
-        py_syn_err,
-        js_syn_ok,
-        js_syn_err,
-        xar_st_m_with_val(
-          td,
-          (go_fmt_ok(go_fmt_err, "w2_typing.go", go_out, "go"))(erlc_ok(erlc_err, "alien_mod.erl", erl_out, "erl")),
-          [&]() -> AlVal {
-            const auto pyb = xar_which_cached("python3", td);
-            const auto nodeb = xar_which_cached("node", td);
-            const auto py_want = "[42, 7, 99, 5, 20]";
-            const auto js_want = "42,7,99,5,20";
-            const auto [py_run, py_det] = xar_exec_expect(
-              "python3",
-              pyb,
-              al_list(pyb, "-"),
-              al_cat(py, "\nprint(use_mod())\n"),
-              py_want,
-              "wave2-typing python",
-              al_cat(td, "/x")
-            );
-            const auto [js_run, js_det] = xar_exec_expect(
-              "node",
-              nodeb,
-              al_list(nodeb, "-"),
-              al_cat(js, "\nconsole.log(useMod().map(String).join(','));\n"),
-              js_want,
-              "wave2-typing node",
-              al_cat(td, "/x")
-            );
-            const auto py_chk = xar_has_all(
-              py,
-              "# Integer score alias.\ntype Score = int",
-              "# String-to-i64 environment map.\ntype Env = dict[str, int]",
-              "type Table[V] = dict[str, V]",
-              "type Thunk = Callable[[], int]",
-              "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
-              "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-              "def id[T](x: T) -> T:",
-              "y: T = x",
-              "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
-              "def run_thunk(f: Callable[[], int]) -> Score:",
-              "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
-              "type Polymod__BoxTable[V] = dict[str, V]",
-              "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-              "polymod__mid("
-            );
-            const auto js_chk = xar_has_all(
-              js,
-              "/** @typedef {bigint} Score */",
-              "/** @typedef {ReadonlyMap<string, bigint>} Env */",
-              "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
-              "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
-              "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
-              "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
-              "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
-            );
-            const auto ts_chk = xar_has_all(
-              ts,
-              "export type Score = bigint;",
-              "export type Env = ReadonlyMap<string, bigint>;",
-              "export type Table<V> = ReadonlyMap<string, V>;",
-              "export type Thunk = (() => bigint);",
-              "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
-              "export function swap<A, B>(p: [A, B]): [B, A]",
-              "function id<T>(x: T): T",
-              "const y: T = x;",
-              "export function runThunk(f: (() => bigint)): Score",
-              "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
-              "export namespace polymod",
-              "export type BoxTable<V> = ReadonlyMap<string, V>;",
-              "export function mswap<A, B>(p: [A, B]): [B, A]"
-            );
-            const auto rs_chk = xar_has_all(
-              rs,
-              "pub type Score = i64;",
-              "pub type Env = HashMap<String, i64>;",
-              "pub type Table<V> = HashMap<String, V>;",
-              "pub type Thunk = Box<dyn Fn() -> i64>;",
-              "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
-              "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
-              "fn id<T>(x: T) -> T",
-              "let y: T = x;",
-              "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
-              "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
-              "pub mod polymod",
-              "pub type BoxTable<V> = HashMap<String, V>;",
-              "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
-            );
-            const auto go_chk = xar_has_all(
-              go_out,
-              "type Score = int64",
-              "type Env = map[string]int64",
-              "type Table[V any] = map[string]V",
-              "type Thunk = func() int64",
-              "type Mapper[A any, B any] = func([]A, func(A) B) []B",
-              "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
-              "func id[T any](x T) T",
-              "func runThunk(f func() int64) Score",
-              "func combine2(f func(int64, string) bool, n int64, s string) bool",
-              "type Polymod__BoxTable[V any] = map[string]V",
-              "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
-            );
-            const auto erl_chk = xar_has_all(
-              erl_out,
-              "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
-              "-type score() :: integer().",
-              "-type env() :: #{string() => integer()}.",
-              "-type table(V) :: #{string() => V}.",
-              "-type thunk() :: fun(() -> integer()).",
-              "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
-              "-type phantom(_V) :: integer().",
-              "-type polymod__boxtable(V) :: #{string() => V}.",
-              "-spec swap({A, B}) -> {B, A}.",
-              "-spec id(T) -> T.",
-              "-spec run_thunk(fun(() -> integer())) -> score().",
-              "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
-              "polymod__mswap/1",
-              "-spec polymod__mswap({A, B}) -> {B, A}.",
-              "al_vecp(P)",
-              "al_len(P)",
-              "al_at(P, 0)"
-            );
-            const auto cmp_src_ok = al_and(
-              (!al_is_null(al_head(xar_parse_lisp(cmp_src)))),
-              [&]() -> AlVal {
-                return xar_st_m_chk(
-                  cmp_src,
-                  _has(
-                    "(type Score i64)",
-                    "(type Env (map str i64))",
-                    "(type (Table v) (map str v))",
-                    "(type Thunk (fn () i64))",
-                    "(def (swap a b) ((p (pair a b))) -> (pair b a)",
-                    "(def- (id t) ((x t)) -> t",
-                    "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
-                    "(def- (const-fn a b) ((x a) (y b)) -> a"
-                  ),
-                  _no("(defun ", "(defun-local ")
-                );
-              }
-            );
-            const auto cmp_ast_ok = al_and(
-              (!al_is_null(al_head(xar_parse_lisp(cmp_ast)))),
-              [&]() -> AlVal {
-                return xar_st_m_chk(
-                  cmp_ast,
-                  _has(
-                    "(type score i64)",
-                    "(type env (map str i64))",
-                    "(type (table v) (map str v))",
-                    "(type thunk (fn () i64))",
-                    "(def (swap a b)",
-                    "(def- (id t)",
-                    "(def (apply-fn a b)",
-                    "(def- (const-fn a b)"
-                  ),
-                  _no("(fn nil ", "(defun ", "(defun-local ")
-                );
-              }
-            );
-            const auto ok = al_and(
-              py_syn_ok,
-              [&]() -> AlVal {
-                return al_and(
-                  js_syn_ok,
-                  [&]() -> AlVal {
-                    return al_and(
-                      go_fmt_ok,
-                      [&]() -> AlVal {
-                        return al_and(
-                          erlc_ok,
-                          [&]() -> AlVal {
-                            return al_and(
-                              py_run,
-                              [&]() -> AlVal {
-                                return al_and(
-                                  js_run,
-                                  [&]() -> AlVal {
-                                    return al_and(
-                                      py_chk,
-                                      [&]() -> AlVal {
-                                        return al_and(
-                                          js_chk,
-                                          [&]() -> AlVal {
-                                            return al_and(
-                                              ts_chk,
-                                              [&]() -> AlVal {
-                                                return al_and(
-                                                  rs_chk,
-                                                  [&]() -> AlVal {
-                                                    return al_and(
-                                                      go_chk,
-                                                      [&]() -> AlVal {
-                                                        return al_and(
-                                                          erl_chk,
-                                                          [&]() -> AlVal {
-                                                            return al_and(cmp_src_ok, [&]() -> AlVal { return cmp_ast_ok; });
-                                                          }
-                                                        );
-                                                      }
-                                                    );
-                                                  }
-                                                );
-                                              }
-                                            );
-                                          }
-                                        );
-                                      }
-                                    );
-                                  }
-                                );
-                              }
-                            );
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-            const auto [edge_ok, edge_err] = xar_st_wave2_edge_checks(td);
-            const auto all_ok = al_and(ok, [&]() -> AlVal { return edge_ok; });
-            return xar_st_report(
-              "wave2-typing-all-langs",
-              all_ok,
-              [&]() -> AlVal {
-                if (al_truthy(all_ok)) {
-                  return al_cat("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok", xar_live_skip_note(py_det, js_det));
-                } else {
-                  return al_cat(xar_st_m_okstrs(
-                    "py_syn"(py_syn_ok, py_syn_err),
-                    "js_syn"(js_syn_ok, js_syn_err),
-                    "gofmt"(go_fmt_ok, go_fmt_err),
-                    "erlc"(erlc_ok, erlc_err)
-                  ), " py_run=", al_if(al_truthy(py_run), [&]() { return "t"; }, [&]() { return al_cat("nil:", py_det); }), " js_run=", al_if(al_truthy(js_run), [&]() { return "t"; }, [&]() { return al_cat("nil:", js_det); }), xar_st_m_flags(
-                    "py"(py_chk),
-                    "js"(js_chk),
-                    "ts"(ts_chk),
-                    "rs"(rs_chk),
-                    "go"(go_chk),
-                    "erl"(erl_chk),
-                    "cmp_src"(cmp_src_ok),
-                    "cmp_ast"(cmp_ast_ok)
-                  ), " ", edge_err);
+        [&]() -> AlVal {
+          return al_and(
+            js_syn_ok,
+            [&]() -> AlVal {
+              return al_and(
+                go_fmt_ok,
+                [&]() -> AlVal {
+                  return al_and(
+                    erlc_ok,
+                    [&]() -> AlVal {
+                      return al_and(
+                        py_run,
+                        [&]() -> AlVal {
+                          return al_and(
+                            js_run,
+                            [&]() -> AlVal {
+                              return al_and(
+                                py_chk,
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    js_chk,
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        ts_chk,
+                                        [&]() -> AlVal {
+                                          return al_and(
+                                            rs_chk,
+                                            [&]() -> AlVal {
+                                              return al_and(
+                                                go_chk,
+                                                [&]() -> AlVal {
+                                                  return al_and(
+                                                    erl_chk,
+                                                    [&]() -> AlVal {
+                                                      return al_and(cmp_src_ok, [&]() -> AlVal { return cmp_ast_ok; });
+                                                    }
+                                                  );
+                                                }
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
                 }
-              }()
-            );
-          }()
-        )
-      )
-    );
+              );
+            }
+          );
+        }
+      );
+      const auto [edge_ok, edge_err] = xar_st_wave2_edge_checks(td);
+      const auto all_ok = al_and(ok, [&]() -> AlVal { return edge_ok; });
+      return xar_st_report(
+        "wave2-typing-all-langs",
+        all_ok,
+        [&]() -> AlVal {
+          if (al_truthy(all_ok)) {
+            return al_cat("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok", xar_live_skip_note(py_det, js_det));
+          } else {
+            return al_cat(xar_st_m_okstrs(
+              "py_syn"(py_syn_ok, py_syn_err),
+              "js_syn"(js_syn_ok, js_syn_err),
+              "gofmt"(go_fmt_ok, go_fmt_err),
+              "erlc"(erlc_ok, erlc_err)
+            ), " py_run=", al_if(al_truthy(py_run), [&]() { return "t"; }, [&]() { return al_cat("nil:", py_det); }), " js_run=", al_if(al_truthy(js_run), [&]() { return "t"; }, [&]() { return al_cat("nil:", js_det); }), xar_st_m_flags(
+              "py"(py_chk),
+              "js"(js_chk),
+              "ts"(ts_chk),
+              "rs"(rs_chk),
+              "go"(go_chk),
+              "erl"(erl_chk),
+              "cmp_src"(cmp_src_ok),
+              "cmp_ast"(cmp_ast_ok)
+            ), " ", edge_err);
+          }
+        }()
+      );
+    }())));
   }
 }
 
@@ -1097,320 +1078,301 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     return xar_st_report("t7-types-all-langs", nullptr, al_tail(pres));
   } else {
     const auto forms = al_tail(pres);
-    return xar_st_m_render_src(
-      src,
-      forms,
-      py("py")(js("js"), ts("ts"), rs("rust"), go_out(al_sym(":go")), erl_out("erl"), cmp_src(al_sym(":cmp-src")), cmp_ast(al_sym(":cmp"))),
-      xar_with_py_js_check(
-        td,
-        "t7ty",
+    return xar_st_m_render_src(src, forms, py("py")(js("js"), ts("ts"), rs("rust"), go_out(al_sym(":go")), erl_out("erl"), cmp_src(al_sym(":cmp-src")), cmp_ast(al_sym(":cmp"))), xar_with_py_js_check(td, "t7ty", py, js, py_syn_ok, py_syn_err, js_syn_ok, js_syn_err, xar_st_m_with_val(td, (ts_ok(ts_err, "t7_typing.ts", ts, "ts"))(go_ok(go_err, "t7_typing.go", go_out, "go"), erl_ok(erl_err, "alien_mod.erl", erl_out, "erl")), [&]() -> AlVal {
+      const auto pyb = xar_which_cached("python3", td);
+      const auto nodeb = xar_which_cached("node", td);
+      const auto py_want = "47";
+      const auto js_want = "47";
+      const auto [py_run0, py_det] = xar_exec_expect(
+        "python3",
+        pyb,
+        al_list(pyb, "-"),
+        al_cat(py, "\nprint(t7_demo())\n"),
+        py_want,
+        "t7-types python",
+        al_cat(td, "/x")
+      );
+      const auto [js_run, js_det] = xar_exec_expect(
+        "node",
+        nodeb,
+        al_list(nodeb, "-"),
+        al_cat(js, "\nconsole.log(String(t7Demo()));\n"),
+        js_want,
+        "t7-types node",
+        al_cat(td, "/x")
+      );
+      const auto py_any_src = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n";
+      const auto py_any_p = xar_parse_lisp(py_any_src);
+      const auto py_any_ok = [&]() -> AlVal {
+        if (al_is_null(al_head(py_any_p)) || al_equal(pyb, "")) {
+          return true;
+        } else {
+          const auto pya = xar_st_m_rs(py_any_src, al_tail(py_any_p), "py", nullptr);
+          const auto rr = al_sys_exec(al_list(pyb, "-"), al_cat(pya, "\nprint(any_tup((1,), 2))\n"));
+          return ((al_head(rr) == int64_t{0}) && al_equal(xar_trim(al_head(al_tail(rr))), "(1,)"));
+        }
+      }();
+      const auto py_run = al_and(py_any_ok, [&]() -> AlVal { return py_run0; });
+      const auto py_chk = xar_st_m_chk(
         py,
+        _has(
+          "| 2 effectful]",
+          "_bangreset(_bangbuf)",
+          "type MaybeInt = int | None",
+          "type Triple = tuple[int, str, bool]",
+          "type Single = tuple[int]",
+          "type IntFut = Future[int]",
+          "type AnyFut = Future[Any]",
+          "type PureThunk = Callable[[], int]",
+          "type IoCb = Callable[[int], str]",
+          "type RetOne = int",
+          "type RetTwo = tuple[int, str]",
+          "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
+          "a, b = pair_vals(n)",
+          "c, d = (a, al_len(b))",
+          "add = (lambda x, y: (x + y))",
+          "inc = (lambda z: (z + 1))",
+          "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
+          "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
+          "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
+        ),
+        _no("def option_map[A, B,", "# !caps: (!reset !buf)")
+      );
+      const auto js_chk = xar_st_m_chk(
         js,
-        py_syn_ok,
-        py_syn_err,
-        js_syn_ok,
-        js_syn_err,
-        xar_st_m_with_val(
-          td,
-          (ts_ok(ts_err, "t7_typing.ts", ts, "ts"))(go_ok(go_err, "t7_typing.go", go_out, "go"), erl_ok(erl_err, "alien_mod.erl", erl_out, "erl")),
-          [&]() -> AlVal {
-            const auto pyb = xar_which_cached("python3", td);
-            const auto nodeb = xar_which_cached("node", td);
-            const auto py_want = "47";
-            const auto js_want = "47";
-            const auto [py_run0, py_det] = xar_exec_expect(
-              "python3",
-              pyb,
-              al_list(pyb, "-"),
-              al_cat(py, "\nprint(t7_demo())\n"),
-              py_want,
-              "t7-types python",
-              al_cat(td, "/x")
-            );
-            const auto [js_run, js_det] = xar_exec_expect(
-              "node",
-              nodeb,
-              al_list(nodeb, "-"),
-              al_cat(js, "\nconsole.log(String(t7Demo()));\n"),
-              js_want,
-              "t7-types node",
-              al_cat(td, "/x")
-            );
-            const auto py_any_src = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n";
-            const auto py_any_p = xar_parse_lisp(py_any_src);
-            const auto py_any_ok = [&]() -> AlVal {
-              if (al_is_null(al_head(py_any_p)) || al_equal(pyb, "")) {
-                return true;
-              } else {
-                const auto pya = xar_st_m_rs(py_any_src, al_tail(py_any_p), "py", nullptr);
-                const auto rr = al_sys_exec(al_list(pyb, "-"), al_cat(pya, "\nprint(any_tup((1,), 2))\n"));
-                return ((al_head(rr) == int64_t{0}) && al_equal(xar_trim(al_head(al_tail(rr))), "(1,)"));
-              }
-            }();
-            const auto py_run = al_and(py_any_ok, [&]() -> AlVal { return py_run0; });
-            const auto py_chk = xar_st_m_chk(
-              py,
-              _has(
-                "| 2 effectful]",
-                "_bangreset(_bangbuf)",
-                "type MaybeInt = int | None",
-                "type Triple = tuple[int, str, bool]",
-                "type Single = tuple[int]",
-                "type IntFut = Future[int]",
-                "type AnyFut = Future[Any]",
-                "type PureThunk = Callable[[], int]",
-                "type IoCb = Callable[[int], str]",
-                "type RetOne = int",
-                "type RetTwo = tuple[int, str]",
-                "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
-                "a, b = pair_vals(n)",
-                "c, d = (a, al_len(b))",
-                "add = (lambda x, y: (x + y))",
-                "inc = (lambda z: (z + 1))",
-                "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
-                "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
-                "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
-              ),
-              _no("def option_map[A, B,", "# !caps: (!reset !buf)")
-            );
-            const auto js_chk = xar_st_m_chk(
-              js,
-              _has(
-                "@typedef {(bigint | null)} MaybeInt",
-                "@typedef {[bigint, string, boolean]} Triple",
-                "@typedef {Promise<bigint>} IntFut",
-                "@typedef {Promise<any>} AnyFut",
-                "const [a, b] = pairVals(n);",
-                "const [c, d] = [a, al_len(b)];",
-                "const a = singleVal(n);",
-                "const add = ((x, y) => {",
-                "@template A, B",
-                "@caps !e",
-                "function optionMap(o, f)"
-              ),
-              _no("@template A, B,", "@caps (!reset !buf)")
-            );
-            const auto ts_chk = xar_st_m_chk(
-              ts,
-              _has(
-                "export type MaybeInt = bigint | null;",
-                "export type MaybeFn = ((a0: bigint) => bigint) | null;",
-                "export type Triple = [bigint, string, boolean];",
-                "export type Single = [bigint];",
-                "export type IntFut = Promise<bigint>;",
-                "export type AnyFut = Promise<any>;",
-                "export type PureThunk = (() => bigint);",
-                "export type IoCb = ((a0: bigint) => string);",
-                "export type RetOne = bigint;",
-                "export type RetTwo = [bigint, string];",
-                "export function singleVal(n: bigint): bigint {\n  return n;",
-                "const a: bigint = singleVal(n);",
-                "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
-                "const [a, b]: [bigint, string] = pairVals(n);",
-                "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
-                "const add = ((x: bigint, y: any): bigint => {",
-                "const inc = ((z: bigint) => {",
-                "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
-                "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
-              ),
-              _no("optionMap<A, B,")
-            );
-            const auto rs_chk = xar_st_m_chk(
-              rs,
-              _has(
-                "pub type MaybeInt = Option<i64>;",
-                "pub type Triple = (i64, String, bool);",
-                "pub type Single = (i64,);",
-                "pub type IntFut = Future<i64>;",
-                "pub type AnyFut = Future<Value>;",
-                "pub type PureThunk = Box<dyn Fn() -> i64>;",
-                "pub type IoCb = Box<dyn Fn(i64) -> String>;",
-                "pub type RetOne = i64;",
-                "pub type RetTwo = (i64, String);",
-                "let (a, b): (i64, String) = pair_vals(n);",
-                "let (c, d): (i64, _) = (a, b.len());",
-                "let add = (|x: i64, y| -> i64 {",
-                "let inc = (|z: i64| {",
-                "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
-                "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
-              ),
-              _no("option_map<A, B,")
-            );
-            const auto go_chk = xar_st_m_chk(
-              go_out,
-              _has(
-                "type MaybeInt = *int64",
-                "type Triple = []any",
-                "type Single = []any",
-                "type IntFut = any",
-                "type AnyFut = any",
-                "type PureThunk = func() int64",
-                "type IoCb = func(int64) string",
-                "type RetOne = int64",
-                "func emptyVals() any {",
-                "func maybeInc(x *int64, xs []*int64) *int64",
-                "func pairVals(n int64) (int64, string)",
-                "a, b := pairVals(n)",
-                "c, d := a, alLen(b)",
-                "add := func(x int64, y any) int64 {",
-                "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
-                "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
-              ),
-              _no("optionMap[A any, B any,")
-            );
-            const auto erl_chk = xar_st_m_chk(
-              erl_out,
-              _has(
-                "-type effalias(A) :: fun((A) -> A).",
-                "-type maybeint() :: integer() | nil.",
-                "-type triple() :: {integer(), string(), boolean()}.",
-                "-type single() :: {integer()}.",
-                "-type intfut() :: any().",
-                "-type anyfut() :: any().",
-                "-type purethunk() :: fun(() -> integer()).",
-                "-type iocb() :: fun((integer()) -> string()).",
-                "-type retone() :: integer().",
-                "-type rettwo() :: {integer(), string()}.",
-                "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
-                "% -spec pair_vals(integer()) -> {integer(), string()}.",
-                "{values, A, B} = pair_vals(N)",
-                "Add = fun(X, Y) -> (X + Y) end",
-                "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
-                "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
-              ),
-              _no("effalias(A,")
-            );
-            const auto cmp_ok = al_and(
-              (!al_is_null(al_head(xar_parse_lisp(cmp_src)))),
-              [&]() -> AlVal {
-                return al_and(
-                  (!al_is_null(al_head(xar_parse_lisp(cmp_ast)))),
-                  [&]() -> AlVal {
-                    return al_and(
-                      (!(al_truthy(xar_str_contains_p(cmp_ast, "verylongreturntypename\n      nil")))),
-                      [&]() -> AlVal {
-                        return al_and(
-                          xar_has_all(
-                            cmp_src,
-                            "(? i64)",
-                            "(tuple i64 str bool)",
-                            "(future i64)",
-                            "(fn () i64 ())",
-                            "(fn (a) b !e)",
-                            "(def (option-map a b !e)",
-                            "(lambda ((x i64) y) -> i64",
-                            "(bind ((a i64) (b str))"
-                          ),
-                          [&]() -> AlVal {
-                            return xar_has_all(
-                              cmp_ast,
-                              "(? i64)",
-                              "(tuple i64 str bool)",
-                              "(future i64)",
-                              "(fn () i64 ())",
-                              "(fn (a) b !e)",
-                              "(def (option-map a b !e)",
-                              "(lambda ((x i64) y) -> i64",
-                              "(bind ((a i64) (b str))"
-                            );
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-            const auto ok = al_and(
-              py_syn_ok,
-              [&]() -> AlVal {
-                return al_and(
-                  js_syn_ok,
-                  [&]() -> AlVal {
-                    return al_and(
-                      ts_ok,
-                      [&]() -> AlVal {
-                        return al_and(
-                          go_ok,
-                          [&]() -> AlVal {
-                            return al_and(
-                              erl_ok,
-                              [&]() -> AlVal {
-                                return al_and(
-                                  py_run,
-                                  [&]() -> AlVal {
-                                    return al_and(
-                                      js_run,
-                                      [&]() -> AlVal {
-                                        return al_and(
-                                          py_chk,
-                                          [&]() -> AlVal {
-                                            return al_and(
-                                              js_chk,
-                                              [&]() -> AlVal {
-                                                return al_and(
-                                                  ts_chk,
-                                                  [&]() -> AlVal {
-                                                    return al_and(
-                                                      rs_chk,
-                                                      [&]() -> AlVal {
-                                                        return al_and(
-                                                          go_chk,
-                                                          [&]() -> AlVal {
-                                                            return al_and(erl_chk, [&]() -> AlVal { return cmp_ok; });
-                                                          }
-                                                        );
-                                                      }
-                                                    );
-                                                  }
-                                                );
-                                              }
-                                            );
-                                          }
-                                        );
-                                      }
-                                    );
-                                  }
-                                );
-                              }
-                            );
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-            return xar_st_report(
-              "t7-types-all-langs",
-              ok,
-              [&]() -> AlVal {
-                if (al_truthy(ok)) {
-                  return al_cat("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok", xar_live_skip_note(py_det, js_det));
-                } else {
-                  return al_cat(xar_st_m_okstrs(
-                    "py-syn"(py_syn_ok, py_syn_err),
-                    "js-syn"(js_syn_ok, js_syn_err),
-                    "ts"(ts_ok, ts_err),
-                    "go"(go_ok, go_err),
-                    "erl"(erl_ok, erl_err)
-                  ), " py-run=", al_if(al_truthy(py_run), [&]() { return "t"; }, [&]() { return al_cat("nil(", py_det, ")"); }), " js-run=", al_if(al_truthy(js_run), [&]() { return "t"; }, [&]() { return al_cat("nil(", js_det, ")"); }), xar_st_m_flags(
-                    "py"(py_chk),
-                    "js"(js_chk),
-                    "ts-c"(ts_chk),
-                    "rs"(rs_chk),
-                    "go-c"(go_chk),
-                    "erl-c"(erl_chk),
-                    "cmp"(cmp_ok)
-                  ));
+        _has(
+          "@typedef {(bigint | null)} MaybeInt",
+          "@typedef {[bigint, string, boolean]} Triple",
+          "@typedef {Promise<bigint>} IntFut",
+          "@typedef {Promise<any>} AnyFut",
+          "const [a, b] = pairVals(n);",
+          "const [c, d] = [a, al_len(b)];",
+          "const a = singleVal(n);",
+          "const add = ((x, y) => {",
+          "@template A, B",
+          "@caps !e",
+          "function optionMap(o, f)"
+        ),
+        _no("@template A, B,", "@caps (!reset !buf)")
+      );
+      const auto ts_chk = xar_st_m_chk(
+        ts,
+        _has(
+          "export type MaybeInt = bigint | null;",
+          "export type MaybeFn = ((a0: bigint) => bigint) | null;",
+          "export type Triple = [bigint, string, boolean];",
+          "export type Single = [bigint];",
+          "export type IntFut = Promise<bigint>;",
+          "export type AnyFut = Promise<any>;",
+          "export type PureThunk = (() => bigint);",
+          "export type IoCb = ((a0: bigint) => string);",
+          "export type RetOne = bigint;",
+          "export type RetTwo = [bigint, string];",
+          "export function singleVal(n: bigint): bigint {\n  return n;",
+          "const a: bigint = singleVal(n);",
+          "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
+          "const [a, b]: [bigint, string] = pairVals(n);",
+          "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
+          "const add = ((x: bigint, y: any): bigint => {",
+          "const inc = ((z: bigint) => {",
+          "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
+          "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
+        ),
+        _no("optionMap<A, B,")
+      );
+      const auto rs_chk = xar_st_m_chk(
+        rs,
+        _has(
+          "pub type MaybeInt = Option<i64>;",
+          "pub type Triple = (i64, String, bool);",
+          "pub type Single = (i64,);",
+          "pub type IntFut = Future<i64>;",
+          "pub type AnyFut = Future<Value>;",
+          "pub type PureThunk = Box<dyn Fn() -> i64>;",
+          "pub type IoCb = Box<dyn Fn(i64) -> String>;",
+          "pub type RetOne = i64;",
+          "pub type RetTwo = (i64, String);",
+          "let (a, b): (i64, String) = pair_vals(n);",
+          "let (c, d): (i64, _) = (a, b.len());",
+          "let add = (|x: i64, y| -> i64 {",
+          "let inc = (|z: i64| {",
+          "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
+          "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
+        ),
+        _no("option_map<A, B,")
+      );
+      const auto go_chk = xar_st_m_chk(
+        go_out,
+        _has(
+          "type MaybeInt = *int64",
+          "type Triple = []any",
+          "type Single = []any",
+          "type IntFut = any",
+          "type AnyFut = any",
+          "type PureThunk = func() int64",
+          "type IoCb = func(int64) string",
+          "type RetOne = int64",
+          "func emptyVals() any {",
+          "func maybeInc(x *int64, xs []*int64) *int64",
+          "func pairVals(n int64) (int64, string)",
+          "a, b := pairVals(n)",
+          "c, d := a, alLen(b)",
+          "add := func(x int64, y any) int64 {",
+          "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
+          "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
+        ),
+        _no("optionMap[A any, B any,")
+      );
+      const auto erl_chk = xar_st_m_chk(
+        erl_out,
+        _has(
+          "-type effalias(A) :: fun((A) -> A).",
+          "-type maybeint() :: integer() | nil.",
+          "-type triple() :: {integer(), string(), boolean()}.",
+          "-type single() :: {integer()}.",
+          "-type intfut() :: any().",
+          "-type anyfut() :: any().",
+          "-type purethunk() :: fun(() -> integer()).",
+          "-type iocb() :: fun((integer()) -> string()).",
+          "-type retone() :: integer().",
+          "-type rettwo() :: {integer(), string()}.",
+          "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
+          "% -spec pair_vals(integer()) -> {integer(), string()}.",
+          "{values, A, B} = pair_vals(N)",
+          "Add = fun(X, Y) -> (X + Y) end",
+          "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
+          "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
+        ),
+        _no("effalias(A,")
+      );
+      const auto cmp_ok = al_and(
+        (!al_is_null(al_head(xar_parse_lisp(cmp_src)))),
+        [&]() -> AlVal {
+          return al_and(
+            (!al_is_null(al_head(xar_parse_lisp(cmp_ast)))),
+            [&]() -> AlVal {
+              return al_and(
+                (!(al_truthy(xar_str_contains_p(cmp_ast, "verylongreturntypename\n      nil")))),
+                [&]() -> AlVal {
+                  return al_and(
+                    xar_has_all(
+                      cmp_src,
+                      "(? i64)",
+                      "(tuple i64 str bool)",
+                      "(future i64)",
+                      "(fn () i64 ())",
+                      "(fn (a) b !e)",
+                      "(def (option-map a b !e)",
+                      "(lambda ((x i64) y) -> i64",
+                      "(bind ((a i64) (b str))"
+                    ),
+                    [&]() -> AlVal {
+                      return xar_has_all(
+                        cmp_ast,
+                        "(? i64)",
+                        "(tuple i64 str bool)",
+                        "(future i64)",
+                        "(fn () i64 ())",
+                        "(fn (a) b !e)",
+                        "(def (option-map a b !e)",
+                        "(lambda ((x i64) y) -> i64",
+                        "(bind ((a i64) (b str))"
+                      );
+                    }
+                  );
                 }
-              }()
-            );
-          }()
-        )
-      )
-    );
+              );
+            }
+          );
+        }
+      );
+      const auto ok = al_and(
+        py_syn_ok,
+        [&]() -> AlVal {
+          return al_and(
+            js_syn_ok,
+            [&]() -> AlVal {
+              return al_and(
+                ts_ok,
+                [&]() -> AlVal {
+                  return al_and(
+                    go_ok,
+                    [&]() -> AlVal {
+                      return al_and(
+                        erl_ok,
+                        [&]() -> AlVal {
+                          return al_and(
+                            py_run,
+                            [&]() -> AlVal {
+                              return al_and(
+                                js_run,
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    py_chk,
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        js_chk,
+                                        [&]() -> AlVal {
+                                          return al_and(
+                                            ts_chk,
+                                            [&]() -> AlVal {
+                                              return al_and(
+                                                rs_chk,
+                                                [&]() -> AlVal {
+                                                  return al_and(
+                                                    go_chk,
+                                                    [&]() -> AlVal {
+                                                      return al_and(erl_chk, [&]() -> AlVal { return cmp_ok; });
+                                                    }
+                                                  );
+                                                }
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+      return xar_st_report(
+        "t7-types-all-langs",
+        ok,
+        [&]() -> AlVal {
+          if (al_truthy(ok)) {
+            return al_cat("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok", xar_live_skip_note(py_det, js_det));
+          } else {
+            return al_cat(xar_st_m_okstrs(
+              "py-syn"(py_syn_ok, py_syn_err),
+              "js-syn"(js_syn_ok, js_syn_err),
+              "ts"(ts_ok, ts_err),
+              "go"(go_ok, go_err),
+              "erl"(erl_ok, erl_err)
+            ), " py-run=", al_if(al_truthy(py_run), [&]() { return "t"; }, [&]() { return al_cat("nil(", py_det, ")"); }), " js-run=", al_if(al_truthy(js_run), [&]() { return "t"; }, [&]() { return al_cat("nil(", js_det, ")"); }), xar_st_m_flags(
+              "py"(py_chk),
+              "js"(js_chk),
+              "ts-c"(ts_chk),
+              "rs"(rs_chk),
+              "go-c"(go_chk),
+              "erl-c"(erl_chk),
+              "cmp"(cmp_ok)
+            ));
+          }
+        }()
+      );
+    }())));
   }
 }
 
@@ -2746,211 +2708,206 @@ inline int64_t al_sys_mkdir(const std::string&) { return 0; }
     al_is_null(al_head(p3a))) {
     return xar_st_report("w8-bug-render", nullptr, "parse error in w8-bug-render self-test");
   } else {
-    return xar_st_m_render_src(
-      s1,
-      al_tail(p1),
-      r1_py("py")(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")),
-      xar_st_m_render_src(
-        s1m,
-        al_tail(p1m),
-        r1m_py("py")(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")),
-        [&]() -> AlVal {
-          const auto r2_cmp = xar_st_m_rcmp_src(s2, al_tail(p2), nullptr);
-          const auto f_py = xar_path_join(td, "w8_r1.py");
-          const auto f_js = xar_path_join(td, "w8_r1.js");
-          const auto f_ts = xar_path_join(td, "w8_r1.ts");
-          const auto f_rs = xar_path_join(td, "w8_r1.rs");
-          const auto f_go = xar_path_join(td, "w8_r1.go");
-          const auto fm_ts = xar_path_join(td, "w8_r1m.ts");
-          const auto fm_rs = xar_path_join(td, "w8_r1m.rs");
-          const auto fm_go = xar_path_join(td, "w8_r1m.go");
-          (void)(al_write_file(f_py, r1_py));
-          (void)(al_write_file(f_js, r1_js));
-          (void)(al_write_file(f_ts, r1_ts));
-          (void)(al_write_file(f_rs, r1_rs));
-          (void)(al_write_file(f_go, r1_go));
-          (void)(al_write_file(fm_ts, r1m_ts));
-          (void)(al_write_file(fm_rs, r1m_rs));
-          (void)(al_write_file(fm_go, r1m_go));
-          const auto [okp, ep] = xar_validate_py(f_py);
-          const auto [okj, ej] = xar_validate_js(f_js);
-          const auto [okt, et] = xar_validate_ts(f_ts);
-          const auto [okr, er] = xar_validate_rust(f_rs, td);
-          const auto [okg, eg] = xar_validate_go(f_go);
-          const auto [oke, ee] = xar_st_check_erl_str(td, r1_er);
-          const auto [okmt, emt] = xar_validate_ts(fm_ts);
-          const auto [okmr, emr] = xar_validate_rust(fm_rs, td);
-          const auto [okmg, emg] = xar_validate_go(fm_go);
-          (void)(xar_safe_unlink(f_py));
-          (void)(xar_safe_unlink(f_js));
-          (void)(xar_safe_unlink(f_ts));
-          (void)(xar_safe_unlink(f_rs));
-          (void)(xar_safe_unlink(f_go));
-          (void)(xar_safe_unlink(fm_ts));
-          (void)(xar_safe_unlink(fm_rs));
-          (void)(xar_safe_unlink(fm_go));
-          const auto rv3 = xar_st_render_all7(s3, al_tail(p3));
-          const auto rv3m = xar_st_render_all7(s3m, al_tail(p3m));
-          const auto rv3a = xar_st_render_all7(s3a, al_tail(p3a));
-          const auto [ok3, e3] = xar_st_validate_all7(td, "w8_s3", rv3, true);
-          const auto [ok3m, e3m] = xar_st_validate_all7(td, "w8_s3m", rv3m, true);
-          const auto [ok3a, e3a] = xar_st_validate_all7(td, "w8_s3a", rv3a, nullptr);
-          const auto t1_ok = al_and(
-            xar_has_all(r1_py, "type TDivA =", "class SDivA:"),
-            [&]() -> AlVal {
-              return al_and(
-                xar_has_all(r1_js, "TDivA", "class SDivA"),
-                [&]() -> AlVal {
-                  return al_and(
-                    xar_has_all(r1_ts, "export type TDivA =", "export interface SDivA"),
-                    [&]() -> AlVal {
-                      return al_and(
-                        xar_has_all(r1_rs, "pub type TDivA =", "pub struct SDivA"),
-                        [&]() -> AlVal {
-                          return al_and(
-                            xar_has_all(r1_go, "type TDivA =", "type SDivA struct"),
-                            [&]() -> AlVal {
-                              return ((!(al_truthy(xar_str_contains_p(r1_py, "t.TDivA")))) &&
-                                (!(al_truthy(xar_str_contains_p(r1_rs, "t::TDivA")))) &&
-                                (!(al_truthy(xar_str_contains_p(r1_go, "t.TDivA")))));
-                            }
-                          );
-                        }
-                      );
-                    }
-                  );
-                }
-              );
-            }
-          );
-          const auto tm_ok = al_and(
-            xar_has_all(r1m_py, "type MDivA =", "M__MyStruct"),
-            [&]() -> AlVal {
-              return al_and(
-                xar_has_all(r1m_ts, "export type MDivA =", "m.MyStruct"),
-                [&]() -> AlVal {
-                  return al_and(
-                    xar_has_all(r1m_rs, "pub type MDivA =", "m::MyStruct"),
-                    [&]() -> AlVal {
-                      return xar_has_all(r1m_go, "type MDivA =", "M__MyStruct");
-                    }
-                  );
-                }
-              );
-            }
-          );
-          const auto c2_ok = xar_st_m_chk(
-            r2_cmp,
-            _has(
-              "(def f ((x (map-get i64))) |->| (map-get i64) x)",
-              "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
-            ),
-            _no("(get i64)")
-          );
-          const auto sa_ok = xar_st_w8_slash_adt_ok(rv3);
-          const auto sm_ok = xar_st_w8_slash_mod_ok(rv3m, rv3a);
-          const auto cm = xar_st_w8_ctor_mangle(td);
-          const auto cm_ok = al_at_c<0>(cm);
-          const auto all_ok = al_and(
-            okp,
-            [&]() -> AlVal {
-              return al_and(
-                okj,
-                [&]() -> AlVal {
-                  return al_and(
-                    okt,
-                    [&]() -> AlVal {
-                      return al_and(
-                        okr,
-                        [&]() -> AlVal {
-                          return al_and(
-                            okg,
-                            [&]() -> AlVal {
-                              return al_and(
-                                oke,
-                                [&]() -> AlVal {
-                                  return al_and(
-                                    okmt,
-                                    [&]() -> AlVal {
-                                      return al_and(
-                                        okmr,
-                                        [&]() -> AlVal {
-                                          return al_and(
-                                            okmg,
-                                            [&]() -> AlVal {
-                                              return al_and(
-                                                t1_ok,
-                                                [&]() -> AlVal {
-                                                  return al_and(
-                                                    tm_ok,
-                                                    [&]() -> AlVal {
-                                                      return al_and(
-                                                        c2_ok,
-                                                        [&]() -> AlVal {
-                                                          return al_and(
-                                                            ok3,
-                                                            [&]() -> AlVal {
-                                                              return al_and(
-                                                                ok3m,
-                                                                [&]() -> AlVal {
-                                                                  return al_and(
-                                                                    ok3a,
-                                                                    [&]() -> AlVal {
-                                                                      return al_and(sa_ok, [&]() -> AlVal { return al_and(sm_ok, [&]() -> AlVal { return cm_ok; }); });
-                                                                    }
-                                                                  );
-                                                                }
-                                                              );
-                                                            }
-                                                          );
-                                                        }
-                                                      );
-                                                    }
-                                                  );
-                                                }
-                                              );
-                                            }
-                                          );
-                                        }
-                                      );
-                                    }
-                                  );
-                                }
-                              );
-                            }
-                          );
-                        }
-                      );
-                    }
-                  );
-                }
-              );
-            }
-          );
-          return xar_st_report(
-            "w8-bug-render",
-            all_ok,
-            [&]() -> AlVal {
-              if (al_truthy(all_ok)) {
-                return "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok";
-              } else {
-                return al_cat(xar_st_m_okstrs(
-                  "py"(okp, ep),
-                  "js"(okj, ej),
-                  "ts"(okt, et),
-                  "rs"(okr, er),
-                  "go"(okg, eg),
-                  "erl"(oke, ee),
-                  "mts"(okmt, emt),
-                  "mrs"(okmr, emr),
-                  "mgo"(okmg, emg)
-                ), xar_st_m_flags("t1"(t1_ok), "tm"(tm_ok), "c2"(c2_ok)), " [", e3, "] [", e3m, "] [", e3a, "]", xar_st_m_flags("sa"(sa_ok), "sm"(sm_ok)), " [", al_at_c<1>(cm), "]");
+    return xar_st_m_render_src(s1, al_tail(p1), r1_py("py")(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")), xar_st_m_render_src(
+      s1m,
+      al_tail(p1m),
+      r1m_py("py")(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")),
+      [&]() -> AlVal {
+        const auto r2_cmp = xar_st_m_rcmp_src(s2, al_tail(p2), nullptr);
+        const auto f_py = xar_path_join(td, "w8_r1.py");
+        const auto f_js = xar_path_join(td, "w8_r1.js");
+        const auto f_ts = xar_path_join(td, "w8_r1.ts");
+        const auto f_rs = xar_path_join(td, "w8_r1.rs");
+        const auto f_go = xar_path_join(td, "w8_r1.go");
+        const auto fm_ts = xar_path_join(td, "w8_r1m.ts");
+        const auto fm_rs = xar_path_join(td, "w8_r1m.rs");
+        const auto fm_go = xar_path_join(td, "w8_r1m.go");
+        (void)(al_write_file(f_py, r1_py));
+        (void)(al_write_file(f_js, r1_js));
+        (void)(al_write_file(f_ts, r1_ts));
+        (void)(al_write_file(f_rs, r1_rs));
+        (void)(al_write_file(f_go, r1_go));
+        (void)(al_write_file(fm_ts, r1m_ts));
+        (void)(al_write_file(fm_rs, r1m_rs));
+        (void)(al_write_file(fm_go, r1m_go));
+        const auto [okp, ep] = xar_validate_py(f_py);
+        const auto [okj, ej] = xar_validate_js(f_js);
+        const auto [okt, et] = xar_validate_ts(f_ts);
+        const auto [okr, er] = xar_validate_rust(f_rs, td);
+        const auto [okg, eg] = xar_validate_go(f_go);
+        const auto [oke, ee] = xar_st_check_erl_str(td, r1_er);
+        const auto [okmt, emt] = xar_validate_ts(fm_ts);
+        const auto [okmr, emr] = xar_validate_rust(fm_rs, td);
+        const auto [okmg, emg] = xar_validate_go(fm_go);
+        (void)(xar_safe_unlink(f_py));
+        (void)(xar_safe_unlink(f_js));
+        (void)(xar_safe_unlink(f_ts));
+        (void)(xar_safe_unlink(f_rs));
+        (void)(xar_safe_unlink(f_go));
+        (void)(xar_safe_unlink(fm_ts));
+        (void)(xar_safe_unlink(fm_rs));
+        (void)(xar_safe_unlink(fm_go));
+        const auto rv3 = xar_st_render_all7(s3, al_tail(p3));
+        const auto rv3m = xar_st_render_all7(s3m, al_tail(p3m));
+        const auto rv3a = xar_st_render_all7(s3a, al_tail(p3a));
+        const auto [ok3, e3] = xar_st_validate_all7(td, "w8_s3", rv3, true);
+        const auto [ok3m, e3m] = xar_st_validate_all7(td, "w8_s3m", rv3m, true);
+        const auto [ok3a, e3a] = xar_st_validate_all7(td, "w8_s3a", rv3a, nullptr);
+        const auto t1_ok = al_and(
+          xar_has_all(r1_py, "type TDivA =", "class SDivA:"),
+          [&]() -> AlVal {
+            return al_and(
+              xar_has_all(r1_js, "TDivA", "class SDivA"),
+              [&]() -> AlVal {
+                return al_and(
+                  xar_has_all(r1_ts, "export type TDivA =", "export interface SDivA"),
+                  [&]() -> AlVal {
+                    return al_and(
+                      xar_has_all(r1_rs, "pub type TDivA =", "pub struct SDivA"),
+                      [&]() -> AlVal {
+                        return al_and(
+                          xar_has_all(r1_go, "type TDivA =", "type SDivA struct"),
+                          [&]() -> AlVal {
+                            return ((!(al_truthy(xar_str_contains_p(r1_py, "t.TDivA")))) &&
+                              (!(al_truthy(xar_str_contains_p(r1_rs, "t::TDivA")))) &&
+                              (!(al_truthy(xar_str_contains_p(r1_go, "t.TDivA")))));
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
               }
-            }()
-          );
-        }()
-      )
-    );
+            );
+          }
+        );
+        const auto tm_ok = al_and(
+          xar_has_all(r1m_py, "type MDivA =", "M__MyStruct"),
+          [&]() -> AlVal {
+            return al_and(
+              xar_has_all(r1m_ts, "export type MDivA =", "m.MyStruct"),
+              [&]() -> AlVal {
+                return al_and(
+                  xar_has_all(r1m_rs, "pub type MDivA =", "m::MyStruct"),
+                  [&]() -> AlVal {
+                    return xar_has_all(r1m_go, "type MDivA =", "M__MyStruct");
+                  }
+                );
+              }
+            );
+          }
+        );
+        const auto c2_ok = xar_st_m_chk(
+          r2_cmp,
+          _has(
+            "(def f ((x (map-get i64))) |->| (map-get i64) x)",
+            "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
+          ),
+          _no("(get i64)")
+        );
+        const auto sa_ok = xar_st_w8_slash_adt_ok(rv3);
+        const auto sm_ok = xar_st_w8_slash_mod_ok(rv3m, rv3a);
+        const auto cm = xar_st_w8_ctor_mangle(td);
+        const auto cm_ok = al_at_c<0>(cm);
+        const auto all_ok = al_and(
+          okp,
+          [&]() -> AlVal {
+            return al_and(
+              okj,
+              [&]() -> AlVal {
+                return al_and(
+                  okt,
+                  [&]() -> AlVal {
+                    return al_and(
+                      okr,
+                      [&]() -> AlVal {
+                        return al_and(
+                          okg,
+                          [&]() -> AlVal {
+                            return al_and(
+                              oke,
+                              [&]() -> AlVal {
+                                return al_and(
+                                  okmt,
+                                  [&]() -> AlVal {
+                                    return al_and(
+                                      okmr,
+                                      [&]() -> AlVal {
+                                        return al_and(
+                                          okmg,
+                                          [&]() -> AlVal {
+                                            return al_and(
+                                              t1_ok,
+                                              [&]() -> AlVal {
+                                                return al_and(
+                                                  tm_ok,
+                                                  [&]() -> AlVal {
+                                                    return al_and(
+                                                      c2_ok,
+                                                      [&]() -> AlVal {
+                                                        return al_and(
+                                                          ok3,
+                                                          [&]() -> AlVal {
+                                                            return al_and(
+                                                              ok3m,
+                                                              [&]() -> AlVal {
+                                                                return al_and(
+                                                                  ok3a,
+                                                                  [&]() -> AlVal {
+                                                                    return al_and(sa_ok, [&]() -> AlVal { return al_and(sm_ok, [&]() -> AlVal { return cm_ok; }); });
+                                                                  }
+                                                                );
+                                                              }
+                                                            );
+                                                          }
+                                                        );
+                                                      }
+                                                    );
+                                                  }
+                                                );
+                                              }
+                                            );
+                                          }
+                                        );
+                                      }
+                                    );
+                                  }
+                                );
+                              }
+                            );
+                          }
+                        );
+                      }
+                    );
+                  }
+                );
+              }
+            );
+          }
+        );
+        return xar_st_report(
+          "w8-bug-render",
+          all_ok,
+          [&]() -> AlVal {
+            if (al_truthy(all_ok)) {
+              return "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok";
+            } else {
+              return al_cat(xar_st_m_okstrs(
+                "py"(okp, ep),
+                "js"(okj, ej),
+                "ts"(okt, et),
+                "rs"(okr, er),
+                "go"(okg, eg),
+                "erl"(oke, ee),
+                "mts"(okmt, emt),
+                "mrs"(okmr, emr),
+                "mgo"(okmg, emg)
+              ), xar_st_m_flags("t1"(t1_ok), "tm"(tm_ok), "c2"(c2_ok)), " [", e3, "] [", e3m, "] [", e3a, "]", xar_st_m_flags("sa"(sa_ok), "sm"(sm_ok)), " [", al_at_c<1>(cm), "]");
+            }
+          }()
+        );
+      }()
+    ));
   }
 }
 

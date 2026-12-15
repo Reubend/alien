@@ -2869,349 +2869,346 @@ private fun xavPolNegS1NhrFphdrCases(): List<Any?> {
     val v = " R4 violation: call/trap "
     val bh = " before the prologue push-i writes the frame header [rbp-8]"
     val ah = " after mov rsp, rbp freed the frame header [rbp-8] that rbp still names"
-    return xavPolBothTiers(
+    return xavPolBothTiers(listOf(
         listOf(
-            listOf(
-                "s1-neg-fphdr-way-a-jmp-trap",
-                null,
-                xavPolDump(
-                    "xfn_s1n125",
-                    0L,
-                    xavPolFphdrPlantInsts("xfn_s1n125", listOf(listOf(7L, "rt_err_type")))
-                ),
-                "xfn_s1n125@10:" + v + "rt_err_type" + bh
+            "s1-neg-fphdr-way-a-jmp-trap",
+            null,
+            xavPolDump(
+                "xfn_s1n125",
+                0L,
+                xavPolFphdrPlantInsts("xfn_s1n125", listOf(listOf(7L, "rt_err_type")))
             ),
-            listOf(
-                "s1-neg-fphdr-way-a-jcc-trap-gc",
-                null,
-                xavPolDump(
+            "xfn_s1n125@10:" + v + "rt_err_type" + bh
+        ),
+        listOf(
+            "s1-neg-fphdr-way-a-jcc-trap-gc",
+            null,
+            xavPolDump(
+                "xfn_s1n126",
+                1L,
+                xavPolFphdrPlantInsts(
                     "xfn_s1n126",
-                    1L,
-                    xavPolFphdrPlantInsts(
-                        "xfn_s1n126",
+                    listOf(
+                        listOf(10L, 7L, 0L),
+                        listOf(5L, "ne", "rt_err_type"),
+                        listOf(20L, 1L),
+                        listOf(12L, 4L, 8L),
+                        listOf(4L, 0L, 7L),
+                        listOf(3L, 5L, -16L, 0L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                )
+            ),
+            "xfn_s1n126@11:" + v + "rt_err_type" + bh
+        ),
+        listOf(
+            "s1-neg-fphdr-way-a-call-trapping-callee",
+            null,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_s1n128",
+                        0L,
+                        80L,
+                        true,
+                        xavPolFphdrPlantInsts(
+                            "xfn_s1n128",
+                            listOf(
+                                listOf(9L, "xfn_s1n128_t"),
+                                listOf(20L, 0L),
+                                listOf(4L, 0L, 7L),
+                                listOf(1L, 4L, 5L),
+                                listOf(19L, 5L),
+                                listOf(21L)
+                            )
+                        )
+                    ),
+                    listOf(
+                        "xfn_s1n128_t",
+                        0L,
+                        80L,
+                        true,
+                        listOf(listOf(0L, "xfn_s1n128_t"), listOf(7L, "rt_err_type"))
+                    )
+                )
+            ),
+            "xfn_s1n128@10:" + v + "xfn_s1n128_t" + bh
+        ),
+        listOf(
+            "s1-neg-fphdr-way-b-jmp-trap",
+            null,
+            xavPolDump(
+                "xfn_s1n129",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_s1n129"),
+                    listOf(18L, 5L),
+                    listOf(20L, 1515870755L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(18L, 0L),
+                    listOf(18L, 0L),
+                    listOf(11L, 4L, 24L),
+                    listOf(1L, 5L, 4L),
+                    listOf(7L, "rt_err_type")
+                )
+            ),
+            "xfn_s1n129@8:" + v + "rt_err_type" + bh
+        ),
+        listOf(
+            "s1-neg-r387-compact-post-push-sguard",
+            null,
+            xavPolDump(
+                "xfn_r387n1",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_r387n1"),
+                    listOf(18L, 12L),
+                    listOf(70L, 11L, 504L),
+                    listOf(22L, 4L, 11L),
+                    listOf(5L, "be", "rt_sb_stack_err"),
+                    listOf(4L, 12L, 9L),
+                    listOf(1L, 0L, 12L),
+                    listOf(19L, 12L),
+                    listOf(21L)
+                )
+            ),
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+        ),
+        listOf(
+            "s1-neg-r387-compact-backedge-entry-sguard",
+            null,
+            xavPolDump(
+                "xfn_r387n2",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_r387n2"),
+                    listOf(70L, 11L, 504L),
+                    listOf(22L, 4L, 11L),
+                    listOf(5L, "be", "rt_sb_stack_err"),
+                    listOf(18L, 12L),
+                    listOf(4L, 12L, 9L),
+                    listOf(10L, 7L, 0L),
+                    listOf(5L, "ne", "xfn_r387n2"),
+                    listOf(1L, 0L, 12L),
+                    listOf(19L, 12L),
+                    listOf(21L)
+                )
+            ),
+            "MIR stack depth mismatch at merge"
+        ),
+        listOf(
+            "s1-neg-r387-compact-calls-entry-sguard-callee",
+            null,
+            xavPolFnsDump(
+                listOf(
+                    listOf(
+                        "xfn_r387n3",
+                        0L,
+                        80L,
+                        true,
                         listOf(
-                            listOf(10L, 7L, 0L),
-                            listOf(5L, "ne", "rt_err_type"),
-                            listOf(20L, 1L),
-                            listOf(12L, 4L, 8L),
-                            listOf(4L, 0L, 7L),
-                            listOf(3L, 5L, -16L, 0L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
+                            listOf(0L, "xfn_r387n3"),
+                            listOf(18L, 12L),
+                            listOf(4L, 12L, 9L),
+                            listOf(9L, "xfn_r387n3_c"),
+                            listOf(19L, 12L),
+                            listOf(21L)
+                        )
+                    ),
+                    listOf(
+                        "xfn_r387n3_c",
+                        0L,
+                        80L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_r387n3_c"),
+                            listOf(70L, 11L, 504L),
+                            listOf(22L, 4L, 11L),
+                            listOf(5L, "be", "rt_sb_stack_err"),
+                            listOf(18L, 12L),
+                            listOf(4L, 12L, 9L),
+                            listOf(1L, 0L, 12L),
+                            listOf(19L, 12L),
                             listOf(21L)
                         )
                     )
-                ),
-                "xfn_s1n126@11:" + v + "rt_err_type" + bh
+                )
             ),
-            listOf(
-                "s1-neg-fphdr-way-a-call-trapping-callee",
-                null,
-                xavPolFnsDump(
-                    listOf(
-                        listOf(
-                            "xfn_s1n128",
-                            0L,
-                            80L,
-                            true,
-                            xavPolFphdrPlantInsts(
-                                "xfn_s1n128",
-                                listOf(
-                                    listOf(9L, "xfn_s1n128_t"),
-                                    listOf(20L, 0L),
-                                    listOf(4L, 0L, 7L),
-                                    listOf(1L, 4L, 5L),
-                                    listOf(19L, 5L),
-                                    listOf(21L)
-                                )
-                            )
-                        ),
-                        listOf(
-                            "xfn_s1n128_t",
-                            0L,
-                            80L,
-                            true,
-                            listOf(listOf(0L, "xfn_s1n128_t"), listOf(7L, "rt_err_type"))
-                        )
-                    )
-                ),
-                "xfn_s1n128@10:" + v + "xfn_s1n128_t" + bh
-            ),
-            listOf(
-                "s1-neg-fphdr-way-b-jmp-trap",
-                null,
-                xavPolDump(
-                    "xfn_s1n129",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_s1n129"),
-                        listOf(18L, 5L),
-                        listOf(20L, 1515870755L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(18L, 0L),
-                        listOf(18L, 0L),
-                        listOf(11L, 4L, 24L),
-                        listOf(1L, 5L, 4L),
-                        listOf(7L, "rt_err_type")
-                    )
-                ),
-                "xfn_s1n129@8:" + v + "rt_err_type" + bh
-            ),
-            listOf(
-                "s1-neg-r387-compact-post-push-sguard",
-                null,
-                xavPolDump(
-                    "xfn_r387n1",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_r387n1"),
-                        listOf(18L, 12L),
-                        listOf(70L, 11L, 504L),
-                        listOf(22L, 4L, 11L),
-                        listOf(5L, "be", "rt_sb_stack_err"),
-                        listOf(4L, 12L, 9L),
-                        listOf(1L, 0L, 12L),
-                        listOf(19L, 12L),
-                        listOf(21L)
-                    )
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ),
-            listOf(
-                "s1-neg-r387-compact-backedge-entry-sguard",
-                null,
-                xavPolDump(
-                    "xfn_r387n2",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_r387n2"),
-                        listOf(70L, 11L, 504L),
-                        listOf(22L, 4L, 11L),
-                        listOf(5L, "be", "rt_sb_stack_err"),
-                        listOf(18L, 12L),
-                        listOf(4L, 12L, 9L),
-                        listOf(10L, 7L, 0L),
-                        listOf(5L, "ne", "xfn_r387n2"),
-                        listOf(1L, 0L, 12L),
-                        listOf(19L, 12L),
-                        listOf(21L)
-                    )
-                ),
-                "MIR stack depth mismatch at merge"
-            ),
-            listOf(
-                "s1-neg-r387-compact-calls-entry-sguard-callee",
-                null,
-                xavPolFnsDump(
-                    listOf(
-                        listOf(
-                            "xfn_r387n3",
-                            0L,
-                            80L,
-                            true,
-                            listOf(
-                                listOf(0L, "xfn_r387n3"),
-                                listOf(18L, 12L),
-                                listOf(4L, 12L, 9L),
-                                listOf(9L, "xfn_r387n3_c"),
-                                listOf(19L, 12L),
-                                listOf(21L)
-                            )
-                        ),
-                        listOf(
-                            "xfn_r387n3_c",
-                            0L,
-                            80L,
-                            true,
-                            listOf(
-                                listOf(0L, "xfn_r387n3_c"),
-                                listOf(70L, 11L, 504L),
-                                listOf(22L, 4L, 11L),
-                                listOf(5L, "be", "rt_sb_stack_err"),
-                                listOf(18L, 12L),
-                                listOf(4L, 12L, 9L),
-                                listOf(1L, 0L, 12L),
-                                listOf(19L, 12L),
-                                listOf(21L)
-                            )
-                        )
-                    )
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ),
-            listOf(
-                "s1-neg-r387-compact-selfrec-entry-sguard",
-                null,
-                xavPolDump(
-                    "xfn_r387n4",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_r387n4"),
-                        listOf(70L, 11L, 504L),
-                        listOf(22L, 4L, 11L),
-                        listOf(5L, "be", "rt_sb_stack_err"),
-                        listOf(18L, 12L),
-                        listOf(4L, 12L, 9L),
-                        listOf(9L, "xfn_r387n4"),
-                        listOf(1L, 0L, 12L),
-                        listOf(19L, 12L),
-                        listOf(21L)
-                    )
-                ),
-                "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
-            ),
-            listOf(
-                "s1-neg-fphdr-way-b-jcc-trap-gc",
-                null,
-                xavPolDump(
-                    "xfn_s1n130",
-                    1L,
-                    listOf(
-                        listOf(0L, "xfn_s1n130"),
-                        listOf(18L, 5L),
-                        listOf(20L, 1515870755L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(18L, 0L),
-                        listOf(18L, 0L),
-                        listOf(11L, 4L, 24L),
-                        listOf(1L, 5L, 4L),
-                        listOf(10L, 7L, 0L),
-                        listOf(5L, "ne", "rt_err_type"),
-                        listOf(20L, 1L),
-                        listOf(12L, 4L, 8L),
-                        listOf(4L, 0L, 7L),
-                        listOf(3L, 5L, -16L, 0L),
-                        listOf(1L, 4L, 5L),
-                        listOf(19L, 5L),
-                        listOf(21L)
-                    )
-                ),
-                "xfn_s1n130@9:" + v + "rt_err_type" + bh
-            ),
-            listOf(
-                "s1-neg-fphdr-epilogue-jmp-trap",
-                null,
-                xavPolDump(
-                    "xfn_s1n132",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_s1n132"),
-                        listOf(18L, 5L),
-                        listOf(1L, 5L, 4L),
-                        listOf(20L, 0L),
-                        listOf(1L, 4L, 5L),
-                        listOf(20L, 1515870755L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(18L, 0L),
-                        listOf(18L, 0L),
-                        listOf(7L, "rt_err_type")
-                    )
-                ),
-                "xfn_s1n132@9:" + v + "rt_err_type" + ah
-            ),
-            listOf(
-                "s1-neg-fphdr-epilogue-call-trap-gc",
-                null,
-                xavPolDump(
-                    "xfn_s1n133",
-                    1L,
-                    listOf(
-                        listOf(0L, "xfn_s1n133"),
-                        listOf(18L, 5L),
-                        listOf(1L, 5L, 4L),
-                        listOf(20L, 1L),
-                        listOf(12L, 4L, 8L),
-                        listOf(4L, 0L, 7L),
-                        listOf(3L, 5L, -16L, 0L),
-                        listOf(1L, 4L, 5L),
-                        listOf(20L, 1515870755L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(18L, 0L),
-                        listOf(18L, 0L),
-                        listOf(9L, "rt_err_type")
-                    )
-                ),
-                "xfn_s1n133@12:" + v + "rt_err_type" + ah
-            ),
-            listOf(
-                "s1-neg-fphdr-epilogue-sub-store-jcc",
-                null,
-                xavPolDump(
-                    "xfn_s1n134",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_s1n134"),
-                        listOf(18L, 5L),
-                        listOf(1L, 5L, 4L),
-                        listOf(20L, 0L),
-                        listOf(1L, 4L, 5L),
-                        listOf(12L, 4L, 24L),
-                        listOf(4L, 0L, 1515870755L),
-                        listOf(3L, 4L, 16L, 0L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(3L, 4L, 8L, 0L),
-                        listOf(3L, 4L, 0L, 0L),
-                        listOf(10L, 7L, 0L),
-                        listOf(5L, "ne", "rt_err_type"),
-                        listOf(11L, 4L, 24L),
-                        listOf(19L, 5L),
-                        listOf(4L, 0L, 7L),
-                        listOf(21L)
-                    )
-                ),
-                "xfn_s1n134@12:" + v + "rt_err_type" + ah
-            ),
-            listOf(
-                "s1-neg-fphdr-epilogue-reframe-trap",
-                null,
-                xavPolDump(
-                    "xfn_s1n135",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_s1n135"),
-                        listOf(18L, 5L),
-                        listOf(1L, 5L, 4L),
-                        listOf(20L, 0L),
-                        listOf(1L, 4L, 5L),
-                        listOf(20L, 1515870755L),
-                        listOf(4L, 0L, 3735928559L),
-                        listOf(18L, 0L),
-                        listOf(18L, 0L),
-                        listOf(11L, 4L, 24L),
-                        listOf(1L, 5L, 4L),
-                        listOf(7L, "rt_err_type")
-                    )
-                ),
-                "xfn_s1n135@11:" + v + "rt_err_type" + bh
-            ),
-            listOf(
-                "s1-neg-fphdr-epilogue-join-trap",
-                null,
-                xavPolDump(
-                    "xfn_s1n136",
-                    0L,
-                    listOf(
-                        listOf(0L, "xfn_s1n136"),
-                        listOf(18L, 5L),
-                        listOf(13L, 7L, 7L),
-                        listOf(5L, "ne", 96L),
-                        listOf(1L, 5L, 4L),
-                        listOf(20L, 0L),
-                        listOf(4L, 0L, 7L),
-                        listOf(1L, 4L, 5L),
-                        listOf(0L, 96L),
-                        listOf(13L, 6L, 7L),
-                        listOf(5L, "ne", "rt_err_type"),
-                        listOf(19L, 5L),
-                        listOf(4L, 0L, 7L),
-                        listOf(21L)
-                    )
-                ),
-                "xfn_s1n136@10:" + v + "rt_err_type" + ah
-            )
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
         ),
-        null
-    )
+        listOf(
+            "s1-neg-r387-compact-selfrec-entry-sguard",
+            null,
+            xavPolDump(
+                "xfn_r387n4",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_r387n4"),
+                    listOf(70L, 11L, 504L),
+                    listOf(22L, 4L, 11L),
+                    listOf(5L, "be", "rt_sb_stack_err"),
+                    listOf(18L, 12L),
+                    listOf(4L, 12L, 9L),
+                    listOf(9L, "xfn_r387n4"),
+                    listOf(1L, 0L, 12L),
+                    listOf(19L, 12L),
+                    listOf(21L)
+                )
+            ),
+            "R4 violation: unframed push of heap register r12 outside no-heap-regs function"
+        ),
+        listOf(
+            "s1-neg-fphdr-way-b-jcc-trap-gc",
+            null,
+            xavPolDump(
+                "xfn_s1n130",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_s1n130"),
+                    listOf(18L, 5L),
+                    listOf(20L, 1515870755L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(18L, 0L),
+                    listOf(18L, 0L),
+                    listOf(11L, 4L, 24L),
+                    listOf(1L, 5L, 4L),
+                    listOf(10L, 7L, 0L),
+                    listOf(5L, "ne", "rt_err_type"),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 8L),
+                    listOf(4L, 0L, 7L),
+                    listOf(3L, 5L, -16L, 0L),
+                    listOf(1L, 4L, 5L),
+                    listOf(19L, 5L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_s1n130@9:" + v + "rt_err_type" + bh
+        ),
+        listOf(
+            "s1-neg-fphdr-epilogue-jmp-trap",
+            null,
+            xavPolDump(
+                "xfn_s1n132",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_s1n132"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(1L, 4L, 5L),
+                    listOf(20L, 1515870755L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(18L, 0L),
+                    listOf(18L, 0L),
+                    listOf(7L, "rt_err_type")
+                )
+            ),
+            "xfn_s1n132@9:" + v + "rt_err_type" + ah
+        ),
+        listOf(
+            "s1-neg-fphdr-epilogue-call-trap-gc",
+            null,
+            xavPolDump(
+                "xfn_s1n133",
+                1L,
+                listOf(
+                    listOf(0L, "xfn_s1n133"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 1L),
+                    listOf(12L, 4L, 8L),
+                    listOf(4L, 0L, 7L),
+                    listOf(3L, 5L, -16L, 0L),
+                    listOf(1L, 4L, 5L),
+                    listOf(20L, 1515870755L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(18L, 0L),
+                    listOf(18L, 0L),
+                    listOf(9L, "rt_err_type")
+                )
+            ),
+            "xfn_s1n133@12:" + v + "rt_err_type" + ah
+        ),
+        listOf(
+            "s1-neg-fphdr-epilogue-sub-store-jcc",
+            null,
+            xavPolDump(
+                "xfn_s1n134",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_s1n134"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(1L, 4L, 5L),
+                    listOf(12L, 4L, 24L),
+                    listOf(4L, 0L, 1515870755L),
+                    listOf(3L, 4L, 16L, 0L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(3L, 4L, 8L, 0L),
+                    listOf(3L, 4L, 0L, 0L),
+                    listOf(10L, 7L, 0L),
+                    listOf(5L, "ne", "rt_err_type"),
+                    listOf(11L, 4L, 24L),
+                    listOf(19L, 5L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_s1n134@12:" + v + "rt_err_type" + ah
+        ),
+        listOf(
+            "s1-neg-fphdr-epilogue-reframe-trap",
+            null,
+            xavPolDump(
+                "xfn_s1n135",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_s1n135"),
+                    listOf(18L, 5L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(1L, 4L, 5L),
+                    listOf(20L, 1515870755L),
+                    listOf(4L, 0L, 3735928559L),
+                    listOf(18L, 0L),
+                    listOf(18L, 0L),
+                    listOf(11L, 4L, 24L),
+                    listOf(1L, 5L, 4L),
+                    listOf(7L, "rt_err_type")
+                )
+            ),
+            "xfn_s1n135@11:" + v + "rt_err_type" + bh
+        ),
+        listOf(
+            "s1-neg-fphdr-epilogue-join-trap",
+            null,
+            xavPolDump(
+                "xfn_s1n136",
+                0L,
+                listOf(
+                    listOf(0L, "xfn_s1n136"),
+                    listOf(18L, 5L),
+                    listOf(13L, 7L, 7L),
+                    listOf(5L, "ne", 96L),
+                    listOf(1L, 5L, 4L),
+                    listOf(20L, 0L),
+                    listOf(4L, 0L, 7L),
+                    listOf(1L, 4L, 5L),
+                    listOf(0L, 96L),
+                    listOf(13L, 6L, 7L),
+                    listOf(5L, "ne", "rt_err_type"),
+                    listOf(19L, 5L),
+                    listOf(4L, 0L, 7L),
+                    listOf(21L)
+                )
+            ),
+            "xfn_s1n136@10:" + v + "rt_err_type" + ah
+        )
+    ), null)
 }
 
 // Neon-Rev R225 HIGH-1 seals: a flag-only cmp/test (op 10, 13, 22, 28) of r12 or r13 in a mir-nhr function steps
@@ -3421,737 +3418,728 @@ private fun xavPolAirBoundDump(fname: String, insts: List<Any?>): List<Any?> {
 
 // L1-Opus (x86-64 r12 nursery headroom) and L2-Opus (D4a privileged ops in unprivileged AIR-bound MIR in default mode).
 private fun xavPolNegL1L2Cases(): List<Any?> {
-    return append(
-        xavPolBothTiers(
+    return append(xavPolBothTiers(
+        listOf(
             listOf(
-                listOf(
-                    "l1-neg-x64-r12-del-limit-check",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n1",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n1"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(1L, 0L, 12L),
-                            listOf(11L, 12L, 16L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n1@6: unauthorized write to nursery pointer r12"
+                "l1-neg-x64-r12-del-limit-check",
+                null,
+                xavPolDump(
+                    "xfn_l1n1",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n1"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(1L, 0L, 12L),
+                        listOf(11L, 12L, 16L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
                 ),
-                listOf(
-                    "l1-neg-x64-r12-over-bump",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n2",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n2"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(14L, 11L, 12L, 16L),
-                            listOf(22L, 11L, 13L),
-                            listOf(5L, "a", 9510L),
-                            listOf(1L, 0L, 12L),
-                            listOf(11L, 12L, 24L),
-                            listOf(0L, 9510L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n2@9: unauthorized write to nursery pointer r12"
-                ),
-                listOf(
-                    "l1-neg-x64-r12-under-rt-alloc",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n3",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n3"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(14L, 11L, 12L, 48L),
-                            listOf(22L, 11L, 13L),
-                            listOf(5L, "a", 9520L),
-                            listOf(1L, 0L, 12L),
-                            listOf(11L, 12L, 16L),
-                            listOf(0L, 9521L),
-                            listOf(1L, 0L, 12L),
-                            listOf(11L, 12L, 32L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L),
-                            listOf(0L, 9520L),
-                            listOf(4L, 7L, 24L),
-                            listOf(9L, "rt_alloc"),
-                            listOf(14L, 12L, 0L, 16L),
-                            listOf(7L, 9521L)
-                        )
-                    ),
-                    "xfn_l1n3@12: unauthorized write to nursery pointer r12"
-                ),
-                listOf(
-                    "l1-neg-x64-r12-under-rt-alloc-rewind",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n4",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n4"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(4L, 7L, 16L),
-                            listOf(9L, "rt_alloc"),
-                            listOf(14L, 12L, 0L, 24L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n4@7: unauthorized write to nursery pointer r12"
-                ),
-                listOf(
-                    "l1-neg-x64-r12-mov-unchecked",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n5",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n5"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(14L, 11L, 12L, 16L),
-                            listOf(1L, 0L, 12L),
-                            listOf(1L, 12L, 11L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n5@7: unauthorized write to nursery pointer r12"
-                ),
-                listOf(
-                    "l1-neg-x64-r12-large-rt-alloc-g2",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n6",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n6"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(4L, 7L, 1048576L),
-                            listOf(9L, "rt_alloc"),
-                            listOf(14L, 12L, 0L, 8L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n6@7: unauthorized write to nursery pointer r12"
-                ),
-                listOf(
-                    "l1-neg-x64-r12-large-rt-alloc-g3",
-                    null,
-                    xavPolDump(
-                        "xfn_l1n7",
-                        0L,
-                        listOf(
-                            listOf(0L, "xfn_l1n7"),
-                            listOf(18L, 5L),
-                            listOf(1L, 5L, 4L),
-                            listOf(20L, 0L),
-                            listOf(12L, 4L, 8L),
-                            listOf(4L, 7L, 1048576L),
-                            listOf(9L, "rt_alloc"),
-                            listOf(14L, 12L, 0L, 8L),
-                            listOf(11L, 12L, 1048568L),
-                            listOf(4L, 0L, 7L),
-                            listOf(1L, 4L, 5L),
-                            listOf(19L, 5L),
-                            listOf(21L)
-                        )
-                    ),
-                    "xfn_l1n7@7: unauthorized write to nursery pointer r12"
-                )
+                "xfn_l1n1@6: unauthorized write to nursery pointer r12"
             ),
-            null
+            listOf(
+                "l1-neg-x64-r12-over-bump",
+                null,
+                xavPolDump(
+                    "xfn_l1n2",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n2"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(14L, 11L, 12L, 16L),
+                        listOf(22L, 11L, 13L),
+                        listOf(5L, "a", 9510L),
+                        listOf(1L, 0L, 12L),
+                        listOf(11L, 12L, 24L),
+                        listOf(0L, 9510L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                ),
+                "xfn_l1n2@9: unauthorized write to nursery pointer r12"
+            ),
+            listOf(
+                "l1-neg-x64-r12-under-rt-alloc",
+                null,
+                xavPolDump(
+                    "xfn_l1n3",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n3"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(14L, 11L, 12L, 48L),
+                        listOf(22L, 11L, 13L),
+                        listOf(5L, "a", 9520L),
+                        listOf(1L, 0L, 12L),
+                        listOf(11L, 12L, 16L),
+                        listOf(0L, 9521L),
+                        listOf(1L, 0L, 12L),
+                        listOf(11L, 12L, 32L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L),
+                        listOf(0L, 9520L),
+                        listOf(4L, 7L, 24L),
+                        listOf(9L, "rt_alloc"),
+                        listOf(14L, 12L, 0L, 16L),
+                        listOf(7L, 9521L)
+                    )
+                ),
+                "xfn_l1n3@12: unauthorized write to nursery pointer r12"
+            ),
+            listOf(
+                "l1-neg-x64-r12-under-rt-alloc-rewind",
+                null,
+                xavPolDump(
+                    "xfn_l1n4",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n4"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(4L, 7L, 16L),
+                        listOf(9L, "rt_alloc"),
+                        listOf(14L, 12L, 0L, 24L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                ),
+                "xfn_l1n4@7: unauthorized write to nursery pointer r12"
+            ),
+            listOf(
+                "l1-neg-x64-r12-mov-unchecked",
+                null,
+                xavPolDump(
+                    "xfn_l1n5",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n5"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(14L, 11L, 12L, 16L),
+                        listOf(1L, 0L, 12L),
+                        listOf(1L, 12L, 11L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                ),
+                "xfn_l1n5@7: unauthorized write to nursery pointer r12"
+            ),
+            listOf(
+                "l1-neg-x64-r12-large-rt-alloc-g2",
+                null,
+                xavPolDump(
+                    "xfn_l1n6",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n6"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(4L, 7L, 1048576L),
+                        listOf(9L, "rt_alloc"),
+                        listOf(14L, 12L, 0L, 8L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                ),
+                "xfn_l1n6@7: unauthorized write to nursery pointer r12"
+            ),
+            listOf(
+                "l1-neg-x64-r12-large-rt-alloc-g3",
+                null,
+                xavPolDump(
+                    "xfn_l1n7",
+                    0L,
+                    listOf(
+                        listOf(0L, "xfn_l1n7"),
+                        listOf(18L, 5L),
+                        listOf(1L, 5L, 4L),
+                        listOf(20L, 0L),
+                        listOf(12L, 4L, 8L),
+                        listOf(4L, 7L, 1048576L),
+                        listOf(9L, "rt_alloc"),
+                        listOf(14L, 12L, 0L, 8L),
+                        listOf(11L, 12L, 1048568L),
+                        listOf(4L, 0L, 7L),
+                        listOf(1L, 4L, 5L),
+                        listOf(19L, 5L),
+                        listOf(21L)
+                    )
+                ),
+                "xfn_l1n7@7: unauthorized write to nursery pointer r12"
+            )
         ),
-        append(
+        null
+    ), append(listOf(
+        listOf(
+            "l2-neg-x64-unpriv-air-in",
+            null,
+            xavPolAirBoundDump(
+                "xfn_l2n1",
+                listOf(listOf(0L, "xfn_l2n1"), listOf(227L), listOf(4L, 0L, 7L), listOf(21L))
+            ),
+            "xfn_l2n1@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 227"
+        ),
+        listOf(
+            "l2-neg-x64-unpriv-air-wrmsr",
+            null,
+            xavPolAirBoundDump(
+                "xfn_l2n2",
+                listOf(listOf(0L, "xfn_l2n2"), listOf(234L), listOf(4L, 0L, 7L), listOf(21L))
+            ),
+            "xfn_l2n2@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 234"
+        ),
+        listOf(
+            "l2-neg-x64-unpriv-air-hlt-dead",
+            null,
+            xavPolAirBoundDump(
+                "xfn_l2n3",
+                listOf(listOf(0L, "xfn_l2n3"), listOf(4L, 0L, 7L), listOf(21L), listOf(237L))
+            ),
+            "xfn_l2n3@3: forbidden privileged ISA op in unprivileged AIR-bound MIR: 237"
+        ),
+        listOf(
+            "t2-neg-x64-raw-mv-tail-rt",
+            null,
             listOf(
+                "xa-air-mir-dump-v2",
+                "m4b",
+                null,
                 listOf(
-                    "l2-neg-x64-unpriv-air-in",
-                    null,
-                    xavPolAirBoundDump(
-                        "xfn_l2n1",
-                        listOf(listOf(0L, "xfn_l2n1"), listOf(227L), listOf(4L, 0L, 7L), listOf(21L))
-                    ),
-                    "xfn_l2n1@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 227"
-                ),
-                listOf(
-                    "l2-neg-x64-unpriv-air-wrmsr",
-                    null,
-                    xavPolAirBoundDump(
-                        "xfn_l2n2",
-                        listOf(listOf(0L, "xfn_l2n2"), listOf(234L), listOf(4L, 0L, 7L), listOf(21L))
-                    ),
-                    "xfn_l2n2@1: forbidden privileged ISA op in unprivileged AIR-bound MIR: 234"
-                ),
-                listOf(
-                    "l2-neg-x64-unpriv-air-hlt-dead",
-                    null,
-                    xavPolAirBoundDump(
-                        "xfn_l2n3",
-                        listOf(listOf(0L, "xfn_l2n3"), listOf(4L, 0L, 7L), listOf(21L), listOf(237L))
-                    ),
-                    "xfn_l2n3@3: forbidden privileged ISA op in unprivileged AIR-bound MIR: 237"
-                ),
-                listOf(
-                    "t2-neg-x64-raw-mv-tail-rt",
-                    null,
+                    "air-module",
+                    "m",
                     listOf(
-                        "xa-air-mir-dump-v2",
-                        "m4b",
+                        "func",
+                        "f_bad_mv",
+                        listOf(listOf("x", "val"), listOf("y", "val")),
+                        "->",
+                        listOf("val", "val"),
+                        listOf("attrs", listOf("conv", "raw-mv")),
+                        listOf("block", "entry", null, listOf("ret", "x", "y"))
+                    ),
+                    listOf(
+                        "func",
+                        "caller",
+                        listOf(listOf("a", "val"), listOf("b", "val")),
+                        "->",
+                        listOf("val"),
+                        listOf(
+                            "block",
+                            "entry",
+                            null,
+                            listOf(
+                                "=",
+                                listOf(listOf("r0", "val"), listOf("r1", "val")),
+                                listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
+                                listOf(
+                                    "attr",
+                                    "abi",
+                                    listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
+                                )
+                            ),
+                            listOf("ret", "r1")
+                        )
+                    )
+                ),
+                listOf(
+                    listOf(
+                        "xfn_f_bad_mv",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(listOf(0L, "xfn_f_bad_mv"), listOf(7L, "rt_add2")),
                         null,
                         listOf(
-                            "air-module",
-                            "m",
+                            "ev",
+                            1L,
+                            listOf("air-fn", "f_bad_mv"),
                             listOf(
-                                "func",
-                                "f_bad_mv",
-                                listOf(listOf("x", "val"), listOf("y", "val")),
-                                "->",
-                                listOf("val", "val"),
-                                listOf("attrs", listOf("conv", "raw-mv")),
-                                listOf("block", "entry", null, listOf("ret", "x", "y"))
-                            ),
-                            listOf(
-                                "func",
-                                "caller",
-                                listOf(listOf("a", "val"), listOf("b", "val")),
-                                "->",
-                                listOf("val"),
-                                listOf(
-                                    "block",
-                                    "entry",
-                                    null,
-                                    listOf(
-                                        "=",
-                                        listOf(listOf("r0", "val"), listOf("r1", "val")),
-                                        listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
-                                        listOf(
-                                            "attr",
-                                            "abi",
-                                            listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
-                                        )
-                                    ),
-                                    listOf("ret", "r1")
-                                )
-                            )
-                        ),
-                        listOf(
-                            listOf(
-                                "xfn_f_bad_mv",
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
                                 0L,
                                 0L,
-                                0L,
-                                listOf(listOf(0L, "xfn_f_bad_mv"), listOf(7L, "rt_add2")),
-                                null,
-                                listOf(
-                                    "ev",
-                                    1L,
-                                    listOf("air-fn", "f_bad_mv"),
-                                    listOf(
-                                        "tier2-v1",
-                                        listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
-                                        listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                        0L,
-                                        0L,
-                                        listOf("entry-copy", 0L, 0L),
-                                        listOf("calls")
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "xfn_caller",
-                                0L,
-                                0L,
-                                0L,
-                                listOf(
-                                    listOf(0L, "xfn_caller"),
-                                    listOf(18L, 5L),
-                                    listOf(1L, 5L, 4L),
-                                    listOf(20L, 0L),
-                                    listOf(12L, 4L, 8L),
-                                    listOf(9L, "xfn_f_bad_mv"),
-                                    listOf(1L, 0L, 2L),
-                                    listOf(1L, 4L, 5L),
-                                    listOf(19L, 5L),
-                                    listOf(21L)
-                                ),
-                                null,
-                                listOf(
-                                    "ev",
-                                    1L,
-                                    listOf("air-fn", "caller"),
-                                    listOf(
-                                        "tier2-v1",
-                                        listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
-                                        listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                        0L,
-                                        0L,
-                                        listOf("entry-copy", 0L, 0L),
-                                        listOf("calls")
-                                    )
-                                )
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
                             )
                         )
                     ),
-                    "xfn_caller@9: call-clobbered register passed in rax to <return>"
-                ),
-                listOf(
-                    "t2-neg-x64-raw-mv-tail-op8",
-                    null,
                     listOf(
-                        "xa-air-mir-dump-v2",
-                        "m4b",
+                        "xfn_caller",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(
+                            listOf(0L, "xfn_caller"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_f_bad_mv"),
+                            listOf(1L, 0L, 2L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
                         null,
                         listOf(
-                            "air-module",
-                            "m",
+                            "ev",
+                            1L,
+                            listOf("air-fn", "caller"),
                             listOf(
-                                "func",
-                                "f_sv",
-                                listOf(listOf("x", "val"), listOf("y", "val")),
-                                "->",
-                                listOf("val"),
-                                listOf("block", "entry", null, listOf("ret", "x"))
-                            ),
-                            listOf(
-                                "func",
-                                "f_bad_mv",
-                                listOf(listOf("x", "val"), listOf("y", "val")),
-                                "->",
-                                listOf("val", "val"),
-                                listOf("attrs", listOf("conv", "raw-mv")),
-                                listOf("block", "entry", null, listOf("ret", "x", "y"))
-                            ),
-                            listOf(
-                                "func",
-                                "caller",
-                                listOf(listOf("a", "val"), listOf("b", "val")),
-                                "->",
-                                listOf("val"),
-                                listOf(
-                                    "block",
-                                    "entry",
-                                    null,
-                                    listOf(
-                                        "=",
-                                        listOf(listOf("r0", "val"), listOf("r1", "val")),
-                                        listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
-                                        listOf(
-                                            "attr",
-                                            "abi",
-                                            listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
-                                        )
-                                    ),
-                                    listOf("ret", "r1")
-                                )
-                            )
-                        ),
-                        listOf(
-                            listOf(
-                                "xfn_f_sv",
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
                                 0L,
                                 0L,
-                                0L,
-                                listOf(
-                                    listOf(0L, "xfn_f_sv"),
-                                    listOf(18L, 5L),
-                                    listOf(1L, 5L, 4L),
-                                    listOf(20L, 0L),
-                                    listOf(12L, 4L, 8L),
-                                    listOf(9L, "rt_add2"),
-                                    listOf(1L, 4L, 5L),
-                                    listOf(19L, 5L),
-                                    listOf(21L)
-                                ),
-                                null,
-                                listOf(
-                                    "ev",
-                                    1L,
-                                    listOf("air-fn", "f_sv"),
-                                    listOf(
-                                        "tier2-v1",
-                                        listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
-                                        listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                        0L,
-                                        0L,
-                                        listOf("entry-copy", 0L, 0L),
-                                        listOf("calls")
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "xfn_f_bad_mv",
-                                0L,
-                                0L,
-                                0L,
-                                listOf(listOf(0L, "xfn_f_bad_mv"), listOf(8L, "xfn_f_sv")),
-                                null,
-                                listOf(
-                                    "ev",
-                                    1L,
-                                    listOf("air-fn", "f_bad_mv"),
-                                    listOf(
-                                        "tier2-v1",
-                                        listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
-                                        listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                        0L,
-                                        0L,
-                                        listOf("entry-copy", 0L, 0L),
-                                        listOf("calls")
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "xfn_caller",
-                                0L,
-                                0L,
-                                0L,
-                                listOf(
-                                    listOf(0L, "xfn_caller"),
-                                    listOf(18L, 5L),
-                                    listOf(1L, 5L, 4L),
-                                    listOf(20L, 0L),
-                                    listOf(12L, 4L, 8L),
-                                    listOf(9L, "xfn_f_bad_mv"),
-                                    listOf(1L, 0L, 2L),
-                                    listOf(1L, 4L, 5L),
-                                    listOf(19L, 5L),
-                                    listOf(21L)
-                                ),
-                                null,
-                                listOf(
-                                    "ev",
-                                    1L,
-                                    listOf("air-fn", "caller"),
-                                    listOf(
-                                        "tier2-v1",
-                                        listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
-                                        listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                        0L,
-                                        0L,
-                                        listOf("entry-copy", 0L, 0L),
-                                        listOf("calls")
-                                    )
-                                )
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
                             )
                         )
-                    ),
-                    "xfn_caller@9: call-clobbered register passed in rax to <return>"
+                    )
                 )
             ),
-            xavPolNegT2RmvCases()
+            "xfn_caller@9: call-clobbered register passed in rax to <return>"
+        ),
+        listOf(
+            "t2-neg-x64-raw-mv-tail-op8",
+            null,
+            listOf(
+                "xa-air-mir-dump-v2",
+                "m4b",
+                null,
+                listOf(
+                    "air-module",
+                    "m",
+                    listOf(
+                        "func",
+                        "f_sv",
+                        listOf(listOf("x", "val"), listOf("y", "val")),
+                        "->",
+                        listOf("val"),
+                        listOf("block", "entry", null, listOf("ret", "x"))
+                    ),
+                    listOf(
+                        "func",
+                        "f_bad_mv",
+                        listOf(listOf("x", "val"), listOf("y", "val")),
+                        "->",
+                        listOf("val", "val"),
+                        listOf("attrs", listOf("conv", "raw-mv")),
+                        listOf("block", "entry", null, listOf("ret", "x", "y"))
+                    ),
+                    listOf(
+                        "func",
+                        "caller",
+                        listOf(listOf("a", "val"), listOf("b", "val")),
+                        "->",
+                        listOf("val"),
+                        listOf(
+                            "block",
+                            "entry",
+                            null,
+                            listOf(
+                                "=",
+                                listOf(listOf("r0", "val"), listOf("r1", "val")),
+                                listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
+                                listOf(
+                                    "attr",
+                                    "abi",
+                                    listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
+                                )
+                            ),
+                            listOf("ret", "r1")
+                        )
+                    )
+                ),
+                listOf(
+                    listOf(
+                        "xfn_f_sv",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(
+                            listOf(0L, "xfn_f_sv"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "rt_add2"),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf("air-fn", "f_sv"),
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
+                            )
+                        )
+                    ),
+                    listOf(
+                        "xfn_f_bad_mv",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(listOf(0L, "xfn_f_bad_mv"), listOf(8L, "xfn_f_sv")),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf("air-fn", "f_bad_mv"),
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
+                            )
+                        )
+                    ),
+                    listOf(
+                        "xfn_caller",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(
+                            listOf(0L, "xfn_caller"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_f_bad_mv"),
+                            listOf(1L, 0L, 2L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf("air-fn", "caller"),
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
+                            )
+                        )
+                    )
+                )
+            ),
+            "xfn_caller@9: call-clobbered register passed in rax to <return>"
         )
-    )
+    ), xavPolNegT2RmvCases()))
 }
 
 // Tier-2 x86-64 raw-mv indirect tail-jump (T05) and copied gs:[0] TC mv-count/mv-roots write negatives.
 private fun xavPolNegT2RmvCases(): List<Any?> {
-    return append(
+    return append(listOf(
         listOf(
+            "t2-neg-x64-raw-mv-tail-op60",
+            null,
             listOf(
-                "t2-neg-x64-raw-mv-tail-op60",
+                "xa-air-mir-dump-v2",
+                "m4b",
                 null,
                 listOf(
-                    "xa-air-mir-dump-v2",
-                    "m4b",
-                    null,
+                    "air-module",
+                    "m",
                     listOf(
-                        "air-module",
-                        "m",
+                        "func",
+                        "f_bad_mv",
+                        listOf(listOf("x", "val"), listOf("y", "val")),
+                        "->",
+                        listOf("val", "val"),
+                        listOf("attrs", listOf("conv", "raw-mv")),
+                        listOf("block", "entry", null, listOf("ret", "x", "y"))
+                    ),
+                    listOf(
+                        "func",
+                        "sv",
+                        listOf(listOf("a", "val")),
+                        "->",
+                        listOf("val"),
+                        listOf("block", "entry", null, listOf("ret", "a"))
+                    ),
+                    listOf(
+                        "func",
+                        "caller",
+                        listOf(listOf("a", "val"), listOf("b", "val")),
+                        "->",
+                        listOf("val"),
                         listOf(
-                            "func",
-                            "f_bad_mv",
-                            listOf(listOf("x", "val"), listOf("y", "val")),
-                            "->",
-                            listOf("val", "val"),
-                            listOf("attrs", listOf("conv", "raw-mv")),
-                            listOf("block", "entry", null, listOf("ret", "x", "y"))
-                        ),
-                        listOf(
-                            "func",
-                            "sv",
-                            listOf(listOf("a", "val")),
-                            "->",
-                            listOf("val"),
-                            listOf("block", "entry", null, listOf("ret", "a"))
-                        ),
-                        listOf(
-                            "func",
-                            "caller",
-                            listOf(listOf("a", "val"), listOf("b", "val")),
-                            "->",
-                            listOf("val"),
+                            "block",
+                            "entry",
+                            null,
                             listOf(
-                                "block",
-                                "entry",
-                                null,
+                                "=",
+                                listOf(listOf("r0", "val"), listOf("r1", "val")),
+                                listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
                                 listOf(
-                                    "=",
-                                    listOf(listOf("r0", "val"), listOf("r1", "val")),
-                                    listOf("call", listOf("sym", "f_bad_mv"), "a", "b"),
-                                    listOf(
-                                        "attr",
-                                        "abi",
-                                        listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
-                                    )
-                                ),
-                                listOf("ret", "r1")
+                                    "attr",
+                                    "abi",
+                                    listOf(listOf("raw-mv"), listOf("params", "val", "val"), listOf("rets", "val", "val"))
+                                )
+                            ),
+                            listOf("ret", "r1")
+                        )
+                    )
+                ),
+                listOf(
+                    listOf(
+                        "xfn_f_bad_mv",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(
+                            listOf(0L, "xfn_f_bad_mv"),
+                            listOf(4L, 10L, 7L),
+                            listOf(15L, 11L, "xfn_sv"),
+                            listOf(60L, 11L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf("air-fn", "f_bad_mv"),
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
                             )
                         )
                     ),
                     listOf(
+                        "xfn_sv",
+                        0L,
+                        0L,
+                        0L,
+                        listOf(listOf(0L, "xfn_sv"), listOf(1L, 0L, 7L), listOf(21L)),
+                        null,
                         listOf(
-                            "xfn_f_bad_mv",
-                            0L,
-                            0L,
-                            0L,
+                            "ev",
+                            1L,
+                            listOf("air-fn", "sv"),
                             listOf(
-                                listOf(0L, "xfn_f_bad_mv"),
-                                listOf(4L, 10L, 7L),
-                                listOf(15L, 11L, "xfn_sv"),
-                                listOf(60L, 11L)
-                            ),
-                            null,
-                            listOf(
-                                "ev",
-                                1L,
-                                listOf("air-fn", "f_bad_mv"),
-                                listOf(
-                                    "tier2-v1",
-                                    listOf("sig", listOf("params", "val", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
-                                    listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                    0L,
-                                    0L,
-                                    listOf("entry-copy", 0L, 0L),
-                                    listOf("calls")
-                                )
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val"), listOf("rets", "val"), "legacy"),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
                             )
-                        ),
-                        listOf(
-                            "xfn_sv",
-                            0L,
-                            0L,
-                            0L,
-                            listOf(listOf(0L, "xfn_sv"), listOf(1L, 0L, 7L), listOf(21L)),
-                            null,
-                            listOf(
-                                "ev",
-                                1L,
-                                listOf("air-fn", "sv"),
-                                listOf(
-                                    "tier2-v1",
-                                    listOf("sig", listOf("params", "val"), listOf("rets", "val"), "legacy"),
-                                    listOf("layout", listOf(0L, "val", "gpr", 0L)),
-                                    0L,
-                                    0L,
-                                    listOf("entry-copy", 0L, 0L),
-                                    listOf("calls")
-                                )
-                            )
-                        ),
-                        listOf(
-                            "xfn_caller",
-                            0L,
-                            0L,
-                            0L,
-                            listOf(
-                                listOf(0L, "xfn_caller"),
-                                listOf(18L, 5L),
-                                listOf(1L, 5L, 4L),
-                                listOf(20L, 0L),
-                                listOf(12L, 4L, 8L),
-                                listOf(9L, "xfn_f_bad_mv"),
-                                listOf(1L, 0L, 2L),
-                                listOf(1L, 4L, 5L),
-                                listOf(19L, 5L),
-                                listOf(21L)
-                            ),
-                            null,
-                            listOf(
-                                "ev",
-                                1L,
-                                listOf("air-fn", "caller"),
-                                listOf(
-                                    "tier2-v1",
-                                    listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
-                                    listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
-                                    0L,
-                                    0L,
-                                    listOf("entry-copy", 0L, 0L),
-                                    listOf("calls")
-                                )
-                            )
-                        )
-                    )
-                ),
-                "xfn_caller@9: call-clobbered register passed in rax to <return>"
-            ),
-            listOf(
-                "t2-neg-x64-raw-mv-tc216-gs0-copy",
-                null,
-                listOf(
-                    "xa-air-mir-dump-v2",
-                    "m4b",
-                    null,
-                    listOf(
-                        "air-module",
-                        "m",
-                        listOf(
-                            "func",
-                            "xfn_mv",
-                            listOf(listOf("a", "val")),
-                            "->",
-                            listOf("val", "val"),
-                            listOf("attrs", "closed-world", "raw-mv"),
-                            listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
                         )
                     ),
                     listOf(
+                        "xfn_caller",
+                        0L,
+                        0L,
+                        0L,
                         listOf(
-                            "xfn_mv",
-                            0L,
-                            16L,
-                            true,
+                            listOf(0L, "xfn_caller"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 8L),
+                            listOf(9L, "xfn_f_bad_mv"),
+                            listOf(1L, 0L, 2L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf("air-fn", "caller"),
                             listOf(
-                                listOf(0L, "xfn_mv"),
-                                listOf(18L, 5L),
-                                listOf(1L, 5L, 4L),
-                                listOf(20L, 0L),
-                                listOf(12L, 4L, 16L),
-                                listOf(70L, 1L, 0L),
-                                listOf(3L, 1L, 216L, 0L),
-                                listOf(4L, 0L, 7L),
-                                listOf(1L, 4L, 5L),
-                                listOf(19L, 5L),
-                                listOf(21L)
-                            ),
-                            null,
-                            listOf(
-                                "ev",
-                                1L,
-                                listOf(
-                                    "tier2-v1",
-                                    listOf("sig", listOf("params", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
-                                    listOf("layout", listOf(0L, "val", "gpr", 0L)),
-                                    0L,
-                                    0L,
-                                    listOf("entry-copy", 0L, 0L),
-                                    listOf("calls")
-                                )
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val", "val"), listOf("rets", "val"), "legacy"),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L), listOf(1L, "val", "gpr", 1L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
                             )
                         )
                     )
-                ),
-                "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
-            ),
-            listOf(
-                "t2-neg-x64-raw-mv-tc240-gs0-copy",
-                null,
-                listOf(
-                    "xa-air-mir-dump-v2",
-                    "m4b",
-                    null,
-                    listOf(
-                        "air-module",
-                        "m",
-                        listOf(
-                            "func",
-                            "xfn_mv",
-                            listOf(listOf("a", "val")),
-                            "->",
-                            listOf("val", "val"),
-                            listOf("attrs", "closed-world", "raw-mv"),
-                            listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
-                        )
-                    ),
-                    listOf(
-                        listOf(
-                            "xfn_mv",
-                            0L,
-                            16L,
-                            true,
-                            listOf(
-                                listOf(0L, "xfn_mv"),
-                                listOf(18L, 5L),
-                                listOf(1L, 5L, 4L),
-                                listOf(20L, 0L),
-                                listOf(12L, 4L, 16L),
-                                listOf(70L, 1L, 0L),
-                                listOf(3L, 1L, 240L, 0L),
-                                listOf(4L, 0L, 7L),
-                                listOf(1L, 4L, 5L),
-                                listOf(19L, 5L),
-                                listOf(21L)
-                            ),
-                            null,
-                            listOf(
-                                "ev",
-                                1L,
-                                listOf(
-                                    "tier2-v1",
-                                    listOf("sig", listOf("params", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
-                                    listOf("layout", listOf(0L, "val", "gpr", 0L)),
-                                    0L,
-                                    0L,
-                                    listOf("entry-copy", 0L, 0L),
-                                    listOf("calls")
-                                )
-                            )
-                        )
-                    )
-                ),
-                "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
-            )
-        ),
-        append(
-            xavPolNegBsxFpxCases(),
-            append(
-                xavPolNegT2WrsZgrdCases(),
-                append(
-                    xavT2NegR1074LoopPhiCases(),
-                    append(xavPolNegBsxNzPrespillCases(), xavPolNegFxFlagSlotCases())
                 )
+            ),
+            "xfn_caller@9: call-clobbered register passed in rax to <return>"
+        ),
+        listOf(
+            "t2-neg-x64-raw-mv-tc216-gs0-copy",
+            null,
+            listOf(
+                "xa-air-mir-dump-v2",
+                "m4b",
+                null,
+                listOf(
+                    "air-module",
+                    "m",
+                    listOf(
+                        "func",
+                        "xfn_mv",
+                        listOf(listOf("a", "val")),
+                        "->",
+                        listOf("val", "val"),
+                        listOf("attrs", "closed-world", "raw-mv"),
+                        listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
+                    )
+                ),
+                listOf(
+                    listOf(
+                        "xfn_mv",
+                        0L,
+                        16L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_mv"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 16L),
+                            listOf(70L, 1L, 0L),
+                            listOf(3L, 1L, 216L, 0L),
+                            listOf(4L, 0L, 7L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
+                            )
+                        )
+                    )
+                )
+            ),
+            "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
+        ),
+        listOf(
+            "t2-neg-x64-raw-mv-tc240-gs0-copy",
+            null,
+            listOf(
+                "xa-air-mir-dump-v2",
+                "m4b",
+                null,
+                listOf(
+                    "air-module",
+                    "m",
+                    listOf(
+                        "func",
+                        "xfn_mv",
+                        listOf(listOf("a", "val")),
+                        "->",
+                        listOf("val", "val"),
+                        listOf("attrs", "closed-world", "raw-mv"),
+                        listOf("block", "b0", listOf(listOf("a", "val")), listOf("ret", "a", "a"))
+                    )
+                ),
+                listOf(
+                    listOf(
+                        "xfn_mv",
+                        0L,
+                        16L,
+                        true,
+                        listOf(
+                            listOf(0L, "xfn_mv"),
+                            listOf(18L, 5L),
+                            listOf(1L, 5L, 4L),
+                            listOf(20L, 0L),
+                            listOf(12L, 4L, 16L),
+                            listOf(70L, 1L, 0L),
+                            listOf(3L, 1L, 240L, 0L),
+                            listOf(4L, 0L, 7L),
+                            listOf(1L, 4L, 5L),
+                            listOf(19L, 5L),
+                            listOf(21L)
+                        ),
+                        null,
+                        listOf(
+                            "ev",
+                            1L,
+                            listOf(
+                                "tier2-v1",
+                                listOf("sig", listOf("params", "val"), listOf("rets", "val", "val"), listOf("raw-mv")),
+                                listOf("layout", listOf(0L, "val", "gpr", 0L)),
+                                0L,
+                                0L,
+                                listOf("entry-copy", 0L, 0L),
+                                listOf("calls")
+                            )
+                        )
+                    )
+                )
+            ),
+            "xfn_mv@6: raw-mv function must not write TC mv-count/mv-marker/mv-roots (216..263) through gs:[0]"
+        )
+    ), append(
+        xavPolNegBsxFpxCases(),
+        append(
+            xavPolNegT2WrsZgrdCases(),
+            append(
+                xavT2NegR1074LoopPhiCases(),
+                append(xavPolNegBsxNzPrespillCases(), xavPolNegFxFlagSlotCases())
             )
         )
-    )
+    ))
 }
 
 // Negative controls for raw-mv `rt_x64_wr_slow`/`$f64` clobber seeding and `xav-zero-guard-shape` flag/cc bounds.

@@ -2832,150 +2832,147 @@ function xalRunSelfTestSuites(leanBin, tmpDir, njobs, threads) {
     const k35 = xalStFinishT21(leanBin, tmpDir, p35, resMap, true);
     const k36 = xalStFinishT21c(leanBin, tmpDir, p36, resMap, true);
     const k37 = xalStFinishT21a(leanBin, tmpDir, p37, resMap, true);
-    return cons(
-      (
-        al_truthy(xalStCallgraphCycles())
-          ? (
-            al_truthy(xalStWideMatch())
-              ? (
-                al_truthy(k1)
-                  ? (
-                    al_truthy(k2)
-                      ? (
-                        al_truthy(k3)
-                          ? (
-                            al_truthy(k4)
-                              ? (
-                                al_truthy(k5)
-                                  ? (
-                                    al_truthy(k6)
-                                      ? (
-                                        al_truthy(k7)
-                                          ? (
-                                            al_truthy(k8)
-                                              ? (
-                                                al_truthy(k9)
-                                                  ? (
-                                                    al_truthy(k10)
-                                                      ? (
-                                                        al_truthy(k11)
-                                                          ? (
-                                                            al_truthy(k12)
-                                                              ? (
-                                                                al_truthy(k13)
-                                                                  ? (
-                                                                    al_truthy(k14)
-                                                                      ? (
-                                                                        al_truthy(k15)
-                                                                          ? (
-                                                                            al_truthy(k16)
-                                                                              ? (
-                                                                                al_truthy(k17)
-                                                                                  ? (
-                                                                                    al_truthy(k18)
-                                                                                      ? (
-                                                                                        al_truthy(k19)
-                                                                                          ? (
-                                                                                            al_truthy(k20)
-                                                                                              ? (
-                                                                                                al_truthy(k21)
-                                                                                                  ? (
-                                                                                                    al_truthy(k22)
-                                                                                                      ? (
-                                                                                                        al_truthy(k23)
-                                                                                                          ? (
-                                                                                                            al_truthy(k24)
-                                                                                                              ? (
-                                                                                                                al_truthy(k25)
-                                                                                                                  ? (
-                                                                                                                    al_truthy(k26)
-                                                                                                                      ? (
-                                                                                                                        al_truthy(k27)
-                                                                                                                          ? (
-                                                                                                                            al_truthy(k28)
-                                                                                                                              ? (
-                                                                                                                                al_truthy(k29)
-                                                                                                                                  ? (
-                                                                                                                                    al_truthy(k30)
-                                                                                                                                      ? (
-                                                                                                                                        al_truthy(k31)
-                                                                                                                                          ? (
-                                                                                                                                            al_truthy(k32)
-                                                                                                                                              ? (
-                                                                                                                                                al_truthy(k33)
-                                                                                                                                                  ? (al_truthy(k34) ? (al_truthy(k35) ? (al_truthy(k36) ? k37 : null) : null) : null)
-                                                                                                                                                  : null
-                                                                                                                                              )
-                                                                                                                                              : null
-                                                                                                                                          )
-                                                                                                                                          : null
-                                                                                                                                      )
-                                                                                                                                      : null
-                                                                                                                                  )
-                                                                                                                                  : null
-                                                                                                                              )
-                                                                                                                              : null
-                                                                                                                          )
-                                                                                                                          : null
-                                                                                                                      )
-                                                                                                                      : null
-                                                                                                                  )
-                                                                                                                  : null
-                                                                                                              )
-                                                                                                              : null
-                                                                                                          )
-                                                                                                          : null
-                                                                                                      )
-                                                                                                      : null
-                                                                                                  )
-                                                                                                  : null
-                                                                                              )
-                                                                                              : null
-                                                                                          )
-                                                                                          : null
-                                                                                      )
-                                                                                      : null
-                                                                                  )
-                                                                                  : null
-                                                                              )
-                                                                              : null
-                                                                          )
-                                                                          : null
-                                                                      )
-                                                                      : null
-                                                                  )
-                                                                  : null
-                                                              )
-                                                              : null
-                                                          )
-                                                          : null
-                                                      )
-                                                      : null
-                                                  )
-                                                  : null
-                                              )
-                                              : null
-                                          )
-                                          : null
-                                      )
-                                      : null
-                                  )
-                                  : null
-                              )
-                              : null
-                          )
-                          : null
-                      )
-                      : null
-                  )
-                  : null
-              )
-              : null
-          )
-          : null
-      ),
-      xalStCountSkips(ordered, 0n)
-    );
+    return cons((
+      al_truthy(xalStCallgraphCycles())
+        ? (
+          al_truthy(xalStWideMatch())
+            ? (
+              al_truthy(k1)
+                ? (
+                  al_truthy(k2)
+                    ? (
+                      al_truthy(k3)
+                        ? (
+                          al_truthy(k4)
+                            ? (
+                              al_truthy(k5)
+                                ? (
+                                  al_truthy(k6)
+                                    ? (
+                                      al_truthy(k7)
+                                        ? (
+                                          al_truthy(k8)
+                                            ? (
+                                              al_truthy(k9)
+                                                ? (
+                                                  al_truthy(k10)
+                                                    ? (
+                                                      al_truthy(k11)
+                                                        ? (
+                                                          al_truthy(k12)
+                                                            ? (
+                                                              al_truthy(k13)
+                                                                ? (
+                                                                  al_truthy(k14)
+                                                                    ? (
+                                                                      al_truthy(k15)
+                                                                        ? (
+                                                                          al_truthy(k16)
+                                                                            ? (
+                                                                              al_truthy(k17)
+                                                                                ? (
+                                                                                  al_truthy(k18)
+                                                                                    ? (
+                                                                                      al_truthy(k19)
+                                                                                        ? (
+                                                                                          al_truthy(k20)
+                                                                                            ? (
+                                                                                              al_truthy(k21)
+                                                                                                ? (
+                                                                                                  al_truthy(k22)
+                                                                                                    ? (
+                                                                                                      al_truthy(k23)
+                                                                                                        ? (
+                                                                                                          al_truthy(k24)
+                                                                                                            ? (
+                                                                                                              al_truthy(k25)
+                                                                                                                ? (
+                                                                                                                  al_truthy(k26)
+                                                                                                                    ? (
+                                                                                                                      al_truthy(k27)
+                                                                                                                        ? (
+                                                                                                                          al_truthy(k28)
+                                                                                                                            ? (
+                                                                                                                              al_truthy(k29)
+                                                                                                                                ? (
+                                                                                                                                  al_truthy(k30)
+                                                                                                                                    ? (
+                                                                                                                                      al_truthy(k31)
+                                                                                                                                        ? (
+                                                                                                                                          al_truthy(k32)
+                                                                                                                                            ? (
+                                                                                                                                              al_truthy(k33)
+                                                                                                                                                ? (al_truthy(k34) ? (al_truthy(k35) ? (al_truthy(k36) ? k37 : null) : null) : null)
+                                                                                                                                                : null
+                                                                                                                                            )
+                                                                                                                                            : null
+                                                                                                                                        )
+                                                                                                                                        : null
+                                                                                                                                    )
+                                                                                                                                    : null
+                                                                                                                                )
+                                                                                                                                : null
+                                                                                                                            )
+                                                                                                                            : null
+                                                                                                                        )
+                                                                                                                        : null
+                                                                                                                    )
+                                                                                                                    : null
+                                                                                                                )
+                                                                                                                : null
+                                                                                                            )
+                                                                                                            : null
+                                                                                                        )
+                                                                                                        : null
+                                                                                                    )
+                                                                                                    : null
+                                                                                                )
+                                                                                                : null
+                                                                                            )
+                                                                                            : null
+                                                                                        )
+                                                                                        : null
+                                                                                    )
+                                                                                    : null
+                                                                                )
+                                                                                : null
+                                                                            )
+                                                                            : null
+                                                                        )
+                                                                        : null
+                                                                    )
+                                                                    : null
+                                                                )
+                                                                : null
+                                                            )
+                                                            : null
+                                                        )
+                                                        : null
+                                                    )
+                                                    : null
+                                                )
+                                                : null
+                                            )
+                                            : null
+                                        )
+                                        : null
+                                    )
+                                    : null
+                                )
+                                : null
+                            )
+                            : null
+                        )
+                        : null
+                    )
+                    : null
+                )
+                : null
+            )
+            : null
+        )
+        : null
+    ), xalStCountSkips(ordered, 0n));
   }
 }
 

@@ -2589,7 +2589,7 @@ def xal_run_self_test_suites(lean_bin, tmp_dir, njobs: int, threads: int):
         k35 = xal_st_finish_t21(lean_bin, tmp_dir, p35, res_map, True)
         k36 = xal_st_finish_t21c(lean_bin, tmp_dir, p36, res_map, True)
         k37 = xal_st_finish_t21a(lean_bin, tmp_dir, p37, res_map, True)
-        return cons(
+        return cons((
             (
                 (
                     (
@@ -2624,113 +2624,110 @@ def xal_run_self_test_suites(lean_bin, tmp_dir, njobs: int, threads: int):
                                                                                                                                         (
                                                                                                                                             (
                                                                                                                                                 (
-                                                                                                                                                    (
-                                                                                                                                                        (((k37 if al_truthy(k36) else None) if al_truthy(k35) else None) if al_truthy(k34) else None)
-                                                                                                                                                        if al_truthy(k33)
-                                                                                                                                                        else None
-                                                                                                                                                    )
-                                                                                                                                                    if al_truthy(k32)
+                                                                                                                                                    (((k37 if al_truthy(k36) else None) if al_truthy(k35) else None) if al_truthy(k34) else None)
+                                                                                                                                                    if al_truthy(k33)
                                                                                                                                                     else None
                                                                                                                                                 )
-                                                                                                                                                if al_truthy(k31)
+                                                                                                                                                if al_truthy(k32)
                                                                                                                                                 else None
                                                                                                                                             )
-                                                                                                                                            if al_truthy(k30)
+                                                                                                                                            if al_truthy(k31)
                                                                                                                                             else None
                                                                                                                                         )
-                                                                                                                                        if al_truthy(k29)
+                                                                                                                                        if al_truthy(k30)
                                                                                                                                         else None
                                                                                                                                     )
-                                                                                                                                    if al_truthy(k28)
+                                                                                                                                    if al_truthy(k29)
                                                                                                                                     else None
                                                                                                                                 )
-                                                                                                                                if al_truthy(k27)
+                                                                                                                                if al_truthy(k28)
                                                                                                                                 else None
                                                                                                                             )
-                                                                                                                            if al_truthy(k26)
+                                                                                                                            if al_truthy(k27)
                                                                                                                             else None
                                                                                                                         )
-                                                                                                                        if al_truthy(k25)
+                                                                                                                        if al_truthy(k26)
                                                                                                                         else None
                                                                                                                     )
-                                                                                                                    if al_truthy(k24)
+                                                                                                                    if al_truthy(k25)
                                                                                                                     else None
                                                                                                                 )
-                                                                                                                if al_truthy(k23)
+                                                                                                                if al_truthy(k24)
                                                                                                                 else None
                                                                                                             )
-                                                                                                            if al_truthy(k22)
+                                                                                                            if al_truthy(k23)
                                                                                                             else None
                                                                                                         )
-                                                                                                        if al_truthy(k21)
+                                                                                                        if al_truthy(k22)
                                                                                                         else None
                                                                                                     )
-                                                                                                    if al_truthy(k20)
+                                                                                                    if al_truthy(k21)
                                                                                                     else None
                                                                                                 )
-                                                                                                if al_truthy(k19)
+                                                                                                if al_truthy(k20)
                                                                                                 else None
                                                                                             )
-                                                                                            if al_truthy(k18)
+                                                                                            if al_truthy(k19)
                                                                                             else None
                                                                                         )
-                                                                                        if al_truthy(k17)
+                                                                                        if al_truthy(k18)
                                                                                         else None
                                                                                     )
-                                                                                    if al_truthy(k16)
+                                                                                    if al_truthy(k17)
                                                                                     else None
                                                                                 )
-                                                                                if al_truthy(k15)
+                                                                                if al_truthy(k16)
                                                                                 else None
                                                                             )
-                                                                            if al_truthy(k14)
+                                                                            if al_truthy(k15)
                                                                             else None
                                                                         )
-                                                                        if al_truthy(k13)
+                                                                        if al_truthy(k14)
                                                                         else None
                                                                     )
-                                                                    if al_truthy(k12)
+                                                                    if al_truthy(k13)
                                                                     else None
                                                                 )
-                                                                if al_truthy(k11)
+                                                                if al_truthy(k12)
                                                                 else None
                                                             )
-                                                            if al_truthy(k10)
+                                                            if al_truthy(k11)
                                                             else None
                                                         )
-                                                        if al_truthy(k9)
+                                                        if al_truthy(k10)
                                                         else None
                                                     )
-                                                    if al_truthy(k8)
+                                                    if al_truthy(k9)
                                                     else None
                                                 )
-                                                if al_truthy(k7)
+                                                if al_truthy(k8)
                                                 else None
                                             )
-                                            if al_truthy(k6)
+                                            if al_truthy(k7)
                                             else None
                                         )
-                                        if al_truthy(k5)
+                                        if al_truthy(k6)
                                         else None
                                     )
-                                    if al_truthy(k4)
+                                    if al_truthy(k5)
                                     else None
                                 )
-                                if al_truthy(k3)
+                                if al_truthy(k4)
                                 else None
                             )
-                            if al_truthy(k2)
+                            if al_truthy(k3)
                             else None
                         )
-                        if al_truthy(k1)
+                        if al_truthy(k2)
                         else None
                     )
-                    if al_truthy(xal_st_wide_match())
+                    if al_truthy(k1)
                     else None
                 )
-                if al_truthy(xal_st_callgraph_cycles())
+                if al_truthy(xal_st_wide_match())
                 else None
-            ),
-            xal_st_count_skips(ordered, 0)
-        )
+            )
+            if al_truthy(xal_st_callgraph_cycles())
+            else None
+        ), xal_st_count_skips(ordered, 0))
 

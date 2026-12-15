@@ -1871,299 +1871,288 @@ private fun xaAirRtCoreGcPart1(): Any? {
 
 // Core allocator and copying-GC routines rt_gc_run through rt_gc_grow_for (part 2 of 2 of xa-air-rt-core-gc-routines).
 private fun xaAirRtCoreGcPart2(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_gc_run", null, "->", null, listOf("attrs", "noguard"), listOf(
+        "let*",
         listOf(
-            "routine",
-            "rt_gc_run",
-            null,
-            "->",
-            null,
-            listOf("attrs", "noguard"),
+            listOf("tc", "i64", listOf("tc-load", "base")),
+            listOf("from_s", "i64", listOf("tc-load", "nursery-start")),
+            listOf("from_e", "i64", listOf("tc-load", "nursery-end")),
+            listOf("sz0", "i64", listOf("tc-load", "nursery-size")),
             listOf(
-                "let*",
-                listOf(
-                    listOf("tc", "i64", listOf("tc-load", "base")),
-                    listOf("from_s", "i64", listOf("tc-load", "nursery-start")),
-                    listOf("from_e", "i64", listOf("tc-load", "nursery-end")),
-                    listOf("sz0", "i64", listOf("tc-load", "nursery-size")),
-                    listOf(
-                        "sz",
-                        "i64",
-                        listOf(
-                            "if",
-                            listOf("==", "sz0", 0L),
-                            listOf("if", listOf("u>", "from_e", "from_s"), listOf("-", "from_e", "from_s"), 65536L),
-                            "sz0"
-                        )
-                    ),
-                    listOf("to_s", "i64", listOf("tc-load", "old-alt-start")),
-                    listOf("to_e", "i64", listOf("tc-load", "old-alt-end"))
-                ),
+                "sz",
+                "i64",
                 listOf(
                     "if",
-                    listOf("or", listOf("==", "to_s", 0L), listOf("u<", listOf("-", "to_e", "to_s"), "sz")),
-                    listOf(
-                        "progn",
-                        listOf(
-                            "if",
-                            listOf("and", listOf("!=", "to_s", 0L), listOf("u>", "to_e", "to_s")),
-                            listOf("sys-void", "munmap", "to_s", listOf("-", "to_e", "to_s"))
-                        ),
-                        listOf(
-                            "let",
-                            listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "sz", 3L, 34L, -1L, 0L))),
-                            listOf(
-                                "if",
-                                listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
-                                listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
-                            ),
-                            listOf("set!", "to_s", "m"),
-                            listOf("set!", "to_e", listOf("+", "m", "sz"))
-                        )
-                    )
+                    listOf("==", "sz0", 0L),
+                    listOf("if", listOf("u>", "from_e", "from_s"), listOf("-", "from_e", "from_s"), 65536L),
+                    "sz0"
+                )
+            ),
+            listOf("to_s", "i64", listOf("tc-load", "old-alt-start")),
+            listOf("to_e", "i64", listOf("tc-load", "old-alt-end"))
+        ),
+        listOf(
+            "if",
+            listOf("or", listOf("==", "to_s", 0L), listOf("u<", listOf("-", "to_e", "to_s"), "sz")),
+            listOf(
+                "progn",
+                listOf(
+                    "if",
+                    listOf("and", listOf("!=", "to_s", 0L), listOf("u>", "to_e", "to_s")),
+                    listOf("sys-void", "munmap", "to_s", listOf("-", "to_e", "to_s"))
                 ),
                 listOf(
                     "let",
-                    listOf(listOf("to_slot", "i64", listOf("+", "tc", 56L))),
-                    listOf("store", "i64", listOf("i64->ptr", "to_slot"), 0L, "to_s"),
+                    listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "sz", 3L, 34L, -1L, 0L))),
                     listOf(
                         "if",
-                        listOf("!=", "from_s", 0L),
+                        listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
+                        listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
+                    ),
+                    listOf("set!", "to_s", "m"),
+                    listOf("set!", "to_e", listOf("+", "m", "sz"))
+                )
+            )
+        ),
+        listOf(
+            "let",
+            listOf(listOf("to_slot", "i64", listOf("+", "tc", 56L))),
+            listOf("store", "i64", listOf("i64->ptr", "to_slot"), 0L, "to_s"),
+            listOf(
+                "if",
+                listOf("!=", "from_s", 0L),
+                listOf(
+                    "progn",
+                    listOf(
+                        "let",
+                        listOf(listOf("cur_fp", "i64", listOf("fp-get"))),
                         listOf(
-                            "progn",
+                            "while",
+                            listOf("and", listOf("!=", "cur_fp", 0L), listOf("==", listOf("and", "cur_fp", 7L), 0L)),
                             listOf(
                                 "let",
-                                listOf(listOf("cur_fp", "i64", listOf("fp-get"))),
                                 listOf(
-                                    "while",
-                                    listOf("and", listOf("!=", "cur_fp", 0L), listOf("==", listOf("and", "cur_fp", 7L), 0L)),
+                                    listOf(
+                                        "nslots",
+                                        "i64",
+                                        listOf("load", "i64", listOf("i64->ptr", listOf("-", "cur_fp", 8L)), 0L)
+                                    )
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf("and", listOf(">", "nslots", 0L), listOf("<", "nslots", 65536L)),
                                     listOf(
                                         "let",
                                         listOf(
-                                            listOf(
-                                                "nslots",
-                                                "i64",
-                                                listOf("load", "i64", listOf("i64->ptr", listOf("-", "cur_fp", 8L)), 0L)
-                                            )
+                                            listOf("s_beg", "i64", listOf("-", "cur_fp", listOf("*", listOf("+", "nslots", 1L), 8L))),
+                                            listOf("s_end", "i64", listOf("-", "cur_fp", 8L))
                                         ),
+                                        listOf("call-void", "rt_gc_scan_range", "s_beg", "s_end", "from_s", "from_e", "to_slot")
+                                    )
+                                )
+                            ),
+                            listOf("set!", "cur_fp", listOf("load", "i64", listOf("i64->ptr", "cur_fp"), 0L))
+                        )
+                    ),
+                    listOf(
+                        "let",
+                        listOf(listOf("seg", "i64", listOf("tc-load", "ffi-saved-fp"))),
+                        listOf(
+                            "while",
+                            listOf("and", listOf("!=", "seg", 0L), listOf("==", listOf("and", "seg", 7L), 0L)),
+                            listOf(
+                                "let",
+                                listOf(listOf("sfp", "i64", listOf("load", "i64", listOf("i64->ptr", "seg"), 8L))),
+                                listOf(
+                                    "while",
+                                    listOf("and", listOf("!=", "sfp", 0L), listOf("==", listOf("and", "sfp", 7L), 0L)),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("nslots", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("-", "sfp", 8L)), 0L))),
                                         listOf(
                                             "if",
                                             listOf("and", listOf(">", "nslots", 0L), listOf("<", "nslots", 65536L)),
                                             listOf(
                                                 "let",
                                                 listOf(
-                                                    listOf("s_beg", "i64", listOf("-", "cur_fp", listOf("*", listOf("+", "nslots", 1L), 8L))),
-                                                    listOf("s_end", "i64", listOf("-", "cur_fp", 8L))
+                                                    listOf("s_beg", "i64", listOf("-", "sfp", listOf("*", listOf("+", "nslots", 1L), 8L))),
+                                                    listOf("s_end", "i64", listOf("-", "sfp", 8L))
                                                 ),
                                                 listOf("call-void", "rt_gc_scan_range", "s_beg", "s_end", "from_s", "from_e", "to_slot")
                                             )
                                         )
                                     ),
-                                    listOf("set!", "cur_fp", listOf("load", "i64", listOf("i64->ptr", "cur_fp"), 0L))
+                                    listOf("set!", "sfp", listOf("load", "i64", listOf("i64->ptr", "sfp"), 0L))
                                 )
                             ),
-                            listOf(
-                                "let",
-                                listOf(listOf("seg", "i64", listOf("tc-load", "ffi-saved-fp"))),
-                                listOf(
-                                    "while",
-                                    listOf("and", listOf("!=", "seg", 0L), listOf("==", listOf("and", "seg", 7L), 0L)),
-                                    listOf(
-                                        "let",
-                                        listOf(listOf("sfp", "i64", listOf("load", "i64", listOf("i64->ptr", "seg"), 8L))),
-                                        listOf(
-                                            "while",
-                                            listOf("and", listOf("!=", "sfp", 0L), listOf("==", listOf("and", "sfp", 7L), 0L)),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("nslots", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("-", "sfp", 8L)), 0L))),
-                                                listOf(
-                                                    "if",
-                                                    listOf("and", listOf(">", "nslots", 0L), listOf("<", "nslots", 65536L)),
-                                                    listOf(
-                                                        "let",
-                                                        listOf(
-                                                            listOf("s_beg", "i64", listOf("-", "sfp", listOf("*", listOf("+", "nslots", 1L), 8L))),
-                                                            listOf("s_end", "i64", listOf("-", "sfp", 8L))
-                                                        ),
-                                                        listOf("call-void", "rt_gc_scan_range", "s_beg", "s_end", "from_s", "from_e", "to_slot")
-                                                    )
-                                                )
-                                            ),
-                                            listOf("set!", "sfp", listOf("load", "i64", listOf("i64->ptr", "sfp"), 0L))
-                                        )
-                                    ),
-                                    listOf("set!", "seg", listOf("load", "i64", listOf("i64->ptr", "seg"), 0L))
-                                )
-                            ),
-                            listOf(
-                                "call-void",
-                                "rt_gc_scan_range",
-                                listOf("+", "tc", 232L),
-                                listOf("+", "tc", 264L),
-                                "from_s",
-                                "from_e",
-                                "to_slot"
-                            ),
-                            listOf(
-                                "call-void",
-                                "rt_gc_scan_range",
-                                listOf("+", "tc", 65480L),
-                                listOf("+", "tc", 65488L),
-                                "from_s",
-                                "from_e",
-                                "to_slot"
-                            ),
-                            listOf(
-                                "let",
-                                listOf(
-                                    listOf("jrs", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 280L)), 0L)),
-                                    listOf("jre", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 288L)), 0L))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("and", listOf("!=", "jrs", 0L), listOf("u<", "jrs", "jre")),
-                                    listOf("call-void", "rt_gc_scan_range", "jrs", "jre", "from_s", "from_e", "to_slot")
-                                )
-                            ),
-                            listOf(
-                                "let",
-                                listOf(listOf("eargc", "i64", listOf("tc-load", "extra-argc"))),
-                                listOf(
-                                    "if",
-                                    listOf(">", "eargc", 0L),
-                                    listOf(
-                                        "call-void",
-                                        "rt_gc_scan_range",
-                                        listOf("+", "tc", 512L),
-                                        listOf("+", "tc", listOf("+", 512L, listOf("*", "eargc", 8L))),
-                                        "from_s",
-                                        "from_e",
-                                        "to_slot"
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "let",
-                                listOf(listOf("scan", "i64", "to_s")),
-                                listOf(
-                                    "while",
-                                    listOf("u<", "scan", listOf("load", "i64", listOf("i64->ptr", "to_slot"), 0L)),
-                                    listOf("set!", "scan", listOf("call", "rt_gc_scan_obj", "scan", "from_s", "from_e", "to_slot"))
-                                )
-                            ),
-                            listOf("call-void", "rt_gc_sweep_syms", "tc", "from_s", "from_e")
+                            listOf("set!", "seg", listOf("load", "i64", listOf("i64->ptr", "seg"), 0L))
+                        )
+                    ),
+                    listOf(
+                        "call-void",
+                        "rt_gc_scan_range",
+                        listOf("+", "tc", 232L),
+                        listOf("+", "tc", 264L),
+                        "from_s",
+                        "from_e",
+                        "to_slot"
+                    ),
+                    listOf(
+                        "call-void",
+                        "rt_gc_scan_range",
+                        listOf("+", "tc", 65480L),
+                        listOf("+", "tc", 65488L),
+                        "from_s",
+                        "from_e",
+                        "to_slot"
+                    ),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("jrs", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 280L)), 0L)),
+                            listOf("jre", "i64", listOf("load", "i64", listOf("i64->ptr", listOf("+", "tc", 288L)), 0L))
+                        ),
+                        listOf(
+                            "if",
+                            listOf("and", listOf("!=", "jrs", 0L), listOf("u<", "jrs", "jre")),
+                            listOf("call-void", "rt_gc_scan_range", "jrs", "jre", "from_s", "from_e", "to_slot")
                         )
                     ),
                     listOf(
                         "let",
-                        listOf(listOf("new_hp", "i64", listOf("load", "i64", listOf("i64->ptr", "to_slot"), 0L))),
-                        listOf("tc-store", "nursery-start", "to_s"),
-                        listOf("tc-store", "nursery-end", "to_e"),
-                        listOf("tc-store", "nursery-size", listOf("-", "to_e", "to_s")),
-                        listOf("tc-store", "old-alt-start", "from_s"),
-                        listOf("tc-store", "old-alt-end", "from_e"),
-                        listOf("tc-store", "gc-minor-cnt", listOf("+", listOf("tc-load", "gc-minor-cnt"), 1L)),
-                        listOf("tc-store", "gc-bytes-live", listOf("-", "new_hp", "to_s")),
-                        listOf("hp-set", "new_hp"),
-                        listOf("hl-set", "to_e")
+                        listOf(listOf("eargc", "i64", listOf("tc-load", "extra-argc"))),
+                        listOf(
+                            "if",
+                            listOf(">", "eargc", 0L),
+                            listOf(
+                                "call-void",
+                                "rt_gc_scan_range",
+                                listOf("+", "tc", 512L),
+                                listOf("+", "tc", listOf("+", 512L, listOf("*", "eargc", 8L))),
+                                "from_s",
+                                "from_e",
+                                "to_slot"
+                            )
+                        )
+                    ),
+                    listOf(
+                        "let",
+                        listOf(listOf("scan", "i64", "to_s")),
+                        listOf(
+                            "while",
+                            listOf("u<", "scan", listOf("load", "i64", listOf("i64->ptr", "to_slot"), 0L)),
+                            listOf("set!", "scan", listOf("call", "rt_gc_scan_obj", "scan", "from_s", "from_e", "to_slot"))
+                        )
+                    ),
+                    listOf("call-void", "rt_gc_sweep_syms", "tc", "from_s", "from_e")
+                )
+            ),
+            listOf(
+                "let",
+                listOf(listOf("new_hp", "i64", listOf("load", "i64", listOf("i64->ptr", "to_slot"), 0L))),
+                listOf("tc-store", "nursery-start", "to_s"),
+                listOf("tc-store", "nursery-end", "to_e"),
+                listOf("tc-store", "nursery-size", listOf("-", "to_e", "to_s")),
+                listOf("tc-store", "old-alt-start", "from_s"),
+                listOf("tc-store", "old-alt-end", "from_e"),
+                listOf("tc-store", "gc-minor-cnt", listOf("+", listOf("tc-load", "gc-minor-cnt"), 1L)),
+                listOf("tc-store", "gc-bytes-live", listOf("-", "new_hp", "to_s")),
+                listOf("hp-set", "new_hp"),
+                listOf("hl-set", "to_e")
+            )
+        )
+    )), listOf(
+        "routine",
+        "rt_gc_grow_for",
+        listOf(listOf("nbytes", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "let*",
+            listOf(
+                listOf("cur_s", "i64", listOf("tc-load", "nursery-start")),
+                listOf("cur_e", "i64", listOf("tc-load", "nursery-end")),
+                listOf("cur_hp", "i64", listOf("hp-get")),
+                listOf(
+                    "live",
+                    "i64",
+                    listOf(
+                        "if",
+                        listOf("and", listOf("!=", "cur_s", 0L), listOf("u>=", "cur_hp", "cur_s")),
+                        listOf("-", "cur_hp", "cur_s"),
+                        0L
+                    )
+                ),
+                listOf("need", "i64", listOf("+", "live", "nbytes")),
+                listOf(
+                    "cur_sz",
+                    "i64",
+                    listOf(
+                        "if",
+                        listOf("and", listOf("!=", "cur_s", 0L), listOf("u>", "cur_e", "cur_s")),
+                        listOf("-", "cur_e", "cur_s"),
+                        65536L
+                    )
+                ),
+                listOf("new_sz", "i64", listOf("if", listOf("u<", "cur_sz", 65536L), 65536L, "cur_sz"))
+            ),
+            listOf(
+                "while",
+                listOf("u<", "new_sz", "need"),
+                listOf(
+                    "if",
+                    listOf("u>=", "new_sz", 2147483648L),
+                    listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
+                ),
+                listOf("set!", "new_sz", listOf("shl", "new_sz", 1L))
+            ),
+            listOf(
+                "let",
+                listOf(
+                    listOf("alt_s", "i64", listOf("tc-load", "old-alt-start")),
+                    listOf("alt_e", "i64", listOf("tc-load", "old-alt-end"))
+                ),
+                listOf(
+                    "if",
+                    listOf("and", listOf("!=", "alt_s", 0L), listOf("u>", "alt_e", "alt_s")),
+                    listOf(
+                        "progn",
+                        listOf("sys-void", "munmap", "alt_s", listOf("-", "alt_e", "alt_s")),
+                        listOf("tc-store", "old-alt-start", 0L),
+                        listOf("tc-store", "old-alt-end", 0L)
                     )
                 )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_gc_grow_for",
-            listOf(listOf("nbytes", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
+            ),
             listOf(
-                "let*",
+                "let",
+                listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "new_sz", 3L, 34L, -1L, 0L))),
                 listOf(
-                    listOf("cur_s", "i64", listOf("tc-load", "nursery-start")),
-                    listOf("cur_e", "i64", listOf("tc-load", "nursery-end")),
-                    listOf("cur_hp", "i64", listOf("hp-get")),
-                    listOf(
-                        "live",
-                        "i64",
-                        listOf(
-                            "if",
-                            listOf("and", listOf("!=", "cur_s", 0L), listOf("u>=", "cur_hp", "cur_s")),
-                            listOf("-", "cur_hp", "cur_s"),
-                            0L
-                        )
-                    ),
-                    listOf("need", "i64", listOf("+", "live", "nbytes")),
-                    listOf(
-                        "cur_sz",
-                        "i64",
-                        listOf(
-                            "if",
-                            listOf("and", listOf("!=", "cur_s", 0L), listOf("u>", "cur_e", "cur_s")),
-                            listOf("-", "cur_e", "cur_s"),
-                            65536L
-                        )
-                    ),
-                    listOf("new_sz", "i64", listOf("if", listOf("u<", "cur_sz", 65536L), 65536L, "cur_sz"))
+                    "if",
+                    listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
+                    listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
                 ),
                 listOf(
-                    "while",
-                    listOf("u<", "new_sz", "need"),
+                    "if",
+                    listOf("==", "cur_s", 0L),
                     listOf(
-                        "if",
-                        listOf("u>=", "new_sz", 2147483648L),
-                        listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
-                    ),
-                    listOf("set!", "new_sz", listOf("shl", "new_sz", 1L))
-                ),
-                listOf(
-                    "let",
-                    listOf(
-                        listOf("alt_s", "i64", listOf("tc-load", "old-alt-start")),
-                        listOf("alt_e", "i64", listOf("tc-load", "old-alt-end"))
+                        "progn",
+                        listOf("tc-store", "nursery-start", "m"),
+                        listOf("tc-store", "nursery-end", listOf("+", "m", "new_sz")),
+                        listOf("tc-store", "nursery-size", "new_sz"),
+                        listOf("hp-set", "m"),
+                        listOf("hl-set", listOf("+", "m", "new_sz"))
                     ),
                     listOf(
-                        "if",
-                        listOf("and", listOf("!=", "alt_s", 0L), listOf("u>", "alt_e", "alt_s")),
-                        listOf(
-                            "progn",
-                            listOf("sys-void", "munmap", "alt_s", listOf("-", "alt_e", "alt_s")),
-                            listOf("tc-store", "old-alt-start", 0L),
-                            listOf("tc-store", "old-alt-end", 0L)
-                        )
-                    )
-                ),
-                listOf(
-                    "let",
-                    listOf(listOf("m", "i64", listOf("sys", "mmap", 0L, "new_sz", 3L, 34L, -1L, 0L))),
-                    listOf(
-                        "if",
-                        listOf("or", listOf("<=", "m", 0L), listOf("u>", "m", -4096L)),
-                        listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret"))
-                    ),
-                    listOf(
-                        "if",
-                        listOf("==", "cur_s", 0L),
-                        listOf(
-                            "progn",
-                            listOf("tc-store", "nursery-start", "m"),
-                            listOf("tc-store", "nursery-end", listOf("+", "m", "new_sz")),
-                            listOf("tc-store", "nursery-size", "new_sz"),
-                            listOf("hp-set", "m"),
-                            listOf("hl-set", listOf("+", "m", "new_sz"))
-                        ),
-                        listOf(
-                            "progn",
-                            listOf("tc-store", "old-alt-start", "m"),
-                            listOf("tc-store", "old-alt-end", listOf("+", "m", "new_sz")),
-                            listOf("call-void", "rt_gc_entry")
-                        )
+                        "progn",
+                        listOf("tc-store", "old-alt-start", "m"),
+                        listOf("tc-store", "old-alt-end", listOf("+", "m", "new_sz")),
+                        listOf("call-void", "rt_gc_entry")
                     )
                 )
             )
         )
-    )
+    ))
 }
 
 // Returns M4a core noguard copying-GC routines (rt_alloc, rt_alloc_slow, copy, scan, sweep, run, grow_for).
@@ -3917,316 +3906,303 @@ private fun xaAirRtCoreListPart2(): Any? {
 
 // Core pair and list routines rt_variadic_append through rt_core_nan_cand (part 3 of 6 of xa-air-rt-core-list-routines).
 private fun xaAirRtCoreListPart3(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_variadic_append", listOf(listOf("args", "val"), listOf("argc", "i64"), listOf("argv", "i64")), "->", listOf("val"), listOf("if", listOf("<=", "argc", 0L), listOf("ret", listOf(null))), listOf(
+        "if",
+        listOf("==", "argc", 1L),
+        listOf("ret", listOf("call", "rt_variadic_arg", "args", "argv", 0L))
+    ), listOf(
+        "let",
+        listOf(listOf("av", "i64", "argv"), listOf("lim", "i64", listOf("-", "argc", 1L))),
         listOf(
-            "routine",
-            "rt_variadic_append",
-            listOf(listOf("args", "val"), listOf("argc", "i64"), listOf("argv", "i64")),
-            "->",
-            listOf("val"),
-            listOf("if", listOf("<=", "argc", 0L), listOf("ret", listOf(null))),
+            "if",
             listOf(
-                "if",
-                listOf("==", "argc", 1L),
-                listOf("ret", listOf("call", "rt_variadic_arg", "args", "argv", 0L))
+                "and",
+                listOf("==", listOf("val->i64", "args"), 7L),
+                listOf("!=", listOf("tc-load", "sandbox"), 2L)
             ),
             listOf(
                 "let",
-                listOf(listOf("av", "i64", "argv"), listOf("lim", "i64", listOf("-", "argc", 1L))),
+                listOf(listOf("n", "i64", 0L), listOf("i0", "i64", 0L)),
                 listOf(
-                    "if",
-                    listOf(
-                        "and",
-                        listOf("==", listOf("val->i64", "args"), 7L),
-                        listOf("!=", listOf("tc-load", "sandbox"), 2L)
-                    ),
+                    "while",
+                    listOf("and", listOf("<", "i0", "lim"), listOf("<=", "n", 33554432L)),
                     listOf(
                         "let",
-                        listOf(listOf("n", "i64", 0L), listOf("i0", "i64", 0L)),
+                        listOf(
+                            listOf(
+                                "c0",
+                                "i64",
+                                listOf("val->i64", listOf("loadx", "val", listOf("i64->ptr", "av"), "i0", 8L, 0L))
+                            )
+                        ),
                         listOf(
                             "while",
-                            listOf("and", listOf("<", "i0", "lim"), listOf("<=", "n", 33554432L)),
+                            listOf("and", listOf("==", listOf("and", "c0", 7L), 1L), listOf("<=", "n", 33554432L)),
+                            listOf("set!", "n", listOf("+", "n", 1L)),
                             listOf(
-                                "let",
-                                listOf(
-                                    listOf(
-                                        "c0",
-                                        "i64",
-                                        listOf("val->i64", listOf("loadx", "val", listOf("i64->ptr", "av"), "i0", 8L, 0L))
-                                    )
-                                ),
-                                listOf(
-                                    "while",
-                                    listOf("and", listOf("==", listOf("and", "c0", 7L), 1L), listOf("<=", "n", 33554432L)),
-                                    listOf("set!", "n", listOf("+", "n", 1L)),
-                                    listOf(
-                                        "set!",
-                                        "c0",
-                                        listOf("val->i64", listOf("load", "val", listOf("i64->ptr", listOf("-", "c0", 1L)), 16L))
-                                    )
-                                )
-                            ),
-                            listOf("set!", "i0", listOf("+", "i0", 1L))
+                                "set!",
+                                "c0",
+                                listOf("val->i64", listOf("load", "val", listOf("i64->ptr", listOf("-", "c0", 1L)), 16L))
+                            )
+                        )
+                    ),
+                    listOf("set!", "i0", listOf("+", "i0", 1L))
+                ),
+                listOf(
+                    "if",
+                    listOf("==", "n", 0L),
+                    listOf("ret", listOf("loadx", "val", listOf("i64->ptr", "av"), "lim", 8L, 0L))
+                ),
+                listOf(
+                    "if",
+                    listOf("<=", "n", 33554432L),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("totb", "i64", listOf("*", "n", 24L)),
+                            listOf("hp0", "i64", listOf("hp-get")),
+                            listOf("hlim", "i64", listOf("hl-get")),
+                            listOf("nxt", "i64", listOf("+", "hp0", "totb"))
                         ),
                         listOf(
                             "if",
-                            listOf("==", "n", 0L),
-                            listOf("ret", listOf("loadx", "val", listOf("i64->ptr", "av"), "lim", 8L, 0L))
-                        ),
-                        listOf(
-                            "if",
-                            listOf("<=", "n", 33554432L),
+                            listOf("and", listOf("u>=", "nxt", "hp0"), listOf("u<=", "nxt", "hlim")),
                             listOf(
-                                "let*",
+                                "progn",
+                                listOf("hp-set", "nxt"),
                                 listOf(
-                                    listOf("totb", "i64", listOf("*", "n", 24L)),
-                                    listOf("hp0", "i64", listOf("hp-get")),
-                                    listOf("hlim", "i64", listOf("hl-get")),
-                                    listOf("nxt", "i64", listOf("+", "hp0", "totb"))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("and", listOf("u>=", "nxt", "hp0"), listOf("u<=", "nxt", "hlim")),
+                                    "let",
+                                    listOf(listOf("wp", "i64", "hp0"), listOf("i1", "i64", 0L)),
                                     listOf(
-                                        "progn",
-                                        listOf("hp-set", "nxt"),
+                                        "while",
+                                        listOf("<", "i1", "lim"),
                                         listOf(
                                             "let",
-                                            listOf(listOf("wp", "i64", "hp0"), listOf("i1", "i64", 0L)),
+                                            listOf(
+                                                listOf(
+                                                    "c1",
+                                                    "i64",
+                                                    listOf("val->i64", listOf("loadx", "val", listOf("i64->ptr", "av"), "i1", 8L, 0L))
+                                                )
+                                            ),
                                             listOf(
                                                 "while",
-                                                listOf("<", "i1", "lim"),
+                                                listOf("==", listOf("and", "c1", 7L), 1L),
                                                 listOf(
-                                                    "let",
+                                                    "let*",
                                                     listOf(
-                                                        listOf(
-                                                            "c1",
-                                                            "i64",
-                                                            listOf("val->i64", listOf("loadx", "val", listOf("i64->ptr", "av"), "i1", 8L, 0L))
-                                                        )
+                                                        listOf("cp", "ptr", listOf("i64->ptr", listOf("-", "c1", 1L))),
+                                                        listOf("hd", "val", listOf("load", "val", "cp", 8L)),
+                                                        listOf("tl", "i64", listOf("val->i64", listOf("load", "val", "cp", 16L))),
+                                                        listOf("wpp", "ptr", listOf("i64->ptr", "wp")),
+                                                        listOf("nwp", "i64", listOf("+", "wp", 24L))
                                                     ),
-                                                    listOf(
-                                                        "while",
-                                                        listOf("==", listOf("and", "c1", 7L), 1L),
-                                                        listOf(
-                                                            "let*",
-                                                            listOf(
-                                                                listOf("cp", "ptr", listOf("i64->ptr", listOf("-", "c1", 1L))),
-                                                                listOf("hd", "val", listOf("load", "val", "cp", 8L)),
-                                                                listOf("tl", "i64", listOf("val->i64", listOf("load", "val", "cp", 16L))),
-                                                                listOf("wpp", "ptr", listOf("i64->ptr", "wp")),
-                                                                listOf("nwp", "i64", listOf("+", "wp", 24L))
-                                                            ),
-                                                            listOf("store", "i64", "wpp", 0L, 6152L),
-                                                            listOf("store", "val", "wpp", 8L, "hd"),
-                                                            listOf("store", "val", "wpp", 16L, listOf("i64->val", listOf("or", "nwp", 1L))),
-                                                            listOf("set!", "wp", "nwp"),
-                                                            listOf("set!", "c1", "tl")
-                                                        )
-                                                    )
-                                                ),
-                                                listOf("set!", "i1", listOf("+", "i1", 1L))
-                                            ),
-                                            listOf(
-                                                "store",
-                                                "val",
-                                                listOf("i64->ptr", listOf("-", "wp", 24L)),
-                                                16L,
-                                                listOf("loadx", "val", listOf("i64->ptr", "av"), "lim", 8L, 0L)
-                                            ),
-                                            listOf("ret", listOf("i64->val", listOf("or", "hp0", 1L)))
-                                        )
-                                    )
+                                                    listOf("store", "i64", "wpp", 0L, 6152L),
+                                                    listOf("store", "val", "wpp", 8L, "hd"),
+                                                    listOf("store", "val", "wpp", 16L, listOf("i64->val", listOf("or", "nwp", 1L))),
+                                                    listOf("set!", "wp", "nwp"),
+                                                    listOf("set!", "c1", "tl")
+                                                )
+                                            )
+                                        ),
+                                        listOf("set!", "i1", listOf("+", "i1", 1L))
+                                    ),
+                                    listOf(
+                                        "store",
+                                        "val",
+                                        listOf("i64->ptr", listOf("-", "wp", 24L)),
+                                        16L,
+                                        listOf("loadx", "val", listOf("i64->ptr", "av"), "lim", 8L, 0L)
+                                    ),
+                                    listOf("ret", listOf("i64->val", listOf("or", "hp0", 1L)))
                                 )
                             )
+                        )
+                    )
+                )
+            )
+        ),
+        listOf(
+            "let",
+            listOf(
+                listOf("head", "val", listOf(null)),
+                listOf("tail", "val", listOf(null)),
+                listOf("i", "i64", 0L)
+            ),
+            listOf(
+                "if",
+                listOf("!=", listOf("val->i64", "args"), 7L),
+                listOf(
+                    "let",
+                    listOf(listOf("j", "i64", listOf("-", "lim", 1L))),
+                    listOf(
+                        "while",
+                        listOf(">=", "j", 0L),
+                        listOf(
+                            "let",
+                            listOf(listOf("arg", "val", listOf("call", "rt_variadic_arg", "args", "av", "j"))),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "and",
+                                    listOf("!=", listOf("val->i64", "arg"), 7L),
+                                    listOf("!=", listOf("and", listOf("val->i64", "arg"), 7L), 1L)
+                                ),
+                                listOf(
+                                    "progn",
+                                    listOf(
+                                        "call-void",
+                                        "rt_fatal_str",
+                                        listOf(
+                                            "call",
+                                            "rt_str_append2",
+                                            listOf(
+                                                "call",
+                                                "rt_str_append2",
+                                                listOf("data", "rt_d_msg_append_arg"),
+                                                listOf("call", "rt_type_name", "arg")
+                                            ),
+                                            listOf("data", "rt_d_nl")
+                                        )
+                                    ),
+                                    listOf("ret", listOf(null))
+                                )
+                            )
+                        ),
+                        listOf("set!", "j", listOf("-", "j", 1L))
+                    )
+                )
+            ),
+            listOf(
+                "while",
+                listOf("<", "i", "lim"),
+                listOf(
+                    "let",
+                    listOf(listOf("cur", "val", listOf("call", "rt_variadic_arg", "args", "av", "i"))),
+                    listOf(
+                        "while",
+                        listOf("==", listOf("and", listOf("val->i64", "cur"), 7L), 1L),
+                        listOf(
+                            "let*",
+                            listOf(
+                                listOf("cp", "i64", listOf("-", listOf("val->i64", "cur"), 1L)),
+                                listOf("hd", "val", listOf("load", "val", listOf("i64->ptr", "cp"), 8L)),
+                                listOf("nxt", "val", listOf("load", "val", listOf("i64->ptr", "cp"), 16L)),
+                                listOf("node", "val", listOf("call", "rt_b_cons", "hd", listOf(null)))
+                            ),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("val->i64", "tail"), 7L),
+                                listOf("progn", listOf("set!", "head", "node"), listOf("set!", "tail", "node")),
+                                listOf(
+                                    "let",
+                                    listOf(listOf("slot", "i64", listOf("+", listOf("-", listOf("val->i64", "tail"), 1L), 16L))),
+                                    listOf("store", "val", listOf("i64->ptr", "slot"), 0L, "node"),
+                                    listOf("call-void", "rt_rem_slot", "slot", listOf("val->i64", "node")),
+                                    listOf("set!", "tail", "node")
+                                )
+                            ),
+                            listOf("set!", "cur", "nxt")
                         )
                     )
                 ),
+                listOf("set!", "i", listOf("+", "i", 1L))
+            ),
+            listOf(
+                "let",
+                listOf(listOf("last", "val", listOf("call", "rt_variadic_arg", "args", "av", "lim"))),
                 listOf(
-                    "let",
-                    listOf(
-                        listOf("head", "val", listOf(null)),
-                        listOf("tail", "val", listOf(null)),
-                        listOf("i", "i64", 0L)
-                    ),
-                    listOf(
-                        "if",
-                        listOf("!=", listOf("val->i64", "args"), 7L),
-                        listOf(
-                            "let",
-                            listOf(listOf("j", "i64", listOf("-", "lim", 1L))),
-                            listOf(
-                                "while",
-                                listOf(">=", "j", 0L),
-                                listOf(
-                                    "let",
-                                    listOf(listOf("arg", "val", listOf("call", "rt_variadic_arg", "args", "av", "j"))),
-                                    listOf(
-                                        "if",
-                                        listOf(
-                                            "and",
-                                            listOf("!=", listOf("val->i64", "arg"), 7L),
-                                            listOf("!=", listOf("and", listOf("val->i64", "arg"), 7L), 1L)
-                                        ),
-                                        listOf(
-                                            "progn",
-                                            listOf(
-                                                "call-void",
-                                                "rt_fatal_str",
-                                                listOf(
-                                                    "call",
-                                                    "rt_str_append2",
-                                                    listOf(
-                                                        "call",
-                                                        "rt_str_append2",
-                                                        listOf("data", "rt_d_msg_append_arg"),
-                                                        listOf("call", "rt_type_name", "arg")
-                                                    ),
-                                                    listOf("data", "rt_d_nl")
-                                                )
-                                            ),
-                                            listOf("ret", listOf(null))
-                                        )
-                                    )
-                                ),
-                                listOf("set!", "j", listOf("-", "j", 1L))
-                            )
-                        )
-                    ),
-                    listOf(
-                        "while",
-                        listOf("<", "i", "lim"),
-                        listOf(
-                            "let",
-                            listOf(listOf("cur", "val", listOf("call", "rt_variadic_arg", "args", "av", "i"))),
-                            listOf(
-                                "while",
-                                listOf("==", listOf("and", listOf("val->i64", "cur"), 7L), 1L),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("cp", "i64", listOf("-", listOf("val->i64", "cur"), 1L)),
-                                        listOf("hd", "val", listOf("load", "val", listOf("i64->ptr", "cp"), 8L)),
-                                        listOf("nxt", "val", listOf("load", "val", listOf("i64->ptr", "cp"), 16L)),
-                                        listOf("node", "val", listOf("call", "rt_b_cons", "hd", listOf(null)))
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", listOf("val->i64", "tail"), 7L),
-                                        listOf("progn", listOf("set!", "head", "node"), listOf("set!", "tail", "node")),
-                                        listOf(
-                                            "let",
-                                            listOf(listOf("slot", "i64", listOf("+", listOf("-", listOf("val->i64", "tail"), 1L), 16L))),
-                                            listOf("store", "val", listOf("i64->ptr", "slot"), 0L, "node"),
-                                            listOf("call-void", "rt_rem_slot", "slot", listOf("val->i64", "node")),
-                                            listOf("set!", "tail", "node")
-                                        )
-                                    ),
-                                    listOf("set!", "cur", "nxt")
-                                )
-                            )
-                        ),
-                        listOf("set!", "i", listOf("+", "i", 1L))
-                    ),
+                    "if",
+                    listOf("==", listOf("val->i64", "tail"), 7L),
+                    listOf("ret", "last"),
                     listOf(
                         "let",
-                        listOf(listOf("last", "val", listOf("call", "rt_variadic_arg", "args", "av", "lim"))),
-                        listOf(
-                            "if",
-                            listOf("==", listOf("val->i64", "tail"), 7L),
-                            listOf("ret", "last"),
-                            listOf(
-                                "let",
-                                listOf(listOf("slot", "i64", listOf("+", listOf("-", listOf("val->i64", "tail"), 1L), 16L))),
-                                listOf("store", "val", listOf("i64->ptr", "slot"), 0L, "last"),
-                                listOf("call-void", "rt_rem_slot", "slot", listOf("val->i64", "last")),
-                                listOf("ret", "head")
-                            )
-                        )
+                        listOf(listOf("slot", "i64", listOf("+", listOf("-", listOf("val->i64", "tail"), 1L), 16L))),
+                        listOf("store", "val", listOf("i64->ptr", "slot"), 0L, "last"),
+                        listOf("call-void", "rt_rem_slot", "slot", listOf("val->i64", "last")),
+                        listOf("ret", "head")
                     )
                 )
             )
-        ),
+        )
+    )), listOf(
+        "routine",
+        "rt_core_eq_self_kind",
+        listOf(listOf("w", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
         listOf(
-            "routine",
-            "rt_core_eq_self_kind",
-            listOf(listOf("w", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            "let",
+            listOf(listOf("tg", "i64", listOf("and", "w", 7L))),
+            listOf("if", listOf("==", "tg", 1L), listOf("ret", 2L)),
+            listOf("if", listOf("!=", "tg", 5L), listOf("ret", 0L)),
             listOf(
                 "let",
-                listOf(listOf("tg", "i64", listOf("and", "w", 7L))),
-                listOf("if", listOf("==", "tg", 1L), listOf("ret", 2L)),
-                listOf("if", listOf("!=", "tg", 5L), listOf("ret", 0L)),
                 listOf(
-                    "let",
                     listOf(
-                        listOf(
-                            "sub",
-                            "i64",
-                            listOf("and", listOf("load", "i64", listOf("i64->ptr", listOf("-", "w", 5L)), 0L), 248L)
-                        )
-                    ),
-                    listOf(
-                        "if",
-                        listOf(
-                            "or",
-                            listOf("==", "sub", 216L),
-                            listOf("==", "sub", 56L),
-                            listOf("==", "sub", 88L),
-                            listOf("==", "sub", 120L)
-                        ),
-                        listOf("ret", 1L)
-                    ),
-                    listOf("if", listOf("==", "sub", 104L), listOf("ret", 2L)),
-                    listOf("ret", 0L)
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_core_nan_cand",
-            listOf(listOf("w", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("tg", "i64", listOf("and", "w", 7L))),
-                listOf("if", listOf("==", "tg", 1L), listOf("ret", 1L)),
-                listOf("if", listOf("!=", "tg", 5L), listOf("ret", 0L)),
+                        "sub",
+                        "i64",
+                        listOf("and", listOf("load", "i64", listOf("i64->ptr", listOf("-", "w", 5L)), 0L), 248L)
+                    )
+                ),
                 listOf(
-                    "let*",
+                    "if",
                     listOf(
-                        listOf("op", "ptr", listOf("i64->ptr", listOf("-", "w", 5L))),
-                        listOf("sub", "i64", listOf("and", listOf("load", "i64", "op", 0L), 248L))
-                    ),
-                    listOf(
-                        "if",
+                        "or",
                         listOf("==", "sub", 216L),
-                        listOf(
-                            "let",
-                            listOf(listOf("fv", "f64", listOf("load", "f64", "op", 8L))),
-                            listOf("ret", listOf("if", listOf("f-ord", "fv", "fv"), 0L, 2L))
-                        )
+                        listOf("==", "sub", 56L),
+                        listOf("==", "sub", 88L),
+                        listOf("==", "sub", 120L)
                     ),
-                    listOf(
-                        "if",
-                        listOf(
-                            "or",
-                            listOf("==", "sub", 56L),
-                            listOf("==", "sub", 88L),
-                            listOf("==", "sub", 104L),
-                            listOf("==", "sub", 120L)
-                        ),
-                        listOf("ret", 1L)
-                    ),
-                    listOf("ret", 0L)
-                )
+                    listOf("ret", 1L)
+                ),
+                listOf("if", listOf("==", "sub", 104L), listOf("ret", 2L)),
+                listOf("ret", 0L)
             )
         )
-    )
+    ), listOf(
+        "routine",
+        "rt_core_nan_cand",
+        listOf(listOf("w", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "let",
+            listOf(listOf("tg", "i64", listOf("and", "w", 7L))),
+            listOf("if", listOf("==", "tg", 1L), listOf("ret", 1L)),
+            listOf("if", listOf("!=", "tg", 5L), listOf("ret", 0L)),
+            listOf(
+                "let*",
+                listOf(
+                    listOf("op", "ptr", listOf("i64->ptr", listOf("-", "w", 5L))),
+                    listOf("sub", "i64", listOf("and", listOf("load", "i64", "op", 0L), 248L))
+                ),
+                listOf(
+                    "if",
+                    listOf("==", "sub", 216L),
+                    listOf(
+                        "let",
+                        listOf(listOf("fv", "f64", listOf("load", "f64", "op", 8L))),
+                        listOf("ret", listOf("if", listOf("f-ord", "fv", "fv"), 0L, 2L))
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "or",
+                        listOf("==", "sub", 56L),
+                        listOf("==", "sub", 88L),
+                        listOf("==", "sub", 104L),
+                        listOf("==", "sub", 120L)
+                    ),
+                    listOf("ret", 1L)
+                ),
+                listOf("ret", 0L)
+            )
+        )
+    ))
 }
 
 // Returns the tag-5 (boxed object) step of rt_core_has_nan, spliced into its scan loop: it checks f64 boxes and unboxed
@@ -4411,1226 +4387,1077 @@ private fun xaAirRtCoreHasNanBoxedStep(): Any? {
 
 // Core pair and list routines rt_core_has_nan (part 4 of 6 of xa-air-rt-core-list-routines).
 private fun xaAirRtCoreListPart4(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_core_has_nan", listOf(listOf("root_w", "i64")), "->", listOf("i64"), listOf("attrs", "noguard"), listOf("let*", listOf(
+        listOf("v_ptr", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
+        listOf("s_ptr", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
+        listOf("v_cap", "i64", 64L),
+        listOf("v_len", "i64", 0L),
+        listOf("s_cap", "i64", 64L),
+        listOf("s_len", "i64", 0L),
+        listOf("cur", "i64", "root_w"),
+        listOf("res", "i64", 0L),
+        listOf("zi", "i64", 0L)
+    ), listOf(
+        "while",
+        listOf("<", "zi", 64L),
+        listOf("storex", "i64", listOf("i64->ptr", "v_ptr"), "zi", 8L, 0L, 0L),
+        listOf("set!", "zi", listOf("+", "zi", 1L))
+    ), listOf(
+        "while",
+        listOf("==", 1L, 1L),
         listOf(
-            "routine",
-            "rt_core_has_nan",
-            listOf(listOf("root_w", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            "if",
+            listOf("==", "cur", 0L),
             listOf(
-                "let*",
+                "progn",
+                listOf("if", listOf("==", "s_len", 0L), listOf("break")),
+                listOf("set!", "s_len", listOf("-", "s_len", 1L)),
+                listOf("set!", "cur", listOf("loadx", "i64", listOf("i64->ptr", "s_ptr"), "s_len", 8L, 0L))
+            )
+        ),
+        listOf(
+            "let*",
+            listOf(
+                listOf("mask", "i64", listOf("-", "v_cap", 1L)),
+                listOf("hk", "i64", listOf("shr", "cur", 3L)),
                 listOf(
-                    listOf("v_ptr", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
-                    listOf("s_ptr", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
-                    listOf("v_cap", "i64", 64L),
-                    listOf("v_len", "i64", 0L),
-                    listOf("s_cap", "i64", 64L),
-                    listOf("s_len", "i64", 0L),
-                    listOf("cur", "i64", "root_w"),
-                    listOf("res", "i64", 0L),
-                    listOf("zi", "i64", 0L)
-                ),
-                listOf(
-                    "while",
-                    listOf("<", "zi", 64L),
-                    listOf("storex", "i64", listOf("i64->ptr", "v_ptr"), "zi", 8L, 0L, 0L),
-                    listOf("set!", "zi", listOf("+", "zi", 1L))
-                ),
-                listOf(
-                    "while",
-                    listOf("==", 1L, 1L),
+                    "idx",
+                    "i64",
                     listOf(
-                        "if",
-                        listOf("==", "cur", 0L),
-                        listOf(
-                            "progn",
-                            listOf("if", listOf("==", "s_len", 0L), listOf("break")),
-                            listOf("set!", "s_len", listOf("-", "s_len", 1L)),
-                            listOf("set!", "cur", listOf("loadx", "i64", listOf("i64->ptr", "s_ptr"), "s_len", 8L, 0L))
-                        )
-                    ),
-                    listOf(
-                        "let*",
-                        listOf(
-                            listOf("mask", "i64", listOf("-", "v_cap", 1L)),
-                            listOf("hk", "i64", listOf("shr", "cur", 3L)),
-                            listOf(
-                                "idx",
-                                "i64",
-                                listOf(
-                                    "and",
-                                    listOf("*", listOf("xor", "hk", listOf("shr", "hk", 30L)), -7046029254386353131L),
-                                    "mask"
-                                )
-                            ),
-                            listOf("seen", "i64", 0L)
-                        ),
-                        listOf(
-                            "while",
-                            listOf("==", 1L, 1L),
-                            listOf(
-                                "let",
-                                listOf(listOf("ek", "i64", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L))),
-                                listOf(
-                                    "if",
-                                    listOf("==", "ek", "cur"),
-                                    listOf("progn", listOf("set!", "seen", 1L), listOf("break"))
-                                ),
-                                listOf("if", listOf("==", "ek", 0L), listOf("break")),
-                                listOf("set!", "idx", listOf("and", listOf("+", "idx", 1L), "mask"))
-                            )
-                        ),
-                        listOf(
-                            "if",
-                            listOf("!=", "seen", 0L),
-                            listOf("progn", listOf("set!", "cur", 0L), listOf("continue"))
-                        ),
-                        listOf(
-                            "if",
-                            listOf(">=", listOf("shl", "v_len", 1L), "v_cap"),
-                            listOf(
-                                "let*",
-                                listOf(
-                                    listOf(
-                                        "ncap",
-                                        "i64",
-                                        listOf("if", listOf("==", "v_cap", 64L), 512L, listOf("shl", "v_cap", 1L))
-                                    ),
-                                    listOf("nbytes", "i64", listOf("shl", "ncap", 3L)),
-                                    listOf("nv", "i64", listOf("sys", "mmap", 0L, "nbytes", 3L, 34L, -1L, 0L))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("or", listOf("<=", "nv", 0L), listOf("u>", "nv", -4096L)),
-                                    listOf("progn", listOf("set!", "res", 4L), listOf("break"))
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(listOf("nmask", "i64", listOf("-", "ncap", 1L)), listOf("ri", "i64", 0L)),
-                                    listOf(
-                                        "while",
-                                        listOf("<", "ri", "v_cap"),
-                                        listOf(
-                                            "let",
-                                            listOf(listOf("ek", "i64", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "ri", 8L, 0L))),
-                                            listOf(
-                                                "if",
-                                                listOf("!=", "ek", 0L),
-                                                listOf(
-                                                    "let*",
-                                                    listOf(
-                                                        listOf("rk", "i64", listOf("shr", "ek", 3L)),
-                                                        listOf(
-                                                            "rj",
-                                                            "i64",
-                                                            listOf(
-                                                                "and",
-                                                                listOf("*", listOf("xor", "rk", listOf("shr", "rk", 30L)), -7046029254386353131L),
-                                                                "nmask"
-                                                            )
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "while",
-                                                        listOf("!=", listOf("loadx", "i64", listOf("i64->ptr", "nv"), "rj", 8L, 0L), 0L),
-                                                        listOf("set!", "rj", listOf("and", listOf("+", "rj", 1L), "nmask"))
-                                                    ),
-                                                    listOf("storex", "i64", listOf("i64->ptr", "nv"), "rj", 8L, 0L, "ek")
-                                                )
-                                            )
-                                        ),
-                                        listOf("set!", "ri", listOf("+", "ri", 1L))
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("!=", "v_cap", 64L),
-                                        listOf("sys-void", "munmap", "v_ptr", listOf("shl", "v_cap", 3L))
-                                    ),
-                                    listOf("set!", "v_ptr", "nv"),
-                                    listOf("set!", "v_cap", "ncap"),
-                                    listOf(
-                                        "set!",
-                                        "idx",
-                                        listOf(
-                                            "and",
-                                            listOf("*", listOf("xor", "hk", listOf("shr", "hk", 30L)), -7046029254386353131L),
-                                            "nmask"
-                                        )
-                                    ),
-                                    listOf(
-                                        "while",
-                                        listOf("!=", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L), 0L),
-                                        listOf("set!", "idx", listOf("and", listOf("+", "idx", 1L), "nmask"))
-                                    )
-                                )
-                            )
-                        ),
-                        listOf("storex", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L, "cur"),
-                        listOf("set!", "v_len", listOf("+", "v_len", 1L))
-                    ),
-                    listOf(
-                        "let",
-                        listOf(listOf("tg", "i64", listOf("and", "cur", 7L))),
-                        listOf(
-                            "if",
-                            listOf("==", "tg", 1L),
-                            listOf(
-                                "let*",
-                                listOf(
-                                    listOf("op", "ptr", listOf("i64->ptr", listOf("-", "cur", 1L))),
-                                    listOf("hd", "i64", listOf("load", "i64", "op", 8L)),
-                                    listOf("tl", "i64", listOf("load", "i64", "op", 16L)),
-                                    listOf("hc", "i64", listOf("call", "rt_core_nan_cand", "hd"))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("==", "hc", 2L),
-                                    listOf("progn", listOf("set!", "res", 1L), listOf("break"))
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("==", "hc", 1L),
-                                    listOf(
-                                        "progn",
-                                        listOf(
-                                            "if",
-                                            listOf(">=", "s_len", "s_cap"),
-                                            listOf(
-                                                "let*",
-                                                listOf(
-                                                    listOf(
-                                                        "ncap",
-                                                        "i64",
-                                                        listOf("if", listOf("==", "s_cap", 64L), 512L, listOf("shl", "s_cap", 1L))
-                                                    ),
-                                                    listOf("ns", "i64", listOf("sys", "mmap", 0L, listOf("shl", "ncap", 3L), 3L, 34L, -1L, 0L))
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf("or", listOf("<=", "ns", 0L), listOf("u>", "ns", -4096L)),
-                                                    listOf("progn", listOf("set!", "res", 4L), listOf("break"))
-                                                ),
-                                                listOf(
-                                                    "memcpy",
-                                                    listOf("i64->ptr", "ns"),
-                                                    listOf("i64->ptr", "s_ptr"),
-                                                    listOf("shl", "s_len", 3L)
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf("!=", "s_cap", 64L),
-                                                    listOf("sys-void", "munmap", "s_ptr", listOf("shl", "s_cap", 3L))
-                                                ),
-                                                listOf("set!", "s_ptr", "ns"),
-                                                listOf("set!", "s_cap", "ncap")
-                                            )
-                                        ),
-                                        listOf("storex", "i64", listOf("i64->ptr", "s_ptr"), "s_len", 8L, 0L, "hd"),
-                                        listOf("set!", "s_len", listOf("+", "s_len", 1L))
-                                    )
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(listOf("tc_c", "i64", listOf("call", "rt_core_nan_cand", "tl"))),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "tc_c", 2L),
-                                        listOf("progn", listOf("set!", "res", 1L), listOf("break"))
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "tc_c", 1L),
-                                        listOf("progn", listOf("set!", "cur", "tl"), listOf("continue"))
-                                    )
-                                ),
-                                listOf("set!", "cur", 0L),
-                                listOf("continue")
-                            )
-                        ),
-                        xaAirRtCoreHasNanBoxedStep(),
-                        listOf("set!", "cur", 0L)
+                        "and",
+                        listOf("*", listOf("xor", "hk", listOf("shr", "hk", 30L)), -7046029254386353131L),
+                        "mask"
                     )
                 ),
-                listOf(
-                    "if",
-                    listOf("!=", "v_cap", 64L),
-                    listOf("sys-void", "munmap", "v_ptr", listOf("shl", "v_cap", 3L))
-                ),
-                listOf(
-                    "if",
-                    listOf("!=", "s_cap", 64L),
-                    listOf("sys-void", "munmap", "s_ptr", listOf("shl", "s_cap", 3L))
-                ),
-                listOf(
-                    "if",
-                    listOf("==", "res", 4L),
-                    listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret", 0L))
-                ),
-                listOf("ret", "res")
-            )
-        )
-    )
-}
-
-// Core pair and list routines rt_equal_bool through rt_equal_slow (part 5 of 6 of xa-air-rt-core-list-routines).
-private fun xaAirRtCoreListPart5(): Any? {
-    return listOf(
-        listOf(
-            "routine",
-            "rt_equal_bool",
-            listOf(listOf("a", "val"), listOf("b", "val")),
-            "->",
-            listOf("i64"),
+                listOf("seen", "i64", 0L)
+            ),
             listOf(
-                "let",
-                listOf(listOf("ca", "val", "a"), listOf("cb", "val", "b")),
+                "while",
+                listOf("==", 1L, 1L),
                 listOf(
-                    "while",
-                    listOf("==", 1L, 1L),
+                    "let",
+                    listOf(listOf("ek", "i64", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L))),
+                    listOf(
+                        "if",
+                        listOf("==", "ek", "cur"),
+                        listOf("progn", listOf("set!", "seen", 1L), listOf("break"))
+                    ),
+                    listOf("if", listOf("==", "ek", 0L), listOf("break")),
+                    listOf("set!", "idx", listOf("and", listOf("+", "idx", 1L), "mask"))
+                )
+            ),
+            listOf(
+                "if",
+                listOf("!=", "seen", 0L),
+                listOf("progn", listOf("set!", "cur", 0L), listOf("continue"))
+            ),
+            listOf(
+                "if",
+                listOf(">=", listOf("shl", "v_len", 1L), "v_cap"),
+                listOf(
+                    "let*",
+                    listOf(
+                        listOf(
+                            "ncap",
+                            "i64",
+                            listOf("if", listOf("==", "v_cap", 64L), 512L, listOf("shl", "v_cap", 1L))
+                        ),
+                        listOf("nbytes", "i64", listOf("shl", "ncap", 3L)),
+                        listOf("nv", "i64", listOf("sys", "mmap", 0L, "nbytes", 3L, 34L, -1L, 0L))
+                    ),
+                    listOf(
+                        "if",
+                        listOf("or", listOf("<=", "nv", 0L), listOf("u>", "nv", -4096L)),
+                        listOf("progn", listOf("set!", "res", 4L), listOf("break"))
+                    ),
                     listOf(
                         "let",
+                        listOf(listOf("nmask", "i64", listOf("-", "ncap", 1L)), listOf("ri", "i64", 0L)),
                         listOf(
-                            listOf("wa", "i64", listOf("val->i64", "ca")),
-                            listOf("wb", "i64", listOf("val->i64", "cb"))
-                        ),
-                        listOf(
-                            "if",
-                            listOf("==", "wa", "wb"),
+                            "while",
+                            listOf("<", "ri", "v_cap"),
                             listOf(
                                 "let",
-                                listOf(listOf("t0", "i64", listOf("and", "wa", 7L))),
-                                listOf("if", listOf("and", listOf("!=", "t0", 1L), listOf("!=", "t0", 5L)), listOf("ret", 1L)),
+                                listOf(listOf("ek", "i64", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "ri", 8L, 0L))),
                                 listOf(
-                                    "let",
-                                    listOf(listOf("sk", "i64", listOf("call", "rt_core_eq_self_kind", "wa"))),
-                                    listOf("if", listOf("==", "sk", 0L), listOf("ret", 1L)),
+                                    "if",
+                                    listOf("!=", "ek", 0L),
                                     listOf(
-                                        "if",
-                                        listOf("==", "sk", 2L),
-                                        listOf("ret", listOf("if", listOf("==", listOf("call", "rt_core_has_nan", "wa"), 0L), 1L, 0L))
-                                    )
-                                )
-                            )
-                        ),
-                        listOf(
-                            "let",
-                            listOf(
-                                listOf("ta", "i64", listOf("and", "wa", 7L)),
-                                listOf("tb", "i64", listOf("and", "wb", 7L))
-                            ),
-                            listOf("if", listOf("!=", "ta", "tb"), listOf("ret", 0L)),
-                            listOf(
-                                "if",
-                                listOf("==", "ta", 2L),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("oa", "i64", listOf("-", "wa", 2L)),
-                                        listOf("ob", "i64", listOf("-", "wb", 2L)),
-                                        listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "oa"), 8L)),
-                                        listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "ob"), 8L))
-                                    ),
-                                    listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
-                                    listOf(
-                                        "let",
+                                        "let*",
                                         listOf(
-                                            listOf("pa", "i64", listOf("+", "oa", 16L)),
-                                            listOf("pb", "i64", listOf("+", "ob", 16L)),
-                                            listOf("k", "i64", 0L)
-                                        ),
-                                        listOf(
-                                            "if",
-                                            listOf(">=", "la", 8L),
+                                            listOf("rk", "i64", listOf("shr", "ek", 3L)),
                                             listOf(
-                                                "progn",
+                                                "rj",
+                                                "i64",
                                                 listOf(
-                                                    "while",
-                                                    listOf("<=", listOf("+", "k", 8L), "la"),
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "!=",
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "pa", "k")), 0L),
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "pb", "k")), 0L)
-                                                        ),
-                                                        listOf("ret", 0L)
-                                                    ),
-                                                    listOf("set!", "k", listOf("+", "k", 8L))
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "!=",
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "pa", listOf("-", "la", 8L))), 0L),
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "pb", listOf("-", "la", 8L))), 0L)
-                                                    ),
-                                                    listOf("ret", 0L)
-                                                ),
-                                                listOf("ret", 1L)
-                                            )
-                                        ),
-                                        listOf(
-                                            "if",
-                                            listOf(">=", "la", 4L),
-                                            listOf(
-                                                "progn",
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "!=",
-                                                        listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "pa"), 0L)),
-                                                        listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "pb"), 0L))
-                                                    ),
-                                                    listOf("ret", 0L)
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "!=",
-                                                        listOf(
-                                                            "zext",
-                                                            "i64",
-                                                            listOf("load", "i32", listOf("i64->ptr", listOf("+", "pa", listOf("-", "la", 4L))), 0L)
-                                                        ),
-                                                        listOf(
-                                                            "zext",
-                                                            "i64",
-                                                            listOf("load", "i32", listOf("i64->ptr", listOf("+", "pb", listOf("-", "la", 4L))), 0L)
-                                                        )
-                                                    ),
-                                                    listOf("ret", 0L)
-                                                ),
-                                                listOf("ret", 1L)
+                                                    "and",
+                                                    listOf("*", listOf("xor", "rk", listOf("shr", "rk", 30L)), -7046029254386353131L),
+                                                    "nmask"
+                                                )
                                             )
                                         ),
                                         listOf(
                                             "while",
-                                            listOf("<", "k", "la"),
-                                            listOf(
-                                                "let",
-                                                listOf(
-                                                    listOf("ba", "i8", listOf("load", "i8", listOf("i64->ptr", "pa"), "k")),
-                                                    listOf("bb", "i8", listOf("load", "i8", listOf("i64->ptr", "pb"), "k"))
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf("!=", listOf("zext", "i64", "ba"), listOf("zext", "i64", "bb")),
-                                                    listOf("ret", 0L)
-                                                ),
-                                                listOf("set!", "k", listOf("+", "k", 1L))
-                                            )
-                                        )
-                                    ),
-                                    listOf("ret", 1L)
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf("==", "ta", 3L),
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf("sa", "val", listOf("call", "rt_b_symbol_to_string", "ca")),
-                                        listOf("sb", "val", listOf("call", "rt_b_symbol_to_string", "cb"))
-                                    ),
-                                    listOf("tailcall", "rt_equal_bool", "sa", "sb")
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf("==", "ta", 1L),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("ha", "val", listOf("load", "val", listOf("i64->ptr", listOf("-", "wa", 1L)), 8L)),
-                                        listOf("hb", "val", listOf("load", "val", listOf("i64->ptr", listOf("-", "wb", 1L)), 8L))
-                                    ),
-                                    listOf("if", listOf("==", listOf("call", "rt_equal_bool", "ha", "hb"), 0L), listOf("ret", 0L)),
-                                    listOf(
-                                        "set!",
-                                        "ca",
-                                        listOf("load", "val", listOf("i64->ptr", listOf("-", listOf("val->i64", "ca"), 1L)), 16L)
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "cb",
-                                        listOf("load", "val", listOf("i64->ptr", listOf("-", listOf("val->i64", "cb"), 1L)), 16L)
-                                    ),
-                                    listOf("continue")
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf("==", "ta", 5L),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("pa_i", "i64", listOf("-", "wa", 5L)),
-                                        listOf("pb_i", "i64", listOf("-", "wb", 5L)),
-                                        listOf("ha", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 0L)),
-                                        listOf("hb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 0L)),
-                                        listOf("suba", "i64", listOf("and", "ha", 248L)),
-                                        listOf("subb", "i64", listOf("and", "hb", 248L))
-                                    ),
-                                    listOf("if", listOf("!=", "suba", "subb"), listOf("ret", 0L)),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "suba", 216L),
-                                        listOf(
-                                            "ret",
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "f==",
-                                                    listOf("load", "f64", listOf("i64->ptr", "pa_i"), 8L),
-                                                    listOf("load", "f64", listOf("i64->ptr", "pb_i"), 8L)
-                                                ),
-                                                1L,
-                                                0L
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "suba", 56L),
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
-                                                listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
-                                            ),
-                                            listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("k", "i64", 0L)),
-                                                listOf(
-                                                    "while",
-                                                    listOf("<", "k", "la"),
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "not",
-                                                            listOf(
-                                                                "f==",
-                                                                listOf("loadx", "f64", listOf("i64->ptr", "pa_i"), "k", 8L, 16L),
-                                                                listOf("loadx", "f64", listOf("i64->ptr", "pb_i"), "k", 8L, 16L)
-                                                            )
-                                                        ),
-                                                        listOf("ret", 0L)
-                                                    ),
-                                                    listOf("set!", "k", listOf("+", "k", 1L))
-                                                ),
-                                                listOf("ret", 1L)
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "suba", 88L),
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
-                                                listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
-                                            ),
-                                            listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("k", "i64", 0L)),
-                                                listOf(
-                                                    "while",
-                                                    listOf("<", "k", "la"),
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "not",
-                                                            listOf(
-                                                                "f==",
-                                                                listOf("f32->f64", listOf("loadx", "f32", listOf("i64->ptr", "pa_i"), "k", 4L, 16L)),
-                                                                listOf("f32->f64", listOf("loadx", "f32", listOf("i64->ptr", "pb_i"), "k", 4L, 16L))
-                                                            )
-                                                        ),
-                                                        listOf("ret", 0L)
-                                                    ),
-                                                    listOf("set!", "k", listOf("+", "k", 1L))
-                                                ),
-                                                listOf("ret", 1L)
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "suba", 120L),
-                                        listOf(
-                                            "progn",
-                                            listOf("if", listOf("!=", "ha", "hb"), listOf("ret", 0L)),
-                                            listOf(
-                                                "let",
-                                                listOf(
-                                                    listOf("s0a", "val", listOf("load", "val", listOf("i64->ptr", "pa_i"), 8L)),
-                                                    listOf("s0b", "val", listOf("load", "val", listOf("i64->ptr", "pb_i"), 8L))
-                                                ),
-                                                listOf(
-                                                    "if",
-                                                    listOf("!=", listOf("val->i64", "s0a"), listOf("val->i64", "s0b")),
-                                                    listOf("if", listOf("==", listOf("call", "rt_equal_bool", "s0a", "s0b"), 0L), listOf("ret", 0L))
-                                                )
-                                            ),
-                                            listOf(
-                                                "let",
-                                                listOf(
-                                                    listOf("n", "i64", listOf("shr", listOf("-", listOf("shr", "ha", 8L), 16L), 3L)),
-                                                    listOf("k", "i64", 0L)
-                                                ),
-                                                listOf(
-                                                    "while",
-                                                    listOf("<", "k", "n"),
-                                                    listOf(
-                                                        "let",
-                                                        listOf(
-                                                            listOf("pa_c", "i64", listOf("-", listOf("val->i64", "ca"), 5L)),
-                                                            listOf("pb_c", "i64", listOf("-", listOf("val->i64", "cb"), 5L))
-                                                        ),
-                                                        listOf(
-                                                            "if",
-                                                            listOf(
-                                                                "not",
-                                                                listOf(
-                                                                    "f==",
-                                                                    listOf("loadx", "f64", listOf("i64->ptr", "pa_c"), "k", 8L, 16L),
-                                                                    listOf("loadx", "f64", listOf("i64->ptr", "pb_c"), "k", 8L, 16L)
-                                                                )
-                                                            ),
-                                                            listOf("ret", 0L)
-                                                        )
-                                                    ),
-                                                    listOf("set!", "k", listOf("+", "k", 1L))
-                                                ),
-                                                listOf("ret", 1L)
-                                            )
-                                        )
-                                    ),
-                                    listOf("if", listOf("!=", "suba", 104L), listOf("ret", 0L)),
-                                    listOf(
-                                        "let",
-                                        listOf(
-                                            listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
-                                            listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
+                                            listOf("!=", listOf("loadx", "i64", listOf("i64->ptr", "nv"), "rj", 8L, 0L), 0L),
+                                            listOf("set!", "rj", listOf("and", listOf("+", "rj", 1L), "nmask"))
                                         ),
-                                        listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
-                                        listOf(
-                                            "let",
-                                            listOf(listOf("k", "i64", 0L)),
-                                            listOf(
-                                                "while",
-                                                listOf("<", "k", "la"),
-                                                listOf(
-                                                    "let",
-                                                    listOf(
-                                                        listOf(
-                                                            "ea",
-                                                            "val",
-                                                            listOf(
-                                                                "loadx",
-                                                                "val",
-                                                                listOf("i64->ptr", listOf("-", listOf("val->i64", "ca"), 5L)),
-                                                                "k",
-                                                                8L,
-                                                                16L
-                                                            )
-                                                        ),
-                                                        listOf(
-                                                            "eb",
-                                                            "val",
-                                                            listOf(
-                                                                "loadx",
-                                                                "val",
-                                                                listOf("i64->ptr", listOf("-", listOf("val->i64", "cb"), 5L)),
-                                                                "k",
-                                                                8L,
-                                                                16L
-                                                            )
-                                                        )
-                                                    ),
-                                                    listOf("if", listOf("==", listOf("call", "rt_equal_bool", "ea", "eb"), 0L), listOf("ret", 0L)),
-                                                    listOf("set!", "k", listOf("+", "k", 1L))
-                                                )
-                                            )
-                                        ),
-                                        listOf("ret", 1L)
+                                        listOf("storex", "i64", listOf("i64->ptr", "nv"), "rj", 8L, 0L, "ek")
                                     )
                                 )
                             ),
-                            listOf("ret", 0L)
+                            listOf("set!", "ri", listOf("+", "ri", 1L))
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", "v_cap", 64L),
+                            listOf("sys-void", "munmap", "v_ptr", listOf("shl", "v_cap", 3L))
+                        ),
+                        listOf("set!", "v_ptr", "nv"),
+                        listOf("set!", "v_cap", "ncap"),
+                        listOf(
+                            "set!",
+                            "idx",
+                            listOf(
+                                "and",
+                                listOf("*", listOf("xor", "hk", listOf("shr", "hk", 30L)), -7046029254386353131L),
+                                "nmask"
+                            )
+                        ),
+                        listOf(
+                            "while",
+                            listOf("!=", listOf("loadx", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L), 0L),
+                            listOf("set!", "idx", listOf("and", listOf("+", "idx", 1L), "nmask"))
                         )
                     )
-                ),
-                listOf("ret", 0L)
-            )
+                )
+            ),
+            listOf("storex", "i64", listOf("i64->ptr", "v_ptr"), "idx", 8L, 0L, "cur"),
+            listOf("set!", "v_len", listOf("+", "v_len", 1L))
         ),
         listOf(
-            "routine",
-            "rt_equal_slow",
-            listOf(listOf("a", "val"), listOf("b", "val")),
-            "->",
-            listOf("val"),
-            listOf("attrs", "noguard"),
+            "let",
+            listOf(listOf("tg", "i64", listOf("and", "cur", 7L))),
             listOf(
-                "ret",
+                "if",
+                listOf("==", "tg", 1L),
                 listOf(
-                    "if",
-                    listOf("!=", listOf("call", "rt_equal_bool", "a", "b"), 0L),
-                    listOf("true"),
-                    listOf(null)
-                )
-            )
-        )
-    )
-}
-
-// Core pair and list routines rt_b_equal (part 6 of 6 of xa-air-rt-core-list-routines).
-private fun xaAirRtCoreListPart6(): Any? {
-    return listOf(
-        listOf(
-            "routine",
-            "rt_b_equal",
-            listOf(listOf("a", "val"), listOf("b", "val")),
-            "->",
-            listOf("val"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(
-                    listOf("wa", "i64", listOf("val->i64", "a")),
-                    listOf("wb", "i64", listOf("val->i64", "b"))
-                ),
-                listOf(
-                    "if",
-                    listOf("==", "wa", "wb"),
+                    "let*",
                     listOf(
-                        "progn",
-                        listOf("if", listOf("!=", listOf("and", "wa", 3L), 1L), listOf("ret", listOf("true"))),
-                        listOf("tailcall", "rt_equal_slow", "a", "b")
-                    )
-                ),
-                listOf(
-                    "if",
-                    listOf("!=", listOf("and", listOf("xor", "wa", "wb"), 7L), 0L),
-                    listOf("ret", listOf(null))
-                ),
-                listOf(
-                    "let",
-                    listOf(listOf("ta", "i64", listOf("and", "wa", 7L))),
+                        listOf("op", "ptr", listOf("i64->ptr", listOf("-", "cur", 1L))),
+                        listOf("hd", "i64", listOf("load", "i64", "op", 8L)),
+                        listOf("tl", "i64", listOf("load", "i64", "op", 16L)),
+                        listOf("hc", "i64", listOf("call", "rt_core_nan_cand", "hd"))
+                    ),
                     listOf(
                         "if",
-                        listOf("==", "ta", 2L),
+                        listOf("==", "hc", 2L),
+                        listOf("progn", listOf("set!", "res", 1L), listOf("break"))
+                    ),
+                    listOf(
+                        "if",
+                        listOf("==", "hc", 1L),
                         listOf(
                             "progn",
                             listOf(
                                 "if",
-                                listOf("==", listOf("tc-load", "sandbox"), 2L),
-                                listOf("tailcall", "rt_equal_slow", "a", "b")
-                            ),
-                            listOf(
-                                "let",
-                                listOf(listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "wa"), 6L))),
+                                listOf(">=", "s_len", "s_cap"),
                                 listOf(
-                                    "if",
-                                    listOf("!=", "la", listOf("load", "i64", listOf("i64->ptr", "wb"), 6L)),
-                                    listOf("ret", listOf(null))
-                                ),
-                                listOf("if", listOf("==", "la", 0L), listOf("ret", listOf("true"))),
-                                listOf(
-                                    "if",
-                                    listOf("u<=", "la", 8L),
+                                    "let*",
                                     listOf(
-                                        "let",
                                         listOf(
-                                            listOf(
-                                                "diff",
-                                                "i64",
-                                                listOf(
-                                                    "xor",
-                                                    listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
-                                                    listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
-                                                )
-                                            ),
-                                            listOf("mask", "i64", listOf("shr", -1L, listOf("shl", listOf("-", 8L, "la"), 3L)))
+                                            "ncap",
+                                            "i64",
+                                            listOf("if", listOf("==", "s_cap", 64L), 512L, listOf("shl", "s_cap", 1L))
                                         ),
-                                        listOf(
-                                            "ret",
-                                            listOf("if", listOf("==", listOf("and", "diff", "mask"), 0L), listOf("true"), listOf(null))
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("u<=", "la", 16L),
-                                    listOf(
-                                        "let",
-                                        listOf(
-                                            listOf(
-                                                "d0",
-                                                "i64",
-                                                listOf(
-                                                    "xor",
-                                                    listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
-                                                    listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
-                                                )
-                                            ),
-                                            listOf(
-                                                "d1",
-                                                "i64",
-                                                listOf(
-                                                    "xor",
-                                                    listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), 6L),
-                                                    listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), 6L)
-                                                )
-                                            )
-                                        ),
-                                        listOf(
-                                            "ret",
-                                            listOf("if", listOf("==", listOf("or", "d0", "d1"), 0L), listOf("true"), listOf(null))
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "impl",
-                                    listOf(
-                                        "x86-64",
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf("pa", "ptr", listOf("i64->ptr", listOf("+", "wa", 14L))),
-                                                listOf("pb", "ptr", listOf("i64->ptr", listOf("+", "wb", 14L)))
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf("u<=", "la", 32L),
-                                                listOf(
-                                                    "ret",
-                                                    listOf(
-                                                        "select",
-                                                        listOf(
-                                                            "==",
-                                                            listOf(
-                                                                "and",
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 0L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)
-                                                                    )
-                                                                ),
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
-                                                                    )
-                                                                )
-                                                            ),
-                                                            65535L
-                                                        ),
-                                                        listOf("true"),
-                                                        listOf(null)
-                                                    )
-                                                )
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "and",
-                                                    listOf("u>=", "la", 64L),
-                                                    listOf(
-                                                        "!=",
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L),
-                                                        0L
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "progn",
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "!=",
-                                                            listOf(
-                                                                "and",
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 32L), "pa", listOf("-", "la", 64L)),
-                                                                        listOf("vload", listOf("vec", "i8", 32L), "pb", listOf("-", "la", 64L))
-                                                                    )
-                                                                ),
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 32L), "pa", listOf("-", "la", 32L)),
-                                                                        listOf("vload", listOf("vec", "i8", 32L), "pb", listOf("-", "la", 32L))
-                                                                    )
-                                                                )
-                                                            ),
-                                                            4294967295L
-                                                        ),
-                                                        listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
-                                                    ),
-                                                    listOf(
-                                                        "let",
-                                                        listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 6L))),
-                                                        listOf(
-                                                            "while",
-                                                            listOf(">", "k", 0L),
-                                                            listOf(
-                                                                "if",
-                                                                listOf(
-                                                                    "!=",
-                                                                    listOf(
-                                                                        "and",
-                                                                        listOf(
-                                                                            "vmask",
-                                                                            listOf(
-                                                                                "veq",
-                                                                                listOf("vload", listOf("vec", "i8", 32L), "pa", 0L),
-                                                                                listOf("vload", listOf("vec", "i8", 32L), "pb", 0L)
-                                                                            )
-                                                                        ),
-                                                                        listOf(
-                                                                            "vmask",
-                                                                            listOf(
-                                                                                "veq",
-                                                                                listOf("vload", listOf("vec", "i8", 32L), "pa", 32L),
-                                                                                listOf("vload", listOf("vec", "i8", 32L), "pb", 32L)
-                                                                            )
-                                                                        )
-                                                                    ),
-                                                                    4294967295L
-                                                                ),
-                                                                listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
-                                                            ),
-                                                            listOf("set!", "pa", listOf("ptr+", "pa", 64L)),
-                                                            listOf("set!", "pb", listOf("ptr+", "pb", 64L)),
-                                                            listOf("set!", "k", listOf("-", "k", 1L))
-                                                        )
-                                                    ),
-                                                    listOf("vzeroupper"),
-                                                    listOf("ret", listOf("true"))
-                                                )
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "!=",
-                                                    listOf(
-                                                        "and",
-                                                        listOf(
-                                                            "vmask",
-                                                            listOf(
-                                                                "veq",
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 32L)),
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 32L))
-                                                            )
-                                                        ),
-                                                        listOf(
-                                                            "vmask",
-                                                            listOf(
-                                                                "veq",
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
-                                                            )
-                                                        )
-                                                    ),
-                                                    65535L
-                                                ),
-                                                listOf("ret", listOf(null))
-                                            ),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 5L))),
-                                                listOf(
-                                                    "while",
-                                                    listOf(">", "k", 0L),
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "!=",
-                                                            listOf(
-                                                                "and",
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 0L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)
-                                                                    )
-                                                                ),
-                                                                listOf(
-                                                                    "vmask",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 16L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 16L)
-                                                                    )
-                                                                )
-                                                            ),
-                                                            65535L
-                                                        ),
-                                                        listOf("ret", listOf(null))
-                                                    ),
-                                                    listOf("set!", "pa", listOf("ptr+", "pa", 32L)),
-                                                    listOf("set!", "pb", listOf("ptr+", "pb", 32L)),
-                                                    listOf("set!", "k", listOf("-", "k", 1L))
-                                                )
-                                            ),
-                                            listOf("ret", listOf("true"))
-                                        )
+                                        listOf("ns", "i64", listOf("sys", "mmap", 0L, listOf("shl", "ncap", 3L), 3L, 34L, -1L, 0L))
                                     ),
-                                    listOf(
-                                        "aarch64",
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf("pa", "ptr", listOf("i64->ptr", listOf("+", "wa", 14L))),
-                                                listOf("pb", "ptr", listOf("i64->ptr", listOf("+", "wb", 14L)))
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf("u<=", "la", 32L),
-                                                listOf(
-                                                    "ret",
-                                                    listOf(
-                                                        "select",
-                                                        listOf(
-                                                            "==",
-                                                            listOf(
-                                                                "vred",
-                                                                "max",
-                                                                listOf(
-                                                                    "vadd",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 0L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)
-                                                                    ),
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
-                                                                    )
-                                                                )
-                                                            ),
-                                                            -2L
-                                                        ),
-                                                        listOf("true"),
-                                                        listOf(null)
-                                                    )
-                                                )
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "!=",
-                                                    listOf(
-                                                        "vred",
-                                                        "max",
-                                                        listOf(
-                                                            "vadd",
-                                                            listOf(
-                                                                "veq",
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 32L)),
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 32L))
-                                                            ),
-                                                            listOf(
-                                                                "veq",
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
-                                                                listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
-                                                            )
-                                                        )
-                                                    ),
-                                                    -2L
-                                                ),
-                                                listOf("ret", listOf(null))
-                                            ),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 5L))),
-                                                listOf(
-                                                    "while",
-                                                    listOf(">", "k", 0L),
-                                                    listOf(
-                                                        "if",
-                                                        listOf(
-                                                            "!=",
-                                                            listOf(
-                                                                "vred",
-                                                                "max",
-                                                                listOf(
-                                                                    "vadd",
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 0L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)
-                                                                    ),
-                                                                    listOf(
-                                                                        "veq",
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pa", 16L),
-                                                                        listOf("vload", listOf("vec", "i8", 16L), "pb", 16L)
-                                                                    )
-                                                                )
-                                                            ),
-                                                            -2L
-                                                        ),
-                                                        listOf("ret", listOf(null))
-                                                    ),
-                                                    listOf("set!", "pa", listOf("ptr+", "pa", 32L)),
-                                                    listOf("set!", "pb", listOf("ptr+", "pb", 32L)),
-                                                    listOf("set!", "k", listOf("-", "k", 1L))
-                                                )
-                                            ),
-                                            listOf("ret", listOf("true"))
-                                        )
-                                    ),
-                                    listOf(
-                                        "portable",
-                                        listOf(
-                                            "if",
-                                            listOf("u<=", "la", 32L),
-                                            listOf(
-                                                "ret",
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "and",
-                                                        listOf(
-                                                            "==",
-                                                            listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
-                                                            listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
-                                                        ),
-                                                        listOf(
-                                                            "==",
-                                                            listOf("load", "i64", listOf("i64->ptr", "wa"), 22L),
-                                                            listOf("load", "i64", listOf("i64->ptr", "wb"), 22L)
-                                                        ),
-                                                        listOf(
-                                                            "==",
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), -2L),
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), -2L)
-                                                        ),
-                                                        listOf(
-                                                            "==",
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), 6L),
-                                                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), 6L)
-                                                        )
-                                                    ),
-                                                    listOf("true"),
-                                                    listOf(null)
-                                                )
-                                            )
-                                        ),
-                                        listOf(
-                                            "let",
-                                            listOf(listOf("k", "i64", 0L), listOf("lim", "i64", listOf("-", "la", 8L))),
-                                            listOf(
-                                                "while",
-                                                listOf("u<", "k", "lim"),
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "!=",
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "k")), 14L),
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "k")), 14L)
-                                                    ),
-                                                    listOf("ret", listOf(null))
-                                                ),
-                                                listOf("set!", "k", listOf("+", "k", 8L))
-                                            ),
-                                            listOf(
-                                                "ret",
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "==",
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "lim")), 14L),
-                                                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "lim")), 14L)
-                                                    ),
-                                                    listOf("true"),
-                                                    listOf(null)
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        )
-                    ),
-                    listOf(
-                        "if",
-                        listOf("and", listOf("==", "ta", 5L), listOf("!=", listOf("tc-load", "sandbox"), 2L)),
-                        listOf(
-                            "let",
-                            listOf(listOf("sub", "i64", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wa"), -5L), 248L))),
-                            listOf(
-                                "if",
-                                listOf(
-                                    "and",
-                                    listOf("==", "sub", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wb"), -5L), 248L)),
-                                    listOf("or", listOf("==", "sub", 136L), listOf("==", "sub", 184L), listOf("==", "sub", 248L))
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(listOf("n", "i64", listOf("load", "i64", listOf("i64->ptr", "wa"), 3L))),
                                     listOf(
                                         "if",
-                                        listOf("!=", "n", listOf("load", "i64", listOf("i64->ptr", "wb"), 3L)),
-                                        listOf("ret", listOf(null))
+                                        listOf("or", listOf("<=", "ns", 0L), listOf("u>", "ns", -4096L)),
+                                        listOf("progn", listOf("set!", "res", 4L), listOf("break"))
                                     ),
                                     listOf(
-                                        "let",
-                                        listOf(
-                                            listOf(
-                                                "nb",
-                                                "i64",
-                                                listOf(
-                                                    "shl",
-                                                    "n",
-                                                    listOf(
-                                                        "select",
-                                                        listOf("==", "sub", 136L),
-                                                        3L,
-                                                        listOf("select", listOf("==", "sub", 184L), 2L, 0L)
-                                                    )
-                                                )
-                                            )
-                                        ),
-                                        listOf(
-                                            "tailcall",
-                                            "rt_w1d_eq_bytes_val",
-                                            listOf("+", "wa", 11L),
-                                            "nb",
-                                            listOf("+", "wb", 11L),
-                                            "nb"
-                                        )
-                                    )
+                                        "memcpy",
+                                        listOf("i64->ptr", "ns"),
+                                        listOf("i64->ptr", "s_ptr"),
+                                        listOf("shl", "s_len", 3L)
+                                    ),
+                                    listOf(
+                                        "if",
+                                        listOf("!=", "s_cap", 64L),
+                                        listOf("sys-void", "munmap", "s_ptr", listOf("shl", "s_cap", 3L))
+                                    ),
+                                    listOf("set!", "s_ptr", "ns"),
+                                    listOf("set!", "s_cap", "ncap")
                                 )
-                            )
+                            ),
+                            listOf("storex", "i64", listOf("i64->ptr", "s_ptr"), "s_len", 8L, 0L, "hd"),
+                            listOf("set!", "s_len", listOf("+", "s_len", 1L))
                         )
                     ),
                     listOf(
-                        "if",
-                        listOf("==", listOf("and", listOf("shr", 98L, "ta"), 1L), 0L),
-                        listOf("ret", listOf(null))
+                        "let",
+                        listOf(listOf("tc_c", "i64", listOf("call", "rt_core_nan_cand", "tl"))),
+                        listOf(
+                            "if",
+                            listOf("==", "tc_c", 2L),
+                            listOf("progn", listOf("set!", "res", 1L), listOf("break"))
+                        ),
+                        listOf(
+                            "if",
+                            listOf("==", "tc_c", 1L),
+                            listOf("progn", listOf("set!", "cur", "tl"), listOf("continue"))
+                        )
                     ),
-                    listOf("tailcall", "rt_equal_slow", "a", "b")
+                    listOf("set!", "cur", 0L),
+                    listOf("continue")
+                )
+            ),
+            xaAirRtCoreHasNanBoxedStep(),
+            listOf("set!", "cur", 0L)
+        )
+    ), listOf(
+        "if",
+        listOf("!=", "v_cap", 64L),
+        listOf("sys-void", "munmap", "v_ptr", listOf("shl", "v_cap", 3L))
+    ), listOf(
+        "if",
+        listOf("!=", "s_cap", 64L),
+        listOf("sys-void", "munmap", "s_ptr", listOf("shl", "s_cap", 3L))
+    ), listOf(
+        "if",
+        listOf("==", "res", 4L),
+        listOf("progn", listOf("call-void", "rt_gc_oom"), listOf("ret", 0L))
+    ), listOf("ret", "res"))))
+}
+
+// Core pair and list routines rt_equal_bool through rt_equal_slow (part 5 of 6 of xa-air-rt-core-list-routines).
+private fun xaAirRtCoreListPart5(): Any? {
+    return listOf(listOf("routine", "rt_equal_bool", listOf(listOf("a", "val"), listOf("b", "val")), "->", listOf("i64"), listOf("let", listOf(listOf("ca", "val", "a"), listOf("cb", "val", "b")), listOf("while", listOf("==", 1L, 1L), listOf("let", listOf(
+        listOf("wa", "i64", listOf("val->i64", "ca")),
+        listOf("wb", "i64", listOf("val->i64", "cb"))
+    ), listOf(
+        "if",
+        listOf("==", "wa", "wb"),
+        listOf(
+            "let",
+            listOf(listOf("t0", "i64", listOf("and", "wa", 7L))),
+            listOf("if", listOf("and", listOf("!=", "t0", 1L), listOf("!=", "t0", 5L)), listOf("ret", 1L)),
+            listOf(
+                "let",
+                listOf(listOf("sk", "i64", listOf("call", "rt_core_eq_self_kind", "wa"))),
+                listOf("if", listOf("==", "sk", 0L), listOf("ret", 1L)),
+                listOf(
+                    "if",
+                    listOf("==", "sk", 2L),
+                    listOf("ret", listOf("if", listOf("==", listOf("call", "rt_core_has_nan", "wa"), 0L), 1L, 0L))
                 )
             )
         )
-    )
+    ), listOf("let", listOf(
+        listOf("ta", "i64", listOf("and", "wa", 7L)),
+        listOf("tb", "i64", listOf("and", "wb", 7L))
+    ), listOf("if", listOf("!=", "ta", "tb"), listOf("ret", 0L)), listOf(
+        "if",
+        listOf("==", "ta", 2L),
+        listOf(
+            "let*",
+            listOf(
+                listOf("oa", "i64", listOf("-", "wa", 2L)),
+                listOf("ob", "i64", listOf("-", "wb", 2L)),
+                listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "oa"), 8L)),
+                listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "ob"), 8L))
+            ),
+            listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
+            listOf(
+                "let",
+                listOf(
+                    listOf("pa", "i64", listOf("+", "oa", 16L)),
+                    listOf("pb", "i64", listOf("+", "ob", 16L)),
+                    listOf("k", "i64", 0L)
+                ),
+                listOf(
+                    "if",
+                    listOf(">=", "la", 8L),
+                    listOf(
+                        "progn",
+                        listOf(
+                            "while",
+                            listOf("<=", listOf("+", "k", 8L), "la"),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "!=",
+                                    listOf("load", "i64", listOf("i64->ptr", listOf("+", "pa", "k")), 0L),
+                                    listOf("load", "i64", listOf("i64->ptr", listOf("+", "pb", "k")), 0L)
+                                ),
+                                listOf("ret", 0L)
+                            ),
+                            listOf("set!", "k", listOf("+", "k", 8L))
+                        ),
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "pa", listOf("-", "la", 8L))), 0L),
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "pb", listOf("-", "la", 8L))), 0L)
+                            ),
+                            listOf("ret", 0L)
+                        ),
+                        listOf("ret", 1L)
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(">=", "la", 4L),
+                    listOf(
+                        "progn",
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "pa"), 0L)),
+                                listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "pb"), 0L))
+                            ),
+                            listOf("ret", 0L)
+                        ),
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf(
+                                    "zext",
+                                    "i64",
+                                    listOf("load", "i32", listOf("i64->ptr", listOf("+", "pa", listOf("-", "la", 4L))), 0L)
+                                ),
+                                listOf(
+                                    "zext",
+                                    "i64",
+                                    listOf("load", "i32", listOf("i64->ptr", listOf("+", "pb", listOf("-", "la", 4L))), 0L)
+                                )
+                            ),
+                            listOf("ret", 0L)
+                        ),
+                        listOf("ret", 1L)
+                    )
+                ),
+                listOf(
+                    "while",
+                    listOf("<", "k", "la"),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("ba", "i8", listOf("load", "i8", listOf("i64->ptr", "pa"), "k")),
+                            listOf("bb", "i8", listOf("load", "i8", listOf("i64->ptr", "pb"), "k"))
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", listOf("zext", "i64", "ba"), listOf("zext", "i64", "bb")),
+                            listOf("ret", 0L)
+                        ),
+                        listOf("set!", "k", listOf("+", "k", 1L))
+                    )
+                )
+            ),
+            listOf("ret", 1L)
+        )
+    ), listOf(
+        "if",
+        listOf("==", "ta", 3L),
+        listOf(
+            "let",
+            listOf(
+                listOf("sa", "val", listOf("call", "rt_b_symbol_to_string", "ca")),
+                listOf("sb", "val", listOf("call", "rt_b_symbol_to_string", "cb"))
+            ),
+            listOf("tailcall", "rt_equal_bool", "sa", "sb")
+        )
+    ), listOf(
+        "if",
+        listOf("==", "ta", 1L),
+        listOf(
+            "let*",
+            listOf(
+                listOf("ha", "val", listOf("load", "val", listOf("i64->ptr", listOf("-", "wa", 1L)), 8L)),
+                listOf("hb", "val", listOf("load", "val", listOf("i64->ptr", listOf("-", "wb", 1L)), 8L))
+            ),
+            listOf("if", listOf("==", listOf("call", "rt_equal_bool", "ha", "hb"), 0L), listOf("ret", 0L)),
+            listOf(
+                "set!",
+                "ca",
+                listOf("load", "val", listOf("i64->ptr", listOf("-", listOf("val->i64", "ca"), 1L)), 16L)
+            ),
+            listOf(
+                "set!",
+                "cb",
+                listOf("load", "val", listOf("i64->ptr", listOf("-", listOf("val->i64", "cb"), 1L)), 16L)
+            ),
+            listOf("continue")
+        )
+    ), listOf(
+        "if",
+        listOf("==", "ta", 5L),
+        listOf(
+            "let*",
+            listOf(
+                listOf("pa_i", "i64", listOf("-", "wa", 5L)),
+                listOf("pb_i", "i64", listOf("-", "wb", 5L)),
+                listOf("ha", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 0L)),
+                listOf("hb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 0L)),
+                listOf("suba", "i64", listOf("and", "ha", 248L)),
+                listOf("subb", "i64", listOf("and", "hb", 248L))
+            ),
+            listOf("if", listOf("!=", "suba", "subb"), listOf("ret", 0L)),
+            listOf(
+                "if",
+                listOf("==", "suba", 216L),
+                listOf(
+                    "ret",
+                    listOf(
+                        "if",
+                        listOf(
+                            "f==",
+                            listOf("load", "f64", listOf("i64->ptr", "pa_i"), 8L),
+                            listOf("load", "f64", listOf("i64->ptr", "pb_i"), 8L)
+                        ),
+                        1L,
+                        0L
+                    )
+                )
+            ),
+            listOf(
+                "if",
+                listOf("==", "suba", 56L),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
+                        listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
+                    ),
+                    listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
+                    listOf(
+                        "let",
+                        listOf(listOf("k", "i64", 0L)),
+                        listOf(
+                            "while",
+                            listOf("<", "k", "la"),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "not",
+                                    listOf(
+                                        "f==",
+                                        listOf("loadx", "f64", listOf("i64->ptr", "pa_i"), "k", 8L, 16L),
+                                        listOf("loadx", "f64", listOf("i64->ptr", "pb_i"), "k", 8L, 16L)
+                                    )
+                                ),
+                                listOf("ret", 0L)
+                            ),
+                            listOf("set!", "k", listOf("+", "k", 1L))
+                        ),
+                        listOf("ret", 1L)
+                    )
+                )
+            ),
+            listOf(
+                "if",
+                listOf("==", "suba", 88L),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
+                        listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
+                    ),
+                    listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
+                    listOf(
+                        "let",
+                        listOf(listOf("k", "i64", 0L)),
+                        listOf(
+                            "while",
+                            listOf("<", "k", "la"),
+                            listOf(
+                                "if",
+                                listOf(
+                                    "not",
+                                    listOf(
+                                        "f==",
+                                        listOf("f32->f64", listOf("loadx", "f32", listOf("i64->ptr", "pa_i"), "k", 4L, 16L)),
+                                        listOf("f32->f64", listOf("loadx", "f32", listOf("i64->ptr", "pb_i"), "k", 4L, 16L))
+                                    )
+                                ),
+                                listOf("ret", 0L)
+                            ),
+                            listOf("set!", "k", listOf("+", "k", 1L))
+                        ),
+                        listOf("ret", 1L)
+                    )
+                )
+            ),
+            listOf(
+                "if",
+                listOf("==", "suba", 120L),
+                listOf(
+                    "progn",
+                    listOf("if", listOf("!=", "ha", "hb"), listOf("ret", 0L)),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("s0a", "val", listOf("load", "val", listOf("i64->ptr", "pa_i"), 8L)),
+                            listOf("s0b", "val", listOf("load", "val", listOf("i64->ptr", "pb_i"), 8L))
+                        ),
+                        listOf(
+                            "if",
+                            listOf("!=", listOf("val->i64", "s0a"), listOf("val->i64", "s0b")),
+                            listOf("if", listOf("==", listOf("call", "rt_equal_bool", "s0a", "s0b"), 0L), listOf("ret", 0L))
+                        )
+                    ),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf("n", "i64", listOf("shr", listOf("-", listOf("shr", "ha", 8L), 16L), 3L)),
+                            listOf("k", "i64", 0L)
+                        ),
+                        listOf(
+                            "while",
+                            listOf("<", "k", "n"),
+                            listOf(
+                                "let",
+                                listOf(
+                                    listOf("pa_c", "i64", listOf("-", listOf("val->i64", "ca"), 5L)),
+                                    listOf("pb_c", "i64", listOf("-", listOf("val->i64", "cb"), 5L))
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf(
+                                        "not",
+                                        listOf(
+                                            "f==",
+                                            listOf("loadx", "f64", listOf("i64->ptr", "pa_c"), "k", 8L, 16L),
+                                            listOf("loadx", "f64", listOf("i64->ptr", "pb_c"), "k", 8L, 16L)
+                                        )
+                                    ),
+                                    listOf("ret", 0L)
+                                )
+                            ),
+                            listOf("set!", "k", listOf("+", "k", 1L))
+                        ),
+                        listOf("ret", 1L)
+                    )
+                )
+            ),
+            listOf("if", listOf("!=", "suba", 104L), listOf("ret", 0L)),
+            listOf(
+                "let",
+                listOf(
+                    listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "pa_i"), 8L)),
+                    listOf("lb", "i64", listOf("load", "i64", listOf("i64->ptr", "pb_i"), 8L))
+                ),
+                listOf("if", listOf("!=", "la", "lb"), listOf("ret", 0L)),
+                listOf(
+                    "let",
+                    listOf(listOf("k", "i64", 0L)),
+                    listOf(
+                        "while",
+                        listOf("<", "k", "la"),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "ea",
+                                    "val",
+                                    listOf(
+                                        "loadx",
+                                        "val",
+                                        listOf("i64->ptr", listOf("-", listOf("val->i64", "ca"), 5L)),
+                                        "k",
+                                        8L,
+                                        16L
+                                    )
+                                ),
+                                listOf(
+                                    "eb",
+                                    "val",
+                                    listOf(
+                                        "loadx",
+                                        "val",
+                                        listOf("i64->ptr", listOf("-", listOf("val->i64", "cb"), 5L)),
+                                        "k",
+                                        8L,
+                                        16L
+                                    )
+                                )
+                            ),
+                            listOf("if", listOf("==", listOf("call", "rt_equal_bool", "ea", "eb"), 0L), listOf("ret", 0L)),
+                            listOf("set!", "k", listOf("+", "k", 1L))
+                        )
+                    )
+                ),
+                listOf("ret", 1L)
+            )
+        )
+    ), listOf("ret", 0L)))), listOf("ret", 0L))), listOf(
+        "routine",
+        "rt_equal_slow",
+        listOf(listOf("a", "val"), listOf("b", "val")),
+        "->",
+        listOf("val"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "ret",
+            listOf(
+                "if",
+                listOf("!=", listOf("call", "rt_equal_bool", "a", "b"), 0L),
+                listOf("true"),
+                listOf(null)
+            )
+        )
+    ))
+}
+
+// Core pair and list routines rt_b_equal (part 6 of 6 of xa-air-rt-core-list-routines).
+private fun xaAirRtCoreListPart6(): Any? {
+    return listOf(listOf("routine", "rt_b_equal", listOf(listOf("a", "val"), listOf("b", "val")), "->", listOf("val"), listOf("attrs", "noguard"), listOf("let", listOf(
+        listOf("wa", "i64", listOf("val->i64", "a")),
+        listOf("wb", "i64", listOf("val->i64", "b"))
+    ), listOf(
+        "if",
+        listOf("==", "wa", "wb"),
+        listOf(
+            "progn",
+            listOf("if", listOf("!=", listOf("and", "wa", 3L), 1L), listOf("ret", listOf("true"))),
+            listOf("tailcall", "rt_equal_slow", "a", "b")
+        )
+    ), listOf(
+        "if",
+        listOf("!=", listOf("and", listOf("xor", "wa", "wb"), 7L), 0L),
+        listOf("ret", listOf(null))
+    ), listOf("let", listOf(listOf("ta", "i64", listOf("and", "wa", 7L))), listOf("if", listOf("==", "ta", 2L), listOf("progn", listOf(
+        "if",
+        listOf("==", listOf("tc-load", "sandbox"), 2L),
+        listOf("tailcall", "rt_equal_slow", "a", "b")
+    ), listOf("let", listOf(listOf("la", "i64", listOf("load", "i64", listOf("i64->ptr", "wa"), 6L))), listOf(
+        "if",
+        listOf("!=", "la", listOf("load", "i64", listOf("i64->ptr", "wb"), 6L)),
+        listOf("ret", listOf(null))
+    ), listOf("if", listOf("==", "la", 0L), listOf("ret", listOf("true"))), listOf(
+        "if",
+        listOf("u<=", "la", 8L),
+        listOf(
+            "let",
+            listOf(
+                listOf(
+                    "diff",
+                    "i64",
+                    listOf(
+                        "xor",
+                        listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
+                        listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
+                    )
+                ),
+                listOf("mask", "i64", listOf("shr", -1L, listOf("shl", listOf("-", 8L, "la"), 3L)))
+            ),
+            listOf(
+                "ret",
+                listOf("if", listOf("==", listOf("and", "diff", "mask"), 0L), listOf("true"), listOf(null))
+            )
+        )
+    ), listOf(
+        "if",
+        listOf("u<=", "la", 16L),
+        listOf(
+            "let",
+            listOf(
+                listOf(
+                    "d0",
+                    "i64",
+                    listOf(
+                        "xor",
+                        listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
+                        listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
+                    )
+                ),
+                listOf(
+                    "d1",
+                    "i64",
+                    listOf(
+                        "xor",
+                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), 6L),
+                        listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), 6L)
+                    )
+                )
+            ),
+            listOf(
+                "ret",
+                listOf("if", listOf("==", listOf("or", "d0", "d1"), 0L), listOf("true"), listOf(null))
+            )
+        )
+    ), listOf(
+        "impl",
+        listOf(
+            "x86-64",
+            listOf(
+                "let",
+                listOf(
+                    listOf("pa", "ptr", listOf("i64->ptr", listOf("+", "wa", 14L))),
+                    listOf("pb", "ptr", listOf("i64->ptr", listOf("+", "wb", 14L)))
+                ),
+                listOf(
+                    "if",
+                    listOf("u<=", "la", 32L),
+                    listOf(
+                        "ret",
+                        listOf(
+                            "select",
+                            listOf(
+                                "==",
+                                listOf(
+                                    "and",
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 0L), listOf("vload", listOf("vec", "i8", 16L), "pb", 0L))
+                                    ),
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)), listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L)))
+                                    )
+                                ),
+                                65535L
+                            ),
+                            listOf("true"),
+                            listOf(null)
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("u>=", "la", 64L),
+                        listOf(
+                            "!=",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L),
+                            0L
+                        )
+                    ),
+                    listOf(
+                        "progn",
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf(
+                                    "and",
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 32L), "pa", listOf("-", "la", 64L)), listOf("vload", listOf("vec", "i8", 32L), "pb", listOf("-", "la", 64L)))
+                                    ),
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 32L), "pa", listOf("-", "la", 32L)), listOf("vload", listOf("vec", "i8", 32L), "pb", listOf("-", "la", 32L)))
+                                    )
+                                ),
+                                4294967295L
+                            ),
+                            listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+                        ),
+                        listOf(
+                            "let",
+                            listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 6L))),
+                            listOf(
+                                "while",
+                                listOf(">", "k", 0L),
+                                listOf(
+                                    "if",
+                                    listOf(
+                                        "!=",
+                                        listOf("and", listOf("vmask", listOf("veq", listOf("vload", listOf("vec", "i8", 32L), "pa", 0L), listOf("vload", listOf("vec", "i8", 32L), "pb", 0L))), listOf("vmask", listOf("veq", listOf("vload", listOf("vec", "i8", 32L), "pa", 32L), listOf("vload", listOf("vec", "i8", 32L), "pb", 32L)))),
+                                        4294967295L
+                                    ),
+                                    listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+                                ),
+                                listOf("set!", "pa", listOf("ptr+", "pa", 64L)),
+                                listOf("set!", "pb", listOf("ptr+", "pb", 64L)),
+                                listOf("set!", "k", listOf("-", "k", 1L))
+                            )
+                        ),
+                        listOf("vzeroupper"),
+                        listOf("ret", listOf("true"))
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "!=",
+                        listOf(
+                            "and",
+                            listOf(
+                                "vmask",
+                                listOf(
+                                    "veq",
+                                    listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 32L)),
+                                    listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 32L))
+                                )
+                            ),
+                            listOf(
+                                "vmask",
+                                listOf(
+                                    "veq",
+                                    listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
+                                    listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
+                                )
+                            )
+                        ),
+                        65535L
+                    ),
+                    listOf("ret", listOf(null))
+                ),
+                listOf(
+                    "let",
+                    listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 5L))),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf(
+                                    "and",
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 0L), listOf("vload", listOf("vec", "i8", 16L), "pb", 0L))
+                                    ),
+                                    listOf(
+                                        "vmask",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 16L), listOf("vload", listOf("vec", "i8", 16L), "pb", 16L))
+                                    )
+                                ),
+                                65535L
+                            ),
+                            listOf("ret", listOf(null))
+                        ),
+                        listOf("set!", "pa", listOf("ptr+", "pa", 32L)),
+                        listOf("set!", "pb", listOf("ptr+", "pb", 32L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    )
+                ),
+                listOf("ret", listOf("true"))
+            )
+        ),
+        listOf(
+            "aarch64",
+            listOf(
+                "let",
+                listOf(
+                    listOf("pa", "ptr", listOf("i64->ptr", listOf("+", "wa", 14L))),
+                    listOf("pb", "ptr", listOf("i64->ptr", listOf("+", "wb", 14L)))
+                ),
+                listOf(
+                    "if",
+                    listOf("u<=", "la", 32L),
+                    listOf(
+                        "ret",
+                        listOf(
+                            "select",
+                            listOf(
+                                "==",
+                                listOf(
+                                    "vred",
+                                    "max",
+                                    listOf(
+                                        "vadd",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 0L), listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)),
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)), listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L)))
+                                    )
+                                ),
+                                -2L
+                            ),
+                            listOf("true"),
+                            listOf(null)
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "!=",
+                        listOf(
+                            "vred",
+                            "max",
+                            listOf(
+                                "vadd",
+                                listOf(
+                                    "veq",
+                                    listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 32L)),
+                                    listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 32L))
+                                ),
+                                listOf(
+                                    "veq",
+                                    listOf("vload", listOf("vec", "i8", 16L), "pa", listOf("-", "la", 16L)),
+                                    listOf("vload", listOf("vec", "i8", 16L), "pb", listOf("-", "la", 16L))
+                                )
+                            )
+                        ),
+                        -2L
+                    ),
+                    listOf("ret", listOf(null))
+                ),
+                listOf(
+                    "let",
+                    listOf(listOf("k", "i64", listOf("shr", listOf("-", "la", 1L), 5L))),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf(
+                            "if",
+                            listOf(
+                                "!=",
+                                listOf(
+                                    "vred",
+                                    "max",
+                                    listOf(
+                                        "vadd",
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 0L), listOf("vload", listOf("vec", "i8", 16L), "pb", 0L)),
+                                        listOf("veq", listOf("vload", listOf("vec", "i8", 16L), "pa", 16L), listOf("vload", listOf("vec", "i8", 16L), "pb", 16L))
+                                    )
+                                ),
+                                -2L
+                            ),
+                            listOf("ret", listOf(null))
+                        ),
+                        listOf("set!", "pa", listOf("ptr+", "pa", 32L)),
+                        listOf("set!", "pb", listOf("ptr+", "pb", 32L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    )
+                ),
+                listOf("ret", listOf("true"))
+            )
+        ),
+        listOf(
+            "portable",
+            listOf(
+                "if",
+                listOf("u<=", "la", 32L),
+                listOf(
+                    "ret",
+                    listOf(
+                        "if",
+                        listOf(
+                            "and",
+                            listOf(
+                                "==",
+                                listOf("load", "i64", listOf("i64->ptr", "wa"), 14L),
+                                listOf("load", "i64", listOf("i64->ptr", "wb"), 14L)
+                            ),
+                            listOf(
+                                "==",
+                                listOf("load", "i64", listOf("i64->ptr", "wa"), 22L),
+                                listOf("load", "i64", listOf("i64->ptr", "wb"), 22L)
+                            ),
+                            listOf(
+                                "==",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), -2L),
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), -2L)
+                            ),
+                            listOf(
+                                "==",
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "la")), 6L),
+                                listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "la")), 6L)
+                            )
+                        ),
+                        listOf("true"),
+                        listOf(null)
+                    )
+                )
+            ),
+            listOf(
+                "let",
+                listOf(listOf("k", "i64", 0L), listOf("lim", "i64", listOf("-", "la", 8L))),
+                listOf(
+                    "while",
+                    listOf("u<", "k", "lim"),
+                    listOf(
+                        "if",
+                        listOf(
+                            "!=",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "k")), 14L),
+                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "k")), 14L)
+                        ),
+                        listOf("ret", listOf(null))
+                    ),
+                    listOf("set!", "k", listOf("+", "k", 8L))
+                ),
+                listOf(
+                    "ret",
+                    listOf(
+                        "if",
+                        listOf(
+                            "==",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wa", "lim")), 14L),
+                            listOf("load", "i64", listOf("i64->ptr", listOf("+", "wb", "lim")), 14L)
+                        ),
+                        listOf("true"),
+                        listOf(null)
+                    )
+                )
+            )
+        )
+    )))), listOf(
+        "if",
+        listOf("and", listOf("==", "ta", 5L), listOf("!=", listOf("tc-load", "sandbox"), 2L)),
+        listOf(
+            "let",
+            listOf(listOf("sub", "i64", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wa"), -5L), 248L))),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("==", "sub", listOf("and", listOf("load", "i64", listOf("i64->ptr", "wb"), -5L), 248L)),
+                    listOf("or", listOf("==", "sub", 136L), listOf("==", "sub", 184L), listOf("==", "sub", 248L))
+                ),
+                listOf(
+                    "let",
+                    listOf(listOf("n", "i64", listOf("load", "i64", listOf("i64->ptr", "wa"), 3L))),
+                    listOf(
+                        "if",
+                        listOf("!=", "n", listOf("load", "i64", listOf("i64->ptr", "wb"), 3L)),
+                        listOf("ret", listOf(null))
+                    ),
+                    listOf(
+                        "let",
+                        listOf(
+                            listOf(
+                                "nb",
+                                "i64",
+                                listOf(
+                                    "shl",
+                                    "n",
+                                    listOf(
+                                        "select",
+                                        listOf("==", "sub", 136L),
+                                        3L,
+                                        listOf("select", listOf("==", "sub", 184L), 2L, 0L)
+                                    )
+                                )
+                            )
+                        ),
+                        listOf(
+                            "tailcall",
+                            "rt_w1d_eq_bytes_val",
+                            listOf("+", "wa", 11L),
+                            "nb",
+                            listOf("+", "wb", 11L),
+                            "nb"
+                        )
+                    )
+                )
+            )
+        )
+    ), listOf(
+        "if",
+        listOf("==", listOf("and", listOf("shr", 98L, "ta"), 1L), 0L),
+        listOf("ret", listOf(null))
+    ), listOf("tailcall", "rt_equal_slow", "a", "b")))))
 }
 
 // Returns M4a core pair/list routines (cons, car, cdr, length, nth, elt, reverse, list, append, equal).
@@ -5661,404 +5488,302 @@ fun xaAirRtCoreMod(target: Any?): Any? {
 
 // AVX2 byte-range equality (`rt_w1x_eq_bytes_avx_val`) and SIMD 64-bit word fill (`rt_w1x_fill64`).
 fun xaAirRtW1dSimdExtraA(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_w1x_eq_bytes_avx_val", listOf(listOf("a", "ptr"), listOf("b", "ptr"), listOf("n", "i64")), "->", listOf("val"), listOf("attrs", "noguard", "x64-hw-leaf"), listOf("impl", listOf("x86-64", listOf(
+        "let",
         listOf(
-            "routine",
-            "rt_w1x_eq_bytes_avx_val",
-            listOf(listOf("a", "ptr"), listOf("b", "ptr"), listOf("n", "i64")),
-            "->",
-            listOf("val"),
-            listOf("attrs", "noguard", "x64-hw-leaf"),
+            listOf("ae", "ptr", listOf("ptr+", "a", listOf("-", "n", 32L))),
+            listOf("be", "ptr", listOf("ptr+", "b", listOf("-", "n", 32L))),
+            listOf("z", listOf("vec", "i8", 32L), listOf("vzero", listOf("vec", "i8", 32L)))
+        ),
+        listOf(
+            "if",
             listOf(
-                "impl",
+                "!=",
                 listOf(
-                    "x86-64",
+                    "shl",
                     listOf(
-                        "let",
+                        "+",
                         listOf(
-                            listOf("ae", "ptr", listOf("ptr+", "a", listOf("-", "n", 32L))),
-                            listOf("be", "ptr", listOf("ptr+", "b", listOf("-", "n", 32L))),
-                            listOf("z", listOf("vec", "i8", 32L), listOf("vzero", listOf("vec", "i8", 32L)))
-                        ),
-                        listOf(
-                            "if",
+                            "vmask",
                             listOf(
-                                "!=",
-                                listOf(
-                                    "shl",
-                                    listOf(
-                                        "+",
-                                        listOf(
-                                            "vmask",
-                                            listOf(
-                                                "veq",
-                                                listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
-                                                listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
-                                            )
-                                        ),
-                                        1L
-                                    ),
-                                    32L
-                                ),
-                                0L
-                            ),
-                            listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+                                "veq",
+                                listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
+                                listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
+                            )
                         ),
+                        1L
+                    ),
+                    32L
+                ),
+                0L
+            ),
+            listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+        ),
+        listOf(
+            "let*",
+            listOf(
+                listOf("adv", "i64", listOf("-", 32L, listOf("and", listOf("ptr->i64", "a"), 31L))),
+                listOf("rem", "i64", listOf("-", "n", "adv"))
+            ),
+            listOf("set!", "a", listOf("ptr+", "a", "adv")),
+            listOf("set!", "b", listOf("ptr+", "b", "adv")),
+            listOf(
+                "if",
+                listOf(">=", "rem", 256L),
+                listOf(
+                    "progn",
+                    listOf("set!", "a", listOf("ptr+", "a", 128L)),
+                    listOf("set!", "b", listOf("ptr+", "b", 128L)),
+                    listOf(
+                        "while",
+                        listOf(">=", "rem", 256L),
                         listOf(
                             "let*",
                             listOf(
-                                listOf("adv", "i64", listOf("-", 32L, listOf("and", listOf("ptr->i64", "a"), 31L))),
-                                listOf("rem", "i64", listOf("-", "n", "adv"))
-                            ),
-                            listOf("set!", "a", listOf("ptr+", "a", "adv")),
-                            listOf("set!", "b", listOf("ptr+", "b", "adv")),
-                            listOf(
-                                "if",
-                                listOf(">=", "rem", 256L),
                                 listOf(
-                                    "progn",
-                                    listOf("set!", "a", listOf("ptr+", "a", 128L)),
-                                    listOf("set!", "b", listOf("ptr+", "b", 128L)),
+                                    "m0",
+                                    listOf("vec", "i8", 32L),
                                     listOf(
-                                        "while",
-                                        listOf(">=", "rem", 256L),
+                                        "vor",
                                         listOf(
-                                            "let*",
-                                            listOf(
-                                                listOf(
-                                                    "m0",
-                                                    listOf("vec", "i8", 32L),
-                                                    listOf(
-                                                        "vor",
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", -128L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", -128L)
-                                                        ),
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", -96L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", -96L)
-                                                        )
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "m1",
-                                                    listOf("vec", "i8", 32L),
-                                                    listOf(
-                                                        "vor",
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", -64L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", -64L)
-                                                        ),
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", -32L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", -32L)
-                                                        )
-                                                    )
-                                                ),
-                                                listOf("m01", listOf("vec", "i8", 32L), listOf("vor", "m0", "m1")),
-                                                listOf(
-                                                    "m2",
-                                                    listOf("vec", "i8", 32L),
-                                                    listOf(
-                                                        "vor",
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
-                                                        ),
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", 32L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", 32L)
-                                                        )
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "m3",
-                                                    listOf("vec", "i8", 32L),
-                                                    listOf(
-                                                        "vor",
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", 64L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", 64L)
-                                                        ),
-                                                        listOf(
-                                                            "vxor",
-                                                            listOf("vload", listOf("vec", "i8", 32L), "a", 96L),
-                                                            listOf("vload", listOf("vec", "i8", 32L), "b", 96L)
-                                                        )
-                                                    )
-                                                )
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "!=",
-                                                    listOf(
-                                                        "shl",
-                                                        listOf(
-                                                            "+",
-                                                            listOf("vmask", listOf("veq", listOf("vor", "m01", listOf("vor", "m2", "m3")), "z")),
-                                                            1L
-                                                        ),
-                                                        32L
-                                                    ),
-                                                    0L
-                                                ),
-                                                listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
-                                            )
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", -128L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", -128L)
                                         ),
-                                        listOf("set!", "a", listOf("ptr+", "a", 256L)),
-                                        listOf("set!", "b", listOf("ptr+", "b", 256L)),
-                                        listOf("set!", "rem", listOf("-", "rem", 256L))
-                                    ),
-                                    listOf("set!", "a", listOf("ptr+", "a", -128L)),
-                                    listOf("set!", "b", listOf("ptr+", "b", -128L))
-                                )
-                            ),
-                            listOf(
-                                "while",
-                                listOf(">=", "rem", 32L),
-                                listOf(
-                                    "if",
-                                    listOf(
-                                        "!=",
                                         listOf(
-                                            "shl",
-                                            listOf(
-                                                "+",
-                                                listOf(
-                                                    "vmask",
-                                                    listOf(
-                                                        "veq",
-                                                        listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
-                                                        listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
-                                                    )
-                                                ),
-                                                1L
-                                            ),
-                                            32L
-                                        ),
-                                        0L
-                                    ),
-                                    listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", -96L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", -96L)
+                                        )
+                                    )
                                 ),
-                                listOf("set!", "a", listOf("ptr+", "a", 32L)),
-                                listOf("set!", "b", listOf("ptr+", "b", 32L)),
-                                listOf("set!", "rem", listOf("-", "rem", 32L))
+                                listOf(
+                                    "m1",
+                                    listOf("vec", "i8", 32L),
+                                    listOf(
+                                        "vor",
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", -64L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", -64L)
+                                        ),
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", -32L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", -32L)
+                                        )
+                                    )
+                                ),
+                                listOf("m01", listOf("vec", "i8", 32L), listOf("vor", "m0", "m1")),
+                                listOf(
+                                    "m2",
+                                    listOf("vec", "i8", 32L),
+                                    listOf(
+                                        "vor",
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
+                                        ),
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", 32L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", 32L)
+                                        )
+                                    )
+                                ),
+                                listOf(
+                                    "m3",
+                                    listOf("vec", "i8", 32L),
+                                    listOf(
+                                        "vor",
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", 64L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", 64L)
+                                        ),
+                                        listOf(
+                                            "vxor",
+                                            listOf("vload", listOf("vec", "i8", 32L), "a", 96L),
+                                            listOf("vload", listOf("vec", "i8", 32L), "b", 96L)
+                                        )
+                                    )
+                                )
                             ),
                             listOf(
                                 "if",
-                                listOf(">", "rem", 0L),
                                 listOf(
-                                    "if",
+                                    "!=",
                                     listOf(
-                                        "!=",
+                                        "shl",
                                         listOf(
-                                            "shl",
-                                            listOf(
-                                                "+",
-                                                listOf(
-                                                    "vmask",
-                                                    listOf(
-                                                        "veq",
-                                                        listOf("vload", listOf("vec", "i8", 32L), "ae", 0L),
-                                                        listOf("vload", listOf("vec", "i8", 32L), "be", 0L)
-                                                    )
-                                                ),
-                                                1L
-                                            ),
-                                            32L
+                                            "+",
+                                            listOf("vmask", listOf("veq", listOf("vor", "m01", listOf("vor", "m2", "m3")), "z")),
+                                            1L
                                         ),
-                                        0L
+                                        32L
                                     ),
-                                    listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
-                                )
+                                    0L
+                                ),
+                                listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
                             )
                         ),
-                        listOf("vzeroupper"),
-                        listOf("ret", listOf("true"))
-                    )
-                ),
-                listOf(
-                    "portable",
-                    listOf(
-                        "tailcall",
-                        "rt_w1d_eq_bytes_val",
-                        listOf("ptr->i64", "a"),
-                        "n",
-                        listOf("ptr->i64", "b"),
-                        "n"
-                    )
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_w1x_eq_bytes_avx",
-            listOf(listOf("pa", "i64"), listOf("pb", "i64"), listOf("n", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard", "noinline"),
-            listOf(
-                "ret",
-                listOf(
-                    "select",
-                    listOf(
-                        "==",
-                        listOf(
-                            "val->i64",
-                            listOf(
-                                "call",
-                                "rt_w1x_eq_bytes_avx_val",
-                                listOf("i64->ptr", "pa"),
-                                listOf("i64->ptr", "pb"),
-                                "n"
-                            )
-                        ),
-                        7L
+                        listOf("set!", "a", listOf("ptr+", "a", 256L)),
+                        listOf("set!", "b", listOf("ptr+", "b", 256L)),
+                        listOf("set!", "rem", listOf("-", "rem", 256L))
                     ),
-                    0L,
-                    1L
+                    listOf("set!", "a", listOf("ptr+", "a", -128L)),
+                    listOf("set!", "b", listOf("ptr+", "b", -128L))
+                )
+            ),
+            listOf(
+                "while",
+                listOf(">=", "rem", 32L),
+                listOf(
+                    "if",
+                    listOf(
+                        "!=",
+                        listOf(
+                            "shl",
+                            listOf(
+                                "+",
+                                listOf(
+                                    "vmask",
+                                    listOf(
+                                        "veq",
+                                        listOf("vload", listOf("vec", "i8", 32L), "a", 0L),
+                                        listOf("vload", listOf("vec", "i8", 32L), "b", 0L)
+                                    )
+                                ),
+                                1L
+                            ),
+                            32L
+                        ),
+                        0L
+                    ),
+                    listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
+                ),
+                listOf("set!", "a", listOf("ptr+", "a", 32L)),
+                listOf("set!", "b", listOf("ptr+", "b", 32L)),
+                listOf("set!", "rem", listOf("-", "rem", 32L))
+            ),
+            listOf(
+                "if",
+                listOf(">", "rem", 0L),
+                listOf(
+                    "if",
+                    listOf(
+                        "!=",
+                        listOf(
+                            "shl",
+                            listOf(
+                                "+",
+                                listOf(
+                                    "vmask",
+                                    listOf(
+                                        "veq",
+                                        listOf("vload", listOf("vec", "i8", 32L), "ae", 0L),
+                                        listOf("vload", listOf("vec", "i8", 32L), "be", 0L)
+                                    )
+                                ),
+                                1L
+                            ),
+                            32L
+                        ),
+                        0L
+                    ),
+                    listOf("progn", listOf("vzeroupper"), listOf("ret", listOf(null)))
                 )
             )
         ),
+        listOf("vzeroupper"),
+        listOf("ret", listOf("true"))
+    )), listOf(
+        "portable",
         listOf(
-            "routine",
-            "rt_w1x_fill64",
-            listOf(listOf("dp", "ptr"), listOf("nw", "i64"), listOf("w64", "i64"), listOf("res", "val")),
-            "->",
-            listOf("val"),
-            listOf("attrs", "noguard"),
+            "tailcall",
+            "rt_w1d_eq_bytes_val",
+            listOf("ptr->i64", "a"),
+            "n",
+            listOf("ptr->i64", "b"),
+            "n"
+        )
+    ))), listOf(
+        "routine",
+        "rt_w1x_eq_bytes_avx",
+        listOf(listOf("pa", "i64"), listOf("pb", "i64"), listOf("n", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard", "noinline"),
+        listOf(
+            "ret",
             listOf(
-                "impl",
+                "select",
                 listOf(
-                    "x86-64",
+                    "==",
                     listOf(
-                        "if",
+                        "val->i64",
                         listOf(
-                            "and",
-                            listOf(">=", "nw", 16L),
-                            listOf(
-                                "!=",
-                                listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L),
-                                0L
-                            )
-                        ),
+                            "call",
+                            "rt_w1x_eq_bytes_avx_val",
+                            listOf("i64->ptr", "pa"),
+                            listOf("i64->ptr", "pb"),
+                            "n"
+                        )
+                    ),
+                    7L
+                ),
+                0L,
+                1L
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_w1x_fill64",
+        listOf(listOf("dp", "ptr"), listOf("nw", "i64"), listOf("w64", "i64"), listOf("res", "val")),
+        "->",
+        listOf("val"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "impl",
+            listOf(
+                "x86-64",
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf(">=", "nw", 16L),
                         listOf(
-                            "let",
-                            listOf(
-                                listOf("v", listOf("vec", "i64", 4L), listOf("vbcast", listOf("vec", "i64", 4L), "w64")),
-                                listOf("k", "i64", listOf("shr", "nw", 4L))
-                            ),
-                            listOf(
-                                "while",
-                                listOf(">", "k", 0L),
-                                listOf("vstore", listOf("vec", "i64", 4L), "dp", 0L, "v"),
-                                listOf("vstore", listOf("vec", "i64", 4L), "dp", 32L, "v"),
-                                listOf("vstore", listOf("vec", "i64", 4L), "dp", 64L, "v"),
-                                listOf("vstore", listOf("vec", "i64", 4L), "dp", 96L, "v"),
-                                listOf("set!", "dp", listOf("ptr+", "dp", 128L)),
-                                listOf("set!", "k", listOf("-", "k", 1L))
-                            ),
-                            listOf("set!", "k", listOf("and", listOf("shr", "nw", 2L), 3L)),
-                            listOf(
-                                "while",
-                                listOf(">", "k", 0L),
-                                listOf("vstore", listOf("vec", "i64", 4L), "dp", 0L, "v"),
-                                listOf("set!", "dp", listOf("ptr+", "dp", 32L)),
-                                listOf("set!", "k", listOf("-", "k", 1L))
-                            ),
-                            listOf("vzeroupper"),
-                            listOf("set!", "k", listOf("and", "nw", 3L)),
-                            listOf(
-                                "while",
-                                listOf(">", "k", 0L),
-                                listOf("store", "i64", "dp", 0L, "w64"),
-                                listOf("set!", "dp", listOf("ptr+", "dp", 8L)),
-                                listOf("set!", "k", listOf("-", "k", 1L))
-                            ),
-                            listOf("ret", "res")
+                            "!=",
+                            listOf("load", "i64", listOf("i64->ptr", listOf("sym-addr", "rt_has_avx2_fma")), 0L),
+                            0L
                         )
                     ),
                     listOf(
                         "let",
                         listOf(
-                            listOf("v", listOf("vec", "i64", 2L), listOf("vbcast", listOf("vec", "i64", 2L), "w64")),
-                            listOf("k", "i64", listOf("shr", "nw", 3L))
+                            listOf("v", listOf("vec", "i64", 4L), listOf("vbcast", listOf("vec", "i64", 4L), "w64")),
+                            listOf("k", "i64", listOf("shr", "nw", 4L))
                         ),
                         listOf(
                             "while",
                             listOf(">", "k", 0L),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 16L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 32L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 48L, "v"),
-                            listOf("set!", "dp", listOf("ptr+", "dp", 64L)),
+                            listOf("vstore", listOf("vec", "i64", 4L), "dp", 0L, "v"),
+                            listOf("vstore", listOf("vec", "i64", 4L), "dp", 32L, "v"),
+                            listOf("vstore", listOf("vec", "i64", 4L), "dp", 64L, "v"),
+                            listOf("vstore", listOf("vec", "i64", 4L), "dp", 96L, "v"),
+                            listOf("set!", "dp", listOf("ptr+", "dp", 128L)),
                             listOf("set!", "k", listOf("-", "k", 1L))
                         ),
-                        listOf("set!", "k", listOf("and", listOf("shr", "nw", 1L), 3L)),
+                        listOf("set!", "k", listOf("and", listOf("shr", "nw", 2L), 3L)),
                         listOf(
                             "while",
                             listOf(">", "k", 0L),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
-                            listOf("set!", "dp", listOf("ptr+", "dp", 16L)),
-                            listOf("set!", "k", listOf("-", "k", 1L))
-                        ),
-                        listOf("if", listOf("!=", listOf("and", "nw", 1L), 0L), listOf("store", "i64", "dp", 0L, "w64")),
-                        listOf("ret", "res")
-                    )
-                ),
-                listOf(
-                    "aarch64",
-                    listOf(
-                        "let",
-                        listOf(
-                            listOf("v", listOf("vec", "i64", 2L), listOf("vbcast", listOf("vec", "i64", 2L), "w64")),
-                            listOf("k", "i64", listOf("shr", "nw", 3L))
-                        ),
-                        listOf(
-                            "while",
-                            listOf(">", "k", 0L),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 16L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 32L, "v"),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 48L, "v"),
-                            listOf("set!", "dp", listOf("ptr+", "dp", 64L)),
-                            listOf("set!", "k", listOf("-", "k", 1L))
-                        ),
-                        listOf("set!", "k", listOf("and", listOf("shr", "nw", 1L), 3L)),
-                        listOf(
-                            "while",
-                            listOf(">", "k", 0L),
-                            listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
-                            listOf("set!", "dp", listOf("ptr+", "dp", 16L)),
-                            listOf("set!", "k", listOf("-", "k", 1L))
-                        ),
-                        listOf("if", listOf("!=", listOf("and", "nw", 1L), 0L), listOf("store", "i64", "dp", 0L, "w64")),
-                        listOf("ret", "res")
-                    )
-                ),
-                listOf(
-                    "portable",
-                    listOf(
-                        "let",
-                        listOf(listOf("k", "i64", listOf("shr", "nw", 2L))),
-                        listOf(
-                            "while",
-                            listOf(">", "k", 0L),
-                            listOf("store", "i64", "dp", 0L, "w64"),
-                            listOf("store", "i64", "dp", 8L, "w64"),
-                            listOf("store", "i64", "dp", 16L, "w64"),
-                            listOf("store", "i64", "dp", 24L, "w64"),
+                            listOf("vstore", listOf("vec", "i64", 4L), "dp", 0L, "v"),
                             listOf("set!", "dp", listOf("ptr+", "dp", 32L)),
                             listOf("set!", "k", listOf("-", "k", 1L))
                         ),
+                        listOf("vzeroupper"),
                         listOf("set!", "k", listOf("and", "nw", 3L)),
                         listOf(
                             "while",
@@ -6069,317 +5794,383 @@ fun xaAirRtW1dSimdExtraA(): Any? {
                         ),
                         listOf("ret", "res")
                     )
+                ),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf("v", listOf("vec", "i64", 2L), listOf("vbcast", listOf("vec", "i64", 2L), "w64")),
+                        listOf("k", "i64", listOf("shr", "nw", 3L))
+                    ),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 16L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 32L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 48L, "v"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 64L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("set!", "k", listOf("and", listOf("shr", "nw", 1L), 3L)),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 16L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("if", listOf("!=", listOf("and", "nw", 1L), 0L), listOf("store", "i64", "dp", 0L, "w64")),
+                    listOf("ret", "res")
+                )
+            ),
+            listOf(
+                "aarch64",
+                listOf(
+                    "let",
+                    listOf(
+                        listOf("v", listOf("vec", "i64", 2L), listOf("vbcast", listOf("vec", "i64", 2L), "w64")),
+                        listOf("k", "i64", listOf("shr", "nw", 3L))
+                    ),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 16L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 32L, "v"),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 48L, "v"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 64L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("set!", "k", listOf("and", listOf("shr", "nw", 1L), 3L)),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("vstore", listOf("vec", "i64", 2L), "dp", 0L, "v"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 16L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("if", listOf("!=", listOf("and", "nw", 1L), 0L), listOf("store", "i64", "dp", 0L, "w64")),
+                    listOf("ret", "res")
+                )
+            ),
+            listOf(
+                "portable",
+                listOf(
+                    "let",
+                    listOf(listOf("k", "i64", listOf("shr", "nw", 2L))),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("store", "i64", "dp", 0L, "w64"),
+                        listOf("store", "i64", "dp", 8L, "w64"),
+                        listOf("store", "i64", "dp", 16L, "w64"),
+                        listOf("store", "i64", "dp", 24L, "w64"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 32L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("set!", "k", listOf("and", "nw", 3L)),
+                    listOf(
+                        "while",
+                        listOf(">", "k", 0L),
+                        listOf("store", "i64", "dp", 0L, "w64"),
+                        listOf("set!", "dp", listOf("ptr+", "dp", 8L)),
+                        listOf("set!", "k", listOf("-", "k", 1L))
+                    ),
+                    listOf("ret", "res")
                 )
             )
         )
-    )
+    ))
 }
 
 // AVX2 exact 128-bit i64-vec sum kernel (`rt_w1x_i64_sum_avx`): sums sign-extended lo32/hi32 lanes via vpmovsxdq +
 // vpaddq and counts negative low halves via vmovmskps + popcnt, then folds to an inline fixnum or BigInt.
 fun xaAirRtW1dSimdExtraB(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_w1x_i64_sum_avx", listOf(listOf("p", "i64"), listOf("n", "i64")), "->", listOf("val"), listOf("attrs", "noguard"), listOf("impl", listOf("x86-64", listOf(
+        "let",
         listOf(
-            "routine",
-            "rt_w1x_i64_sum_avx",
-            listOf(listOf("p", "i64"), listOf("n", "i64")),
-            "->",
-            listOf("val"),
-            listOf("attrs", "noguard"),
+            listOf("s0", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
+            listOf("s1", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
+            listOf("s2", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
+            listOf("s3", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
+            listOf("c", "ptr", listOf("i64->ptr", "p")),
+            listOf("k", "i64", listOf("shr", "n", 4L)),
+            listOf("neg_cnt", "i64", 0L),
+            listOf("buf", "ptr", listOf("alloca", 32L))
+        ),
+        listOf(
+            "while",
+            listOf(">", "k", 0L),
             listOf(
-                "impl",
+                "let*",
                 listOf(
-                    "x86-64",
                     listOf(
-                        "let",
+                        "m0",
+                        "i64",
                         listOf(
-                            listOf("s0", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
-                            listOf("s1", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
-                            listOf("s2", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
-                            listOf("s3", listOf("vec", "i64", 4L), listOf("vzero", listOf("vec", "i64", 4L))),
-                            listOf("c", "ptr", listOf("i64->ptr", "p")),
-                            listOf("k", "i64", listOf("shr", "n", 4L)),
-                            listOf("neg_cnt", "i64", 0L),
-                            listOf("buf", "ptr", listOf("alloca", 32L))
-                        ),
+                            "or",
+                            listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)),
+                            listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 32L)), 8L)
+                        )
+                    ),
+                    listOf(
+                        "m1",
+                        "i64",
                         listOf(
-                            "while",
-                            listOf(">", "k", 0L),
-                            listOf(
-                                "let*",
-                                listOf(
-                                    listOf(
-                                        "m0",
-                                        "i64",
-                                        listOf(
-                                            "or",
-                                            listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)),
-                                            listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 32L)), 8L)
-                                        )
-                                    ),
-                                    listOf(
-                                        "m1",
-                                        "i64",
-                                        listOf(
-                                            "or",
-                                            listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 64L)),
-                                            listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 96L)), 8L)
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "neg_cnt",
-                                    listOf(
-                                        "+",
-                                        "neg_cnt",
-                                        listOf("popcnt", listOf("and", listOf("or", "m0", listOf("shl", "m1", 16L)), 1431655765L))
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s0",
-                                listOf(
-                                    "vadd",
-                                    "s0",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s1",
-                                listOf(
-                                    "vadd",
-                                    "s1",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s2",
-                                listOf(
-                                    "vadd",
-                                    "s2",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 32L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s3",
-                                listOf(
-                                    "vadd",
-                                    "s3",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 48L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s0",
-                                listOf(
-                                    "vadd",
-                                    "s0",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 64L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s1",
-                                listOf(
-                                    "vadd",
-                                    "s1",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 80L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s2",
-                                listOf(
-                                    "vadd",
-                                    "s2",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 96L))
-                                )
-                            ),
-                            listOf(
-                                "set!",
-                                "s3",
-                                listOf(
-                                    "vadd",
-                                    "s3",
-                                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 112L))
-                                )
-                            ),
-                            listOf("set!", "c", listOf("ptr+", "c", 128L)),
-                            listOf("set!", "k", listOf("-", "k", 1L))
-                        ),
-                        listOf(
-                            "if",
-                            listOf("!=", listOf("and", "n", 8L), 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf(
-                                            "m0",
-                                            "i64",
-                                            listOf(
-                                                "or",
-                                                listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)),
-                                                listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 32L)), 8L)
-                                            )
-                                        )
-                                    ),
-                                    listOf("set!", "neg_cnt", listOf("+", "neg_cnt", listOf("popcnt", listOf("and", "m0", 21845L))))
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s0",
-                                    listOf(
-                                        "vadd",
-                                        "s0",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s1",
-                                    listOf(
-                                        "vadd",
-                                        "s1",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s2",
-                                    listOf(
-                                        "vadd",
-                                        "s2",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 32L))
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s3",
-                                    listOf(
-                                        "vadd",
-                                        "s3",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 48L))
-                                    )
-                                ),
-                                listOf("set!", "c", listOf("ptr+", "c", 64L))
-                            )
-                        ),
-                        listOf(
-                            "if",
-                            listOf("!=", listOf("and", "n", 4L), 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "set!",
-                                    "neg_cnt",
-                                    listOf(
-                                        "+",
-                                        "neg_cnt",
-                                        listOf(
-                                            "popcnt",
-                                            listOf("and", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)), 85L)
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s0",
-                                    listOf(
-                                        "vadd",
-                                        "s0",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
-                                    )
-                                ),
-                                listOf(
-                                    "set!",
-                                    "s1",
-                                    listOf(
-                                        "vadd",
-                                        "s1",
-                                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
-                                    )
-                                ),
-                                listOf("set!", "c", listOf("ptr+", "c", 32L))
-                            )
-                        ),
-                        listOf(
-                            "vstore",
-                            listOf("vec", "i64", 4L),
-                            "buf",
-                            0L,
-                            listOf("vadd", listOf("vadd", "s0", "s1"), listOf("vadd", "s2", "s3"))
-                        ),
-                        listOf("vzeroupper"),
-                        listOf(
-                            "let",
-                            listOf(
-                                listOf(
-                                    "sl",
-                                    "i64",
-                                    listOf("+", listOf("load", "i64", "buf", 0L), listOf("load", "i64", "buf", 16L))
-                                ),
-                                listOf(
-                                    "sh",
-                                    "i64",
-                                    listOf(
-                                        "+",
-                                        listOf("+", listOf("load", "i64", "buf", 8L), listOf("load", "i64", "buf", 24L)),
-                                        "neg_cnt"
-                                    )
-                                ),
-                                listOf("r", "i64", listOf("and", "n", 3L))
-                            ),
-                            listOf(
-                                "while",
-                                listOf(">", "r", 0L),
-                                listOf("set!", "sl", listOf("+", "sl", listOf("zext", "i64", listOf("load", "i32", "c", 0L)))),
-                                listOf("set!", "sh", listOf("+", "sh", listOf("sext", "i64", listOf("load", "i32", "c", 4L)))),
-                                listOf("set!", "c", listOf("ptr+", "c", 8L)),
-                                listOf("set!", "r", listOf("-", "r", 1L))
-                            ),
-                            listOf(
-                                "let*",
-                                listOf(
-                                    listOf("l1", "i64", listOf("shl", "sh", 32L)),
-                                    listOf("lo", "i64", listOf("+", "l1", "sl")),
-                                    listOf(
-                                        "hi",
-                                        "i64",
-                                        listOf(
-                                            "+",
-                                            listOf("+", listOf("sar", "sh", 32L), listOf("sar", "sl", 63L)),
-                                            listOf("if", listOf("u<", "lo", "l1"), 1L, 0L)
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("==", "hi", listOf("sar", "lo", 63L)),
-                                    listOf(
-                                        "let",
-                                        listOf(listOf("sx", "i64", listOf("shl", "lo", 3L))),
-                                        listOf(
-                                            "if",
-                                            listOf("==", listOf("sar", "sx", 3L), "lo"),
-                                            listOf("ret", listOf("fix-word", "sx"))
-                                        )
-                                    )
-                                ),
-                                listOf("tailcall", "rt_w1d_i128_to_val", "lo", "hi")
-                            )
+                            "or",
+                            listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 64L)),
+                            listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 96L)), 8L)
                         )
                     )
                 ),
-                listOf("portable", listOf("ret", listOf("fix-word", 0L)))
+                listOf(
+                    "set!",
+                    "neg_cnt",
+                    listOf(
+                        "+",
+                        "neg_cnt",
+                        listOf("popcnt", listOf("and", listOf("or", "m0", listOf("shl", "m1", 16L)), 1431655765L))
+                    )
+                )
+            ),
+            listOf(
+                "set!",
+                "s0",
+                listOf(
+                    "vadd",
+                    "s0",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s1",
+                listOf(
+                    "vadd",
+                    "s1",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s2",
+                listOf(
+                    "vadd",
+                    "s2",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 32L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s3",
+                listOf(
+                    "vadd",
+                    "s3",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 48L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s0",
+                listOf(
+                    "vadd",
+                    "s0",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 64L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s1",
+                listOf(
+                    "vadd",
+                    "s1",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 80L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s2",
+                listOf(
+                    "vadd",
+                    "s2",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 96L))
+                )
+            ),
+            listOf(
+                "set!",
+                "s3",
+                listOf(
+                    "vadd",
+                    "s3",
+                    listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 112L))
+                )
+            ),
+            listOf("set!", "c", listOf("ptr+", "c", 128L)),
+            listOf("set!", "k", listOf("-", "k", 1L))
+        ),
+        listOf(
+            "if",
+            listOf("!=", listOf("and", "n", 8L), 0L),
+            listOf(
+                "progn",
+                listOf(
+                    "let",
+                    listOf(
+                        listOf(
+                            "m0",
+                            "i64",
+                            listOf(
+                                "or",
+                                listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)),
+                                listOf("shl", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 32L)), 8L)
+                            )
+                        )
+                    ),
+                    listOf("set!", "neg_cnt", listOf("+", "neg_cnt", listOf("popcnt", listOf("and", "m0", 21845L))))
+                ),
+                listOf(
+                    "set!",
+                    "s0",
+                    listOf(
+                        "vadd",
+                        "s0",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "s1",
+                    listOf(
+                        "vadd",
+                        "s1",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "s2",
+                    listOf(
+                        "vadd",
+                        "s2",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 32L))
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "s3",
+                    listOf(
+                        "vadd",
+                        "s3",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 48L))
+                    )
+                ),
+                listOf("set!", "c", listOf("ptr+", "c", 64L))
+            )
+        ),
+        listOf(
+            "if",
+            listOf("!=", listOf("and", "n", 4L), 0L),
+            listOf(
+                "progn",
+                listOf(
+                    "set!",
+                    "neg_cnt",
+                    listOf(
+                        "+",
+                        "neg_cnt",
+                        listOf(
+                            "popcnt",
+                            listOf("and", listOf("vmask", listOf("vload", listOf("vec", "i32", 8L), "c", 0L)), 85L)
+                        )
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "s0",
+                    listOf(
+                        "vadd",
+                        "s0",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 0L))
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "s1",
+                    listOf(
+                        "vadd",
+                        "s1",
+                        listOf("vwiden", listOf("vec", "i64", 4L), listOf("vload", listOf("vec", "i32", 4L), "c", 16L))
+                    )
+                ),
+                listOf("set!", "c", listOf("ptr+", "c", 32L))
+            )
+        ),
+        listOf(
+            "vstore",
+            listOf("vec", "i64", 4L),
+            "buf",
+            0L,
+            listOf("vadd", listOf("vadd", "s0", "s1"), listOf("vadd", "s2", "s3"))
+        ),
+        listOf("vzeroupper"),
+        listOf(
+            "let",
+            listOf(
+                listOf(
+                    "sl",
+                    "i64",
+                    listOf("+", listOf("load", "i64", "buf", 0L), listOf("load", "i64", "buf", 16L))
+                ),
+                listOf(
+                    "sh",
+                    "i64",
+                    listOf(
+                        "+",
+                        listOf("+", listOf("load", "i64", "buf", 8L), listOf("load", "i64", "buf", 24L)),
+                        "neg_cnt"
+                    )
+                ),
+                listOf("r", "i64", listOf("and", "n", 3L))
+            ),
+            listOf(
+                "while",
+                listOf(">", "r", 0L),
+                listOf("set!", "sl", listOf("+", "sl", listOf("zext", "i64", listOf("load", "i32", "c", 0L)))),
+                listOf("set!", "sh", listOf("+", "sh", listOf("sext", "i64", listOf("load", "i32", "c", 4L)))),
+                listOf("set!", "c", listOf("ptr+", "c", 8L)),
+                listOf("set!", "r", listOf("-", "r", 1L))
+            ),
+            listOf(
+                "let*",
+                listOf(
+                    listOf("l1", "i64", listOf("shl", "sh", 32L)),
+                    listOf("lo", "i64", listOf("+", "l1", "sl")),
+                    listOf(
+                        "hi",
+                        "i64",
+                        listOf(
+                            "+",
+                            listOf("+", listOf("sar", "sh", 32L), listOf("sar", "sl", 63L)),
+                            listOf("if", listOf("u<", "lo", "l1"), 1L, 0L)
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf("==", "hi", listOf("sar", "lo", 63L)),
+                    listOf(
+                        "let",
+                        listOf(listOf("sx", "i64", listOf("shl", "lo", 3L))),
+                        listOf(
+                            "if",
+                            listOf("==", listOf("sar", "sx", 3L), "lo"),
+                            listOf("ret", listOf("fix-word", "sx"))
+                        )
+                    )
+                ),
+                listOf("tailcall", "rt_w1d_i128_to_val", "lo", "hi")
             )
         )
-    )
+    )), listOf("portable", listOf("ret", listOf("fix-word", 0L))))))
 }
 

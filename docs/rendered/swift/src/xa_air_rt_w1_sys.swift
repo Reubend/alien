@@ -969,12 +969,7 @@ private func xaAirRtW1sHofRoutinesPart04() -> Any? {
                                                                 [
                                                                     "if",
                                                                     ["u>=", "db", "span"],
-                                                                    [
-                                                                        "tailcall",
-                                                                        "rt_w1s_rev_copy",
-                                                                        ["i64->val", ["ptr->i64", "ca"]],
-                                                                        ["i64->val", ["ptr->i64", "cur"]]
-                                                                    ]
+                                                                    ["tailcall", "rt_w1s_rev_copy", ["i64->val", ["ptr->i64", "ca"]], ["i64->val", ["ptr->i64", "cur"]]]
                                                                 ],
                                                                 [
                                                                     "let",
@@ -1288,267 +1283,252 @@ private func xaAirRtW1sProcRoutinesPart01() -> Any? {
 
 /// Part 2 of the xa-air-rt-w1s-proc-routines Alien-S routine bundle: 1 routines.
 private func xaAirRtW1sProcRoutinesPart02() -> Any? {
-    return [
+    return [["routine", "rt_b_proc_spawn", [["argv", "val"]], "->", ["val"], ["call-void", "rt_w1s_chk_cap", 16], [
+        "if",
+        ["!=", ["and", ["val->i64", "argv"], 7], 1],
+        ["progn", ["call-void", "rt_err_pair"], ["ret", [nil]]]
+    ], ["let*", [
+        ["av_stk", "i64", ["ptr->i64", ["alloca", 2064]]],
+        ["av_buf", "i64", ["call", "rt_w1s_argv_build", "argv", "av_stk"]]
+    ], [
+        "let",
+        [["slot_idx", "i64", -1], ["handle_i", "i64", 0], ["tab", "i64", ["sym-addr", "rt_proc_tab"]]],
+        ["call-void", "rt_w1s_proc_lock"],
         [
-            "routine",
-            "rt_b_proc_spawn",
-            [["argv", "val"]],
-            "->",
-            ["val"],
-            ["call-void", "rt_w1s_chk_cap", 16],
+            "let",
+            [["i", "i64", 0]],
+            [
+                "while",
+                ["<", "i", 64],
+                [
+                    "if",
+                    ["==", ["load", "i64", ["i64->ptr", ["+", "tab", ["shl", "i", 5]]], 0], 0],
+                    ["progn", ["set!", "slot_idx", "i"], ["break"]]
+                ],
+                ["set!", "i", ["+", "i", 1]]
+            ]
+        ],
+        [
+            "if",
+            ["<", "slot_idx", 0],
+            [
+                "progn",
+                ["call-void", "rt_w1s_proc_unlock"],
+                ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_proc_full"]],
+                ["ret", [nil]]
+            ]
+        ],
+        [
+            "let*",
+            [
+                ["gp", "ptr", ["i64->ptr", ["sym-addr", "rt_proc_generation"]]],
+                ["gen", "i64", ["load", "i64", "gp", 0]]
+            ],
             [
                 "if",
-                ["!=", ["and", ["val->i64", "argv"], 7], 1],
-                ["progn", ["call-void", "rt_err_pair"], ["ret", [nil]]]
+                ["u>=", "gen", 281474976710655],
+                [
+                    "progn",
+                    ["call-void", "rt_w1s_proc_unlock"],
+                    ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_proc_full"]],
+                    ["ret", [nil]]
+                ]
+            ],
+            ["set!", "gen", ["+", "gen", 1]],
+            ["store", "i64", "gp", 0, "gen"],
+            ["set!", "handle_i", ["or", ["shl", "gen", 6], "slot_idx"]],
+            [
+                "let",
+                [["sp", "ptr", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]]]],
+                ["store", "i64", "sp", 0, -1],
+                ["store", "i64", "sp", 8, 0],
+                ["store", "i64", "sp", 16, -1],
+                ["store", "i64", "sp", 24, -1]
+            ]
+        ],
+        ["call-void", "rt_w1s_proc_unlock"],
+        [
+            "let*",
+            [
+                ["p_in", "i64", ["ptr->i64", ["alloca", 8]]],
+                ["p_out", "i64", ["ptr->i64", ["alloca", 8]]],
+                ["r1", "i64", ["sys", "pipe2", "p_in", 524288]]
+            ],
+            [
+                "if",
+                ["<", "r1", 0],
+                [
+                    "progn",
+                    ["call-void", "rt_w1s_proc_lock"],
+                    ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
+                    ["call-void", "rt_w1s_proc_unlock"],
+                    ["call-void", "rt_w1s_io_err"],
+                    ["ret", [nil]]
+                ]
+            ],
+            [
+                "let",
+                [["r2", "i64", ["sys", "pipe2", "p_out", 524288]]],
+                [
+                    "if",
+                    ["<", "r2", 0],
+                    [
+                        "progn",
+                        ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 0]]],
+                        ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 4]]],
+                        ["call-void", "rt_w1s_proc_lock"],
+                        ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
+                        ["call-void", "rt_w1s_proc_unlock"],
+                        ["call-void", "rt_w1s_io_err"],
+                        ["ret", [nil]]
+                    ]
+                ]
             ],
             [
                 "let*",
                 [
-                    ["av_stk", "i64", ["ptr->i64", ["alloca", 2064]]],
-                    ["av_buf", "i64", ["call", "rt_w1s_argv_build", "argv", "av_stk"]]
+                    ["in_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 0]]],
+                    ["in_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 4]]],
+                    ["out_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_out"], 0]]],
+                    ["out_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_out"], 4]]],
+                    ["pid", "i64", ["sys", "clone", 17, 0, 0, 0, 0]]
                 ],
                 [
-                    "let",
-                    [["slot_idx", "i64", -1], ["handle_i", "i64", 0], ["tab", "i64", ["sym-addr", "rt_proc_tab"]]],
-                    ["call-void", "rt_w1s_proc_lock"],
+                    "impl",
+                    [
+                        "darwin",
+                        [
+                            "set!",
+                            "pid",
+                            [
+                                "call",
+                                "rt_pal_spawn_exec_search",
+                                ["load", "i64", ["i64->ptr", "av_buf"], 0],
+                                "av_buf",
+                                ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_envp"]], 0],
+                                "in_rd",
+                                "out_wr",
+                                -1
+                            ]
+                        ]
+                    ],
+                    ["portable"]
+                ],
+                [
+                    "if",
+                    ["<", "pid", 0],
+                    [
+                        "progn",
+                        ["sys-void", "close", "in_rd"],
+                        ["sys-void", "close", "in_wr"],
+                        ["sys-void", "close", "out_rd"],
+                        ["sys-void", "close", "out_wr"],
+                        ["call-void", "rt_w1s_proc_lock"],
+                        ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
+                        ["call-void", "rt_w1s_proc_unlock"],
+                        ["call-void", "rt_w1s_io_err"],
+                        ["ret", [nil]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "pid", 0],
                     [
                         "let",
-                        [["i", "i64", 0]],
                         [
-                            "while",
-                            ["<", "i", 64],
-                            [
-                                "if",
-                                ["==", ["load", "i64", ["i64->ptr", ["+", "tab", ["shl", "i", 5]]], 0], 0],
-                                ["progn", ["set!", "slot_idx", "i"], ["break"]]
-                            ],
-                            ["set!", "i", ["+", "i", 1]]
-                        ]
-                    ],
-                    [
-                        "if",
-                        ["<", "slot_idx", 0],
-                        [
-                            "progn",
-                            ["call-void", "rt_w1s_proc_unlock"],
-                            ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_proc_full"]],
-                            ["ret", [nil]]
-                        ]
-                    ],
-                    [
-                        "let*",
-                        [
-                            ["gp", "ptr", ["i64->ptr", ["sym-addr", "rt_proc_generation"]]],
-                            ["gen", "i64", ["load", "i64", "gp", 0]]
+                            ["cmd0", "i64", ["load", "i64", ["i64->ptr", "av_buf"], 0]],
+                            ["envp", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_envp"]], 0]],
+                            ["pbuf", "i64", ["ptr->i64", ["alloca", 512]]]
                         ],
+                        ["call-void", "rt_w1s_sig_dfl_child"],
+                        ["if", ["==", "in_rd", 0], ["sys-void", "fcntl", 0, 2, 0], ["sys-void", "dup3", "in_rd", 0, 0]],
                         [
                             "if",
-                            ["u>=", "gen", 281474976710655],
-                            [
-                                "progn",
-                                ["call-void", "rt_w1s_proc_unlock"],
-                                ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_proc_full"]],
-                                ["ret", [nil]]
-                            ]
+                            ["==", "out_wr", 1],
+                            ["sys-void", "fcntl", 1, 2, 0],
+                            ["sys-void", "dup3", "out_wr", 1, 0]
                         ],
-                        ["set!", "gen", ["+", "gen", 1]],
-                        ["store", "i64", "gp", 0, "gen"],
-                        ["set!", "handle_i", ["or", ["shl", "gen", 6], "slot_idx"]],
+                        ["call-void", "rt_w1s_close_gt2", "in_rd"],
+                        ["call-void", "rt_w1s_close_gt2", "in_wr"],
+                        ["call-void", "rt_w1s_close_gt2", "out_rd"],
+                        ["call-void", "rt_w1s_close_gt2", "out_wr"],
                         [
                             "let",
-                            [["sp", "ptr", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]]]],
-                            ["store", "i64", "sp", 0, -1],
-                            ["store", "i64", "sp", 8, 0],
-                            ["store", "i64", "sp", 16, -1],
-                            ["store", "i64", "sp", 24, -1]
-                        ]
-                    ],
-                    ["call-void", "rt_w1s_proc_unlock"],
-                    [
-                        "let*",
-                        [
-                            ["p_in", "i64", ["ptr->i64", ["alloca", 8]]],
-                            ["p_out", "i64", ["ptr->i64", ["alloca", 8]]],
-                            ["r1", "i64", ["sys", "pipe2", "p_in", 524288]]
-                        ],
-                        [
-                            "if",
-                            ["<", "r1", 0],
+                            [["has_slash", "i64", 0], ["clen", "i64", 0]],
                             [
-                                "progn",
-                                ["call-void", "rt_w1s_proc_lock"],
-                                ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
-                                ["call-void", "rt_w1s_proc_unlock"],
-                                ["call-void", "rt_w1s_io_err"],
-                                ["ret", [nil]]
-                            ]
-                        ],
-                        [
-                            "let",
-                            [["r2", "i64", ["sys", "pipe2", "p_out", 524288]]],
-                            [
-                                "if",
-                                ["<", "r2", 0],
+                                "while",
                                 [
-                                    "progn",
-                                    ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 0]]],
-                                    ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 4]]],
-                                    ["call-void", "rt_w1s_proc_lock"],
-                                    ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
-                                    ["call-void", "rt_w1s_proc_unlock"],
-                                    ["call-void", "rt_w1s_io_err"],
-                                    ["ret", [nil]]
-                                ]
-                            ]
-                        ],
-                        [
-                            "let*",
-                            [
-                                ["in_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 0]]],
-                                ["in_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_in"], 4]]],
-                                ["out_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_out"], 0]]],
-                                ["out_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p_out"], 4]]],
-                                ["pid", "i64", ["sys", "clone", 17, 0, 0, 0, 0]]
+                                    "and",
+                                    ["<", "clen", 480],
+                                    ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "cmd0"], "clen"]], 0]
+                                ],
+                                [
+                                    "if",
+                                    ["==", ["zext", "i64", ["load", "i8", ["i64->ptr", "cmd0"], "clen"]], 47],
+                                    ["set!", "has_slash", 1]
+                                ],
+                                ["set!", "clen", ["+", "clen", 1]]
                             ],
                             [
-                                "impl",
+                                "if",
+                                ["!=", "has_slash", 0],
+                                ["sys-void", "execve", "cmd0", "av_buf", "envp"],
                                 [
-                                    "darwin",
+                                    "if",
+                                    [">", "clen", 0],
                                     [
-                                        "set!",
-                                        "pid",
+                                        "progn",
                                         [
-                                            "call",
-                                            "rt_pal_spawn_exec_search",
-                                            ["load", "i64", ["i64->ptr", "av_buf"], 0],
+                                            "call-void",
+                                            "rt_w1s_exec_try_pfx",
+                                            ["data", "rt_d_w1s_usrbin"],
+                                            "cmd0",
+                                            "pbuf",
                                             "av_buf",
-                                            ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_envp"]], 0],
-                                            "in_rd",
-                                            "out_wr",
-                                            -1
+                                            "envp"
+                                        ],
+                                        ["call-void", "rt_w1s_exec_try_pfx", ["data", "rt_d_w1s_bin"], "cmd0", "pbuf", "av_buf", "envp"],
+                                        [
+                                            "call-void",
+                                            "rt_w1s_exec_try_pfx",
+                                            ["data", "rt_d_w1s_usrlocbin"],
+                                            "cmd0",
+                                            "pbuf",
+                                            "av_buf",
+                                            "envp"
                                         ]
                                     ]
-                                ],
-                                ["portable"]
-                            ],
-                            [
-                                "if",
-                                ["<", "pid", 0],
-                                [
-                                    "progn",
-                                    ["sys-void", "close", "in_rd"],
-                                    ["sys-void", "close", "in_wr"],
-                                    ["sys-void", "close", "out_rd"],
-                                    ["sys-void", "close", "out_wr"],
-                                    ["call-void", "rt_w1s_proc_lock"],
-                                    ["store", "i64", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]], 0, 0],
-                                    ["call-void", "rt_w1s_proc_unlock"],
-                                    ["call-void", "rt_w1s_io_err"],
-                                    ["ret", [nil]]
                                 ]
                             ],
+                            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_pspawn_pre"]],
+                            ["call-void", "rt_write_all", 2, "cmd0", "clen"],
                             [
                                 "if",
-                                ["==", "pid", 0],
-                                [
-                                    "let",
-                                    [
-                                        ["cmd0", "i64", ["load", "i64", ["i64->ptr", "av_buf"], 0]],
-                                        ["envp", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_envp"]], 0]],
-                                        ["pbuf", "i64", ["ptr->i64", ["alloca", 512]]]
-                                    ],
-                                    ["call-void", "rt_w1s_sig_dfl_child"],
-                                    ["if", ["==", "in_rd", 0], ["sys-void", "fcntl", 0, 2, 0], ["sys-void", "dup3", "in_rd", 0, 0]],
-                                    [
-                                        "if",
-                                        ["==", "out_wr", 1],
-                                        ["sys-void", "fcntl", 1, 2, 0],
-                                        ["sys-void", "dup3", "out_wr", 1, 0]
-                                    ],
-                                    ["call-void", "rt_w1s_close_gt2", "in_rd"],
-                                    ["call-void", "rt_w1s_close_gt2", "in_wr"],
-                                    ["call-void", "rt_w1s_close_gt2", "out_rd"],
-                                    ["call-void", "rt_w1s_close_gt2", "out_wr"],
-                                    [
-                                        "let",
-                                        [["has_slash", "i64", 0], ["clen", "i64", 0]],
-                                        [
-                                            "while",
-                                            [
-                                                "and",
-                                                ["<", "clen", 480],
-                                                ["!=", ["zext", "i64", ["load", "i8", ["i64->ptr", "cmd0"], "clen"]], 0]
-                                            ],
-                                            [
-                                                "if",
-                                                ["==", ["zext", "i64", ["load", "i8", ["i64->ptr", "cmd0"], "clen"]], 47],
-                                                ["set!", "has_slash", 1]
-                                            ],
-                                            ["set!", "clen", ["+", "clen", 1]]
-                                        ],
-                                        [
-                                            "if",
-                                            ["!=", "has_slash", 0],
-                                            ["sys-void", "execve", "cmd0", "av_buf", "envp"],
-                                            [
-                                                "if",
-                                                [">", "clen", 0],
-                                                [
-                                                    "progn",
-                                                    [
-                                                        "call-void",
-                                                        "rt_w1s_exec_try_pfx",
-                                                        ["data", "rt_d_w1s_usrbin"],
-                                                        "cmd0",
-                                                        "pbuf",
-                                                        "av_buf",
-                                                        "envp"
-                                                    ],
-                                                    ["call-void", "rt_w1s_exec_try_pfx", ["data", "rt_d_w1s_bin"], "cmd0", "pbuf", "av_buf", "envp"],
-                                                    [
-                                                        "call-void",
-                                                        "rt_w1s_exec_try_pfx",
-                                                        ["data", "rt_d_w1s_usrlocbin"],
-                                                        "cmd0",
-                                                        "pbuf",
-                                                        "av_buf",
-                                                        "envp"
-                                                    ]
-                                                ]
-                                            ]
-                                        ],
-                                        ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_pspawn_pre"]],
-                                        ["call-void", "rt_write_all", 2, "cmd0", "clen"],
-                                        [
-                                            "if",
-                                            ["!=", "has_slash", 0],
-                                            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_sexec_post2"]],
-                                            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_sexec_post"]]
-                                        ],
-                                        ["call-void", "rt_write_cstr", 2, ["data", "rt_d_nl"]],
-                                        ["sys-void", "exit_group", 127]
-                                    ]
-                                ]
+                                ["!=", "has_slash", 0],
+                                ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_sexec_post2"]],
+                                ["call-void", "rt_write_cstr", 2, ["data", "rt_d_w1s_sexec_post"]]
                             ],
-                            ["sys-void", "close", "in_rd"],
-                            ["sys-void", "close", "out_wr"],
-                            ["call-void", "rt_w1s_proc_lock"],
-                            [
-                                "let",
-                                [["sp", "ptr", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]]]],
-                                ["store", "i64", "sp", 8, "pid"],
-                                ["store", "i64", "sp", 16, "in_wr"],
-                                ["store", "i64", "sp", 24, "out_rd"],
-                                ["store", "i64", "sp", 0, "handle_i"]
-                            ],
-                            ["call-void", "rt_w1s_proc_unlock"],
-                            ["ret", ["fix-word", ["shl", "handle_i", 3]]]
+                            ["call-void", "rt_write_cstr", 2, ["data", "rt_d_nl"]],
+                            ["sys-void", "exit_group", 127]
                         ]
                     ]
-                ]
+                ],
+                ["sys-void", "close", "in_rd"],
+                ["sys-void", "close", "out_wr"],
+                ["call-void", "rt_w1s_proc_lock"],
+                [
+                    "let",
+                    [["sp", "ptr", ["i64->ptr", ["+", "tab", ["shl", "slot_idx", 5]]]]],
+                    ["store", "i64", "sp", 8, "pid"],
+                    ["store", "i64", "sp", 16, "in_wr"],
+                    ["store", "i64", "sp", 24, "out_rd"],
+                    ["store", "i64", "sp", 0, "handle_i"]
+                ],
+                ["call-void", "rt_w1s_proc_unlock"],
+                ["ret", ["fix-word", ["shl", "handle_i", 3]]]
             ]
         ]
-    ]
+    ]]]]
 }
 
 /// Part 3 of the xa-air-rt-w1s-proc-routines Alien-S routine bundle: 2 routines.
@@ -2493,274 +2473,250 @@ private func xaAirRtW1sCliRoutinesPart03() -> Any? {
 
 /// Part 4 of the xa-air-rt-w1s-cli-routines Alien-S routine bundle: 1 routines.
 private func xaAirRtW1sCliRoutinesPart04() -> Any? {
-    return [
+    return [["routine", "rt_cli_run_repl", [
+        ["init_cstr", "i64"],
+        ["step_cstr", "i64"],
+        ["reply_cstr", "i64"],
+        ["tsep_cstr", "i64"],
+        ["sfile_cstr", "i64"],
+        ["raw_flag", "i64"]
+    ], "->", nil, ["let", [["etab", "i64", ["sym-addr", "xa_exports_table"]]], [
+        "if",
+        ["or", ["==", "init_cstr", 0], ["==", "step_cstr", 0]],
+        ["progn", ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_bad_call"]], ["ret"]]
+    ], ["let", [
+        ["init_clo", "val", ["call", "rt_find_export", "etab", "init_cstr"]],
+        ["step_clo", "val", ["call", "rt_find_export", "etab", "step_cstr"]],
         [
-            "routine",
-            "rt_cli_run_repl",
+            "reply_clo",
+            "val",
+            ["if", ["!=", "reply_cstr", 0], ["call", "rt_find_export", "etab", "reply_cstr"], [nil]]
+        ]
+    ], [
+        "if",
+        [
+            "or",
+            ["==", ["val->i64", "init_clo"], 0],
+            ["==", ["val->i64", "step_clo"], 0],
+            ["and", ["!=", "reply_cstr", 0], ["==", ["val->i64", "reply_clo"], 0]]
+        ],
+        ["progn", ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_bad_call"]], ["ret"]]
+    ], ["let*", [["state", "val", ["call", "rt_apply_list", "init_clo", [nil]]], ["fd", "i64", 0]], [
+        "if",
+        ["!=", "sfile_cstr", 0],
+        [
+            "progn",
+            ["set!", "fd", ["sys", "openat", -100, "sfile_cstr", 524288, 0]],
+            ["if", ["<", "fd", 0], ["progn", ["call-void", "rt_w1s_io_err"], ["ret"]]]
+        ]
+    ], [
+        "let*",
+        [
+            ["line_buf", "i64", ["call", "rt_w1s_mmap_anon", 65536, 0]],
+            ["turn_buf", "i64", ["call", "rt_w1s_mmap_anon", 1048576, 0]],
+            ["in_buf", "i64", ["call", "rt_w1s_mmap_anon", 65536, 0]],
+            ["rb_st_addr", "i64", ["ptr->i64", ["alloca", 16]]],
+            ["turn_num", "i64", 0],
+            ["eof_flag", "i64", 0]
+        ],
+        [
+            "if",
+            ["or", ["<=", "line_buf", 0], ["<=", "turn_buf", 0], ["<=", "in_buf", 0]],
             [
-                ["init_cstr", "i64"],
-                ["step_cstr", "i64"],
-                ["reply_cstr", "i64"],
-                ["tsep_cstr", "i64"],
-                ["sfile_cstr", "i64"],
-                ["raw_flag", "i64"]
-            ],
-            "->",
-            nil,
+                "progn",
+                ["if", [">", "line_buf", 0], ["sys-void", "munmap", "line_buf", 65536]],
+                ["if", [">", "turn_buf", 0], ["sys-void", "munmap", "turn_buf", 1048576]],
+                ["if", [">", "in_buf", 0], ["sys-void", "munmap", "in_buf", 65536]],
+                ["if", ["and", ["!=", "sfile_cstr", 0], [">=", "fd", 0]], ["sys-void", "close", "fd"]],
+                ["call-void", "rt_w1s_io_err"],
+                ["ret"]
+            ]
+        ],
+        ["store", "i64", ["i64->ptr", "rb_st_addr"], 0, 0],
+        ["store", "i64", ["i64->ptr", "rb_st_addr"], 8, 0],
+        [
+            "while",
+            ["==", "eof_flag", 0],
             [
                 "let",
-                [["etab", "i64", ["sym-addr", "xa_exports_table"]]],
+                [["tlen", "i64", 0]],
                 [
                     "if",
-                    ["or", ["==", "init_cstr", 0], ["==", "step_cstr", 0]],
-                    ["progn", ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_bad_call"]], ["ret"]]
-                ],
-                [
-                    "let",
+                    ["!=", "tsep_cstr", 0],
                     [
-                        ["init_clo", "val", ["call", "rt_find_export", "etab", "init_cstr"]],
-                        ["step_clo", "val", ["call", "rt_find_export", "etab", "step_cstr"]],
+                        "while",
+                        ["==", 1, 1],
                         [
-                            "reply_clo",
-                            "val",
-                            ["if", ["!=", "reply_cstr", 0], ["call", "rt_find_export", "etab", "reply_cstr"], [nil]]
-                        ]
-                    ],
-                    [
-                        "if",
-                        [
-                            "or",
-                            ["==", ["val->i64", "init_clo"], 0],
-                            ["==", ["val->i64", "step_clo"], 0],
-                            ["and", ["!=", "reply_cstr", 0], ["==", ["val->i64", "reply_clo"], 0]]
-                        ],
-                        ["progn", ["call-void", "rt_fatal_str", ["data", "rt_d_w1s_bad_call"]], ["ret"]]
-                    ],
-                    [
-                        "let*",
-                        [["state", "val", ["call", "rt_apply_list", "init_clo", [nil]]], ["fd", "i64", 0]],
-                        [
-                            "if",
-                            ["!=", "sfile_cstr", 0],
-                            [
-                                "progn",
-                                ["set!", "fd", ["sys", "openat", -100, "sfile_cstr", 524288, 0]],
-                                ["if", ["<", "fd", 0], ["progn", ["call-void", "rt_w1s_io_err"], ["ret"]]]
-                            ]
-                        ],
-                        [
-                            "let*",
-                            [
-                                ["line_buf", "i64", ["call", "rt_w1s_mmap_anon", 65536, 0]],
-                                ["turn_buf", "i64", ["call", "rt_w1s_mmap_anon", 1048576, 0]],
-                                ["in_buf", "i64", ["call", "rt_w1s_mmap_anon", 65536, 0]],
-                                ["rb_st_addr", "i64", ["ptr->i64", ["alloca", 16]]],
-                                ["turn_num", "i64", 0],
-                                ["eof_flag", "i64", 0]
-                            ],
+                            "let",
+                            [["rlen", "i64", ["call", "rt_cli_repl_readline", "fd", "line_buf", "in_buf", "rb_st_addr"]]],
+                            ["if", ["<", "rlen", 0], ["progn", ["set!", "eof_flag", 1], ["break"]]],
+                            ["if", ["!=", ["call", "rt_cli_repl_cstr_eq", "line_buf", "tsep_cstr"], 0], ["break"]],
                             [
                                 "if",
-                                ["or", ["<=", "line_buf", 0], ["<=", "turn_buf", 0], ["<=", "in_buf", 0]],
+                                [">", "tlen", 0],
                                 [
-                                    "progn",
-                                    ["if", [">", "line_buf", 0], ["sys-void", "munmap", "line_buf", 65536]],
-                                    ["if", [">", "turn_buf", 0], ["sys-void", "munmap", "turn_buf", 1048576]],
-                                    ["if", [">", "in_buf", 0], ["sys-void", "munmap", "in_buf", 65536]],
-                                    ["if", ["and", ["!=", "sfile_cstr", 0], [">=", "fd", 0]], ["sys-void", "close", "fd"]],
-                                    ["call-void", "rt_w1s_io_err"],
-                                    ["ret"]
-                                ]
-                            ],
-                            ["store", "i64", ["i64->ptr", "rb_st_addr"], 0, 0],
-                            ["store", "i64", ["i64->ptr", "rb_st_addr"], 8, 0],
-                            [
-                                "while",
-                                ["==", "eof_flag", 0],
-                                [
-                                    "let",
-                                    [["tlen", "i64", 0]],
+                                    "if",
+                                    ["<", "tlen", 1048570],
                                     [
-                                        "if",
-                                        ["!=", "tsep_cstr", 0],
-                                        [
-                                            "while",
-                                            ["==", 1, 1],
-                                            [
-                                                "let",
-                                                [["rlen", "i64", ["call", "rt_cli_repl_readline", "fd", "line_buf", "in_buf", "rb_st_addr"]]],
-                                                ["if", ["<", "rlen", 0], ["progn", ["set!", "eof_flag", 1], ["break"]]],
-                                                ["if", ["!=", ["call", "rt_cli_repl_cstr_eq", "line_buf", "tsep_cstr"], 0], ["break"]],
-                                                [
-                                                    "if",
-                                                    [">", "tlen", 0],
-                                                    [
-                                                        "if",
-                                                        ["<", "tlen", 1048570],
-                                                        [
-                                                            "progn",
-                                                            ["store", "i8", ["i64->ptr", "turn_buf"], "tlen", ["trunc", "i8", 10]],
-                                                            ["set!", "tlen", ["+", "tlen", 1]]
-                                                        ]
-                                                    ]
-                                                ],
-                                                [
-                                                    "if",
-                                                    ["and", [">", "rlen", 0], ["<", ["+", "tlen", "rlen"], 1048570]],
-                                                    [
-                                                        "progn",
-                                                        ["memcpy", ["i64->ptr", ["+", "turn_buf", "tlen"]], ["i64->ptr", "line_buf"], "rlen"],
-                                                        ["set!", "tlen", ["+", "tlen", "rlen"]]
-                                                    ]
-                                                ]
-                                            ]
-                                        ],
-                                        [
-                                            "let",
-                                            [["rlen", "i64", ["call", "rt_cli_repl_readline", "fd", "line_buf", "in_buf", "rb_st_addr"]]],
-                                            ["if", ["<", "rlen", 0], ["break"]],
-                                            [
-                                                "if",
-                                                [">", "rlen", 0],
-                                                [
-                                                    "progn",
-                                                    ["memcpy", ["i64->ptr", "turn_buf"], ["i64->ptr", "line_buf"], "rlen"],
-                                                    ["set!", "tlen", "rlen"]
-                                                ]
-                                            ]
-                                        ]
-                                    ],
-                                    ["if", ["and", ["!=", "eof_flag", 0], ["==", "tlen", 0]], ["break"]],
-                                    [
-                                        "let",
-                                        [["tp", "ptr", ["i64->ptr", "turn_buf"]], ["s", "i64", 0], ["e", "i64", "tlen"]],
-                                        [
-                                            "while",
-                                            ["<", "s", "e"],
-                                            [
-                                                "let",
-                                                [["c", "i64", ["zext", "i64", ["load", "i8", "tp", "s"]]]],
-                                                [
-                                                    "if",
-                                                    ["or", ["==", "c", 32], ["==", "c", 9], ["==", "c", 10], ["==", "c", 13]],
-                                                    ["set!", "s", ["+", "s", 1]],
-                                                    ["break"]
-                                                ]
-                                            ]
-                                        ],
-                                        [
-                                            "while",
-                                            [">", "e", "s"],
-                                            [
-                                                "let",
-                                                [["c", "i64", ["zext", "i64", ["load", "i8", "tp", ["-", "e", 1]]]]],
-                                                [
-                                                    "if",
-                                                    ["or", ["==", "c", 32], ["==", "c", 9], ["==", "c", 10], ["==", "c", 13]],
-                                                    ["set!", "e", ["-", "e", 1]],
-                                                    ["break"]
-                                                ]
-                                            ]
-                                        ],
-                                        ["if", [">=", "s", "e"], ["continue"]],
-                                        [
-                                            "if",
-                                            ["and", ["==", "tsep_cstr", 0], ["==", ["zext", "i64", ["load", "i8", "tp", "s"]], 35]],
-                                            ["continue"]
-                                        ],
-                                        [
-                                            "if",
-                                            ["==", ["-", "e", "s"], 4],
-                                            [
-                                                "let",
-                                                [
-                                                    ["c0", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", "s"]], 32]],
-                                                    ["c1", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 1]]], 32]],
-                                                    ["c2", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 2]]], 32]],
-                                                    ["c3", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 3]]], 32]]
-                                                ],
-                                                [
-                                                    "if",
-                                                    [
-                                                        "and",
-                                                        ["==", "c2", 105],
-                                                        ["==", "c3", 116],
-                                                        [
-                                                            "or",
-                                                            ["and", ["==", "c0", 113], ["==", "c1", 117]],
-                                                            ["and", ["==", "c0", 101], ["==", "c1", 120]]
-                                                        ]
-                                                    ],
-                                                    ["break"]
-                                                ]
-                                            ]
-                                        ],
-                                        [
-                                            "let*",
-                                            [
-                                                ["tstr", "val", ["call", "rt_w1s_str_from_buf", ["+", "turn_buf", "s"], ["-", "e", "s"]]],
-                                                ["a1", "val", ["call", "rt_b_cons", "state", [nil]]],
-                                                ["a2", "val", ["call", "rt_b_cons", "tstr", "a1"]]
-                                            ],
-                                            ["set!", "state", ["call", "rt_apply_list", "step_clo", "a2"]],
-                                            [
-                                                "let*",
-                                                [
-                                                    [
-                                                        "outv",
-                                                        "val",
-                                                        [
-                                                            "if",
-                                                            ["!=", "reply_cstr", 0],
-                                                            ["call", "rt_apply_list", "reply_clo", ["call", "rt_b_cons", "state", [nil]]],
-                                                            "state"
-                                                        ]
-                                                    ],
-                                                    [
-                                                        "outs",
-                                                        "val",
-                                                        [
-                                                            "if",
-                                                            ["==", ["and", ["val->i64", "outv"], 7], 2],
-                                                            "outv",
-                                                            ["call", "rt_b_format_sexp", "outv"]
-                                                        ]
-                                                    ]
-                                                ],
-                                                ["set!", "turn_num", ["+", "turn_num", 1]],
-                                                [
-                                                    "if",
-                                                    ["!=", "raw_flag", 0],
-                                                    [
-                                                        "progn",
-                                                        ["call-void", "rt_write_cstr", 1, "outs"],
-                                                        ["call-void", "rt_write_cstr", 1, ["data", "rt_d_nl"]]
-                                                    ],
-                                                    [
-                                                        "progn",
-                                                        ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h1"]],
-                                                        ["call-void", "rt_prof_write_u64", 1, "turn_num"],
-                                                        ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h2"]],
-                                                        ["call-void", "rt_write_cstr", 1, "outs"],
-                                                        ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_e1"]],
-                                                        ["call-void", "rt_prof_write_u64", 1, "turn_num"],
-                                                        ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h2"]]
-                                                    ]
-                                                ]
-                                            ]
-                                        ]
+                                        "progn",
+                                        ["store", "i8", ["i64->ptr", "turn_buf"], "tlen", ["trunc", "i8", 10]],
+                                        ["set!", "tlen", ["+", "tlen", 1]]
                                     ]
                                 ]
                             ],
-                            ["sys-void", "munmap", "line_buf", 65536],
-                            ["sys-void", "munmap", "turn_buf", 1048576],
-                            ["sys-void", "munmap", "in_buf", 65536],
-                            ["if", ["and", ["!=", "sfile_cstr", 0], [">=", "fd", 0]], ["sys-void", "close", "fd"]]
+                            [
+                                "if",
+                                ["and", [">", "rlen", 0], ["<", ["+", "tlen", "rlen"], 1048570]],
+                                [
+                                    "progn",
+                                    ["memcpy", ["i64->ptr", ["+", "turn_buf", "tlen"]], ["i64->ptr", "line_buf"], "rlen"],
+                                    ["set!", "tlen", ["+", "tlen", "rlen"]]
+                                ]
+                            ]
+                        ]
+                    ],
+                    [
+                        "let",
+                        [["rlen", "i64", ["call", "rt_cli_repl_readline", "fd", "line_buf", "in_buf", "rb_st_addr"]]],
+                        ["if", ["<", "rlen", 0], ["break"]],
+                        [
+                            "if",
+                            [">", "rlen", 0],
+                            [
+                                "progn",
+                                ["memcpy", ["i64->ptr", "turn_buf"], ["i64->ptr", "line_buf"], "rlen"],
+                                ["set!", "tlen", "rlen"]
+                            ]
+                        ]
+                    ]
+                ],
+                ["if", ["and", ["!=", "eof_flag", 0], ["==", "tlen", 0]], ["break"]],
+                [
+                    "let",
+                    [["tp", "ptr", ["i64->ptr", "turn_buf"]], ["s", "i64", 0], ["e", "i64", "tlen"]],
+                    [
+                        "while",
+                        ["<", "s", "e"],
+                        [
+                            "let",
+                            [["c", "i64", ["zext", "i64", ["load", "i8", "tp", "s"]]]],
+                            [
+                                "if",
+                                ["or", ["==", "c", 32], ["==", "c", 9], ["==", "c", 10], ["==", "c", 13]],
+                                ["set!", "s", ["+", "s", 1]],
+                                ["break"]
+                            ]
+                        ]
+                    ],
+                    [
+                        "while",
+                        [">", "e", "s"],
+                        [
+                            "let",
+                            [["c", "i64", ["zext", "i64", ["load", "i8", "tp", ["-", "e", 1]]]]],
+                            [
+                                "if",
+                                ["or", ["==", "c", 32], ["==", "c", 9], ["==", "c", 10], ["==", "c", 13]],
+                                ["set!", "e", ["-", "e", 1]],
+                                ["break"]
+                            ]
+                        ]
+                    ],
+                    ["if", [">=", "s", "e"], ["continue"]],
+                    [
+                        "if",
+                        ["and", ["==", "tsep_cstr", 0], ["==", ["zext", "i64", ["load", "i8", "tp", "s"]], 35]],
+                        ["continue"]
+                    ],
+                    [
+                        "if",
+                        ["==", ["-", "e", "s"], 4],
+                        [
+                            "let",
+                            [
+                                ["c0", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", "s"]], 32]],
+                                ["c1", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 1]]], 32]],
+                                ["c2", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 2]]], 32]],
+                                ["c3", "i64", ["or", ["zext", "i64", ["load", "i8", "tp", ["+", "s", 3]]], 32]]
+                            ],
+                            [
+                                "if",
+                                [
+                                    "and",
+                                    ["==", "c2", 105],
+                                    ["==", "c3", 116],
+                                    [
+                                        "or",
+                                        ["and", ["==", "c0", 113], ["==", "c1", 117]],
+                                        ["and", ["==", "c0", 101], ["==", "c1", 120]]
+                                    ]
+                                ],
+                                ["break"]
+                            ]
+                        ]
+                    ],
+                    [
+                        "let*",
+                        [
+                            ["tstr", "val", ["call", "rt_w1s_str_from_buf", ["+", "turn_buf", "s"], ["-", "e", "s"]]],
+                            ["a1", "val", ["call", "rt_b_cons", "state", [nil]]],
+                            ["a2", "val", ["call", "rt_b_cons", "tstr", "a1"]]
+                        ],
+                        ["set!", "state", ["call", "rt_apply_list", "step_clo", "a2"]],
+                        [
+                            "let*",
+                            [
+                                [
+                                    "outv",
+                                    "val",
+                                    [
+                                        "if",
+                                        ["!=", "reply_cstr", 0],
+                                        ["call", "rt_apply_list", "reply_clo", ["call", "rt_b_cons", "state", [nil]]],
+                                        "state"
+                                    ]
+                                ],
+                                [
+                                    "outs",
+                                    "val",
+                                    [
+                                        "if",
+                                        ["==", ["and", ["val->i64", "outv"], 7], 2],
+                                        "outv",
+                                        ["call", "rt_b_format_sexp", "outv"]
+                                    ]
+                                ]
+                            ],
+                            ["set!", "turn_num", ["+", "turn_num", 1]],
+                            [
+                                "if",
+                                ["!=", "raw_flag", 0],
+                                [
+                                    "progn",
+                                    ["call-void", "rt_write_cstr", 1, "outs"],
+                                    ["call-void", "rt_write_cstr", 1, ["data", "rt_d_nl"]]
+                                ],
+                                [
+                                    "progn",
+                                    ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h1"]],
+                                    ["call-void", "rt_prof_write_u64", 1, "turn_num"],
+                                    ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h2"]],
+                                    ["call-void", "rt_write_cstr", 1, "outs"],
+                                    ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_e1"]],
+                                    ["call-void", "rt_prof_write_u64", 1, "turn_num"],
+                                    ["call-void", "rt_write_cstr", 1, ["data", "rt_d_w1s_turn_h2"]]
+                                ]
+                            ]
                         ]
                     ]
                 ]
             ]
-        ]
-    ]
+        ],
+        ["sys-void", "munmap", "line_buf", 65536],
+        ["sys-void", "munmap", "turn_buf", 1048576],
+        ["sys-void", "munmap", "in_buf", 65536],
+        ["if", ["and", ["!=", "sfile_cstr", 0], [">=", "fd", 0]], ["sys-void", "close", "fd"]]
+    ]]]]]]
 }
 
 /// Part 5 of the xa-air-rt-w1s-cli-routines Alien-S routine bundle: 4 routines.

@@ -253,95 +253,91 @@ xao_st_t15_traits_rej(Laws) ->
 % -spec xao_st_t15_rec_grammar() -> boolean().
 xao_st_t15_rec_grammar() ->
     Rs = al_put(#{}, "r", true),
-    xao_st_report(
-        "t15-record-type-grammar",
-        case al_truthy(xao_type_expr_p_with([record, [':host', str], [':port', i64], [':timeout', ':opt', i64]], nil, true)) of
-            true ->
-                case al_truthy(xao_type_expr_p_with([record], nil, true)) of
-                    true ->
-                        case al_truthy(xao_type_expr_p_with([record, '&open'], nil, true)) of
-                            true ->
-                                case al_truthy(xao_type_expr_p_with([record, [':host', str], '&open', r], Rs, true)) of
-                                    true ->
-                                        case al_truthy(xao_type_expr_p_with(['!record', [':n', i64]], nil, true)) of
-                                            true ->
-                                                case al_truthy(xao_type_expr_p_with([record, [':inner', [record, [':z', ['?', bool]]]]], nil, true)) of
-                                                    true ->
-                                                        case al_null(xao_type_expr_p_with([record, [':host', str], '&open', r], nil, true)) of
-                                                            true ->
-                                                                case al_null(xao_type_expr_p_with([record, [':a', i64], [':a', str]], nil, true)) of
-                                                                    true ->
-                                                                        case al_null(xao_type_expr_p_with([record, [':a', i64], [':a', str]], nil, true)) of
-                                                                            true ->
-                                                                                case al_null(xao_type_expr_p_with([record, [host, str]], nil, true)) of
-                                                                                    true ->
-                                                                                        case al_null(xao_type_expr_p_with([record, [':host']], nil, true)) of
-                                                                                            true ->
-                                                                                                case al_null(xao_type_expr_p_with([record, [':host', ':opt']], nil, true)) of
-                                                                                                    true ->
-                                                                                                        case al_null(xao_type_expr_p_with([record, [':host', str, i64]], nil, true)) of
-                                                                                                            true ->
-                                                                                                                case al_null(xao_type_expr_p_with([record, '&open', [':host', str]], nil, true)) of
-                                                                                                                    true ->
-                                                                                                                        case al_null(xao_type_expr_p_with([record, [':', str]], nil, true)) of
-                                                                                                                            true ->
-                                                                                                                                case al_null(xao_type_expr_p_with([list, ['!record', [':a', i64]]], nil, true)) of
-                                                                                                                                    true ->
-                                                                                                                                        case al_null(xao_type_expr_p_with(record, nil, true)) of
-                                                                                                                                            true ->
-                                                                                                                                                case al_null(xao_type_expr_p_with(' rec:c', nil, true)) of
-                                                                                                                                                    true ->
-                                                                                                                                                        case al_null(xao_type_expr_p_with(xao_st_t15_nest(17), nil, true)) of
-                                                                                                                                                            true ->
-                                                                                                                                                                case al_truthy(xao_type_expr_p_with(xao_st_t15_nest(16), nil, true)) of
-                                                                                                                                                                    true ->
-                                                                                                                                                                        case al_truthy(xao_reserved_type_alias_name_p("record")) of
-                                                                                                                                                                            true ->
-                                                                                                                                                                                xao_reserved_type_alias_name_p(" rec:c");
-                                                                                                                                                                            false -> nil
-                                                                                                                                                                        end;
-                                                                                                                                                                    false -> nil
-                                                                                                                                                                end;
-                                                                                                                                                            false -> nil
-                                                                                                                                                        end;
-                                                                                                                                                    false -> nil
-                                                                                                                                                end;
-                                                                                                                                            false -> nil
-                                                                                                                                        end;
-                                                                                                                                    false -> nil
-                                                                                                                                end;
-                                                                                                                            false -> nil
-                                                                                                                        end;
-                                                                                                                    false -> nil
-                                                                                                                end;
-                                                                                                            false -> nil
-                                                                                                        end;
-                                                                                                    false -> nil
-                                                                                                end;
-                                                                                            false -> nil
-                                                                                        end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end;
-                            false -> nil
-                        end;
-                    false -> nil
-                end;
-            false -> nil
-        end,
-        "fields, optional keys, rows, uniqueness, nesting cap and reserved names"
-    ).
+    xao_st_report("t15-record-type-grammar", case al_truthy(xao_type_expr_p_with([record, [':host', str], [':port', i64], [':timeout', ':opt', i64]], nil, true)) of
+        true ->
+            case al_truthy(xao_type_expr_p_with([record], nil, true)) of
+                true ->
+                    case al_truthy(xao_type_expr_p_with([record, '&open'], nil, true)) of
+                        true ->
+                            case al_truthy(xao_type_expr_p_with([record, [':host', str], '&open', r], Rs, true)) of
+                                true ->
+                                    case al_truthy(xao_type_expr_p_with(['!record', [':n', i64]], nil, true)) of
+                                        true ->
+                                            case al_truthy(xao_type_expr_p_with([record, [':inner', [record, [':z', ['?', bool]]]]], nil, true)) of
+                                                true ->
+                                                    case al_null(xao_type_expr_p_with([record, [':host', str], '&open', r], nil, true)) of
+                                                        true ->
+                                                            case al_null(xao_type_expr_p_with([record, [':a', i64], [':a', str]], nil, true)) of
+                                                                true ->
+                                                                    case al_null(xao_type_expr_p_with([record, [':a', i64], [':a', str]], nil, true)) of
+                                                                        true ->
+                                                                            case al_null(xao_type_expr_p_with([record, [host, str]], nil, true)) of
+                                                                                true ->
+                                                                                    case al_null(xao_type_expr_p_with([record, [':host']], nil, true)) of
+                                                                                        true ->
+                                                                                            case al_null(xao_type_expr_p_with([record, [':host', ':opt']], nil, true)) of
+                                                                                                true ->
+                                                                                                    case al_null(xao_type_expr_p_with([record, [':host', str, i64]], nil, true)) of
+                                                                                                        true ->
+                                                                                                            case al_null(xao_type_expr_p_with([record, '&open', [':host', str]], nil, true)) of
+                                                                                                                true ->
+                                                                                                                    case al_null(xao_type_expr_p_with([record, [':', str]], nil, true)) of
+                                                                                                                        true ->
+                                                                                                                            case al_null(xao_type_expr_p_with([list, ['!record', [':a', i64]]], nil, true)) of
+                                                                                                                                true ->
+                                                                                                                                    case al_null(xao_type_expr_p_with(record, nil, true)) of
+                                                                                                                                        true ->
+                                                                                                                                            case al_null(xao_type_expr_p_with(' rec:c', nil, true)) of
+                                                                                                                                                true ->
+                                                                                                                                                    case al_null(xao_type_expr_p_with(xao_st_t15_nest(17), nil, true)) of
+                                                                                                                                                        true ->
+                                                                                                                                                            case al_truthy(xao_type_expr_p_with(xao_st_t15_nest(16), nil, true)) of
+                                                                                                                                                                true ->
+                                                                                                                                                                    case al_truthy(xao_reserved_type_alias_name_p("record")) of
+                                                                                                                                                                        true ->
+                                                                                                                                                                            xao_reserved_type_alias_name_p(" rec:c");
+                                                                                                                                                                        false -> nil
+                                                                                                                                                                    end;
+                                                                                                                                                                false -> nil
+                                                                                                                                                            end;
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end;
+                                                                                                                                                false -> nil
+                                                                                                                                            end;
+                                                                                                                                        false -> nil
+                                                                                                                                    end;
+                                                                                                                                false -> nil
+                                                                                                                            end;
+                                                                                                                        false -> nil
+                                                                                                                    end;
+                                                                                                                false -> nil
+                                                                                                            end;
+                                                                                                        false -> nil
+                                                                                                    end;
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end;
+                        false -> nil
+                    end;
+                false -> nil
+            end;
+        false -> nil
+    end, "fields, optional keys, rows, uniqueness, nesting cap and reserved names").
 
 %% A record type nested `n` deep through one field.
 % local

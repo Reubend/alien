@@ -173,397 +173,391 @@ private fun xavA64CspFCall(fname: String, ins: List<Any?>): List<Any?> {
 
 // Positive machine-only csp-v1 fixtures.
 private fun xavA64CspPosCases(): List<Any?> {
-    return append(
-        xavA64CspPosR1074Cases(),
-        append(
-            listOf(
-                listOf(
-                    "a64-csp-pos-trap-user",
-                    null,
-                    xavA64CspTDump("xfn_csp3", 5L, xavA64CspFTrapu("xfn_csp3"))
-                ),
-                listOf(
-                    "a64-csp-pos-trap-user-far-scrub",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_csp3f",
-                        5L,
-                        xavA64CspSubst(
-                            xavA64CspFTrapu("xfn_csp3f"),
-                            listOf("stur-x", 16L, 29L, -40L),
-                            listOf(listOf("sub-i", 17L, 29L, 40L), listOf("str-x", 16L, 17L, 0L))
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-pos-x27-dyn-bounded-aligned",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_x27_dyn_ok",
-                        0L,
-                        listOf(
-                            listOf("lbl", "xfn_x27_dyn_ok"),
-                            listOf("movz", 16L, 8192L, 1L),
-                            listOf("cmp-r", 0L, 16L),
-                            listOf("bcond", "hi", ".Lslow"),
-                            listOf("cmp-i", 0L, 0L),
-                            listOf("bcond", "gt", ".Lnz"),
-                            listOf("movz", 0L, 8L, 0L),
-                            listOf("lbl", ".Lnz"),
-                            listOf("add-i", 0L, 0L, 7L),
-                            listOf("and-bm", 0L, 0L, 61L, 60L),
-                            listOf("add-r", 16L, 27L, 0L),
-                            listOf("cmp-r", 16L, 26L),
-                            listOf("bcond", "hi", ".Lslow"),
-                            listOf("mov-rr", 27L, 16L),
-                            listOf("movz", 0L, 0L, 0L),
-                            listOf("ret"),
-                            listOf("lbl", ".Lslow"),
-                            listOf("movz", 0L, 0L, 0L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf("a64-csp-pos-div-trap", null, xavA64CspTDump("xfn_csp4", 0L, xavA64CspFDiv("xfn_csp4"))),
-                listOf(
-                    "a64-csp-pos-x16-across-lbl",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_csp7",
-                        5L,
-                        xavA64CspFBody(
-                            "xfn_csp7",
-                            listOf(listOf("movz", 16L, 9L, 0L), listOf("lbl", 98L), listOf("mov-rr", 3L, 16L))
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-csp-pos-frame-store",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_csp6",
-                        5L,
-                        xavA64CspFBody("xfn_csp6", listOf(listOf("sub-i", 8L, 29L, 24L), listOf("stur-x", 0L, 8L, 0L)))
-                    )
-                ),
-                listOf(
-                    "a64-csp-pos-air-rt-b-error",
-                    null,
-                    xavA64CspTDump("xfn_csp5", 5L, xavA64CspFCall("xfn_csp5", null))
-                ),
-                listOf(
-                    "a64-r14-pos-counted-nil-root",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r14p1",
-                        3L,
-                        listOf(
-                            listOf("lbl", "xfn_r14p1"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 48L),
-                            listOf("movz", 16L, 3L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stp-off", 16L, 16L, 29L, -4L),
-                            listOf("tst-bm", 0L, 0L, 2L),
-                            listOf("bcond", "ne", ".Lskip"),
-                            listOf("add-i", 19L, 0L, 8L),
-                            listOf("stur-x", 19L, 29L, -24L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-fixnum-guard-mul",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r14p2",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r14p2"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("tst-bm", 0L, 0L, 2L),
-                            listOf("bcond", "ne", ".Lskip"),
-                            listOf("movz", 11L, 3L, 0L),
-                            listOf("mul", 19L, 0L, 11L),
-                            listOf("stur-x", 19L, 29L, -24L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-neon-nil-fill",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r14p3",
-                        5L,
-                        listOf(
-                            listOf("lbl", "xfn_r14p3"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 64L),
-                            listOf("movz", 16L, 5L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("v-dup-gpr", "d2", 31L, 16L),
-                            listOf("stp-q-off", 31L, 31L, 29L, -3L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf("a64-csp-pos-lit-i64", null, xavA64CspLitI64Dump("xfn_liti64_ok", 40L, true)),
-                listOf("a64-r14-pos-air-phi-fixret", null, xavA64R14PhiDump("xfn_phip", "ok")),
-                listOf(
-                    "a64-r14-pos-ubfiz-shift3",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r525p1",
-                        6L,
-                        listOf(
-                            listOf("lbl", "xfn_r525p1"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 64L),
-                            listOf("movz", 16L, 6L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stp-off", 16L, 16L, 29L, -4L),
-                            listOf("stp-off", 16L, 16L, 29L, -6L),
-                            listOf("stur-x", 16L, 29L, -56L),
-                            listOf("movz", 1L, 5L, 0L),
-                            listOf("ubfm", 1L, 1L, 61L, 0L),
-                            listOf("stur-x", 1L, 29L, -56L),
-                            listOf("bl", "rt_fbip_i64_vec_ecc"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-sbfm-keeps-gpr-tag",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r525p2",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r525p2"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("and-bm", 10L, 2L, 0L, 2L),
-                            listOf("sbfm", 11L, 3L, 3L, 63L),
-                            listOf("cbnz", 10L, ".Lskip"),
-                            listOf("add-i", 19L, 2L, 8L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-popcnt-fixret",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r525p3",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r525p3"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("bl", "rt_b_i64_popcnt"),
-                            listOf("add-r", 19L, 0L, 0L),
-                            listOf("movz", 1L, 7L, 0L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-ccmp-fixnum-guard",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r581p1",
-                        3L,
-                        listOf(
-                            listOf("lbl", "xfn_r581p1"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 48L),
-                            listOf("movz", 16L, 3L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("stp-off", 21L, 20L, 29L, -4L),
-                            listOf("mov-rr", 19L, 0L),
-                            listOf("tst-bm", 19L, 0L, 2L),
-                            listOf("ccmp-i", 19L, 0L, 4L, "eq"),
-                            listOf("bcond", "le", ".Lskip"),
-                            listOf("sbfm", 1L, 19L, 3L, 63L),
-                            listOf("mul", 1L, 1L, 19L),
-                            listOf("add-r-lsl", 21L, 1L, 1L, 1L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldp-off", 20L, 19L, 29L, -3L),
-                            listOf("ldur-x", 21L, 29L, -32L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r14-pos-x25-copy-fixnum-guard",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r581p2",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r581p2"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 48L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("stur-x", 25L, 29L, -32L),
-                            listOf("mov-rr", 25L, 2L),
-                            listOf("tst-bm", 2L, 0L, 2L),
-                            listOf("bcond", "ne", ".Lskip"),
-                            listOf("add-i", 19L, 25L, 8L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("ldur-x", 25L, 29L, -32L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r672-pos-tcb-store-keeps-slot-alias",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r672p1",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r672p1"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("stur-x", 0L, 29L, -24L),
-                            listOf("ldur-x", 1L, 29L, -24L),
-                            listOf("str-x", 31L, 28L, 200L),
-                            listOf("tst-bm", 1L, 0L, 2L),
-                            listOf("bcond", "ne", ".Lskip"),
-                            listOf("ldur-x", 2L, 29L, -24L),
-                            listOf("add-i", 19L, 2L, 8L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("lbl", ".Lskip"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r672-pos-movz-csel-pfix",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r672p2",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r672p2"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("tst-bm", 0L, 0L, 2L),
-                            listOf("movz", 2L, 0L, 0L),
-                            listOf("csel", 0L, 0L, 2L, "eq"),
-                            listOf("add-i", 19L, 0L, 8L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
-                ),
-                listOf(
-                    "a64-r672-pos-orrbm-tag0-gcslot",
-                    null,
-                    xavA64CspTDump(
-                        "xfn_r672p3",
-                        2L,
-                        listOf(
-                            listOf("lbl", "xfn_r672p3"),
-                            listOf("stp-pre", 29L, 30L, 31L, -2L),
-                            listOf("mov-rr", 29L, 31L),
-                            listOf("sub-i", 31L, 31L, 32L),
-                            listOf("movz", 16L, 2L, 0L),
-                            listOf("stp-off", 19L, 16L, 29L, -2L),
-                            listOf("movz", 16L, 7L, 0L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("orr-bm", 16L, 31L, 61L, 51L),
-                            listOf("stur-x", 16L, 29L, -24L),
-                            listOf("bl", "rt_b_cons"),
-                            listOf("ldur-x", 19L, 29L, -16L),
-                            listOf("mov-rr", 31L, 29L),
-                            listOf("ldp-post", 29L, 30L, 31L, 2L),
-                            listOf("ret")
-                        )
-                    )
+    return append(xavA64CspPosR1074Cases(), append(listOf(
+        listOf(
+            "a64-csp-pos-trap-user",
+            null,
+            xavA64CspTDump("xfn_csp3", 5L, xavA64CspFTrapu("xfn_csp3"))
+        ),
+        listOf(
+            "a64-csp-pos-trap-user-far-scrub",
+            null,
+            xavA64CspTDump(
+                "xfn_csp3f",
+                5L,
+                xavA64CspSubst(
+                    xavA64CspFTrapu("xfn_csp3f"),
+                    listOf("stur-x", 16L, 29L, -40L),
+                    listOf(listOf("sub-i", 17L, 29L, 40L), listOf("str-x", 16L, 17L, 0L))
                 )
-            ),
-            xavA64PosR703Cases()
+            )
+        ),
+        listOf(
+            "a64-pos-x27-dyn-bounded-aligned",
+            null,
+            xavA64CspTDump(
+                "xfn_x27_dyn_ok",
+                0L,
+                listOf(
+                    listOf("lbl", "xfn_x27_dyn_ok"),
+                    listOf("movz", 16L, 8192L, 1L),
+                    listOf("cmp-r", 0L, 16L),
+                    listOf("bcond", "hi", ".Lslow"),
+                    listOf("cmp-i", 0L, 0L),
+                    listOf("bcond", "gt", ".Lnz"),
+                    listOf("movz", 0L, 8L, 0L),
+                    listOf("lbl", ".Lnz"),
+                    listOf("add-i", 0L, 0L, 7L),
+                    listOf("and-bm", 0L, 0L, 61L, 60L),
+                    listOf("add-r", 16L, 27L, 0L),
+                    listOf("cmp-r", 16L, 26L),
+                    listOf("bcond", "hi", ".Lslow"),
+                    listOf("mov-rr", 27L, 16L),
+                    listOf("movz", 0L, 0L, 0L),
+                    listOf("ret"),
+                    listOf("lbl", ".Lslow"),
+                    listOf("movz", 0L, 0L, 0L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf("a64-csp-pos-div-trap", null, xavA64CspTDump("xfn_csp4", 0L, xavA64CspFDiv("xfn_csp4"))),
+        listOf(
+            "a64-csp-pos-x16-across-lbl",
+            null,
+            xavA64CspTDump(
+                "xfn_csp7",
+                5L,
+                xavA64CspFBody(
+                    "xfn_csp7",
+                    listOf(listOf("movz", 16L, 9L, 0L), listOf("lbl", 98L), listOf("mov-rr", 3L, 16L))
+                )
+            )
+        ),
+        listOf(
+            "a64-csp-pos-frame-store",
+            null,
+            xavA64CspTDump(
+                "xfn_csp6",
+                5L,
+                xavA64CspFBody("xfn_csp6", listOf(listOf("sub-i", 8L, 29L, 24L), listOf("stur-x", 0L, 8L, 0L)))
+            )
+        ),
+        listOf(
+            "a64-csp-pos-air-rt-b-error",
+            null,
+            xavA64CspTDump("xfn_csp5", 5L, xavA64CspFCall("xfn_csp5", null))
+        ),
+        listOf(
+            "a64-r14-pos-counted-nil-root",
+            null,
+            xavA64CspTDump(
+                "xfn_r14p1",
+                3L,
+                listOf(
+                    listOf("lbl", "xfn_r14p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 48L),
+                    listOf("movz", 16L, 3L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stp-off", 16L, 16L, 29L, -4L),
+                    listOf("tst-bm", 0L, 0L, 2L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("stur-x", 19L, 29L, -24L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-fixnum-guard-mul",
+            null,
+            xavA64CspTDump(
+                "xfn_r14p2",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r14p2"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("tst-bm", 0L, 0L, 2L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("movz", 11L, 3L, 0L),
+                    listOf("mul", 19L, 0L, 11L),
+                    listOf("stur-x", 19L, 29L, -24L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-neon-nil-fill",
+            null,
+            xavA64CspTDump(
+                "xfn_r14p3",
+                5L,
+                listOf(
+                    listOf("lbl", "xfn_r14p3"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 64L),
+                    listOf("movz", 16L, 5L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("v-dup-gpr", "d2", 31L, 16L),
+                    listOf("stp-q-off", 31L, 31L, 29L, -3L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf("a64-csp-pos-lit-i64", null, xavA64CspLitI64Dump("xfn_liti64_ok", 40L, true)),
+        listOf("a64-r14-pos-air-phi-fixret", null, xavA64R14PhiDump("xfn_phip", "ok")),
+        listOf(
+            "a64-r14-pos-ubfiz-shift3",
+            null,
+            xavA64CspTDump(
+                "xfn_r525p1",
+                6L,
+                listOf(
+                    listOf("lbl", "xfn_r525p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 64L),
+                    listOf("movz", 16L, 6L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stp-off", 16L, 16L, 29L, -4L),
+                    listOf("stp-off", 16L, 16L, 29L, -6L),
+                    listOf("stur-x", 16L, 29L, -56L),
+                    listOf("movz", 1L, 5L, 0L),
+                    listOf("ubfm", 1L, 1L, 61L, 0L),
+                    listOf("stur-x", 1L, 29L, -56L),
+                    listOf("bl", "rt_fbip_i64_vec_ecc"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-sbfm-keeps-gpr-tag",
+            null,
+            xavA64CspTDump(
+                "xfn_r525p2",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r525p2"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("and-bm", 10L, 2L, 0L, 2L),
+                    listOf("sbfm", 11L, 3L, 3L, 63L),
+                    listOf("cbnz", 10L, ".Lskip"),
+                    listOf("add-i", 19L, 2L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-popcnt-fixret",
+            null,
+            xavA64CspTDump(
+                "xfn_r525p3",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r525p3"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("bl", "rt_b_i64_popcnt"),
+                    listOf("add-r", 19L, 0L, 0L),
+                    listOf("movz", 1L, 7L, 0L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-ccmp-fixnum-guard",
+            null,
+            xavA64CspTDump(
+                "xfn_r581p1",
+                3L,
+                listOf(
+                    listOf("lbl", "xfn_r581p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 48L),
+                    listOf("movz", 16L, 3L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("stp-off", 21L, 20L, 29L, -4L),
+                    listOf("mov-rr", 19L, 0L),
+                    listOf("tst-bm", 19L, 0L, 2L),
+                    listOf("ccmp-i", 19L, 0L, 4L, "eq"),
+                    listOf("bcond", "le", ".Lskip"),
+                    listOf("sbfm", 1L, 19L, 3L, 63L),
+                    listOf("mul", 1L, 1L, 19L),
+                    listOf("add-r-lsl", 21L, 1L, 1L, 1L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldp-off", 20L, 19L, 29L, -3L),
+                    listOf("ldur-x", 21L, 29L, -32L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r14-pos-x25-copy-fixnum-guard",
+            null,
+            xavA64CspTDump(
+                "xfn_r581p2",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r581p2"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 48L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("stur-x", 25L, 29L, -32L),
+                    listOf("mov-rr", 25L, 2L),
+                    listOf("tst-bm", 2L, 0L, 2L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("add-i", 19L, 25L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("ldur-x", 25L, 29L, -32L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r672-pos-tcb-store-keeps-slot-alias",
+            null,
+            xavA64CspTDump(
+                "xfn_r672p1",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r672p1"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("stur-x", 0L, 29L, -24L),
+                    listOf("ldur-x", 1L, 29L, -24L),
+                    listOf("str-x", 31L, 28L, 200L),
+                    listOf("tst-bm", 1L, 0L, 2L),
+                    listOf("bcond", "ne", ".Lskip"),
+                    listOf("ldur-x", 2L, 29L, -24L),
+                    listOf("add-i", 19L, 2L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("lbl", ".Lskip"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r672-pos-movz-csel-pfix",
+            null,
+            xavA64CspTDump(
+                "xfn_r672p2",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r672p2"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("tst-bm", 0L, 0L, 2L),
+                    listOf("movz", 2L, 0L, 0L),
+                    listOf("csel", 0L, 0L, 2L, "eq"),
+                    listOf("add-i", 19L, 0L, 8L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
+        ),
+        listOf(
+            "a64-r672-pos-orrbm-tag0-gcslot",
+            null,
+            xavA64CspTDump(
+                "xfn_r672p3",
+                2L,
+                listOf(
+                    listOf("lbl", "xfn_r672p3"),
+                    listOf("stp-pre", 29L, 30L, 31L, -2L),
+                    listOf("mov-rr", 29L, 31L),
+                    listOf("sub-i", 31L, 31L, 32L),
+                    listOf("movz", 16L, 2L, 0L),
+                    listOf("stp-off", 19L, 16L, 29L, -2L),
+                    listOf("movz", 16L, 7L, 0L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("orr-bm", 16L, 31L, 61L, 51L),
+                    listOf("stur-x", 16L, 29L, -24L),
+                    listOf("bl", "rt_b_cons"),
+                    listOf("ldur-x", 19L, 29L, -16L),
+                    listOf("mov-rr", 31L, 29L),
+                    listOf("ldp-post", 29L, 30L, 31L, 2L),
+                    listOf("ret")
+                )
+            )
         )
-    )
+    ), xavA64PosR703Cases()))
 }
 
 // Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.

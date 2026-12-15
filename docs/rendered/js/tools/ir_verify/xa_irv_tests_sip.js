@@ -9454,551 +9454,548 @@ function xavA64NegR191iCases() {
     [sym("movz"), 0n, 7n, 0n],
     [sym("ret")]
   ];
-  return append(
+  return append([
     [
+      "a64-neg-r191i-med2-x1-movk-tag5",
+      true,
       [
-        "a64-neg-r191i-med2-x1-movk-tag5",
-        true,
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
         [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
+          ["xfn_ih", 0n, 32n, true, x1Caller],
           [
-            ["xfn_ih", 0n, 32n, true, x1Caller],
+            "xfn_ig",
+            0n,
+            32n,
+            true,
             [
-              "xfn_ig",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ig"],
-                [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
-                [sym("movk"), 1n, 5n, 0n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("movz"), 2n, 7n, 0n],
-                [sym("movz"), 3n, 7n, 0n],
-                [sym("movz"), 4n, 7n, 0n],
-                [sym("movz"), 5n, 7n, 0n],
-                [sym("movz"), 6n, 7n, 0n],
-                [sym("movz"), 7n, 7n, 0n],
-                [sym("movz"), 16n, 8n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("str-x"), 29n, 28n, 224n],
-                [sym("ret")]
-              ]
+              [sym("lbl"), "xfn_ig"],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("movk"), 1n, 5n, 0n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("movz"), 2n, 7n, 0n],
+              [sym("movz"), 3n, 7n, 0n],
+              [sym("movz"), 4n, 7n, 0n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("movz"), 6n, 7n, 0n],
+              [sym("movz"), 7n, 7n, 0n],
+              [sym("movz"), 16n, 8n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("str-x"), 29n, 28n, 224n],
+              [sym("ret")]
             ]
           ]
-        ],
-        "forbidden store through static code/data label address x1"
+        ]
       ],
-      [
-        "a64-neg-r191i-med2-x0-movk-tag5",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            [
-              "xfn_ih0",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ih0"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("bl"), "xfn_ig0"],
-                [sym("and-bm"), 9n, 0n, 0n, 2n],
-                [sym("cmp-i"), 9n, 5n],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("movz"), 5n, 7n, 0n],
-                [sym("stur-x"), 5n, 0n, 3n],
-                [sym("lbl"), ".Lskip"],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ],
-            [
-              "xfn_ig0",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ig0"],
-                [sym("adr-lbl-add"), 0n, "xstr_7", 2n],
-                [sym("movk"), 0n, 5n, 0n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden store through static code/data label address x0"
-      ],
-      [
-        "a64-neg-r191i-low1-alu2-t6",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_ih", 0n, 32n, true, x1Caller],
-            [
-              "xfn_ig",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ig"],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("adr-lbl"), 1n, "xfn_ig"],
-                [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
-                [sym("orr-r"), 1n, 9n, 31n],
-                [sym("movz"), 2n, 7n, 0n],
-                [sym("movz"), 3n, 7n, 0n],
-                [sym("movz"), 4n, 7n, 0n],
-                [sym("movz"), 5n, 7n, 0n],
-                [sym("movz"), 6n, 7n, 0n],
-                [sym("movz"), 7n, 7n, 0n],
-                [sym("movz"), 16n, 8n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("str-x"), 29n, 28n, 224n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden store through static code/data label address x1"
-      ],
-      [
-        "a64-neg-r191i-low1-ldx-reload",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_ih", 0n, 32n, true, x1Caller],
-            [
-              "xfn_ig",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ig"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 16n],
-                [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
-                [sym("stur-x"), 9n, 31n, 0n],
-                [sym("adr-lbl"), 1n, "xfn_ig"],
-                [sym("ldur-x"), 1n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 16n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("movz"), 2n, 7n, 0n],
-                [sym("movz"), 3n, 7n, 0n],
-                [sym("movz"), 4n, 7n, 0n],
-                [sym("movz"), 5n, 7n, 0n],
-                [sym("movz"), 6n, 7n, 0n],
-                [sym("movz"), 7n, 7n, 0n],
-                [sym("movz"), 16n, 8n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("str-x"), 29n, 28n, 224n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden store through static code/data label address x1"
-      ],
-      [
-        "a64-neg-r191i-low1-ldp-reload",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_ih", 0n, 32n, true, x1Caller],
-            [
-              "xfn_ig",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_ig"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 16n],
-                [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
-                [sym("stp-off"), 9n, 9n, 31n, 0n],
-                [sym("adr-lbl"), 1n, "xfn_ig"],
-                [sym("ldp-off"), 1n, 2n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 16n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("movz"), 2n, 7n, 0n],
-                [sym("movz"), 3n, 7n, 0n],
-                [sym("movz"), 4n, 7n, 0n],
-                [sym("movz"), 5n, 7n, 0n],
-                [sym("movz"), 6n, 7n, 0n],
-                [sym("movz"), 7n, 7n, 0n],
-                [sym("movz"), 16n, 8n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("str-x"), 29n, 28n, 224n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden store through static code/data label address x1"
-      ],
-      [
-        "a64-neg-r191i-med1-wr-keyed-len",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_iwh", 0n, 32n, true, wrCaller],
-            [
-              "xfn_iwf",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_iwf"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 32n],
-                [sym("stp-off"), 19n, 20n, 31n, 0n],
-                [sym("mov-rr"), 19n, 0n],
-                [sym("mov-rr"), 20n, 1n],
-                [sym("sub-i"), 0n, 19n, 5n],
-                [sym("bl"), "rt_w1d_vec_writable"],
-                [sym("cbz"), 0n, ".Lno"],
-                [sym("ldur-x"), 9n, 19n, 3n],
-                [sym("add-i"), 9n, 9n, 100n],
-                [sym("cmp-r"), 20n, 9n],
-                [sym("bcond"), "cs", ".Lno"],
-                [sym("add-i"), 10n, 19n, 11n],
-                [sym("movz"), 11n, 7n, 0n],
-                [sym("str-rx"), 11n, 10n, 20n, 1n],
-                [sym("lbl"), ".Lno"],
-                [sym("ldp-off"), 19n, 20n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 32n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
-      ],
-      [
-        "a64-neg-r191i-med1-wr-lsl-bytelen",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_iwh", 0n, 32n, true, wrCaller],
-            [
-              "xfn_iwf",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_iwf"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 32n],
-                [sym("stp-off"), 19n, 20n, 31n, 0n],
-                [sym("mov-rr"), 19n, 0n],
-                [sym("mov-rr"), 20n, 1n],
-                [sym("sub-i"), 0n, 19n, 5n],
-                [sym("bl"), "rt_w1d_vec_writable"],
-                [sym("cbz"), 0n, ".Lno"],
-                [sym("ldur-x"), 9n, 19n, 3n],
-                [sym("ubfm"), 12n, 9n, 61n, 60n],
-                [sym("cmp-r-lsl"), 20n, 12n, 3n],
-                [sym("bcond"), "cs", ".Lno"],
-                [sym("add-i"), 10n, 19n, 11n],
-                [sym("movz"), 11n, 7n, 0n],
-                [sym("str-rx"), 11n, 10n, 20n, 0n],
-                [sym("lbl"), ".Lno"],
-                [sym("ldp-off"), 19n, 20n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 32n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
-      ],
-      [
-        "a64-neg-r191i-med1-wr-ubfm-twice",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_iwh", 0n, 32n, true, wrCaller],
-            [
-              "xfn_iwf",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_iwf"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 32n],
-                [sym("stp-off"), 19n, 20n, 31n, 0n],
-                [sym("mov-rr"), 19n, 0n],
-                [sym("mov-rr"), 20n, 1n],
-                [sym("sub-i"), 0n, 19n, 5n],
-                [sym("bl"), "rt_w1d_vec_writable"],
-                [sym("cbz"), 0n, ".Lno"],
-                [sym("ldur-x"), 9n, 19n, 3n],
-                [sym("ubfm"), 12n, 9n, 61n, 60n],
-                [sym("ubfm"), 13n, 12n, 61n, 60n],
-                [sym("cmp-r"), 20n, 13n],
-                [sym("bcond"), "cs", ".Lno"],
-                [sym("add-i"), 10n, 19n, 11n],
-                [sym("movz"), 11n, 7n, 0n],
-                [sym("str-rx"), 11n, 10n, 20n, 0n],
-                [sym("lbl"), ".Lno"],
-                [sym("ldp-off"), 19n, 20n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 32n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
-      ],
-      [
-        "a64-neg-r191i-med1-wr-strq-elem",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            ["xfn_iwh", 0n, 32n, true, wrCaller],
-            [
-              "xfn_iwf",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_iwf"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("sub-i"), 31n, 31n, 32n],
-                [sym("stp-off"), 19n, 20n, 31n, 0n],
-                [sym("mov-rr"), 19n, 0n],
-                [sym("mov-rr"), 20n, 1n],
-                [sym("sub-i"), 0n, 19n, 5n],
-                [sym("bl"), "rt_w1d_vec_writable"],
-                [sym("cbz"), 0n, ".Lno"],
-                [sym("ldur-x"), 9n, 19n, 3n],
-                [sym("cmp-r"), 20n, 9n],
-                [sym("bcond"), "cs", ".Lno"],
-                [sym("add-i"), 10n, 19n, 11n],
-                [sym("ldur-q"), 0n, 31n, 0n],
-                [sym("str-rq"), 0n, 10n, 20n, 1n],
-                [sym("lbl"), ".Lno"],
-                [sym("ldp-off"), 19n, 20n, 31n, 0n],
-                [sym("add-i"), 31n, 31n, 32n],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ]
-          ]
-        ],
-        "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
-      ],
-      [
-        "a64-neg-r191j-o2-ltm-two-errk",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            [
-              "xfn_j1c",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_j1c"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("str-x"), 31n, 28n, 224n],
-                [sym("bl"), "xfn_j1g"],
-                [sym("ldp-off"), 17n, 16n, 28n, 27n],
-                [sym("cmp-r"), 16n, 29n],
-                [sym("movz"), 16n, 7n, 0n],
-                [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
-                [sym("csel"), 1n, 1n, 16n, "gt"],
-                [sym("movz"), 16n, 12112n, 0n],
-                [sym("movk"), 16n, 341n, 1n],
-                [sym("cmp-r"), 0n, 16n],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("mov-rr"), 0n, 1n],
-                [sym("bl"), "xfn_jws"],
-                [sym("lbl"), ".Lskip"],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ],
-            [
-              "xfn_j1g",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_j1g"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("cbz"), 0n, ".Le2"],
-                [sym("cmp-i"), 0n, 8n],
-                [sym("bcond"), "eq", ".Lok"],
-                [sym("movz"), 0n, 12104n, 0n],
-                [sym("movk"), 0n, 341n, 1n],
-                [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
-                [sym("b"), ".Ltm"],
-                [sym("lbl"), ".Le2"],
-                [sym("movz"), 0n, 12112n, 0n],
-                [sym("movk"), 0n, 341n, 1n],
-                [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
-                [sym("b"), ".Ltm"],
-                [sym("lbl"), ".Lok"],
-                [sym("movz"), 0n, 12096n, 0n],
-                [sym("movk"), 0n, 341n, 1n],
-                [sym("movz"), 1n, 7n, 0n],
-                [sym("lbl"), ".Ltm"],
-                [sym("movz"), 16n, 2n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("ldr-x"), 16n, 29n, 0n],
-                [sym("str-x"), 16n, 28n, 224n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ],
-            ["xfn_jws", 0n, 32n, true, ltmSink]
-          ]
-        ],
-        "forbidden static code/data label address passed in x0 to xfn_jws (stores through parameter)"
-      ],
-      [
-        "a64-neg-r191j-o2-ltm-x1-reclobber",
-        true,
-        [
-          sym("xa-air-a64-mir-dump"),
-          "a64-test",
-          null,
-          null,
-          [
-            [
-              "xfn_j2c",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_j2c"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("str-x"), 31n, 28n, 224n],
-                [sym("bl"), "xfn_j2g"],
-                [sym("ldp-off"), 17n, 16n, 28n, 27n],
-                [sym("cmp-r"), 16n, 29n],
-                [sym("movz"), 16n, 7n, 0n],
-                [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
-                [sym("csel"), 1n, 1n, 16n, "gt"],
-                [sym("movz"), 16n, 12096n, 0n],
-                [sym("movk"), 16n, 341n, 1n],
-                [sym("cmp-r"), 0n, 16n],
-                [sym("bcond"), "ne", ".Lskip"],
-                [sym("mov-rr"), 0n, 1n],
-                [sym("bl"), "xfn_jws"],
-                [sym("lbl"), ".Lskip"],
-                [sym("movz"), 0n, 7n, 0n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ],
-            [
-              "xfn_j2g",
-              0n,
-              32n,
-              true,
-              [
-                [sym("lbl"), "xfn_j2g"],
-                [sym("stp-pre"), 29n, 30n, 31n, -2n],
-                [sym("mov-rr"), 29n, 31n],
-                [sym("cbz"), 0n, ".Lok"],
-                [sym("movz"), 0n, 12104n, 0n],
-                [sym("movk"), 0n, 341n, 1n],
-                [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
-                [sym("b"), ".Ltm"],
-                [sym("lbl"), ".Lok"],
-                [sym("movz"), 0n, 12096n, 0n],
-                [sym("movk"), 0n, 341n, 1n],
-                [sym("movz"), 1n, 7n, 0n],
-                [sym("lbl"), ".Ltm"],
-                [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
-                [sym("movz"), 16n, 2n, 0n],
-                [sym("str-x"), 16n, 28n, 216n],
-                [sym("ldr-x"), 16n, 29n, 0n],
-                [sym("str-x"), 16n, 28n, 224n],
-                [sym("mov-rr"), 31n, 29n],
-                [sym("ldp-post"), 29n, 30n, 31n, 2n],
-                [sym("ret")]
-              ]
-            ],
-            ["xfn_jws", 0n, 32n, true, ltmSink]
-          ]
-        ],
-        "forbidden static code/data label address passed in x0 to xfn_jws (stores through parameter)"
-      ]
+      "forbidden store through static code/data label address x1"
     ],
-    append(xavA64NegR536Cases(ltmSink), xavA64NegR672SipCases())
-  );
+    [
+      "a64-neg-r191i-med2-x0-movk-tag5",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_ih0",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_ih0"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("bl"), "xfn_ig0"],
+              [sym("and-bm"), 9n, 0n, 0n, 2n],
+              [sym("cmp-i"), 9n, 5n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("stur-x"), 5n, 0n, 3n],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_ig0",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_ig0"],
+              [sym("adr-lbl-add"), 0n, "xstr_7", 2n],
+              [sym("movk"), 0n, 5n, 0n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden store through static code/data label address x0"
+    ],
+    [
+      "a64-neg-r191i-low1-alu2-t6",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_ih", 0n, 32n, true, x1Caller],
+          [
+            "xfn_ig",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_ig"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("adr-lbl"), 1n, "xfn_ig"],
+              [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
+              [sym("orr-r"), 1n, 9n, 31n],
+              [sym("movz"), 2n, 7n, 0n],
+              [sym("movz"), 3n, 7n, 0n],
+              [sym("movz"), 4n, 7n, 0n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("movz"), 6n, 7n, 0n],
+              [sym("movz"), 7n, 7n, 0n],
+              [sym("movz"), 16n, 8n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("str-x"), 29n, 28n, 224n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden store through static code/data label address x1"
+    ],
+    [
+      "a64-neg-r191i-low1-ldx-reload",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_ih", 0n, 32n, true, x1Caller],
+          [
+            "xfn_ig",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_ig"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 16n],
+              [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
+              [sym("stur-x"), 9n, 31n, 0n],
+              [sym("adr-lbl"), 1n, "xfn_ig"],
+              [sym("ldur-x"), 1n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 16n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("movz"), 2n, 7n, 0n],
+              [sym("movz"), 3n, 7n, 0n],
+              [sym("movz"), 4n, 7n, 0n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("movz"), 6n, 7n, 0n],
+              [sym("movz"), 7n, 7n, 0n],
+              [sym("movz"), 16n, 8n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("str-x"), 29n, 28n, 224n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden store through static code/data label address x1"
+    ],
+    [
+      "a64-neg-r191i-low1-ldp-reload",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_ih", 0n, 32n, true, x1Caller],
+          [
+            "xfn_ig",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_ig"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 16n],
+              [sym("adr-lbl-add"), 9n, "xstr_7", 5n],
+              [sym("stp-off"), 9n, 9n, 31n, 0n],
+              [sym("adr-lbl"), 1n, "xfn_ig"],
+              [sym("ldp-off"), 1n, 2n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 16n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("movz"), 2n, 7n, 0n],
+              [sym("movz"), 3n, 7n, 0n],
+              [sym("movz"), 4n, 7n, 0n],
+              [sym("movz"), 5n, 7n, 0n],
+              [sym("movz"), 6n, 7n, 0n],
+              [sym("movz"), 7n, 7n, 0n],
+              [sym("movz"), 16n, 8n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("str-x"), 29n, 28n, 224n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden store through static code/data label address x1"
+    ],
+    [
+      "a64-neg-r191i-med1-wr-keyed-len",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_iwh", 0n, 32n, true, wrCaller],
+          [
+            "xfn_iwf",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_iwf"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 32n],
+              [sym("stp-off"), 19n, 20n, 31n, 0n],
+              [sym("mov-rr"), 19n, 0n],
+              [sym("mov-rr"), 20n, 1n],
+              [sym("sub-i"), 0n, 19n, 5n],
+              [sym("bl"), "rt_w1d_vec_writable"],
+              [sym("cbz"), 0n, ".Lno"],
+              [sym("ldur-x"), 9n, 19n, 3n],
+              [sym("add-i"), 9n, 9n, 100n],
+              [sym("cmp-r"), 20n, 9n],
+              [sym("bcond"), "cs", ".Lno"],
+              [sym("add-i"), 10n, 19n, 11n],
+              [sym("movz"), 11n, 7n, 0n],
+              [sym("str-rx"), 11n, 10n, 20n, 1n],
+              [sym("lbl"), ".Lno"],
+              [sym("ldp-off"), 19n, 20n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 32n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
+    ],
+    [
+      "a64-neg-r191i-med1-wr-lsl-bytelen",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_iwh", 0n, 32n, true, wrCaller],
+          [
+            "xfn_iwf",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_iwf"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 32n],
+              [sym("stp-off"), 19n, 20n, 31n, 0n],
+              [sym("mov-rr"), 19n, 0n],
+              [sym("mov-rr"), 20n, 1n],
+              [sym("sub-i"), 0n, 19n, 5n],
+              [sym("bl"), "rt_w1d_vec_writable"],
+              [sym("cbz"), 0n, ".Lno"],
+              [sym("ldur-x"), 9n, 19n, 3n],
+              [sym("ubfm"), 12n, 9n, 61n, 60n],
+              [sym("cmp-r-lsl"), 20n, 12n, 3n],
+              [sym("bcond"), "cs", ".Lno"],
+              [sym("add-i"), 10n, 19n, 11n],
+              [sym("movz"), 11n, 7n, 0n],
+              [sym("str-rx"), 11n, 10n, 20n, 0n],
+              [sym("lbl"), ".Lno"],
+              [sym("ldp-off"), 19n, 20n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 32n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
+    ],
+    [
+      "a64-neg-r191i-med1-wr-ubfm-twice",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_iwh", 0n, 32n, true, wrCaller],
+          [
+            "xfn_iwf",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_iwf"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 32n],
+              [sym("stp-off"), 19n, 20n, 31n, 0n],
+              [sym("mov-rr"), 19n, 0n],
+              [sym("mov-rr"), 20n, 1n],
+              [sym("sub-i"), 0n, 19n, 5n],
+              [sym("bl"), "rt_w1d_vec_writable"],
+              [sym("cbz"), 0n, ".Lno"],
+              [sym("ldur-x"), 9n, 19n, 3n],
+              [sym("ubfm"), 12n, 9n, 61n, 60n],
+              [sym("ubfm"), 13n, 12n, 61n, 60n],
+              [sym("cmp-r"), 20n, 13n],
+              [sym("bcond"), "cs", ".Lno"],
+              [sym("add-i"), 10n, 19n, 11n],
+              [sym("movz"), 11n, 7n, 0n],
+              [sym("str-rx"), 11n, 10n, 20n, 0n],
+              [sym("lbl"), ".Lno"],
+              [sym("ldp-off"), 19n, 20n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 32n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
+    ],
+    [
+      "a64-neg-r191i-med1-wr-strq-elem",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          ["xfn_iwh", 0n, 32n, true, wrCaller],
+          [
+            "xfn_iwf",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_iwf"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("sub-i"), 31n, 31n, 32n],
+              [sym("stp-off"), 19n, 20n, 31n, 0n],
+              [sym("mov-rr"), 19n, 0n],
+              [sym("mov-rr"), 20n, 1n],
+              [sym("sub-i"), 0n, 19n, 5n],
+              [sym("bl"), "rt_w1d_vec_writable"],
+              [sym("cbz"), 0n, ".Lno"],
+              [sym("ldur-x"), 9n, 19n, 3n],
+              [sym("cmp-r"), 20n, 9n],
+              [sym("bcond"), "cs", ".Lno"],
+              [sym("add-i"), 10n, 19n, 11n],
+              [sym("ldur-q"), 0n, 31n, 0n],
+              [sym("str-rq"), 0n, 10n, 20n, 1n],
+              [sym("lbl"), ".Lno"],
+              [sym("ldp-off"), 19n, 20n, 31n, 0n],
+              [sym("add-i"), 31n, 31n, 32n],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ]
+        ]
+      ],
+      "forbidden static code/data label address passed in x1 to xfn_iwf (stores through parameter)"
+    ],
+    [
+      "a64-neg-r191j-o2-ltm-two-errk",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_j1c",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_j1c"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("str-x"), 31n, 28n, 224n],
+              [sym("bl"), "xfn_j1g"],
+              [sym("ldp-off"), 17n, 16n, 28n, 27n],
+              [sym("cmp-r"), 16n, 29n],
+              [sym("movz"), 16n, 7n, 0n],
+              [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
+              [sym("csel"), 1n, 1n, 16n, "gt"],
+              [sym("movz"), 16n, 12112n, 0n],
+              [sym("movk"), 16n, 341n, 1n],
+              [sym("cmp-r"), 0n, 16n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("mov-rr"), 0n, 1n],
+              [sym("bl"), "xfn_jws"],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_j1g",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_j1g"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("cbz"), 0n, ".Le2"],
+              [sym("cmp-i"), 0n, 8n],
+              [sym("bcond"), "eq", ".Lok"],
+              [sym("movz"), 0n, 12104n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Le2"],
+              [sym("movz"), 0n, 12112n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Lok"],
+              [sym("movz"), 0n, 12096n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("movz"), 1n, 7n, 0n],
+              [sym("lbl"), ".Ltm"],
+              [sym("movz"), 16n, 2n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("ldr-x"), 16n, 29n, 0n],
+              [sym("str-x"), 16n, 28n, 224n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          ["xfn_jws", 0n, 32n, true, ltmSink]
+        ]
+      ],
+      "forbidden static code/data label address passed in x0 to xfn_jws (stores through parameter)"
+    ],
+    [
+      "a64-neg-r191j-o2-ltm-x1-reclobber",
+      true,
+      [
+        sym("xa-air-a64-mir-dump"),
+        "a64-test",
+        null,
+        null,
+        [
+          [
+            "xfn_j2c",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_j2c"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("str-x"), 31n, 28n, 224n],
+              [sym("bl"), "xfn_j2g"],
+              [sym("ldp-off"), 17n, 16n, 28n, 27n],
+              [sym("cmp-r"), 16n, 29n],
+              [sym("movz"), 16n, 7n, 0n],
+              [sym("ccmp-i"), 17n, 1n, 4n, "eq"],
+              [sym("csel"), 1n, 1n, 16n, "gt"],
+              [sym("movz"), 16n, 12096n, 0n],
+              [sym("movk"), 16n, 341n, 1n],
+              [sym("cmp-r"), 0n, 16n],
+              [sym("bcond"), "ne", ".Lskip"],
+              [sym("mov-rr"), 0n, 1n],
+              [sym("bl"), "xfn_jws"],
+              [sym("lbl"), ".Lskip"],
+              [sym("movz"), 0n, 7n, 0n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          [
+            "xfn_j2g",
+            0n,
+            32n,
+            true,
+            [
+              [sym("lbl"), "xfn_j2g"],
+              [sym("stp-pre"), 29n, 30n, 31n, -2n],
+              [sym("mov-rr"), 29n, 31n],
+              [sym("cbz"), 0n, ".Lok"],
+              [sym("movz"), 0n, 12104n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("b"), ".Ltm"],
+              [sym("lbl"), ".Lok"],
+              [sym("movz"), 0n, 12096n, 0n],
+              [sym("movk"), 0n, 341n, 1n],
+              [sym("movz"), 1n, 7n, 0n],
+              [sym("lbl"), ".Ltm"],
+              [sym("adr-lbl-add"), 1n, "xstr_7", 2n],
+              [sym("movz"), 16n, 2n, 0n],
+              [sym("str-x"), 16n, 28n, 216n],
+              [sym("ldr-x"), 16n, 29n, 0n],
+              [sym("str-x"), 16n, 28n, 224n],
+              [sym("mov-rr"), 31n, 29n],
+              [sym("ldp-post"), 29n, 30n, 31n, 2n],
+              [sym("ret")]
+            ]
+          ],
+          ["xfn_jws", 0n, 32n, true, ltmSink]
+        ]
+      ],
+      "forbidden static code/data label address passed in x0 to xfn_jws (stores through parameter)"
+    ]
+  ], append(xavA64NegR536Cases(ltmSink), xavA64NegR672SipCases()));
 }
 
 /** Negative AArch64 fixtures (R536): pin `393` join disagreement, `.Ltm` x0/x1 rewrites, Err1/Ok/Err2 order, and `390`. */

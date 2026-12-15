@@ -2963,289 +2963,274 @@ xa_air_rt_w1n_flt_part_6() ->
 %% Wave 1 numeric routines rt_f64_parse_exact (part 7 of 10 of xa-air-rt-w1n-flt-routines).
 % local
 xa_air_rt_w1n_flt_part_7() ->
-    [
+    [[routine, "rt_f64_parse_exact", [[s, val]], '->', [val], ['let*', [
+        [os0, i64, ['-', ['val->i64', s], 2]],
+        [slen, i64, [load, i64, ['i64->ptr', os0], 8]],
+        [sp0, ptr, ['i64->ptr', ['+', os0, 16]]],
+        [i, i64, 0],
+        [neg, i64, 0]
+    ], [
+        while,
+        ['<', i, slen],
         [
-            routine,
-            "rt_f64_parse_exact",
-            [[s, val]],
-            '->',
-            [val],
+            'let',
+            [[c, i64, [zext, i64, [load, i8, sp0, i]]]],
+            [
+                'if',
+                ['or', ['==', c, 32], ['==', c, 10], ['==', c, 9], ['==', c, 13]],
+                ['set!', i, ['+', i, 1]],
+                [break]
+            ]
+        ]
+    ], [
+        'if',
+        ['<', i, slen],
+        [
+            'let',
+            [[c0, i64, [zext, i64, [load, i8, sp0, i]]]],
+            [
+                'if',
+                ['==', c0, 45],
+                [progn, ['set!', neg, 1], ['set!', i, ['+', i, 1]]],
+                ['if', ['==', c0, 43], ['set!', i, ['+', i, 1]]]
+            ]
+        ]
+    ], [
+        'let',
+        [
+            [sig, i64, 0],
+            [frac_len, i64, 0],
+            [saw_nz, i64, 0],
+            [saw_digit, i64, 0],
+            [sticky_800, i64, 0],
+            [j, i64, i]
+        ],
+        [
+            while,
+            ['<', j, slen],
+            [
+                'let',
+                [[d, i64, ['-', [zext, i64, [load, i8, sp0, j]], 48]]],
+                ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
+                ['set!', saw_digit, 1],
+                [
+                    'if',
+                    ['or', ['!=', saw_nz, 0], ['!=', d, 0]],
+                    [
+                        progn,
+                        ['set!', saw_nz, 1],
+                        ['if', ['>=', sig, 800], ['if', ['!=', d, 0], ['set!', sticky_800, 1]]],
+                        ['set!', sig, ['+', sig, 1]]
+                    ]
+                ],
+                ['set!', j, ['+', j, 1]]
+            ]
+        ],
+        [
+            'if',
+            ['and', ['<', j, slen], ['==', [zext, i64, [load, i8, sp0, j]], 46]],
+            [
+                progn,
+                ['set!', j, ['+', j, 1]],
+                [
+                    while,
+                    ['<', j, slen],
+                    [
+                        'let',
+                        [[d, i64, ['-', [zext, i64, [load, i8, sp0, j]], 48]]],
+                        ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
+                        ['set!', saw_digit, 1],
+                        ['set!', frac_len, ['+', frac_len, 1]],
+                        [
+                            'if',
+                            ['or', ['!=', saw_nz, 0], ['!=', d, 0]],
+                            [
+                                progn,
+                                ['set!', saw_nz, 1],
+                                ['if', ['>=', sig, 800], ['if', ['!=', d, 0], ['set!', sticky_800, 1]]],
+                                ['set!', sig, ['+', sig, 1]]
+                            ]
+                        ],
+                        ['set!', j, ['+', j, 1]]
+                    ]
+                ]
+            ]
+        ],
+        [
+            'let',
+            [[e_val, i64, [call, "rt_w1n_scan_dec_exp", ['+', os0, 16], slen, j]]],
+            [
+                'if',
+                ['==', saw_nz, 0],
+                [
+                    'let',
+                    [[z_neg, i64, ['if', ['and', ['!=', neg, 0], ['!=', saw_digit, 0]], 1, 0]]],
+                    [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', z_neg, 0], -9223372036854775808, 0]]]
+                ]
+            ],
             [
                 'let*',
                 [
-                    [os0, i64, ['-', ['val->i64', s], 2]],
-                    [slen, i64, [load, i64, ['i64->ptr', os0], 8]],
-                    [sp0, ptr, ['i64->ptr', ['+', os0, 16]]],
-                    [i, i64, 0],
-                    [neg, i64, 0]
+                    [keep_sig, i64, ['if', ['>', sig, 800], 801, sig]],
+                    [e, i64, ['-', e_val, frac_len]],
+                    [e_adj, i64, ['if', ['>', sig, 800], ['+', e, ['-', sig, 801]], e]]
                 ],
                 [
-                    while,
-                    ['<', i, slen],
+                    'if',
+                    ['>=', ['+', ['-', keep_sig, 1], e_adj], 309],
                     [
-                        'let',
-                        [[c, i64, [zext, i64, [load, i8, sp0, i]]]],
+                        tailcall,
+                        "rt_f64_box",
                         [
-                            'if',
-                            ['or', ['==', c, 32], ['==', c, 10], ['==', c, 9], ['==', c, 13]],
-                            ['set!', i, ['+', i, 1]],
-                            [break]
+                            'bits->f64',
+                            ['if', ['!=', neg, 0], ['xor', 9218868437227405312, -9223372036854775808], 9218868437227405312]
                         ]
                     ]
                 ],
                 [
                     'if',
-                    ['<', i, slen],
-                    [
-                        'let',
-                        [[c0, i64, [zext, i64, [load, i8, sp0, i]]]],
-                        [
-                            'if',
-                            ['==', c0, 45],
-                            [progn, ['set!', neg, 1], ['set!', i, ['+', i, 1]]],
-                            ['if', ['==', c0, 43], ['set!', i, ['+', i, 1]]]
-                        ]
-                    ]
+                    ['<=', ['+', keep_sig, e_adj], -326],
+                    [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', neg, 0], -9223372036854775808, 0]]]
                 ],
                 [
-                    'let',
+                    'let*',
                     [
-                        [sig, i64, 0],
-                        [frac_len, i64, 0],
-                        [saw_nz, i64, 0],
-                        [saw_digit, i64, 0],
-                        [sticky_800, i64, 0],
-                        [j, i64, i]
+                        [digbuf, val, [call, "rt_str_alloc", keep_sig]],
+                        [sp, ptr, ['i64->ptr', ['+', ['-', ['val->i64', s], 2], 16]]],
+                        [dp, ptr, ['i64->ptr', ['+', ['-', ['val->i64', digbuf], 2], 16]]],
+                        [k, i64, i],
+                        [wp, i64, 0],
+                        [nz2, i64, 0],
+                        [max_fill, i64, ['if', ['>', sig, 800], 800, sig]]
                     ],
                     [
                         while,
-                        ['<', j, slen],
+                        ['and', ['<', k, slen], ['<', wp, max_fill]],
                         [
                             'let',
-                            [[d, i64, ['-', [zext, i64, [load, i8, sp0, j]], 48]]],
+                            [[d, i64, ['-', [zext, i64, [load, i8, sp, k]], 48]]],
                             ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
-                            ['set!', saw_digit, 1],
                             [
                                 'if',
-                                ['or', ['!=', saw_nz, 0], ['!=', d, 0]],
+                                ['or', ['!=', nz2, 0], ['!=', d, 0]],
                                 [
                                     progn,
-                                    ['set!', saw_nz, 1],
-                                    ['if', ['>=', sig, 800], ['if', ['!=', d, 0], ['set!', sticky_800, 1]]],
-                                    ['set!', sig, ['+', sig, 1]]
+                                    ['set!', nz2, 1],
+                                    [store, i8, dp, wp, [trunc, i8, ['+', d, 48]]],
+                                    ['set!', wp, ['+', wp, 1]]
                                 ]
                             ],
-                            ['set!', j, ['+', j, 1]]
+                            ['set!', k, ['+', k, 1]]
                         ]
                     ],
                     [
                         'if',
-                        ['and', ['<', j, slen], ['==', [zext, i64, [load, i8, sp0, j]], 46]],
+                        ['and', ['<', k, slen], ['==', [zext, i64, [load, i8, sp, k]], 46], ['<', wp, max_fill]],
                         [
                             progn,
-                            ['set!', j, ['+', j, 1]],
+                            ['set!', k, ['+', k, 1]],
                             [
                                 while,
-                                ['<', j, slen],
+                                ['and', ['<', k, slen], ['<', wp, max_fill]],
                                 [
                                     'let',
-                                    [[d, i64, ['-', [zext, i64, [load, i8, sp0, j]], 48]]],
+                                    [[d, i64, ['-', [zext, i64, [load, i8, sp, k]], 48]]],
                                     ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
-                                    ['set!', saw_digit, 1],
-                                    ['set!', frac_len, ['+', frac_len, 1]],
                                     [
                                         'if',
-                                        ['or', ['!=', saw_nz, 0], ['!=', d, 0]],
+                                        ['or', ['!=', nz2, 0], ['!=', d, 0]],
                                         [
                                             progn,
-                                            ['set!', saw_nz, 1],
-                                            ['if', ['>=', sig, 800], ['if', ['!=', d, 0], ['set!', sticky_800, 1]]],
-                                            ['set!', sig, ['+', sig, 1]]
+                                            ['set!', nz2, 1],
+                                            [store, i8, dp, wp, [trunc, i8, ['+', d, 48]]],
+                                            ['set!', wp, ['+', wp, 1]]
                                         ]
                                     ],
-                                    ['set!', j, ['+', j, 1]]
+                                    ['set!', k, ['+', k, 1]]
                                 ]
                             ]
                         ]
                     ],
+                    ['if', ['>', sig, 800], [store, i8, dp, 800, [trunc, i8, ['if', ['!=', sticky_800, 0], 49, 48]]]],
                     [
-                        'let',
-                        [[e_val, i64, [call, "rt_w1n_scan_dec_exp", ['+', os0, 16], slen, j]]],
+                        'let*',
+                        [
+                            [dval, val, [call, "rt_b_string_to_number", digbuf]],
+                            [num, val, dval],
+                            [den, val, ['i64->val', 8]]
+                        ],
                         [
                             'if',
-                            ['==', saw_nz, 0],
-                            [
-                                'let',
-                                [[z_neg, i64, ['if', ['and', ['!=', neg, 0], ['!=', saw_digit, 0]], 1, 0]]],
-                                [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', z_neg, 0], -9223372036854775808, 0]]]
-                            ]
+                            ['>=', e_adj, 0],
+                            ['let', [[p10, val, [call, "rt_big_pow", 10, e_adj]]], ['set!', num, [call, "rt_mul2", dval, p10]]],
+                            ['set!', den, [call, "rt_big_pow", 10, ['-', 0, e_adj]]]
                         ],
                         [
                             'let*',
                             [
-                                [keep_sig, i64, ['if', ['>', sig, 800], 801, sig]],
-                                [e, i64, ['-', e_val, frac_len]],
-                                [e_adj, i64, ['if', ['>', sig, 800], ['+', e, ['-', sig, 801]], e]]
+                                [bl_n, i64, [call, "rt_big_bitlen", num]],
+                                [bl_d, i64, [call, "rt_big_bitlen", den]],
+                                [k0, i64, ['-', 52, ['-', bl_n, bl_d]]],
+                                [nn, val, num],
+                                [dd, val, den]
                             ],
                             [
                                 'if',
-                                ['>=', ['+', ['-', keep_sig, 1], e_adj], 309],
-                                [
-                                    tailcall,
-                                    "rt_f64_box",
-                                    [
-                                        'bits->f64',
-                                        ['if', ['!=', neg, 0], ['xor', 9218868437227405312, -9223372036854775808], 9218868437227405312]
-                                    ]
-                                ]
-                            ],
-                            [
-                                'if',
-                                ['<=', ['+', keep_sig, e_adj], -326],
-                                [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', neg, 0], -9223372036854775808, 0]]]
+                                ['>=', k0, 0],
+                                ['set!', nn, [call, "rt_big_shl", num, k0]],
+                                ['set!', dd, [call, "rt_big_shl", den, ['-', 0, k0]]]
                             ],
                             [
                                 'let*',
                                 [
-                                    [digbuf, val, [call, "rt_str_alloc", keep_sig]],
-                                    [sp, ptr, ['i64->ptr', ['+', ['-', ['val->i64', s], 2], 16]]],
-                                    [dp, ptr, ['i64->ptr', ['+', ['-', ['val->i64', digbuf], 2], 16]]],
-                                    [k, i64, i],
-                                    [wp, i64, 0],
-                                    [nz2, i64, 0],
-                                    [max_fill, i64, ['if', ['>', sig, 800], 800, sig]]
-                                ],
-                                [
-                                    while,
-                                    ['and', ['<', k, slen], ['<', wp, max_fill]],
+                                    [q0, val, [call, "rt_div2", nn, dd]],
                                     [
-                                        'let',
-                                        [[d, i64, ['-', [zext, i64, [load, i8, sp, k]], 48]]],
-                                        ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
-                                        [
-                                            'if',
-                                            ['or', ['!=', nz2, 0], ['!=', d, 0]],
-                                            [
-                                                progn,
-                                                ['set!', nz2, 1],
-                                                [store, i8, dp, wp, [trunc, i8, ['+', d, 48]]],
-                                                ['set!', wp, ['+', wp, 1]]
-                                            ]
-                                        ],
-                                        ['set!', k, ['+', k, 1]]
-                                    ]
+                                        k1,
+                                        i64,
+                                        ['if', ['<', [call, "rt_cmp", q0, ['i64->val', [shl, 4503599627370496, 3]]], 0], ['+', k0, 1], k0]
+                                    ],
+                                    [kf, i64, ['if', ['>', k1, 1074], 1074, k1]],
+                                    [nn2, val, num],
+                                    [dd2, val, den]
                                 ],
                                 [
                                     'if',
-                                    ['and', ['<', k, slen], ['==', [zext, i64, [load, i8, sp, k]], 46], ['<', wp, max_fill]],
-                                    [
-                                        progn,
-                                        ['set!', k, ['+', k, 1]],
-                                        [
-                                            while,
-                                            ['and', ['<', k, slen], ['<', wp, max_fill]],
-                                            [
-                                                'let',
-                                                [[d, i64, ['-', [zext, i64, [load, i8, sp, k]], 48]]],
-                                                ['if', ['or', ['<', d, 0], ['>', d, 9]], [break]],
-                                                [
-                                                    'if',
-                                                    ['or', ['!=', nz2, 0], ['!=', d, 0]],
-                                                    [
-                                                        progn,
-                                                        ['set!', nz2, 1],
-                                                        [store, i8, dp, wp, [trunc, i8, ['+', d, 48]]],
-                                                        ['set!', wp, ['+', wp, 1]]
-                                                    ]
-                                                ],
-                                                ['set!', k, ['+', k, 1]]
-                                            ]
-                                        ]
-                                    ]
+                                    ['>=', kf, 0],
+                                    ['set!', nn2, [call, "rt_big_shl", num, kf]],
+                                    ['set!', dd2, [call, "rt_big_shl", den, ['-', 0, kf]]]
                                 ],
-                                ['if', ['>', sig, 800], [store, i8, dp, 800, [trunc, i8, ['if', ['!=', sticky_800, 0], 49, 48]]]],
                                 [
                                     'let*',
                                     [
-                                        [dval, val, [call, "rt_b_string_to_number", digbuf]],
-                                        [num, val, dval],
-                                        [den, val, ['i64->val', 8]]
+                                        [q, val, [call, "rt_div2", nn2, dd2]],
+                                        ['rem', val, [call, "rt_mod2", nn2, dd2]],
+                                        [r2, val, [call, "rt_mul2", 'rem', ['i64->val', 16]]],
+                                        [c, i64, [call, "rt_cmp", r2, dd2]]
                                     ],
                                     [
                                         'if',
-                                        ['>=', e_adj, 0],
-                                        ['let', [[p10, val, [call, "rt_big_pow", 10, e_adj]]], ['set!', num, [call, "rt_mul2", dval, p10]]],
-                                        ['set!', den, [call, "rt_big_pow", 10, ['-', 0, e_adj]]]
+                                        ['or', ['>', c, 0], ['and', ['==', c, 0], ['!=', ['and', [call, "rt_val_to_i64", q], 1], 0]]],
+                                        ['set!', q, [call, "rt_add2", q, ['i64->val', 8]]]
                                     ],
                                     [
                                         'let*',
                                         [
-                                            [bl_n, i64, [call, "rt_big_bitlen", num]],
-                                            [bl_d, i64, [call, "rt_big_bitlen", den]],
-                                            [k0, i64, ['-', 52, ['-', bl_n, bl_d]]],
-                                            [nn, val, num],
-                                            [dd, val, den]
-                                        ],
-                                        [
-                                            'if',
-                                            ['>=', k0, 0],
-                                            ['set!', nn, [call, "rt_big_shl", num, k0]],
-                                            ['set!', dd, [call, "rt_big_shl", den, ['-', 0, k0]]]
-                                        ],
-                                        [
-                                            'let*',
+                                            [qi, i64, [call, "rt_val_to_i64", q]],
+                                            [bl_q, i64, ['-', 64, [clz, qi]]],
                                             [
-                                                [q0, val, [call, "rt_div2", nn, dd]],
-                                                [
-                                                    k1,
-                                                    i64,
-                                                    ['if', ['<', [call, "rt_cmp", q0, ['i64->val', [shl, 4503599627370496, 3]]], 0], ['+', k0, 1], k0]
-                                                ],
-                                                [kf, i64, ['if', ['>', k1, 1074], 1074, k1]],
-                                                [nn2, val, num],
-                                                [dd2, val, den]
-                                            ],
-                                            [
-                                                'if',
-                                                ['>=', kf, 0],
-                                                ['set!', nn2, [call, "rt_big_shl", num, kf]],
-                                                ['set!', dd2, [call, "rt_big_shl", den, ['-', 0, kf]]]
-                                            ],
-                                            [
-                                                'let*',
-                                                [
-                                                    [q, val, [call, "rt_div2", nn2, dd2]],
-                                                    ['rem', val, [call, "rt_mod2", nn2, dd2]],
-                                                    [r2, val, [call, "rt_mul2", 'rem', ['i64->val', 16]]],
-                                                    [c, i64, [call, "rt_cmp", r2, dd2]]
-                                                ],
+                                                res,
+                                                f64,
                                                 [
                                                     'if',
-                                                    ['or', ['>', c, 0], ['and', ['==', c, 0], ['!=', ['and', [call, "rt_val_to_i64", q], 1], 0]]],
-                                                    ['set!', q, [call, "rt_add2", q, ['i64->val', 8]]]
-                                                ],
-                                                [
-                                                    'let*',
-                                                    [
-                                                        [qi, i64, [call, "rt_val_to_i64", q]],
-                                                        [bl_q, i64, ['-', 64, [clz, qi]]],
-                                                        [
-                                                            res,
-                                                            f64,
-                                                            [
-                                                                'if',
-                                                                ['>', ['-', bl_q, kf], 1024],
-                                                                ['bits->f64', 9218868437227405312],
-                                                                [call, "rt_f64_ldexp", ['i64->f64', qi], kf]
-                                                            ]
-                                                        ],
-                                                        [rbits, i64, ['f64->bits', res]]
-                                                    ],
-                                                    ['if', ['!=', neg, 0], ['set!', rbits, ['xor', rbits, -9223372036854775808]]],
-                                                    [tailcall, "rt_f64_box", ['bits->f64', rbits]]
+                                                    ['>', ['-', bl_q, kf], 1024],
+                                                    ['bits->f64', 9218868437227405312],
+                                                    [call, "rt_f64_ldexp", ['i64->f64', qi], kf]
                                                 ]
-                                            ]
-                                        ]
+                                            ],
+                                            [rbits, i64, ['f64->bits', res]]
+                                        ],
+                                        ['if', ['!=', neg, 0], ['set!', rbits, ['xor', rbits, -9223372036854775808]]],
+                                        [tailcall, "rt_f64_box", ['bits->f64', rbits]]
                                     ]
                                 ]
                             ]
@@ -3254,7 +3239,7 @@ xa_air_rt_w1n_flt_part_7() ->
                 ]
             ]
         ]
-    ].
+    ]]]].
 
 %% Returns the optional e/E exponent step of rt_f64_parse_fast_raw, spliced into it: at most four exponent digits, else tailcall general.
 % local
@@ -3314,288 +3299,58 @@ xa_air_rt_w1n_flt_part_8() ->
 %% Wave 1 numeric routines rt_w1n_f64_parse_general (part 9 of 10 of xa-air-rt-w1n-flt-routines).
 % local
 xa_air_rt_w1n_flt_part_9() ->
-    [
+    [[routine, "rt_w1n_f64_parse_general", [[s, val], [slen, i64]], '->', [val], [attrs, noguard], ['let', [
+        [sp, ptr, ['i64->ptr', ['+', ['val->i64', s], 14]]],
+        [i, i64, 0],
+        [neg, i64, 0],
+        [saw_digit, i64, 0]
+    ], [
+        while,
+        ['<', i, slen],
         [
-            routine,
-            "rt_w1n_f64_parse_general",
-            [[s, val], [slen, i64]],
-            '->',
-            [val],
-            [attrs, noguard],
+            'let',
+            [[c, i64, [zext, i64, [load, i8, sp, i]]]],
+            ['if', ['>', c, 32], [break]],
             [
-                'let',
-                [
-                    [sp, ptr, ['i64->ptr', ['+', ['val->i64', s], 14]]],
-                    [i, i64, 0],
-                    [neg, i64, 0],
-                    [saw_digit, i64, 0]
-                ],
-                [
-                    while,
-                    ['<', i, slen],
-                    [
-                        'let',
-                        [[c, i64, [zext, i64, [load, i8, sp, i]]]],
-                        ['if', ['>', c, 32], [break]],
-                        [
-                            'if',
-                            ['or', ['==', c, 32], ['==', c, 10], ['==', c, 9], ['==', c, 13]],
-                            ['set!', i, ['+', i, 1]],
-                            [break]
-                        ]
-                    ]
-                ],
-                ['if', ['>=', i, slen], [tailcall, "rt_f64_box", ['bits->f64', 0]]],
-                [
-                    'let',
-                    [[c0, i64, [zext, i64, [load, i8, sp, i]]]],
-                    [
-                        'if',
-                        ['==', c0, 45],
-                        [progn, ['set!', neg, 1], ['set!', i, ['+', i, 1]]],
-                        ['if', ['==', c0, 43], ['set!', i, ['+', i, 1]]]
-                    ]
-                ],
-                [
-                    'if',
-                    ['>=', ['-', slen, i], 3],
-                    [
-                        'let',
-                        [[c0n, i64, [zext, i64, [load, i8, sp, i]]]],
-                        [
-                            'if',
-                            ['and', ['u>=', ['-', c0n, 48], 10], ['!=', c0n, 46]],
-                            [
-                                'let',
-                                [
-                                    [c1, i64, ['or', c0n, 32]],
-                                    [c2, i64, ['or', [zext, i64, [load, i8, sp, ['+', i, 1]]], 32]],
-                                    [c3, i64, ['or', [zext, i64, [load, i8, sp, ['+', i, 2]]], 32]]
-                                ],
-                                [
-                                    'if',
-                                    ['and', ['==', c1, 110], ['==', c2, 97], ['==', c3, 110]],
-                                    [tailcall, "rt_f64_box", ['bits->f64', 9221120237041090560]]
-                                ],
-                                [
-                                    'if',
-                                    ['and', ['==', c1, 105], ['==', c2, 110], ['==', c3, 102]],
-                                    [
-                                        tailcall,
-                                        "rt_f64_box",
-                                        [
-                                            'bits->f64',
-                                            ['if', ['!=', neg, 0], ['xor', 9218868437227405312, -9223372036854775808], 9218868437227405312]
-                                        ]
-                                    ]
-                                ]
-                            ]
-                        ]
-                    ]
-                ],
+                'if',
+                ['or', ['==', c, 32], ['==', c, 10], ['==', c, 9], ['==', c, 13]],
+                ['set!', i, ['+', i, 1]],
+                [break]
+            ]
+        ]
+    ], ['if', ['>=', i, slen], [tailcall, "rt_f64_box", ['bits->f64', 0]]], [
+        'let',
+        [[c0, i64, [zext, i64, [load, i8, sp, i]]]],
+        [
+            'if',
+            ['==', c0, 45],
+            [progn, ['set!', neg, 1], ['set!', i, ['+', i, 1]]],
+            ['if', ['==', c0, 43], ['set!', i, ['+', i, 1]]]
+        ]
+    ], [
+        'if',
+        ['>=', ['-', slen, i], 3],
+        [
+            'let',
+            [[c0n, i64, [zext, i64, [load, i8, sp, i]]]],
+            [
+                'if',
+                ['and', ['u>=', ['-', c0n, 48], 10], ['!=', c0n, 46]],
                 [
                     'let',
-                    [[mant, i64, 0], [sig_cnt, i64, 0], [dec_exp, i64, 0], [trunc_f, i64, 0]],
                     [
-                        while,
-                        ['<', i, slen],
-                        [
-                            'if',
-                            ['and', ['>', sig_cnt, 0], ['<=', sig_cnt, 11], ['<=', ['+', i, 8], slen]],
-                            [
-                                'let',
-                                [[v0, i64, ['xor', [load, i64, sp, i], 3472328296227680304]]],
-                                [
-                                    'if',
-                                    ['==', ['and', ['or', v0, ['+', v0, 434041037028460038]], -1085102592571150096], 0],
-                                    [
-                                        'let*',
-                                        [
-                                            [v1, i64, ['and', [shr, ['*', v0, 2561], 8], 71777214294589695]],
-                                            [v2, i64, ['and', [shr, ['*', v1, 6553601], 16], 281470681808895]],
-                                            [d8, i64, [shr, ['*', v2, 42949672960001], 32]]
-                                        ],
-                                        ['set!', mant, ['+', ['*', mant, 100000000], d8]],
-                                        ['set!', sig_cnt, ['+', sig_cnt, 8]],
-                                        ['set!', i, ['+', i, 8]],
-                                        [continue]
-                                    ]
-                                ]
-                            ]
-                        ],
-                        [
-                            'let',
-                            [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
-                            ['if', ['u>=', d, 10], [break]],
-                            ['set!', saw_digit, 1],
-                            [
-                                'if',
-                                ['or', ['!=', sig_cnt, 0], ['!=', d, 0]],
-                                [
-                                    'if',
-                                    ['<', sig_cnt, 19],
-                                    [progn, ['set!', mant, ['+', ['*', mant, 10], d]], ['set!', sig_cnt, ['+', sig_cnt, 1]]],
-                                    [progn, ['set!', dec_exp, ['+', dec_exp, 1]], ['if', ['!=', d, 0], ['set!', trunc_f, 1]]]
-                                ]
-                            ],
-                            ['set!', i, ['+', i, 1]]
-                        ]
+                        [c1, i64, ['or', c0n, 32]],
+                        [c2, i64, ['or', [zext, i64, [load, i8, sp, ['+', i, 1]]], 32]],
+                        [c3, i64, ['or', [zext, i64, [load, i8, sp, ['+', i, 2]]], 32]]
                     ],
                     [
                         'if',
-                        ['and', ['<', i, slen], ['==', [zext, i64, [load, i8, sp, i]], 46]],
-                        [
-                            progn,
-                            ['set!', i, ['+', i, 1]],
-                            [
-                                while,
-                                ['<', i, slen],
-                                [
-                                    'if',
-                                    ['and', ['>', sig_cnt, 0], ['<=', sig_cnt, 11], ['<=', ['+', i, 8], slen]],
-                                    [
-                                        'let',
-                                        [[v0, i64, ['xor', [load, i64, sp, i], 3472328296227680304]]],
-                                        [
-                                            'if',
-                                            ['==', ['and', ['or', v0, ['+', v0, 434041037028460038]], -1085102592571150096], 0],
-                                            [
-                                                'let*',
-                                                [
-                                                    [v1, i64, ['and', [shr, ['*', v0, 2561], 8], 71777214294589695]],
-                                                    [v2, i64, ['and', [shr, ['*', v1, 6553601], 16], 281470681808895]],
-                                                    [d8, i64, [shr, ['*', v2, 42949672960001], 32]]
-                                                ],
-                                                ['set!', saw_digit, 1],
-                                                ['set!', mant, ['+', ['*', mant, 100000000], d8]],
-                                                ['set!', sig_cnt, ['+', sig_cnt, 8]],
-                                                ['set!', dec_exp, ['-', dec_exp, 8]],
-                                                ['set!', i, ['+', i, 8]],
-                                                [continue]
-                                            ]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    'let',
-                                    [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
-                                    ['if', ['u>=', d, 10], [break]],
-                                    ['set!', saw_digit, 1],
-                                    [
-                                        'if',
-                                        ['or', ['!=', sig_cnt, 0], ['!=', d, 0]],
-                                        [
-                                            'if',
-                                            ['<', sig_cnt, 19],
-                                            [
-                                                progn,
-                                                ['set!', mant, ['+', ['*', mant, 10], d]],
-                                                ['set!', sig_cnt, ['+', sig_cnt, 1]],
-                                                ['set!', dec_exp, ['-', dec_exp, 1]]
-                                            ],
-                                            ['if', ['!=', d, 0], ['set!', trunc_f, 1]]
-                                        ],
-                                        ['set!', dec_exp, ['-', dec_exp, 1]]
-                                    ],
-                                    ['set!', i, ['+', i, 1]]
-                                ]
-                            ]
-                        ]
+                        ['and', ['==', c1, 110], ['==', c2, 97], ['==', c3, 110]],
+                        [tailcall, "rt_f64_box", ['bits->f64', 9221120237041090560]]
                     ],
                     [
                         'if',
-                        ['<', i, slen],
-                        [
-                            'let',
-                            [[ce, i64, [zext, i64, [load, i8, sp, i]]]],
-                            [
-                                'if',
-                                ['or', ['==', ce, 101], ['==', ce, 69]],
-                                [
-                                    'let',
-                                    [[e_neg, i64, 0], [e_val, i64, 0]],
-                                    ['set!', i, ['+', i, 1]],
-                                    [
-                                        'if',
-                                        ['<', i, slen],
-                                        [
-                                            'let',
-                                            [[ce1, i64, [zext, i64, [load, i8, sp, i]]]],
-                                            [
-                                                'if',
-                                                ['==', ce1, 45],
-                                                [progn, ['set!', e_neg, 1], ['set!', i, ['+', i, 1]]],
-                                                ['if', ['==', ce1, 43], ['set!', i, ['+', i, 1]]]
-                                            ]
-                                        ]
-                                    ],
-                                    [
-                                        while,
-                                        ['<', i, slen],
-                                        [
-                                            'let',
-                                            [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
-                                            ['if', ['u>=', d, 10], [break]],
-                                            ['if', ['<=', e_val, 100000000000000], ['set!', e_val, ['+', ['*', e_val, 10], d]]],
-                                            ['set!', i, ['+', i, 1]]
-                                        ]
-                                    ],
-                                    ['if', ['!=', e_neg, 0], ['set!', e_val, ['-', 0, e_val]]],
-                                    ['set!', dec_exp, ['+', dec_exp, e_val]]
-                                ]
-                            ]
-                        ]
-                    ],
-                    [
-                        'if',
-                        ['==', mant, 0],
-                        [
-                            'let',
-                            [[z_neg, i64, ['if', ['and', ['!=', neg, 0], ['!=', saw_digit, 0]], 1, 0]]],
-                            [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', z_neg, 0], -9223372036854775808, 0]]]
-                        ]
-                    ],
-                    [
-                        'if',
-                        ['and', ['<=', sig_cnt, 15], ['<=', dec_exp, 22], ['>=', dec_exp, -22]],
-                        [
-                            'let',
-                            [[f, f64, ['i64->f64', mant]]],
-                            [
-                                'if',
-                                ['>', dec_exp, 0],
-                                [
-                                    'let',
-                                    [[p, f64, [loadx, f64, ['i64->ptr', ['val->i64', [data, "rt_d_f64_pow10"]]], dec_exp, 8, 0]]],
-                                    ['set!', f, [fmul, f, p]]
-                                ],
-                                [
-                                    'if',
-                                    ['<', dec_exp, 0],
-                                    [
-                                        'let',
-                                        [
-                                            [
-                                                p,
-                                                f64,
-                                                [loadx, f64, ['i64->ptr', ['val->i64', [data, "rt_d_f64_pow10"]]], ['-', 0, dec_exp], 8, 0]
-                                            ]
-                                        ],
-                                        ['set!', f, [fdiv, f, p]]
-                                    ]
-                                ]
-                            ],
-                            [
-                                'let',
-                                [[fb, i64, ['f64->bits', f]]],
-                                ['if', ['!=', neg, 0], ['set!', fb, ['xor', fb, -9223372036854775808]]],
-                                [tailcall, "rt_f64_box", ['bits->f64', fb]]
-                            ]
-                        ]
-                    ],
-                    [
-                        'if',
-                        ['>', dec_exp, 308],
+                        ['and', ['==', c1, 105], ['==', c2, 110], ['==', c3, 102]],
                         [
                             tailcall,
                             "rt_f64_box",
@@ -3604,32 +3359,244 @@ xa_air_rt_w1n_flt_part_9() ->
                                 ['if', ['!=', neg, 0], ['xor', 9218868437227405312, -9223372036854775808], 9218868437227405312]
                             ]
                         ]
-                    ],
-                    [
-                        'if',
-                        ['<', dec_exp, -342],
-                        [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', neg, 0], -9223372036854775808, 0]]]
-                    ],
-                    [
-                        'let',
-                        [[res, i64, [call, "rt_el_core", mant, dec_exp]]],
-                        ['if', ['==', res, -1], [tailcall, "rt_f64_parse_exact", s]],
-                        [
-                            'if',
-                            ['!=', trunc_f, 0],
-                            [
-                                'let',
-                                [[res2, i64, [call, "rt_el_core", ['+', mant, 1], dec_exp]]],
-                                ['if', ['!=', res, res2], [tailcall, "rt_f64_parse_exact", s]]
-                            ]
-                        ],
-                        ['if', ['!=', neg, 0], ['set!', res, ['xor', res, -9223372036854775808]]],
-                        [tailcall, "rt_f64_box", ['bits->f64', res]]
                     ]
                 ]
             ]
         ]
-    ].
+    ], [
+        'let',
+        [[mant, i64, 0], [sig_cnt, i64, 0], [dec_exp, i64, 0], [trunc_f, i64, 0]],
+        [
+            while,
+            ['<', i, slen],
+            [
+                'if',
+                ['and', ['>', sig_cnt, 0], ['<=', sig_cnt, 11], ['<=', ['+', i, 8], slen]],
+                [
+                    'let',
+                    [[v0, i64, ['xor', [load, i64, sp, i], 3472328296227680304]]],
+                    [
+                        'if',
+                        ['==', ['and', ['or', v0, ['+', v0, 434041037028460038]], -1085102592571150096], 0],
+                        [
+                            'let*',
+                            [
+                                [v1, i64, ['and', [shr, ['*', v0, 2561], 8], 71777214294589695]],
+                                [v2, i64, ['and', [shr, ['*', v1, 6553601], 16], 281470681808895]],
+                                [d8, i64, [shr, ['*', v2, 42949672960001], 32]]
+                            ],
+                            ['set!', mant, ['+', ['*', mant, 100000000], d8]],
+                            ['set!', sig_cnt, ['+', sig_cnt, 8]],
+                            ['set!', i, ['+', i, 8]],
+                            [continue]
+                        ]
+                    ]
+                ]
+            ],
+            [
+                'let',
+                [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
+                ['if', ['u>=', d, 10], [break]],
+                ['set!', saw_digit, 1],
+                [
+                    'if',
+                    ['or', ['!=', sig_cnt, 0], ['!=', d, 0]],
+                    [
+                        'if',
+                        ['<', sig_cnt, 19],
+                        [progn, ['set!', mant, ['+', ['*', mant, 10], d]], ['set!', sig_cnt, ['+', sig_cnt, 1]]],
+                        [progn, ['set!', dec_exp, ['+', dec_exp, 1]], ['if', ['!=', d, 0], ['set!', trunc_f, 1]]]
+                    ]
+                ],
+                ['set!', i, ['+', i, 1]]
+            ]
+        ],
+        [
+            'if',
+            ['and', ['<', i, slen], ['==', [zext, i64, [load, i8, sp, i]], 46]],
+            [
+                progn,
+                ['set!', i, ['+', i, 1]],
+                [
+                    while,
+                    ['<', i, slen],
+                    [
+                        'if',
+                        ['and', ['>', sig_cnt, 0], ['<=', sig_cnt, 11], ['<=', ['+', i, 8], slen]],
+                        [
+                            'let',
+                            [[v0, i64, ['xor', [load, i64, sp, i], 3472328296227680304]]],
+                            [
+                                'if',
+                                ['==', ['and', ['or', v0, ['+', v0, 434041037028460038]], -1085102592571150096], 0],
+                                [
+                                    'let*',
+                                    [
+                                        [v1, i64, ['and', [shr, ['*', v0, 2561], 8], 71777214294589695]],
+                                        [v2, i64, ['and', [shr, ['*', v1, 6553601], 16], 281470681808895]],
+                                        [d8, i64, [shr, ['*', v2, 42949672960001], 32]]
+                                    ],
+                                    ['set!', saw_digit, 1],
+                                    ['set!', mant, ['+', ['*', mant, 100000000], d8]],
+                                    ['set!', sig_cnt, ['+', sig_cnt, 8]],
+                                    ['set!', dec_exp, ['-', dec_exp, 8]],
+                                    ['set!', i, ['+', i, 8]],
+                                    [continue]
+                                ]
+                            ]
+                        ]
+                    ],
+                    [
+                        'let',
+                        [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
+                        ['if', ['u>=', d, 10], [break]],
+                        ['set!', saw_digit, 1],
+                        [
+                            'if',
+                            ['or', ['!=', sig_cnt, 0], ['!=', d, 0]],
+                            [
+                                'if',
+                                ['<', sig_cnt, 19],
+                                [
+                                    progn,
+                                    ['set!', mant, ['+', ['*', mant, 10], d]],
+                                    ['set!', sig_cnt, ['+', sig_cnt, 1]],
+                                    ['set!', dec_exp, ['-', dec_exp, 1]]
+                                ],
+                                ['if', ['!=', d, 0], ['set!', trunc_f, 1]]
+                            ],
+                            ['set!', dec_exp, ['-', dec_exp, 1]]
+                        ],
+                        ['set!', i, ['+', i, 1]]
+                    ]
+                ]
+            ]
+        ],
+        [
+            'if',
+            ['<', i, slen],
+            [
+                'let',
+                [[ce, i64, [zext, i64, [load, i8, sp, i]]]],
+                [
+                    'if',
+                    ['or', ['==', ce, 101], ['==', ce, 69]],
+                    [
+                        'let',
+                        [[e_neg, i64, 0], [e_val, i64, 0]],
+                        ['set!', i, ['+', i, 1]],
+                        [
+                            'if',
+                            ['<', i, slen],
+                            [
+                                'let',
+                                [[ce1, i64, [zext, i64, [load, i8, sp, i]]]],
+                                [
+                                    'if',
+                                    ['==', ce1, 45],
+                                    [progn, ['set!', e_neg, 1], ['set!', i, ['+', i, 1]]],
+                                    ['if', ['==', ce1, 43], ['set!', i, ['+', i, 1]]]
+                                ]
+                            ]
+                        ],
+                        [
+                            while,
+                            ['<', i, slen],
+                            [
+                                'let',
+                                [[d, i64, ['-', [zext, i64, [load, i8, sp, i]], 48]]],
+                                ['if', ['u>=', d, 10], [break]],
+                                ['if', ['<=', e_val, 100000000000000], ['set!', e_val, ['+', ['*', e_val, 10], d]]],
+                                ['set!', i, ['+', i, 1]]
+                            ]
+                        ],
+                        ['if', ['!=', e_neg, 0], ['set!', e_val, ['-', 0, e_val]]],
+                        ['set!', dec_exp, ['+', dec_exp, e_val]]
+                    ]
+                ]
+            ]
+        ],
+        [
+            'if',
+            ['==', mant, 0],
+            [
+                'let',
+                [[z_neg, i64, ['if', ['and', ['!=', neg, 0], ['!=', saw_digit, 0]], 1, 0]]],
+                [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', z_neg, 0], -9223372036854775808, 0]]]
+            ]
+        ],
+        [
+            'if',
+            ['and', ['<=', sig_cnt, 15], ['<=', dec_exp, 22], ['>=', dec_exp, -22]],
+            [
+                'let',
+                [[f, f64, ['i64->f64', mant]]],
+                [
+                    'if',
+                    ['>', dec_exp, 0],
+                    [
+                        'let',
+                        [[p, f64, [loadx, f64, ['i64->ptr', ['val->i64', [data, "rt_d_f64_pow10"]]], dec_exp, 8, 0]]],
+                        ['set!', f, [fmul, f, p]]
+                    ],
+                    [
+                        'if',
+                        ['<', dec_exp, 0],
+                        [
+                            'let',
+                            [
+                                [
+                                    p,
+                                    f64,
+                                    [loadx, f64, ['i64->ptr', ['val->i64', [data, "rt_d_f64_pow10"]]], ['-', 0, dec_exp], 8, 0]
+                                ]
+                            ],
+                            ['set!', f, [fdiv, f, p]]
+                        ]
+                    ]
+                ],
+                [
+                    'let',
+                    [[fb, i64, ['f64->bits', f]]],
+                    ['if', ['!=', neg, 0], ['set!', fb, ['xor', fb, -9223372036854775808]]],
+                    [tailcall, "rt_f64_box", ['bits->f64', fb]]
+                ]
+            ]
+        ],
+        [
+            'if',
+            ['>', dec_exp, 308],
+            [
+                tailcall,
+                "rt_f64_box",
+                [
+                    'bits->f64',
+                    ['if', ['!=', neg, 0], ['xor', 9218868437227405312, -9223372036854775808], 9218868437227405312]
+                ]
+            ]
+        ],
+        [
+            'if',
+            ['<', dec_exp, -342],
+            [tailcall, "rt_f64_box", ['bits->f64', ['if', ['!=', neg, 0], -9223372036854775808, 0]]]
+        ],
+        [
+            'let',
+            [[res, i64, [call, "rt_el_core", mant, dec_exp]]],
+            ['if', ['==', res, -1], [tailcall, "rt_f64_parse_exact", s]],
+            [
+                'if',
+                ['!=', trunc_f, 0],
+                [
+                    'let',
+                    [[res2, i64, [call, "rt_el_core", ['+', mant, 1], dec_exp]]],
+                    ['if', ['!=', res, res2], [tailcall, "rt_f64_parse_exact", s]]
+                ]
+            ],
+            ['if', ['!=', neg, 0], ['set!', res, ['xor', res, -9223372036854775808]]],
+            [tailcall, "rt_f64_box", ['bits->f64', res]]
+        ]
+    ]]]].
 
 %% Wave 1 numeric routines rt_w1n_f64_parse_sb through rt_vref_i64s (part 10 of 10 of xa-air-rt-w1n-flt-routines).
 % local

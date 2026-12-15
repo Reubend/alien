@@ -1252,263 +1252,239 @@ xa_air_rt_w1u_uring_batch_pwrite_routine() ->
 %% Internal shared pread implementation: rh==0 uses ephemeral ring, rh!=0 uses persistent mapped ring.
 %% Pre-allocates all GC output u8-vec buffers BEFORE acquiring persistent ring busy flag (zero GC while busy=1).
 xa_air_rt_w1u_pread_impl_routine() ->
-    [
-        routine,
-        "rt_w1u_pread_impl",
-        [[rh, i64], [fd_v, val], [lens_v, val], [offs_v, val]],
-        '->',
-        [val],
+    [routine, "rt_w1u_pread_impl", [[rh, i64], [fd_v, val], [lens_v, val], [offs_v, val]], '->', [val], ['let*', [
+        [linfo, ptr, [alloca, 8]],
+        [oinfo, ptr, [alloca, 8]],
+        [lens_data, i64, [call, "rt_w1u_check_vec", lens_v, linfo]],
+        [offs_data, i64, [call, "rt_w1u_check_vec", offs_v, oinfo]]
+    ], [
+        'if',
+        ['or', ['==', lens_data, 0], ['==', offs_data, 0]],
+        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_bad_vec"]], [ret, [nil]]]
+    ], ['let*', [
+        [fd, i64, [sar, ['val->i64', fd_v], 3]],
+        [ln, i64, [load, i64, linfo, 0]],
+        [on, i64, [load, i64, oinfo, 0]]
+    ], [
+        'if',
+        ['!=', ln, on],
+        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_bad_vec"]], [ret, [nil]]]
+    ], [
+        'if',
+        ['u>', ln, 1024],
+        [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_max_batch"]], [ret, [nil]]]
+    ], ['if', ['and', ['==', ln, 0], ['==', rh, 0]], [ret, [call, "rt_b_vec", 0, ['i64->ptr', 0]]]], ['let*', [[total, i64, 0], [vi, i64, 0]], [
+        while,
+        ['<', vi, ln],
         [
             'let*',
             [
-                [linfo, ptr, [alloca, 8]],
-                [oinfo, ptr, [alloca, 8]],
-                [lens_data, i64, [call, "rt_w1u_check_vec", lens_v, linfo]],
-                [offs_data, i64, [call, "rt_w1u_check_vec", offs_v, oinfo]]
+                [lp, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
+                [op, i64, ['+', ['-', ['val->i64', offs_v], 5], 16]],
+                [lv, val, [load, val, ['i64->ptr', lp], ['*', vi, 8]]],
+                [ov, val, [load, val, ['i64->ptr', op], ['*', vi, 8]]]
             ],
             [
                 'if',
-                ['or', ['==', lens_data, 0], ['==', offs_data, 0]],
-                [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_bad_vec"]], [ret, [nil]]]
+                ['or', ['!=', ['and', ['val->i64', lv], 7], 0], ['!=', ['and', ['val->i64', ov], 7], 0]],
+                [progn, ['call-void', "rt_err_not_num"], [ret, [nil]]]
+            ],
+            [
+                'let*',
+                [[rlen, i64, [sar, ['val->i64', lv], 3]], [roff, i64, [sar, ['val->i64', ov], 3]]],
+                [
+                    'if',
+                    ['or', ['<', rlen, 0], ['<', roff, 0]],
+                    [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]
+                ],
+                ['set!', total, ['+', total, rlen]],
+                ['if', ['u>', total, 67108864], [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]]
+            ]
+        ],
+        ['set!', vi, ['+', vi, 1]]
+    ], [
+        'let*',
+        [
+            [vtot, i64, ['+', 16, [shl, ln, 3]]],
+            [vp, i64, [call, "rt_alloc", vtot]],
+            [vpp, ptr, ['i64->ptr', vp]]
+        ],
+        [store, i64, vpp, 0, ['or', [shl, vtot, 8], 104]],
+        [store, i64, vpp, 8, ln],
+        [
+            'let',
+            [[ni, i64, 0]],
+            [
+                while,
+                ['<', ni, ln],
+                [store, val, vpp, ['+', 16, ['*', ni, 8]], [nil]],
+                ['set!', ni, ['+', ni, 1]]
+            ]
+        ],
+        [
+            'let',
+            [[out_v, val, ['i64->val', ['or', vp, 5]]]],
+            [
+                'let',
+                [[ai, i64, 0]],
+                [
+                    while,
+                    ['<', ai, ln],
+                    [
+                        'let*',
+                        [
+                            [lp2, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
+                            [lv2, val, [load, val, ['i64->ptr', lp2], ['*', ai, 8]]],
+                            [rlen2, i64, [sar, ['val->i64', lv2], 3]],
+                            [u8v, val, [call, "rt_b_u8_vec_make", ['fix-word', [shl, rlen2, 3]], ['fix-word', 0]]],
+                            [out_p, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
+                            [slot_addr, i64, ['+', out_p, ['*', ai, 8]]]
+                        ],
+                        [store, val, ['i64->ptr', slot_addr], 0, u8v],
+                        ['call-void', "rt_rem_slot", slot_addr, ['val->i64', u8v]]
+                    ],
+                    ['set!', ai, ['+', ai, 1]]
+                ]
             ],
             [
                 'let*',
                 [
-                    [fd, i64, [sar, ['val->i64', fd_v], 3]],
-                    [ln, i64, [load, i64, linfo, 0]],
-                    [on, i64, [load, i64, oinfo, 0]]
+                    [small_scr, ptr, [alloca, 768]],
+                    [use_mm, i64, ['if', ['>', ln, 32], 1, 0]],
+                    [mm_ptr, i64, ['if', ['!=', use_mm, 0], [call, "rt_w1s_mmap_anon", 24576, 0], 0]]
                 ],
                 [
                     'if',
-                    ['!=', ln, on],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_bad_vec"]], [ret, [nil]]]
+                    ['and', ['!=', use_mm, 0], ['<', mm_ptr, 0]],
+                    [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]
                 ],
-                [
-                    'if',
-                    ['u>', ln, 1024],
-                    [progn, ['call-void', "rt_fatal_str", [data, "rt_d_w1u_max_batch"]], [ret, [nil]]]
-                ],
-                ['if', ['and', ['==', ln, 0], ['==', rh, 0]], [ret, [call, "rt_b_vec", 0, ['i64->ptr', 0]]]],
                 [
                     'let*',
-                    [[total, i64, 0], [vi, i64, 0]],
+                    [
+                        [base_s, i64, ['if', ['!=', use_mm, 0], mm_ptr, ['ptr->i64', small_scr]]],
+                        [stride, i64, ['if', ['!=', use_mm, 0], 8192, 256]],
+                        [bufs_arr, i64, base_s],
+                        [lens_arr, i64, ['+', base_s, stride]],
+                        [offs_arr, i64, ['+', base_s, ['*', stride, 2]]],
+                        [bi, i64, 0]
+                    ],
                     [
                         while,
-                        ['<', vi, ln],
+                        ['<', bi, ln],
                         [
                             'let*',
                             [
-                                [lp, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
-                                [op, i64, ['+', ['-', ['val->i64', offs_v], 5], 16]],
-                                [lv, val, [load, val, ['i64->ptr', lp], ['*', vi, 8]]],
-                                [ov, val, [load, val, ['i64->ptr', op], ['*', vi, 8]]]
+                                [out_p, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
+                                [u8v, val, [load, val, ['i64->ptr', out_p], ['*', bi, 8]]],
+                                [dst, i64, ['+', ['-', ['val->i64', u8v], 5], 16]],
+                                [lp3, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
+                                [op3, i64, ['+', ['-', ['val->i64', offs_v], 5], 16]],
+                                [lv3, val, [load, val, ['i64->ptr', lp3], ['*', bi, 8]]],
+                                [ov3, val, [load, val, ['i64->ptr', op3], ['*', bi, 8]]],
+                                [rlen3, i64, [sar, ['val->i64', lv3], 3]],
+                                [roff3, i64, [sar, ['val->i64', ov3], 3]]
                             ],
-                            [
-                                'if',
-                                ['or', ['!=', ['and', ['val->i64', lv], 7], 0], ['!=', ['and', ['val->i64', ov], 7], 0]],
-                                [progn, ['call-void', "rt_err_not_num"], [ret, [nil]]]
-                            ],
-                            [
-                                'let*',
-                                [[rlen, i64, [sar, ['val->i64', lv], 3]], [roff, i64, [sar, ['val->i64', ov], 3]]],
-                                [
-                                    'if',
-                                    ['or', ['<', rlen, 0], ['<', roff, 0]],
-                                    [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]
-                                ],
-                                ['set!', total, ['+', total, rlen]],
-                                ['if', ['u>', total, 67108864], [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]]
-                            ]
+                            [store, i64, ['i64->ptr', ['+', bufs_arr, ['*', bi, 8]]], 0, dst],
+                            [store, i64, ['i64->ptr', ['+', lens_arr, ['*', bi, 8]]], 0, rlen3],
+                            [store, i64, ['i64->ptr', ['+', offs_arr, ['*', bi, 8]]], 0, roff3]
                         ],
-                        ['set!', vi, ['+', vi, 1]]
+                        ['set!', bi, ['+', bi, 1]]
                     ],
                     [
-                        'let*',
+                        'let',
                         [
-                            [vtot, i64, ['+', 16, [shl, ln, 3]]],
-                            [vp, i64, [call, "rt_alloc", vtot]],
-                            [vpp, ptr, ['i64->ptr', vp]]
-                        ],
-                        [store, i64, vpp, 0, ['or', [shl, vtot, 8], 104]],
-                        [store, i64, vpp, 8, ln],
-                        [
-                            'let',
-                            [[ni, i64, 0]],
                             [
-                                while,
-                                ['<', ni, ln],
-                                [store, val, vpp, ['+', 16, ['*', ni, 8]], [nil]],
-                                ['set!', ni, ['+', ni, 1]]
+                                rc,
+                                i64,
+                                [
+                                    'if',
+                                    ['==', rh, 0],
+                                    [call, "rt_w1u_uring_submit", fd, ln, bufs_arr, offs_arr, lens_arr, 0, 0],
+                                    [call, "rt_w1u_ring_acquire_exec", rh, fd, ln, bufs_arr, offs_arr, lens_arr, 0, 0]
+                                ]
+                            ]
+                        ],
+                        [
+                            'if',
+                            ['<', rc, 0],
+                            [
+                                progn,
+                                ['if', ['!=', use_mm, 0], ['sys-void', munmap, mm_ptr, 24576]],
+                                ['call-void', "rt_w1s_io_err"],
+                                [ret, [nil]]
                             ]
                         ],
                         [
                             'let',
-                            [[out_v, val, ['i64->val', ['or', vp, 5]]]],
+                            [[ui, i64, 0]],
                             [
-                                'let',
-                                [[ai, i64, 0]],
-                                [
-                                    while,
-                                    ['<', ai, ln],
-                                    [
-                                        'let*',
-                                        [
-                                            [lp2, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
-                                            [lv2, val, [load, val, ['i64->ptr', lp2], ['*', ai, 8]]],
-                                            [rlen2, i64, [sar, ['val->i64', lv2], 3]],
-                                            [u8v, val, [call, "rt_b_u8_vec_make", ['fix-word', [shl, rlen2, 3]], ['fix-word', 0]]],
-                                            [out_p, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
-                                            [slot_addr, i64, ['+', out_p, ['*', ai, 8]]]
-                                        ],
-                                        [store, val, ['i64->ptr', slot_addr], 0, u8v],
-                                        ['call-void', "rt_rem_slot", slot_addr, ['val->i64', u8v]]
-                                    ],
-                                    ['set!', ai, ['+', ai, 1]]
-                                ]
-                            ],
-                            [
-                                'let*',
-                                [
-                                    [small_scr, ptr, [alloca, 768]],
-                                    [use_mm, i64, ['if', ['>', ln, 32], 1, 0]],
-                                    [mm_ptr, i64, ['if', ['!=', use_mm, 0], [call, "rt_w1s_mmap_anon", 24576, 0], 0]]
-                                ],
-                                [
-                                    'if',
-                                    ['and', ['!=', use_mm, 0], ['<', mm_ptr, 0]],
-                                    [progn, ['call-void', "rt_w1s_io_err"], [ret, [nil]]]
-                                ],
+                                while,
+                                ['<', ui, ln],
                                 [
                                     'let*',
                                     [
-                                        [base_s, i64, ['if', ['!=', use_mm, 0], mm_ptr, ['ptr->i64', small_scr]]],
-                                        [stride, i64, ['if', ['!=', use_mm, 0], 8192, 256]],
-                                        [bufs_arr, i64, base_s],
-                                        [lens_arr, i64, ['+', base_s, stride]],
-                                        [offs_arr, i64, ['+', base_s, ['*', stride, 2]]],
-                                        [bi, i64, 0]
+                                        [out_p2, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
+                                        [u8v2, val, [load, val, ['i64->ptr', out_p2], ['*', ui, 8]]],
+                                        [actual, i64, [load, i64, ['i64->ptr', ['+', lens_arr, ['*', ui, 8]]], 0]]
+                                    ],
+                                    [store, i64, ['i64->ptr', ['-', ['val->i64', u8v2], 5]], 8, actual]
+                                ],
+                                ['set!', ui, ['+', ui, 1]]
+                            ]
+                        ],
+                        ['if', ['!=', use_mm, 0], ['sys-void', munmap, mm_ptr, 24576]],
+                        [
+                            'let',
+                            [[si, i64, 0]],
+                            [
+                                while,
+                                ['<', si, ln],
+                                [
+                                    'let*',
+                                    [
+                                        [out_p3, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
+                                        [u8v3, val, [load, val, ['i64->ptr', out_p3], ['*', si, 8]]],
+                                        [obj3, i64, ['-', ['val->i64', u8v3], 5]],
+                                        [act, i64, [load, i64, ['i64->ptr', obj3], 8]],
+                                        [totb, i64, ['and', ['+', ['+', 16, act], 7], -8]]
                                     ],
                                     [
-                                        while,
-                                        ['<', bi, ln],
+                                        'if',
+                                        ['!=', totb, [shr, [load, i64, ['i64->ptr', obj3], 0], 8]],
                                         [
                                             'let*',
+                                            [[p, i64, [call, "rt_alloc", totb]], [pp, ptr, ['i64->ptr', p]]],
+                                            [store, i64, pp, 0, ['or', [shl, totb, 8], 248]],
+                                            [store, i64, pp, 8, act],
                                             [
-                                                [out_p, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
-                                                [u8v, val, [load, val, ['i64->ptr', out_p], ['*', bi, 8]]],
-                                                [dst, i64, ['+', ['-', ['val->i64', u8v], 5], 16]],
-                                                [lp3, i64, ['+', ['-', ['val->i64', lens_v], 5], 16]],
-                                                [op3, i64, ['+', ['-', ['val->i64', offs_v], 5], 16]],
-                                                [lv3, val, [load, val, ['i64->ptr', lp3], ['*', bi, 8]]],
-                                                [ov3, val, [load, val, ['i64->ptr', op3], ['*', bi, 8]]],
-                                                [rlen3, i64, [sar, ['val->i64', lv3], 3]],
-                                                [roff3, i64, [sar, ['val->i64', ov3], 3]]
-                                            ],
-                                            [store, i64, ['i64->ptr', ['+', bufs_arr, ['*', bi, 8]]], 0, dst],
-                                            [store, i64, ['i64->ptr', ['+', lens_arr, ['*', bi, 8]]], 0, rlen3],
-                                            [store, i64, ['i64->ptr', ['+', offs_arr, ['*', bi, 8]]], 0, roff3]
-                                        ],
-                                        ['set!', bi, ['+', bi, 1]]
-                                    ],
-                                    [
-                                        'let',
-                                        [
-                                            [
-                                                rc,
-                                                i64,
+                                                'if',
+                                                ['>', act, 0],
                                                 [
-                                                    'if',
-                                                    ['==', rh, 0],
-                                                    [call, "rt_w1u_uring_submit", fd, ln, bufs_arr, offs_arr, lens_arr, 0, 0],
-                                                    [call, "rt_w1u_ring_acquire_exec", rh, fd, ln, bufs_arr, offs_arr, lens_arr, 0, 0]
+                                                    progn,
+                                                    [store, i64, pp, ['-', totb, 8], 0],
+                                                    [memcpy, ['i64->ptr', ['+', p, 16]], ['i64->ptr', ['+', ['-', ['val->i64', u8v3], 5], 16]], act]
                                                 ]
-                                            ]
-                                        ],
-                                        [
-                                            'if',
-                                            ['<', rc, 0],
+                                            ],
                                             [
-                                                progn,
-                                                ['if', ['!=', use_mm, 0], ['sys-void', munmap, mm_ptr, 24576]],
-                                                ['call-void', "rt_w1s_io_err"],
-                                                [ret, [nil]]
-                                            ]
-                                        ],
-                                        [
-                                            'let',
-                                            [[ui, i64, 0]],
-                                            [
-                                                while,
-                                                ['<', ui, ln],
+                                                'let',
                                                 [
-                                                    'let*',
-                                                    [
-                                                        [out_p2, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
-                                                        [u8v2, val, [load, val, ['i64->ptr', out_p2], ['*', ui, 8]]],
-                                                        [actual, i64, [load, i64, ['i64->ptr', ['+', lens_arr, ['*', ui, 8]]], 0]]
-                                                    ],
-                                                    [store, i64, ['i64->ptr', ['-', ['val->i64', u8v2], 5]], 8, actual]
+                                                    [nv, val, ['i64->val', ['or', p, 5]]],
+                                                    [slot_addr, i64, ['+', ['+', ['-', ['val->i64', out_v], 5], 16], ['*', si, 8]]]
                                                 ],
-                                                ['set!', ui, ['+', ui, 1]]
+                                                ['call-void', "rt_rem_slot", slot_addr, ['val->i64', nv]]
                                             ]
-                                        ],
-                                        ['if', ['!=', use_mm, 0], ['sys-void', munmap, mm_ptr, 24576]],
-                                        [
-                                            'let',
-                                            [[si, i64, 0]],
-                                            [
-                                                while,
-                                                ['<', si, ln],
-                                                [
-                                                    'let*',
-                                                    [
-                                                        [out_p3, i64, ['+', ['-', ['val->i64', out_v], 5], 16]],
-                                                        [u8v3, val, [load, val, ['i64->ptr', out_p3], ['*', si, 8]]],
-                                                        [obj3, i64, ['-', ['val->i64', u8v3], 5]],
-                                                        [act, i64, [load, i64, ['i64->ptr', obj3], 8]],
-                                                        [totb, i64, ['and', ['+', ['+', 16, act], 7], -8]]
-                                                    ],
-                                                    [
-                                                        'if',
-                                                        ['!=', totb, [shr, [load, i64, ['i64->ptr', obj3], 0], 8]],
-                                                        [
-                                                            'let*',
-                                                            [[p, i64, [call, "rt_alloc", totb]], [pp, ptr, ['i64->ptr', p]]],
-                                                            [store, i64, pp, 0, ['or', [shl, totb, 8], 248]],
-                                                            [store, i64, pp, 8, act],
-                                                            [
-                                                                'if',
-                                                                ['>', act, 0],
-                                                                [
-                                                                    progn,
-                                                                    [store, i64, pp, ['-', totb, 8], 0],
-                                                                    [memcpy, ['i64->ptr', ['+', p, 16]], ['i64->ptr', ['+', ['-', ['val->i64', u8v3], 5], 16]], act]
-                                                                ]
-                                                            ],
-                                                            [
-                                                                'let',
-                                                                [
-                                                                    [nv, val, ['i64->val', ['or', p, 5]]],
-                                                                    [slot_addr, i64, ['+', ['+', ['-', ['val->i64', out_v], 5], 16], ['*', si, 8]]]
-                                                                ],
-                                                                ['call-void', "rt_rem_slot", slot_addr, ['val->i64', nv]]
-                                                            ]
-                                                        ]
-                                                    ]
-                                                ],
-                                                ['set!', si, ['+', si, 1]]
-                                            ]
-                                        ],
-                                        [ret, out_v]
+                                        ]
                                     ]
-                                ]
+                                ],
+                                ['set!', si, ['+', si, 1]]
                             ]
-                        ]
+                        ],
+                        [ret, out_v]
                     ]
                 ]
             ]
         ]
-    ].
+    ]]]]].
 
 %% uring-batch-pread-u8: GC-safe batch pread via real io_uring (with pread64 fallback).
 xa_air_rt_w1u_uring_batch_pread_u8_routine() ->

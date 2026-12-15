@@ -871,186 +871,183 @@ private func xaAcrReactorNodeCtrlIoRoutines() -> Any? {
 
 /// Emit control job release and the control worker thread.
 private func xaAcrReactorNodeCtrlWorkerRoutines() -> Any? {
-    return [
+    return [[
+        "routine",
+        "rt_acr_ctrl_free",
+        [["job", "i64"]],
+        "->",
+        nil,
+        ["attrs", "noguard"],
+        ["if", ["==", "job", 0], ["ret"]],
         [
-            "routine",
-            "rt_acr_ctrl_free",
-            [["job", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
-            ["if", ["==", "job", 0], ["ret"]],
+            "let",
             [
-                "let",
-                [
-                    ["lk", "i64", ["sym-addr", "acr_ctrl_fl_lock"]],
-                    ["fl", "i64", ["sym-addr", "acr_ctrl_fl_head"]]
-                ],
-                ["call-void", "rt_spin_lock", "lk"],
-                ["store", "i64", ["i64->ptr", "job"], 0, ["load", "i64", ["i64->ptr", "fl"], 0]],
-                ["store", "i64", ["i64->ptr", "fl"], 0, "job"],
-                ["call-void", "rt_spin_unlock", "lk"]
-            ]
-        ],
+                ["lk", "i64", ["sym-addr", "acr_ctrl_fl_lock"]],
+                ["fl", "i64", ["sym-addr", "acr_ctrl_fl_head"]]
+            ],
+            ["call-void", "rt_spin_lock", "lk"],
+            ["store", "i64", ["i64->ptr", "job"], 0, ["load", "i64", ["i64->ptr", "fl"], 0]],
+            ["store", "i64", ["i64->ptr", "fl"], 0, "job"],
+            ["call-void", "rt_spin_unlock", "lk"]
+        ]
+    ], [
+        "routine",
+        "rt_acr_ctrl_worker_entry",
+        [["unused", "i64"]],
+        "->",
+        nil,
+        ["attrs", "noguard"],
         [
-            "routine",
-            "rt_acr_ctrl_worker_entry",
-            [["unused", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
+            "let",
             [
-                "let",
+                ["qlk", "i64", ["sym-addr", "acr_ctrl_q_lock"]],
+                ["qhd", "i64", ["sym-addr", "acr_ctrl_q_head"]],
+                ["qtl", "i64", ["sym-addr", "acr_ctrl_q_tail"]],
+                ["qft", "i64", ["sym-addr", "acr_ctrl_q_futex"]],
+                ["qln", "i64", ["sym-addr", "acr_ctrl_q_len"]],
+                ["fbuf", "i64", ["ptr->i64", ["alloca", 48]]]
+            ],
+            [
+                "while",
+                ["==", 1, 1],
                 [
-                    ["qlk", "i64", ["sym-addr", "acr_ctrl_q_lock"]],
-                    ["qhd", "i64", ["sym-addr", "acr_ctrl_q_head"]],
-                    ["qtl", "i64", ["sym-addr", "acr_ctrl_q_tail"]],
-                    ["qft", "i64", ["sym-addr", "acr_ctrl_q_futex"]],
-                    ["qln", "i64", ["sym-addr", "acr_ctrl_q_len"]],
-                    ["fbuf", "i64", ["ptr->i64", ["alloca", 48]]]
-                ],
-                [
-                    "while",
-                    ["==", 1, 1],
+                    "let",
+                    [["job", "i64", 0], ["seq", "i64", 0]],
+                    ["call-void", "rt_spin_lock", "qlk"],
+                    ["set!", "job", ["load", "i64", ["i64->ptr", "qhd"], 0]],
                     [
-                        "let",
-                        [["job", "i64", 0], ["seq", "i64", 0]],
-                        ["call-void", "rt_spin_lock", "qlk"],
-                        ["set!", "job", ["load", "i64", ["i64->ptr", "qhd"], 0]],
+                        "if",
+                        ["!=", "job", 0],
+                        [
+                            "let",
+                            [["nxt", "i64", ["load", "i64", ["i64->ptr", "job"], 0]]],
+                            ["store", "i64", ["i64->ptr", "job"], 0, 0],
+                            ["store", "i64", ["i64->ptr", "qhd"], 0, "nxt"],
+                            ["if", ["==", "nxt", 0], ["store", "i64", ["i64->ptr", "qtl"], 0, 0]],
+                            ["xadd", "i64", ["i64->ptr", "qln"], 0, -1]
+                        ],
+                        ["set!", "seq", ["load", "i64", ["i64->ptr", "qft"], 0]]
+                    ],
+                    ["call-void", "rt_spin_unlock", "qlk"],
+                    [
+                        "if",
+                        ["==", "job", 0],
+                        [
+                            "progn",
+                            [
+                                "impl",
+                                [
+                                    "acr-lib",
+                                    [
+                                        "if",
+                                        ["!=", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "acr_lib_stopping"]], 0], 0],
+                                        ["break"]
+                                    ]
+                                ]
+                            ],
+                            ["sys-void", "futex", "qft", 128, "seq", 0, 0, 0],
+                            ["continue"]
+                        ]
+                    ],
+                    [
+                        "let*",
+                        [
+                            ["jp", "ptr", ["i64->ptr", "job"]],
+                            ["kind", "i64", ["load", "i64", "jp", 8]],
+                            ["a0", "i64", ["load", "i64", "jp", 16]],
+                            ["a1", "i64", ["load", "i64", "jp", 24]],
+                            ["a2", "i64", ["load", "i64", "jp", 32]],
+                            ["a3", "i64", ["load", "i64", "jp", 40]],
+                            ["a4", "i64", ["load", "i64", "jp", 48]],
+                            ["a5", "i64", ["load", "i64", "jp", 56]]
+                        ],
+                        ["call-void", "rt_acr_ctrl_free", "job"],
                         [
                             "if",
-                            ["!=", "job", 0],
+                            ["==", "kind", 1],
                             [
                                 "let",
-                                [["nxt", "i64", ["load", "i64", ["i64->ptr", "job"], 0]]],
-                                ["store", "i64", ["i64->ptr", "job"], 0, 0],
-                                ["store", "i64", ["i64->ptr", "qhd"], 0, "nxt"],
-                                ["if", ["==", "nxt", 0], ["store", "i64", ["i64->ptr", "qtl"], 0, 0]],
-                                ["xadd", "i64", ["i64->ptr", "qln"], 0, -1]
-                            ],
-                            ["set!", "seq", ["load", "i64", ["i64->ptr", "qft"], 0]]
-                        ],
-                        ["call-void", "rt_spin_unlock", "qlk"],
-                        [
-                            "if",
-                            ["==", "job", 0],
-                            [
-                                "progn",
+                                [["now", "i64", ["call", "rt_acr_now_ns"]]],
                                 [
-                                    "impl",
+                                    "if",
+                                    ["and", ["!=", "a0", 0], [">=", "now", 0]],
                                     [
-                                        "acr-lib",
+                                        "let",
+                                        [["dl", "i64", ["+", "now", 250000000]]],
+                                        ["store", "i32", ["i64->ptr", "fbuf"], 0, ["trunc", "i32", 2147483650]],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 4, "a1"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 12, "a2"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 20, "a3"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 28, "a4"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 36, 0],
+                                        ["call-void", "rt_spin_lock", "a0"],
                                         [
-                                            "if",
-                                            ["!=", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "acr_lib_stopping"]], 0], 0],
-                                            ["break"]
-                                        ]
+                                            "let",
+                                            [["cfd", "i64", ["load-acq", "i64", ["i64->ptr", "a0"], 8]]],
+                                            [
+                                                "if",
+                                                [">=", "cfd", 0],
+                                                [
+                                                    "if",
+                                                    ["<=", ["call", "rt_acr_ctrl_write_exact", "cfd", "fbuf", 44, "dl"], 0],
+                                                    ["sys-void", "shutdown", "cfd", 2]
+                                                ]
+                                            ]
+                                        ],
+                                        ["call-void", "rt_spin_unlock", "a0"]
                                     ]
                                 ],
-                                ["sys-void", "futex", "qft", 128, "seq", 0, 0, 0],
-                                ["continue"]
+                                ["if", ["!=", "a0", 0], ["call-void", "rt_acr_conn_release", "a0"]]
                             ]
                         ],
                         [
-                            "let*",
+                            "if",
+                            ["==", "kind", 2],
                             [
-                                ["jp", "ptr", ["i64->ptr", "job"]],
-                                ["kind", "i64", ["load", "i64", "jp", 8]],
-                                ["a0", "i64", ["load", "i64", "jp", 16]],
-                                ["a1", "i64", ["load", "i64", "jp", 24]],
-                                ["a2", "i64", ["load", "i64", "jp", 32]],
-                                ["a3", "i64", ["load", "i64", "jp", 40]],
-                                ["a4", "i64", ["load", "i64", "jp", 48]],
-                                ["a5", "i64", ["load", "i64", "jp", 56]]
-                            ],
-                            ["call-void", "rt_acr_ctrl_free", "job"],
-                            [
-                                "if",
-                                ["==", "kind", 1],
+                                "let",
                                 [
-                                    "let",
-                                    [["now", "i64", ["call", "rt_acr_now_ns"]]],
+                                    ["peer", "i64", ["call", "rt_w2p_peer_lookup", "a0"]],
+                                    ["now", "i64", ["call", "rt_acr_now_ns"]]
+                                ],
+                                [
+                                    "if",
                                     [
-                                        "if",
-                                        ["and", ["!=", "a0", 0], [">=", "now", 0]],
+                                        "and",
+                                        ["!=", "peer", 0],
+                                        [">=", "now", 0],
+                                        ["==", ["load-acq", "i64", ["i64->ptr", "peer"], 32], "a5"],
+                                        [">=", ["load-acq", "i64", ["i64->ptr", "peer"], 8], 0]
+                                    ],
+                                    [
+                                        "let",
+                                        [["dl", "i64", ["+", "now", 250000000]]],
+                                        ["store", "i32", ["i64->ptr", "fbuf"], 0, ["trunc", "i32", 2147483651]],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 4, "a1"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 12, "a4"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 20, "a2"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 28, "a3"],
+                                        ["store", "i64", ["i64->ptr", "fbuf"], 36, 0],
                                         [
-                                            "let",
-                                            [["dl", "i64", ["+", "now", 250000000]]],
-                                            ["store", "i32", ["i64->ptr", "fbuf"], 0, ["trunc", "i32", 2147483650]],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 4, "a1"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 12, "a2"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 20, "a3"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 28, "a4"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 36, 0],
-                                            ["call-void", "rt_spin_lock", "a0"],
+                                            "if",
+                                            ["==", ["call", "rt_acr_node_lock_peer", "peer", "dl"], 0],
                                             [
                                                 "let",
-                                                [["cfd", "i64", ["load-acq", "i64", ["i64->ptr", "a0"], 8]]],
+                                                [
+                                                    ["pfd", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 8]],
+                                                    ["pgen", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 32]],
+                                                    ["dropped", "i64", 0]
+                                                ],
                                                 [
                                                     "if",
-                                                    [">=", "cfd", 0],
+                                                    ["and", [">=", "pfd", 0], ["==", "pgen", "a5"]],
                                                     [
                                                         "if",
-                                                        ["<=", ["call", "rt_acr_ctrl_write_exact", "cfd", "fbuf", 44, "dl"], 0],
-                                                        ["sys-void", "shutdown", "cfd", 2]
+                                                        ["<", ["call", "rt_acr_ctrl_write_exact", "pfd", "fbuf", 44, "dl"], 0],
+                                                        ["progn", ["call-void", "rt_acr_node_drop_fd_locked", "peer", "pfd"], ["set!", "dropped", 1]]
                                                     ]
-                                                ]
-                                            ],
-                                            ["call-void", "rt_spin_unlock", "a0"]
-                                        ]
-                                    ],
-                                    ["if", ["!=", "a0", 0], ["call-void", "rt_acr_conn_release", "a0"]]
-                                ]
-                            ],
-                            [
-                                "if",
-                                ["==", "kind", 2],
-                                [
-                                    "let",
-                                    [
-                                        ["peer", "i64", ["call", "rt_w2p_peer_lookup", "a0"]],
-                                        ["now", "i64", ["call", "rt_acr_now_ns"]]
-                                    ],
-                                    [
-                                        "if",
-                                        [
-                                            "and",
-                                            ["!=", "peer", 0],
-                                            [">=", "now", 0],
-                                            ["==", ["load-acq", "i64", ["i64->ptr", "peer"], 32], "a5"],
-                                            [">=", ["load-acq", "i64", ["i64->ptr", "peer"], 8], 0]
-                                        ],
-                                        [
-                                            "let",
-                                            [["dl", "i64", ["+", "now", 250000000]]],
-                                            ["store", "i32", ["i64->ptr", "fbuf"], 0, ["trunc", "i32", 2147483651]],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 4, "a1"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 12, "a4"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 20, "a2"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 28, "a3"],
-                                            ["store", "i64", ["i64->ptr", "fbuf"], 36, 0],
-                                            [
-                                                "if",
-                                                ["==", ["call", "rt_acr_node_lock_peer", "peer", "dl"], 0],
-                                                [
-                                                    "let",
-                                                    [
-                                                        ["pfd", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 8]],
-                                                        ["pgen", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 32]],
-                                                        ["dropped", "i64", 0]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["and", [">=", "pfd", 0], ["==", "pgen", "a5"]],
-                                                        [
-                                                            "if",
-                                                            ["<", ["call", "rt_acr_ctrl_write_exact", "pfd", "fbuf", 44, "dl"], 0],
-                                                            ["progn", ["call-void", "rt_acr_node_drop_fd_locked", "peer", "pfd"], ["set!", "dropped", 1]]
-                                                        ]
-                                                    ],
-                                                    ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
-                                                    ["if", ["!=", "dropped", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "a0", "a5"]]
-                                                ]
+                                                ],
+                                                ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
+                                                ["if", ["!=", "dropped", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "a0", "a5"]]
                                             ]
                                         ]
                                     ]
@@ -1061,7 +1058,7 @@ private func xaAcrReactorNodeCtrlWorkerRoutines() -> Any? {
                 ]
             ]
         ]
-    ]
+    ]]
 }
 
 /// Emit control worker startup, job submission and async down/demonitor sends.
@@ -1714,437 +1711,406 @@ private func xaAcrReactorNodeConnCtrlForms() -> Any? {
 
 /// Emit the per-connection inbound frame loop.
 private func xaAcrReactorNodeConnRoutines() -> Any? {
-    return [
+    return [["routine", "rt_acr_node_conn_loop", [["fd", "i64"]], "->", nil, ["attrs", "noguard"], ["impl", ["acr-lib", ["call-void", "rt_acr_lib_thr_forget"]]], ["let", [["hs_ok", "i64", 0], ["tok", "i64", 0], ["claimed", "i64", 0], ["conn", "i64", 0]], [
+        "if",
+        ["u<", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_tcp_conn_cnt"]], 0], 128],
+        ["set!", "hs_ok", ["call", "rt_w2p_nsec_server_hs", "fd"]]
+    ], ["if", ["!=", "hs_ok", 1], ["call", "rt_w2p_hs_rel", "fd"], ["progn", ["set!", "conn", ["call", "rt_acr_conn_alloc"]], [
+        "if",
+        ["!=", "conn", 0],
         [
-            "routine",
-            "rt_acr_node_conn_loop",
-            [["fd", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
-            ["impl", ["acr-lib", ["call-void", "rt_acr_lib_thr_forget"]]],
+            "progn",
+            ["store-rel", "i64", ["i64->ptr", "conn"], 8, "fd"],
+            ["store", "i64", ["i64->ptr", "conn"], 24, -1],
+            ["store", "i64", ["i64->ptr", "conn"], 32, 0],
+            ["set!", "tok", ["call", "rt_w2p_cpend_claim"]],
+            ["set!", "claimed", 1],
             [
                 "let",
-                [["hs_ok", "i64", 0], ["tok", "i64", 0], ["claimed", "i64", 0], ["conn", "i64", 0]],
                 [
-                    "if",
-                    ["u<", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_tcp_conn_cnt"]], 0], 128],
-                    ["set!", "hs_ok", ["call", "rt_w2p_nsec_server_hs", "fd"]]
+                    ["hdr_i", "i64", ["ptr->i64", ["alloca", 16]]],
+                    ["body_i", "i64", ["ptr->i64", ["alloca", 32]]],
+                    ["bgt_i", "i64", ["ptr->i64", ["alloca", 24]]]
                 ],
                 [
-                    "if",
-                    ["!=", "hs_ok", 1],
-                    ["call", "rt_w2p_hs_rel", "fd"],
+                    "while",
+                    ["==", 1, 1],
+                    ["if", ["==", ["call", "rt_acr_node_read_hdr", "fd", "hdr_i"], 0], ["break"]],
                     [
-                        "progn",
-                        ["set!", "conn", ["call", "rt_acr_conn_alloc"]],
+                        "let*",
                         [
-                            "if",
-                            ["!=", "conn", 0],
+                            ["hp", "ptr", ["i64->ptr", "hdr_i"]],
+                            ["plen", "i64", ["zext", "i64", ["load", "i32", "hp", 0]]],
+                            ["dst_pid", "i64", ["load", "i64", "hp", 4]]
+                        ],
+                        alUnquoteSplice(xaAcrReactorNodeConnCtrlForms()),
+                        ["if", ["u>", "plen", 16777216], ["break"]],
+                        ["if", ["==", ["call", "rt_w2p_tcl_reserve", "fd", "tok", "plen"], 0], ["break"]],
+                        [
+                            "let",
+                            [["msg", "i64", ["call", "rt_w2p_msg_alloc", "plen"]]],
                             [
-                                "progn",
-                                ["store-rel", "i64", ["i64->ptr", "conn"], 8, "fd"],
-                                ["store", "i64", ["i64->ptr", "conn"], 24, -1],
-                                ["store", "i64", ["i64->ptr", "conn"], 32, 0],
-                                ["set!", "tok", ["call", "rt_w2p_cpend_claim"]],
-                                ["set!", "claimed", 1],
+                                "if",
+                                ["==", "msg", 0],
                                 [
-                                    "let",
+                                    "let*",
                                     [
-                                        ["hdr_i", "i64", ["ptr->i64", ["alloca", 16]]],
-                                        ["body_i", "i64", ["ptr->i64", ["alloca", 32]]],
-                                        ["bgt_i", "i64", ["ptr->i64", ["alloca", 24]]]
+                                        ["raw_ab", "i64", ["and", ["+", "plen", 4119], -4096]],
+                                        ["nsz", "i64", ["if", ["==", ["arch-id"], 1], 16384, 4096]],
+                                        ["ab", "i64", ["if", ["<=", "raw_ab", "nsz"], "nsz", "raw_ab"]],
+                                        ["cidx", "i64", ["and", "tok", 255]],
+                                        ["cgen0", "i64", ["shr", "tok", 8]]
                                     ],
+                                    ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_remote_pend"]], 0, ["-", 0, "ab"]],
                                     [
-                                        "while",
-                                        ["==", 1, 1],
-                                        ["if", ["==", ["call", "rt_acr_node_read_hdr", "fd", "hdr_i"], 0], ["break"]],
+                                        "if",
+                                        ["!=", "cidx", 0],
                                         [
-                                            "let*",
+                                            "let",
+                                            [["csp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_conn_pend"], ["shl", "cidx", 3]]]]],
                                             [
-                                                ["hp", "ptr", ["i64->ptr", "hdr_i"]],
-                                                ["plen", "i64", ["zext", "i64", ["load", "i32", "hp", 0]]],
-                                                ["dst_pid", "i64", ["load", "i64", "hp", 4]]
-                                            ],
-                                            alUnquoteSplice(xaAcrReactorNodeConnCtrlForms()),
-                                            ["if", ["u>", "plen", 16777216], ["break"]],
-                                            ["if", ["==", ["call", "rt_w2p_tcl_reserve", "fd", "tok", "plen"], 0], ["break"]],
-                                            [
-                                                "let",
-                                                [["msg", "i64", ["call", "rt_w2p_msg_alloc", "plen"]]],
+                                                "while",
+                                                ["==", 1, 1],
                                                 [
-                                                    "if",
-                                                    ["==", "msg", 0],
+                                                    "let*",
                                                     [
-                                                        "let*",
-                                                        [
-                                                            ["raw_ab", "i64", ["and", ["+", "plen", 4119], -4096]],
-                                                            ["nsz", "i64", ["if", ["==", ["arch-id"], 1], 16384, 4096]],
-                                                            ["ab", "i64", ["if", ["<=", "raw_ab", "nsz"], "nsz", "raw_ab"]],
-                                                            ["cidx", "i64", ["and", "tok", 255]],
-                                                            ["cgen0", "i64", ["shr", "tok", 8]]
-                                                        ],
-                                                        ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_remote_pend"]], 0, ["-", 0, "ab"]],
-                                                        [
-                                                            "if",
-                                                            ["!=", "cidx", 0],
-                                                            [
-                                                                "let",
-                                                                [["csp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_conn_pend"], ["shl", "cidx", 3]]]]],
-                                                                [
-                                                                    "while",
-                                                                    ["==", 1, 1],
-                                                                    [
-                                                                        "let*",
-                                                                        [
-                                                                            ["cur", "i64", ["load-acq", "i64", "csp", 0]],
-                                                                            ["cg", "i64", ["and", ["shr", "cur", 48], 8191]],
-                                                                            ["cnt", "i64", ["and", "cur", 1099511627775]]
-                                                                        ],
-                                                                        ["if", ["or", ["!=", "cg", "cgen0"], ["u<", "cnt", "ab"]], ["break"]],
-                                                                        [
-                                                                            "let-mv",
-                                                                            [["old", "i64"], ["ok", "b1"]],
-                                                                            ["cas", "i64", "csp", 0, "cur", ["-", "cur", "ab"]],
-                                                                            ["if", "ok", ["break"]]
-                                                                        ]
-                                                                    ]
-                                                                ]
-                                                            ]
-                                                        ],
-                                                        ["break"]
-                                                    ]
-                                                ],
-                                                [
-                                                    "store",
-                                                    "i64",
-                                                    ["i64->ptr", "msg"],
-                                                    16,
-                                                    ["or", ["shl", 1, 62], ["shl", 1, 61], ["shl", "tok", 32], "plen"]
-                                                ],
-                                                [
-                                                    "if",
-                                                    [
-                                                        "and",
-                                                        [">", "plen", 0],
-                                                        ["==", ["call", "rt_w2p_read_exact", "fd", ["+", "msg", 24], "plen"], 0]
+                                                        ["cur", "i64", ["load-acq", "i64", "csp", 0]],
+                                                        ["cg", "i64", ["and", ["shr", "cur", 48], 8191]],
+                                                        ["cnt", "i64", ["and", "cur", 1099511627775]]
                                                     ],
-                                                    ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["break"]]
-                                                ],
-                                                ["store", "i64", ["i64->ptr", "bgt_i"], 0, 1024],
-                                                ["store", "i64", ["i64->ptr", "bgt_i"], 8, 262144],
-                                                ["store", "i64", ["i64->ptr", "bgt_i"], 16, 65536],
-                                                [
-                                                    "let",
+                                                    ["if", ["or", ["!=", "cg", "cgen0"], ["u<", "cnt", "ab"]], ["break"]],
                                                     [
-                                                        [
-                                                            "vend",
-                                                            "i64",
-                                                            ["call", "rt_w2p_validate_wire", ["+", "msg", 24], ["+", ["+", "msg", 24], "plen"], 0, "bgt_i"]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["!=", "vend", ["+", ["+", "msg", 24], "plen"]],
-                                                        ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["break"]]
-                                                    ]
-                                                ],
-                                                [
-                                                    "let",
-                                                    [
-                                                        ["dst_node", "i64", ["shr", "dst_pid", 32]],
-                                                        ["dst_local", "i64", ["and", "dst_pid", 4294967295]],
-                                                        ["my_node", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["==", "dst_node", "my_node"],
-                                                        [
-                                                            "let",
-                                                            [["act", "i64", ["call", "rt_acr_tbl_lookup", "dst_local"]]],
-                                                            [
-                                                                "if",
-                                                                ["!=", "act", 0],
-                                                                [
-                                                                    "let",
-                                                                    [
-                                                                        ["dres", "i64", ["call", "rt_acr_deliver_msg", "act", "msg", 0]],
-                                                                        ["tries", "i64", 0],
-                                                                        ["bts_i", "i64", ["ptr->i64", ["alloca", 16]]]
-                                                                    ],
-                                                                    ["store", "i64", ["i64->ptr", "bts_i"], 0, 0],
-                                                                    ["store", "i64", ["i64->ptr", "bts_i"], 8, 1000000],
-                                                                    [
-                                                                        "while",
-                                                                        ["and", ["==", "dres", -1], ["<", "tries", 2000]],
-                                                                        ["sys-void", "nanosleep", "bts_i", 0],
-                                                                        ["set!", "dres", ["call", "rt_acr_deliver_msg", "act", "msg", 0]],
-                                                                        ["set!", "tries", ["+", "tries", 1]]
-                                                                    ],
-                                                                    ["call-void", "rt_acr_desc_release", "act"],
-                                                                    [
-                                                                        "if",
-                                                                        ["<=", "dres", 0],
-                                                                        ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["if", ["==", "dres", -1], ["break"]]]
-                                                                    ]
-                                                                ],
-                                                                ["call-void", "rt_w2p_msg_free", "msg"]
-                                                            ]
-                                                        ],
-                                                        ["call-void", "rt_w2p_msg_free", "msg"]
+                                                        "let-mv",
+                                                        [["old", "i64"], ["ok", "b1"]],
+                                                        ["cas", "i64", "csp", 0, "cur", ["-", "cur", "ab"]],
+                                                        ["if", "ok", ["break"]]
                                                     ]
                                                 ]
                                             ]
                                         ]
-                                    ]
+                                    ],
+                                    ["break"]
                                 ]
-                            ]
-                        ]
-                    ]
-                ],
-                [
-                    "if",
-                    ["and", ["!=", "claimed", 0], ["!=", ["and", "tok", 255], 0]],
-                    [
-                        "let*",
-                        [
-                            ["idx", "i64", ["and", "tok", 255]],
-                            ["sp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_conn_pend"], ["shl", "idx", 3]]]]
-                        ],
-                        [
-                            "while",
-                            ["==", 1, 1],
+                            ],
                             [
-                                "let",
-                                [["cur", "i64", ["load-acq", "i64", "sp", 0]]],
-                                [
-                                    "let-mv",
-                                    [["old", "i64"], ["ok", "b1"]],
-                                    ["cas", "i64", "sp", 0, "cur", ["and", "cur", ["xor", -1, ["shl", 1, 62]]]],
-                                    ["if", "ok", ["break"]]
-                                ]
-                            ]
-                        ]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "hs_ok", 1],
-                    ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_tcp_conn_cnt"]], 0, -1]
-                ],
-                [
-                    "if",
-                    ["!=", "conn", 0],
-                    [
-                        "progn",
-                        ["call-void", "rt_acr_rwatch_purge_conn", "conn"],
-                        ["call-void", "rt_acr_conn_close", "conn"],
-                        ["call-void", "rt_acr_conn_release", "conn"]
-                    ],
-                    ["sys-void", "close", "fd"]
-                ],
-                [
-                    "let*",
-                    [
-                        ["tc", "i64", ["tc-load", "base"]],
-                        ["sb", "i64", ["load", "i64", ["i64->ptr", "tc"], 584]],
-                        ["ssz", "i64", ["load", "i64", ["i64->ptr", "tc"], 592]],
-                        ["tid", "i64", ["sys", "gettid"]]
-                    ],
-                    [
-                        "impl",
-                        ["apple", ["if", [">", "tid", 0], ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]]],
-                        [
-                            "android",
-                            ["if", [">", "tid", 0], ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]]
-                        ],
-                        [
-                            "portable",
+                                "store",
+                                "i64",
+                                ["i64->ptr", "msg"],
+                                16,
+                                ["or", ["shl", 1, 62], ["shl", 1, 61], ["shl", "tok", 32], "plen"]
+                            ],
                             [
                                 "if",
-                                ["and", ["!=", "sb", 0], [">", "tid", 0]],
-                                ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]
+                                [
+                                    "and",
+                                    [">", "plen", 0],
+                                    ["==", ["call", "rt_w2p_read_exact", "fd", ["+", "msg", 24], "plen"], 0]
+                                ],
+                                ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["break"]]
+                            ],
+                            ["store", "i64", ["i64->ptr", "bgt_i"], 0, 1024],
+                            ["store", "i64", ["i64->ptr", "bgt_i"], 8, 262144],
+                            ["store", "i64", ["i64->ptr", "bgt_i"], 16, 65536],
+                            [
+                                "let",
+                                [
+                                    [
+                                        "vend",
+                                        "i64",
+                                        ["call", "rt_w2p_validate_wire", ["+", "msg", 24], ["+", ["+", "msg", 24], "plen"], 0, "bgt_i"]
+                                    ]
+                                ],
+                                [
+                                    "if",
+                                    ["!=", "vend", ["+", ["+", "msg", 24], "plen"]],
+                                    ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["break"]]
+                                ]
+                            ],
+                            [
+                                "let",
+                                [
+                                    ["dst_node", "i64", ["shr", "dst_pid", 32]],
+                                    ["dst_local", "i64", ["and", "dst_pid", 4294967295]],
+                                    ["my_node", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]]
+                                ],
+                                [
+                                    "if",
+                                    ["==", "dst_node", "my_node"],
+                                    [
+                                        "let",
+                                        [["act", "i64", ["call", "rt_acr_tbl_lookup", "dst_local"]]],
+                                        [
+                                            "if",
+                                            ["!=", "act", 0],
+                                            [
+                                                "let",
+                                                [
+                                                    ["dres", "i64", ["call", "rt_acr_deliver_msg", "act", "msg", 0]],
+                                                    ["tries", "i64", 0],
+                                                    ["bts_i", "i64", ["ptr->i64", ["alloca", 16]]]
+                                                ],
+                                                ["store", "i64", ["i64->ptr", "bts_i"], 0, 0],
+                                                ["store", "i64", ["i64->ptr", "bts_i"], 8, 1000000],
+                                                [
+                                                    "while",
+                                                    ["and", ["==", "dres", -1], ["<", "tries", 2000]],
+                                                    ["sys-void", "nanosleep", "bts_i", 0],
+                                                    ["set!", "dres", ["call", "rt_acr_deliver_msg", "act", "msg", 0]],
+                                                    ["set!", "tries", ["+", "tries", 1]]
+                                                ],
+                                                ["call-void", "rt_acr_desc_release", "act"],
+                                                [
+                                                    "if",
+                                                    ["<=", "dres", 0],
+                                                    ["progn", ["call-void", "rt_w2p_msg_free", "msg"], ["if", ["==", "dres", -1], ["break"]]]
+                                                ]
+                                            ],
+                                            ["call-void", "rt_w2p_msg_free", "msg"]
+                                        ]
+                                    ],
+                                    ["call-void", "rt_w2p_msg_free", "msg"]
+                                ]
                             ]
                         ]
                     ]
                 ]
             ]
         ]
-    ]
+    ]]], [
+        "if",
+        ["and", ["!=", "claimed", 0], ["!=", ["and", "tok", 255], 0]],
+        [
+            "let*",
+            [
+                ["idx", "i64", ["and", "tok", 255]],
+                ["sp", "ptr", ["i64->ptr", ["+", ["sym-addr", "rt_conn_pend"], ["shl", "idx", 3]]]]
+            ],
+            [
+                "while",
+                ["==", 1, 1],
+                [
+                    "let",
+                    [["cur", "i64", ["load-acq", "i64", "sp", 0]]],
+                    [
+                        "let-mv",
+                        [["old", "i64"], ["ok", "b1"]],
+                        ["cas", "i64", "sp", 0, "cur", ["and", "cur", ["xor", -1, ["shl", 1, 62]]]],
+                        ["if", "ok", ["break"]]
+                    ]
+                ]
+            ]
+        ]
+    ], [
+        "if",
+        ["==", "hs_ok", 1],
+        ["xadd", "i64", ["i64->ptr", ["sym-addr", "rt_tcp_conn_cnt"]], 0, -1]
+    ], [
+        "if",
+        ["!=", "conn", 0],
+        [
+            "progn",
+            ["call-void", "rt_acr_rwatch_purge_conn", "conn"],
+            ["call-void", "rt_acr_conn_close", "conn"],
+            ["call-void", "rt_acr_conn_release", "conn"]
+        ],
+        ["sys-void", "close", "fd"]
+    ], [
+        "let*",
+        [
+            ["tc", "i64", ["tc-load", "base"]],
+            ["sb", "i64", ["load", "i64", ["i64->ptr", "tc"], 584]],
+            ["ssz", "i64", ["load", "i64", ["i64->ptr", "tc"], 592]],
+            ["tid", "i64", ["sys", "gettid"]]
+        ],
+        [
+            "impl",
+            ["apple", ["if", [">", "tid", 0], ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]]],
+            [
+                "android",
+                ["if", [">", "tid", 0], ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]]
+            ],
+            [
+                "portable",
+                [
+                    "if",
+                    ["and", ["!=", "sb", 0], [">", "tid", 0]],
+                    ["call-void", "rt_w2p_dead_push", "sb", "ssz", "tc", "tid"]
+                ]
+            ]
+        ]
+    ]]]]
 }
 
 /// Emit the inbound accept loop.
 private func xaAcrReactorNodeAcceptRoutines() -> Any? {
-    return [
+    return [[
+        "routine",
+        "rt_acr_node_accept_loop",
+        [["lfd", "i64"]],
+        "->",
+        nil,
+        ["attrs", "noguard"],
+        ["impl", ["acr-lib", ["call-void", "rt_acr_lib_thr_forget"]]],
         [
-            "routine",
-            "rt_acr_node_accept_loop",
-            [["lfd", "i64"]],
-            "->",
-            nil,
-            ["attrs", "noguard"],
-            ["impl", ["acr-lib", ["call-void", "rt_acr_lib_thr_forget"]]],
+            "let",
+            [["one_i", "i64", ["ptr->i64", ["alloca", 4]]], ["ts_i", "i64", ["ptr->i64", ["alloca", 16]]]],
+            ["store", "i32", ["i64->ptr", "one_i"], 0, ["trunc", "i32", 1]],
+            ["store", "i64", ["i64->ptr", "ts_i"], 0, 0],
+            ["store", "i64", ["i64->ptr", "ts_i"], 8, 50000000],
             [
-                "let",
-                [["one_i", "i64", ["ptr->i64", ["alloca", 4]]], ["ts_i", "i64", ["ptr->i64", ["alloca", 16]]]],
-                ["store", "i32", ["i64->ptr", "one_i"], 0, ["trunc", "i32", 1]],
-                ["store", "i64", ["i64->ptr", "ts_i"], 0, 0],
-                ["store", "i64", ["i64->ptr", "ts_i"], 8, 50000000],
+                "while",
+                ["==", 1, 1],
+                ["call-void", "rt_w2p_reap_dead_threads"],
                 [
-                    "while",
-                    ["==", 1, 1],
-                    ["call-void", "rt_w2p_reap_dead_threads"],
+                    "let",
+                    [["cfd", "i64", ["sys", "accept4", "lfd", 0, 0, 524288]]],
+                    ["if", ["==", "cfd", -4], ["continue"]],
                     [
-                        "let",
-                        [["cfd", "i64", ["sys", "accept4", "lfd", 0, 0, 524288]]],
-                        ["if", ["==", "cfd", -4], ["continue"]],
+                        "if",
+                        ["<", "cfd", 0],
                         [
-                            "if",
-                            ["<", "cfd", 0],
+                            "progn",
+                            ["if", ["or", ["==", "cfd", -9], ["==", "cfd", -22], ["==", "cfd", -88]], ["break"]],
+                            ["sys-void", "nanosleep", "ts_i", 0],
+                            ["continue"]
+                        ]
+                    ],
+                    [
+                        "if",
+                        ["==", ["call", "rt_w2p_hs_reg", "cfd"], 0],
+                        ["progn", ["sys-void", "close", "cfd"], ["continue"]]
+                    ],
+                    ["sys-void", "setsockopt", "cfd", 6, 1, "one_i", 4],
+                    [
+                        "impl",
+                        [
+                            "apple",
                             [
-                                "progn",
-                                ["if", ["or", ["==", "cfd", -9], ["==", "cfd", -22], ["==", "cfd", -88]], ["break"]],
-                                ["sys-void", "nanosleep", "ts_i", 0],
-                                ["continue"]
+                                "let",
+                                [
+                                    ["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, 0, 0, 0, 0]],
+                                    ["tid_out", "i64", ["ptr->i64", ["alloca", 8]]]
+                                ],
+                                [
+                                    "if",
+                                    ["==", "tc", 0],
+                                    ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
+                                ],
+                                ["store", "i64", ["i64->ptr", "tc"], 584, 0],
+                                ["store", "i64", ["i64->ptr", "tc"], 592, 0],
+                                [
+                                    "if",
+                                    [
+                                        "<",
+                                        [
+                                            "call",
+                                            "rt_pal_thread_spawn_tc",
+                                            ["sym-addr", "rt_acr_node_conn_loop"],
+                                            "cfd",
+                                            "tc",
+                                            "tid_out"
+                                        ],
+                                        0
+                                    ],
+                                    [
+                                        "progn",
+                                        ["sys-void", "munmap", "tc", 131072],
+                                        ["call", "rt_w2p_hs_rel", "cfd"],
+                                        ["sys-void", "close", "cfd"]
+                                    ]
+                                ]
                             ]
                         ],
                         [
-                            "if",
-                            ["==", ["call", "rt_w2p_hs_reg", "cfd"], 0],
-                            ["progn", ["sys-void", "close", "cfd"], ["continue"]]
+                            "android",
+                            [
+                                "let",
+                                [
+                                    ["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, 0, 0, 0, 0]],
+                                    ["tid_out", "i64", ["ptr->i64", ["alloca", 8]]]
+                                ],
+                                [
+                                    "if",
+                                    ["==", "tc", 0],
+                                    ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
+                                ],
+                                ["store", "i64", ["i64->ptr", "tc"], 584, 0],
+                                ["store", "i64", ["i64->ptr", "tc"], 592, 0],
+                                [
+                                    "if",
+                                    [
+                                        "<",
+                                        [
+                                            "call",
+                                            "rt_pal_thread_spawn_tc",
+                                            ["sym-addr", "rt_acr_node_conn_loop"],
+                                            "cfd",
+                                            "tc",
+                                            "tid_out"
+                                        ],
+                                        0
+                                    ],
+                                    [
+                                        "progn",
+                                        ["sys-void", "munmap", "tc", 131072],
+                                        ["call", "rt_w2p_hs_rel", "cfd"],
+                                        ["sys-void", "close", "cfd"]
+                                    ]
+                                ]
+                            ]
                         ],
-                        ["sys-void", "setsockopt", "cfd", 6, 1, "one_i", 4],
                         [
-                            "impl",
+                            "portable",
                             [
-                                "apple",
+                                "let",
+                                [["stk", "i64", ["sys", "mmap", 0, 2097152, 3, 34, -1, 0]]],
+                                [
+                                    "if",
+                                    ["or", ["<=", "stk", 0], ["u>", "stk", -4096]],
+                                    ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
+                                ],
+                                ["sys-void", "mprotect", "stk", 4096, 0],
                                 [
                                     "let",
-                                    [
-                                        ["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, 0, 0, 0, 0]],
-                                        ["tid_out", "i64", ["ptr->i64", ["alloca", 8]]]
-                                    ],
+                                    [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 131072], 0, 0, 0]]],
                                     [
                                         "if",
                                         ["==", "tc", 0],
-                                        ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
-                                    ],
-                                    ["store", "i64", ["i64->ptr", "tc"], 584, 0],
-                                    ["store", "i64", ["i64->ptr", "tc"], 592, 0],
-                                    [
-                                        "if",
-                                        [
-                                            "<",
-                                            [
-                                                "call",
-                                                "rt_pal_thread_spawn_tc",
-                                                ["sym-addr", "rt_acr_node_conn_loop"],
-                                                "cfd",
-                                                "tc",
-                                                "tid_out"
-                                            ],
-                                            0
-                                        ],
                                         [
                                             "progn",
-                                            ["sys-void", "munmap", "tc", 131072],
+                                            ["sys-void", "munmap", "stk", 2097152],
                                             ["call", "rt_w2p_hs_rel", "cfd"],
-                                            ["sys-void", "close", "cfd"]
+                                            ["sys-void", "close", "cfd"],
+                                            ["continue"]
                                         ]
-                                    ]
-                                ]
-                            ],
-                            [
-                                "android",
-                                [
-                                    "let",
-                                    [
-                                        ["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, 0, 0, 0, 0]],
-                                        ["tid_out", "i64", ["ptr->i64", ["alloca", 8]]]
                                     ],
-                                    [
-                                        "if",
-                                        ["==", "tc", 0],
-                                        ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
-                                    ],
-                                    ["store", "i64", ["i64->ptr", "tc"], 584, 0],
-                                    ["store", "i64", ["i64->ptr", "tc"], 592, 0],
-                                    [
-                                        "if",
-                                        [
-                                            "<",
-                                            [
-                                                "call",
-                                                "rt_pal_thread_spawn_tc",
-                                                ["sym-addr", "rt_acr_node_conn_loop"],
-                                                "cfd",
-                                                "tc",
-                                                "tid_out"
-                                            ],
-                                            0
-                                        ],
-                                        [
-                                            "progn",
-                                            ["sys-void", "munmap", "tc", 131072],
-                                            ["call", "rt_w2p_hs_rel", "cfd"],
-                                            ["sys-void", "close", "cfd"]
-                                        ]
-                                    ]
-                                ]
-                            ],
-                            [
-                                "portable",
-                                [
-                                    "let",
-                                    [["stk", "i64", ["sys", "mmap", 0, 2097152, 3, 34, -1, 0]]],
-                                    [
-                                        "if",
-                                        ["or", ["<=", "stk", 0], ["u>", "stk", -4096]],
-                                        ["progn", ["call", "rt_w2p_hs_rel", "cfd"], ["sys-void", "close", "cfd"], ["continue"]]
-                                    ],
-                                    ["sys-void", "mprotect", "stk", 4096, 0],
+                                    ["store", "i64", ["i64->ptr", "tc"], 584, "stk"],
+                                    ["store", "i64", ["i64->ptr", "tc"], 592, 2097152],
                                     [
                                         "let",
-                                        [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 131072], 0, 0, 0]]],
                                         [
-                                            "if",
-                                            ["==", "tc", 0],
                                             [
-                                                "progn",
-                                                ["sys-void", "munmap", "stk", 2097152],
-                                                ["call", "rt_w2p_hs_rel", "cfd"],
-                                                ["sys-void", "close", "cfd"],
-                                                ["continue"]
+                                                "tid",
+                                                "i64",
+                                                [
+                                                    "call",
+                                                    "rt_clone_thread",
+                                                    ["sym-addr", "rt_acr_node_conn_loop"],
+                                                    "cfd",
+                                                    ["+", "stk", 2097136],
+                                                    "tc"
+                                                ]
                                             ]
                                         ],
-                                        ["store", "i64", ["i64->ptr", "tc"], 584, "stk"],
-                                        ["store", "i64", ["i64->ptr", "tc"], 592, 2097152],
                                         [
-                                            "let",
+                                            "if",
+                                            ["<", "tid", 0],
                                             [
-                                                [
-                                                    "tid",
-                                                    "i64",
-                                                    [
-                                                        "call",
-                                                        "rt_clone_thread",
-                                                        ["sym-addr", "rt_acr_node_conn_loop"],
-                                                        "cfd",
-                                                        ["+", "stk", 2097136],
-                                                        "tc"
-                                                    ]
-                                                ]
-                                            ],
-                                            [
-                                                "if",
-                                                ["<", "tid", 0],
-                                                [
-                                                    "progn",
-                                                    ["sys-void", "munmap", "tc", 131072],
-                                                    ["sys-void", "munmap", "stk", 2097152],
-                                                    ["call", "rt_w2p_hs_rel", "cfd"],
-                                                    ["sys-void", "close", "cfd"]
-                                                ]
+                                                "progn",
+                                                ["sys-void", "munmap", "tc", 131072],
+                                                ["sys-void", "munmap", "stk", 2097152],
+                                                ["call", "rt_w2p_hs_rel", "cfd"],
+                                                ["sys-void", "close", "cfd"]
                                             ]
                                         ]
                                     ]
@@ -2155,7 +2121,7 @@ private func xaAcrReactorNodeAcceptRoutines() -> Any? {
                 ]
             ]
         ]
-    ]
+    ]]
 }
 
 /// Emit node-listen's Apple and Android impl arms, which start the accept loop on a libSystem or Bionic pthread.
@@ -2270,258 +2236,236 @@ private func xaAcrReactorNodeListenPthreadForms() -> Any? {
 
 /// Emit node-listen.
 private func xaAcrReactorNodeListenRoutines() -> Any? {
-    return [
+    return [["routine", "rt_acr_node_listen", [["node_id", "val"], ["port", "val"]], "->", ["val"], ["call-void", "rt_w1s_chk_cap", 8], ["let", [["wn", "i64", ["val->i64", "node_id"]], ["wp", "i64", ["val->i64", "port"]]], [
+        "if",
+        ["or", ["!=", ["and", "wn", 7], 0], ["!=", ["and", "wp", 7], 0]],
+        ["progn", ["call-void", "rt_err_not_num"], ["ret", [nil]]]
+    ], ["let", [["ni", "i64", ["sar", "wn", 3]], ["pi", "i64", ["sar", "wp", 3]]], [
+        "if",
+        ["or", ["==", "ni", 0], ["==", "ni", 4294967295]],
+        ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_id0"]], ["ret", [nil]]]
+    ], [
+        "if",
+        ["or", ["<", "ni", 0], ["u>", "ni", 4294967295], ["<", "pi", 0], [">", "pi", 65535]],
+        ["progn", ["call-void", "rt_prim_oob"], ["ret", [nil]]]
+    ], [
+        "let-mv",
+        [["ck_p", "i64"], ["ck_l", "i64"]],
+        ["call", "rt_w2p_cookie_get"],
         [
-            "routine",
-            "rt_acr_node_listen",
-            [["node_id", "val"], ["port", "val"]],
-            "->",
-            ["val"],
-            ["call-void", "rt_w1s_chk_cap", 8],
+            "if",
+            ["==", "ck_p", 0],
+            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_cookie"]], ["ret", [nil]]]
+        ]
+    ], [
+        "let",
+        [
+            ["baddr", "i64", ["call", "rt_w2p_bind_addr"]],
+            ["claim_a", "i64", ["sym-addr", "acr_node_listen_claimed"]],
+            ["wts_i", "i64", ["ptr->i64", ["alloca", 16]]],
+            ["spins", "i64", 0]
+        ],
+        ["call-void", "rt_w2p_enter_multicore"],
+        ["call-void", "rt_acr_ensure_sched"],
+        ["store", "i64", ["i64->ptr", "wts_i"], 0, 0],
+        ["store", "i64", ["i64->ptr", "wts_i"], 8, 100000],
+        [
+            "while",
+            ["==", 1, 1],
             [
-                "let",
-                [["wn", "i64", ["val->i64", "node_id"]], ["wp", "i64", ["val->i64", "port"]]],
+                "let-mv",
+                [["old_c", "i64"], ["claimed_ok", "b1"]],
+                ["cas", "i64", ["i64->ptr", "claim_a"], 0, 0, 1],
+                ["if", "claimed_ok", ["break"]],
                 [
                     "if",
-                    ["or", ["!=", ["and", "wn", 7], 0], ["!=", ["and", "wp", 7], 0]],
-                    ["progn", ["call-void", "rt_err_not_num"], ["ret", [nil]]]
-                ],
-                [
-                    "let",
-                    [["ni", "i64", ["sar", "wn", 3]], ["pi", "i64", ["sar", "wp", 3]]],
-                    [
-                        "if",
-                        ["or", ["==", "ni", 0], ["==", "ni", 4294967295]],
-                        ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_id0"]], ["ret", [nil]]]
-                    ],
-                    [
-                        "if",
-                        ["or", ["<", "ni", 0], ["u>", "ni", 4294967295], ["<", "pi", 0], [">", "pi", 65535]],
-                        ["progn", ["call-void", "rt_prim_oob"], ["ret", [nil]]]
-                    ],
-                    [
-                        "let-mv",
-                        [["ck_p", "i64"], ["ck_l", "i64"]],
-                        ["call", "rt_w2p_cookie_get"],
-                        [
-                            "if",
-                            ["==", "ck_p", 0],
-                            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_cookie"]], ["ret", [nil]]]
-                        ]
-                    ],
+                    ["==", "old_c", 2],
                     [
                         "let",
                         [
-                            ["baddr", "i64", ["call", "rt_w2p_bind_addr"]],
-                            ["claim_a", "i64", ["sym-addr", "acr_node_listen_claimed"]],
-                            ["wts_i", "i64", ["ptr->i64", ["alloca", 16]]],
-                            ["spins", "i64", 0]
+                            ["cur_nid", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]],
+                            ["cur_port", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0]]
                         ],
-                        ["call-void", "rt_w2p_enter_multicore"],
-                        ["call-void", "rt_acr_ensure_sched"],
-                        ["store", "i64", ["i64->ptr", "wts_i"], 0, 0],
-                        ["store", "i64", ["i64->ptr", "wts_i"], 8, 100000],
                         [
-                            "while",
-                            ["==", 1, 1],
-                            [
-                                "let-mv",
-                                [["old_c", "i64"], ["claimed_ok", "b1"]],
-                                ["cas", "i64", ["i64->ptr", "claim_a"], 0, 0, 1],
-                                ["if", "claimed_ok", ["break"]],
-                                [
-                                    "if",
-                                    ["==", "old_c", 2],
-                                    [
-                                        "let",
-                                        [
-                                            ["cur_nid", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]],
-                                            ["cur_port", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0]]
-                                        ],
-                                        [
-                                            "if",
-                                            ["and", ["==", "ni", "cur_nid"], ["or", ["==", "pi", 0], ["==", "pi", "cur_port"]]],
-                                            ["ret", ["true"]],
-                                            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]], ["ret", [nil]]]
-                                        ]
-                                    ]
-                                ],
-                                ["set!", "spins", ["+", "spins", 1]],
-                                [
-                                    "if",
-                                    [">", "spins", 100000],
-                                    ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]], ["ret", [nil]]]
-                                ],
-                                ["sys-void", "nanosleep", "wts_i", 0]
-                            ]
-                        ],
+                            "if",
+                            ["and", ["==", "ni", "cur_nid"], ["or", ["==", "pi", 0], ["==", "pi", "cur_port"]]],
+                            ["ret", ["true"]],
+                            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]], ["ret", [nil]]]
+                        ]
+                    ]
+                ],
+                ["set!", "spins", ["+", "spins", 1]],
+                [
+                    "if",
+                    [">", "spins", 100000],
+                    ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]], ["ret", [nil]]]
+                ],
+                ["sys-void", "nanosleep", "wts_i", 0]
+            ]
+        ],
+        [
+            "let",
+            [
+                ["cur_nid", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]],
+                ["cur_lfd", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0]]
+            ],
+            [
+                "if",
+                ["or", ["and", ["!=", "cur_nid", 0], ["!=", "cur_nid", "ni"]], [">=", "cur_lfd", 0]],
+                [
+                    "progn",
+                    ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
+                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]],
+                    ["ret", [nil]]
+                ]
+            ]
+        ],
+        [
+            "let",
+            [["fd", "i64", ["sys", "socket", 2, 524289, 0]]],
+            [
+                "if",
+                ["<", "fd", 0],
+                [
+                    "progn",
+                    ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
+                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]],
+                    ["ret", [nil]]
+                ]
+            ],
+            [
+                "let",
+                [
+                    ["one", "ptr", ["alloca", 4]],
+                    ["sa", "ptr", ["alloca", 16]],
+                    ["sa_out_i", "i64", ["ptr->i64", ["alloca", 16]]],
+                    ["alen_i", "i64", ["ptr->i64", ["alloca", 8]]],
+                    ["bport", "i64", "pi"]
+                ],
+                ["store", "i32", "one", 0, ["trunc", "i32", 1]],
+                ["sys-void", "setsockopt", "fd", 1, 2, ["ptr->i64", "one"], 4],
+                ["memset", "sa", ["trunc", "i8", 0], 16],
+                ["store", "i16", "sa", 0, ["trunc", "i16", 2]],
+                ["store", "i8", "sa", 2, ["trunc", "i8", ["shr", "pi", 8]]],
+                ["store", "i8", "sa", 3, ["trunc", "i8", "pi"]],
+                ["store", "i32", "sa", 4, ["trunc", "i32", "baddr"]],
+                [
+                    "if",
+                    ["<", ["sys", "bind", "fd", ["ptr->i64", "sa"], 16], 0],
+                    [
+                        "progn",
+                        ["sys-void", "close", "fd"],
+                        ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
+                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_bind_err"]],
+                        ["ret", [nil]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["<", ["sys", "listen", "fd", 64], 0],
+                    [
+                        "progn",
+                        ["sys-void", "close", "fd"],
+                        ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
+                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_bind_err"]],
+                        ["ret", [nil]]
+                    ]
+                ],
+                ["memset", ["i64->ptr", "sa_out_i"], ["trunc", "i8", 0], 16],
+                ["store", "i32", ["i64->ptr", "alen_i"], 0, ["trunc", "i32", 16]],
+                [
+                    "if",
+                    [">=", ["call", "rt_acr_sys_getsockname", "fd", "sa_out_i", "alen_i"], 0],
+                    [
+                        "set!",
+                        "bport",
+                        [
+                            "or",
+                            ["shl", ["zext", "i64", ["load", "i8", ["i64->ptr", "sa_out_i"], 2]], 8],
+                            ["zext", "i64", ["load", "i8", ["i64->ptr", "sa_out_i"], 3]]
+                        ]
+                    ]
+                ],
+                [
+                    "impl",
+                    alUnquoteSplice(xaAcrReactorNodeListenPthreadForms()),
+                    [
+                        "portable",
                         [
                             "let",
-                            [
-                                ["cur_nid", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0]],
-                                ["cur_lfd", "i64", ["load-acq", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0]]
-                            ],
+                            [["stk", "i64", ["sys", "mmap", 0, 2097152, 3, 34, -1, 0]]],
                             [
                                 "if",
-                                ["or", ["and", ["!=", "cur_nid", 0], ["!=", "cur_nid", "ni"]], [">=", "cur_lfd", 0]],
+                                ["or", ["<=", "stk", 0], ["u>", "stk", -4096]],
                                 [
                                     "progn",
-                                    ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
-                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_relisten"]],
-                                    ["ret", [nil]]
-                                ]
-                            ]
-                        ],
-                        [
-                            "let",
-                            [["fd", "i64", ["sys", "socket", 2, 524289, 0]]],
-                            [
-                                "if",
-                                ["<", "fd", 0],
-                                [
-                                    "progn",
-                                    ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
-                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]],
+                                    ["sys-void", "close", "fd"],
+                                    ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
+                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
                                     ["ret", [nil]]
                                 ]
                             ],
+                            ["sys-void", "mprotect", "stk", 4096, 0],
                             [
                                 "let",
-                                [
-                                    ["one", "ptr", ["alloca", 4]],
-                                    ["sa", "ptr", ["alloca", 16]],
-                                    ["sa_out_i", "i64", ["ptr->i64", ["alloca", 16]]],
-                                    ["alen_i", "i64", ["ptr->i64", ["alloca", 8]]],
-                                    ["bport", "i64", "pi"]
-                                ],
-                                ["store", "i32", "one", 0, ["trunc", "i32", 1]],
-                                ["sys-void", "setsockopt", "fd", 1, 2, ["ptr->i64", "one"], 4],
-                                ["memset", "sa", ["trunc", "i8", 0], 16],
-                                ["store", "i16", "sa", 0, ["trunc", "i16", 2]],
-                                ["store", "i8", "sa", 2, ["trunc", "i8", ["shr", "pi", 8]]],
-                                ["store", "i8", "sa", 3, ["trunc", "i8", "pi"]],
-                                ["store", "i32", "sa", 4, ["trunc", "i32", "baddr"]],
+                                [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 131072], 0, 0, 0]]],
                                 [
                                     "if",
-                                    ["<", ["sys", "bind", "fd", ["ptr->i64", "sa"], 16], 0],
+                                    ["==", "tc", 0],
                                     [
                                         "progn",
+                                        ["sys-void", "munmap", "stk", 2097152],
                                         ["sys-void", "close", "fd"],
-                                        ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
-                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_bind_err"]],
+                                        ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
+                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
                                         ["ret", [nil]]
                                     ]
                                 ],
+                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0, "ni"],
+                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0, "bport"],
+                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0, "fd"],
                                 [
-                                    "if",
-                                    ["<", ["sys", "listen", "fd", 64], 0],
+                                    "let",
                                     [
-                                        "progn",
-                                        ["sys-void", "close", "fd"],
-                                        ["store-rel", "i64", ["i64->ptr", "claim_a"], 0, 0],
-                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_bind_err"]],
-                                        ["ret", [nil]]
-                                    ]
-                                ],
-                                ["memset", ["i64->ptr", "sa_out_i"], ["trunc", "i8", 0], 16],
-                                ["store", "i32", ["i64->ptr", "alen_i"], 0, ["trunc", "i32", 16]],
-                                [
-                                    "if",
-                                    [">=", ["call", "rt_acr_sys_getsockname", "fd", "sa_out_i", "alen_i"], 0],
-                                    [
-                                        "set!",
-                                        "bport",
                                         [
-                                            "or",
-                                            ["shl", ["zext", "i64", ["load", "i8", ["i64->ptr", "sa_out_i"], 2]], 8],
-                                            ["zext", "i64", ["load", "i8", ["i64->ptr", "sa_out_i"], 3]]
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    "impl",
-                                    alUnquoteSplice(xaAcrReactorNodeListenPthreadForms()),
-                                    [
-                                        "portable",
-                                        [
-                                            "let",
-                                            [["stk", "i64", ["sys", "mmap", 0, 2097152, 3, 34, -1, 0]]],
+                                            "tid",
+                                            "i64",
                                             [
-                                                "if",
-                                                ["or", ["<=", "stk", 0], ["u>", "stk", -4096]],
-                                                [
-                                                    "progn",
-                                                    ["sys-void", "close", "fd"],
-                                                    ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
-                                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                    ["ret", [nil]]
-                                                ]
-                                            ],
-                                            ["sys-void", "mprotect", "stk", 4096, 0],
-                                            [
-                                                "let",
-                                                [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 131072], 0, 0, 0]]],
-                                                [
-                                                    "if",
-                                                    ["==", "tc", 0],
-                                                    [
-                                                        "progn",
-                                                        ["sys-void", "munmap", "stk", 2097152],
-                                                        ["sys-void", "close", "fd"],
-                                                        ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
-                                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                        ["ret", [nil]]
-                                                    ]
-                                                ],
-                                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0, "ni"],
-                                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0, "bport"],
-                                                ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0, "fd"],
-                                                [
-                                                    "let",
-                                                    [
-                                                        [
-                                                            "tid",
-                                                            "i64",
-                                                            [
-                                                                "call",
-                                                                "rt_clone_thread",
-                                                                ["sym-addr", "rt_acr_node_accept_loop"],
-                                                                "fd",
-                                                                ["+", "stk", 2097136],
-                                                                "tc"
-                                                            ]
-                                                        ]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        ["<", "tid", 0],
-                                                        [
-                                                            "progn",
-                                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0, -1],
-                                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0, 0],
-                                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0, 0],
-                                                            ["sys-void", "munmap", "tc", 131072],
-                                                            ["sys-void", "munmap", "stk", 2097152],
-                                                            ["sys-void", "close", "fd"],
-                                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
-                                                            ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                            ["ret", [nil]]
-                                                        ]
-                                                    ]
-                                                ]
+                                                "call",
+                                                "rt_clone_thread",
+                                                ["sym-addr", "rt_acr_node_accept_loop"],
+                                                "fd",
+                                                ["+", "stk", 2097136],
+                                                "tc"
                                             ]
-                                        ],
-                                        ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 2],
-                                        ["ret", ["true"]]
+                                        ]
+                                    ],
+                                    [
+                                        "if",
+                                        ["<", "tid", 0],
+                                        [
+                                            "progn",
+                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_fd"]], 0, -1],
+                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_listen_port"]], 0, 0],
+                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "rt_node_id"]], 0, 0],
+                                            ["sys-void", "munmap", "tc", 131072],
+                                            ["sys-void", "munmap", "stk", 2097152],
+                                            ["sys-void", "close", "fd"],
+                                            ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 0],
+                                            ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
+                                            ["ret", [nil]]
+                                        ]
                                     ]
                                 ]
                             ]
-                        ]
+                        ],
+                        ["store-rel", "i64", ["i64->ptr", ["sym-addr", "acr_node_listen_claimed"]], 0, 2],
+                        ["ret", ["true"]]
                     ]
                 ]
             ]
         ]
-    ]
+    ]]]]]
 }
 
 /// Emit node-connect's Apple and Android impl arms, which publish the connection and start its watcher on a pthread.
@@ -2762,238 +2706,207 @@ private func xaAcrReactorNodeConnectPthreadForms() -> Any? {
 
 /// Emit node-connect.
 private func xaAcrReactorNodeConnectRoutines() -> Any? {
-    return [
+    return [["routine", "rt_acr_node_connect", [["node_id", "val"], ["host", "val"], ["port", "val"]], "->", ["val"], ["call-void", "rt_w1s_chk_cap", 8], ["let", [
+        ["wn", "i64", ["val->i64", "node_id"]],
+        ["wh", "i64", ["val->i64", "host"]],
+        ["wp", "i64", ["val->i64", "port"]]
+    ], [
+        "if",
+        ["or", ["!=", ["and", "wn", 7], 0], ["!=", ["and", "wp", 7], 0]],
+        ["progn", ["call-void", "rt_err_not_num"], ["ret", [nil]]]
+    ], ["if", ["!=", ["and", "wh", 7], 2], ["progn", ["call-void", "rt_err_not_str"], ["ret", [nil]]]], ["let", [["ni", "i64", ["sar", "wn", 3]], ["pi", "i64", ["sar", "wp", 3]]], [
+        "if",
+        ["or", ["==", "ni", 0], ["==", "ni", 4294967295]],
+        ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_id0"]], ["ret", [nil]]]
+    ], [
+        "if",
+        ["or", ["<", "ni", 0], ["u>", "ni", 4294967295], ["<", "pi", 1], [">", "pi", 65535]],
+        ["progn", ["call-void", "rt_prim_oob"], ["ret", [nil]]]
+    ], [
+        "let-mv",
+        [["ck_p", "i64"], ["ck_l", "i64"]],
+        ["call", "rt_w2p_cookie_get"],
         [
-            "routine",
-            "rt_acr_node_connect",
-            [["node_id", "val"], ["host", "val"], ["port", "val"]],
-            "->",
-            ["val"],
-            ["call-void", "rt_w1s_chk_cap", 8],
+            "if",
+            ["==", "ck_p", 0],
+            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_cookie"]], ["ret", [nil]]]
+        ]
+    ], ["call-void", "rt_w2p_enter_multicore"], ["call-void", "rt_acr_ensure_sched"], ["call-void", "rt_acr_reactor_ensure"], ["let*", [
+        ["ho", "i64", ["-", ["val->i64", "host"], 2]],
+        ["hlen", "i64", ["load", "i64", ["i64->ptr", "ho"], 8]],
+        ["ip", "i64", ["call", "rt_w2p_parse_ipv4", ["+", "ho", 16], "hlen"]]
+    ], [
+        "if",
+        ["<", "ip", 0],
+        ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_host"]], ["ret", [nil]]]
+    ], [
+        "let",
+        [["fd", "i64", ["sys", "socket", 2, 526337, 0]]],
+        [
+            "if",
+            ["<", "fd", 0],
+            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]], ["ret", [nil]]]
+        ],
+        [
+            "let",
+            [["hrc", "i64", ["call", "rt_acr_node_dial", "fd", "ip", "pi"]]],
+            ["call-void", "rt_acr_reactor_del_fd", "fd", 0],
             [
-                "let",
+                "if",
+                ["!=", "hrc", 1],
                 [
-                    ["wn", "i64", ["val->i64", "node_id"]],
-                    ["wh", "i64", ["val->i64", "host"]],
-                    ["wp", "i64", ["val->i64", "port"]]
-                ],
-                [
-                    "if",
-                    ["or", ["!=", ["and", "wn", 7], 0], ["!=", ["and", "wp", 7], 0]],
-                    ["progn", ["call-void", "rt_err_not_num"], ["ret", [nil]]]
-                ],
-                ["if", ["!=", ["and", "wh", 7], 2], ["progn", ["call-void", "rt_err_not_str"], ["ret", [nil]]]],
-                [
-                    "let",
-                    [["ni", "i64", ["sar", "wn", 3]], ["pi", "i64", ["sar", "wp", 3]]],
+                    "progn",
+                    ["sys-void", "close", "fd"],
                     [
-                        "if",
-                        ["or", ["==", "ni", 0], ["==", "ni", 4294967295]],
-                        ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_id0"]], ["ret", [nil]]]
+                        "let",
+                        [["emsg", "val", ["data", "acr_d_node_msg_auth"]]],
+                        ["if", ["==", "hrc", 2], ["set!", "emsg", ["data", "acr_d_node_msg_nc_cap"]]],
+                        ["if", ["==", "hrc", 3], ["set!", "emsg", ["data", "acr_d_node_msg_nc_to"]]],
+                        ["if", ["==", "hrc", 4], ["set!", "emsg", ["data", "acr_d_node_msg_nc_sh"]]],
+                        ["if", ["==", "hrc", 5], ["set!", "emsg", ["data", "acr_d_node_msg_nc_rst"]]],
+                        ["if", ["==", "hrc", 6], ["set!", "emsg", ["data", "acr_d_node_msg_nc_conn"]]],
+                        ["call-void", "rt_fatal_str", "emsg"]
                     ],
+                    ["ret", [nil]]
+                ]
+            ]
+        ],
+        [
+            "let",
+            [["peer", "i64", ["call", "rt_acr_node_peer_get", "ni"]]],
+            [
+                "if",
+                ["==", "peer", 0],
+                ["progn", ["sys-void", "close", "fd"], ["call-void", "rt_gc_oom"], ["ret", [nil]]]
+            ],
+            ["call-void", "rt_w2p_reap_dead_threads"],
+            [
+                "impl",
+                alUnquoteSplice(xaAcrReactorNodeConnectPthreadForms()),
+                [
+                    "portable",
                     [
-                        "if",
-                        ["or", ["<", "ni", 0], ["u>", "ni", 4294967295], ["<", "pi", 1], [">", "pi", 65535]],
-                        ["progn", ["call-void", "rt_prim_oob"], ["ret", [nil]]]
-                    ],
-                    [
-                        "let-mv",
-                        [["ck_p", "i64"], ["ck_l", "i64"]],
-                        ["call", "rt_w2p_cookie_get"],
+                        "let",
                         [
-                            "if",
-                            ["==", "ck_p", 0],
-                            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_cookie"]], ["ret", [nil]]]
-                        ]
-                    ],
-                    ["call-void", "rt_w2p_enter_multicore"],
-                    ["call-void", "rt_acr_ensure_sched"],
-                    ["call-void", "rt_acr_reactor_ensure"],
-                    [
-                        "let*",
-                        [
-                            ["ho", "i64", ["-", ["val->i64", "host"], 2]],
-                            ["hlen", "i64", ["load", "i64", ["i64->ptr", "ho"], 8]],
-                            ["ip", "i64", ["call", "rt_w2p_parse_ipv4", ["+", "ho", 16], "hlen"]]
+                            ["ctx", "i64", ["call", "rt_acr_conn_alloc"]],
+                            ["stk", "i64", ["sys", "mmap", 0, 524288, 3, 34, -1, 0]]
                         ],
                         [
                             "if",
-                            ["<", "ip", 0],
-                            ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_host"]], ["ret", [nil]]]
+                            ["or", ["==", "ctx", 0], ["<=", "stk", 0], ["u>", "stk", -4096]],
+                            [
+                                "progn",
+                                ["if", ["!=", "ctx", 0], ["call-void", "rt_acr_conn_release", "ctx"]],
+                                ["if", ["and", [">", "stk", 0], ["u<=", "stk", -4096]], ["sys-void", "munmap", "stk", 524288]],
+                                ["sys-void", "close", "fd"],
+                                ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
+                                ["ret", [nil]]
+                            ]
                         ],
+                        ["sys-void", "mprotect", "stk", 4096, 0],
                         [
                             "let",
-                            [["fd", "i64", ["sys", "socket", 2, 526337, 0]]],
+                            [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 65536], 0, 0, 0]]],
                             [
                                 "if",
-                                ["<", "fd", 0],
-                                ["progn", ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]], ["ret", [nil]]]
+                                ["==", "tc", 0],
+                                [
+                                    "progn",
+                                    ["call-void", "rt_acr_conn_release", "ctx"],
+                                    ["sys-void", "munmap", "stk", 524288],
+                                    ["sys-void", "close", "fd"],
+                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
+                                    ["ret", [nil]]
+                                ]
                             ],
+                            ["store", "i64", ["i64->ptr", "tc"], 584, "stk"],
+                            ["store", "i64", ["i64->ptr", "tc"], 592, 524288],
                             [
                                 "let",
-                                [["hrc", "i64", ["call", "rt_acr_node_dial", "fd", "ip", "pi"]]],
-                                ["call-void", "rt_acr_reactor_del_fd", "fd", 0],
+                                [["now", "i64", ["call", "rt_acr_now_ns"]]],
                                 [
                                     "if",
-                                    ["!=", "hrc", 1],
+                                    [
+                                        "or",
+                                        ["<", "now", 0],
+                                        ["!=", ["call", "rt_acr_node_lock_peer", "peer", ["+", "now", 10000000000]], 0]
+                                    ],
                                     [
                                         "progn",
+                                        ["call-void", "rt_acr_conn_release", "ctx"],
+                                        ["sys-void", "munmap", "tc", 131072],
+                                        ["sys-void", "munmap", "stk", 524288],
                                         ["sys-void", "close", "fd"],
-                                        [
-                                            "let",
-                                            [["emsg", "val", ["data", "acr_d_node_msg_auth"]]],
-                                            ["if", ["==", "hrc", 2], ["set!", "emsg", ["data", "acr_d_node_msg_nc_cap"]]],
-                                            ["if", ["==", "hrc", 3], ["set!", "emsg", ["data", "acr_d_node_msg_nc_to"]]],
-                                            ["if", ["==", "hrc", 4], ["set!", "emsg", ["data", "acr_d_node_msg_nc_sh"]]],
-                                            ["if", ["==", "hrc", 5], ["set!", "emsg", ["data", "acr_d_node_msg_nc_rst"]]],
-                                            ["if", ["==", "hrc", 6], ["set!", "emsg", ["data", "acr_d_node_msg_nc_conn"]]],
-                                            ["call-void", "rt_fatal_str", "emsg"]
-                                        ],
+                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]],
                                         ["ret", [nil]]
                                     ]
                                 ]
                             ],
                             [
-                                "let",
-                                [["peer", "i64", ["call", "rt_acr_node_peer_get", "ni"]]],
+                                "let*",
+                                [
+                                    ["old_fd", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 8]],
+                                    ["old_gen", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 32]],
+                                    ["new_gen", "i64", ["+", "old_gen", 1]]
+                                ],
                                 [
                                     "if",
-                                    ["==", "peer", 0],
-                                    ["progn", ["sys-void", "close", "fd"], ["call-void", "rt_gc_oom"], ["ret", [nil]]]
-                                ],
-                                ["call-void", "rt_w2p_reap_dead_threads"],
-                                [
-                                    "impl",
-                                    alUnquoteSplice(xaAcrReactorNodeConnectPthreadForms()),
+                                    [">=", "old_fd", 0],
                                     [
-                                        "portable",
+                                        "progn",
+                                        ["call-void", "rt_acr_reactor_del_fd", "old_fd", 0],
+                                        ["sys-void", "shutdown", "old_fd", 2]
+                                    ]
+                                ],
+                                ["store", "i64", ["i64->ptr", "ctx"], 0, "fd"],
+                                ["store", "i64", ["i64->ptr", "ctx"], 8, "peer"],
+                                ["store", "i64", ["i64->ptr", "ctx"], 24, "ni"],
+                                ["store", "i64", ["i64->ptr", "ctx"], 32, "new_gen"],
+                                ["store-rel", "i64", ["i64->ptr", "peer"], 32, "new_gen"],
+                                ["store-rel", "i64", ["i64->ptr", "peer"], 8, "fd"],
+                                [
+                                    "let",
+                                    [
                                         [
-                                            "let",
+                                            "tid",
+                                            "i64",
                                             [
-                                                ["ctx", "i64", ["call", "rt_acr_conn_alloc"]],
-                                                ["stk", "i64", ["sys", "mmap", 0, 524288, 3, 34, -1, 0]]
-                                            ],
-                                            [
-                                                "if",
-                                                ["or", ["==", "ctx", 0], ["<=", "stk", 0], ["u>", "stk", -4096]],
-                                                [
-                                                    "progn",
-                                                    ["if", ["!=", "ctx", 0], ["call-void", "rt_acr_conn_release", "ctx"]],
-                                                    ["if", ["and", [">", "stk", 0], ["u<=", "stk", -4096]], ["sys-void", "munmap", "stk", 524288]],
-                                                    ["sys-void", "close", "fd"],
-                                                    ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                    ["ret", [nil]]
-                                                ]
-                                            ],
-                                            ["sys-void", "mprotect", "stk", 4096, 0],
-                                            [
-                                                "let",
-                                                [["tc", "i64", ["call", "rt_w2p_alloc_thread_tc", 0, 3, 0, ["+", "stk", 65536], 0, 0, 0]]],
-                                                [
-                                                    "if",
-                                                    ["==", "tc", 0],
-                                                    [
-                                                        "progn",
-                                                        ["call-void", "rt_acr_conn_release", "ctx"],
-                                                        ["sys-void", "munmap", "stk", 524288],
-                                                        ["sys-void", "close", "fd"],
-                                                        ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                        ["ret", [nil]]
-                                                    ]
-                                                ],
-                                                ["store", "i64", ["i64->ptr", "tc"], 584, "stk"],
-                                                ["store", "i64", ["i64->ptr", "tc"], 592, 524288],
-                                                [
-                                                    "let",
-                                                    [["now", "i64", ["call", "rt_acr_now_ns"]]],
-                                                    [
-                                                        "if",
-                                                        [
-                                                            "or",
-                                                            ["<", "now", 0],
-                                                            ["!=", ["call", "rt_acr_node_lock_peer", "peer", ["+", "now", 10000000000]], 0]
-                                                        ],
-                                                        [
-                                                            "progn",
-                                                            ["call-void", "rt_acr_conn_release", "ctx"],
-                                                            ["sys-void", "munmap", "tc", 131072],
-                                                            ["sys-void", "munmap", "stk", 524288],
-                                                            ["sys-void", "close", "fd"],
-                                                            ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_net_err"]],
-                                                            ["ret", [nil]]
-                                                        ]
-                                                    ]
-                                                ],
-                                                [
-                                                    "let*",
-                                                    [
-                                                        ["old_fd", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 8]],
-                                                        ["old_gen", "i64", ["load-acq", "i64", ["i64->ptr", "peer"], 32]],
-                                                        ["new_gen", "i64", ["+", "old_gen", 1]]
-                                                    ],
-                                                    [
-                                                        "if",
-                                                        [">=", "old_fd", 0],
-                                                        [
-                                                            "progn",
-                                                            ["call-void", "rt_acr_reactor_del_fd", "old_fd", 0],
-                                                            ["sys-void", "shutdown", "old_fd", 2]
-                                                        ]
-                                                    ],
-                                                    ["store", "i64", ["i64->ptr", "ctx"], 0, "fd"],
-                                                    ["store", "i64", ["i64->ptr", "ctx"], 8, "peer"],
-                                                    ["store", "i64", ["i64->ptr", "ctx"], 24, "ni"],
-                                                    ["store", "i64", ["i64->ptr", "ctx"], 32, "new_gen"],
-                                                    ["store-rel", "i64", ["i64->ptr", "peer"], 32, "new_gen"],
-                                                    ["store-rel", "i64", ["i64->ptr", "peer"], 8, "fd"],
-                                                    [
-                                                        "let",
-                                                        [
-                                                            [
-                                                                "tid",
-                                                                "i64",
-                                                                [
-                                                                    "call",
-                                                                    "rt_clone_thread",
-                                                                    ["sym-addr", "rt_acr_peer_watch_loop"],
-                                                                    "ctx",
-                                                                    ["+", "stk", 524272],
-                                                                    "tc"
-                                                                ]
-                                                            ]
-                                                        ],
-                                                        [
-                                                            "if",
-                                                            ["<", "tid", 0],
-                                                            [
-                                                                "progn",
-                                                                ["store-rel", "i64", ["i64->ptr", "peer"], 8, -1],
-                                                                ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
-                                                                ["if", [">=", "old_fd", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "ni", "old_gen"]],
-                                                                ["call-void", "rt_acr_conn_release", "ctx"],
-                                                                ["sys-void", "munmap", "tc", 131072],
-                                                                ["sys-void", "munmap", "stk", 524288],
-                                                                ["sys-void", "close", "fd"],
-                                                                ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
-                                                                ["ret", [nil]]
-                                                            ]
-                                                        ],
-                                                        ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
-                                                        ["if", [">=", "old_fd", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "ni", "old_gen"]]
-                                                    ]
-                                                ],
-                                                ["ret", ["true"]]
+                                                "call",
+                                                "rt_clone_thread",
+                                                ["sym-addr", "rt_acr_peer_watch_loop"],
+                                                "ctx",
+                                                ["+", "stk", 524272],
+                                                "tc"
                                             ]
                                         ]
-                                    ]
+                                    ],
+                                    [
+                                        "if",
+                                        ["<", "tid", 0],
+                                        [
+                                            "progn",
+                                            ["store-rel", "i64", ["i64->ptr", "peer"], 8, -1],
+                                            ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
+                                            ["if", [">=", "old_fd", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "ni", "old_gen"]],
+                                            ["call-void", "rt_acr_conn_release", "ctx"],
+                                            ["sys-void", "munmap", "tc", 131072],
+                                            ["sys-void", "munmap", "stk", 524288],
+                                            ["sys-void", "close", "fd"],
+                                            ["call-void", "rt_fatal_str", ["data", "acr_d_node_msg_clone_err"]],
+                                            ["ret", [nil]]
+                                        ]
+                                    ],
+                                    ["call-void", "rt_spin_unlock", ["+", "peer", 16]],
+                                    ["if", [">=", "old_fd", 0], ["call-void", "rt_acr_rmon_flush_node_gen", "ni", "old_gen"]]
                                 ]
-                            ]
+                            ],
+                            ["ret", ["true"]]
                         ]
                     ]
                 ]
             ]
         ]
-    ]
+    ]]]]]]
 }
 
 /// Return Alien-S v2 routines for ACR distributed node-listen, node-connect and remote send primitives.

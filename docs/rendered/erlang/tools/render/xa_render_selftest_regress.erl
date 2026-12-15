@@ -13,258 +13,239 @@ xar_st_wave2_typing(Td) ->
         true -> xar_st_report("wave2-typing-all-langs", nil, al_cdr(Pres));
         false ->
             Forms = al_cdr(Pres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')),
-                xar_with_py_js_check(
-                    Td,
-                    "w2ty",
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')), xar_with_py_js_check(Td, "w2ty", py, js, 'py-syn-ok', 'py-syn-err', 'js-syn-ok', 'js-syn-err', xar_st_m_with_val(Td, (go_fmt_ok('go-fmt-err', "w2_typing.go", 'go-out', "go"))(erlc_ok('erlc-err', "alien_mod.erl", 'erl-out', "erl")), begin
+                Pyb = xar_which_cached("python3", Td),
+                Nodeb = xar_which_cached("node", Td),
+                PyWant = "[42, 7, 99, 5, 20]",
+                JsWant = "42,7,99,5,20",
+                {values, PyRun, PyDet} = xar_exec_expect(
+                    "python3",
+                    Pyb,
+                    [Pyb, "-"],
+                    (py ++ "\nprint(use_mod())\n"),
+                    PyWant,
+                    "wave2-typing python",
+                    (Td ++ "/x")
+                ),
+                {values, JsRun, JsDet} = xar_exec_expect(
+                    "node",
+                    Nodeb,
+                    [Nodeb, "-"],
+                    (js ++ "\nconsole.log(useMod().map(String).join(','));\n"),
+                    JsWant,
+                    "wave2-typing node",
+                    (Td ++ "/x")
+                ),
+                PyChk = xar_has_all(
                     py,
+                    "# Integer score alias.\ntype Score = int",
+                    "# String-to-i64 environment map.\ntype Env = dict[str, int]",
+                    "type Table[V] = dict[str, V]",
+                    "type Thunk = Callable[[], int]",
+                    "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
+                    "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+                    "def id[T](x: T) -> T:",
+                    "y: T = x",
+                    "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
+                    "def run_thunk(f: Callable[[], int]) -> Score:",
+                    "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
+                    "type Polymod__BoxTable[V] = dict[str, V]",
+                    "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
+                    "polymod__mid("
+                ),
+                JsChk = xar_has_all(
                     js,
-                    'py-syn-ok',
-                    'py-syn-err',
-                    'js-syn-ok',
-                    'js-syn-err',
-                    xar_st_m_with_val(
-                        Td,
-                        (go_fmt_ok('go-fmt-err', "w2_typing.go", 'go-out', "go"))(erlc_ok('erlc-err', "alien_mod.erl", 'erl-out', "erl")),
-                        begin
-                            Pyb = xar_which_cached("python3", Td),
-                            Nodeb = xar_which_cached("node", Td),
-                            PyWant = "[42, 7, 99, 5, 20]",
-                            JsWant = "42,7,99,5,20",
-                            {values, PyRun, PyDet} = xar_exec_expect(
-                                "python3",
-                                Pyb,
-                                [Pyb, "-"],
-                                (py ++ "\nprint(use_mod())\n"),
-                                PyWant,
-                                "wave2-typing python",
-                                (Td ++ "/x")
+                    "/** @typedef {bigint} Score */",
+                    "/** @typedef {ReadonlyMap<string, bigint>} Env */",
+                    "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
+                    "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
+                    "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
+                    "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
+                    "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
+                ),
+                TsChk = xar_has_all(
+                    ts,
+                    "export type Score = bigint;",
+                    "export type Env = ReadonlyMap<string, bigint>;",
+                    "export type Table<V> = ReadonlyMap<string, V>;",
+                    "export type Thunk = (() => bigint);",
+                    "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
+                    "export function swap<A, B>(p: [A, B]): [B, A]",
+                    "function id<T>(x: T): T",
+                    "const y: T = x;",
+                    "export function runThunk(f: (() => bigint)): Score",
+                    "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
+                    "export namespace polymod",
+                    "export type BoxTable<V> = ReadonlyMap<string, V>;",
+                    "export function mswap<A, B>(p: [A, B]): [B, A]"
+                ),
+                RsChk = xar_has_all(
+                    rs,
+                    "pub type Score = i64;",
+                    "pub type Env = HashMap<String, i64>;",
+                    "pub type Table<V> = HashMap<String, V>;",
+                    "pub type Thunk = Box<dyn Fn() -> i64>;",
+                    "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
+                    "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
+                    "fn id<T>(x: T) -> T",
+                    "let y: T = x;",
+                    "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
+                    "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
+                    "pub mod polymod",
+                    "pub type BoxTable<V> = HashMap<String, V>;",
+                    "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
+                ),
+                GoChk = xar_has_all(
+                    'go-out',
+                    "type Score = int64",
+                    "type Env = map[string]int64",
+                    "type Table[V any] = map[string]V",
+                    "type Thunk = func() int64",
+                    "type Mapper[A any, B any] = func([]A, func(A) B) []B",
+                    "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
+                    "func id[T any](x T) T",
+                    "func runThunk(f func() int64) Score",
+                    "func combine2(f func(int64, string) bool, n int64, s string) bool",
+                    "type Polymod__BoxTable[V any] = map[string]V",
+                    "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
+                ),
+                ErlChk = xar_has_all(
+                    'erl-out',
+                    "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
+                    "-type score() :: integer().",
+                    "-type env() :: #{string() => integer()}.",
+                    "-type table(V) :: #{string() => V}.",
+                    "-type thunk() :: fun(() -> integer()).",
+                    "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
+                    "-type phantom(_V) :: integer().",
+                    "-type polymod__boxtable(V) :: #{string() => V}.",
+                    "-spec swap({A, B}) -> {B, A}.",
+                    "-spec id(T) -> T.",
+                    "-spec run_thunk(fun(() -> integer())) -> score().",
+                    "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
+                    "polymod__mswap/1",
+                    "-spec polymod__mswap({A, B}) -> {B, A}.",
+                    "al_vecp(P)",
+                    "al_len(P)",
+                    "al_at(P, 0)"
+                ),
+                CmpSrcOk = case (not al_null(al_car(xar_parse_lisp('cmp-src')))) of
+                    true ->
+                        xar_st_m_chk(
+                            'cmp-src',
+                            a__has(
+                                "(type Score i64)",
+                                "(type Env (map str i64))",
+                                "(type (Table v) (map str v))",
+                                "(type Thunk (fn () i64))",
+                                "(def (swap a b) ((p (pair a b))) -> (pair b a)",
+                                "(def- (id t) ((x t)) -> t",
+                                "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
+                                "(def- (const-fn a b) ((x a) (y b)) -> a"
                             ),
-                            {values, JsRun, JsDet} = xar_exec_expect(
-                                "node",
-                                Nodeb,
-                                [Nodeb, "-"],
-                                (js ++ "\nconsole.log(useMod().map(String).join(','));\n"),
-                                JsWant,
-                                "wave2-typing node",
-                                (Td ++ "/x")
+                            a__no("(defun ", "(defun-local ")
+                        );
+                    false -> nil
+                end,
+                CmpAstOk = case (not al_null(al_car(xar_parse_lisp('cmp-ast')))) of
+                    true ->
+                        xar_st_m_chk(
+                            'cmp-ast',
+                            a__has(
+                                "(type score i64)",
+                                "(type env (map str i64))",
+                                "(type (table v) (map str v))",
+                                "(type thunk (fn () i64))",
+                                "(def (swap a b)",
+                                "(def- (id t)",
+                                "(def (apply-fn a b)",
+                                "(def- (const-fn a b)"
                             ),
-                            PyChk = xar_has_all(
-                                py,
-                                "# Integer score alias.\ntype Score = int",
-                                "# String-to-i64 environment map.\ntype Env = dict[str, int]",
-                                "type Table[V] = dict[str, V]",
-                                "type Thunk = Callable[[], int]",
-                                "type Mapper[A, B] = Callable[[list[A], Callable[[A], B]], list[B]]",
-                                "# Swap the two elements of a pair.\ndef swap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-                                "def id[T](x: T) -> T:",
-                                "y: T = x",
-                                "def apply_fn[A, B](f: Callable[[A], B], x: A) -> B:",
-                                "def run_thunk(f: Callable[[], int]) -> Score:",
-                                "def combine2(f: Callable[[int, str], bool], n: int, s: str) -> bool:",
-                                "type Polymod__BoxTable[V] = dict[str, V]",
-                                "def polymod__mswap[A, B](p: tuple[A, B]) -> tuple[B, A]:",
-                                "polymod__mid("
-                            ),
-                            JsChk = xar_has_all(
-                                js,
-                                "/** @typedef {bigint} Score */",
-                                "/** @typedef {ReadonlyMap<string, bigint>} Env */",
-                                "/** @template V @typedef {ReadonlyMap<string, V>} Table */",
-                                "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction swap(p)",
-                                "/** @template T @param {T} x @returns {T} */\nfunction id(x)",
-                                "/** @template V @typedef {ReadonlyMap<string, V>} Polymod__BoxTable */",
-                                "/** @template A, B @param {[A, B]} p @returns {[B, A]} */\nfunction polymod__mswap(p)"
-                            ),
-                            TsChk = xar_has_all(
-                                ts,
-                                "export type Score = bigint;",
-                                "export type Env = ReadonlyMap<string, bigint>;",
-                                "export type Table<V> = ReadonlyMap<string, V>;",
-                                "export type Thunk = (() => bigint);",
-                                "export type Mapper<A, B> = ((a0: readonly A[], a1: ((a0: A) => B)) => readonly B[]);",
-                                "export function swap<A, B>(p: [A, B]): [B, A]",
-                                "function id<T>(x: T): T",
-                                "const y: T = x;",
-                                "export function runThunk(f: (() => bigint)): Score",
-                                "export function combine2(f: ((a0: bigint, a1: string) => boolean), n: bigint, s: string): boolean",
-                                "export namespace polymod",
-                                "export type BoxTable<V> = ReadonlyMap<string, V>;",
-                                "export function mswap<A, B>(p: [A, B]): [B, A]"
-                            ),
-                            RsChk = xar_has_all(
-                                rs,
-                                "pub type Score = i64;",
-                                "pub type Env = HashMap<String, i64>;",
-                                "pub type Table<V> = HashMap<String, V>;",
-                                "pub type Thunk = Box<dyn Fn() -> i64>;",
-                                "pub type Mapper<A, B> = Box<dyn Fn(Vec<A>, Box<dyn Fn(A) -> B>) -> Vec<B>>;",
-                                "pub fn swap<A, B>(p: (A, B)) -> (B, A)",
-                                "fn id<T>(x: T) -> T",
-                                "let y: T = x;",
-                                "pub fn run_thunk(f: impl Fn() -> i64) -> Score",
-                                "pub fn combine2(f: impl Fn(i64, String) -> bool, n: i64, s: String) -> bool",
-                                "pub mod polymod",
-                                "pub type BoxTable<V> = HashMap<String, V>;",
-                                "pub fn mswap<A, B>(p: (A, B)) -> (B, A)"
-                            ),
-                            GoChk = xar_has_all(
-                                'go-out',
-                                "type Score = int64",
-                                "type Env = map[string]int64",
-                                "type Table[V any] = map[string]V",
-                                "type Thunk = func() int64",
-                                "type Mapper[A any, B any] = func([]A, func(A) B) []B",
-                                "func swap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }",
-                                "func id[T any](x T) T",
-                                "func runThunk(f func() int64) Score",
-                                "func combine2(f func(int64, string) bool, n int64, s string) bool",
-                                "type Polymod__BoxTable[V any] = map[string]V",
-                                "func polymod__mswap[A any, B any](p struct{ Head A; Tail B }) struct{ Head B; Tail A }"
-                            ),
-                            ErlChk = xar_has_all(
-                                'erl-out',
-                                "-export_type([score/0, env/0, table/1, thunk/0, mapper/2, phantom/1, polymod__boxtable/1]).",
-                                "-type score() :: integer().",
-                                "-type env() :: #{string() => integer()}.",
-                                "-type table(V) :: #{string() => V}.",
-                                "-type thunk() :: fun(() -> integer()).",
-                                "-type mapper(A, B) :: fun((list(A), fun((A) -> B)) -> list(B)).",
-                                "-type phantom(_V) :: integer().",
-                                "-type polymod__boxtable(V) :: #{string() => V}.",
-                                "-spec swap({A, B}) -> {B, A}.",
-                                "-spec id(T) -> T.",
-                                "-spec run_thunk(fun(() -> integer())) -> score().",
-                                "-spec combine2(fun((integer(), string()) -> boolean()), integer(), string()) -> boolean().",
-                                "polymod__mswap/1",
-                                "-spec polymod__mswap({A, B}) -> {B, A}.",
-                                "al_vecp(P)",
-                                "al_len(P)",
-                                "al_at(P, 0)"
-                            ),
-                            CmpSrcOk = case (not al_null(al_car(xar_parse_lisp('cmp-src')))) of
-                                true ->
-                                    xar_st_m_chk(
-                                        'cmp-src',
-                                        a__has(
-                                            "(type Score i64)",
-                                            "(type Env (map str i64))",
-                                            "(type (Table v) (map str v))",
-                                            "(type Thunk (fn () i64))",
-                                            "(def (swap a b) ((p (pair a b))) -> (pair b a)",
-                                            "(def- (id t) ((x t)) -> t",
-                                            "(def (apply-fn a b) ((f (fn (a) b)) (x a)) -> b",
-                                            "(def- (const-fn a b) ((x a) (y b)) -> a"
-                                        ),
-                                        a__no("(defun ", "(defun-local ")
-                                    );
-                                false -> nil
-                            end,
-                            CmpAstOk = case (not al_null(al_car(xar_parse_lisp('cmp-ast')))) of
-                                true ->
-                                    xar_st_m_chk(
-                                        'cmp-ast',
-                                        a__has(
-                                            "(type score i64)",
-                                            "(type env (map str i64))",
-                                            "(type (table v) (map str v))",
-                                            "(type thunk (fn () i64))",
-                                            "(def (swap a b)",
-                                            "(def- (id t)",
-                                            "(def (apply-fn a b)",
-                                            "(def- (const-fn a b)"
-                                        ),
-                                        a__no("(fn nil ", "(defun ", "(defun-local ")
-                                    );
-                                false -> nil
-                            end,
-                            Ok = case al_truthy('py-syn-ok') of
-                                true ->
-                                    case al_truthy('js-syn-ok') of
-                                        true ->
-                                            case al_truthy('go-fmt-ok') of
-                                                true ->
-                                                    case al_truthy('erlc-ok') of
-                                                        true ->
-                                                            case al_truthy(PyRun) of
-                                                                true ->
-                                                                    case al_truthy(JsRun) of
-                                                                        true ->
-                                                                            case al_truthy(PyChk) of
-                                                                                true ->
-                                                                                    case al_truthy(JsChk) of
-                                                                                        true ->
-                                                                                            case al_truthy(TsChk) of
-                                                                                                true ->
-                                                                                                    case al_truthy(RsChk) of
-                                                                                                        true ->
-                                                                                                            case al_truthy(GoChk) of
-                                                                                                                true ->
-                                                                                                                    case al_truthy(ErlChk) of
-                                                                                                                        true ->
-                                                                                                                            case al_truthy(CmpSrcOk) of true -> CmpAstOk; false -> nil end;
-                                                                                                                        false -> nil
-                                                                                                                    end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            {values, EdgeOk, EdgeErr} = xar_st_wave2_edge_checks(Td),
-                            AllOk = case al_truthy(Ok) of true -> EdgeOk; false -> nil end,
-                            xar_st_report(
-                                "wave2-typing-all-langs",
-                                AllOk,
-                                case al_truthy(AllOk) of
-                                    true -> ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" ++ xar_live_skip_note(PyDet, JsDet));
-                                    false ->
-                                        (xar_st_m_okstrs(
-                                    ("py_syn")('py-syn-ok', 'py-syn-err'),
-                                    ("js_syn")('js-syn-ok', 'js-syn-err'),
-                                    ("gofmt")('go-fmt-ok', 'go-fmt-err'),
-                                    ("erlc")('erlc-ok', 'erlc-err')
-                                ) ++ " py_run=" ++ case al_truthy(PyRun) of
-                                    true -> "t";
-                                    false -> ("nil:" ++ PyDet)
-                                end ++ " js_run=" ++ case al_truthy(JsRun) of
-                                    true -> "t";
-                                    false -> ("nil:" ++ JsDet)
-                                end ++ xar_st_m_flags(
-                                    ("py")(PyChk),
-                                    ("js")(JsChk),
-                                    ("ts")(TsChk),
-                                    ("rs")(RsChk),
-                                    ("go")(GoChk),
-                                    ("erl")(ErlChk),
-                                    ("cmp_src")(CmpSrcOk),
-                                    ("cmp_ast")(CmpAstOk)
-                                ) ++ " " ++ EdgeErr)
-                                end
-                            )
-                        end
-                    )
+                            a__no("(fn nil ", "(defun ", "(defun-local ")
+                        );
+                    false -> nil
+                end,
+                Ok = case al_truthy('py-syn-ok') of
+                    true ->
+                        case al_truthy('js-syn-ok') of
+                            true ->
+                                case al_truthy('go-fmt-ok') of
+                                    true ->
+                                        case al_truthy('erlc-ok') of
+                                            true ->
+                                                case al_truthy(PyRun) of
+                                                    true ->
+                                                        case al_truthy(JsRun) of
+                                                            true ->
+                                                                case al_truthy(PyChk) of
+                                                                    true ->
+                                                                        case al_truthy(JsChk) of
+                                                                            true ->
+                                                                                case al_truthy(TsChk) of
+                                                                                    true ->
+                                                                                        case al_truthy(RsChk) of
+                                                                                            true ->
+                                                                                                case al_truthy(GoChk) of
+                                                                                                    true ->
+                                                                                                        case al_truthy(ErlChk) of
+                                                                                                            true ->
+                                                                                                                case al_truthy(CmpSrcOk) of true -> CmpAstOk; false -> nil end;
+                                                                                                            false -> nil
+                                                                                                        end;
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end,
+                {values, EdgeOk, EdgeErr} = xar_st_wave2_edge_checks(Td),
+                AllOk = case al_truthy(Ok) of true -> EdgeOk; false -> nil end,
+                xar_st_report(
+                    "wave2-typing-all-langs",
+                    AllOk,
+                    case al_truthy(AllOk) of
+                        true -> ("fn type params, type aliases (concrete/generic/module/phantom/nested/edge), (fn () R)/(fn (A B) R) across py/js/ts/rust/go/erl/compact + python3/node/gofmt/erlc ok" ++ xar_live_skip_note(PyDet, JsDet));
+                        false ->
+                            (xar_st_m_okstrs(
+                        ("py_syn")('py-syn-ok', 'py-syn-err'),
+                        ("js_syn")('js-syn-ok', 'js-syn-err'),
+                        ("gofmt")('go-fmt-ok', 'go-fmt-err'),
+                        ("erlc")('erlc-ok', 'erlc-err')
+                    ) ++ " py_run=" ++ case al_truthy(PyRun) of
+                        true -> "t";
+                        false -> ("nil:" ++ PyDet)
+                    end ++ " js_run=" ++ case al_truthy(JsRun) of
+                        true -> "t";
+                        false -> ("nil:" ++ JsDet)
+                    end ++ xar_st_m_flags(
+                        ("py")(PyChk),
+                        ("js")(JsChk),
+                        ("ts")(TsChk),
+                        ("rs")(RsChk),
+                        ("go")(GoChk),
+                        ("erl")(ErlChk),
+                        ("cmp_src")(CmpSrcOk),
+                        ("cmp_ast")(CmpAstOk)
+                    ) ++ " " ++ EdgeErr)
+                    end
                 )
-            )
+            end)))
     end.
 
 %% Sol-1 + Rev-H1: CLI compact stdout must preserve EOF-only `#!` (exact bytes 23 21) on pipe, file, compound redirect, unlinked fd (0 files created), and socketpair.
@@ -369,63 +350,48 @@ xar_st_neon_n23_n24_n25(Td) ->
         al_null(al_car(PLet))) of
         true -> xar_st_report("neon-n23-n24-n25", nil, "parse failure in regression test sources");
         false ->
-            xar_st_m_render_src(
-                SrcMac,
-                al_cdr(PMac),
-                (m_py("py"))(m_js("js"), m_ts("ts"), m_rs("rust")),
-                begin
-                    MrsOut = xar_st_m_rs(SrcMacRs, al_cdr(PMrs), "rust", nil),
-                    TsOut = xar_st_m_rs(SrcTs, al_cdr(PTs), "ts", nil),
-                    LetRs = xar_st_m_rs(SrcRsLet, al_cdr(PLet), "rust", nil),
-                    xar_with_py_js_check(
-                        Td,
-                        "n23m",
-                        'm-py',
-                        'm-js',
-                        'py-ok',
-                        'py-err',
-                        'js-ok',
-                        'js-err',
-                        xar_st_m_with_val(
-                            Td,
-                            (mts_ok('mts-err', "n23_mac.ts", 'm-ts', "ts"))(ts_ok('ts-err', "n24_hoist.ts", TsOut, "ts"), mrs_ok('mrs-err', "n23_typed_mac.rs", MrsOut, "rust"), lrs_ok('lrs-err', "n25_let_fn.rs", LetRs, "rust")),
-                            begin
-                                N23Chk = case (not al_truthy(xar_str_contains_p('m-py', "defmacro("))) of
+            xar_st_m_render_src(SrcMac, al_cdr(PMac), (m_py("py"))(m_js("js"), m_ts("ts"), m_rs("rust")), begin
+                MrsOut = xar_st_m_rs(SrcMacRs, al_cdr(PMrs), "rust", nil),
+                TsOut = xar_st_m_rs(SrcTs, al_cdr(PTs), "ts", nil),
+                LetRs = xar_st_m_rs(SrcRsLet, al_cdr(PLet), "rust", nil),
+                xar_with_py_js_check(Td, "n23m", 'm-py', 'm-js', 'py-ok', 'py-err', 'js-ok', 'js-err', xar_st_m_with_val(
+                    Td,
+                    (mts_ok('mts-err', "n23_mac.ts", 'm-ts', "ts"))(ts_ok('ts-err', "n24_hoist.ts", TsOut, "ts"), mrs_ok('mrs-err', "n23_typed_mac.rs", MrsOut, "rust"), lrs_ok('lrs-err', "n25_let_fn.rs", LetRs, "rust")),
+                    begin
+                        N23Chk = case (not al_truthy(xar_str_contains_p('m-py', "defmacro("))) of
+                            true ->
+                                case (not al_truthy(xar_str_contains_p('m-js', "defmacro("))) of
                                     true ->
-                                        case (not al_truthy(xar_str_contains_p('m-js', "defmacro("))) of
+                                        case (not al_truthy(xar_str_contains_p('m-ts', "defmacro("))) of
                                             true ->
-                                                case (not al_truthy(xar_str_contains_p('m-ts', "defmacro("))) of
+                                                case (not al_truthy(xar_str_contains_p('m-rs', "defmacro("))) of
                                                     true ->
-                                                        case (not al_truthy(xar_str_contains_p('m-rs', "defmacro("))) of
+                                                        case al_truthy(xar_has_all(
+                                                            'm-py',
+                                                            "# Top-level addition macro.\n# macro\ndef add_mac(a, b):",
+                                                            "# macro\ndef m_mac__try_it(thunk):",
+                                                            "# macro\ndef m_mac__when_mac(c, *body):"
+                                                        )) of
                                                             true ->
                                                                 case al_truthy(xar_has_all(
-                                                                    'm-py',
-                                                                    "# Top-level addition macro.\n# macro\ndef add_mac(a, b):",
-                                                                    "# macro\ndef m_mac__try_it(thunk):",
-                                                                    "# macro\ndef m_mac__when_mac(c, *body):"
+                                                                    'm-js',
+                                                                    "/** Top-level addition macro. */\n// macro\nfunction addMac(a, b)",
+                                                                    "// macro\nfunction m_mac__whenMac(c, ...body)"
                                                                 )) of
                                                                     true ->
                                                                         case al_truthy(xar_has_all(
-                                                                            'm-js',
-                                                                            "/** Top-level addition macro. */\n// macro\nfunction addMac(a, b)",
-                                                                            "// macro\nfunction m_mac__whenMac(c, ...body)"
+                                                                            'm-ts',
+                                                                            "import * as result from \"./result\";",
+                                                                            "// macro\nexport function addMac(a: unknown, b: unknown): unknown",
+                                                                            "  // macro\n  export function whenMac(c: unknown, ...body: readonly unknown[]): unknown"
                                                                         )) of
                                                                             true ->
-                                                                                case al_truthy(xar_has_all(
-                                                                                    'm-ts',
-                                                                                    "import * as result from \"./result\";",
-                                                                                    "// macro\nexport function addMac(a: unknown, b: unknown): unknown",
-                                                                                    "  // macro\n  export function whenMac(c: unknown, ...body: readonly unknown[]): unknown"
-                                                                                )) of
-                                                                                    true ->
-                                                                                        xar_has_all(
-                                                                                            'm-rs',
-                                                                                            "/// Top-level addition macro.\n// macro\npub fn add_mac(a: Val, b: Val) -> Val",
-                                                                                            "    /// Captures thunk error.\n    // macro\n    pub fn try_it(thunk: Val) -> Val",
-                                                                                            "    // macro\n    pub fn when_mac(c: Val, body: Val) -> Val"
-                                                                                        );
-                                                                                    false -> nil
-                                                                                end;
+                                                                                xar_has_all(
+                                                                                    'm-rs',
+                                                                                    "/// Top-level addition macro.\n// macro\npub fn add_mac(a: Val, b: Val) -> Val",
+                                                                                    "    /// Captures thunk error.\n    // macro\n    pub fn try_it(thunk: Val) -> Val",
+                                                                                    "    // macro\n    pub fn when_mac(c: Val, body: Val) -> Val"
+                                                                                );
                                                                             false -> nil
                                                                         end;
                                                                     false -> nil
@@ -437,40 +403,40 @@ xar_st_neon_n23_n24_n25(Td) ->
                                             false -> nil
                                         end;
                                     false -> nil
-                                end,
-                                ImpSPos = string_find(TsOut, "import * as s from \"./str\";", 0),
-                                ImpSDup = case (ImpSPos < 0) of
-                                    true -> -1;
-                                    false -> string_find(TsOut, "import * as s from \"./str\";", al_wrap((ImpSPos + 1)))
-                                end,
-                                NsAPos = string_find(TsOut, "/** First module doc. */\nexport namespace mod_a", 0),
-                                ImpJPos = string_find(TsOut, "import * as j from \"./json\";", 0),
-                                NsBPos = string_find(TsOut, "/** Second module doc. */\nexport namespace mod_b", 0),
-                                N24Chk = case (ImpSPos >= 0) of
+                                end;
+                            false -> nil
+                        end,
+                        ImpSPos = string_find(TsOut, "import * as s from \"./str\";", 0),
+                        ImpSDup = case (ImpSPos < 0) of
+                            true -> -1;
+                            false -> string_find(TsOut, "import * as s from \"./str\";", al_wrap((ImpSPos + 1)))
+                        end,
+                        NsAPos = string_find(TsOut, "/** First module doc. */\nexport namespace mod_a", 0),
+                        ImpJPos = string_find(TsOut, "import * as j from \"./json\";", 0),
+                        NsBPos = string_find(TsOut, "/** Second module doc. */\nexport namespace mod_b", 0),
+                        N24Chk = case (ImpSPos >= 0) of
+                            true ->
+                                case (ImpSDup < 0) of
                                     true ->
-                                        case (ImpSDup < 0) of
+                                        case (NsAPos >= 0) of
                                             true ->
-                                                case (NsAPos >= 0) of
+                                                case (ImpSPos < NsAPos) of
                                                     true ->
-                                                        case (ImpSPos < NsAPos) of
+                                                        case (ImpJPos >= 0) of
                                                             true ->
-                                                                case (ImpJPos >= 0) of
+                                                                case (NsBPos >= 0) of
                                                                     true ->
-                                                                        case (NsBPos >= 0) of
+                                                                        case (ImpJPos < NsBPos) of
                                                                             true ->
-                                                                                case (ImpJPos < NsBPos) of
-                                                                                    true ->
-                                                                                        xar_st_m_chk(
-                                                                                            TsOut,
-                                                                                            a__has(
-                                                                                                "import * as result from \"./result\";",
-                                                                                                "import { join } from \"./path\";",
-                                                                                                "  /** Child doc after imports. */\n  export function fa("
-                                                                                            ),
-                                                                                            a__no("  import ")
-                                                                                        );
-                                                                                    false -> nil
-                                                                                end;
+                                                                                xar_st_m_chk(
+                                                                                    TsOut,
+                                                                                    a__has(
+                                                                                        "import * as result from \"./result\";",
+                                                                                        "import { join } from \"./path\";",
+                                                                                        "  /** Child doc after imports. */\n  export function fa("
+                                                                                    ),
+                                                                                    a__no("  import ")
+                                                                                );
                                                                             false -> nil
                                                                         end;
                                                                     false -> nil
@@ -482,35 +448,35 @@ xar_st_neon_n23_n24_n25(Td) ->
                                             false -> nil
                                         end;
                                     false -> nil
-                                end,
-                                N25Chk = xar_st_m_chk(
-                                    LetRs,
-                                    a__has(
-                                        "let h = g;",
-                                        "let k = h;",
-                                        "let h = (|x: i64| -> i64 {",
-                                        "let ys: Vec<Box<dyn Fn(i64) -> i64>> = xs;",
-                                        "let q: (Box<dyn Fn(i64) -> i64>, i64) = p;"
-                                    ),
-                                    a__no("let h: impl Fn", "let k: impl Fn")
-                                ),
-                                Ok = case al_truthy('py-ok') of
+                                end;
+                            false -> nil
+                        end,
+                        N25Chk = xar_st_m_chk(
+                            LetRs,
+                            a__has(
+                                "let h = g;",
+                                "let k = h;",
+                                "let h = (|x: i64| -> i64 {",
+                                "let ys: Vec<Box<dyn Fn(i64) -> i64>> = xs;",
+                                "let q: (Box<dyn Fn(i64) -> i64>, i64) = p;"
+                            ),
+                            a__no("let h: impl Fn", "let k: impl Fn")
+                        ),
+                        Ok = case al_truthy('py-ok') of
+                            true ->
+                                case al_truthy('js-ok') of
                                     true ->
-                                        case al_truthy('js-ok') of
+                                        case al_truthy('mts-ok') of
                                             true ->
-                                                case al_truthy('mts-ok') of
+                                                case al_truthy('ts-ok') of
                                                     true ->
-                                                        case al_truthy('ts-ok') of
+                                                        case al_truthy('mrs-ok') of
                                                             true ->
-                                                                case al_truthy('mrs-ok') of
+                                                                case al_truthy('lrs-ok') of
                                                                     true ->
-                                                                        case al_truthy('lrs-ok') of
+                                                                        case al_truthy(N23Chk) of
                                                                             true ->
-                                                                                case al_truthy(N23Chk) of
-                                                                                    true ->
-                                                                                        case al_truthy(N24Chk) of true -> N25Chk; false -> nil end;
-                                                                                    false -> nil
-                                                                                end;
+                                                                                case al_truthy(N24Chk) of true -> N25Chk; false -> nil end;
                                                                             false -> nil
                                                                         end;
                                                                     false -> nil
@@ -522,28 +488,28 @@ xar_st_neon_n23_n24_n25(Td) ->
                                             false -> nil
                                         end;
                                     false -> nil
-                                end,
-                                xar_st_report(
-                                    "neon-n23-n24-n25",
-                                    Ok,
-                                    case al_truthy(Ok) of
-                                        true -> "N-23 defmacro (Py/JS/TS/Rust), N-24 TS hoisted imports + dedup + docs, N-25 Rust let/let* fn bindings";
-                                        false ->
-                                            (xar_st_m_okstrs(
-                                        ("py")('py-ok', 'py-err'),
-                                        ("js")('js-ok', 'js-err'),
-                                        ("mts")('mts-ok', 'mts-err'),
-                                        ("ts")('ts-ok', 'ts-err'),
-                                        ("mrs")('mrs-ok', 'mrs-err'),
-                                        ("lrs")('lrs-ok', 'lrs-err')
-                                    ) ++ xar_st_m_flags(("n23")(N23Chk), ("n24")(N24Chk), ("n25")(N25Chk)) ++ " errs=" ++ 'py-err' ++ "|" ++ 'js-err' ++ "|" ++ 'mts-err' ++ "|" ++ 'ts-err' ++ "|" ++ 'mrs-err' ++ "|" ++ 'lrs-err')
-                                    end
-                                )
+                                end;
+                            false -> nil
+                        end,
+                        xar_st_report(
+                            "neon-n23-n24-n25",
+                            Ok,
+                            case al_truthy(Ok) of
+                                true -> "N-23 defmacro (Py/JS/TS/Rust), N-24 TS hoisted imports + dedup + docs, N-25 Rust let/let* fn bindings";
+                                false ->
+                                    (xar_st_m_okstrs(
+                                ("py")('py-ok', 'py-err'),
+                                ("js")('js-ok', 'js-err'),
+                                ("mts")('mts-ok', 'mts-err'),
+                                ("ts")('ts-ok', 'ts-err'),
+                                ("mrs")('mrs-ok', 'mrs-err'),
+                                ("lrs")('lrs-ok', 'lrs-err')
+                            ) ++ xar_st_m_flags(("n23")(N23Chk), ("n24")(N24Chk), ("n25")(N25Chk)) ++ " errs=" ++ 'py-err' ++ "|" ++ 'js-err' ++ "|" ++ 'mts-err' ++ "|" ++ 'ts-err' ++ "|" ++ 'mrs-err' ++ "|" ++ 'lrs-err')
                             end
                         )
-                    )
-                end
-            )
+                    end
+                ))
+            end)
     end.
 
 %% Check Wave-T7 tuple, binding, narrowing, callable and future types across the seven original targets.
@@ -556,306 +522,287 @@ xar_st_t7_types_all_langs(Td) ->
         true -> xar_st_report("t7-types-all-langs", nil, al_cdr(Pres));
         false ->
             Forms = al_cdr(Pres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')),
-                xar_with_py_js_check(
-                    Td,
-                    "t7ty",
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')), xar_with_py_js_check(Td, "t7ty", py, js, 'py-syn-ok', 'py-syn-err', 'js-syn-ok', 'js-syn-err', xar_st_m_with_val(Td, (ts_ok('ts-err', "t7_typing.ts", ts, "ts"))(go_ok('go-err', "t7_typing.go", 'go-out', "go"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl")), begin
+                Pyb = xar_which_cached("python3", Td),
+                Nodeb = xar_which_cached("node", Td),
+                PyWant = "47",
+                JsWant = "47",
+                {values, PyRun0, PyDet} = xar_exec_expect(
+                    "python3",
+                    Pyb,
+                    [Pyb, "-"],
+                    (py ++ "\nprint(t7_demo())\n"),
+                    PyWant,
+                    "t7-types python",
+                    (Td ++ "/x")
+                ),
+                {values, JsRun, JsDet} = xar_exec_expect(
+                    "node",
+                    Nodeb,
+                    [Nodeb, "-"],
+                    (js ++ "\nconsole.log(String(t7Demo()));\n"),
+                    JsWant,
+                    "t7-types node",
+                    (Td ++ "/x")
+                ),
+                PyAnySrc = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n",
+                PyAnyP = xar_parse_lisp(PyAnySrc),
+                PyAnyOk = case (al_null(al_car(PyAnyP)) orelse (Pyb =:= "")) of
+                    true -> true;
+                    false ->
+                        Pya = xar_st_m_rs(PyAnySrc, al_cdr(PyAnyP), "py", nil),
+                        Rr = sys_exec([Pyb, "-"], (Pya ++ "\nprint(any_tup((1,), 2))\n")),
+                        ((al_car(Rr) =:= 0) andalso (xar_trim(al_car(al_cdr(Rr))) =:= "(1,)"))
+                end,
+                PyRun = case al_truthy(PyAnyOk) of true -> PyRun0; false -> nil end,
+                PyChk = xar_st_m_chk(
                     py,
+                    a__has(
+                        "| 2 effectful]",
+                        "_bangreset(_bangbuf)",
+                        "type MaybeInt = int | None",
+                        "type Triple = tuple[int, str, bool]",
+                        "type Single = tuple[int]",
+                        "type IntFut = Future[int]",
+                        "type AnyFut = Future[Any]",
+                        "type PureThunk = Callable[[], int]",
+                        "type IoCb = Callable[[int], str]",
+                        "type RetOne = int",
+                        "type RetTwo = tuple[int, str]",
+                        "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
+                        "a, b = pair_vals(n)",
+                        "c, d = (a, al_len(b))",
+                        "add = (lambda x, y: (x + y))",
+                        "inc = (lambda z: (z + 1))",
+                        "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
+                        "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
+                        "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
+                    ),
+                    a__no("def option_map[A, B,", "# !caps: (!reset !buf)")
+                ),
+                JsChk = xar_st_m_chk(
                     js,
-                    'py-syn-ok',
-                    'py-syn-err',
-                    'js-syn-ok',
-                    'js-syn-err',
-                    xar_st_m_with_val(
-                        Td,
-                        (ts_ok('ts-err', "t7_typing.ts", ts, "ts"))(go_ok('go-err', "t7_typing.go", 'go-out', "go"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl")),
-                        begin
-                            Pyb = xar_which_cached("python3", Td),
-                            Nodeb = xar_which_cached("node", Td),
-                            PyWant = "47",
-                            JsWant = "47",
-                            {values, PyRun0, PyDet} = xar_exec_expect(
-                                "python3",
-                                Pyb,
-                                [Pyb, "-"],
-                                (py ++ "\nprint(t7_demo())\n"),
-                                PyWant,
-                                "t7-types python",
-                                (Td ++ "/x")
-                            ),
-                            {values, JsRun, JsDet} = xar_exec_expect(
-                                "node",
-                                Nodeb,
-                                [Nodeb, "-"],
-                                (js ++ "\nconsole.log(String(t7Demo()));\n"),
-                                JsWant,
-                                "t7-types node",
-                                (Td ++ "/x")
-                            ),
-                            PyAnySrc = "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n",
-                            PyAnyP = xar_parse_lisp(PyAnySrc),
-                            PyAnyOk = case (al_null(al_car(PyAnyP)) orelse (Pyb =:= "")) of
-                                true -> true;
-                                false ->
-                                    Pya = xar_st_m_rs(PyAnySrc, al_cdr(PyAnyP), "py", nil),
-                                    Rr = sys_exec([Pyb, "-"], (Pya ++ "\nprint(any_tup((1,), 2))\n")),
-                                    ((al_car(Rr) =:= 0) andalso (xar_trim(al_car(al_cdr(Rr))) =:= "(1,)"))
-                            end,
-                            PyRun = case al_truthy(PyAnyOk) of true -> PyRun0; false -> nil end,
-                            PyChk = xar_st_m_chk(
-                                py,
-                                a__has(
-                                    "| 2 effectful]",
-                                    "_bangreset(_bangbuf)",
-                                    "type MaybeInt = int | None",
-                                    "type Triple = tuple[int, str, bool]",
-                                    "type Single = tuple[int]",
-                                    "type IntFut = Future[int]",
-                                    "type AnyFut = Future[Any]",
-                                    "type PureThunk = Callable[[], int]",
-                                    "type IoCb = Callable[[int], str]",
-                                    "type RetOne = int",
-                                    "type RetTwo = tuple[int, str]",
-                                    "def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
-                                    "a, b = pair_vals(n)",
-                                    "c, d = (a, al_len(b))",
-                                    "add = (lambda x, y: (x + y))",
-                                    "inc = (lambda z: (z + 1))",
-                                    "# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
-                                    "# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
-                                    "def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:"
-                                ),
-                                a__no("def option_map[A, B,", "# !caps: (!reset !buf)")
-                            ),
-                            JsChk = xar_st_m_chk(
-                                js,
-                                a__has(
-                                    "@typedef {(bigint | null)} MaybeInt",
-                                    "@typedef {[bigint, string, boolean]} Triple",
-                                    "@typedef {Promise<bigint>} IntFut",
-                                    "@typedef {Promise<any>} AnyFut",
-                                    "const [a, b] = pairVals(n);",
-                                    "const [c, d] = [a, al_len(b)];",
-                                    "const a = singleVal(n);",
-                                    "const add = ((x, y) => {",
-                                    "@template A, B",
-                                    "@caps !e",
-                                    "function optionMap(o, f)"
-                                ),
-                                a__no("@template A, B,", "@caps (!reset !buf)")
-                            ),
-                            TsChk = xar_st_m_chk(
-                                ts,
-                                a__has(
-                                    "export type MaybeInt = bigint | null;",
-                                    "export type MaybeFn = ((a0: bigint) => bigint) | null;",
-                                    "export type Triple = [bigint, string, boolean];",
-                                    "export type Single = [bigint];",
-                                    "export type IntFut = Promise<bigint>;",
-                                    "export type AnyFut = Promise<any>;",
-                                    "export type PureThunk = (() => bigint);",
-                                    "export type IoCb = ((a0: bigint) => string);",
-                                    "export type RetOne = bigint;",
-                                    "export type RetTwo = [bigint, string];",
-                                    "export function singleVal(n: bigint): bigint {\n  return n;",
-                                    "const a: bigint = singleVal(n);",
-                                    "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
-                                    "const [a, b]: [bigint, string] = pairVals(n);",
-                                    "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
-                                    "const add = ((x: bigint, y: any): bigint => {",
-                                    "const inc = ((z: bigint) => {",
-                                    "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
-                                    "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
-                                ),
-                                a__no("optionMap<A, B,")
-                            ),
-                            RsChk = xar_st_m_chk(
-                                rs,
-                                a__has(
-                                    "pub type MaybeInt = Option<i64>;",
-                                    "pub type Triple = (i64, String, bool);",
-                                    "pub type Single = (i64,);",
-                                    "pub type IntFut = Future<i64>;",
-                                    "pub type AnyFut = Future<Value>;",
-                                    "pub type PureThunk = Box<dyn Fn() -> i64>;",
-                                    "pub type IoCb = Box<dyn Fn(i64) -> String>;",
-                                    "pub type RetOne = i64;",
-                                    "pub type RetTwo = (i64, String);",
-                                    "let (a, b): (i64, String) = pair_vals(n);",
-                                    "let (c, d): (i64, _) = (a, b.len());",
-                                    "let add = (|x: i64, y| -> i64 {",
-                                    "let inc = (|z: i64| {",
-                                    "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
-                                    "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
-                                ),
-                                a__no("option_map<A, B,")
-                            ),
-                            GoChk = xar_st_m_chk(
-                                'go-out',
-                                a__has(
-                                    "type MaybeInt = *int64",
-                                    "type Triple = []any",
-                                    "type Single = []any",
-                                    "type IntFut = any",
-                                    "type AnyFut = any",
-                                    "type PureThunk = func() int64",
-                                    "type IoCb = func(int64) string",
-                                    "type RetOne = int64",
-                                    "func emptyVals() any {",
-                                    "func maybeInc(x *int64, xs []*int64) *int64",
-                                    "func pairVals(n int64) (int64, string)",
-                                    "a, b := pairVals(n)",
-                                    "c, d := a, alLen(b)",
-                                    "add := func(x int64, y any) int64 {",
-                                    "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
-                                    "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
-                                ),
-                                a__no("optionMap[A any, B any,")
-                            ),
-                            ErlChk = xar_st_m_chk(
-                                'erl-out',
-                                a__has(
-                                    "-type effalias(A) :: fun((A) -> A).",
-                                    "-type maybeint() :: integer() | nil.",
-                                    "-type triple() :: {integer(), string(), boolean()}.",
-                                    "-type single() :: {integer()}.",
-                                    "-type intfut() :: any().",
-                                    "-type anyfut() :: any().",
-                                    "-type purethunk() :: fun(() -> integer()).",
-                                    "-type iocb() :: fun((integer()) -> string()).",
-                                    "-type retone() :: integer().",
-                                    "-type rettwo() :: {integer(), string()}.",
-                                    "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
-                                    "% -spec pair_vals(integer()) -> {integer(), string()}.",
-                                    "{values, A, B} = pair_vals(N)",
-                                    "Add = fun(X, Y) -> (X + Y) end",
-                                    "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
-                                    "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
-                                ),
-                                a__no("effalias(A,")
-                            ),
-                            CmpOk = case (not al_null(al_car(xar_parse_lisp('cmp-src')))) of
-                                true ->
-                                    case (not al_null(al_car(xar_parse_lisp('cmp-ast')))) of
-                                        true ->
-                                            case (not al_truthy(xar_str_contains_p('cmp-ast', "verylongreturntypename\n      nil"))) of
-                                                true ->
-                                                    case al_truthy(xar_has_all(
-                                                        'cmp-src',
-                                                        "(? i64)",
-                                                        "(tuple i64 str bool)",
-                                                        "(future i64)",
-                                                        "(fn () i64 ())",
-                                                        "(fn (a) b !e)",
-                                                        "(def (option-map a b !e)",
-                                                        "(lambda ((x i64) y) -> i64",
-                                                        "(bind ((a i64) (b str))"
-                                                    )) of
-                                                        true ->
-                                                            xar_has_all(
-                                                                'cmp-ast',
-                                                                "(? i64)",
-                                                                "(tuple i64 str bool)",
-                                                                "(future i64)",
-                                                                "(fn () i64 ())",
-                                                                "(fn (a) b !e)",
-                                                                "(def (option-map a b !e)",
-                                                                "(lambda ((x i64) y) -> i64",
-                                                                "(bind ((a i64) (b str))"
-                                                            );
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            Ok = case al_truthy('py-syn-ok') of
-                                true ->
-                                    case al_truthy('js-syn-ok') of
-                                        true ->
-                                            case al_truthy('ts-ok') of
-                                                true ->
-                                                    case al_truthy('go-ok') of
-                                                        true ->
-                                                            case al_truthy('erl-ok') of
-                                                                true ->
-                                                                    case al_truthy(PyRun) of
-                                                                        true ->
-                                                                            case al_truthy(JsRun) of
-                                                                                true ->
-                                                                                    case al_truthy(PyChk) of
-                                                                                        true ->
-                                                                                            case al_truthy(JsChk) of
-                                                                                                true ->
-                                                                                                    case al_truthy(TsChk) of
-                                                                                                        true ->
-                                                                                                            case al_truthy(RsChk) of
-                                                                                                                true ->
-                                                                                                                    case al_truthy(GoChk) of
-                                                                                                                        true ->
-                                                                                                                            case al_truthy(ErlChk) of true -> CmpOk; false -> nil end;
-                                                                                                                        false -> nil
-                                                                                                                    end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            xar_st_report(
-                                "t7-types-all-langs",
-                                Ok,
-                                case al_truthy(Ok) of
-                                    true -> ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" ++ xar_live_skip_note(PyDet, JsDet));
-                                    false ->
-                                        (xar_st_m_okstrs(
-                                    ("py-syn")('py-syn-ok', 'py-syn-err'),
-                                    ("js-syn")('js-syn-ok', 'js-syn-err'),
-                                    ("ts")('ts-ok', 'ts-err'),
-                                    ("go")('go-ok', 'go-err'),
-                                    ("erl")('erl-ok', 'erl-err')
-                                ) ++ " py-run=" ++ case al_truthy(PyRun) of
-                                    true -> "t";
-                                    false -> ("nil(" ++ PyDet ++ ")")
-                                end ++ " js-run=" ++ case al_truthy(JsRun) of
-                                    true -> "t";
-                                    false -> ("nil(" ++ JsDet ++ ")")
-                                end ++ xar_st_m_flags(
-                                    ("py")(PyChk),
-                                    ("js")(JsChk),
-                                    ("ts-c")(TsChk),
-                                    ("rs")(RsChk),
-                                    ("go-c")(GoChk),
-                                    ("erl-c")(ErlChk),
-                                    ("cmp")(CmpOk)
-                                ))
-                                end
-                            )
-                        end
-                    )
+                    a__has(
+                        "@typedef {(bigint | null)} MaybeInt",
+                        "@typedef {[bigint, string, boolean]} Triple",
+                        "@typedef {Promise<bigint>} IntFut",
+                        "@typedef {Promise<any>} AnyFut",
+                        "const [a, b] = pairVals(n);",
+                        "const [c, d] = [a, al_len(b)];",
+                        "const a = singleVal(n);",
+                        "const add = ((x, y) => {",
+                        "@template A, B",
+                        "@caps !e",
+                        "function optionMap(o, f)"
+                    ),
+                    a__no("@template A, B,", "@caps (!reset !buf)")
+                ),
+                TsChk = xar_st_m_chk(
+                    ts,
+                    a__has(
+                        "export type MaybeInt = bigint | null;",
+                        "export type MaybeFn = ((a0: bigint) => bigint) | null;",
+                        "export type Triple = [bigint, string, boolean];",
+                        "export type Single = [bigint];",
+                        "export type IntFut = Promise<bigint>;",
+                        "export type AnyFut = Promise<any>;",
+                        "export type PureThunk = (() => bigint);",
+                        "export type IoCb = ((a0: bigint) => string);",
+                        "export type RetOne = bigint;",
+                        "export type RetTwo = [bigint, string];",
+                        "export function singleVal(n: bigint): bigint {\n  return n;",
+                        "const a: bigint = singleVal(n);",
+                        "export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
+                        "const [a, b]: [bigint, string] = pairVals(n);",
+                        "const [c, d]: [bigint, unknown] = [a, al_len(b)];",
+                        "const add = ((x: bigint, y: any): bigint => {",
+                        "const inc = ((z: bigint) => {",
+                        "/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
+                        "/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A"
+                    ),
+                    a__no("optionMap<A, B,")
+                ),
+                RsChk = xar_st_m_chk(
+                    rs,
+                    a__has(
+                        "pub type MaybeInt = Option<i64>;",
+                        "pub type Triple = (i64, String, bool);",
+                        "pub type Single = (i64,);",
+                        "pub type IntFut = Future<i64>;",
+                        "pub type AnyFut = Future<Value>;",
+                        "pub type PureThunk = Box<dyn Fn() -> i64>;",
+                        "pub type IoCb = Box<dyn Fn(i64) -> String>;",
+                        "pub type RetOne = i64;",
+                        "pub type RetTwo = (i64, String);",
+                        "let (a, b): (i64, String) = pair_vals(n);",
+                        "let (c, d): (i64, _) = (a, b.len());",
+                        "let add = (|x: i64, y| -> i64 {",
+                        "let inc = (|z: i64| {",
+                        "// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
+                        "// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A"
+                    ),
+                    a__no("option_map<A, B,")
+                ),
+                GoChk = xar_st_m_chk(
+                    'go-out',
+                    a__has(
+                        "type MaybeInt = *int64",
+                        "type Triple = []any",
+                        "type Single = []any",
+                        "type IntFut = any",
+                        "type AnyFut = any",
+                        "type PureThunk = func() int64",
+                        "type IoCb = func(int64) string",
+                        "type RetOne = int64",
+                        "func emptyVals() any {",
+                        "func maybeInc(x *int64, xs []*int64) *int64",
+                        "func pairVals(n int64) (int64, string)",
+                        "a, b := pairVals(n)",
+                        "c, d := a, alLen(b)",
+                        "add := func(x int64, y any) int64 {",
+                        "// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
+                        "// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A"
+                    ),
+                    a__no("optionMap[A any, B any,")
+                ),
+                ErlChk = xar_st_m_chk(
+                    'erl-out',
+                    a__has(
+                        "-type effalias(A) :: fun((A) -> A).",
+                        "-type maybeint() :: integer() | nil.",
+                        "-type triple() :: {integer(), string(), boolean()}.",
+                        "-type single() :: {integer()}.",
+                        "-type intfut() :: any().",
+                        "-type anyfut() :: any().",
+                        "-type purethunk() :: fun(() -> integer()).",
+                        "-type iocb() :: fun((integer()) -> string()).",
+                        "-type retone() :: integer().",
+                        "-type rettwo() :: {integer(), string()}.",
+                        "% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
+                        "% -spec pair_vals(integer()) -> {integer(), string()}.",
+                        "{values, A, B} = pair_vals(N)",
+                        "Add = fun(X, Y) -> (X + Y) end",
+                        "% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
+                        "% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A."
+                    ),
+                    a__no("effalias(A,")
+                ),
+                CmpOk = case (not al_null(al_car(xar_parse_lisp('cmp-src')))) of
+                    true ->
+                        case (not al_null(al_car(xar_parse_lisp('cmp-ast')))) of
+                            true ->
+                                case (not al_truthy(xar_str_contains_p('cmp-ast', "verylongreturntypename\n      nil"))) of
+                                    true ->
+                                        case al_truthy(xar_has_all(
+                                            'cmp-src',
+                                            "(? i64)",
+                                            "(tuple i64 str bool)",
+                                            "(future i64)",
+                                            "(fn () i64 ())",
+                                            "(fn (a) b !e)",
+                                            "(def (option-map a b !e)",
+                                            "(lambda ((x i64) y) -> i64",
+                                            "(bind ((a i64) (b str))"
+                                        )) of
+                                            true ->
+                                                xar_has_all(
+                                                    'cmp-ast',
+                                                    "(? i64)",
+                                                    "(tuple i64 str bool)",
+                                                    "(future i64)",
+                                                    "(fn () i64 ())",
+                                                    "(fn (a) b !e)",
+                                                    "(def (option-map a b !e)",
+                                                    "(lambda ((x i64) y) -> i64",
+                                                    "(bind ((a i64) (b str))"
+                                                );
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end,
+                Ok = case al_truthy('py-syn-ok') of
+                    true ->
+                        case al_truthy('js-syn-ok') of
+                            true ->
+                                case al_truthy('ts-ok') of
+                                    true ->
+                                        case al_truthy('go-ok') of
+                                            true ->
+                                                case al_truthy('erl-ok') of
+                                                    true ->
+                                                        case al_truthy(PyRun) of
+                                                            true ->
+                                                                case al_truthy(JsRun) of
+                                                                    true ->
+                                                                        case al_truthy(PyChk) of
+                                                                            true ->
+                                                                                case al_truthy(JsChk) of
+                                                                                    true ->
+                                                                                        case al_truthy(TsChk) of
+                                                                                            true ->
+                                                                                                case al_truthy(RsChk) of
+                                                                                                    true ->
+                                                                                                        case al_truthy(GoChk) of
+                                                                                                            true ->
+                                                                                                                case al_truthy(ErlChk) of true -> CmpOk; false -> nil end;
+                                                                                                            false -> nil
+                                                                                                        end;
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end;
+                    false -> nil
+                end,
+                xar_st_report(
+                    "t7-types-all-langs",
+                    Ok,
+                    case al_truthy(Ok) of
+                        true -> ("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok" ++ xar_live_skip_note(PyDet, JsDet));
+                        false ->
+                            (xar_st_m_okstrs(
+                        ("py-syn")('py-syn-ok', 'py-syn-err'),
+                        ("js-syn")('js-syn-ok', 'js-syn-err'),
+                        ("ts")('ts-ok', 'ts-err'),
+                        ("go")('go-ok', 'go-err'),
+                        ("erl")('erl-ok', 'erl-err')
+                    ) ++ " py-run=" ++ case al_truthy(PyRun) of
+                        true -> "t";
+                        false -> ("nil(" ++ PyDet ++ ")")
+                    end ++ " js-run=" ++ case al_truthy(JsRun) of
+                        true -> "t";
+                        false -> ("nil(" ++ JsDet ++ ")")
+                    end ++ xar_st_m_flags(
+                        ("py")(PyChk),
+                        ("js")(JsChk),
+                        ("ts-c")(TsChk),
+                        ("rs")(RsChk),
+                        ("go-c")(GoChk),
+                        ("erl-c")(ErlChk),
+                        ("cmp")(CmpOk)
+                    ))
+                    end
                 )
-            )
+            end)))
     end.
 
 %% Compute the longest single line length in a rendered output string for readability checks.
@@ -1015,146 +962,142 @@ xar_st_neon_r1_r9(Td) ->
         al_null(al_car(P9))) of
         true -> {values, nil, "parse error in r1-r9 fixtures"};
         false ->
-            xar_st_m_render(
-                al_cdr(P1),
-                (r1_js("js"))(r1_ts("ts"), r1_go("go")),
-                begin
-                    R2Erl = xar_st_m_r(al_cdr(P2), "erl", nil),
-                    R2Rs = xar_st_m_r(al_cdr(P2r), "rust", nil),
-                    R2Go = xar_st_m_r(al_cdr(P2), "go", nil),
-                    R3Ts = xar_st_m_rs(SR3, al_cdr(P3), "ts", nil),
-                    R456Erl = xar_st_m_rs(SR456, al_cdr(P456), "erl", nil),
-                    R7Py = xar_st_m_r(al_cdr(P7), "py", nil),
+            xar_st_m_render(al_cdr(P1), (r1_js("js"))(r1_ts("ts"), r1_go("go")), begin
+                R2Erl = xar_st_m_r(al_cdr(P2), "erl", nil),
+                R2Rs = xar_st_m_r(al_cdr(P2r), "rust", nil),
+                R2Go = xar_st_m_r(al_cdr(P2), "go", nil),
+                R3Ts = xar_st_m_rs(SR3, al_cdr(P3), "ts", nil),
+                R456Erl = xar_st_m_rs(SR456, al_cdr(P456), "erl", nil),
+                R7Py = xar_st_m_r(al_cdr(P7), "py", nil),
+                xar_st_m_render(
+                    al_cdr(P8),
+                    (r8_py("py"))(r8_js("js"), r8_go("go"), r8_erl("erl")),
                     xar_st_m_render(
-                        al_cdr(P8),
-                        (r8_py("py"))(r8_js("js"), r8_go("go"), r8_erl("erl")),
-                        xar_st_m_render(
-                            al_cdr(P9),
-                            (r9_py("py"))(r9_go("go"), r9_erl("erl")),
-                            begin
-                                FR1js = xar_path_join(Td, "r1.js"),
-                                FR1ts = xar_path_join(Td, "r1.ts"),
-                                FR1go = xar_path_join(Td, "r1.go"),
-                                FR3ts = xar_path_join(Td, "r3.ts"),
-                                write_file(FR1js, 'r1-js'),
-                                write_file(FR1ts, 'r1-ts'),
-                                write_file(FR1go, 'r1-go'),
-                                write_file(FR3ts, R3Ts),
-                                {values, Ok1j, E1j} = xar_validate_js(FR1js),
-                                {values, Ok1t, E1t} = xar_validate_ts(FR1ts),
-                                {values, Ok1g, E1g} = xar_validate_go(FR1go),
-                                {values, Ok2e, E2e} = xar_st_check_erl_str(Td, R2Erl),
-                                {values, Ok3t, E3t} = xar_validate_ts(FR3ts),
-                                {values, Ok456, E456} = xar_st_check_erl_str(Td, R456Erl),
-                                {values, Ok8e, E8e} = xar_st_check_erl_str(Td, 'r8-erl'),
-                                {values, Ok9e, E9e} = xar_st_check_erl_str(Td, 'r9-erl'),
-                                xar_safe_unlink(FR1js),
-                                xar_safe_unlink(FR1ts),
-                                xar_safe_unlink(FR1go),
-                                xar_safe_unlink(FR3ts),
-                                Ok7 = xar_st_run_py(Td, "r7 wildcard", R7Py, "print(main())", "2"),
-                                Ok8p = xar_st_run_py(Td, "r8 f64-vec py", 'r8-py', "print(main())", "[2, 2.5]"),
-                                Nodeb = xar_which_cached("node", Td),
-                                Ok8j = xar_exec_expect_ok(
-                                    "node",
-                                    Nodeb,
-                                    [Nodeb, "-"],
-                                    ('r8-js' ++ "\nconsole.log(main().map(String).join(','));\n"),
-                                    "2,2.5",
-                                    "r8 f64-vec js",
-                                    (Td ++ "/x")
-                                ),
-                                TxtOk = case al_truthy(xar_st_m_chk(
-                                    R2Rs,
-                                    a__has("#[repr(transparent)]", "pub struct Score(pub i64);"),
-                                    a__no("newtype(", "al_toplevel")
-                                )) of
-                                    true ->
-                                        case al_truthy(xar_str_contains_p(R2Erl, "[quasiquote, ['+', [unquote, X], 1]]")) of
-                                            true ->
-                                                case al_truthy(xar_str_contains_p(R2Go, "alList(alSym(\"unquote\"), alUnquote(x))")) of
-                                                    true ->
-                                                        case al_truthy(xar_st_m_chk(
-                                                            R3Ts,
-                                                            a__has("adt.core.unwrapOr(adt.core.Some(7n), 0n)"),
-                                                            a__no("import adt = adt.core;")
-                                                        )) of
-                                                            true ->
-                                                                case al_truthy(xar_st_m_chk(R456Erl, a__has("make_pair2(A1, A1_1)"), a__no("ri22b_p(X)"))) of
-                                                                    true ->
-                                                                        case al_truthy(xar_str_contains_p('r8-go', "alVecFromList(")) of
-                                                                            true ->
-                                                                                case al_truthy(xar_has_all('r9-py', "def sum_all(a, *xs):", "def m_var(*xs):")) of
-                                                                                    true ->
-                                                                                        case al_truthy(xar_has_all('r9-go', "func sumAll(a any, xs ...any) any", "func mVar(xs ...any) any")) of
-                                                                                            true ->
-                                                                                                xar_has_all('r9-erl', "sum_all(1, [2, 3])", "m_var([4, 5, 6])");
-                                                                                            false -> nil
-                                                                                        end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end,
-                                AllOk = case al_truthy(Ok1j) of
-                                    true ->
-                                        case al_truthy(Ok1t) of
-                                            true ->
-                                                case al_truthy(Ok1g) of
-                                                    true ->
-                                                        case al_truthy(Ok2e) of
-                                                            true ->
-                                                                case al_truthy(Ok3t) of
-                                                                    true ->
-                                                                        case al_truthy(Ok456) of
-                                                                            true ->
-                                                                                case al_truthy(Ok8e) of
-                                                                                    true ->
-                                                                                        case al_truthy(Ok9e) of
-                                                                                            true ->
-                                                                                                case al_truthy(Ok7) of
-                                                                                                    true ->
-                                                                                                        case al_truthy(Ok8p) of
-                                                                                                            true ->
-                                                                                                                case al_truthy(Ok8j) of true -> TxtOk; false -> nil end;
-                                                                                                            false -> nil
-                                                                                                        end;
-                                                                                                    false -> nil
-                                                                                                end;
-                                                                                            false -> nil
-                                                                                        end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end,
-                                {values, AllOk, case al_truthy(AllOk) of
-                                true -> "";
-                                false -> ("r1-r9[1j=" ++ xar_okstr(Ok1j, E1j) ++ " 1t=" ++ xar_okstr(Ok1t, E1t) ++ " 1g=" ++ xar_okstr(Ok1g, E1g) ++ " 2e=" ++ xar_okstr(Ok2e, E2e) ++ " 3t=" ++ xar_okstr(Ok3t, E3t) ++ " 456=" ++ xar_okstr(Ok456, E456) ++ " 8e=" ++ xar_okstr(Ok8e, E8e) ++ " 9e=" ++ xar_okstr(Ok9e, E9e) ++ xar_st_m_flags(("7")(Ok7), ("8p")(Ok8p), ("8j")(Ok8j), ("txt")(TxtOk)) ++ "]")
-                            end}
-                            end
-                        )
+                        al_cdr(P9),
+                        (r9_py("py"))(r9_go("go"), r9_erl("erl")),
+                        begin
+                            FR1js = xar_path_join(Td, "r1.js"),
+                            FR1ts = xar_path_join(Td, "r1.ts"),
+                            FR1go = xar_path_join(Td, "r1.go"),
+                            FR3ts = xar_path_join(Td, "r3.ts"),
+                            write_file(FR1js, 'r1-js'),
+                            write_file(FR1ts, 'r1-ts'),
+                            write_file(FR1go, 'r1-go'),
+                            write_file(FR3ts, R3Ts),
+                            {values, Ok1j, E1j} = xar_validate_js(FR1js),
+                            {values, Ok1t, E1t} = xar_validate_ts(FR1ts),
+                            {values, Ok1g, E1g} = xar_validate_go(FR1go),
+                            {values, Ok2e, E2e} = xar_st_check_erl_str(Td, R2Erl),
+                            {values, Ok3t, E3t} = xar_validate_ts(FR3ts),
+                            {values, Ok456, E456} = xar_st_check_erl_str(Td, R456Erl),
+                            {values, Ok8e, E8e} = xar_st_check_erl_str(Td, 'r8-erl'),
+                            {values, Ok9e, E9e} = xar_st_check_erl_str(Td, 'r9-erl'),
+                            xar_safe_unlink(FR1js),
+                            xar_safe_unlink(FR1ts),
+                            xar_safe_unlink(FR1go),
+                            xar_safe_unlink(FR3ts),
+                            Ok7 = xar_st_run_py(Td, "r7 wildcard", R7Py, "print(main())", "2"),
+                            Ok8p = xar_st_run_py(Td, "r8 f64-vec py", 'r8-py', "print(main())", "[2, 2.5]"),
+                            Nodeb = xar_which_cached("node", Td),
+                            Ok8j = xar_exec_expect_ok(
+                                "node",
+                                Nodeb,
+                                [Nodeb, "-"],
+                                ('r8-js' ++ "\nconsole.log(main().map(String).join(','));\n"),
+                                "2,2.5",
+                                "r8 f64-vec js",
+                                (Td ++ "/x")
+                            ),
+                            TxtOk = case al_truthy(xar_st_m_chk(
+                                R2Rs,
+                                a__has("#[repr(transparent)]", "pub struct Score(pub i64);"),
+                                a__no("newtype(", "al_toplevel")
+                            )) of
+                                true ->
+                                    case al_truthy(xar_str_contains_p(R2Erl, "[quasiquote, ['+', [unquote, X], 1]]")) of
+                                        true ->
+                                            case al_truthy(xar_str_contains_p(R2Go, "alList(alSym(\"unquote\"), alUnquote(x))")) of
+                                                true ->
+                                                    case al_truthy(xar_st_m_chk(
+                                                        R3Ts,
+                                                        a__has("adt.core.unwrapOr(adt.core.Some(7n), 0n)"),
+                                                        a__no("import adt = adt.core;")
+                                                    )) of
+                                                        true ->
+                                                            case al_truthy(xar_st_m_chk(R456Erl, a__has("make_pair2(A1, A1_1)"), a__no("ri22b_p(X)"))) of
+                                                                true ->
+                                                                    case al_truthy(xar_str_contains_p('r8-go', "alVecFromList(")) of
+                                                                        true ->
+                                                                            case al_truthy(xar_has_all('r9-py', "def sum_all(a, *xs):", "def m_var(*xs):")) of
+                                                                                true ->
+                                                                                    case al_truthy(xar_has_all('r9-go', "func sumAll(a any, xs ...any) any", "func mVar(xs ...any) any")) of
+                                                                                        true ->
+                                                                                            xar_has_all('r9-erl', "sum_all(1, [2, 3])", "m_var([4, 5, 6])");
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end,
+                            AllOk = case al_truthy(Ok1j) of
+                                true ->
+                                    case al_truthy(Ok1t) of
+                                        true ->
+                                            case al_truthy(Ok1g) of
+                                                true ->
+                                                    case al_truthy(Ok2e) of
+                                                        true ->
+                                                            case al_truthy(Ok3t) of
+                                                                true ->
+                                                                    case al_truthy(Ok456) of
+                                                                        true ->
+                                                                            case al_truthy(Ok8e) of
+                                                                                true ->
+                                                                                    case al_truthy(Ok9e) of
+                                                                                        true ->
+                                                                                            case al_truthy(Ok7) of
+                                                                                                true ->
+                                                                                                    case al_truthy(Ok8p) of
+                                                                                                        true ->
+                                                                                                            case al_truthy(Ok8j) of true -> TxtOk; false -> nil end;
+                                                                                                        false -> nil
+                                                                                                    end;
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end,
+                            {values, AllOk, case al_truthy(AllOk) of
+                            true -> "";
+                            false -> ("r1-r9[1j=" ++ xar_okstr(Ok1j, E1j) ++ " 1t=" ++ xar_okstr(Ok1t, E1t) ++ " 1g=" ++ xar_okstr(Ok1g, E1g) ++ " 2e=" ++ xar_okstr(Ok2e, E2e) ++ " 3t=" ++ xar_okstr(Ok3t, E3t) ++ " 456=" ++ xar_okstr(Ok456, E456) ++ " 8e=" ++ xar_okstr(Ok8e, E8e) ++ " 9e=" ++ xar_okstr(Ok9e, E9e) ++ xar_st_m_flags(("7")(Ok7), ("8p")(Ok8p), ("8j")(Ok8j), ("txt")(TxtOk)) ++ "]")
+                        end}
+                        end
                     )
-                end
-            )
+                )
+            end)
     end.
 
 %% Compile and execute an Erlang rendered module via `erlc` + `erl -noshell`, checking output equals
@@ -1236,146 +1179,141 @@ xar_st_neon_r10_r17(Td) ->
             R11Go = xar_st_m_rgo(SR11, al_cdr(P11), nil),
             R12Py = xar_st_m_rs(SR12Py, al_cdr(P12p), "py", nil),
             R12Erl = xar_st_m_rs(SR12Erl, al_cdr(P12e), "erl", nil),
-            xar_st_m_render_src(
-                SR13,
-                al_cdr(P13),
-                (r13_py("py"))(r13_go(':go')),
-                begin
-                    R14Py = xar_st_m_r(al_cdr(P14), "py", nil),
-                    R15Js = xar_st_m_r(al_cdr(P15), "js", nil),
-                    xar_st_m_render(
-                        al_cdr(P16),
-                        (r16_go("go"))(r16_erl("erl")),
-                        begin
-                            R17Out = xar_st_m_rcmp_src(SR17Cmp, al_cdr(P17c), al_put(#{}, "annotate", true)),
-                            F11 = xar_path_join(Td, "r11.go"),
-                            F12p = xar_path_join(Td, "r12.py"),
-                            F13g = xar_path_join(Td, "r13.go"),
-                            F16g = xar_path_join(Td, "r16.go"),
-                            write_file(F11, R11Go),
-                            write_file(F12p, R12Py),
-                            write_file(F13g, 'r13-go'),
-                            write_file(F16g, 'r16-go'),
-                            {values, Ok10, E10} = xar_st_check_erl_str(Td, R10Erl),
-                            {values, Ok11, E11} = xar_validate_go(F11),
-                            {values, Ok12p, E12p} = xar_validate_py(F12p),
-                            {values, Ok12e, E12e} = xar_st_check_erl_str(Td, R12Erl),
-                            {values, Ok13g, E13g} = xar_validate_go(F13g),
-                            {values, Ok16g, E16g} = xar_validate_go(F16g),
-                            {values, Ok16e, E16e} = xar_st_check_erl_str(Td, 'r16-erl'),
-                            xar_safe_unlink(F11),
-                            xar_safe_unlink(F12p),
-                            xar_safe_unlink(F13g),
-                            xar_safe_unlink(F16g),
-                            Ok10r = xar_st_run_erl(Td, "r10 erl huge f64", R10Erl, "alien_mod:main()", "[al_inf,al_neg_inf,1]"),
-                            Ok13p = xar_st_run_py(Td, "r13 py gbox", 'r13-py', "print(main())", "9"),
-                            Ok14p = xar_st_run_py(Td, "r14 py f64div", R14Py, "print(main())", "[inf, 7]"),
-                            Nodeb = xar_which_cached("node", Td),
-                            Ok15j = xar_exec_expect_ok(
-                                "node",
-                                Nodeb,
-                                [Nodeb, "-"],
-                                (R15Js ++ "\nconsole.log(main().join(','));\n"),
-                                "list,vec,miss",
-                                "r15 js quote match",
-                                (Td ++ "/x")
-                            ),
-                            Ok17b = xar_st_r17_improper_case_ok(al_cdr(P17b), ["py", "js", "ts", "rust", "go", "erl"]),
-                            TxtOk = case al_truthy(xar_has_all(R10Erl, "al_f64(", "error:badarg ->", "_h")) of
-                                true ->
-                                    case al_truthy(xar_has_all(
-                                        R11Go,
-                                        "if __xar_v, ok := __xar_m.(Va); ok",
-                                        "if __xar_v, ok := __xar_m.(Vb); ok",
-                                        "x := __xar_v.V"
-                                    )) of
-                                        true ->
-                                            case (bytes_find_byte(R12Py, 0, 0) < 0) of
-                                                true ->
-                                                    case (not al_truthy(xar_str_contains_p('r13-py', "GBox = GBox[A]"))) of
-                                                        true ->
-                                                            case al_truthy(xar_st_m_chk('r13-go', a__has("GBox[int64]{V: 9}"), a__no("type GBox[A any] interface"))) of
-                                                                true ->
-                                                                    case al_truthy(xar_has_all(R14Py, "from __future__ import annotations", "al_div(1.0, 0.0)")) of
-                                                                        true ->
-                                                                            case al_truthy(xar_str_contains_p(R15Js, "al_equal(")) of
-                                                                                true ->
-                                                                                    case al_truthy(xar_str_contains_p('r16-go', "alShl(1, 64)")) of
-                                                                                        true ->
-                                                                                            case al_truthy(xar_has_all('r16-erl', "(64 band 63)", "al_cons(1, T)")) of
-                                                                                                true ->
-                                                                                                    xar_has_all(R17Out, "; Alien: (defun f (x)", "(def f (x) (cat x \"!\"))");
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            AllOk = case al_truthy(Ok10) of
-                                true ->
-                                    case al_truthy(Ok10r) of
-                                        true ->
-                                            case al_truthy(Ok11) of
-                                                true ->
-                                                    case al_truthy(Ok12p) of
-                                                        true ->
-                                                            case al_truthy(Ok12e) of
-                                                                true ->
-                                                                    case al_truthy(Ok13g) of
-                                                                        true ->
-                                                                            case al_truthy(Ok16g) of
-                                                                                true ->
-                                                                                    case al_truthy(Ok16e) of
-                                                                                        true ->
-                                                                                            case al_truthy(Ok13p) of
-                                                                                                true ->
-                                                                                                    case al_truthy(Ok14p) of
-                                                                                                        true ->
-                                                                                                            case al_truthy(Ok15j) of
-                                                                                                                true ->
-                                                                                                                    case al_truthy(Ok17b) of true -> TxtOk; false -> nil end;
-                                                                                                                false -> nil
-                                                                                                            end;
-                                                                                                        false -> nil
-                                                                                                    end;
-                                                                                                false -> nil
-                                                                                            end;
-                                                                                        false -> nil
-                                                                                    end;
-                                                                                false -> nil
-                                                                            end;
-                                                                        false -> nil
-                                                                    end;
-                                                                false -> nil
-                                                            end;
-                                                        false -> nil
-                                                    end;
-                                                false -> nil
-                                            end;
-                                        false -> nil
-                                    end;
-                                false -> nil
-                            end,
-                            {values, AllOk, case al_truthy(AllOk) of
-                            true -> "";
-                            false -> ("r10-r17[10=" ++ xar_okstr(Ok10, E10) ++ " 10r=" ++ xar_st_m_tf(Ok10r) ++ " 11=" ++ xar_okstr(Ok11, E11) ++ " 12p=" ++ xar_okstr(Ok12p, E12p) ++ " 12e=" ++ xar_okstr(Ok12e, E12e) ++ " 13g=" ++ xar_okstr(Ok13g, E13g) ++ " 16g=" ++ xar_okstr(Ok16g, E16g) ++ " 16e=" ++ xar_okstr(Ok16e, E16e) ++ xar_st_m_flags(("13p")(Ok13p), ("14p")(Ok14p), ("15j")(Ok15j), ("17b")(Ok17b), ("txt")(TxtOk)) ++ "]")
-                        end}
-                        end
-                    )
-                end
-            )
+            xar_st_m_render_src(SR13, al_cdr(P13), (r13_py("py"))(r13_go(':go')), begin
+                R14Py = xar_st_m_r(al_cdr(P14), "py", nil),
+                R15Js = xar_st_m_r(al_cdr(P15), "js", nil),
+                xar_st_m_render(
+                    al_cdr(P16),
+                    (r16_go("go"))(r16_erl("erl")),
+                    begin
+                        R17Out = xar_st_m_rcmp_src(SR17Cmp, al_cdr(P17c), al_put(#{}, "annotate", true)),
+                        F11 = xar_path_join(Td, "r11.go"),
+                        F12p = xar_path_join(Td, "r12.py"),
+                        F13g = xar_path_join(Td, "r13.go"),
+                        F16g = xar_path_join(Td, "r16.go"),
+                        write_file(F11, R11Go),
+                        write_file(F12p, R12Py),
+                        write_file(F13g, 'r13-go'),
+                        write_file(F16g, 'r16-go'),
+                        {values, Ok10, E10} = xar_st_check_erl_str(Td, R10Erl),
+                        {values, Ok11, E11} = xar_validate_go(F11),
+                        {values, Ok12p, E12p} = xar_validate_py(F12p),
+                        {values, Ok12e, E12e} = xar_st_check_erl_str(Td, R12Erl),
+                        {values, Ok13g, E13g} = xar_validate_go(F13g),
+                        {values, Ok16g, E16g} = xar_validate_go(F16g),
+                        {values, Ok16e, E16e} = xar_st_check_erl_str(Td, 'r16-erl'),
+                        xar_safe_unlink(F11),
+                        xar_safe_unlink(F12p),
+                        xar_safe_unlink(F13g),
+                        xar_safe_unlink(F16g),
+                        Ok10r = xar_st_run_erl(Td, "r10 erl huge f64", R10Erl, "alien_mod:main()", "[al_inf,al_neg_inf,1]"),
+                        Ok13p = xar_st_run_py(Td, "r13 py gbox", 'r13-py', "print(main())", "9"),
+                        Ok14p = xar_st_run_py(Td, "r14 py f64div", R14Py, "print(main())", "[inf, 7]"),
+                        Nodeb = xar_which_cached("node", Td),
+                        Ok15j = xar_exec_expect_ok(
+                            "node",
+                            Nodeb,
+                            [Nodeb, "-"],
+                            (R15Js ++ "\nconsole.log(main().join(','));\n"),
+                            "list,vec,miss",
+                            "r15 js quote match",
+                            (Td ++ "/x")
+                        ),
+                        Ok17b = xar_st_r17_improper_case_ok(al_cdr(P17b), ["py", "js", "ts", "rust", "go", "erl"]),
+                        TxtOk = case al_truthy(xar_has_all(R10Erl, "al_f64(", "error:badarg ->", "_h")) of
+                            true ->
+                                case al_truthy(xar_has_all(
+                                    R11Go,
+                                    "if __xar_v, ok := __xar_m.(Va); ok",
+                                    "if __xar_v, ok := __xar_m.(Vb); ok",
+                                    "x := __xar_v.V"
+                                )) of
+                                    true ->
+                                        case (bytes_find_byte(R12Py, 0, 0) < 0) of
+                                            true ->
+                                                case (not al_truthy(xar_str_contains_p('r13-py', "GBox = GBox[A]"))) of
+                                                    true ->
+                                                        case al_truthy(xar_st_m_chk('r13-go', a__has("GBox[int64]{V: 9}"), a__no("type GBox[A any] interface"))) of
+                                                            true ->
+                                                                case al_truthy(xar_has_all(R14Py, "from __future__ import annotations", "al_div(1.0, 0.0)")) of
+                                                                    true ->
+                                                                        case al_truthy(xar_str_contains_p(R15Js, "al_equal(")) of
+                                                                            true ->
+                                                                                case al_truthy(xar_str_contains_p('r16-go', "alShl(1, 64)")) of
+                                                                                    true ->
+                                                                                        case al_truthy(xar_has_all('r16-erl', "(64 band 63)", "al_cons(1, T)")) of
+                                                                                            true ->
+                                                                                                xar_has_all(R17Out, "; Alien: (defun f (x)", "(def f (x) (cat x \"!\"))");
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end,
+                        AllOk = case al_truthy(Ok10) of
+                            true ->
+                                case al_truthy(Ok10r) of
+                                    true ->
+                                        case al_truthy(Ok11) of
+                                            true ->
+                                                case al_truthy(Ok12p) of
+                                                    true ->
+                                                        case al_truthy(Ok12e) of
+                                                            true ->
+                                                                case al_truthy(Ok13g) of
+                                                                    true ->
+                                                                        case al_truthy(Ok16g) of
+                                                                            true ->
+                                                                                case al_truthy(Ok16e) of
+                                                                                    true ->
+                                                                                        case al_truthy(Ok13p) of
+                                                                                            true ->
+                                                                                                case al_truthy(Ok14p) of
+                                                                                                    true ->
+                                                                                                        case al_truthy(Ok15j) of
+                                                                                                            true ->
+                                                                                                                case al_truthy(Ok17b) of true -> TxtOk; false -> nil end;
+                                                                                                            false -> nil
+                                                                                                        end;
+                                                                                                    false -> nil
+                                                                                                end;
+                                                                                            false -> nil
+                                                                                        end;
+                                                                                    false -> nil
+                                                                                end;
+                                                                            false -> nil
+                                                                        end;
+                                                                    false -> nil
+                                                                end;
+                                                            false -> nil
+                                                        end;
+                                                    false -> nil
+                                                end;
+                                            false -> nil
+                                        end;
+                                    false -> nil
+                                end;
+                            false -> nil
+                        end,
+                        {values, AllOk, case al_truthy(AllOk) of
+                        true -> "";
+                        false -> ("r10-r17[10=" ++ xar_okstr(Ok10, E10) ++ " 10r=" ++ xar_st_m_tf(Ok10r) ++ " 11=" ++ xar_okstr(Ok11, E11) ++ " 12p=" ++ xar_okstr(Ok12p, E12p) ++ " 12e=" ++ xar_okstr(Ok12e, E12e) ++ " 13g=" ++ xar_okstr(Ok13g, E13g) ++ " 16g=" ++ xar_okstr(Ok16g, E16g) ++ " 16e=" ++ xar_okstr(Ok16e, E16e) ++ xar_st_m_flags(("13p")(Ok13p), ("14p")(Ok14p), ("15j")(Ok15j), ("17b")(Ok17b), ("txt")(TxtOk)) ++ "]")
+                    end}
+                    end
+                )
+            end)
     end.
 
 %% Regression suite covering all 17 renderer audit findings (R1 through R17) across Py/JS/TS/Rust/Go/Erlang/compact.
@@ -2075,70 +2013,60 @@ xar_st_w8_bug_render(Td) ->
         al_null(al_car(P3a))) of
         true -> xar_st_report("w8-bug-render", nil, "parse error in w8-bug-render self-test");
         false ->
-            xar_st_m_render_src(
-                S1,
-                al_cdr(P1),
-                (r1_py("py"))(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")),
-                xar_st_m_render_src(
-                    S1m,
-                    al_cdr(P1m),
-                    (r1m_py("py"))(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")),
-                    begin
-                        R2Cmp = xar_st_m_rcmp_src(S2, al_cdr(P2), nil),
-                        FPy = xar_path_join(Td, "w8_r1.py"),
-                        FJs = xar_path_join(Td, "w8_r1.js"),
-                        FTs = xar_path_join(Td, "w8_r1.ts"),
-                        FRs = xar_path_join(Td, "w8_r1.rs"),
-                        FGo = xar_path_join(Td, "w8_r1.go"),
-                        FmTs = xar_path_join(Td, "w8_r1m.ts"),
-                        FmRs = xar_path_join(Td, "w8_r1m.rs"),
-                        FmGo = xar_path_join(Td, "w8_r1m.go"),
-                        write_file(FPy, 'r1-py'),
-                        write_file(FJs, 'r1-js'),
-                        write_file(FTs, 'r1-ts'),
-                        write_file(FRs, 'r1-rs'),
-                        write_file(FGo, 'r1-go'),
-                        write_file(FmTs, 'r1m-ts'),
-                        write_file(FmRs, 'r1m-rs'),
-                        write_file(FmGo, 'r1m-go'),
-                        {values, Okp, Ep} = xar_validate_py(FPy),
-                        {values, Okj, Ej} = xar_validate_js(FJs),
-                        {values, Okt, Et} = xar_validate_ts(FTs),
-                        {values, Okr, Er} = xar_validate_rust(FRs, Td),
-                        {values, Okg, Eg} = xar_validate_go(FGo),
-                        {values, Oke, Ee} = xar_st_check_erl_str(Td, 'r1-er'),
-                        {values, Okmt, Emt} = xar_validate_ts(FmTs),
-                        {values, Okmr, Emr} = xar_validate_rust(FmRs, Td),
-                        {values, Okmg, Emg} = xar_validate_go(FmGo),
-                        xar_safe_unlink(FPy),
-                        xar_safe_unlink(FJs),
-                        xar_safe_unlink(FTs),
-                        xar_safe_unlink(FRs),
-                        xar_safe_unlink(FGo),
-                        xar_safe_unlink(FmTs),
-                        xar_safe_unlink(FmRs),
-                        xar_safe_unlink(FmGo),
-                        Rv3 = xar_st_render_all7(S3, al_cdr(P3)),
-                        Rv3m = xar_st_render_all7(S3m, al_cdr(P3m)),
-                        Rv3a = xar_st_render_all7(S3a, al_cdr(P3a)),
-                        {values, Ok3, E3} = xar_st_validate_all7(Td, "w8_s3", Rv3, true),
-                        {values, Ok3m, E3m} = xar_st_validate_all7(Td, "w8_s3m", Rv3m, true),
-                        {values, Ok3a, E3a} = xar_st_validate_all7(Td, "w8_s3a", Rv3a, nil),
-                        T1Ok = case al_truthy(xar_has_all('r1-py', "type TDivA =", "class SDivA:")) of
+            xar_st_m_render_src(S1, al_cdr(P1), (r1_py("py"))(r1_js("js"), r1_ts("ts"), r1_rs("rust"), r1_go("go"), r1_er("erl")), xar_st_m_render_src(S1m, al_cdr(P1m), (r1m_py("py"))(r1m_ts("ts"), r1m_rs("rust"), r1m_go("go")), begin
+                R2Cmp = xar_st_m_rcmp_src(S2, al_cdr(P2), nil),
+                FPy = xar_path_join(Td, "w8_r1.py"),
+                FJs = xar_path_join(Td, "w8_r1.js"),
+                FTs = xar_path_join(Td, "w8_r1.ts"),
+                FRs = xar_path_join(Td, "w8_r1.rs"),
+                FGo = xar_path_join(Td, "w8_r1.go"),
+                FmTs = xar_path_join(Td, "w8_r1m.ts"),
+                FmRs = xar_path_join(Td, "w8_r1m.rs"),
+                FmGo = xar_path_join(Td, "w8_r1m.go"),
+                write_file(FPy, 'r1-py'),
+                write_file(FJs, 'r1-js'),
+                write_file(FTs, 'r1-ts'),
+                write_file(FRs, 'r1-rs'),
+                write_file(FGo, 'r1-go'),
+                write_file(FmTs, 'r1m-ts'),
+                write_file(FmRs, 'r1m-rs'),
+                write_file(FmGo, 'r1m-go'),
+                {values, Okp, Ep} = xar_validate_py(FPy),
+                {values, Okj, Ej} = xar_validate_js(FJs),
+                {values, Okt, Et} = xar_validate_ts(FTs),
+                {values, Okr, Er} = xar_validate_rust(FRs, Td),
+                {values, Okg, Eg} = xar_validate_go(FGo),
+                {values, Oke, Ee} = xar_st_check_erl_str(Td, 'r1-er'),
+                {values, Okmt, Emt} = xar_validate_ts(FmTs),
+                {values, Okmr, Emr} = xar_validate_rust(FmRs, Td),
+                {values, Okmg, Emg} = xar_validate_go(FmGo),
+                xar_safe_unlink(FPy),
+                xar_safe_unlink(FJs),
+                xar_safe_unlink(FTs),
+                xar_safe_unlink(FRs),
+                xar_safe_unlink(FGo),
+                xar_safe_unlink(FmTs),
+                xar_safe_unlink(FmRs),
+                xar_safe_unlink(FmGo),
+                Rv3 = xar_st_render_all7(S3, al_cdr(P3)),
+                Rv3m = xar_st_render_all7(S3m, al_cdr(P3m)),
+                Rv3a = xar_st_render_all7(S3a, al_cdr(P3a)),
+                {values, Ok3, E3} = xar_st_validate_all7(Td, "w8_s3", Rv3, true),
+                {values, Ok3m, E3m} = xar_st_validate_all7(Td, "w8_s3m", Rv3m, true),
+                {values, Ok3a, E3a} = xar_st_validate_all7(Td, "w8_s3a", Rv3a, nil),
+                T1Ok = case al_truthy(xar_has_all('r1-py', "type TDivA =", "class SDivA:")) of
+                    true ->
+                        case al_truthy(xar_has_all('r1-js', "TDivA", "class SDivA")) of
                             true ->
-                                case al_truthy(xar_has_all('r1-js', "TDivA", "class SDivA")) of
+                                case al_truthy(xar_has_all('r1-ts', "export type TDivA =", "export interface SDivA")) of
                                     true ->
-                                        case al_truthy(xar_has_all('r1-ts', "export type TDivA =", "export interface SDivA")) of
+                                        case al_truthy(xar_has_all('r1-rs', "pub type TDivA =", "pub struct SDivA")) of
                                             true ->
-                                                case al_truthy(xar_has_all('r1-rs', "pub type TDivA =", "pub struct SDivA")) of
+                                                case al_truthy(xar_has_all('r1-go', "type TDivA =", "type SDivA struct")) of
                                                     true ->
-                                                        case al_truthy(xar_has_all('r1-go', "type TDivA =", "type SDivA struct")) of
-                                                            true ->
-                                                                ((not al_truthy(xar_str_contains_p('r1-py', "t.TDivA"))) andalso
-                                                                    (not al_truthy(xar_str_contains_p('r1-rs', "t::TDivA"))) andalso
-                                                                    (not al_truthy(xar_str_contains_p('r1-go', "t.TDivA"))));
-                                                            false -> nil
-                                                        end;
+                                                        ((not al_truthy(xar_str_contains_p('r1-py', "t.TDivA"))) andalso
+                                                            (not al_truthy(xar_str_contains_p('r1-rs', "t::TDivA"))) andalso
+                                                            (not al_truthy(xar_str_contains_p('r1-go', "t.TDivA"))));
                                                     false -> nil
                                                 end;
                                             false -> nil
@@ -2146,67 +2074,67 @@ xar_st_w8_bug_render(Td) ->
                                     false -> nil
                                 end;
                             false -> nil
-                        end,
-                        TmOk = case al_truthy(xar_has_all('r1m-py', "type MDivA =", "M__MyStruct")) of
+                        end;
+                    false -> nil
+                end,
+                TmOk = case al_truthy(xar_has_all('r1m-py', "type MDivA =", "M__MyStruct")) of
+                    true ->
+                        case al_truthy(xar_has_all('r1m-ts', "export type MDivA =", "m.MyStruct")) of
                             true ->
-                                case al_truthy(xar_has_all('r1m-ts', "export type MDivA =", "m.MyStruct")) of
+                                case al_truthy(xar_has_all('r1m-rs', "pub type MDivA =", "m::MyStruct")) of
                                     true ->
-                                        case al_truthy(xar_has_all('r1m-rs', "pub type MDivA =", "m::MyStruct")) of
-                                            true ->
-                                                xar_has_all('r1m-go', "type MDivA =", "M__MyStruct");
-                                            false -> nil
-                                        end;
+                                        xar_has_all('r1m-go', "type MDivA =", "M__MyStruct");
                                     false -> nil
                                 end;
                             false -> nil
-                        end,
-                        C2Ok = xar_st_m_chk(
-                            R2Cmp,
-                            a__has(
-                                "(def f ((x (map-get i64))) |->| (map-get i64) x)",
-                                "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
-                            ),
-                            a__no("(get i64)")
-                        ),
-                        SaOk = xar_st_w8_slash_adt_ok(Rv3),
-                        SmOk = xar_st_w8_slash_mod_ok(Rv3m, Rv3a),
-                        Cm = xar_st_w8_ctor_mangle(Td),
-                        CmOk = al_at(Cm, 0),
-                        AllOk = case al_truthy(Okp) of
+                        end;
+                    false -> nil
+                end,
+                C2Ok = xar_st_m_chk(
+                    R2Cmp,
+                    a__has(
+                        "(def f ((x (map-get i64))) |->| (map-get i64) x)",
+                        "(lambda ((x (map-get i64))) |->| (map-get i64) x)"
+                    ),
+                    a__no("(get i64)")
+                ),
+                SaOk = xar_st_w8_slash_adt_ok(Rv3),
+                SmOk = xar_st_w8_slash_mod_ok(Rv3m, Rv3a),
+                Cm = xar_st_w8_ctor_mangle(Td),
+                CmOk = al_at(Cm, 0),
+                AllOk = case al_truthy(Okp) of
+                    true ->
+                        case al_truthy(Okj) of
                             true ->
-                                case al_truthy(Okj) of
+                                case al_truthy(Okt) of
                                     true ->
-                                        case al_truthy(Okt) of
+                                        case al_truthy(Okr) of
                                             true ->
-                                                case al_truthy(Okr) of
+                                                case al_truthy(Okg) of
                                                     true ->
-                                                        case al_truthy(Okg) of
+                                                        case al_truthy(Oke) of
                                                             true ->
-                                                                case al_truthy(Oke) of
+                                                                case al_truthy(Okmt) of
                                                                     true ->
-                                                                        case al_truthy(Okmt) of
+                                                                        case al_truthy(Okmr) of
                                                                             true ->
-                                                                                case al_truthy(Okmr) of
+                                                                                case al_truthy(Okmg) of
                                                                                     true ->
-                                                                                        case al_truthy(Okmg) of
+                                                                                        case al_truthy(T1Ok) of
                                                                                             true ->
-                                                                                                case al_truthy(T1Ok) of
+                                                                                                case al_truthy(TmOk) of
                                                                                                     true ->
-                                                                                                        case al_truthy(TmOk) of
+                                                                                                        case al_truthy(C2Ok) of
                                                                                                             true ->
-                                                                                                                case al_truthy(C2Ok) of
+                                                                                                                case al_truthy(Ok3) of
                                                                                                                     true ->
-                                                                                                                        case al_truthy(Ok3) of
+                                                                                                                        case al_truthy(Ok3m) of
                                                                                                                             true ->
-                                                                                                                                case al_truthy(Ok3m) of
+                                                                                                                                case al_truthy(Ok3a) of
                                                                                                                                     true ->
-                                                                                                                                        case al_truthy(Ok3a) of
+                                                                                                                                        case al_truthy(SaOk) of
                                                                                                                                             true ->
-                                                                                                                                                case al_truthy(SaOk) of
-                                                                                                                                                    true ->
-                                                                                                                                                        case al_truthy(SmOk) of true -> CmOk; false -> nil end;
-                                                                                                                                                    false -> nil
-                                                                                                                                                end;
+                                                                                                                                                case al_truthy(SmOk) of true -> CmOk; false -> nil end;
                                                                                                                                             false -> nil
                                                                                                                                         end;
                                                                                                                                     false -> nil
@@ -2236,29 +2164,29 @@ xar_st_w8_bug_render(Td) ->
                                     false -> nil
                                 end;
                             false -> nil
-                        end,
-                        xar_st_report(
-                            "w8-bug-render",
-                            AllOk,
-                            case al_truthy(AllOk) of
-                                true -> "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok";
-                                false ->
-                                    (xar_st_m_okstrs(
-                                ("py")(Okp, Ep),
-                                ("js")(Okj, Ej),
-                                ("ts")(Okt, Et),
-                                ("rs")(Okr, Er),
-                                ("go")(Okg, Eg),
-                                ("erl")(Oke, Ee),
-                                ("mts")(Okmt, Emt),
-                                ("mrs")(Okmr, Emr),
-                                ("mgo")(Okmg, Emg)
-                            ) ++ xar_st_m_flags(("t1")(T1Ok), ("tm")(TmOk), ("c2")(C2Ok)) ++ " [" ++ E3 ++ "] [" ++ E3m ++ "] [" ++ E3a ++ "]" ++ xar_st_m_flags(("sa")(SaOk), ("sm")(SmOk)) ++ " [" ++ al_at(Cm, 1) ++ "]")
-                            end
-                        )
+                        end;
+                    false -> nil
+                end,
+                xar_st_report(
+                    "w8-bug-render",
+                    AllOk,
+                    case al_truthy(AllOk) of
+                        true -> "bar-escaped slash types, slash struct/ADT match patterns, slash-vs-module names across all 7 targets, compact |->| def/lambda and injectively mangled synthesized Rust make-* constructors ok";
+                        false ->
+                            (xar_st_m_okstrs(
+                        ("py")(Okp, Ep),
+                        ("js")(Okj, Ej),
+                        ("ts")(Okt, Et),
+                        ("rs")(Okr, Er),
+                        ("go")(Okg, Eg),
+                        ("erl")(Oke, Ee),
+                        ("mts")(Okmt, Emt),
+                        ("mrs")(Okmr, Emr),
+                        ("mgo")(Okmg, Emg)
+                    ) ++ xar_st_m_flags(("t1")(T1Ok), ("tm")(TmOk), ("c2")(C2Ok)) ++ " [" ++ E3 ++ "] [" ++ E3m ++ "] [" ++ E3a ++ "]" ++ xar_st_m_flags(("sa")(SaOk), ("sm")(SmOk)) ++ " [" ++ al_at(Cm, 1) ++ "]")
                     end
                 )
-            )
+            end))
     end.
 
 %% Alien source exercising every Wave-T9A typing form: closed unions `(or T1 T2 ...)` (bare, nested,
@@ -2504,92 +2432,77 @@ xar_st_t9a_types_all_langs(Td) ->
             Forms = al_cdr(Pres),
             RsForms = al_cdr(RsPres),
             CxForms = al_cdr(CxPres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')),
-                begin
-                    RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
-                    CppOut = xar_st_m_rs(Src, Forms, "cpp", nil),
-                    CppX = xar_st_m_rs(CxSrc, CxForms, "cpp", nil),
-                    xar_with_py_js_check(
-                        Td,
-                        "t9aty",
-                        py,
-                        js,
-                        'py-syn-ok',
-                        'py-syn-err',
-                        'js-syn-ok',
-                        'js-syn-err',
-                        xar_st_m_with_val(
-                            Td,
-                            (ts_ok('ts-err', "t9a_typing.ts", ts, "ts"))(go_ok('go-err', "t9a_typing.go", 'go-out', "go"), rs_ok('rs-err', "t9a_typing.rs", (xar_st_t9a_rs_shim() ++ RsLive), "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9a_cpp.cpp", CppOut, "cpp"), cppx_ok('cppx-err', "t9a_cpp_x.cpp", CppX, "cpp")),
-                            begin
-                                Nodeb = xar_which_cached("node", Td),
-                                {values, JsRun, JsDet} = xar_exec_expect(
-                                    "node",
-                                    Nodeb,
-                                    [Nodeb, "-"],
-                                    (js ++ "\n" ++ xar_st_t9a_js_tail()),
-                                    "19",
-                                    "t9a-types node",
-                                    (Td ++ "/x")
-                                ),
-                                PyRun = xar_st_run_py(Td, "t9a-types python", py, xar_st_t9a_py_tail(), "19"),
-                                PyChk = xar_st_t9a_py_ok(py),
-                                JsChk = xar_st_t9a_js_ok(js),
-                                TsChk = xar_st_t9a_ts_ok(ts),
-                                RsChk = case al_truthy(xar_st_t9a_rs_ok(rs)) of
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cmp_src(':cmp-src'), cmp_ast(':cmp')), begin
+                RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
+                CppOut = xar_st_m_rs(Src, Forms, "cpp", nil),
+                CppX = xar_st_m_rs(CxSrc, CxForms, "cpp", nil),
+                xar_with_py_js_check(Td, "t9aty", py, js, 'py-syn-ok', 'py-syn-err', 'js-syn-ok', 'js-syn-err', xar_st_m_with_val(
+                    Td,
+                    (ts_ok('ts-err', "t9a_typing.ts", ts, "ts"))(go_ok('go-err', "t9a_typing.go", 'go-out', "go"), rs_ok('rs-err', "t9a_typing.rs", (xar_st_t9a_rs_shim() ++ RsLive), "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9a_cpp.cpp", CppOut, "cpp"), cppx_ok('cppx-err', "t9a_cpp_x.cpp", CppX, "cpp")),
+                    begin
+                        Nodeb = xar_which_cached("node", Td),
+                        {values, JsRun, JsDet} = xar_exec_expect(
+                            "node",
+                            Nodeb,
+                            [Nodeb, "-"],
+                            (js ++ "\n" ++ xar_st_t9a_js_tail()),
+                            "19",
+                            "t9a-types node",
+                            (Td ++ "/x")
+                        ),
+                        PyRun = xar_st_run_py(Td, "t9a-types python", py, xar_st_t9a_py_tail(), "19"),
+                        PyChk = xar_st_t9a_py_ok(py),
+                        JsChk = xar_st_t9a_js_ok(js),
+                        TsChk = xar_st_t9a_ts_ok(ts),
+                        RsChk = case al_truthy(xar_st_t9a_rs_ok(rs)) of
+                            true ->
+                                xar_has_all(
+                                    RsLive,
+                                    "pub type Nested = AlienVal<(i64, String, bool)>;",
+                                    "pub fn t9a_rs_union(x: AlienVal<(i64, String)>) -> AlienVal<(i64, String)> {",
+                                    "pub fn t9a_rs_pid(p: Pid<i64>) -> Pid<i64> {",
+                                    "pub fn t9a_rs_rest(a: i64, xs: Vec<i64>) -> i64 {",
+                                    "(t9a_rs_rest(1, vec![2, 3, 4]) + t9a_rs_rest(5, vec![]))"
+                                );
+                            false -> nil
+                        end,
+                        GoChk = xar_st_t9a_go_ok('go-out'),
+                        ErlChk = xar_st_t9a_erl_ok('erl-out'),
+                        CmpOk = xar_st_t9a_cmp_ok('cmp-src', 'cmp-ast'),
+                        CppChk = xar_st_t9a_cpp_ok(CppOut, CppX),
+                        Ok = case al_truthy('py-syn-ok') of
+                            true ->
+                                case al_truthy('js-syn-ok') of
                                     true ->
-                                        xar_has_all(
-                                            RsLive,
-                                            "pub type Nested = AlienVal<(i64, String, bool)>;",
-                                            "pub fn t9a_rs_union(x: AlienVal<(i64, String)>) -> AlienVal<(i64, String)> {",
-                                            "pub fn t9a_rs_pid(p: Pid<i64>) -> Pid<i64> {",
-                                            "pub fn t9a_rs_rest(a: i64, xs: Vec<i64>) -> i64 {",
-                                            "(t9a_rs_rest(1, vec![2, 3, 4]) + t9a_rs_rest(5, vec![]))"
-                                        );
-                                    false -> nil
-                                end,
-                                GoChk = xar_st_t9a_go_ok('go-out'),
-                                ErlChk = xar_st_t9a_erl_ok('erl-out'),
-                                CmpOk = xar_st_t9a_cmp_ok('cmp-src', 'cmp-ast'),
-                                CppChk = xar_st_t9a_cpp_ok(CppOut, CppX),
-                                Ok = case al_truthy('py-syn-ok') of
-                                    true ->
-                                        case al_truthy('js-syn-ok') of
+                                        case al_truthy('ts-ok') of
                                             true ->
-                                                case al_truthy('ts-ok') of
+                                                case al_truthy('go-ok') of
                                                     true ->
-                                                        case al_truthy('go-ok') of
+                                                        case al_truthy('rs-ok') of
                                                             true ->
-                                                                case al_truthy('rs-ok') of
+                                                                case al_truthy('erl-ok') of
                                                                     true ->
-                                                                        case al_truthy('erl-ok') of
+                                                                        case al_truthy('cpp-ok') of
                                                                             true ->
-                                                                                case al_truthy('cpp-ok') of
+                                                                                case al_truthy('cppx-ok') of
                                                                                     true ->
-                                                                                        case al_truthy('cppx-ok') of
+                                                                                        case al_truthy(PyRun) of
                                                                                             true ->
-                                                                                                case al_truthy(PyRun) of
+                                                                                                case al_truthy(JsRun) of
                                                                                                     true ->
-                                                                                                        case al_truthy(JsRun) of
+                                                                                                        case al_truthy(PyChk) of
                                                                                                             true ->
-                                                                                                                case al_truthy(PyChk) of
+                                                                                                                case al_truthy(JsChk) of
                                                                                                                     true ->
-                                                                                                                        case al_truthy(JsChk) of
+                                                                                                                        case al_truthy(TsChk) of
                                                                                                                             true ->
-                                                                                                                                case al_truthy(TsChk) of
+                                                                                                                                case al_truthy(RsChk) of
                                                                                                                                     true ->
-                                                                                                                                        case al_truthy(RsChk) of
+                                                                                                                                        case al_truthy(GoChk) of
                                                                                                                                             true ->
-                                                                                                                                                case al_truthy(GoChk) of
+                                                                                                                                                case al_truthy(ErlChk) of
                                                                                                                                                     true ->
-                                                                                                                                                        case al_truthy(ErlChk) of
-                                                                                                                                                            true ->
-                                                                                                                                                                case al_truthy(CppChk) of true -> CmpOk; false -> nil end;
-                                                                                                                                                            false -> nil
-                                                                                                                                                        end;
+                                                                                                                                                        case al_truthy(CppChk) of true -> CmpOk; false -> nil end;
                                                                                                                                                     false -> nil
                                                                                                                                                 end;
                                                                                                                                             false -> nil
@@ -2619,42 +2532,42 @@ xar_st_t9a_types_all_langs(Td) ->
                                             false -> nil
                                         end;
                                     false -> nil
-                                end,
-                                xar_st_report(
-                                    "t9a-types-all-langs",
-                                    Ok,
-                                    case al_truthy(Ok) of
-                                        true -> ("closed unions, typed (pid M) actors and typed &rest across all 8 targets + py/js run=19 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok" ++ xar_live_skip_note(JsDet, ""));
-                                        false ->
-                                            (xar_st_m_okstrs(
-                                        ("py-syn")('py-syn-ok', 'py-syn-err'),
-                                        ("js-syn")('js-syn-ok', 'js-syn-err'),
-                                        ("ts")('ts-ok', 'ts-err'),
-                                        ("go")('go-ok', 'go-err'),
-                                        ("rs")('rs-ok', 'rs-err'),
-                                        ("erl")('erl-ok', 'erl-err'),
-                                        ("cpp")('cpp-ok', 'cpp-err'),
-                                        ("cppx")('cppx-ok', 'cppx-err')
-                                    ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ case al_truthy(JsRun) of
-                                        true -> "t";
-                                        false -> ("nil(" ++ JsDet ++ ")")
-                                    end ++ xar_st_m_flags(
-                                        ("py")(PyChk),
-                                        ("js")(JsChk),
-                                        ("ts-c")(TsChk),
-                                        ("rs-c")(RsChk),
-                                        ("go-c")(GoChk),
-                                        ("erl-c")(ErlChk),
-                                        ("cpp-c")(CppChk),
-                                        ("cmp")(CmpOk)
-                                    ))
-                                    end
-                                )
+                                end;
+                            false -> nil
+                        end,
+                        xar_st_report(
+                            "t9a-types-all-langs",
+                            Ok,
+                            case al_truthy(Ok) of
+                                true -> ("closed unions, typed (pid M) actors and typed &rest across all 8 targets + py/js run=19 + TS/rustc/gofmt/erlc/g++ -std=c++20 + compact ok" ++ xar_live_skip_note(JsDet, ""));
+                                false ->
+                                    (xar_st_m_okstrs(
+                                ("py-syn")('py-syn-ok', 'py-syn-err'),
+                                ("js-syn")('js-syn-ok', 'js-syn-err'),
+                                ("ts")('ts-ok', 'ts-err'),
+                                ("go")('go-ok', 'go-err'),
+                                ("rs")('rs-ok', 'rs-err'),
+                                ("erl")('erl-ok', 'erl-err'),
+                                ("cpp")('cpp-ok', 'cpp-err'),
+                                ("cppx")('cppx-ok', 'cppx-err')
+                            ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ case al_truthy(JsRun) of
+                                true -> "t";
+                                false -> ("nil(" ++ JsDet ++ ")")
+                            end ++ xar_st_m_flags(
+                                ("py")(PyChk),
+                                ("js")(JsChk),
+                                ("ts-c")(TsChk),
+                                ("rs-c")(RsChk),
+                                ("go-c")(GoChk),
+                                ("erl-c")(ErlChk),
+                                ("cpp-c")(CppChk),
+                                ("cmp")(CmpOk)
+                            ))
                             end
                         )
-                    )
-                end
-            )
+                    end
+                ))
+            end)
     end.
 
 %% Write one rendered C++20 test program to a temporary `.cpp` file, syntax-check via `g++ -std=c++20 -fsyntax-only`, and unlink it.
@@ -2942,146 +2855,141 @@ xar_st_t9a_fixes(Td) ->
             Forms = al_cdr(Pres),
             RsForms = al_cdr(RsPres),
             OrForms = al_cdr(OrPres),
-            xar_st_m_render_src(
-                Src,
-                Forms,
-                (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cpp_out("cpp")),
-                begin
-                    RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
-                    OrCpp = xar_st_m_rs(OrSrc, OrForms, "cpp", nil),
-                    CmpSrc = xar_st_m_rcmp_src(Src, Forms, #{}),
-                    xar_with_py_js_check(
+            xar_st_m_render_src(Src, Forms, (py("py"))(js("js"), ts("ts"), rs("rust"), go_out(':go'), erl_out("erl"), cpp_out("cpp")), begin
+                RsLive = xar_st_m_rs(RsSrc, RsForms, "rust", nil),
+                OrCpp = xar_st_m_rs(OrSrc, OrForms, "cpp", nil),
+                CmpSrc = xar_st_m_rcmp_src(Src, Forms, #{}),
+                xar_with_py_js_check(
+                    Td,
+                    "t9afix",
+                    py,
+                    js,
+                    'py-syn-ok',
+                    'py-syn-err',
+                    'js-syn-ok',
+                    'js-syn-err',
+                    xar_st_m_with_val(
                         Td,
-                        "t9afix",
-                        py,
-                        js,
-                        'py-syn-ok',
-                        'py-syn-err',
-                        'js-syn-ok',
-                        'js-syn-err',
-                        xar_st_m_with_val(
-                            Td,
-                            (ts_ok('ts-err', "t9a_fix.ts", ts, "ts"))(go_ok('go-err', "t9a_fix.go", 'go-out', "go"), rs_ok('rs-err', "t9a_fix.rs", RsLive, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9a_fix_cpp.cpp", 'cpp-out', "cpp"), orc_ok('orc-err', "t9a_fix_or.cpp", OrCpp, "cpp")),
-                            begin
-                                Nodeb = xar_which_cached("node", Td),
-                                {values, JsRun, JsDet} = xar_exec_expect(
-                                    "node",
-                                    Nodeb,
-                                    [Nodeb, "-"],
-                                    (js ++ "\n" ++ xar_st_t9a_fix_js_tail()),
-                                    "44",
-                                    "t9a-fixes node",
-                                    (Td ++ "/x")
-                                ),
-                                PyRun = xar_st_run_py(Td, "t9a-fixes python", py, xar_st_t9a_fix_py_tail(), "44"),
-                                PyChk = xar_st_t9a_fix_py_ok(py),
-                                JsChk = xar_st_t9a_fix_js_ok(js),
-                                TsChk = xar_st_t9a_fix_ts_ok(ts),
-                                RsChk = xar_st_t9a_fix_rs_ok(rs, RsLive),
-                                GoChk = xar_st_t9a_fix_go_ok('go-out'),
-                                ErlChk = xar_st_t9a_fix_erl_ok('erl-out'),
-                                CppChk = xar_st_t9a_fix_cpp_ok('cpp-out'),
-                                CmpChk = xar_has_all(CmpSrc, "(type T9afNullI (or i64 nil))", "((a i64) &rest (xs T9afIds))"),
-                                Ok = case al_truthy('py-syn-ok') of
-                                    true ->
-                                        case al_truthy('js-syn-ok') of
-                                            true ->
-                                                case al_truthy('ts-ok') of
-                                                    true ->
-                                                        case al_truthy('go-ok') of
-                                                            true ->
-                                                                case al_truthy('rs-ok') of
-                                                                    true ->
-                                                                        case al_truthy('erl-ok') of
-                                                                            true ->
-                                                                                case al_truthy('cpp-ok') of
-                                                                                    true ->
-                                                                                        case al_truthy('orc-ok') of
-                                                                                            true ->
-                                                                                                case al_truthy(PyRun) of
-                                                                                                    true ->
-                                                                                                        case al_truthy(JsRun) of
-                                                                                                            true ->
-                                                                                                                case al_truthy(PyChk) of
-                                                                                                                    true ->
-                                                                                                                        case al_truthy(JsChk) of
-                                                                                                                            true ->
-                                                                                                                                case al_truthy(TsChk) of
-                                                                                                                                    true ->
-                                                                                                                                        case al_truthy(RsChk) of
-                                                                                                                                            true ->
-                                                                                                                                                case al_truthy(GoChk) of
-                                                                                                                                                    true ->
-                                                                                                                                                        case al_truthy(ErlChk) of
-                                                                                                                                                            true ->
-                                                                                                                                                                case al_truthy(CppChk) of true -> CmpChk; false -> nil end;
-                                                                                                                                                            false -> nil
-                                                                                                                                                        end;
-                                                                                                                                                    false -> nil
-                                                                                                                                                end;
-                                                                                                                                            false -> nil
-                                                                                                                                        end;
-                                                                                                                                    false -> nil
-                                                                                                                                end;
-                                                                                                                            false -> nil
-                                                                                                                        end;
-                                                                                                                    false -> nil
-                                                                                                                end;
-                                                                                                            false -> nil
-                                                                                                        end;
-                                                                                                    false -> nil
-                                                                                                end;
-                                                                                            false -> nil
-                                                                                        end;
-                                                                                    false -> nil
-                                                                                end;
-                                                                            false -> nil
-                                                                        end;
-                                                                    false -> nil
-                                                                end;
-                                                            false -> nil
-                                                        end;
-                                                    false -> nil
-                                                end;
-                                            false -> nil
-                                        end;
-                                    false -> nil
-                                end,
-                                xar_st_report(
-                                    "t9a-fixes",
-                                    Ok,
-                                    case al_truthy(Ok) of
-                                        true -> ("H14 aliased &rest elements, H15 narrowed union/nullable returns, H16 packed &rest lambdas, H17 (or T nil) nullables across all 8 targets + py/js run=44 + TS/gofmt/rustc/erlc/g++ -std=c++20 (t9a_or_basic_ok too)" ++ xar_live_skip_note(JsDet, ""));
-                                        false ->
-                                            (xar_st_m_okstrs(
-                                        ("py-syn")('py-syn-ok', 'py-syn-err'),
-                                        ("js-syn")('js-syn-ok', 'js-syn-err'),
-                                        ("ts")('ts-ok', 'ts-err'),
-                                        ("go")('go-ok', 'go-err'),
-                                        ("rs")('rs-ok', 'rs-err'),
-                                        ("erl")('erl-ok', 'erl-err'),
-                                        ("cpp")('cpp-ok', 'cpp-err'),
-                                        ("or-cpp")('orc-ok', 'orc-err')
-                                    ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ case al_truthy(JsRun) of
-                                        true -> "t";
-                                        false -> ("nil(" ++ JsDet ++ ")")
-                                    end ++ xar_st_m_flags(
-                                        ("py")(PyChk),
-                                        ("js")(JsChk),
-                                        ("ts-c")(TsChk),
-                                        ("rs-c")(RsChk),
-                                        ("go-c")(GoChk),
-                                        ("erl-c")(ErlChk),
-                                        ("cpp-c")(CppChk),
-                                        ("cmp")(CmpChk)
-                                    ))
-                                    end
-                                )
-                            end
-                        )
+                        (ts_ok('ts-err', "t9a_fix.ts", ts, "ts"))(go_ok('go-err', "t9a_fix.go", 'go-out', "go"), rs_ok('rs-err', "t9a_fix.rs", RsLive, "rust"), erl_ok('erl-err', "alien_mod.erl", 'erl-out', "erl"), cpp_ok('cpp-err', "t9a_fix_cpp.cpp", 'cpp-out', "cpp"), orc_ok('orc-err', "t9a_fix_or.cpp", OrCpp, "cpp")),
+                        begin
+                            Nodeb = xar_which_cached("node", Td),
+                            {values, JsRun, JsDet} = xar_exec_expect(
+                                "node",
+                                Nodeb,
+                                [Nodeb, "-"],
+                                (js ++ "\n" ++ xar_st_t9a_fix_js_tail()),
+                                "44",
+                                "t9a-fixes node",
+                                (Td ++ "/x")
+                            ),
+                            PyRun = xar_st_run_py(Td, "t9a-fixes python", py, xar_st_t9a_fix_py_tail(), "44"),
+                            PyChk = xar_st_t9a_fix_py_ok(py),
+                            JsChk = xar_st_t9a_fix_js_ok(js),
+                            TsChk = xar_st_t9a_fix_ts_ok(ts),
+                            RsChk = xar_st_t9a_fix_rs_ok(rs, RsLive),
+                            GoChk = xar_st_t9a_fix_go_ok('go-out'),
+                            ErlChk = xar_st_t9a_fix_erl_ok('erl-out'),
+                            CppChk = xar_st_t9a_fix_cpp_ok('cpp-out'),
+                            CmpChk = xar_has_all(CmpSrc, "(type T9afNullI (or i64 nil))", "((a i64) &rest (xs T9afIds))"),
+                            Ok = case al_truthy('py-syn-ok') of
+                                true ->
+                                    case al_truthy('js-syn-ok') of
+                                        true ->
+                                            case al_truthy('ts-ok') of
+                                                true ->
+                                                    case al_truthy('go-ok') of
+                                                        true ->
+                                                            case al_truthy('rs-ok') of
+                                                                true ->
+                                                                    case al_truthy('erl-ok') of
+                                                                        true ->
+                                                                            case al_truthy('cpp-ok') of
+                                                                                true ->
+                                                                                    case al_truthy('orc-ok') of
+                                                                                        true ->
+                                                                                            case al_truthy(PyRun) of
+                                                                                                true ->
+                                                                                                    case al_truthy(JsRun) of
+                                                                                                        true ->
+                                                                                                            case al_truthy(PyChk) of
+                                                                                                                true ->
+                                                                                                                    case al_truthy(JsChk) of
+                                                                                                                        true ->
+                                                                                                                            case al_truthy(TsChk) of
+                                                                                                                                true ->
+                                                                                                                                    case al_truthy(RsChk) of
+                                                                                                                                        true ->
+                                                                                                                                            case al_truthy(GoChk) of
+                                                                                                                                                true ->
+                                                                                                                                                    case al_truthy(ErlChk) of
+                                                                                                                                                        true ->
+                                                                                                                                                            case al_truthy(CppChk) of true -> CmpChk; false -> nil end;
+                                                                                                                                                        false -> nil
+                                                                                                                                                    end;
+                                                                                                                                                false -> nil
+                                                                                                                                            end;
+                                                                                                                                        false -> nil
+                                                                                                                                    end;
+                                                                                                                                false -> nil
+                                                                                                                            end;
+                                                                                                                        false -> nil
+                                                                                                                    end;
+                                                                                                                false -> nil
+                                                                                                            end;
+                                                                                                        false -> nil
+                                                                                                    end;
+                                                                                                false -> nil
+                                                                                            end;
+                                                                                        false -> nil
+                                                                                    end;
+                                                                                false -> nil
+                                                                            end;
+                                                                        false -> nil
+                                                                    end;
+                                                                false -> nil
+                                                            end;
+                                                        false -> nil
+                                                    end;
+                                                false -> nil
+                                            end;
+                                        false -> nil
+                                    end;
+                                false -> nil
+                            end,
+                            xar_st_report(
+                                "t9a-fixes",
+                                Ok,
+                                case al_truthy(Ok) of
+                                    true -> ("H14 aliased &rest elements, H15 narrowed union/nullable returns, H16 packed &rest lambdas, H17 (or T nil) nullables across all 8 targets + py/js run=44 + TS/gofmt/rustc/erlc/g++ -std=c++20 (t9a_or_basic_ok too)" ++ xar_live_skip_note(JsDet, ""));
+                                    false ->
+                                        (xar_st_m_okstrs(
+                                    ("py-syn")('py-syn-ok', 'py-syn-err'),
+                                    ("js-syn")('js-syn-ok', 'js-syn-err'),
+                                    ("ts")('ts-ok', 'ts-err'),
+                                    ("go")('go-ok', 'go-err'),
+                                    ("rs")('rs-ok', 'rs-err'),
+                                    ("erl")('erl-ok', 'erl-err'),
+                                    ("cpp")('cpp-ok', 'cpp-err'),
+                                    ("or-cpp")('orc-ok', 'orc-err')
+                                ) ++ " py-run=" ++ xar_st_m_tf(PyRun) ++ " js-run=" ++ case al_truthy(JsRun) of
+                                    true -> "t";
+                                    false -> ("nil(" ++ JsDet ++ ")")
+                                end ++ xar_st_m_flags(
+                                    ("py")(PyChk),
+                                    ("js")(JsChk),
+                                    ("ts-c")(TsChk),
+                                    ("rs-c")(RsChk),
+                                    ("go-c")(GoChk),
+                                    ("erl-c")(ErlChk),
+                                    ("cpp-c")(CppChk),
+                                    ("cmp")(CmpChk)
+                                ))
+                                end
+                            )
+                        end
                     )
-                end
-            )
+                )
+            end)
     end.
 
 %% Build a `depth`-deep nested `(pt-x (pt-x ... p))` Alien expression to verify O(N) rendering (C-C7 regression guard).

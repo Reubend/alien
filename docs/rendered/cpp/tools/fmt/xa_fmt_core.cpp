@@ -1763,552 +1763,533 @@ template <typename A = AlVal>
 /// Generate both readers from one scanner so full and streaming mode recognize identical tokens.
 // macro
 [[nodiscard]] AlVal xaf_define_parse_loop(auto single, auto loop, auto attach) {
-  return al_quasiquote(sexp(
-    al_sym("def-"),
-    al_unquote(loop),
+  return al_quasiquote(sexp(al_sym("def-"), al_unquote(loop), sexp(
+    sexp(al_sym("src"), al_sym("str")),
+    sexp(al_sym("i"), al_sym("i64")),
+    sexp(al_sym("n"), al_sym("i64")),
+    sexp(al_sym("ls"), al_sym("i64")),
+    sexp(al_sym("frames"), sexp(al_sym("list"), al_sym("vec"))),
+    sexp(al_sym("quotes"), sexp(al_sym("list"), al_sym("vec"))),
+    sexp(al_sym("ritems"), sexp(al_sym("list"), al_sym("vec")))
+  ), sexp(al_sym("bind"), sexp(al_sym("triv"), al_sym("p"), al_sym("ls1")), sexp(
+    al_sym("if"),
     sexp(
-      sexp(al_sym("src"), al_sym("str")),
-      sexp(al_sym("i"), al_sym("i64")),
-      sexp(al_sym("n"), al_sym("i64")),
-      sexp(al_sym("ls"), al_sym("i64")),
-      sexp(al_sym("frames"), sexp(al_sym("list"), al_sym("vec"))),
-      sexp(al_sym("quotes"), sexp(al_sym("list"), al_sym("vec"))),
-      sexp(al_sym("ritems"), sexp(al_sym("list"), al_sym("vec")))
-    ),
-    sexp(
-      al_sym("bind"),
-      sexp(al_sym("triv"), al_sym("p"), al_sym("ls1")),
+      al_sym("and"),
+      sexp(al_sym("fx<"), al_sym("i"), al_sym("n")),
       sexp(
-        al_sym("if"),
+        al_sym("let"),
+        sexp(sexp(al_sym("c0"), sexp(al_sym("byte"), al_sym("src"), al_sym("i")))),
         sexp(
           al_sym("and"),
-          sexp(al_sym("fx<"), al_sym("i"), al_sym("n")),
+          sexp(al_sym("fx>"), al_sym("c0"), int64_t{32}),
+          sexp(al_sym("not"), sexp(al_sym("fx="), al_sym("c0"), int64_t{59}))
+        )
+      )
+    ),
+    sexp(al_sym("values"), nullptr, al_sym("i"), al_sym("ls")),
+    sexp(
+      al_sym("xaf-scan-trivia-loop"),
+      al_sym("src"),
+      al_sym("i"),
+      al_sym("n"),
+      int64_t{0},
+      al_sym("ls"),
+      nullptr
+    )
+  ), sexp(al_sym("if"), sexp(al_sym("fx>="), al_sym("p"), al_sym("n")), sexp(
+    al_sym("if"),
+    sexp(
+      al_sym("or"),
+      sexp(al_sym("pairp"), al_sym("frames")),
+      sexp(al_sym("pairp"), al_sym("quotes"))
+    ),
+    sexp(
+      al_sym("xaf-parse-error"),
+      al_unquote(single),
+      "Unclosed '(' or '#(' or dangling quote",
+      al_sym("n"),
+      al_sym("ls1")
+    ),
+    al_unquote([&]() -> AlVal {
+      if (al_truthy(single)) {
+        return sexp(
+          al_sym("values"),
+          sexp(al_sym("quote"), al_sym("eof")),
+          nullptr,
+          al_sym("n"),
+          al_sym("ls1")
+        );
+      } else {
+        return sexp(
+          al_sym("values"),
+          true,
           sexp(
-            al_sym("let"),
-            sexp(sexp(al_sym("c0"), sexp(al_sym("byte"), al_sym("src"), al_sym("i")))),
+            al_sym("if"),
+            sexp(
+              al_sym("or"),
+              sexp(al_sym("null"), al_sym("ritems")),
+              sexp(al_sym("null"), sexp(al_sym("cdr"), al_sym("ritems")))
+            ),
+            al_sym("ritems"),
+            sexp(al_sym("reverse"), al_sym("ritems"))
+          ),
+          al_sym("triv")
+        );
+      }
+    }())
+  ), sexp(al_sym("let"), sexp(sexp(al_sym("c"), sexp(al_sym("byte"), al_sym("src"), al_sym("p")))), sexp(
+    al_sym("cond"),
+    sexp(
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{39}),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{96}),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{44})
+      ),
+      sexp(
+        al_sym("let*"),
+        sexp(
+          sexp(
+            al_sym("splice"),
             sexp(
               al_sym("and"),
-              sexp(al_sym("fx>"), al_sym("c0"), int64_t{32}),
-              sexp(al_sym("not"), sexp(al_sym("fx="), al_sym("c0"), int64_t{59}))
+              sexp(al_sym("fx="), al_sym("c"), int64_t{44}),
+              sexp(al_sym("fx<"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1}), al_sym("n")),
+              sexp(
+                al_sym("fx="),
+                sexp(al_sym("byte"), al_sym("src"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
+                int64_t{64}
+              )
+            )
+          ),
+          sexp(
+            al_sym("qstr"),
+            sexp(
+              al_sym("cond"),
+              sexp(sexp(al_sym("fx="), al_sym("c"), int64_t{39}), "'"),
+              sexp(sexp(al_sym("fx="), al_sym("c"), int64_t{96}), "`"),
+              sexp(al_sym("splice"), ",@"),
+              sexp(true, ",")
+            )
+          ),
+          sexp(
+            al_sym("next"),
+            sexp(
+              al_sym("fx+"),
+              al_sym("p"),
+              sexp(al_sym("if"), al_sym("splice"), int64_t{2}, int64_t{1})
             )
           )
         ),
-        sexp(al_sym("values"), nullptr, al_sym("i"), al_sym("ls")),
         sexp(
-          al_sym("xaf-scan-trivia-loop"),
+          al_unquote(loop),
           al_sym("src"),
-          al_sym("i"),
+          al_sym("next"),
           al_sym("n"),
-          int64_t{0},
-          al_sym("ls"),
-          nullptr
+          al_sym("ls1"),
+          al_sym("frames"),
+          sexp(
+            al_sym("cons"),
+            sexp(
+              al_sym("vec"),
+              al_sym("qstr"),
+              al_sym("p"),
+              sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
+              al_sym("triv")
+            ),
+            al_sym("quotes")
+          ),
+          al_sym("ritems")
+        )
+      )
+    ),
+    sexp(
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
+        sexp(
+          al_sym("and"),
+          sexp(al_sym("fx="), al_sym("c"), int64_t{35}),
+          sexp(al_sym("fx<"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1}), al_sym("n")),
+          sexp(
+            al_sym("fx="),
+            sexp(al_sym("byte"), al_sym("src"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
+            int64_t{40}
+          )
         )
       ),
       sexp(
-        al_sym("if"),
-        sexp(al_sym("fx>="), al_sym("p"), al_sym("n")),
+        al_sym("let"),
         sexp(
-          al_sym("if"),
           sexp(
-            al_sym("or"),
-            sexp(al_sym("pairp"), al_sym("frames")),
-            sexp(al_sym("pairp"), al_sym("quotes"))
-          ),
-          sexp(
-            al_sym("xaf-parse-error"),
-            al_unquote(single),
-            "Unclosed '(' or '#(' or dangling quote",
-            al_sym("n"),
-            al_sym("ls1")
-          ),
-          al_unquote([&]() -> AlVal {
-            if (al_truthy(single)) {
-              return sexp(
-                al_sym("values"),
-                sexp(al_sym("quote"), al_sym("eof")),
-                nullptr,
-                al_sym("n"),
-                al_sym("ls1")
-              );
-            } else {
-              return sexp(
-                al_sym("values"),
-                true,
-                sexp(
-                  al_sym("if"),
-                  sexp(
-                    al_sym("or"),
-                    sexp(al_sym("null"), al_sym("ritems")),
-                    sexp(al_sym("null"), sexp(al_sym("cdr"), al_sym("ritems")))
-                  ),
-                  al_sym("ritems"),
-                  sexp(al_sym("reverse"), al_sym("ritems"))
-                ),
-                al_sym("triv")
-              );
-            }
-          }())
-        ),
-        sexp(
-          al_sym("let"),
-          sexp(sexp(al_sym("c"), sexp(al_sym("byte"), al_sym("src"), al_sym("p")))),
-          sexp(
-            al_sym("cond"),
+            al_sym("fr"),
             sexp(
-              sexp(
-                al_sym("or"),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{39}),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{96}),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{44})
-              ),
-              sexp(
-                al_sym("let*"),
-                sexp(
-                  sexp(
-                    al_sym("splice"),
-                    sexp(
-                      al_sym("and"),
-                      sexp(al_sym("fx="), al_sym("c"), int64_t{44}),
-                      sexp(al_sym("fx<"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1}), al_sym("n")),
-                      sexp(
-                        al_sym("fx="),
-                        sexp(al_sym("byte"), al_sym("src"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
-                        int64_t{64}
-                      )
-                    )
-                  ),
-                  sexp(
-                    al_sym("qstr"),
-                    sexp(
-                      al_sym("cond"),
-                      sexp(sexp(al_sym("fx="), al_sym("c"), int64_t{39}), "'"),
-                      sexp(sexp(al_sym("fx="), al_sym("c"), int64_t{96}), "`"),
-                      sexp(al_sym("splice"), ",@"),
-                      sexp(true, ",")
-                    )
-                  ),
-                  sexp(
-                    al_sym("next"),
-                    sexp(
-                      al_sym("fx+"),
-                      al_sym("p"),
-                      sexp(al_sym("if"), al_sym("splice"), int64_t{2}, int64_t{1})
-                    )
-                  )
-                ),
-                sexp(
-                  al_unquote(loop),
-                  al_sym("src"),
-                  al_sym("next"),
-                  al_sym("n"),
-                  al_sym("ls1"),
-                  al_sym("frames"),
-                  sexp(
-                    al_sym("cons"),
-                    sexp(
-                      al_sym("vec"),
-                      al_sym("qstr"),
-                      al_sym("p"),
-                      sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
-                      al_sym("triv")
-                    ),
-                    al_sym("quotes")
-                  ),
-                  al_sym("ritems")
-                )
-              )
-            ),
-            sexp(
-              sexp(
-                al_sym("or"),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
-                sexp(
-                  al_sym("and"),
-                  sexp(al_sym("fx="), al_sym("c"), int64_t{35}),
-                  sexp(al_sym("fx<"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1}), al_sym("n")),
-                  sexp(
-                    al_sym("fx="),
-                    sexp(al_sym("byte"), al_sym("src"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
-                    int64_t{40}
-                  )
-                )
-              ),
-              sexp(
-                al_sym("let"),
-                sexp(
-                  sexp(
-                    al_sym("fr"),
-                    sexp(
-                      al_sym("vec"),
-                      sexp(
-                        al_sym("if"),
-                        sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
-                        sexp(al_sym("quote"), al_sym("list")),
-                        sexp(al_sym("quote"), al_sym("vec"))
-                      ),
-                      al_sym("p"),
-                      sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
-                      al_sym("ritems"),
-                      al_sym("quotes"),
-                      al_sym("triv")
-                    )
-                  )
-                ),
-                sexp(
-                  al_unquote(loop),
-                  al_sym("src"),
-                  sexp(
-                    al_sym("fx+"),
-                    al_sym("p"),
-                    sexp(
-                      al_sym("if"),
-                      sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
-                      int64_t{1},
-                      int64_t{2}
-                    )
-                  ),
-                  al_sym("n"),
-                  al_sym("ls1"),
-                  sexp(al_sym("cons"), al_sym("fr"), al_sym("frames")),
-                  nullptr,
-                  nullptr
-                )
-              )
-            ),
-            sexp(
-              sexp(al_sym("fx="), al_sym("c"), int64_t{41}),
+              al_sym("vec"),
               sexp(
                 al_sym("if"),
+                sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
+                sexp(al_sym("quote"), al_sym("list")),
+                sexp(al_sym("quote"), al_sym("vec"))
+              ),
+              al_sym("p"),
+              sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
+              al_sym("ritems"),
+              al_sym("quotes"),
+              al_sym("triv")
+            )
+          )
+        ),
+        sexp(
+          al_unquote(loop),
+          al_sym("src"),
+          sexp(
+            al_sym("fx+"),
+            al_sym("p"),
+            sexp(
+              al_sym("if"),
+              sexp(al_sym("fx="), al_sym("c"), int64_t{40}),
+              int64_t{1},
+              int64_t{2}
+            )
+          ),
+          al_sym("n"),
+          al_sym("ls1"),
+          sexp(al_sym("cons"), al_sym("fr"), al_sym("frames")),
+          nullptr,
+          nullptr
+        )
+      )
+    ),
+    sexp(
+      sexp(al_sym("fx="), al_sym("c"), int64_t{41}),
+      sexp(
+        al_sym("if"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("null"), al_sym("frames")),
+          sexp(al_sym("pairp"), al_sym("quotes"))
+        ),
+        sexp(
+          al_sym("xaf-parse-error"),
+          al_unquote(single),
+          "Unexpected ')'",
+          al_sym("p"),
+          al_sym("ls1")
+        ),
+        sexp(
+          al_sym("let*"),
+          sexp(
+            sexp(al_sym("fr"), sexp(al_sym("car"), al_sym("frames"))),
+            sexp(al_sym("kind"), sexp(al_sym("at"), al_sym("fr"), int64_t{0})),
+            sexp(al_sym("start"), sexp(al_sym("at"), al_sym("fr"), int64_t{1})),
+            sexp(al_sym("col"), sexp(al_sym("at"), al_sym("fr"), int64_t{2})),
+            sexp(al_sym("end-pos"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
+            sexp(
+              al_sym("dotted"),
+              sexp(
+                al_sym("and"),
+                sexp(al_sym("pairp"), al_sym("ritems")),
+                sexp(al_sym("pairp"), sexp(al_sym("cdr"), al_sym("ritems"))),
+                sexp(al_sym("pairp"), sexp(al_sym("cddr"), al_sym("ritems"))),
                 sexp(
-                  al_sym("or"),
-                  sexp(al_sym("null"), al_sym("frames")),
-                  sexp(al_sym("pairp"), al_sym("quotes"))
-                ),
-                sexp(
-                  al_sym("xaf-parse-error"),
-                  al_unquote(single),
-                  "Unexpected ')'",
-                  al_sym("p"),
-                  al_sym("ls1")
-                ),
-                sexp(
-                  al_sym("let*"),
+                  al_sym("let"),
                   sexp(
-                    sexp(al_sym("fr"), sexp(al_sym("car"), al_sym("frames"))),
-                    sexp(al_sym("kind"), sexp(al_sym("at"), al_sym("fr"), int64_t{0})),
-                    sexp(al_sym("start"), sexp(al_sym("at"), al_sym("fr"), int64_t{1})),
-                    sexp(al_sym("col"), sexp(al_sym("at"), al_sym("fr"), int64_t{2})),
-                    sexp(al_sym("end-pos"), sexp(al_sym("fx+"), al_sym("p"), int64_t{1})),
                     sexp(
-                      al_sym("dotted"),
-                      sexp(
-                        al_sym("and"),
-                        sexp(al_sym("pairp"), al_sym("ritems")),
-                        sexp(al_sym("pairp"), sexp(al_sym("cdr"), al_sym("ritems"))),
-                        sexp(al_sym("pairp"), sexp(al_sym("cddr"), al_sym("ritems"))),
-                        sexp(
-                          al_sym("let"),
-                          sexp(
-                            sexp(
-                              al_sym("dnd"),
-                              sexp(al_sym("at"), sexp(al_sym("cadr"), al_sym("ritems")), int64_t{2})
-                            )
-                          ),
-                          sexp(
-                            al_sym("and"),
-                            sexp(
-                              al_sym("eq"),
-                              sexp(al_sym("at"), al_sym("dnd"), int64_t{0}),
-                              sexp(al_sym("quote"), al_sym("atom"))
-                            ),
-                            sexp(
-                              al_sym("let"),
-                              sexp(sexp(al_sym("draw"), sexp(al_sym("at"), al_sym("dnd"), int64_t{1}))),
-                              sexp(
-                                al_sym("and"),
-                                sexp(al_sym("fx="), sexp(al_sym("len"), al_sym("draw")), int64_t{1}),
-                                sexp(al_sym("fx="), sexp(al_sym("byte"), al_sym("draw"), int64_t{0}), int64_t{46})
-                              )
-                            )
-                          )
-                        )
-                      )
+                      al_sym("dnd"),
+                      sexp(al_sym("at"), sexp(al_sym("cadr"), al_sym("ritems")), int64_t{2})
                     )
                   ),
                   sexp(
-                    al_sym("if"),
+                    al_sym("and"),
                     sexp(
-                      al_sym("and"),
-                      al_sym("dotted"),
-                      sexp(al_sym("eq"), al_sym("kind"), sexp(al_sym("quote"), al_sym("vec")))
-                    ),
-                    sexp(
-                      al_sym("xaf-parse-error"),
-                      al_unquote(single),
-                      "Dotted pair syntax not allowed inside vector literal",
-                      al_sym("p"),
-                      al_sym("ls1")
+                      al_sym("eq"),
+                      sexp(al_sym("at"), al_sym("dnd"), int64_t{0}),
+                      sexp(al_sym("quote"), al_sym("atom"))
                     ),
                     sexp(
                       al_sym("let"),
+                      sexp(sexp(al_sym("draw"), sexp(al_sym("at"), al_sym("dnd"), int64_t{1}))),
                       sexp(
-                        sexp(
-                          al_sym("node"),
-                          sexp(
-                            al_sym("if"),
-                            al_sym("dotted"),
-                            sexp(
-                              al_sym("vec"),
-                              sexp(al_sym("quote"), al_sym("dot")),
-                              sexp(al_sym("reverse"), sexp(al_sym("cddr"), al_sym("ritems"))),
-                              sexp(
-                                al_sym("xaf-merge-dot-tail"),
-                                sexp(al_sym("cadr"), al_sym("ritems")),
-                                sexp(al_sym("car"), al_sym("ritems"))
-                              ),
-                              al_sym("triv"),
-                              al_sym("start"),
-                              al_sym("end-pos"),
-                              al_sym("col")
-                            ),
-                            sexp(
-                              al_sym("vec"),
-                              al_sym("kind"),
-                              sexp(
-                                al_sym("if"),
-                                sexp(
-                                  al_sym("or"),
-                                  sexp(al_sym("null"), al_sym("ritems")),
-                                  sexp(al_sym("null"), sexp(al_sym("cdr"), al_sym("ritems")))
-                                ),
-                                al_sym("ritems"),
-                                sexp(al_sym("reverse"), al_sym("ritems"))
-                              ),
-                              al_sym("triv"),
-                              al_sym("start"),
-                              al_sym("end-pos"),
-                              al_sym("col")
-                            )
-                          )
-                        )
-                      ),
-                      sexp(
-                        al_sym("xaf-parse-attach-fast"),
-                        al_unquote(single),
-                        al_unquote(loop),
-                        al_unquote(attach),
-                        al_sym("src"),
-                        al_sym("end-pos"),
-                        al_sym("n"),
-                        al_sym("ls1"),
-                        sexp(al_sym("cdr"), al_sym("frames")),
-                        sexp(al_sym("at"), al_sym("fr"), int64_t{4}),
-                        sexp(al_sym("at"), al_sym("fr"), int64_t{5}),
-                        sexp(al_sym("at"), al_sym("fr"), int64_t{3}),
-                        al_sym("node")
+                        al_sym("and"),
+                        sexp(al_sym("fx="), sexp(al_sym("len"), al_sym("draw")), int64_t{1}),
+                        sexp(al_sym("fx="), sexp(al_sym("byte"), al_sym("draw"), int64_t{0}), int64_t{46})
                       )
                     )
                   )
                 )
               )
+            )
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(
+              al_sym("and"),
+              al_sym("dotted"),
+              sexp(al_sym("eq"), al_sym("kind"), sexp(al_sym("quote"), al_sym("vec")))
             ),
             sexp(
+              al_sym("xaf-parse-error"),
+              al_unquote(single),
+              "Dotted pair syntax not allowed inside vector literal",
+              al_sym("p"),
+              al_sym("ls1")
+            ),
+            sexp(
+              al_sym("let"),
               sexp(
-                al_sym("or"),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{34}),
-                sexp(al_sym("fx="), al_sym("c"), int64_t{124})
+                sexp(
+                  al_sym("node"),
+                  sexp(
+                    al_sym("if"),
+                    al_sym("dotted"),
+                    sexp(
+                      al_sym("vec"),
+                      sexp(al_sym("quote"), al_sym("dot")),
+                      sexp(al_sym("reverse"), sexp(al_sym("cddr"), al_sym("ritems"))),
+                      sexp(
+                        al_sym("xaf-merge-dot-tail"),
+                        sexp(al_sym("cadr"), al_sym("ritems")),
+                        sexp(al_sym("car"), al_sym("ritems"))
+                      ),
+                      al_sym("triv"),
+                      al_sym("start"),
+                      al_sym("end-pos"),
+                      al_sym("col")
+                    ),
+                    sexp(
+                      al_sym("vec"),
+                      al_sym("kind"),
+                      sexp(
+                        al_sym("if"),
+                        sexp(
+                          al_sym("or"),
+                          sexp(al_sym("null"), al_sym("ritems")),
+                          sexp(al_sym("null"), sexp(al_sym("cdr"), al_sym("ritems")))
+                        ),
+                        al_sym("ritems"),
+                        sexp(al_sym("reverse"), al_sym("ritems"))
+                      ),
+                      al_sym("triv"),
+                      al_sym("start"),
+                      al_sym("end-pos"),
+                      al_sym("col")
+                    )
+                  )
+                )
               ),
               sexp(
-                al_sym("bind"),
-                sexp(al_sym("ok"), al_sym("end-pos"), al_sym("ls2")),
-                sexp(
-                  al_sym("xaf-skip-lit-loop"),
-                  al_sym("src"),
-                  sexp(al_sym("fx+"), al_sym("p"), int64_t{1}),
-                  al_sym("n"),
-                  al_sym("c"),
-                  al_sym("ls1")
-                ),
-                sexp(
-                  al_sym("if"),
-                  sexp(al_sym("null"), al_sym("ok")),
-                  sexp(
-                    al_sym("xaf-parse-error"),
-                    al_unquote(single),
-                    al_sym("end-pos"),
-                    al_sym("p"),
-                    al_sym("ls1")
-                  ),
-                  sexp(
-                    al_sym("let*"),
-                    sexp(
-                      sexp(al_sym("raw"), sexp(al_sym("sub"), al_sym("src"), al_sym("p"), al_sym("end-pos"))),
-                      sexp(
-                        al_sym("node"),
-                        sexp(
-                          al_sym("vec"),
-                          sexp(al_sym("quote"), al_sym("atom")),
-                          al_sym("raw"),
-                          sexp(
-                            al_sym("if"),
-                            sexp(al_sym("fx="), al_sym("c"), int64_t{34}),
-                            al_sym("raw"),
-                            sexp(al_sym("xaf-bar-low"), al_sym("raw"))
-                          ),
-                          al_sym("p"),
-                          al_sym("end-pos"),
-                          sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
-                          sexp(al_sym("not"), sexp(al_sym("fx="), al_sym("c"), int64_t{34}))
-                        )
-                      )
-                    ),
-                    sexp(
-                      al_unquote(attach),
-                      al_sym("src"),
-                      al_sym("end-pos"),
-                      al_sym("n"),
-                      al_sym("ls2"),
-                      al_sym("frames"),
-                      al_sym("quotes"),
-                      al_sym("triv"),
-                      al_sym("ritems"),
-                      al_sym("node")
-                    )
-                  )
-                )
-              )
-            ),
-            sexp(
-              true,
-              sexp(
-                al_sym("let"),
-                sexp(sexp(al_sym("end-pos"), sexp(al_sym("bytes-scan-atom"), al_sym("src"), al_sym("p")))),
-                sexp(
-                  al_sym("if"),
-                  sexp(
-                    al_sym("and"),
-                    sexp(al_sym("fx="), sexp(al_sym("fx-"), al_sym("end-pos"), al_sym("p")), int64_t{1}),
-                    sexp(al_sym("fx>="), al_sym("c"), int64_t{33}),
-                    sexp(al_sym("fx<="), al_sym("c"), int64_t{126})
-                  ),
-                  sexp(
-                    al_sym("let*"),
-                    sexp(
-                      sexp(al_sym("tbl"), sexp(al_sym("xaf-ascii33"))),
-                      sexp(
-                        al_sym("raw"),
-                        sexp(al_sym("at"), al_sym("tbl"), sexp(al_sym("fx-"), al_sym("c"), int64_t{33}))
-                      ),
-                      sexp(
-                        al_sym("low"),
-                        sexp(
-                          al_sym("if"),
-                          sexp(
-                            al_sym("and"),
-                            sexp(al_sym("fx>="), al_sym("c"), int64_t{65}),
-                            sexp(al_sym("fx<="), al_sym("c"), int64_t{90})
-                          ),
-                          sexp(al_sym("at"), al_sym("tbl"), sexp(al_sym("fx-"), al_sym("c"), int64_t{1})),
-                          al_sym("raw")
-                        )
-                      ),
-                      sexp(
-                        al_sym("symp"),
-                        sexp(
-                          al_sym("not"),
-                          sexp(
-                            al_sym("and"),
-                            sexp(al_sym("fx>="), al_sym("c"), int64_t{48}),
-                            sexp(al_sym("fx<="), al_sym("c"), int64_t{57})
-                          )
-                        )
-                      ),
-                      sexp(
-                        al_sym("node"),
-                        sexp(
-                          al_sym("vec"),
-                          sexp(al_sym("quote"), al_sym("atom")),
-                          al_sym("raw"),
-                          al_sym("low"),
-                          al_sym("p"),
-                          al_sym("end-pos"),
-                          sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
-                          al_sym("symp")
-                        )
-                      )
-                    ),
-                    sexp(
-                      al_sym("xaf-parse-attach-fast"),
-                      al_unquote(single),
-                      al_unquote(loop),
-                      al_unquote(attach),
-                      al_sym("src"),
-                      al_sym("end-pos"),
-                      al_sym("n"),
-                      al_sym("ls1"),
-                      al_sym("frames"),
-                      al_sym("quotes"),
-                      al_sym("triv"),
-                      al_sym("ritems"),
-                      al_sym("node")
-                    )
-                  ),
-                  sexp(
-                    al_sym("let*"),
-                    sexp(
-                      sexp(al_sym("raw"), sexp(al_sym("sub"), al_sym("src"), al_sym("p"), al_sym("end-pos"))),
-                      sexp(
-                        al_sym("numeric"),
-                        sexp(
-                          al_sym("and"),
-                          sexp(al_sym("fx<="), al_sym("c"), int64_t{57}),
-                          sexp(
-                            al_sym("or"),
-                            sexp(al_sym("fx>="), al_sym("c"), int64_t{48}),
-                            sexp(al_sym("fx="), al_sym("c"), int64_t{45}),
-                            sexp(al_sym("fx="), al_sym("c"), int64_t{43})
-                          ),
-                          sexp(al_sym("xaf-atom-is-num-p"), al_sym("raw"))
-                        )
-                      ),
-                      sexp(
-                        al_sym("node"),
-                        sexp(
-                          al_sym("vec"),
-                          sexp(al_sym("quote"), al_sym("atom")),
-                          al_sym("raw"),
-                          sexp(al_sym("string-downcase"), al_sym("raw")),
-                          al_sym("p"),
-                          al_sym("end-pos"),
-                          sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
-                          sexp(al_sym("not"), al_sym("numeric"))
-                        )
-                      )
-                    ),
-                    sexp(
-                      al_sym("xaf-parse-attach-fast"),
-                      al_unquote(single),
-                      al_unquote(loop),
-                      al_unquote(attach),
-                      al_sym("src"),
-                      al_sym("end-pos"),
-                      al_sym("n"),
-                      al_sym("ls1"),
-                      al_sym("frames"),
-                      al_sym("quotes"),
-                      al_sym("triv"),
-                      al_sym("ritems"),
-                      al_sym("node")
-                    )
-                  )
-                )
+                al_sym("xaf-parse-attach-fast"),
+                al_unquote(single),
+                al_unquote(loop),
+                al_unquote(attach),
+                al_sym("src"),
+                al_sym("end-pos"),
+                al_sym("n"),
+                al_sym("ls1"),
+                sexp(al_sym("cdr"), al_sym("frames")),
+                sexp(al_sym("at"), al_sym("fr"), int64_t{4}),
+                sexp(al_sym("at"), al_sym("fr"), int64_t{5}),
+                sexp(al_sym("at"), al_sym("fr"), int64_t{3}),
+                al_sym("node")
               )
             )
           )
         )
       )
+    ),
+    sexp(
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{34}),
+        sexp(al_sym("fx="), al_sym("c"), int64_t{124})
+      ),
+      sexp(
+        al_sym("bind"),
+        sexp(al_sym("ok"), al_sym("end-pos"), al_sym("ls2")),
+        sexp(
+          al_sym("xaf-skip-lit-loop"),
+          al_sym("src"),
+          sexp(al_sym("fx+"), al_sym("p"), int64_t{1}),
+          al_sym("n"),
+          al_sym("c"),
+          al_sym("ls1")
+        ),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym("null"), al_sym("ok")),
+          sexp(
+            al_sym("xaf-parse-error"),
+            al_unquote(single),
+            al_sym("end-pos"),
+            al_sym("p"),
+            al_sym("ls1")
+          ),
+          sexp(
+            al_sym("let*"),
+            sexp(
+              sexp(al_sym("raw"), sexp(al_sym("sub"), al_sym("src"), al_sym("p"), al_sym("end-pos"))),
+              sexp(
+                al_sym("node"),
+                sexp(
+                  al_sym("vec"),
+                  sexp(al_sym("quote"), al_sym("atom")),
+                  al_sym("raw"),
+                  sexp(
+                    al_sym("if"),
+                    sexp(al_sym("fx="), al_sym("c"), int64_t{34}),
+                    al_sym("raw"),
+                    sexp(al_sym("xaf-bar-low"), al_sym("raw"))
+                  ),
+                  al_sym("p"),
+                  al_sym("end-pos"),
+                  sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
+                  sexp(al_sym("not"), sexp(al_sym("fx="), al_sym("c"), int64_t{34}))
+                )
+              )
+            ),
+            sexp(
+              al_unquote(attach),
+              al_sym("src"),
+              al_sym("end-pos"),
+              al_sym("n"),
+              al_sym("ls2"),
+              al_sym("frames"),
+              al_sym("quotes"),
+              al_sym("triv"),
+              al_sym("ritems"),
+              al_sym("node")
+            )
+          )
+        )
+      )
+    ),
+    sexp(
+      true,
+      sexp(
+        al_sym("let"),
+        sexp(sexp(al_sym("end-pos"), sexp(al_sym("bytes-scan-atom"), al_sym("src"), al_sym("p")))),
+        sexp(
+          al_sym("if"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym("fx="), sexp(al_sym("fx-"), al_sym("end-pos"), al_sym("p")), int64_t{1}),
+            sexp(al_sym("fx>="), al_sym("c"), int64_t{33}),
+            sexp(al_sym("fx<="), al_sym("c"), int64_t{126})
+          ),
+          sexp(
+            al_sym("let*"),
+            sexp(
+              sexp(al_sym("tbl"), sexp(al_sym("xaf-ascii33"))),
+              sexp(
+                al_sym("raw"),
+                sexp(al_sym("at"), al_sym("tbl"), sexp(al_sym("fx-"), al_sym("c"), int64_t{33}))
+              ),
+              sexp(
+                al_sym("low"),
+                sexp(
+                  al_sym("if"),
+                  sexp(
+                    al_sym("and"),
+                    sexp(al_sym("fx>="), al_sym("c"), int64_t{65}),
+                    sexp(al_sym("fx<="), al_sym("c"), int64_t{90})
+                  ),
+                  sexp(al_sym("at"), al_sym("tbl"), sexp(al_sym("fx-"), al_sym("c"), int64_t{1})),
+                  al_sym("raw")
+                )
+              ),
+              sexp(
+                al_sym("symp"),
+                sexp(
+                  al_sym("not"),
+                  sexp(
+                    al_sym("and"),
+                    sexp(al_sym("fx>="), al_sym("c"), int64_t{48}),
+                    sexp(al_sym("fx<="), al_sym("c"), int64_t{57})
+                  )
+                )
+              ),
+              sexp(
+                al_sym("node"),
+                sexp(
+                  al_sym("vec"),
+                  sexp(al_sym("quote"), al_sym("atom")),
+                  al_sym("raw"),
+                  al_sym("low"),
+                  al_sym("p"),
+                  al_sym("end-pos"),
+                  sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
+                  al_sym("symp")
+                )
+              )
+            ),
+            sexp(
+              al_sym("xaf-parse-attach-fast"),
+              al_unquote(single),
+              al_unquote(loop),
+              al_unquote(attach),
+              al_sym("src"),
+              al_sym("end-pos"),
+              al_sym("n"),
+              al_sym("ls1"),
+              al_sym("frames"),
+              al_sym("quotes"),
+              al_sym("triv"),
+              al_sym("ritems"),
+              al_sym("node")
+            )
+          ),
+          sexp(
+            al_sym("let*"),
+            sexp(
+              sexp(al_sym("raw"), sexp(al_sym("sub"), al_sym("src"), al_sym("p"), al_sym("end-pos"))),
+              sexp(
+                al_sym("numeric"),
+                sexp(
+                  al_sym("and"),
+                  sexp(al_sym("fx<="), al_sym("c"), int64_t{57}),
+                  sexp(
+                    al_sym("or"),
+                    sexp(al_sym("fx>="), al_sym("c"), int64_t{48}),
+                    sexp(al_sym("fx="), al_sym("c"), int64_t{45}),
+                    sexp(al_sym("fx="), al_sym("c"), int64_t{43})
+                  ),
+                  sexp(al_sym("xaf-atom-is-num-p"), al_sym("raw"))
+                )
+              ),
+              sexp(
+                al_sym("node"),
+                sexp(
+                  al_sym("vec"),
+                  sexp(al_sym("quote"), al_sym("atom")),
+                  al_sym("raw"),
+                  sexp(al_sym("string-downcase"), al_sym("raw")),
+                  al_sym("p"),
+                  al_sym("end-pos"),
+                  sexp(al_sym("fx-"), al_sym("p"), al_sym("ls1")),
+                  sexp(al_sym("not"), al_sym("numeric"))
+                )
+              )
+            ),
+            sexp(
+              al_sym("xaf-parse-attach-fast"),
+              al_unquote(single),
+              al_unquote(loop),
+              al_unquote(attach),
+              al_sym("src"),
+              al_sym("end-pos"),
+              al_sym("n"),
+              al_sym("ls1"),
+              al_sym("frames"),
+              al_sym("quotes"),
+              al_sym("triv"),
+              al_sym("ritems"),
+              al_sym("node")
+            )
+          )
+        )
+      )
     )
-  ));
+  ))))));
 }
 
 [[maybe_unused]] static const int xar_init_62 = []() -> int {

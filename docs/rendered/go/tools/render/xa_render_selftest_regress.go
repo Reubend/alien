@@ -832,326 +832,307 @@ func xarStT7TypesAllLangs(td any) any {
 		return xarStReport("t7-types-all-langs", nil, alTail(pres))
 	} else {
 		forms := alTail(pres)
-		return xarStMRenderSrc(
-			src,
-			forms,
-			py("py")(
-				js("js"),
-				ts("ts"),
-				rs("rust"),
-				goOut(_go),
-				erlOut("erl"),
-				cmpSrc(_cmpSrc),
-				cmpAst(_cmp),
-			),
-			xarWithPyJsCheck(
-				td,
-				"t7ty",
-				py,
-				js,
-				pySynOk,
-				pySynErr,
-				jsSynOk,
-				jsSynErr,
-				xarStMWithVal(
-					td,
-					(tsOk(tsErr, "t7_typing.ts", ts, "ts"))(
-						goOk(goErr, "t7_typing.go", goOut, "go"),
-						erlOk(erlErr, "alien_mod.erl", erlOut, "erl"),
-					),
-					func() any {
-						pyb := xarWhichCached("python3", td)
-						nodeb := xarWhichCached("node", td)
-						pyWant := "47"
-						jsWant := "47"
-						pyRun0, pyDet := xarExecExpect(
-						"python3",
-						pyb,
-						[]any{pyb, "-"},
-						alCat(py, "\nprint(t7_demo())\n"),
-						pyWant,
-						"t7-types python",
-						alCat(td, "/x"),
-					)
-						jsRun, jsDet := xarExecExpect(
-						"node",
-						nodeb,
-						[]any{nodeb, "-"},
-						alCat(js, "\nconsole.log(String(t7Demo()));\n"),
-						jsWant,
-						"t7-types node",
-						alCat(td, "/x"),
-					)
-						pyAnySrc := "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n"
-						pyAnyP := xarParseLisp(pyAnySrc)
-						pyAnyOk := func() any {
-							if ((alHead(pyAnyP) == nil) || alEqual(pyb, "")) {
-								return true
-							} else {
-								pya := xarStMRs(pyAnySrc, alTail(pyAnyP), "py", nil)
-								rr := sysExec([]any{pyb, "-"}, alCat(pya, "\nprint(any_tup((1,), 2))\n"))
-								return ((alHead(rr) == 0) && alEqual(xarTrim(alHead(alTail(rr))), "(1,)"))
-							}
-						}()
-						pyRun := alAnd(pyAnyOk, func() any { return pyRun0 })
-						pyChk := xarStMChk(
-							py,
-							_has(
-								"| 2 effectful]",
-								"_bangreset(_bangbuf)",
-								"type MaybeInt = int | None",
-								"type Triple = tuple[int, str, bool]",
-								"type Single = tuple[int]",
-								"type IntFut = Future[int]",
-								"type AnyFut = Future[Any]",
-								"type PureThunk = Callable[[], int]",
-								"type IoCb = Callable[[int], str]",
-								"type RetOne = int",
-								"type RetTwo = tuple[int, str]",
-								"def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
-								"a, b = pair_vals(n)",
-								"c, d = (a, al_len(b))",
-								"add = (lambda x, y: (x + y))",
-								"inc = (lambda z: (z + 1))",
-								"# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
-								"# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
-								"def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:",
-							),
-							_no("def option_map[A, B,", "# !caps: (!reset !buf)"),
-						)
-						jsChk := xarStMChk(
-							js,
-							_has(
-								"@typedef {(bigint | null)} MaybeInt",
-								"@typedef {[bigint, string, boolean]} Triple",
-								"@typedef {Promise<bigint>} IntFut",
-								"@typedef {Promise<any>} AnyFut",
-								"const [a, b] = pairVals(n);",
-								"const [c, d] = [a, al_len(b)];",
-								"const a = singleVal(n);",
-								"const add = ((x, y) => {",
-								"@template A, B",
-								"@caps !e",
-								"function optionMap(o, f)",
-							),
-							_no("@template A, B,", "@caps (!reset !buf)"),
-						)
-						tsChk := xarStMChk(
-							ts,
-							_has(
-								"export type MaybeInt = bigint | null;",
-								"export type MaybeFn = ((a0: bigint) => bigint) | null;",
-								"export type Triple = [bigint, string, boolean];",
-								"export type Single = [bigint];",
-								"export type IntFut = Promise<bigint>;",
-								"export type AnyFut = Promise<any>;",
-								"export type PureThunk = (() => bigint);",
-								"export type IoCb = ((a0: bigint) => string);",
-								"export type RetOne = bigint;",
-								"export type RetTwo = [bigint, string];",
-								"export function singleVal(n: bigint): bigint {\n  return n;",
-								"const a: bigint = singleVal(n);",
-								"export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
-								"const [a, b]: [bigint, string] = pairVals(n);",
-								"const [c, d]: [bigint, unknown] = [a, al_len(b)];",
-								"const add = ((x: bigint, y: any): bigint => {",
-								"const inc = ((z: bigint) => {",
-								"/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
-								"/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A",
-							),
-							_no("optionMap<A, B,"),
-						)
-						rsChk := xarStMChk(
-							rs,
-							_has(
-								"pub type MaybeInt = Option<i64>;",
-								"pub type Triple = (i64, String, bool);",
-								"pub type Single = (i64,);",
-								"pub type IntFut = Future<i64>;",
-								"pub type AnyFut = Future<Value>;",
-								"pub type PureThunk = Box<dyn Fn() -> i64>;",
-								"pub type IoCb = Box<dyn Fn(i64) -> String>;",
-								"pub type RetOne = i64;",
-								"pub type RetTwo = (i64, String);",
-								"let (a, b): (i64, String) = pair_vals(n);",
-								"let (c, d): (i64, _) = (a, b.len());",
-								"let add = (|x: i64, y| -> i64 {",
-								"let inc = (|z: i64| {",
-								"// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
-								"// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A",
-							),
-							_no("option_map<A, B,"),
-						)
-						goChk := xarStMChk(
-							goOut,
-							_has(
-								"type MaybeInt = *int64",
-								"type Triple = []any",
-								"type Single = []any",
-								"type IntFut = any",
-								"type AnyFut = any",
-								"type PureThunk = func() int64",
-								"type IoCb = func(int64) string",
-								"type RetOne = int64",
-								"func emptyVals() any {",
-								"func maybeInc(x *int64, xs []*int64) *int64",
-								"func pairVals(n int64) (int64, string)",
-								"a, b := pairVals(n)",
-								"c, d := a, alLen(b)",
-								"add := func(x int64, y any) int64 {",
-								"// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
-								"// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A",
-							),
-							_no("optionMap[A any, B any,"),
-						)
-						erlChk := xarStMChk(
-							erlOut,
-							_has(
-								"-type effalias(A) :: fun((A) -> A).",
-								"-type maybeint() :: integer() | nil.",
-								"-type triple() :: {integer(), string(), boolean()}.",
-								"-type single() :: {integer()}.",
-								"-type intfut() :: any().",
-								"-type anyfut() :: any().",
-								"-type purethunk() :: fun(() -> integer()).",
-								"-type iocb() :: fun((integer()) -> string()).",
-								"-type retone() :: integer().",
-								"-type rettwo() :: {integer(), string()}.",
-								"% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
-								"% -spec pair_vals(integer()) -> {integer(), string()}.",
-								"{values, A, B} = pair_vals(N)",
-								"Add = fun(X, Y) -> (X + Y) end",
-								"% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
-								"% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A.",
-							),
-							_no("effalias(A,"),
-						)
-						cmpOk := alAnd(
-							(!(alHead(xarParseLisp(cmpSrc)) == nil)),
-							func() any {
-								return alAnd(
-									(!(alHead(xarParseLisp(cmpAst)) == nil)),
-									func() any {
-										return alAnd(
-											(!(alTruthy(xarStrContainsP(cmpAst, "verylongreturntypename\n      nil")))),
-											func() any {
-												return alAnd(
-													xarHasAll(
-														cmpSrc,
-														"(? i64)",
-														"(tuple i64 str bool)",
-														"(future i64)",
-														"(fn () i64 ())",
-														"(fn (a) b !e)",
-														"(def (option-map a b !e)",
-														"(lambda ((x i64) y) -> i64",
-														"(bind ((a i64) (b str))",
-													),
-													func() any {
-														return xarHasAll(
-															cmpAst,
-															"(? i64)",
-															"(tuple i64 str bool)",
-															"(future i64)",
-															"(fn () i64 ())",
-															"(fn (a) b !e)",
-															"(def (option-map a b !e)",
-															"(lambda ((x i64) y) -> i64",
-															"(bind ((a i64) (b str))",
-														)
-													},
-												)
-											},
-										)
-									},
-								)
-							},
-						)
-						ok := alAnd(
-							pySynOk,
-							func() any {
-								return alAnd(
-									jsSynOk,
-									func() any {
-										return alAnd(
-											tsOk,
-											func() any {
-												return alAnd(
-													goOk,
-													func() any {
-														return alAnd(
-															erlOk,
-															func() any {
-																return alAnd(
-																	pyRun,
-																	func() any {
-																		return alAnd(
-																			jsRun,
-																			func() any {
-																				return alAnd(
-																					pyChk,
-																					func() any {
-																						return alAnd(
-																							jsChk,
-																							func() any {
-																								return alAnd(
-																									tsChk,
-																									func() any {
-																										return alAnd(
-																											rsChk,
-																											func() any {
-																												return alAnd(goChk, func() any { return alAnd(erlChk, func() any { return cmpOk }) })
-																											},
-																										)
-																									},
-																								)
-																							},
-																						)
-																					},
-																				)
-																			},
-																		)
-																	},
-																)
-															},
-														)
-													},
-												)
-											},
-										)
-									},
-								)
-							},
-						)
-						return xarStReport(
-							"t7-types-all-langs",
-							ok,
-							func() any {
-								if alTruthy(ok) {
-									return alCat("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok", xarLiveSkipNote(pyDet, jsDet))
-								} else {
-									return alCat(xarStMOkstrs(
-										"py-syn"(pySynOk, pySynErr),
-										"js-syn"(jsSynOk, jsSynErr),
-										"ts"(tsOk, tsErr),
-										"go"(goOk, goErr),
-										"erl"(erlOk, erlErr),
-									), " py-run=", func() any { if alTruthy(pyRun) { return "t" }; return alCat("nil(", pyDet, ")") }(), " js-run=", func() any { if alTruthy(jsRun) { return "t" }; return alCat("nil(", jsDet, ")") }(), xarStMFlags(
-										"py"(pyChk),
-										"js"(jsChk),
-										"ts-c"(tsChk),
-										"rs"(rsChk),
-										"go-c"(goChk),
-										"erl-c"(erlChk),
-										"cmp"(cmpOk),
-									))
-								}
-							}(),
-						)
-					}(),
-				),
-			),
+		return xarStMRenderSrc(src, forms, py("py")(
+			js("js"),
+			ts("ts"),
+			rs("rust"),
+			goOut(_go),
+			erlOut("erl"),
+			cmpSrc(_cmpSrc),
+			cmpAst(_cmp),
+		), xarWithPyJsCheck(td, "t7ty", py, js, pySynOk, pySynErr, jsSynOk, jsSynErr, xarStMWithVal(td, (tsOk(tsErr, "t7_typing.ts", ts, "ts"))(
+			goOk(goErr, "t7_typing.go", goOut, "go"),
+			erlOk(erlErr, "alien_mod.erl", erlOut, "erl"),
+		), func() any {
+			pyb := xarWhichCached("python3", td)
+			nodeb := xarWhichCached("node", td)
+			pyWant := "47"
+			jsWant := "47"
+			pyRun0, pyDet := xarExecExpect(
+			"python3",
+			pyb,
+			[]any{pyb, "-"},
+			alCat(py, "\nprint(t7_demo())\n"),
+			pyWant,
+			"t7-types python",
+			alCat(td, "/x"),
 		)
+			jsRun, jsDet := xarExecExpect(
+			"node",
+			nodeb,
+			[]any{nodeb, "-"},
+			alCat(js, "\nconsole.log(String(t7Demo()));\n"),
+			jsWant,
+			"t7-types node",
+			alCat(td, "/x"),
+		)
+			pyAnySrc := "(def any-tup ((x tuple) (y (? any))) -> (? any) (if (null y) nil x))\n"
+			pyAnyP := xarParseLisp(pyAnySrc)
+			pyAnyOk := func() any {
+				if ((alHead(pyAnyP) == nil) || alEqual(pyb, "")) {
+					return true
+				} else {
+					pya := xarStMRs(pyAnySrc, alTail(pyAnyP), "py", nil)
+					rr := sysExec([]any{pyb, "-"}, alCat(pya, "\nprint(any_tup((1,), 2))\n"))
+					return ((alHead(rr) == 0) && alEqual(xarTrim(alHead(alTail(rr))), "(1,)"))
+				}
+			}()
+			pyRun := alAnd(pyAnyOk, func() any { return pyRun0 })
+			pyChk := xarStMChk(
+				py,
+				_has(
+					"| 2 effectful]",
+					"_bangreset(_bangbuf)",
+					"type MaybeInt = int | None",
+					"type Triple = tuple[int, str, bool]",
+					"type Single = tuple[int]",
+					"type IntFut = Future[int]",
+					"type AnyFut = Future[Any]",
+					"type PureThunk = Callable[[], int]",
+					"type IoCb = Callable[[int], str]",
+					"type RetOne = int",
+					"type RetTwo = tuple[int, str]",
+					"def maybe_inc(x: int | None, xs: list[int | None]) -> int | None:",
+					"a, b = pair_vals(n)",
+					"c, d = (a, al_len(b))",
+					"add = (lambda x, y: (x + y))",
+					"inc = (lambda z: (z + 1))",
+					"# !caps: !e\ndef option_map[A, B](o: Option[A], f: Callable[[A], B]) -> Option[B]:",
+					"# !caps: (!io !e)\ndef with_io_eff[A](f: Callable[[A], A], x: A) -> A:",
+					"def fut_pass(ft: Future[int], raw: Future[Any]) -> Future[int]:",
+				),
+				_no("def option_map[A, B,", "# !caps: (!reset !buf)"),
+			)
+			jsChk := xarStMChk(
+				js,
+				_has(
+					"@typedef {(bigint | null)} MaybeInt",
+					"@typedef {[bigint, string, boolean]} Triple",
+					"@typedef {Promise<bigint>} IntFut",
+					"@typedef {Promise<any>} AnyFut",
+					"const [a, b] = pairVals(n);",
+					"const [c, d] = [a, al_len(b)];",
+					"const a = singleVal(n);",
+					"const add = ((x, y) => {",
+					"@template A, B",
+					"@caps !e",
+					"function optionMap(o, f)",
+				),
+				_no("@template A, B,", "@caps (!reset !buf)"),
+			)
+			tsChk := xarStMChk(
+				ts,
+				_has(
+					"export type MaybeInt = bigint | null;",
+					"export type MaybeFn = ((a0: bigint) => bigint) | null;",
+					"export type Triple = [bigint, string, boolean];",
+					"export type Single = [bigint];",
+					"export type IntFut = Promise<bigint>;",
+					"export type AnyFut = Promise<any>;",
+					"export type PureThunk = (() => bigint);",
+					"export type IoCb = ((a0: bigint) => string);",
+					"export type RetOne = bigint;",
+					"export type RetTwo = [bigint, string];",
+					"export function singleVal(n: bigint): bigint {\n  return n;",
+					"const a: bigint = singleVal(n);",
+					"export function maybeInc(x: bigint | null, xs: readonly (bigint | null)[]): bigint | null",
+					"const [a, b]: [bigint, string] = pairVals(n);",
+					"const [c, d]: [bigint, unknown] = [a, al_len(b)];",
+					"const add = ((x: bigint, y: any): bigint => {",
+					"const inc = ((z: bigint) => {",
+					"/** @caps !e */\nexport function optionMap<A, B>(o: Option<A>, f: ((a0: A) => B)): Option<B>",
+					"/** @caps (!io !e) */\nexport function withIoEff<A>(f: ((a0: A) => A), x: A): A",
+				),
+				_no("optionMap<A, B,"),
+			)
+			rsChk := xarStMChk(
+				rs,
+				_has(
+					"pub type MaybeInt = Option<i64>;",
+					"pub type Triple = (i64, String, bool);",
+					"pub type Single = (i64,);",
+					"pub type IntFut = Future<i64>;",
+					"pub type AnyFut = Future<Value>;",
+					"pub type PureThunk = Box<dyn Fn() -> i64>;",
+					"pub type IoCb = Box<dyn Fn(i64) -> String>;",
+					"pub type RetOne = i64;",
+					"pub type RetTwo = (i64, String);",
+					"let (a, b): (i64, String) = pair_vals(n);",
+					"let (c, d): (i64, _) = (a, b.len());",
+					"let add = (|x: i64, y| -> i64 {",
+					"let inc = (|z: i64| {",
+					"// !caps: !e\npub fn option_map<A, B>(o: Option<A>, f: impl Fn(A) -> B) -> Option<B>",
+					"// !caps: (!io !e)\npub fn with_io_eff<A>(f: impl Fn(A) -> A, x: A) -> A",
+				),
+				_no("option_map<A, B,"),
+			)
+			goChk := xarStMChk(
+				goOut,
+				_has(
+					"type MaybeInt = *int64",
+					"type Triple = []any",
+					"type Single = []any",
+					"type IntFut = any",
+					"type AnyFut = any",
+					"type PureThunk = func() int64",
+					"type IoCb = func(int64) string",
+					"type RetOne = int64",
+					"func emptyVals() any {",
+					"func maybeInc(x *int64, xs []*int64) *int64",
+					"func pairVals(n int64) (int64, string)",
+					"a, b := pairVals(n)",
+					"c, d := a, alLen(b)",
+					"add := func(x int64, y any) int64 {",
+					"// !caps: !e\nfunc optionMap[A any, B any](o Option[A], f func(A) B) Option[B]",
+					"// !caps: (!io !e)\nfunc withIoEff[A any](f func(A) A, x A) A",
+				),
+				_no("optionMap[A any, B any,"),
+			)
+			erlChk := xarStMChk(
+				erlOut,
+				_has(
+					"-type effalias(A) :: fun((A) -> A).",
+					"-type maybeint() :: integer() | nil.",
+					"-type triple() :: {integer(), string(), boolean()}.",
+					"-type single() :: {integer()}.",
+					"-type intfut() :: any().",
+					"-type anyfut() :: any().",
+					"-type purethunk() :: fun(() -> integer()).",
+					"-type iocb() :: fun((integer()) -> string()).",
+					"-type retone() :: integer().",
+					"-type rettwo() :: {integer(), string()}.",
+					"% -spec maybe_inc(integer() | nil, list(integer() | nil)) -> integer() | nil.",
+					"% -spec pair_vals(integer()) -> {integer(), string()}.",
+					"{values, A, B} = pair_vals(N)",
+					"Add = fun(X, Y) -> (X + Y) end",
+					"% !caps: !e\n% -spec option_map(option(A), fun((A) -> B)) -> option(B).",
+					"% !caps: (!io !e)\n% -spec with_io_eff(fun((A) -> A), A) -> A.",
+				),
+				_no("effalias(A,"),
+			)
+			cmpOk := alAnd(
+				(!(alHead(xarParseLisp(cmpSrc)) == nil)),
+				func() any {
+					return alAnd(
+						(!(alHead(xarParseLisp(cmpAst)) == nil)),
+						func() any {
+							return alAnd(
+								(!(alTruthy(xarStrContainsP(cmpAst, "verylongreturntypename\n      nil")))),
+								func() any {
+									return alAnd(
+										xarHasAll(
+											cmpSrc,
+											"(? i64)",
+											"(tuple i64 str bool)",
+											"(future i64)",
+											"(fn () i64 ())",
+											"(fn (a) b !e)",
+											"(def (option-map a b !e)",
+											"(lambda ((x i64) y) -> i64",
+											"(bind ((a i64) (b str))",
+										),
+										func() any {
+											return xarHasAll(
+												cmpAst,
+												"(? i64)",
+												"(tuple i64 str bool)",
+												"(future i64)",
+												"(fn () i64 ())",
+												"(fn (a) b !e)",
+												"(def (option-map a b !e)",
+												"(lambda ((x i64) y) -> i64",
+												"(bind ((a i64) (b str))",
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+			ok := alAnd(
+				pySynOk,
+				func() any {
+					return alAnd(
+						jsSynOk,
+						func() any {
+							return alAnd(
+								tsOk,
+								func() any {
+									return alAnd(
+										goOk,
+										func() any {
+											return alAnd(
+												erlOk,
+												func() any {
+													return alAnd(
+														pyRun,
+														func() any {
+															return alAnd(
+																jsRun,
+																func() any {
+																	return alAnd(
+																		pyChk,
+																		func() any {
+																			return alAnd(
+																				jsChk,
+																				func() any {
+																					return alAnd(
+																						tsChk,
+																						func() any {
+																							return alAnd(
+																								rsChk,
+																								func() any {
+																									return alAnd(goChk, func() any { return alAnd(erlChk, func() any { return cmpOk }) })
+																								},
+																							)
+																						},
+																					)
+																				},
+																			)
+																		},
+																	)
+																},
+															)
+														},
+													)
+												},
+											)
+										},
+									)
+								},
+							)
+						},
+					)
+				},
+			)
+			return xarStReport(
+				"t7-types-all-langs",
+				ok,
+				func() any {
+					if alTruthy(ok) {
+						return alCat("all 7 targets + py/js run=47 + TS/gofmt/erlc + compact ok", xarLiveSkipNote(pyDet, jsDet))
+					} else {
+						return alCat(xarStMOkstrs(
+							"py-syn"(pySynOk, pySynErr),
+							"js-syn"(jsSynOk, jsSynErr),
+							"ts"(tsOk, tsErr),
+							"go"(goOk, goErr),
+							"erl"(erlOk, erlErr),
+						), " py-run=", func() any { if alTruthy(pyRun) { return "t" }; return alCat("nil(", pyDet, ")") }(), " js-run=", func() any { if alTruthy(jsRun) { return "t" }; return alCat("nil(", jsDet, ")") }(), xarStMFlags(
+							"py"(pyChk),
+							"js"(jsChk),
+							"ts-c"(tsChk),
+							"rs"(rsChk),
+							"go-c"(goChk),
+							"erl-c"(erlChk),
+							"cmp"(cmpOk),
+						))
+					}
+				}(),
+			)
+		}())))
 	}
 }
 

@@ -6801,132 +6801,75 @@ pub fn xav_run_fs_irv_tests(rt_a: Vec<Val>, rt_b: Vec<Val>) -> Option<String> {
 // !caps: (!fs !exec !try)
 pub fn xav_run_a64_selftest(comp: String, td: String, rt_a: Vec<Val>, verbose: Val) -> Vec<Val> {
     let rt_b = xav_make_rt_tables_opts(true);
-    let negs = xav_a64_acr_neg(
-        xav_pol_acr_internal(),
+    let negs = xav_a64_acr_neg(xav_pol_acr_internal(), append(xav_a64_neg_priv_cases(), append(xav_a64_neg_frame_cases(), append(xav_a64_neg_policy_cases(), append(xav_a64_neg_hardening_cases(), append(xav_a64_neg_round2_cases(), append(xav_a64_neg_b4_cases_a(), append(xav_a64_neg_b4_cases_b(), append(xav_a64_neg_w6_a7_cases_a(), append(xav_a64_neg_w6_a7_cases_b(), append(xav_a64_neg_w6_a6_cases(), append(xav_a64_neg_w6_b_cases(), append(xav_a64_neg_w6_catch_cases(), append(xav_a64_neg_w6_review_cases(), append(xav_a64_neg_vec_cases(), append(xav_a64_neg_w7_fuel_cases(), append(xav_a64_neg_w7_env_cases(), append(xav_a64_neg_w8_cases(), append(xav_a64_neg_w8r2_cases(), append(
+        xav_a64_neg_w87_cases(),
         append(
-            xav_a64_neg_priv_cases(),
+            xav_a64_neg_r85b_cases(),
             append(
-                xav_a64_neg_frame_cases(),
+                xav_a64_neg_w93_entry_cases(),
                 append(
-                    xav_a64_neg_policy_cases(),
+                    xav_a64_neg_w93_alloc_cases(),
                     append(
-                        xav_a64_neg_hardening_cases(),
+                        xav_a64_isr_x9_neg_cases(),
                         append(
-                            xav_a64_neg_round2_cases(),
+                            xav_a64_neg_frame_link_cases(),
                             append(
-                                xav_a64_neg_b4_cases_a(),
+                                xav_a64_neg_tc_link_cases(),
                                 append(
-                                    xav_a64_neg_b4_cases_b(),
+                                    xav_a64_neg_r141c_cases(),
                                     append(
-                                        xav_a64_neg_w6_a7_cases_a(),
+                                        xav_a64_neg_vscr_cases(),
                                         append(
-                                            xav_a64_neg_w6_a7_cases_b(),
+                                            xav_a64_neg_r159_cases(),
                                             append(
-                                                xav_a64_neg_w6_a6_cases(),
+                                                xav_a64_neg_r159_cases_b(),
                                                 append(
-                                                    xav_a64_neg_w6_b_cases(),
+                                                    xav_a64_neg_r159b_cases(),
                                                     append(
-                                                        xav_a64_neg_w6_catch_cases(),
+                                                        xav_a64_neg_r159b_cases_b(),
                                                         append(
-                                                            xav_a64_neg_w6_review_cases(),
+                                                            xav_a64_neg_r159c_cases(),
                                                             append(
-                                                                xav_a64_neg_vec_cases(),
+                                                                xav_a64_neg_r159c_cases_b(),
                                                                 append(
-                                                                    xav_a64_neg_w7_fuel_cases(),
+                                                                    xav_a64_neg_r181b_cases(),
                                                                     append(
-                                                                        xav_a64_neg_w7_env_cases(),
+                                                                        xav_a64_w2_d4a_neg_cases(),
                                                                         append(
-                                                                            xav_a64_neg_w8_cases(),
+                                                                            xav_a64_neg_r191_staged_cases(),
                                                                             append(
-                                                                                xav_a64_neg_w8r2_cases(),
+                                                                                xav_a64_neg_r191_unwritten_cases(),
                                                                                 append(
-                                                                                    xav_a64_neg_w87_cases(),
+                                                                                    xav_a64_neg_r191b_cd_cases(),
                                                                                     append(
-                                                                                        xav_a64_neg_r85b_cases(),
+                                                                                        xav_a64_neg_r191c_cases_a(),
                                                                                         append(
-                                                                                            xav_a64_neg_w93_entry_cases(),
+                                                                                            xav_a64_neg_r191c_cases_b(),
                                                                                             append(
-                                                                                                xav_a64_neg_w93_alloc_cases(),
+                                                                                                xav_a64_neg_r191d_cases_a(),
                                                                                                 append(
-                                                                                                    xav_a64_isr_x9_neg_cases(),
+                                                                                                    xav_a64_neg_r191d_cases_b(),
                                                                                                     append(
-                                                                                                        xav_a64_neg_frame_link_cases(),
+                                                                                                        xav_a64_neg_r191e_cases_a(),
                                                                                                         append(
-                                                                                                            xav_a64_neg_tc_link_cases(),
+                                                                                                            xav_a64_neg_r191e_cases_b(),
                                                                                                             append(
-                                                                                                                xav_a64_neg_r141c_cases(),
+                                                                                                                xav_a64_neg_r191f_cases_a(),
                                                                                                                 append(
-                                                                                                                    xav_a64_neg_vscr_cases(),
+                                                                                                                    xav_a64_neg_r191f_cases_b(),
                                                                                                                     append(
-                                                                                                                        xav_a64_neg_r159_cases(),
+                                                                                                                        xav_a64_neg_r191g_cases_a(),
                                                                                                                         append(
-                                                                                                                            xav_a64_neg_r159_cases_b(),
+                                                                                                                            xav_a64_neg_r191g_cases_b(),
                                                                                                                             append(
-                                                                                                                                xav_a64_neg_r159b_cases(),
+                                                                                                                                xav_a64_neg_r191h_cases_a(),
                                                                                                                                 append(
-                                                                                                                                    xav_a64_neg_r159b_cases_b(),
+                                                                                                                                    xav_a64_neg_r191h_cases_b(),
                                                                                                                                     append(
-                                                                                                                                        xav_a64_neg_r159c_cases(),
+                                                                                                                                        xav_a64_neg_r191h_cases_c(),
                                                                                                                                         append(
-                                                                                                                                            xav_a64_neg_r159c_cases_b(),
-                                                                                                                                            append(
-                                                                                                                                                xav_a64_neg_r181b_cases(),
-                                                                                                                                                append(
-                                                                                                                                                    xav_a64_w2_d4a_neg_cases(),
-                                                                                                                                                    append(
-                                                                                                                                                        xav_a64_neg_r191_staged_cases(),
-                                                                                                                                                        append(
-                                                                                                                                                            xav_a64_neg_r191_unwritten_cases(),
-                                                                                                                                                            append(
-                                                                                                                                                                xav_a64_neg_r191b_cd_cases(),
-                                                                                                                                                                append(
-                                                                                                                                                                    xav_a64_neg_r191c_cases_a(),
-                                                                                                                                                                    append(
-                                                                                                                                                                        xav_a64_neg_r191c_cases_b(),
-                                                                                                                                                                        append(
-                                                                                                                                                                            xav_a64_neg_r191d_cases_a(),
-                                                                                                                                                                            append(
-                                                                                                                                                                                xav_a64_neg_r191d_cases_b(),
-                                                                                                                                                                                append(
-                                                                                                                                                                                    xav_a64_neg_r191e_cases_a(),
-                                                                                                                                                                                    append(
-                                                                                                                                                                                        xav_a64_neg_r191e_cases_b(),
-                                                                                                                                                                                        append(
-                                                                                                                                                                                            xav_a64_neg_r191f_cases_a(),
-                                                                                                                                                                                            append(
-                                                                                                                                                                                                xav_a64_neg_r191f_cases_b(),
-                                                                                                                                                                                                append(
-                                                                                                                                                                                                    xav_a64_neg_r191g_cases_a(),
-                                                                                                                                                                                                    append(
-                                                                                                                                                                                                        xav_a64_neg_r191g_cases_b(),
-                                                                                                                                                                                                        append(
-                                                                                                                                                                                                            xav_a64_neg_r191h_cases_a(),
-                                                                                                                                                                                                            append(
-                                                                                                                                                                                                                xav_a64_neg_r191h_cases_b(),
-                                                                                                                                                                                                                append(
-                                                                                                                                                                                                                    xav_a64_neg_r191h_cases_c(),
-                                                                                                                                                                                                                    append(
-                                                                                                                                                                                                                        xav_a64_neg_r191i_cases(),
-                                                                                                                                                                                                                        append(xav_a64_neg_m8_interproc_cases(), append(xav_a64_neg_r1074_cases(), xav_a64_neg_csp_cases()))
-                                                                                                                                                                                                                    )
-                                                                                                                                                                                                                )
-                                                                                                                                                                                                            )
-                                                                                                                                                                                                        )
-                                                                                                                                                                                                    )
-                                                                                                                                                                                                )
-                                                                                                                                                                                            )
-                                                                                                                                                                                        )
-                                                                                                                                                                                    )
-                                                                                                                                                                                )
-                                                                                                                                                                            )
-                                                                                                                                                                        )
-                                                                                                                                                                    )
-                                                                                                                                                                )
-                                                                                                                                                            )
-                                                                                                                                                        )
-                                                                                                                                                    )
-                                                                                                                                                )
-                                                                                                                                            )
+                                                                                                                                            xav_a64_neg_r191i_cases(),
+                                                                                                                                            append(xav_a64_neg_m8_interproc_cases(), append(xav_a64_neg_r1074_cases(), xav_a64_neg_csp_cases()))
                                                                                                                                         )
                                                                                                                                     )
                                                                                                                                 )
@@ -6960,7 +6903,7 @@ pub fn xav_run_a64_selftest(comp: String, td: String, rt_a: Vec<Val>, verbose: V
                 )
             )
         )
-    );
+    ))))))))))))))))))));
     let poss = xav_a64_acr_pos(
         xav_pol_acr_public(),
         append(

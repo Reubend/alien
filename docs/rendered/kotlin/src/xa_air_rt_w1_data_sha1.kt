@@ -633,278 +633,254 @@ private fun xaAirRtW1dHmacSha1Routines(): Any? {
 
 // Generated routine `rt_w1d_aes_dec_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES decryption in place.
 private fun xaAirRtW1dAesDecPlanesRoutine(): Any? {
-    return listOf(
-        "routine",
-        "rt_w1d_aes_dec_planes",
-        listOf(listOf("rkp", "ptr"), listOf("nr", "i64"), listOf("pl", "ptr")),
-        "->",
-        null,
-        listOf("attrs", "noguard"),
+    return listOf("routine", "rt_w1d_aes_dec_planes", listOf(listOf("rkp", "ptr"), listOf("nr", "i64"), listOf("pl", "ptr")), "->", null, listOf("attrs", "noguard"), listOf("let*", listOf(
+        listOf("top", "i64", listOf("shl", "nr", 6L)),
         listOf(
-            "let*",
+            "p0",
+            "i64",
+            listOf("xor", listOf("load", "i64", "pl", 0L), listOf("load", "i64", "rkp", "top"))
+        ),
+        listOf(
+            "p1",
+            "i64",
             listOf(
-                listOf("top", "i64", listOf("shl", "nr", 6L)),
-                listOf(
-                    "p0",
-                    "i64",
-                    listOf("xor", listOf("load", "i64", "pl", 0L), listOf("load", "i64", "rkp", "top"))
-                ),
-                listOf(
-                    "p1",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 8L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 8L))
-                    )
-                ),
-                listOf(
-                    "p2",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 16L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 16L))
-                    )
-                ),
-                listOf(
-                    "p3",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 24L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 24L))
-                    )
-                ),
-                listOf(
-                    "p4",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 32L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 32L))
-                    )
-                ),
-                listOf(
-                    "p5",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 40L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 40L))
-                    )
-                ),
-                listOf(
-                    "p6",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 48L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 48L))
-                    )
-                ),
-                listOf(
-                    "p7",
-                    "i64",
-                    listOf(
-                        "xor",
-                        listOf("load", "i64", "pl", 56L),
-                        listOf("load", "i64", "rkp", listOf("+", "top", 56L))
-                    )
-                ),
-                listOf("r", "i64", listOf("-", "nr", 1L))
-            ),
+                "xor",
+                listOf("load", "i64", "pl", 8L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 8L))
+            )
+        ),
+        listOf(
+            "p2",
+            "i64",
             listOf(
-                "while",
-                listOf(">=", "r", 0L),
+                "xor",
+                listOf("load", "i64", "pl", 16L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 16L))
+            )
+        ),
+        listOf(
+            "p3",
+            "i64",
+            listOf(
+                "xor",
+                listOf("load", "i64", "pl", 24L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 24L))
+            )
+        ),
+        listOf(
+            "p4",
+            "i64",
+            listOf(
+                "xor",
+                listOf("load", "i64", "pl", 32L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 32L))
+            )
+        ),
+        listOf(
+            "p5",
+            "i64",
+            listOf(
+                "xor",
+                listOf("load", "i64", "pl", 40L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 40L))
+            )
+        ),
+        listOf(
+            "p6",
+            "i64",
+            listOf(
+                "xor",
+                listOf("load", "i64", "pl", 48L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 48L))
+            )
+        ),
+        listOf(
+            "p7",
+            "i64",
+            listOf(
+                "xor",
+                listOf("load", "i64", "pl", 56L),
+                listOf("load", "i64", "rkp", listOf("+", "top", 56L))
+            )
+        ),
+        listOf("r", "i64", listOf("-", "nr", 1L))
+    ), listOf("while", listOf(">=", "r", 0L), listOf(
+        "let*",
+        listOf(
+            listOf("ro", "i64", listOf("shl", "r", 6L)),
+            listOf("q0", "i64", xaAirRtW1dAesIsr("p0")),
+            listOf("q1", "i64", xaAirRtW1dAesIsr("p1")),
+            listOf("q2", "i64", xaAirRtW1dAesIsr("p2")),
+            listOf("q3", "i64", xaAirRtW1dAesIsr("p3")),
+            listOf("q4", "i64", xaAirRtW1dAesIsr("p4")),
+            listOf("q5", "i64", xaAirRtW1dAesIsr("p5")),
+            listOf("q6", "i64", xaAirRtW1dAesIsr("p6")),
+            listOf("q7", "i64", xaAirRtW1dAesIsr("p7")),
+            listOf("a0", "i64", listOf("xor", listOf("xor", "q7", "q5"), listOf("xor", "q2", -1L))),
+            listOf("a1", "i64", listOf("xor", listOf("xor", "q0", "q6"), "q3")),
+            listOf("a2", "i64", listOf("xor", listOf("xor", "q1", "q7"), listOf("xor", "q4", -1L))),
+            listOf("a3", "i64", listOf("xor", listOf("xor", "q2", "q0"), "q5")),
+            listOf("a4", "i64", listOf("xor", listOf("xor", "q3", "q1"), "q6")),
+            listOf("a5", "i64", listOf("xor", listOf("xor", "q4", "q2"), "q7")),
+            listOf("a6", "i64", listOf("xor", listOf("xor", "q5", "q3"), "q0")),
+            listOf("a7", "i64", listOf("xor", listOf("xor", "q6", "q4"), "q1"))
+        ),
+        xaAirRtW1dAesBpSbox(
+            -1L,
+            listOf("a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"),
+            listOf("s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"),
+            listOf(
+                "let*",
                 listOf(
-                    "let*",
                     listOf(
-                        listOf("ro", "i64", listOf("shl", "r", 6L)),
-                        listOf("q0", "i64", xaAirRtW1dAesIsr("p0")),
-                        listOf("q1", "i64", xaAirRtW1dAesIsr("p1")),
-                        listOf("q2", "i64", xaAirRtW1dAesIsr("p2")),
-                        listOf("q3", "i64", xaAirRtW1dAesIsr("p3")),
-                        listOf("q4", "i64", xaAirRtW1dAesIsr("p4")),
-                        listOf("q5", "i64", xaAirRtW1dAesIsr("p5")),
-                        listOf("q6", "i64", xaAirRtW1dAesIsr("p6")),
-                        listOf("q7", "i64", xaAirRtW1dAesIsr("p7")),
-                        listOf("a0", "i64", listOf("xor", listOf("xor", "q7", "q5"), listOf("xor", "q2", -1L))),
-                        listOf("a1", "i64", listOf("xor", listOf("xor", "q0", "q6"), "q3")),
-                        listOf("a2", "i64", listOf("xor", listOf("xor", "q1", "q7"), listOf("xor", "q4", -1L))),
-                        listOf("a3", "i64", listOf("xor", listOf("xor", "q2", "q0"), "q5")),
-                        listOf("a4", "i64", listOf("xor", listOf("xor", "q3", "q1"), "q6")),
-                        listOf("a5", "i64", listOf("xor", listOf("xor", "q4", "q2"), "q7")),
-                        listOf("a6", "i64", listOf("xor", listOf("xor", "q5", "q3"), "q0")),
-                        listOf("a7", "i64", listOf("xor", listOf("xor", "q6", "q4"), "q1"))
-                    ),
-                    xaAirRtW1dAesBpSbox(
-                        -1L,
-                        listOf("a0", "a1", "a2", "a3", "a4", "a5", "a6", "a7"),
-                        listOf("s0", "s1", "s2", "s3", "s4", "s5", "s6", "s7"),
+                        "c0",
+                        "i64",
                         listOf(
-                            "let*",
-                            listOf(
-                                listOf(
-                                    "c0",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s7", "s5"), listOf("xor", "s2", -1L)),
-                                        listOf("load", "i64", "rkp", "ro")
-                                    )
-                                ),
-                                listOf(
-                                    "c1",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s0", "s6"), "s3"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 8L))
-                                    )
-                                ),
-                                listOf(
-                                    "c2",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s1", "s7"), listOf("xor", "s4", -1L)),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 16L))
-                                    )
-                                ),
-                                listOf(
-                                    "c3",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s2", "s0"), "s5"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 24L))
-                                    )
-                                ),
-                                listOf(
-                                    "c4",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s3", "s1"), "s6"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 32L))
-                                    )
-                                ),
-                                listOf(
-                                    "c5",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s4", "s2"), "s7"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 40L))
-                                    )
-                                ),
-                                listOf(
-                                    "c6",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s5", "s3"), "s0"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 48L))
-                                    )
-                                ),
-                                listOf(
-                                    "c7",
-                                    "i64",
-                                    listOf(
-                                        "xor",
-                                        listOf("xor", listOf("xor", "s6", "s4"), "s1"),
-                                        listOf("load", "i64", "rkp", listOf("+", "ro", 56L))
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf(">", "r", 0L),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("d0", "i64", listOf("xor", "c0", xaAirRtW1dAesRr2("c0"))),
-                                        listOf("d1", "i64", listOf("xor", "c1", xaAirRtW1dAesRr2("c1"))),
-                                        listOf("d2", "i64", listOf("xor", "c2", xaAirRtW1dAesRr2("c2"))),
-                                        listOf("d3", "i64", listOf("xor", "c3", xaAirRtW1dAesRr2("c3"))),
-                                        listOf("d4", "i64", listOf("xor", "c4", xaAirRtW1dAesRr2("c4"))),
-                                        listOf("d5", "i64", listOf("xor", "c5", xaAirRtW1dAesRr2("c5"))),
-                                        listOf("d6", "i64", listOf("xor", "c6", xaAirRtW1dAesRr2("c6"))),
-                                        listOf("d7", "i64", listOf("xor", "c7", xaAirRtW1dAesRr2("c7"))),
-                                        listOf("b0", "i64", listOf("xor", "c0", "d6")),
-                                        listOf("b1", "i64", listOf("xor", "c1", listOf("xor", "d7", "d6"))),
-                                        listOf("b2", "i64", listOf("xor", "c2", listOf("xor", "d0", "d7"))),
-                                        listOf("b3", "i64", listOf("xor", "c3", listOf("xor", "d1", "d6"))),
-                                        listOf("b4", "i64", listOf("xor", "c4", listOf("xor", listOf("xor", "d2", "d7"), "d6"))),
-                                        listOf("b5", "i64", listOf("xor", "c5", listOf("xor", "d3", "d7"))),
-                                        listOf("b6", "i64", listOf("xor", "c6", "d4")),
-                                        listOf("b7", "i64", listOf("xor", "c7", "d5")),
-                                        listOf("v0", "i64", xaAirRtW1dAesRr1("b0")),
-                                        listOf("v1", "i64", xaAirRtW1dAesRr1("b1")),
-                                        listOf("v2", "i64", xaAirRtW1dAesRr1("b2")),
-                                        listOf("v3", "i64", xaAirRtW1dAesRr1("b3")),
-                                        listOf("v4", "i64", xaAirRtW1dAesRr1("b4")),
-                                        listOf("v5", "i64", xaAirRtW1dAesRr1("b5")),
-                                        listOf("v6", "i64", xaAirRtW1dAesRr1("b6")),
-                                        listOf("v7", "i64", xaAirRtW1dAesRr1("b7")),
-                                        listOf("t0", "i64", listOf("xor", "b0", "v0")),
-                                        listOf("t1", "i64", listOf("xor", "b1", "v1")),
-                                        listOf("t2", "i64", listOf("xor", "b2", "v2")),
-                                        listOf("t3", "i64", listOf("xor", "b3", "v3")),
-                                        listOf("t4", "i64", listOf("xor", "b4", "v4")),
-                                        listOf("t5", "i64", listOf("xor", "b5", "v5")),
-                                        listOf("t6", "i64", listOf("xor", "b6", "v6")),
-                                        listOf("t7", "i64", listOf("xor", "b7", "v7"))
-                                    ),
-                                    listOf("set!", "p0", listOf("xor", listOf("xor", "t7", "v0"), xaAirRtW1dAesRr2("t0"))),
-                                    listOf(
-                                        "set!",
-                                        "p1",
-                                        listOf("xor", listOf("xor", listOf("xor", "t0", "t7"), "v1"), xaAirRtW1dAesRr2("t1"))
-                                    ),
-                                    listOf("set!", "p2", listOf("xor", listOf("xor", "t1", "v2"), xaAirRtW1dAesRr2("t2"))),
-                                    listOf(
-                                        "set!",
-                                        "p3",
-                                        listOf("xor", listOf("xor", listOf("xor", "t2", "t7"), "v3"), xaAirRtW1dAesRr2("t3"))
-                                    ),
-                                    listOf(
-                                        "set!",
-                                        "p4",
-                                        listOf("xor", listOf("xor", listOf("xor", "t3", "t7"), "v4"), xaAirRtW1dAesRr2("t4"))
-                                    ),
-                                    listOf("set!", "p5", listOf("xor", listOf("xor", "t4", "v5"), xaAirRtW1dAesRr2("t5"))),
-                                    listOf("set!", "p6", listOf("xor", listOf("xor", "t5", "v6"), xaAirRtW1dAesRr2("t6"))),
-                                    listOf("set!", "p7", listOf("xor", listOf("xor", "t6", "v7"), xaAirRtW1dAesRr2("t7")))
-                                ),
-                                listOf(
-                                    "progn",
-                                    listOf("set!", "p0", "c0"),
-                                    listOf("set!", "p1", "c1"),
-                                    listOf("set!", "p2", "c2"),
-                                    listOf("set!", "p3", "c3"),
-                                    listOf("set!", "p4", "c4"),
-                                    listOf("set!", "p5", "c5"),
-                                    listOf("set!", "p6", "c6"),
-                                    listOf("set!", "p7", "c7")
-                                )
-                            )
+                            "xor",
+                            listOf("xor", listOf("xor", "s7", "s5"), listOf("xor", "s2", -1L)),
+                            listOf("load", "i64", "rkp", "ro")
                         )
                     ),
-                    listOf("set!", "r", listOf("-", "r", 1L))
+                    listOf(
+                        "c1",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s0", "s6"), "s3"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 8L))
+                        )
+                    ),
+                    listOf(
+                        "c2",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s1", "s7"), listOf("xor", "s4", -1L)),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 16L))
+                        )
+                    ),
+                    listOf(
+                        "c3",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s2", "s0"), "s5"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 24L))
+                        )
+                    ),
+                    listOf(
+                        "c4",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s3", "s1"), "s6"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 32L))
+                        )
+                    ),
+                    listOf(
+                        "c5",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s4", "s2"), "s7"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 40L))
+                        )
+                    ),
+                    listOf(
+                        "c6",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s5", "s3"), "s0"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 48L))
+                        )
+                    ),
+                    listOf(
+                        "c7",
+                        "i64",
+                        listOf(
+                            "xor",
+                            listOf("xor", listOf("xor", "s6", "s4"), "s1"),
+                            listOf("load", "i64", "rkp", listOf("+", "ro", 56L))
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(">", "r", 0L),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("d0", "i64", listOf("xor", "c0", xaAirRtW1dAesRr2("c0"))),
+                            listOf("d1", "i64", listOf("xor", "c1", xaAirRtW1dAesRr2("c1"))),
+                            listOf("d2", "i64", listOf("xor", "c2", xaAirRtW1dAesRr2("c2"))),
+                            listOf("d3", "i64", listOf("xor", "c3", xaAirRtW1dAesRr2("c3"))),
+                            listOf("d4", "i64", listOf("xor", "c4", xaAirRtW1dAesRr2("c4"))),
+                            listOf("d5", "i64", listOf("xor", "c5", xaAirRtW1dAesRr2("c5"))),
+                            listOf("d6", "i64", listOf("xor", "c6", xaAirRtW1dAesRr2("c6"))),
+                            listOf("d7", "i64", listOf("xor", "c7", xaAirRtW1dAesRr2("c7"))),
+                            listOf("b0", "i64", listOf("xor", "c0", "d6")),
+                            listOf("b1", "i64", listOf("xor", "c1", listOf("xor", "d7", "d6"))),
+                            listOf("b2", "i64", listOf("xor", "c2", listOf("xor", "d0", "d7"))),
+                            listOf("b3", "i64", listOf("xor", "c3", listOf("xor", "d1", "d6"))),
+                            listOf("b4", "i64", listOf("xor", "c4", listOf("xor", listOf("xor", "d2", "d7"), "d6"))),
+                            listOf("b5", "i64", listOf("xor", "c5", listOf("xor", "d3", "d7"))),
+                            listOf("b6", "i64", listOf("xor", "c6", "d4")),
+                            listOf("b7", "i64", listOf("xor", "c7", "d5")),
+                            listOf("v0", "i64", xaAirRtW1dAesRr1("b0")),
+                            listOf("v1", "i64", xaAirRtW1dAesRr1("b1")),
+                            listOf("v2", "i64", xaAirRtW1dAesRr1("b2")),
+                            listOf("v3", "i64", xaAirRtW1dAesRr1("b3")),
+                            listOf("v4", "i64", xaAirRtW1dAesRr1("b4")),
+                            listOf("v5", "i64", xaAirRtW1dAesRr1("b5")),
+                            listOf("v6", "i64", xaAirRtW1dAesRr1("b6")),
+                            listOf("v7", "i64", xaAirRtW1dAesRr1("b7")),
+                            listOf("t0", "i64", listOf("xor", "b0", "v0")),
+                            listOf("t1", "i64", listOf("xor", "b1", "v1")),
+                            listOf("t2", "i64", listOf("xor", "b2", "v2")),
+                            listOf("t3", "i64", listOf("xor", "b3", "v3")),
+                            listOf("t4", "i64", listOf("xor", "b4", "v4")),
+                            listOf("t5", "i64", listOf("xor", "b5", "v5")),
+                            listOf("t6", "i64", listOf("xor", "b6", "v6")),
+                            listOf("t7", "i64", listOf("xor", "b7", "v7"))
+                        ),
+                        listOf("set!", "p0", listOf("xor", listOf("xor", "t7", "v0"), xaAirRtW1dAesRr2("t0"))),
+                        listOf(
+                            "set!",
+                            "p1",
+                            listOf("xor", listOf("xor", listOf("xor", "t0", "t7"), "v1"), xaAirRtW1dAesRr2("t1"))
+                        ),
+                        listOf("set!", "p2", listOf("xor", listOf("xor", "t1", "v2"), xaAirRtW1dAesRr2("t2"))),
+                        listOf(
+                            "set!",
+                            "p3",
+                            listOf("xor", listOf("xor", listOf("xor", "t2", "t7"), "v3"), xaAirRtW1dAesRr2("t3"))
+                        ),
+                        listOf(
+                            "set!",
+                            "p4",
+                            listOf("xor", listOf("xor", listOf("xor", "t3", "t7"), "v4"), xaAirRtW1dAesRr2("t4"))
+                        ),
+                        listOf("set!", "p5", listOf("xor", listOf("xor", "t4", "v5"), xaAirRtW1dAesRr2("t5"))),
+                        listOf("set!", "p6", listOf("xor", listOf("xor", "t5", "v6"), xaAirRtW1dAesRr2("t6"))),
+                        listOf("set!", "p7", listOf("xor", listOf("xor", "t6", "v7"), xaAirRtW1dAesRr2("t7")))
+                    ),
+                    listOf(
+                        "progn",
+                        listOf("set!", "p0", "c0"),
+                        listOf("set!", "p1", "c1"),
+                        listOf("set!", "p2", "c2"),
+                        listOf("set!", "p3", "c3"),
+                        listOf("set!", "p4", "c4"),
+                        listOf("set!", "p5", "c5"),
+                        listOf("set!", "p6", "c6"),
+                        listOf("set!", "p7", "c7")
+                    )
                 )
-            ),
-            listOf("store", "i64", "pl", 0L, "p0"),
-            listOf("store", "i64", "pl", 8L, "p1"),
-            listOf("store", "i64", "pl", 16L, "p2"),
-            listOf("store", "i64", "pl", 24L, "p3"),
-            listOf("store", "i64", "pl", 32L, "p4"),
-            listOf("store", "i64", "pl", 40L, "p5"),
-            listOf("store", "i64", "pl", 48L, "p6"),
-            listOf("store", "i64", "pl", 56L, "p7")
-        )
-    )
+            )
+        ),
+        listOf("set!", "r", listOf("-", "r", 1L))
+    )), listOf("store", "i64", "pl", 0L, "p0"), listOf("store", "i64", "pl", 8L, "p1"), listOf("store", "i64", "pl", 16L, "p2"), listOf("store", "i64", "pl", 24L, "p3"), listOf("store", "i64", "pl", 32L, "p4"), listOf("store", "i64", "pl", 40L, "p5"), listOf("store", "i64", "pl", 48L, "p6"), listOf("store", "i64", "pl", 56L, "p7")))
 }
 
 // Portable constant-time bitsliced AES-128/256 inverse block cipher and ECB builtins.

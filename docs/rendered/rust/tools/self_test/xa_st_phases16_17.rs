@@ -302,130 +302,127 @@ pub fn xat_p15c_src() -> Val {
 
 /// Return the Phase 16D 8/32-wide AVX2 packed-vector fixture (`f32-vec`, `i32-vec`, `u8-vec` math, wrap, poly ops, HAMT, FBIP, traps, and actors).
 pub fn xat_p15d_src() -> Val {
-    string_join(
-        vec![
-            "(def- p15-rep ((i i64) (n i64) (base i64) (acc list)) -> list",
-            "  (if (fx>= i n) (reverse acc) (p15-rep (fx+ i 1) n base (cons (fx+ base i) acc))))",
-            "(def- p15-rep-f64 ((i i64) (n i64) (acc list)) -> list",
-            "  (if (fx>= i n) (reverse acc) (p15-rep-f64 (fx+ i 1) n (cons (f64 (fxmod i 4)) acc))))",
-            "(def- p15-chk-i32-all ((v i32-vec) (i i64) (n i64) (want i64)) -> bool",
-            "  (if (fx>= i n) t (if (fx= (i32-vec-ref v i) want) (p15-chk-i32-all v (fx+ i 1) n want) nil)))",
-            "(def- p15-fbip-f32 ((v f32-vec) (i i64) (n i64)) -> f32-vec",
-            "  (if (fx>= i n) v (p15-fbip-f32 (f32-vec-set v (fxand i 7) (f64 (fx+ (fxand i 7) 1))) (fx+ i 1) n)))",
-            "(def- p15-fbip-i32 ((v i32-vec) (i i64) (n i64)) -> i32-vec",
-            "  (if (fx>= i n) v (p15-fbip-i32 (i32-vec-set v (fxand i 7) (fx* i 3)) (fx+ i 1) n)))",
-            "(def- p15-fbip-u8 ((v u8-vec) (i i64) (n i64)) -> u8-vec",
-            "  (if (fx>= i n) v (p15-fbip-u8 (u8-vec-set v (fxand i 7) (fxand (fx* i 7) 255)) (fx+ i 1) n)))",
-            "(def- p15-gc-churn ((i i64) (acc list)) -> i64",
-            "  (if (fx>= i 1500) (len acc) (p15-gc-churn (fx+ i 1) (cons (vec i 1 2 3) acc))))",
-            "(def- p15-is-err (r)",
-            "  (and (vecp r) (eq (at r 0) 'err)))",
-            "(def- p15-actor-worker (parent) !actors",
-            "  (let ((fv (f32-vec-from-list (list (f64 \"0.5\") (f64 \"1.5\") (f64 2))))",
-            "        (iv (i32-vec-from-list '(10 -20 30)))",
-            "        (bv (u8-vec-from-list '(5 10 250))))",
-            "    (send parent (list fv iv bv))))",
-            "(def p15d-run () (!try !actors)",
-            "  (let* ((fv0 (f32-vec-make 0 (f64 1)))",
-            "         (iv0 (i32-vec-make 0 1))",
-            "         (bv0 (u8-vec-make 0 1))",
-            "         (preds-ok (and (and (f32-vecp fv0) (and (i32-vecp iv0) (u8-vecp bv0)))",
-            "                        (and (not (f32-vecp iv0)) (and (not (i32-vecp bv0)) (not (u8-vecp fv0))))))",
-            "         (fv17a (f32-vec-from-list (p15-rep-f64 0 17 nil)))",
-            "         (fv17b (f32-vec-make 17 (f64 2)))",
-            "         (fv-add (f32-vec-add fv17a fv17b))",
-            "         (fv-sc (f32-vec-scale fv17b (f64 \"0.5\")))",
-            "         (fv-dot (f64->int (f32-vec-dot fv17a fv17b)))",
-            "         (fv-sum (f64->int (f32-vec-sum fv-add)))",
-            "         (fv-sc-sum (f64->int (f32-vec-sum fv-sc)))",
-            "         (fv33 (f32-vec-make 33 (f64 \"1.5\")))",
-            "         (fv33-dot (f64->int (f32-vec-dot fv33 fv33)))",
-            "         (iv-max (i32-vec-make 33 2147483647))",
-            "         (iv-one (i32-vec-make 33 1))",
-            "         (iv-wadd (i32-vec-add iv-max iv-one))",
-            "         (iv-min (i32-vec-from-list '(-2147483648 10 -20 5)))",
-            "         (iv-neg (i32-vec-from-list '(-1 20 -30 -5)))",
-            "         (iv-wneg (i32-vec-add iv-min iv-neg))",
-            "         (iv-65k (i32-vec-make 33 65536))",
-            "         (iv-1..33 (i32-vec-from-list (p15-rep 0 33 1 nil)))",
-            "         (iv-ok (and (p15-chk-i32-all iv-wadd 0 33 -2147483648)",
-            "                     (and (fx= (i32-vec-ref iv-wneg 0) 2147483647)",
-            "                          (and (fx= (i32-vec-ref iv-wneg 1) 30)",
-            "                               (and (fx= (i32-vec-dot iv-65k iv-65k) 141733920768)",
-            "                                    (and (fx= (i32-vec-sum (i32-vec-from-list '(2147483647 2147483647))) 4294967294)",
-            "                                         (fx= (i32-vec-dot iv-1..33 iv-one) 561)))))))",
-            "         (uv65 (u8-vec-from-list (p15-rep 0 65 10 nil)))",
-            "         (uv-ok (and (fx= (u8-vec-find uv65 10 0) 0)",
-            "                     (and (fx= (u8-vec-find uv65 25 0) 15)",
-            "                          (and (fx= (u8-vec-find uv65 41 0) 31)",
-            "                               (and (fx= (u8-vec-find uv65 42 0) 32)",
-            "                                    (and (fx= (u8-vec-find uv65 74 0) 64)",
-            "                                         (and (fx= (u8-vec-find uv65 10 1) -1)",
-            "                                              (and (fx= (u8-vec-find uv65 255 0) -1)",
-            "                                                   (and (fx= (u8-vec-find uv65 74 65) -1)",
-            "                                                        (and (fx= (u8-vec-find bv0 1 0) -1)",
-            "                                                             (fx= (u8-vec-sum uv65) 2730)))))))))))",
-            "         (fv4 (f32-vec-from-list (list (f64 1) (f64 2) (f64 3) (f64 4))))",
-            "         (iv4 (i32-vec-from-list '(1 2 3 4)))",
-            "         (bv4 (u8-vec-from-list '(1 2 3 4)))",
-            "         (poly-ok (and (and (fx= (len fv4) 4) (and (fx= (len iv4) 4) (fx= (len bv4) 4)))",
-            "                       (and (and (fx= (f64->int (at fv4 2)) 3) (and (fx= (at iv4 2) 3) (fx= (at bv4 2) 3)))",
-            "                            (let ((fv4b (put fv4 1 (f64 9))) (iv4b (put iv4 1 9)) (bv4b (put bv4 1 9)))",
-            "                              (and (fx= (f64->int (at fv4 1)) 2)",
-            "                                   (and (fx= (f64->int (at fv4b 1)) 9)",
-            "                                        (and (fx= (at iv4 1) 2) (and (fx= (at iv4b 1) 9)",
-            "                                             (and (fx= (at bv4 1) 2) (fx= (at bv4b 1) 9))))))))))",
-            "         (fv4-2 (f32-vec-from-list (list (f64 1) (f64 2) (f64 3) (f64 4))))",
-            "         (iv4-2 (i32-vec-from-list '(1 2 3 4)))",
-            "         (bv4-2 (u8-vec-from-list '(1 2 3 4)))",
-            "         (hm (put (put (put (map) fv4 'fk) iv4 'ik) bv4 'bk))",
-            "         (eq-hm-sexp-ok (and (and (equal fv4 fv4-2) (and (equal iv4 iv4-2) (equal bv4 bv4-2)))",
-            "                             (and (and (not (equal fv4 iv4)) (and (not (equal iv4 bv4)) (not (equal fv4 bv4))))",
-            "                                  (and (and (has hm fv4-2) (and (has hm iv4-2) (and (has hm bv4-2) (not (has hm fv17a)))))",
-            "                                       (and (and (eq (get hm fv4-2) 'fk) (and (eq (get hm iv4-2) 'ik) (eq (get hm bv4-2) 'bk)))",
-            "                                            (and (equal (format-sexp fv4) \"#<f32-vec:4>\")",
-            "                                                 (and (equal (format-sexp iv4) \"#<i32-vec:4>\")",
-            "                                                      (equal (format-sexp bv4) \"#<u8-vec:4>\"))))))))",
-            "         (_ch (p15-gc-churn 0 nil))",
-            "         (fb-f (p15-fbip-f32 (f32-vec-make 8 (f64 0)) 0 24))",
-            "         (fb-i (p15-fbip-i32 (i32-vec-make 8 0) 0 24))",
-            "         (fb-u (p15-fbip-u8 (u8-vec-make 8 0) 0 24))",
-            "         (fb-cow-src (f32-vec-make 4 (f64 5)))",
-            "         (fb-cow-new (f32-vec-set fb-cow-src 0 (f64 9)))",
-            "         (fbip-ok (and (fx= _ch 1500)",
-            "                       (and (fx= (f64->int (f32-vec-sum fb-f)) 36)",
-            "                            (and (fx= (i32-vec-ref fb-i 7) 69)",
-            "                                 (and (fx= (u8-vec-ref fb-u 7) 161)",
-            "                                      (and (fx= (f64->int (f32-vec-ref fb-cow-src 0)) 5)",
-            "                                           (fx= (f64->int (f32-vec-ref fb-cow-new 0)) 9)))))))",
-            "         (traps-ok (and (fx= (f64->int (f32-vec-ref fv4 -1)) 4)",
-            "                        (and (p15-is-err (xa-try (lambda () (f32-vec-ref fv4 4))))",
-            "                             (and (p15-is-err (xa-try (lambda () (f32-vec-ref fv4 -5))))",
-            "                                  (and (p15-is-err (xa-try (lambda () (f32-vec-set fv4 4 (f64 1)))))",
-            "                                       (and (p15-is-err (xa-try (lambda () (f32-vec-add fv4 fv17a))))",
-            "                                            (and (p15-is-err (xa-try (lambda () (f32-vec-make 2 \"bad\"))))",
-            "                                                 (and (p15-is-err (xa-try (lambda () (i32-vec-ref iv4 4))))",
-            "                                                      (and (p15-is-err (xa-try (lambda () (i32-vec-make 2 2147483648))))",
-            "                                                           (and (p15-is-err (xa-try (lambda () (i32-vec-set iv4 0 -2147483649))))",
-            "                                                                (and (p15-is-err (xa-try (lambda () (u8-vec-make 2 256))))",
-            "                                                                     (and (p15-is-err (xa-try (lambda () (u8-vec-set bv4 0 -1))))",
-            "                                                                          (and (p15-is-err (xa-try (lambda () (u8-vec-find bv4 1 5))))",
-            "                                                                               (p15-is-err (xa-try (lambda () (u8-vec-find bv4 256 0)))))))))))))))))",
-            "         (_pid (spawn p15-actor-worker (list (self))))",
-            "         (amsg (recv))",
-            "         (rfv (nth 0 amsg))",
-            "         (riv (nth 1 amsg))",
-            "         (rbv (nth 2 amsg))",
-            "         (actor-ok (and (equal rfv (f32-vec-from-list (list (f64 \"0.5\") (f64 \"1.5\") (f64 2))))",
-            "                        (and (equal riv (i32-vec-from-list '(10 -20 30)))",
-            "                             (and (equal rbv (u8-vec-from-list '(5 10 250)))",
-            "                                  (and (fx= (f64->int (f32-vec-sum rfv)) 4)",
-            "                                       (and (fx= (i32-vec-dot riv riv) 1400)",
-            "                                            (fx= (u8-vec-find rbv 250 0) 2))))))))",
-            "    (list preds-ok fv-dot fv-sum fv-sc-sum fv33-dot iv-ok uv-ok poly-ok eq-hm-sexp-ok fbip-ok traps-ok actor-ok)))"
-        ],
-        "\n"
-    )
+    string_join(vec![
+        "(def- p15-rep ((i i64) (n i64) (base i64) (acc list)) -> list",
+        "  (if (fx>= i n) (reverse acc) (p15-rep (fx+ i 1) n base (cons (fx+ base i) acc))))",
+        "(def- p15-rep-f64 ((i i64) (n i64) (acc list)) -> list",
+        "  (if (fx>= i n) (reverse acc) (p15-rep-f64 (fx+ i 1) n (cons (f64 (fxmod i 4)) acc))))",
+        "(def- p15-chk-i32-all ((v i32-vec) (i i64) (n i64) (want i64)) -> bool",
+        "  (if (fx>= i n) t (if (fx= (i32-vec-ref v i) want) (p15-chk-i32-all v (fx+ i 1) n want) nil)))",
+        "(def- p15-fbip-f32 ((v f32-vec) (i i64) (n i64)) -> f32-vec",
+        "  (if (fx>= i n) v (p15-fbip-f32 (f32-vec-set v (fxand i 7) (f64 (fx+ (fxand i 7) 1))) (fx+ i 1) n)))",
+        "(def- p15-fbip-i32 ((v i32-vec) (i i64) (n i64)) -> i32-vec",
+        "  (if (fx>= i n) v (p15-fbip-i32 (i32-vec-set v (fxand i 7) (fx* i 3)) (fx+ i 1) n)))",
+        "(def- p15-fbip-u8 ((v u8-vec) (i i64) (n i64)) -> u8-vec",
+        "  (if (fx>= i n) v (p15-fbip-u8 (u8-vec-set v (fxand i 7) (fxand (fx* i 7) 255)) (fx+ i 1) n)))",
+        "(def- p15-gc-churn ((i i64) (acc list)) -> i64",
+        "  (if (fx>= i 1500) (len acc) (p15-gc-churn (fx+ i 1) (cons (vec i 1 2 3) acc))))",
+        "(def- p15-is-err (r)",
+        "  (and (vecp r) (eq (at r 0) 'err)))",
+        "(def- p15-actor-worker (parent) !actors",
+        "  (let ((fv (f32-vec-from-list (list (f64 \"0.5\") (f64 \"1.5\") (f64 2))))",
+        "        (iv (i32-vec-from-list '(10 -20 30)))",
+        "        (bv (u8-vec-from-list '(5 10 250))))",
+        "    (send parent (list fv iv bv))))",
+        "(def p15d-run () (!try !actors)",
+        "  (let* ((fv0 (f32-vec-make 0 (f64 1)))",
+        "         (iv0 (i32-vec-make 0 1))",
+        "         (bv0 (u8-vec-make 0 1))",
+        "         (preds-ok (and (and (f32-vecp fv0) (and (i32-vecp iv0) (u8-vecp bv0)))",
+        "                        (and (not (f32-vecp iv0)) (and (not (i32-vecp bv0)) (not (u8-vecp fv0))))))",
+        "         (fv17a (f32-vec-from-list (p15-rep-f64 0 17 nil)))",
+        "         (fv17b (f32-vec-make 17 (f64 2)))",
+        "         (fv-add (f32-vec-add fv17a fv17b))",
+        "         (fv-sc (f32-vec-scale fv17b (f64 \"0.5\")))",
+        "         (fv-dot (f64->int (f32-vec-dot fv17a fv17b)))",
+        "         (fv-sum (f64->int (f32-vec-sum fv-add)))",
+        "         (fv-sc-sum (f64->int (f32-vec-sum fv-sc)))",
+        "         (fv33 (f32-vec-make 33 (f64 \"1.5\")))",
+        "         (fv33-dot (f64->int (f32-vec-dot fv33 fv33)))",
+        "         (iv-max (i32-vec-make 33 2147483647))",
+        "         (iv-one (i32-vec-make 33 1))",
+        "         (iv-wadd (i32-vec-add iv-max iv-one))",
+        "         (iv-min (i32-vec-from-list '(-2147483648 10 -20 5)))",
+        "         (iv-neg (i32-vec-from-list '(-1 20 -30 -5)))",
+        "         (iv-wneg (i32-vec-add iv-min iv-neg))",
+        "         (iv-65k (i32-vec-make 33 65536))",
+        "         (iv-1..33 (i32-vec-from-list (p15-rep 0 33 1 nil)))",
+        "         (iv-ok (and (p15-chk-i32-all iv-wadd 0 33 -2147483648)",
+        "                     (and (fx= (i32-vec-ref iv-wneg 0) 2147483647)",
+        "                          (and (fx= (i32-vec-ref iv-wneg 1) 30)",
+        "                               (and (fx= (i32-vec-dot iv-65k iv-65k) 141733920768)",
+        "                                    (and (fx= (i32-vec-sum (i32-vec-from-list '(2147483647 2147483647))) 4294967294)",
+        "                                         (fx= (i32-vec-dot iv-1..33 iv-one) 561)))))))",
+        "         (uv65 (u8-vec-from-list (p15-rep 0 65 10 nil)))",
+        "         (uv-ok (and (fx= (u8-vec-find uv65 10 0) 0)",
+        "                     (and (fx= (u8-vec-find uv65 25 0) 15)",
+        "                          (and (fx= (u8-vec-find uv65 41 0) 31)",
+        "                               (and (fx= (u8-vec-find uv65 42 0) 32)",
+        "                                    (and (fx= (u8-vec-find uv65 74 0) 64)",
+        "                                         (and (fx= (u8-vec-find uv65 10 1) -1)",
+        "                                              (and (fx= (u8-vec-find uv65 255 0) -1)",
+        "                                                   (and (fx= (u8-vec-find uv65 74 65) -1)",
+        "                                                        (and (fx= (u8-vec-find bv0 1 0) -1)",
+        "                                                             (fx= (u8-vec-sum uv65) 2730)))))))))))",
+        "         (fv4 (f32-vec-from-list (list (f64 1) (f64 2) (f64 3) (f64 4))))",
+        "         (iv4 (i32-vec-from-list '(1 2 3 4)))",
+        "         (bv4 (u8-vec-from-list '(1 2 3 4)))",
+        "         (poly-ok (and (and (fx= (len fv4) 4) (and (fx= (len iv4) 4) (fx= (len bv4) 4)))",
+        "                       (and (and (fx= (f64->int (at fv4 2)) 3) (and (fx= (at iv4 2) 3) (fx= (at bv4 2) 3)))",
+        "                            (let ((fv4b (put fv4 1 (f64 9))) (iv4b (put iv4 1 9)) (bv4b (put bv4 1 9)))",
+        "                              (and (fx= (f64->int (at fv4 1)) 2)",
+        "                                   (and (fx= (f64->int (at fv4b 1)) 9)",
+        "                                        (and (fx= (at iv4 1) 2) (and (fx= (at iv4b 1) 9)",
+        "                                             (and (fx= (at bv4 1) 2) (fx= (at bv4b 1) 9))))))))))",
+        "         (fv4-2 (f32-vec-from-list (list (f64 1) (f64 2) (f64 3) (f64 4))))",
+        "         (iv4-2 (i32-vec-from-list '(1 2 3 4)))",
+        "         (bv4-2 (u8-vec-from-list '(1 2 3 4)))",
+        "         (hm (put (put (put (map) fv4 'fk) iv4 'ik) bv4 'bk))",
+        "         (eq-hm-sexp-ok (and (and (equal fv4 fv4-2) (and (equal iv4 iv4-2) (equal bv4 bv4-2)))",
+        "                             (and (and (not (equal fv4 iv4)) (and (not (equal iv4 bv4)) (not (equal fv4 bv4))))",
+        "                                  (and (and (has hm fv4-2) (and (has hm iv4-2) (and (has hm bv4-2) (not (has hm fv17a)))))",
+        "                                       (and (and (eq (get hm fv4-2) 'fk) (and (eq (get hm iv4-2) 'ik) (eq (get hm bv4-2) 'bk)))",
+        "                                            (and (equal (format-sexp fv4) \"#<f32-vec:4>\")",
+        "                                                 (and (equal (format-sexp iv4) \"#<i32-vec:4>\")",
+        "                                                      (equal (format-sexp bv4) \"#<u8-vec:4>\"))))))))",
+        "         (_ch (p15-gc-churn 0 nil))",
+        "         (fb-f (p15-fbip-f32 (f32-vec-make 8 (f64 0)) 0 24))",
+        "         (fb-i (p15-fbip-i32 (i32-vec-make 8 0) 0 24))",
+        "         (fb-u (p15-fbip-u8 (u8-vec-make 8 0) 0 24))",
+        "         (fb-cow-src (f32-vec-make 4 (f64 5)))",
+        "         (fb-cow-new (f32-vec-set fb-cow-src 0 (f64 9)))",
+        "         (fbip-ok (and (fx= _ch 1500)",
+        "                       (and (fx= (f64->int (f32-vec-sum fb-f)) 36)",
+        "                            (and (fx= (i32-vec-ref fb-i 7) 69)",
+        "                                 (and (fx= (u8-vec-ref fb-u 7) 161)",
+        "                                      (and (fx= (f64->int (f32-vec-ref fb-cow-src 0)) 5)",
+        "                                           (fx= (f64->int (f32-vec-ref fb-cow-new 0)) 9)))))))",
+        "         (traps-ok (and (fx= (f64->int (f32-vec-ref fv4 -1)) 4)",
+        "                        (and (p15-is-err (xa-try (lambda () (f32-vec-ref fv4 4))))",
+        "                             (and (p15-is-err (xa-try (lambda () (f32-vec-ref fv4 -5))))",
+        "                                  (and (p15-is-err (xa-try (lambda () (f32-vec-set fv4 4 (f64 1)))))",
+        "                                       (and (p15-is-err (xa-try (lambda () (f32-vec-add fv4 fv17a))))",
+        "                                            (and (p15-is-err (xa-try (lambda () (f32-vec-make 2 \"bad\"))))",
+        "                                                 (and (p15-is-err (xa-try (lambda () (i32-vec-ref iv4 4))))",
+        "                                                      (and (p15-is-err (xa-try (lambda () (i32-vec-make 2 2147483648))))",
+        "                                                           (and (p15-is-err (xa-try (lambda () (i32-vec-set iv4 0 -2147483649))))",
+        "                                                                (and (p15-is-err (xa-try (lambda () (u8-vec-make 2 256))))",
+        "                                                                     (and (p15-is-err (xa-try (lambda () (u8-vec-set bv4 0 -1))))",
+        "                                                                          (and (p15-is-err (xa-try (lambda () (u8-vec-find bv4 1 5))))",
+        "                                                                               (p15-is-err (xa-try (lambda () (u8-vec-find bv4 256 0)))))))))))))))))",
+        "         (_pid (spawn p15-actor-worker (list (self))))",
+        "         (amsg (recv))",
+        "         (rfv (nth 0 amsg))",
+        "         (riv (nth 1 amsg))",
+        "         (rbv (nth 2 amsg))",
+        "         (actor-ok (and (equal rfv (f32-vec-from-list (list (f64 \"0.5\") (f64 \"1.5\") (f64 2))))",
+        "                        (and (equal riv (i32-vec-from-list '(10 -20 30)))",
+        "                             (and (equal rbv (u8-vec-from-list '(5 10 250)))",
+        "                                  (and (fx= (f64->int (f32-vec-sum rfv)) 4)",
+        "                                       (and (fx= (i32-vec-dot riv riv) 1400)",
+        "                                            (fx= (u8-vec-find rbv 250 0) 2))))))))",
+        "    (list preds-ok fv-dot fv-sum fv-sc-sum fv33-dot iv-ok uv-ok poly-ok eq-hm-sexp-ok fbip-ok traps-ok actor-ok)))"
+    ], "\n")
 }
 
 /// Phase 16A: verify env-var telemetry (`ALIEN_GC_STATS`/`ALIEN_PROFILE_JSON`) and -O1/-O2/GC64K parity for `xat-p15a-src`.
@@ -771,186 +768,182 @@ pub fn xat_check_p15e(cli_bin: Val, comp: Val, td: Val) -> Val {
     let bp2 = xat_path_join(td, "p15e_opt_reg_o2_elf");
     let bp_chk = xat_path_join(td, "p15e_opt_reg_chk_elf");
     let lam1032 = concat("(def f () (if nil (lambda (", xat_gen_prefixed_loop("p", 0, 1032, None), ") 1) 42))\n");
-    xat_bind_err(
-        ep(_gc),
+    xat_bind_err(ep(_gc), xat_p14_check_parity(
+        comp,
+        td,
+        "p15e_opt_reg",
+        xat_p15e_src(),
+        "p15e-run",
+        exp,
+        true,
+        "Phase15E-opt-reg"
+    ), xat_bind_err(
+        ef5(_gcf5),
         xat_p14_check_parity(
             comp,
             td,
-            "p15e_opt_reg",
-            xat_p15e_src(),
-            "p15e-run",
-            exp,
+            "p15e_f5_raw",
+            xat_p15e_f5_src(),
+            "p15e-f5-run",
+            "(nil nil nil nil nil)",
             true,
-            "Phase15E-opt-reg"
+            "Phase15E-F5-raw"
         ),
-        xat_bind_err(
-            ef5(_gcf5),
-            xat_p14_check_parity(
-                comp,
-                td,
-                "p15e_f5_raw",
-                xat_p15e_f5_src(),
-                "p15e-f5-run",
-                "(nil nil nil nil nil)",
-                true,
-                "Phase15E-F5-raw"
+        al_or(
+            xat_expect_ok_tokens(
+                vec![cli_bin, "--compiler", comp, "--file", lp, "-O2", "--check-contracts", "--bin", bp_chk],
+                vec!["Built"],
+                "Phase15E build -O2 --check-contracts"
             ),
-            al_or(
-                xat_expect_ok_tokens(
-                    vec![cli_bin, "--compiler", comp, "--file", lp, "-O2", "--check-contracts", "--bin", bp_chk],
-                    vec!["Built"],
-                    "Phase15E build -O2 --check-contracts"
-                ),
-                || al_or(
-                    xat_checks(
-                        xat_call_ok(bp_chk, "p15e-run", exp, "Phase15E -O2 --check-contracts"),
-                        xat_cmd_call_ok(
-                            bp_chk,
-                            "--gc-size",
-                            "65536",
-                            "p15e-run",
-                            exp,
-                            "Phase15E -O2 --check-contracts GC64K"
-                        ),
-                        _fail(bp1("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O1"),
-                        _fail(bp2("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O2"),
-                        _fail(bp1("--call", "p15e-trap-div0-ls"), ("Division by zero")(), "Phase15E-trap-div0-ls -O1"),
-                        _fail(bp2("--call", "p15e-trap-div0-ls"), ("Division by zero")(), "Phase15E-trap-div0-ls -O2"),
-                        _fail(bp1("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O1"),
-                        _fail(bp2("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O2"),
-                        _fail(bp1("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O1"),
-                        _fail(bp2("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O2"),
-                        _fail(bp1("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O1"),
-                        _fail(bp2("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O2"),
-                        _fail(bp1("--call", "p15e-trap-bloop-typed"), "first-trap"(), "Phase15E-trap-bloop-typed -O1"),
-                        _fail(bp2("--call", "p15e-trap-bloop-typed"), "first-trap"(), "Phase15E-trap-bloop-typed -O2"),
-                        _fail(bp1("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O1"),
-                        _fail(bp2("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O2"),
-                        _fail(
-                            bp_chk("--call", "p15e-bad-ref"),
-                            ("Contract violation")(),
-                            "Phase15E-bad-ref -O2 --check-contracts"
-                        ),
-                        _fail(bp1("--call", "p15e-bad-wrap"), ("Index out of bounds")(), "Phase15E-bad-wrap -O1"),
-                        _fail(bp2("--call", "p15e-bad-wrap"), ("Index out of bounds")(), "Phase15E-bad-wrap -O2"),
-                        _fail(bp1("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O1"),
-                        _fail(bp2("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O2"),
-                        _fail(bp1("--call", "p15e-bad-f1-hi"), ("Index out of bounds")(), "Phase15E-bad-f1-hi -O1"),
-                        _fail(bp2("--call", "p15e-bad-f1-hi"), ("Index out of bounds")(), "Phase15E-bad-f1-hi -O2"),
-                        _fail(bp1("--call", "p15e-bad-f2-let"), ("Index out of bounds")(), "Phase15E-bad-f2-let -O1"),
-                        _fail(bp2("--call", "p15e-bad-f2-let"), ("Index out of bounds")(), "Phase15E-bad-f2-let -O2"),
-                        _fail(
-                            bp1("--call", "p15e-bad-f2-letstar"),
-                            ("Index out of bounds")(),
-                            "Phase15E-bad-f2-letstar -O1"
-                        ),
-                        _fail(
-                            bp2("--call", "p15e-bad-f2-letstar"),
-                            ("Index out of bounds")(),
-                            "Phase15E-bad-f2-letstar -O2"
-                        ),
-                        _fail(bp1("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O1"),
-                        _fail(bp2("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O2"),
-                        _fail(bp1("--call", "p15e-bad-f6"), ("Type error: expected i64")(), "Phase15E-bad-f6 -O1"),
-                        _fail(bp2("--call", "p15e-bad-f6"), ("Type error: expected i64")(), "Phase15E-bad-f6 -O2"),
-                        _fail(bp1("--call", "p15e-bad-f6b"), ("Type error: expected i64")(), "Phase15E-bad-f6b -O1"),
-                        _fail(bp2("--call", "p15e-bad-f6b"), ("Type error: expected i64")(), "Phase15E-bad-f6b -O2")
+            || al_or(
+                xat_checks(
+                    xat_call_ok(bp_chk, "p15e-run", exp, "Phase15E -O2 --check-contracts"),
+                    xat_cmd_call_ok(
+                        bp_chk,
+                        "--gc-size",
+                        "65536",
+                        "p15e-run",
+                        exp,
+                        "Phase15E -O2 --check-contracts GC64K"
                     ),
-                    || xat_check_cli_rejects_loop(
-                        cli_bin,
-                        comp,
-                        td,
+                    _fail(bp1("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O1"),
+                    _fail(bp2("--call", "p15e-trap-div0"), ("Division by zero")(), "Phase15E-trap-div0 -O2"),
+                    _fail(bp1("--call", "p15e-trap-div0-ls"), ("Division by zero")(), "Phase15E-trap-div0-ls -O1"),
+                    _fail(bp2("--call", "p15e-trap-div0-ls"), ("Division by zero")(), "Phase15E-trap-div0-ls -O2"),
+                    _fail(bp1("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O1"),
+                    _fail(bp2("--call", "p15e-trap-rec"), "rec-base-trap"(), "Phase15E-trap-rec -O2"),
+                    _fail(bp1("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O1"),
+                    _fail(bp2("--call", "p15e-trap-rec-ls"), "rec-base-trap"(), "Phase15E-trap-rec-ls -O2"),
+                    _fail(bp1("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O1"),
+                    _fail(bp2("--call", "p15e-trap-bloop"), "first-trap"(), "Phase15E-trap-bloop -O2"),
+                    _fail(bp1("--call", "p15e-trap-bloop-typed"), "first-trap"(), "Phase15E-trap-bloop-typed -O1"),
+                    _fail(bp2("--call", "p15e-trap-bloop-typed"), "first-trap"(), "Phase15E-trap-bloop-typed -O2"),
+                    _fail(bp1("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O1"),
+                    _fail(bp2("--call", "p15e-bad-ref"), ("Index out of bounds")(), "Phase15E-bad-ref -O2"),
+                    _fail(
+                        bp_chk("--call", "p15e-bad-ref"),
+                        ("Contract violation")(),
+                        "Phase15E-bad-ref -O2 --check-contracts"
+                    ),
+                    _fail(bp1("--call", "p15e-bad-wrap"), ("Index out of bounds")(), "Phase15E-bad-wrap -O1"),
+                    _fail(bp2("--call", "p15e-bad-wrap"), ("Index out of bounds")(), "Phase15E-bad-wrap -O2"),
+                    _fail(bp1("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O1"),
+                    _fail(bp2("--call", "p15e-bad-f1"), ("Index out of bounds")(), "Phase15E-bad-f1 -O2"),
+                    _fail(bp1("--call", "p15e-bad-f1-hi"), ("Index out of bounds")(), "Phase15E-bad-f1-hi -O1"),
+                    _fail(bp2("--call", "p15e-bad-f1-hi"), ("Index out of bounds")(), "Phase15E-bad-f1-hi -O2"),
+                    _fail(bp1("--call", "p15e-bad-f2-let"), ("Index out of bounds")(), "Phase15E-bad-f2-let -O1"),
+                    _fail(bp2("--call", "p15e-bad-f2-let"), ("Index out of bounds")(), "Phase15E-bad-f2-let -O2"),
+                    _fail(
+                        bp1("--call", "p15e-bad-f2-letstar"),
+                        ("Index out of bounds")(),
+                        "Phase15E-bad-f2-letstar -O1"
+                    ),
+                    _fail(
+                        bp2("--call", "p15e-bad-f2-letstar"),
+                        ("Index out of bounds")(),
+                        "Phase15E-bad-f2-letstar -O2"
+                    ),
+                    _fail(bp1("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O1"),
+                    _fail(bp2("--call", "p15e-bad-f3"), ("Expected integer")(), "Phase15E-bad-f3 -O2"),
+                    _fail(bp1("--call", "p15e-bad-f6"), ("Type error: expected i64")(), "Phase15E-bad-f6 -O1"),
+                    _fail(bp2("--call", "p15e-bad-f6"), ("Type error: expected i64")(), "Phase15E-bad-f6 -O2"),
+                    _fail(bp1("--call", "p15e-bad-f6b"), ("Type error: expected i64")(), "Phase15E-bad-f6b -O1"),
+                    _fail(bp2("--call", "p15e-bad-f6b"), ("Type error: expected i64")(), "Phase15E-bad-f6b -O2")
+                ),
+                || xat_check_cli_rejects_loop(
+                    cli_bin,
+                    comp,
+                    td,
+                    vec![
                         vec![
-                            vec![
-                                "p15e_rej_ub_o1",
-                                "(def f () (if nil totally_unbound_xyz 42))\n",
-                                vec!["-O1"],
-                                vec!["Unbound variable", "totally_unbound_xyz"],
-                                "Phase15E-rej-dead-unbound -O1"
-                            ],
-                            vec![
-                                "p15e_rej_ub_o2",
-                                "(def f () (if nil totally_unbound_xyz 42))\n",
-                                vec!["-O2"],
-                                vec!["Unbound variable", "totally_unbound_xyz"],
-                                "Phase15E-rej-dead-unbound -O2"
-                            ],
-                            vec![
-                                "p15e_rej_ar_o1",
-                                "(def f () (if nil (car 1 2) 42))\n",
-                                vec!["-O1"],
-                                vec!["Arity mismatch", "car"],
-                                "Phase15E-rej-dead-arity -O1"
-                            ],
-                            vec![
-                                "p15e_rej_ar_o2",
-                                "(def f () (if nil (car 1 2) 42))\n",
-                                vec!["-O2"],
-                                vec!["Arity mismatch", "car"],
-                                "Phase15E-rej-dead-arity -O2"
-                            ],
-                            vec![
-                                "p15e_rej_ty_o1",
-                                "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
-                                vec!["-O1"],
-                                vec!["Type error", "f64+"],
-                                "Phase15E-rej-dead-type -O1"
-                            ],
-                            vec![
-                                "p15e_rej_ty_o2",
-                                "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
-                                vec!["-O2"],
-                                vec!["Type error", "f64+"],
-                                "Phase15E-rej-dead-type -O2"
-                            ],
-                            vec![
-                                "p15e_rej_ty2_o1",
-                                "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
-                                vec!["-O1"],
-                                vec!["Type error", "f64+"],
-                                "Phase15E-rej-dead-type-ret -O1"
-                            ],
-                            vec![
-                                "p15e_rej_ty2_o2",
-                                "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
-                                vec!["-O2"],
-                                vec!["Type error", "f64+"],
-                                "Phase15E-rej-dead-type-ret -O2"
-                            ],
-                            vec![
-                                "p15e_rej_lp_o1",
-                                "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
-                                vec!["-O1"],
-                                vec!["Arity mismatch", "xa-std-lparen"],
-                                "Phase15E-rej-dead-lparen1 -O1"
-                            ],
-                            vec![
-                                "p15e_rej_lp_o2",
-                                "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
-                                vec!["-O2"],
-                                vec!["Arity mismatch", "xa-std-lparen"],
-                                "Phase15E-rej-dead-lparen1 -O2"
-                            ],
-                            vec![
-                                "p15e_rej_lam1032_o1",
-                                lam1032,
-                                vec!["-O1"],
-                                vec!["Too many function parameters (max 1030)"],
-                                "Phase15E-rej-dead-lam1032 -O1"
-                            ],
-                            vec![
-                                "p15e_rej_lam1032_o2",
-                                lam1032,
-                                vec!["-O2"],
-                                vec!["Too many function parameters (max 1030)"],
-                                "Phase15E-rej-dead-lam1032 -O2"
-                            ]
+                            "p15e_rej_ub_o1",
+                            "(def f () (if nil totally_unbound_xyz 42))\n",
+                            vec!["-O1"],
+                            vec!["Unbound variable", "totally_unbound_xyz"],
+                            "Phase15E-rej-dead-unbound -O1"
+                        ],
+                        vec![
+                            "p15e_rej_ub_o2",
+                            "(def f () (if nil totally_unbound_xyz 42))\n",
+                            vec!["-O2"],
+                            vec!["Unbound variable", "totally_unbound_xyz"],
+                            "Phase15E-rej-dead-unbound -O2"
+                        ],
+                        vec![
+                            "p15e_rej_ar_o1",
+                            "(def f () (if nil (car 1 2) 42))\n",
+                            vec!["-O1"],
+                            vec!["Arity mismatch", "car"],
+                            "Phase15E-rej-dead-arity -O1"
+                        ],
+                        vec![
+                            "p15e_rej_ar_o2",
+                            "(def f () (if nil (car 1 2) 42))\n",
+                            vec!["-O2"],
+                            vec!["Arity mismatch", "car"],
+                            "Phase15E-rej-dead-arity -O2"
+                        ],
+                        vec![
+                            "p15e_rej_ty_o1",
+                            "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
+                            vec!["-O1"],
+                            vec!["Type error", "f64+"],
+                            "Phase15E-rej-dead-type -O1"
+                        ],
+                        vec![
+                            "p15e_rej_ty_o2",
+                            "(def g ((n i64)) -> i64 n)\n(def f () (if nil (f64+ \"bad\" 1) 42))\n",
+                            vec!["-O2"],
+                            vec!["Type error", "f64+"],
+                            "Phase15E-rej-dead-type -O2"
+                        ],
+                        vec![
+                            "p15e_rej_ty2_o1",
+                            "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
+                            vec!["-O1"],
+                            vec!["Type error", "f64+"],
+                            "Phase15E-rej-dead-type-ret -O1"
+                        ],
+                        vec![
+                            "p15e_rej_ty2_o2",
+                            "(def f () -> f64 (if nil (f64+ \"bad\" (f64 1)) (f64 42)))\n",
+                            vec!["-O2"],
+                            vec!["Type error", "f64+"],
+                            "Phase15E-rej-dead-type-ret -O2"
+                        ],
+                        vec![
+                            "p15e_rej_lp_o1",
+                            "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
+                            vec!["-O1"],
+                            vec!["Arity mismatch", "xa-std-lparen"],
+                            "Phase15E-rej-dead-lparen1 -O1"
+                        ],
+                        vec![
+                            "p15e_rej_lp_o2",
+                            "(def f () (if (= 1 2) (xa-std-lparen 1) 42))\n",
+                            vec!["-O2"],
+                            vec!["Arity mismatch", "xa-std-lparen"],
+                            "Phase15E-rej-dead-lparen1 -O2"
+                        ],
+                        vec![
+                            "p15e_rej_lam1032_o1",
+                            lam1032,
+                            vec!["-O1"],
+                            vec!["Too many function parameters (max 1030)"],
+                            "Phase15E-rej-dead-lam1032 -O1"
+                        ],
+                        vec![
+                            "p15e_rej_lam1032_o2",
+                            lam1032,
+                            vec!["-O2"],
+                            vec!["Too many function parameters (max 1030)"],
+                            "Phase15E-rej-dead-lam1032 -O2"
                         ]
-                    )
+                    ]
                 )
             )
         )
-    )
+    ))
 }
 
 /// Phase 16: run Sprint 1-2 compiler optimizations (16A-16C), AVX2 packed vectors + TCP (16D), and DCE/CSE/LICM/BCE soundness (16E).
@@ -1733,196 +1726,192 @@ pub fn xat_check_p16c(cli_bin: Val, comp: Val, linker_bin: Val, td: Val) -> Val 
         "",
         "Phase16C build pos"
     );
-    xat_bind_ok(
-        ok(_out, _err),
-        eb,
-        al_or(
-            xat_expect_ok_tokens(
-                vec![bp_pos, "--call", "p16c-run"],
-                vec!["hi", "10", "(42 (11 21) \"hello-caps\" 42)"],
-                "Phase16C run pos"
+    xat_bind_ok(ok(_out, _err), eb, al_or(
+        xat_expect_ok_tokens(
+            vec![bp_pos, "--call", "p16c-run"],
+            vec!["hi", "10", "(42 (11 21) \"hello-caps\" 42)"],
+            "Phase16C run pos"
+        ),
+        || xat_bind_ok(
+            okd(outd, _errd),
+            xat_exec_check(
+                vec![cli_bin, "--compiler", comp, "--file", lp_dyn, "--caps", "io", "-O2", "--bin", bp_dyn],
+                "",
+                "Phase16C build dyn"
             ),
-            || xat_bind_ok(
-                okd(outd, _errd),
-                xat_exec_check(
-                    vec![cli_bin, "--compiler", comp, "--file", lp_dyn, "--caps", "io", "-O2", "--bin", bp_dyn],
-                    "",
-                    "Phase16C build dyn"
-                ),
-                al_or(
-                    xat_call_ok(bp_dyn, "p16c-dyn-run", "5\n6\n(6 7)", "Phase16C run dyn"),
-                    || al_or(
-                        xat_check_cli_rejects_loop(
-                            cli_bin,
-                            comp,
-                            td,
+            al_or(
+                xat_call_ok(bp_dyn, "p16c-dyn-run", "5\n6\n(6 7)", "Phase16C run dyn"),
+                || al_or(
+                    xat_check_cli_rejects_loop(
+                        cli_bin,
+                        comp,
+                        td,
+                        vec![
                             vec![
-                                vec![
-                                    "p16c_rej_unann_bi",
-                                    "(def f () (print 1))\n",
-                                    None,
-                                    vec!["Capability error", "pure by default"],
-                                    "Phase16C-rej-unann-builtin"
-                                ],
-                                vec![
-                                    "p16c_rej_unann_call",
-                                    "(def h (x) !io (print x))\n(def f (x) (h x))\n",
-                                    None,
-                                    vec!["Capability error", "!io"],
-                                    "Phase16C-rej-unann-helper"
-                                ],
-                                vec![
-                                    "p16c_rej_bang_pure",
-                                    "(def f (x) !pure x)\n",
-                                    None,
-                                    vec!["Capability error", "!pure is removed"],
-                                    "Phase16C-rej-bang-pure"
-                                ],
-                                vec![
-                                    "p16c_rej_none",
-                                    "(def f () !io 1)\n",
-                                    vec!["--caps", "none"],
-                                    vec!["Capability error", "declared !io", "--caps"],
-                                    "Phase16C-rej-caps-none"
-                                ],
-                                vec![
-                                    "p16c_rej_defvar",
-                                    "(defvar pg 0)\n(def f () 1)\n",
-                                    None,
-                                    vec!["Pure error"],
-                                    "Phase16C-rej-defvar"
-                                ],
-                                vec![
-                                    "p16c_rej_setq",
-                                    "(def f () (let ((x 1)) (setq x 2) x))\n",
-                                    None,
-                                    vec!["Pure error"],
-                                    "Phase16C-rej-setq"
-                                ],
-                                vec!["p16c_rej_while", "(def f () (while t 1))\n", None, vec!["Pure error"], "Phase16C-rej-while"],
-                                vec![
-                                    "p16c_rej_esc_bi",
-                                    "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map print '(1 2)))\n",
-                                    None,
-                                    vec!["Capability error", "cannot escape", "!dyn"],
-                                    "Phase16C-rej-escape-builtin"
-                                ],
-                                vec![
-                                    "p16c_rej_esc_lam",
-                                    "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map (lambda (x) (print x) x) '(1 2)))\n",
-                                    None,
-                                    vec!["Capability error", "cannot escape", "!dyn"],
-                                    "Phase16C-rej-escape-lambda"
-                                ],
-                                vec![
-                                    "p16c_rej_missing_dyn",
-                                    "(def my-map (f xs) (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () (!io !dyn) (my-map (lambda (x) (print x) x) '(1 2)))\n",
-                                    None,
-                                    vec!["Capability error", "dynamic closure call requires !dyn"],
-                                    "Phase16C-rej-missing-dyn"
-                                ],
-                                vec![
-                                    "p16c_rej_pmap_lam",
-                                    "(def run () (!actors !io) (pmap (lambda (x) (print x) x) '(1 2)))\n",
-                                    None,
-                                    vec!["Capability error", "pmap worker function must be pure"],
-                                    "Phase16C-rej-pmap-impure-lam"
-                                ],
-                                vec![
-                                    "p16c_rej_pmap_fn",
-                                    "(def log-v (x) !io (print x) x)\n(def run () (!actors !io) (pmap log-v '(1 2)))\n",
-                                    None,
-                                    vec!["Capability error", "pmap target", "must be pure"],
-                                    "Phase16C-rej-pmap-impure-fn"
-                                ],
-                                vec![
-                                    "p16c_rej_dyn_call",
-                                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-fn (f x) (dyn-call f x))\n",
-                                    None,
-                                    vec!["Capability error", "!dyn"],
-                                    "Phase16C-rej-dyn-call"
-                                ],
-                                vec![
-                                    "p16c_rej_dyn_esc",
-                                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-esc () dyn-call)\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-dyn-esc"
-                                ],
-                                vec![
-                                    "p16c_rej_dyn_lam",
-                                    "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-lam () (lambda (f x) (dyn-call f x)))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-dyn-lam"
-                                ],
-                                vec![
-                                    "p16c_rej_pmap_ind",
-                                    "(def mk () (!io !dyn) (lambda (x) (print x) x))\n(def run-w1 (fs) (!actors !dyn) (pmap (lambda (f) (funcall f 1)) fs))\n(def main () (!io !actors !dyn) (run-w1 (list (mk))))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-pmap-ind"
-                                ],
-                                vec![
-                                    "p16c_rej_pmap_dyn",
-                                    "(def dyn-call (f x) !dyn (funcall f x))\n(def run-w2 (fs) !actors (pmap (lambda (f) (dyn-call f 1)) fs))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-pmap-dyn"
-                                ],
-                                vec![
-                                    "p16c_rej_top_ind",
-                                    "(def mk () (!io !dyn) (lambda (x) (print x)))\n(def id (x) x)\n((id (mk)) 42)\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-top-ind"
-                                ],
-                                vec![
-                                    "p16c_rej_pmap_funcall",
-                                    "(def mk () (!io !dyn) (lambda () (print 42)))\n(def run-s (fs) !actors (pmap funcall fs))\n(def main () (!io !actors !dyn) (run-s (list (mk))))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-pmap-funcall"
-                                ],
-                                vec![
-                                    "p16c_rej_fc_funcall",
-                                    "(def pure-c (f x) (funcall funcall f x))\n(def main () (!io !dyn) (pure-c (lambda (v) (print v) v) 42))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-fc-funcall"
-                                ],
-                                vec![
-                                    "p16c_rej_fc_pmap",
-                                    "(def run-fp (xs) (!actors !io !dyn) (funcall pmap (lambda (x) (print x) x) xs))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-fc-pmap"
-                                ],
-                                vec![
-                                    "p16c_rej_esc_pmap",
-                                    "(def run-ep (xs) (!actors !io !dyn) (let ((p pmap)) (funcall p (lambda (x) (print x) x) xs)))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-esc-pmap"
-                                ],
-                                vec![
-                                    "p16c_rej_fc_spawn",
-                                    "(def mk () (!io !dyn) (lambda () (print 1)))\n(def run-fs (f) !actors (funcall spawn f nil))\n(def main () (!io !actors !dyn) (run-fs (mk)))\n",
-                                    None,
-                                    vec!["Capability error"],
-                                    "Phase16C-rej-fc-spawn"
-                                ]
+                                "p16c_rej_unann_bi",
+                                "(def f () (print 1))\n",
+                                None,
+                                vec!["Capability error", "pure by default"],
+                                "Phase16C-rej-unann-builtin"
+                            ],
+                            vec![
+                                "p16c_rej_unann_call",
+                                "(def h (x) !io (print x))\n(def f (x) (h x))\n",
+                                None,
+                                vec!["Capability error", "!io"],
+                                "Phase16C-rej-unann-helper"
+                            ],
+                            vec![
+                                "p16c_rej_bang_pure",
+                                "(def f (x) !pure x)\n",
+                                None,
+                                vec!["Capability error", "!pure is removed"],
+                                "Phase16C-rej-bang-pure"
+                            ],
+                            vec![
+                                "p16c_rej_none",
+                                "(def f () !io 1)\n",
+                                vec!["--caps", "none"],
+                                vec!["Capability error", "declared !io", "--caps"],
+                                "Phase16C-rej-caps-none"
+                            ],
+                            vec![
+                                "p16c_rej_defvar",
+                                "(defvar pg 0)\n(def f () 1)\n",
+                                None,
+                                vec!["Pure error"],
+                                "Phase16C-rej-defvar"
+                            ],
+                            vec![
+                                "p16c_rej_setq",
+                                "(def f () (let ((x 1)) (setq x 2) x))\n",
+                                None,
+                                vec!["Pure error"],
+                                "Phase16C-rej-setq"
+                            ],
+                            vec!["p16c_rej_while", "(def f () (while t 1))\n", None, vec!["Pure error"], "Phase16C-rej-while"],
+                            vec![
+                                "p16c_rej_esc_bi",
+                                "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map print '(1 2)))\n",
+                                None,
+                                vec!["Capability error", "cannot escape", "!dyn"],
+                                "Phase16C-rej-escape-builtin"
+                            ],
+                            vec![
+                                "p16c_rej_esc_lam",
+                                "(def my-map (f xs) !dyn (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () !io (my-map (lambda (x) (print x) x) '(1 2)))\n",
+                                None,
+                                vec!["Capability error", "cannot escape", "!dyn"],
+                                "Phase16C-rej-escape-lambda"
+                            ],
+                            vec![
+                                "p16c_rej_missing_dyn",
+                                "(def my-map (f xs) (if (null xs) nil (cons (funcall f (car xs)) (my-map f (cdr xs)))))\n(def run () (!io !dyn) (my-map (lambda (x) (print x) x) '(1 2)))\n",
+                                None,
+                                vec!["Capability error", "dynamic closure call requires !dyn"],
+                                "Phase16C-rej-missing-dyn"
+                            ],
+                            vec![
+                                "p16c_rej_pmap_lam",
+                                "(def run () (!actors !io) (pmap (lambda (x) (print x) x) '(1 2)))\n",
+                                None,
+                                vec!["Capability error", "pmap worker function must be pure"],
+                                "Phase16C-rej-pmap-impure-lam"
+                            ],
+                            vec![
+                                "p16c_rej_pmap_fn",
+                                "(def log-v (x) !io (print x) x)\n(def run () (!actors !io) (pmap log-v '(1 2)))\n",
+                                None,
+                                vec!["Capability error", "pmap target", "must be pure"],
+                                "Phase16C-rej-pmap-impure-fn"
+                            ],
+                            vec![
+                                "p16c_rej_dyn_call",
+                                "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-fn (f x) (dyn-call f x))\n",
+                                None,
+                                vec!["Capability error", "!dyn"],
+                                "Phase16C-rej-dyn-call"
+                            ],
+                            vec![
+                                "p16c_rej_dyn_esc",
+                                "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-esc () dyn-call)\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-dyn-esc"
+                            ],
+                            vec![
+                                "p16c_rej_dyn_lam",
+                                "(def dyn-call (f x) !dyn (funcall f x))\n(def pure-lam () (lambda (f x) (dyn-call f x)))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-dyn-lam"
+                            ],
+                            vec![
+                                "p16c_rej_pmap_ind",
+                                "(def mk () (!io !dyn) (lambda (x) (print x) x))\n(def run-w1 (fs) (!actors !dyn) (pmap (lambda (f) (funcall f 1)) fs))\n(def main () (!io !actors !dyn) (run-w1 (list (mk))))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-pmap-ind"
+                            ],
+                            vec![
+                                "p16c_rej_pmap_dyn",
+                                "(def dyn-call (f x) !dyn (funcall f x))\n(def run-w2 (fs) !actors (pmap (lambda (f) (dyn-call f 1)) fs))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-pmap-dyn"
+                            ],
+                            vec![
+                                "p16c_rej_top_ind",
+                                "(def mk () (!io !dyn) (lambda (x) (print x)))\n(def id (x) x)\n((id (mk)) 42)\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-top-ind"
+                            ],
+                            vec![
+                                "p16c_rej_pmap_funcall",
+                                "(def mk () (!io !dyn) (lambda () (print 42)))\n(def run-s (fs) !actors (pmap funcall fs))\n(def main () (!io !actors !dyn) (run-s (list (mk))))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-pmap-funcall"
+                            ],
+                            vec![
+                                "p16c_rej_fc_funcall",
+                                "(def pure-c (f x) (funcall funcall f x))\n(def main () (!io !dyn) (pure-c (lambda (v) (print v) v) 42))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-fc-funcall"
+                            ],
+                            vec![
+                                "p16c_rej_fc_pmap",
+                                "(def run-fp (xs) (!actors !io !dyn) (funcall pmap (lambda (x) (print x) x) xs))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-fc-pmap"
+                            ],
+                            vec![
+                                "p16c_rej_esc_pmap",
+                                "(def run-ep (xs) (!actors !io !dyn) (let ((p pmap)) (funcall p (lambda (x) (print x) x) xs)))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-esc-pmap"
+                            ],
+                            vec![
+                                "p16c_rej_fc_spawn",
+                                "(def mk () (!io !dyn) (lambda () (print 1)))\n(def run-fs (f) !actors (funcall spawn f nil))\n(def main () (!io !actors !dyn) (run-fs (mk)))\n",
+                                None,
+                                vec!["Capability error"],
+                                "Phase16C-rej-fc-spawn"
                             ]
-                        ),
-                        || al_or(
-                            xat_check_p16c_xao(linker_bin, comp, td),
-                            || xat_check_p16c_xao_targ(linker_bin, comp, td)
-                        )
+                        ]
+                    ),
+                    || al_or(
+                        xat_check_p16c_xao(linker_bin, comp, td),
+                        || xat_check_p16c_xao_targ(linker_bin, comp, td)
                     )
                 )
             )
         )
-    )
+    ))
 }
 
 /// Phase 17D: verify selective `recv-match` (`:when` guards, `:after 0`/25ms real wait, FIFO preservation, ADT patterns) under `--caps actors`.

@@ -184,330 +184,324 @@ fn xav_a64_csp_f_call(fname: String, ins: Vec<Val>) -> Vec<Val> {
 /// Positive machine-only csp-v1 fixtures.
 // local
 fn xav_a64_csp_pos_cases() -> Vec<Val> {
-    append(
-        xav_a64_csp_pos_r1074_cases(),
-        append(
-            vec![
-                vec![
-                    "a64-csp-pos-trap-user",
-                    None,
-                    xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))
-                ],
-                vec![
-                    "a64-csp-pos-trap-user-far-scrub",
-                    None,
-                    xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), vec![sym("stur-x"), 16, 29, -40], vec![vec![sym("sub-i"), 17, 29, 40], vec![sym("str-x"), 16, 17, 0]]))
-                ],
-                vec![
-                    "a64-pos-x27-dyn-bounded-aligned",
-                    None,
-                    xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, vec![
-                        vec![sym("lbl"), "xfn_x27_dyn_ok"],
-                        vec![sym("movz"), 16, 8192, 1],
-                        vec![sym("cmp-r"), 0, 16],
-                        vec![sym("bcond"), "hi", ".Lslow"],
-                        vec![sym("cmp-i"), 0, 0],
-                        vec![sym("bcond"), "gt", ".Lnz"],
-                        vec![sym("movz"), 0, 8, 0],
-                        vec![sym("lbl"), ".Lnz"],
-                        vec![sym("add-i"), 0, 0, 7],
-                        vec![sym("and-bm"), 0, 0, 61, 60],
-                        vec![sym("add-r"), 16, 27, 0],
-                        vec![sym("cmp-r"), 16, 26],
-                        vec![sym("bcond"), "hi", ".Lslow"],
-                        vec![sym("mov-rr"), 27, 16],
-                        vec![sym("movz"), 0, 0, 0],
-                        vec![sym("ret")],
-                        vec![sym("lbl"), ".Lslow"],
-                        vec![sym("movz"), 0, 0, 0],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec!["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
-                vec![
-                    "a64-csp-pos-x16-across-lbl",
-                    None,
-                    xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", vec![vec![sym("movz"), 16, 9, 0], vec![sym("lbl"), 98], vec![sym("mov-rr"), 3, 16]]))
-                ],
-                vec![
-                    "a64-csp-pos-frame-store",
-                    None,
-                    xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", vec![vec![sym("sub-i"), 8, 29, 24], vec![sym("stur-x"), 0, 8, 0]]))
-                ],
-                vec![
-                    "a64-csp-pos-air-rt-b-error",
-                    None,
-                    xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
-                ],
-                vec![
-                    "a64-r14-pos-counted-nil-root",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r14p1", 3, vec![
-                        vec![sym("lbl"), "xfn_r14p1"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 48],
-                        vec![sym("movz"), 16, 3, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stp-off"), 16, 16, 29, -4],
-                        vec![sym("tst-bm"), 0, 0, 2],
-                        vec![sym("bcond"), "ne", ".Lskip"],
-                        vec![sym("add-i"), 19, 0, 8],
-                        vec![sym("stur-x"), 19, 29, -24],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-fixnum-guard-mul",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r14p2", 2, vec![
-                        vec![sym("lbl"), "xfn_r14p2"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("tst-bm"), 0, 0, 2],
-                        vec![sym("bcond"), "ne", ".Lskip"],
-                        vec![sym("movz"), 11, 3, 0],
-                        vec![sym("mul"), 19, 0, 11],
-                        vec![sym("stur-x"), 19, 29, -24],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-neon-nil-fill",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r14p3", 5, vec![
-                        vec![sym("lbl"), "xfn_r14p3"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 64],
-                        vec![sym("movz"), 16, 5, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("v-dup-gpr"), sym("d2"), 31, 16],
-                        vec![sym("stp-q-off"), 31, 31, 29, -3],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec!["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
-                vec!["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
-                vec![
-                    "a64-r14-pos-ubfiz-shift3",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r525p1", 6, vec![
-                        vec![sym("lbl"), "xfn_r525p1"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 64],
-                        vec![sym("movz"), 16, 6, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stp-off"), 16, 16, 29, -4],
-                        vec![sym("stp-off"), 16, 16, 29, -6],
-                        vec![sym("stur-x"), 16, 29, -56],
-                        vec![sym("movz"), 1, 5, 0],
-                        vec![sym("ubfm"), 1, 1, 61, 0],
-                        vec![sym("stur-x"), 1, 29, -56],
-                        vec![sym("bl"), "rt_fbip_i64_vec_ecc"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-sbfm-keeps-gpr-tag",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r525p2", 2, vec![
-                        vec![sym("lbl"), "xfn_r525p2"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("and-bm"), 10, 2, 0, 2],
-                        vec![sym("sbfm"), 11, 3, 3, 63],
-                        vec![sym("cbnz"), 10, ".Lskip"],
-                        vec![sym("add-i"), 19, 2, 8],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-popcnt-fixret",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r525p3", 2, vec![
-                        vec![sym("lbl"), "xfn_r525p3"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("bl"), "rt_b_i64_popcnt"],
-                        vec![sym("add-r"), 19, 0, 0],
-                        vec![sym("movz"), 1, 7, 0],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-ccmp-fixnum-guard",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r581p1", 3, vec![
-                        vec![sym("lbl"), "xfn_r581p1"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 48],
-                        vec![sym("movz"), 16, 3, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("stp-off"), 21, 20, 29, -4],
-                        vec![sym("mov-rr"), 19, 0],
-                        vec![sym("tst-bm"), 19, 0, 2],
-                        vec![sym("ccmp-i"), 19, 0, 4, "eq"],
-                        vec![sym("bcond"), "le", ".Lskip"],
-                        vec![sym("sbfm"), 1, 19, 3, 63],
-                        vec![sym("mul"), 1, 1, 19],
-                        vec![sym("add-r-lsl"), 21, 1, 1, 1],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldp-off"), 20, 19, 29, -3],
-                        vec![sym("ldur-x"), 21, 29, -32],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r14-pos-x25-copy-fixnum-guard",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r581p2", 2, vec![
-                        vec![sym("lbl"), "xfn_r581p2"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 48],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("stur-x"), 25, 29, -32],
-                        vec![sym("mov-rr"), 25, 2],
-                        vec![sym("tst-bm"), 2, 0, 2],
-                        vec![sym("bcond"), "ne", ".Lskip"],
-                        vec![sym("add-i"), 19, 25, 8],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("ldur-x"), 25, 29, -32],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r672-pos-tcb-store-keeps-slot-alias",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r672p1", 2, vec![
-                        vec![sym("lbl"), "xfn_r672p1"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("stur-x"), 0, 29, -24],
-                        vec![sym("ldur-x"), 1, 29, -24],
-                        vec![sym("str-x"), 31, 28, 200],
-                        vec![sym("tst-bm"), 1, 0, 2],
-                        vec![sym("bcond"), "ne", ".Lskip"],
-                        vec![sym("ldur-x"), 2, 29, -24],
-                        vec![sym("add-i"), 19, 2, 8],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("lbl"), ".Lskip"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r672-pos-movz-csel-pfix",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r672p2", 2, vec![
-                        vec![sym("lbl"), "xfn_r672p2"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("tst-bm"), 0, 0, 2],
-                        vec![sym("movz"), 2, 0, 0],
-                        vec![sym("csel"), 0, 0, 2, "eq"],
-                        vec![sym("add-i"), 19, 0, 8],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ],
-                vec![
-                    "a64-r672-pos-orrbm-tag0-gcslot",
-                    None,
-                    xav_a64_csp_t_dump("xfn_r672p3", 2, vec![
-                        vec![sym("lbl"), "xfn_r672p3"],
-                        vec![sym("stp-pre"), 29, 30, 31, -2],
-                        vec![sym("mov-rr"), 29, 31],
-                        vec![sym("sub-i"), 31, 31, 32],
-                        vec![sym("movz"), 16, 2, 0],
-                        vec![sym("stp-off"), 19, 16, 29, -2],
-                        vec![sym("movz"), 16, 7, 0],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("orr-bm"), 16, 31, 61, 51],
-                        vec![sym("stur-x"), 16, 29, -24],
-                        vec![sym("bl"), "rt_b_cons"],
-                        vec![sym("ldur-x"), 19, 29, -16],
-                        vec![sym("mov-rr"), 31, 29],
-                        vec![sym("ldp-post"), 29, 30, 31, 2],
-                        vec![sym("ret")]
-                    ])
-                ]
-            ],
-            xav_a64_pos_r703_cases()
-        )
-    )
+    append(xav_a64_csp_pos_r1074_cases(), append(vec![
+        vec![
+            "a64-csp-pos-trap-user",
+            None,
+            xav_a64_csp_t_dump("xfn_csp3", 5, xav_a64_csp_f_trapu("xfn_csp3"))
+        ],
+        vec![
+            "a64-csp-pos-trap-user-far-scrub",
+            None,
+            xav_a64_csp_t_dump("xfn_csp3f", 5, xav_a64_csp_subst(xav_a64_csp_f_trapu("xfn_csp3f"), vec![sym("stur-x"), 16, 29, -40], vec![vec![sym("sub-i"), 17, 29, 40], vec![sym("str-x"), 16, 17, 0]]))
+        ],
+        vec![
+            "a64-pos-x27-dyn-bounded-aligned",
+            None,
+            xav_a64_csp_t_dump("xfn_x27_dyn_ok", 0, vec![
+                vec![sym("lbl"), "xfn_x27_dyn_ok"],
+                vec![sym("movz"), 16, 8192, 1],
+                vec![sym("cmp-r"), 0, 16],
+                vec![sym("bcond"), "hi", ".Lslow"],
+                vec![sym("cmp-i"), 0, 0],
+                vec![sym("bcond"), "gt", ".Lnz"],
+                vec![sym("movz"), 0, 8, 0],
+                vec![sym("lbl"), ".Lnz"],
+                vec![sym("add-i"), 0, 0, 7],
+                vec![sym("and-bm"), 0, 0, 61, 60],
+                vec![sym("add-r"), 16, 27, 0],
+                vec![sym("cmp-r"), 16, 26],
+                vec![sym("bcond"), "hi", ".Lslow"],
+                vec![sym("mov-rr"), 27, 16],
+                vec![sym("movz"), 0, 0, 0],
+                vec![sym("ret")],
+                vec![sym("lbl"), ".Lslow"],
+                vec![sym("movz"), 0, 0, 0],
+                vec![sym("ret")]
+            ])
+        ],
+        vec!["a64-csp-pos-div-trap", None, xav_a64_csp_t_dump("xfn_csp4", 0, xav_a64_csp_f_div("xfn_csp4"))],
+        vec![
+            "a64-csp-pos-x16-across-lbl",
+            None,
+            xav_a64_csp_t_dump("xfn_csp7", 5, xav_a64_csp_f_body("xfn_csp7", vec![vec![sym("movz"), 16, 9, 0], vec![sym("lbl"), 98], vec![sym("mov-rr"), 3, 16]]))
+        ],
+        vec![
+            "a64-csp-pos-frame-store",
+            None,
+            xav_a64_csp_t_dump("xfn_csp6", 5, xav_a64_csp_f_body("xfn_csp6", vec![vec![sym("sub-i"), 8, 29, 24], vec![sym("stur-x"), 0, 8, 0]]))
+        ],
+        vec![
+            "a64-csp-pos-air-rt-b-error",
+            None,
+            xav_a64_csp_t_dump("xfn_csp5", 5, xav_a64_csp_f_call("xfn_csp5", None))
+        ],
+        vec![
+            "a64-r14-pos-counted-nil-root",
+            None,
+            xav_a64_csp_t_dump("xfn_r14p1", 3, vec![
+                vec![sym("lbl"), "xfn_r14p1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 48],
+                vec![sym("movz"), 16, 3, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stp-off"), 16, 16, 29, -4],
+                vec![sym("tst-bm"), 0, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("stur-x"), 19, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-fixnum-guard-mul",
+            None,
+            xav_a64_csp_t_dump("xfn_r14p2", 2, vec![
+                vec![sym("lbl"), "xfn_r14p2"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("tst-bm"), 0, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("movz"), 11, 3, 0],
+                vec![sym("mul"), 19, 0, 11],
+                vec![sym("stur-x"), 19, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-neon-nil-fill",
+            None,
+            xav_a64_csp_t_dump("xfn_r14p3", 5, vec![
+                vec![sym("lbl"), "xfn_r14p3"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 64],
+                vec![sym("movz"), 16, 5, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("v-dup-gpr"), sym("d2"), 31, 16],
+                vec![sym("stp-q-off"), 31, 31, 29, -3],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec!["a64-csp-pos-lit-i64", None, xav_a64_csp_lit_i64_dump("xfn_liti64_ok", 40, true)],
+        vec!["a64-r14-pos-air-phi-fixret", None, xav_a64_r14_phi_dump("xfn_phip", sym("ok"))],
+        vec![
+            "a64-r14-pos-ubfiz-shift3",
+            None,
+            xav_a64_csp_t_dump("xfn_r525p1", 6, vec![
+                vec![sym("lbl"), "xfn_r525p1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 64],
+                vec![sym("movz"), 16, 6, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stp-off"), 16, 16, 29, -4],
+                vec![sym("stp-off"), 16, 16, 29, -6],
+                vec![sym("stur-x"), 16, 29, -56],
+                vec![sym("movz"), 1, 5, 0],
+                vec![sym("ubfm"), 1, 1, 61, 0],
+                vec![sym("stur-x"), 1, 29, -56],
+                vec![sym("bl"), "rt_fbip_i64_vec_ecc"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-sbfm-keeps-gpr-tag",
+            None,
+            xav_a64_csp_t_dump("xfn_r525p2", 2, vec![
+                vec![sym("lbl"), "xfn_r525p2"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("and-bm"), 10, 2, 0, 2],
+                vec![sym("sbfm"), 11, 3, 3, 63],
+                vec![sym("cbnz"), 10, ".Lskip"],
+                vec![sym("add-i"), 19, 2, 8],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-popcnt-fixret",
+            None,
+            xav_a64_csp_t_dump("xfn_r525p3", 2, vec![
+                vec![sym("lbl"), "xfn_r525p3"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_i64_popcnt"],
+                vec![sym("add-r"), 19, 0, 0],
+                vec![sym("movz"), 1, 7, 0],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-ccmp-fixnum-guard",
+            None,
+            xav_a64_csp_t_dump("xfn_r581p1", 3, vec![
+                vec![sym("lbl"), "xfn_r581p1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 48],
+                vec![sym("movz"), 16, 3, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("stp-off"), 21, 20, 29, -4],
+                vec![sym("mov-rr"), 19, 0],
+                vec![sym("tst-bm"), 19, 0, 2],
+                vec![sym("ccmp-i"), 19, 0, 4, "eq"],
+                vec![sym("bcond"), "le", ".Lskip"],
+                vec![sym("sbfm"), 1, 19, 3, 63],
+                vec![sym("mul"), 1, 1, 19],
+                vec![sym("add-r-lsl"), 21, 1, 1, 1],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldp-off"), 20, 19, 29, -3],
+                vec![sym("ldur-x"), 21, 29, -32],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r14-pos-x25-copy-fixnum-guard",
+            None,
+            xav_a64_csp_t_dump("xfn_r581p2", 2, vec![
+                vec![sym("lbl"), "xfn_r581p2"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 48],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("stur-x"), 25, 29, -32],
+                vec![sym("mov-rr"), 25, 2],
+                vec![sym("tst-bm"), 2, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("add-i"), 19, 25, 8],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("ldur-x"), 25, 29, -32],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r672-pos-tcb-store-keeps-slot-alias",
+            None,
+            xav_a64_csp_t_dump("xfn_r672p1", 2, vec![
+                vec![sym("lbl"), "xfn_r672p1"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("stur-x"), 0, 29, -24],
+                vec![sym("ldur-x"), 1, 29, -24],
+                vec![sym("str-x"), 31, 28, 200],
+                vec![sym("tst-bm"), 1, 0, 2],
+                vec![sym("bcond"), "ne", ".Lskip"],
+                vec![sym("ldur-x"), 2, 29, -24],
+                vec![sym("add-i"), 19, 2, 8],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("lbl"), ".Lskip"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r672-pos-movz-csel-pfix",
+            None,
+            xav_a64_csp_t_dump("xfn_r672p2", 2, vec![
+                vec![sym("lbl"), "xfn_r672p2"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("tst-bm"), 0, 0, 2],
+                vec![sym("movz"), 2, 0, 0],
+                vec![sym("csel"), 0, 0, 2, "eq"],
+                vec![sym("add-i"), 19, 0, 8],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ],
+        vec![
+            "a64-r672-pos-orrbm-tag0-gcslot",
+            None,
+            xav_a64_csp_t_dump("xfn_r672p3", 2, vec![
+                vec![sym("lbl"), "xfn_r672p3"],
+                vec![sym("stp-pre"), 29, 30, 31, -2],
+                vec![sym("mov-rr"), 29, 31],
+                vec![sym("sub-i"), 31, 31, 32],
+                vec![sym("movz"), 16, 2, 0],
+                vec![sym("stp-off"), 19, 16, 29, -2],
+                vec![sym("movz"), 16, 7, 0],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("orr-bm"), 16, 31, 61, 51],
+                vec![sym("stur-x"), 16, 29, -24],
+                vec![sym("bl"), "rt_b_cons"],
+                vec![sym("ldur-x"), 19, 29, -16],
+                vec![sym("mov-rr"), 31, 29],
+                vec![sym("ldp-post"), 29, 30, 31, 2],
+                vec![sym("ret")]
+            ])
+        ]
+    ], xav_a64_pos_r703_cases()))
 }
 
 /// Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.

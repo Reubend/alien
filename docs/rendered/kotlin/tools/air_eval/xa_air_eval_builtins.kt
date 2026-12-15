@@ -1966,54 +1966,25 @@ private fun xaireExecHPred(inst: XaaeAnyList, st: XaaeState): Any? {
 // AIR-H generic/fixnum arithmetic, comparisons, f64 boxing and `h.cons`/`h.car`/`h.cdr`.
 // !caps: (!io !try)
 private fun xaireExecHArith(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "h.add", "h.sub", "h.mul", "h.div", "h.mod" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "h.add", "h.sub", "h.mul", "h.div", "h.mod" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (ok1, dv0) = xaireDerefMem(nth(0L, vals), dgen, mem)
+                        if (ok1 == null) {
+                            Pair(null, dv0)
                         } else {
-                            val (ok1, dv0) = xaireDerefMem(nth(0L, vals), dgen, mem)
-                            if (ok1 == null) {
-                                Pair(null, dv0)
+                            val (ok2, dv1) = xaireDerefMem(nth(1L, vals), dgen, mem)
+                            if (ok2 == null) {
+                                Pair(null, dv1)
                             } else {
-                                val (ok2, dv1) = xaireDerefMem(nth(1L, vals), dgen, mem)
-                                if (ok2 == null) {
-                                    Pair(null, dv1)
-                                } else {
-                                    val (ok3, res) = xaireEvalHNumOp(op, dv0, dv1, astk)
-                                    if (ok3 == null) {
-                                        Pair(null, res)
-                                    } else {
-                                        val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok4 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.fx.add", "h.fx.sub", "h.fx.mul", "h.fx.div", "h.fx.mod", "h.fx.and", "h.fx.or", "h.fx.xor", "h.fx.shl", "h.fx.shr" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dvals) = xaireDerefList(vals, dgen, null)
-                            if (okd == null) {
-                                Pair(null, dvals)
-                            } else {
-                                val (ok3, res) = xaireEvalHFxOp(op, nth(0L, dvals), nth(1L, dvals))
+                                val (ok3, res) = xaireEvalHNumOp(op, dv0, dv1, astk)
                                 if (ok3 == null) {
                                     Pair(null, res)
                                 } else {
@@ -2028,48 +1999,25 @@ private fun xaireExecHArith(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "h.lt", "h.le", "h.gt", "h.ge", "h.num.eq", "h.fx.eq", "h.fx.lt", "h.fx.le", "h.fx.gt", "h.fx.ge", "h.eq", "h.ne", "h.equal" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+            }
+            "h.fx.add", "h.fx.sub", "h.fx.mul", "h.fx.div", "h.fx.mod", "h.fx.and", "h.fx.or", "h.fx.xor", "h.fx.shl", "h.fx.shr" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (okd, dvals) = xaireDerefList(vals, dgen, null)
+                        if (okd == null) {
+                            Pair(null, dvals)
                         } else {
-                            val (okd, dvals) = xaireDerefList(vals, dgen, null)
-                            if (okd == null) {
-                                Pair(null, dvals)
+                            val (ok3, res) = xaireEvalHFxOp(op, nth(0L, dvals), nth(1L, dvals))
+                            if (ok3 == null) {
+                                Pair(null, res)
                             } else {
-                                val (ok3, res) = xaireEvalHCmp(op, nth(0L, dvals), nth(1L, dvals), dgen, mem)
-                                if (ok3 == null) {
-                                    Pair(null, res)
-                                } else {
-                                    val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok4 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.f64.box" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "h.f64.box expects 1 arg"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val fv = xaireUnwrapF64(nth(0L, vals))
-                            if (!f64p(fv)) {
-                                Pair(null, listOf("trap", "type", "h.f64.box expects f64"))
-                            } else {
-                                val res = xaireWrapArena(fv, astk)
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
+                                val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok4 == null) {
                                     Pair(null, nenv)
                                 } else {
                                     Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
@@ -2078,54 +2026,47 @@ private fun xaireExecHArith(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "h.f64.unbox" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "h.f64.unbox expects 1 arg"))
+            }
+            "h.lt", "h.le", "h.gt", "h.ge", "h.num.eq", "h.fx.eq", "h.fx.lt", "h.fx.le", "h.fx.gt", "h.fx.ge", "h.eq", "h.ne", "h.equal" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (okd, dvals) = xaireDerefList(vals, dgen, null)
+                        if (okd == null) {
+                            Pair(null, dvals)
                         } else {
-                            val (okd, dv) = xaireDerefMem(nth(0L, vals), dgen, mem)
-                            if (okd == null) {
-                                Pair(null, dv)
+                            val (ok3, res) = xaireEvalHCmp(op, nth(0L, dvals), nth(1L, dvals), dgen, mem)
+                            if (ok3 == null) {
+                                Pair(null, res)
                             } else {
-                                val fv = run {
-                                    when {
-                                        f64p(dv) -> {
-                                            dv
-                                        }
-                                        numberp(dv) -> {
-                                            dv.toDouble()
-                                        }
-                                        else -> {
-                                            null
-                                        }
-                                    }
-                                }
-                                if (!f64p(fv)) {
-                                    Pair(null, listOf("trap", "type", "h.f64.unbox expects boxed f64 or int"))
+                                val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok4 == null) {
+                                    Pair(null, nenv)
                                 } else {
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMkF64(fv)), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                                 }
                             }
                         }
                     }
                 }
-                "h.cons" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", "h.cons expects 2 args"))
+            }
+            "h.f64.box" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "h.f64.box expects 1 arg"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val fv = xaireUnwrapF64(nth(0L, vals))
+                        if (!f64p(fv)) {
+                            Pair(null, listOf("trap", "type", "h.f64.box expects f64"))
                         } else {
-                            val res = xaireWrapArena(Pair(nth(0L, vals), nth(1L, vals)), astk)
+                            val res = xaireWrapArena(fv, astk)
                             val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
                             if (ok2 == null) {
                                 Pair(null, nenv)
@@ -2135,626 +2076,282 @@ private fun xaireExecHArith(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "h.car", "h.cdr" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 1 arg"))
+            }
+            "h.f64.unbox" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "h.f64.unbox expects 1 arg"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (okd, dv) = xaireDerefMem(nth(0L, vals), dgen, mem)
+                        if (okd == null) {
+                            Pair(null, dv)
                         } else {
-                            val (okd, dv) = xaireDerefMem(nth(0L, vals), dgen, mem)
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                dv == null -> {
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(null), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                            val fv = run {
+                                when {
+                                    f64p(dv) -> {
+                                        dv
+                                    }
+                                    numberp(dv) -> {
+                                        dv.toDouble()
+                                    }
+                                    else -> {
+                                        null
                                     }
                                 }
-                                (!pairp(dv) || xaireRawP(dv) != null || xaireSpecialValP(dv) != null) -> {
-                                    Pair(null, listOf("trap", "type", op + ": expected pair"))
-                                }
-                                else -> {
-                                    val res = if (op == "h.car") dv.first else dv.second
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
+                            }
+                            if (!f64p(fv)) {
+                                Pair(null, listOf("trap", "type", "h.f64.unbox expects boxed f64 or int"))
+                            } else {
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMkF64(fv)), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                                 }
                             }
                         }
                     }
                 }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
+            "h.cons" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", "h.cons expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val res = xaireWrapArena(Pair(nth(0L, vals), nth(1L, vals)), astk)
+                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                        if (ok2 == null) {
+                            Pair(null, nenv)
+                        } else {
+                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                        }
+                    }
                 }
             }
+            "h.car", "h.cdr" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 1 arg"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dv) = xaireDerefMem(nth(0L, vals), dgen, mem)
+                        when {
+                            okd == null -> {
+                                Pair(null, dv)
+                            }
+                            dv == null -> {
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(null), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                            (!pairp(dv) || xaireRawP(dv) != null || xaireSpecialValP(dv) != null) -> {
+                                Pair(null, listOf("trap", "type", op + ": expected pair"))
+                            }
+                            else -> {
+                                val res = if (op == "h.car") dv.first else dv.second
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
         }
-    )
+    })
 }
 
 // AIR-H vector construction, `h.vec.len` and bounds-checked `h.vec.ref` (host and AIR-L heap vectors).
 // !caps: (!io !try)
 private fun xaireExecHVec(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "h.vec.new" -> {
-                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                    if (ok == null) {
-                        Pair(null, vals)
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "h.vec.new" -> {
+                val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if (ok == null) {
+                    Pair(null, vals)
+                } else {
+                    val res = xaireWrapArena(xaireListToVec(vals), astk)
+                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                    if (ok2 == null) {
+                        Pair(null, nenv)
                     } else {
-                        val res = xaireWrapArena(xaireListToVec(vals), astk)
-                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                        if (ok2 == null) {
-                            Pair(null, nenv)
-                        } else {
-                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                        }
+                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                     }
-                }
-                "h.vec.len" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "h.vec.len expects 1 arg"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                vecp(dv) -> {
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv.size), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
-                                }
-                                (xaireTagHeadP(dv, "xaire-struct")) != null -> {
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireListLen(nth(2L, dv))), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
-                                }
-                                ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L) -> {
-                                    val addr = nth(1L, dv)
-                                    val hk = xaireHrefHdrKind(addr, mem)
-                                    val vlen = run {
-                                        when {
-                                            (numberp(hk) && hk == 104L) -> {
-                                                xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
-                                            }
-                                            (numberp(hk) && (hk == 120L || hk == 152L)) -> {
-                                                (xaireHrefTotb(addr, mem) - 8L) / 8L
-                                            }
-                                            else -> {
-                                                null
-                                            }
-                                        }
-                                    }
-                                    if (vlen == null) {
-                                        Pair(null, listOf("trap", "type", "h.vec.len expects vec or struct"))
-                                    } else {
-                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(vlen), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok2 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    Pair(null, listOf("trap", "type", "h.vec.len expects vec or struct"))
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.vec.ref" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", "h.vec.ref expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                vecp(dv) -> {
-                                    val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, "h.vec.ref")
-                                    if (oki == null) {
-                                        Pair(null, idx)
-                                    } else {
-                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv[idx.toInt()]), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok2 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                                (xaireTagHeadP(dv, "xaire-struct")) != null -> {
-                                    val fs = nth(2L, dv)
-                                    val (oki, idx) = xaireResolveIdx(nth(1L, vals), xaireListLen(fs), "h.vec.ref")
-                                    if (oki == null) {
-                                        Pair(null, idx)
-                                    } else {
-                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(nth(idx, fs)), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok2 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                                ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L) -> {
-                                    val addr = nth(1L, dv)
-                                    val hk = xaireHrefHdrKind(addr, mem)
-                                    when {
-                                        (numberp(hk) && hk == 104L) -> {
-                                            val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
-                                            val (oki, idx) = xaireResolveIdx(nth(1L, vals), vlen, "h.vec.ref")
-                                            if (oki == null) {
-                                                Pair(null, idx)
-                                            } else {
-                                                val (ok2, nenv) = xaireBindDstsLoop(
-                                                    dsts,
-                                                    listOf(xaireMemLoad(mem, addr + 16L + (idx * 8L), "val")),
-                                                    env,
-                                                    facts,
-                                                    chkf,
-                                                    dgen,
-                                                    mem,
-                                                    fn[1]
-                                                )
-                                                if (ok2 == null) {
-                                                    Pair(null, nenv)
-                                                } else {
-                                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                                }
-                                            }
-                                        }
-                                        (numberp(hk) && (hk == 120L || hk == 152L)) -> {
-                                            val nfields = (xaireHrefTotb(addr, mem) - 8L) / 8L
-                                            val (oki, idx) = xaireResolveIdx(nth(1L, vals), nfields, "h.vec.ref")
-                                            if (oki == null) {
-                                                Pair(null, idx)
-                                            } else {
-                                                val rv = run {
-                                                    when {
-                                                        idx == 0L -> {
-                                                            xaireMemLoad(mem, addr + 8L, "val")
-                                                        }
-                                                        hk == 120L -> {
-                                                            xaireWrapArena(xaireUnwrapF64(xaireMemLoad(mem, addr + 16L + ((idx - 1L) * 8L), "f64")), astk)
-                                                        }
-                                                        else -> {
-                                                            val iv = xaireUnwrapInt(xaireMemLoad(mem, addr + 16L + ((idx - 1L) * 8L), "i64"))
-                                                            if (xaireFixnumP(iv) != null) {
-                                                                iv
-                                                            } else {
-                                                                xaireWrapArena(iv, astk)
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(rv), env, facts, chkf, dgen, mem, fn[1])
-                                                if (ok2 == null) {
-                                                    Pair(null, nenv)
-                                                } else {
-                                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                                }
-                                            }
-                                        }
-                                        else -> {
-                                            Pair(null, listOf("trap", "type", "h.vec.ref expects vec or struct"))
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    Pair(null, listOf("trap", "type", "h.vec.ref expects vec or struct"))
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
                 }
             }
-        }
-    )
-}
-
-// AIR-H `h.vec.set[.reuse]` across host, struct and heap vectors, plus `h.str.len`/`h.str.byte`/`h.str.cat`.
-// !caps: (!io !try)
-private fun xaireExecHVecSetStr(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "h.vec.set", "h.vec.set.reuse" -> {
-                    if (xaireListLen(args) < 3L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 3 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDerefLiveHref(nth(0L, vals), dgen, xaireStAgen(st))
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                vecp(dv) -> {
-                                    val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, op)
-                                    if (oki == null) {
-                                        Pair(null, idx)
-                                    } else {
-                                        val res = xaireWrapArena(vecSet(dv, idx, nth(2L, vals)), astk)
-                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok2 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                                (xaireTagHeadP(dv, "xaire-struct")) != null -> {
-                                    val fs = nth(2L, dv)
-                                    val sk = nth(1L, dv)
-                                    val (oki, idx) = xaireResolveIdx(nth(1L, vals), xaireListLen(fs), op)
-                                    if (oki == null) {
-                                        Pair(null, idx)
-                                    } else {
-                                        val (okv, drep) = xaireDerefMem(nth(2L, vals), dgen, mem)
-                                        if (okv == null) {
-                                            Pair(null, drep)
-                                        } else {
-                                            val keepRaw = run {
-                                                when {
-                                                    sk == "raw-f64-struct" -> {
-                                                        (idx > 0L && f64p(drep))
-                                                    }
-                                                    sk == "raw-i64-struct" -> {
-                                                        (idx > 0L && numberp(drep) && !f64p(drep) && drep >= xaireI64Min() && drep <= xaireI64Max())
-                                                    }
-                                                    else -> {
-                                                        true
-                                                    }
-                                                }
-                                            }
-                                            val nfs = xaireListSet(fs, idx, nth(2L, vals))
-                                            val res = xaireWrapArena(if (keepRaw != null) xaireMkStruct(sk, nfs) else xaireListToVec(nfs), astk)
-                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                            if (ok2 == null) {
-                                                Pair(null, nenv)
-                                            } else {
-                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                            }
-                                        }
-                                    }
-                                }
-                                ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L && mem != null) -> {
-                                    val addr = nth(1L, dv)
-                                    val hk = xaireHrefHdrKind(addr, mem)
-                                    when {
-                                        (numberp(hk) && hk == 104L) -> {
-                                            val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
-                                            val (oki, idx) = xaireResolveIdx(nth(1L, vals), vlen, op)
-                                            if (oki == null) {
-                                                Pair(null, idx)
-                                            } else {
-                                                val nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0L, vlen, null))
-                                                val res = xaireWrapArena(vecSet(nv, idx, nth(2L, vals)), astk)
-                                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                                if (ok2 == null) {
-                                                    Pair(null, nenv)
-                                                } else {
-                                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                                }
-                                            }
-                                        }
-                                        (numberp(hk) && (hk == 120L || hk == 152L)) -> {
-                                            val (oks, res, st1) = xaireRawStructSet(addr, hk, nth(1L, vals), nth(2L, vals), op, st)
-                                            if (oks == null) {
-                                                Pair(null, res)
-                                            } else {
-                                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, xaireStMem(st1), fn[1])
-                                                if (ok2 == null) {
-                                                    Pair(null, nenv)
-                                                } else {
-                                                    Pair(true, xaireStWithPc(st1, fn, blk, pc + 1L, nenv))
-                                                }
-                                            }
-                                        }
-                                        else -> {
-                                            Pair(null, listOf("trap", "type", op + " expects vec or struct"))
-                                        }
-                                    }
-                                }
-                                else -> {
-                                    Pair(null, listOf("trap", "type", op + " expects vec or struct"))
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.str.len" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "h.str.len expects 1 arg"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                !stringp(dv) -> {
-                                    Pair(null, listOf("trap", "type", "h.str.len expects string"))
-                                }
-                                else -> {
-                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv.size), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok2 == null) {
-                                        Pair(null, nenv)
-                                    } else {
-                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.str.byte" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", "h.str.byte expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
-                            when {
-                                okd == null -> {
-                                    Pair(null, dv)
-                                }
-                                !stringp(dv) -> {
-                                    Pair(null, listOf("trap", "type", "h.str.byte expects string"))
-                                }
-                                else -> {
-                                    val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, "h.str.byte")
-                                    if (oki == null) {
-                                        Pair(null, idx)
-                                    } else {
-                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(charCodeAt(dv, idx)), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok2 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.str.cat" -> {
+            "h.vec.len" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "h.vec.len expects 1 arg"))
+                } else {
                     val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
                     if (ok == null) {
                         Pair(null, vals)
                     } else {
-                        val (okd, dvals) = xaireDerefList(vals, dgen, null)
+                        val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
                         when {
                             okd == null -> {
-                                Pair(null, dvals)
+                                Pair(null, dv)
                             }
-                            !(xaireAllStrsP(dvals) != null) -> {
-                                Pair(null, listOf("trap", "type", "h.str.cat expects strings"))
+                            vecp(dv) -> {
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv.size), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                            (xaireTagHeadP(dv, "xaire-struct")) != null -> {
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireListLen(nth(2L, dv))), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                            ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L) -> {
+                                val addr = nth(1L, dv)
+                                val hk = xaireHrefHdrKind(addr, mem)
+                                val vlen = run {
+                                    when {
+                                        (numberp(hk) && hk == 104L) -> {
+                                            xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
+                                        }
+                                        (numberp(hk) && (hk == 120L || hk == 152L)) -> {
+                                            (xaireHrefTotb(addr, mem) - 8L) / 8L
+                                        }
+                                        else -> {
+                                            null
+                                        }
+                                    }
+                                }
+                                if (vlen == null) {
+                                    Pair(null, listOf("trap", "type", "h.vec.len expects vec or struct"))
+                                } else {
+                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(vlen), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok2 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                    }
+                                }
                             }
                             else -> {
-                                val res = xaireWrapArena(bytesConcat(dvals), astk)
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
+                                Pair(null, listOf("trap", "type", "h.vec.len expects vec or struct"))
                             }
                         }
                     }
-                }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
                 }
             }
-        }
-    )
-}
-
-// AIR-H map get/put, `h.rev.reuse`, struct construction/access and closure creation.
-// !caps: (!io !try)
-private fun xaireExecHMapStruct(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "h.map.get" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", "h.map.get expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dm) = xaireDeref(nth(0L, vals), dgen)
-                            if (okd == null) {
-                                Pair(null, dm)
-                            } else {
-                                val (okc, err) = xaireCheckNoDeadWl(listOf(nth(1L, vals)), dgen, xaireStAgen(st))
-                                if (okc == null) {
-                                    Pair(null, err)
-                                } else {
-                                    val (okd2, dk) = xaireDeref(nth(1L, vals), dgen)
-                                    when {
-                                        okd2 == null -> {
-                                            Pair(null, dk)
-                                        }
-                                        !mapp(dm) -> {
-                                            Pair(null, listOf("trap", "type", "h.map.get expects map"))
-                                        }
-                                        else -> {
-                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMapGetKey(dm, dk, mem)), env, facts, chkf, dgen, mem, fn[1])
-                                            if (ok2 == null) {
-                                                Pair(null, nenv)
-                                            } else {
-                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.map.put", "h.map.put.reuse" -> {
-                    if (xaireListLen(args) < 3L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 3 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dm) = xaireDeref(nth(0L, vals), dgen)
-                            if (okd == null) {
-                                Pair(null, dm)
-                            } else {
-                                val (okc, err) = xaireCheckNoDeadWl(listOf(nth(1L, vals)), dgen, xaireStAgen(st))
-                                if (okc == null) {
-                                    Pair(null, err)
-                                } else {
-                                    val (okd2, dk) = xaireDeref(nth(1L, vals), dgen)
-                                    when {
-                                        okd2 == null -> {
-                                            Pair(null, dk)
-                                        }
-                                        !mapp(dm) -> {
-                                            Pair(null, listOf("trap", "type", op + " expects map"))
-                                        }
-                                        else -> {
-                                            val res = xaireWrapArena(xaireMapPutKey(dm, dk, nth(2L, vals), mem), astk)
-                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                            if (ok2 == null) {
-                                                Pair(null, nenv)
-                                            } else {
-                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.rev.reuse" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "h.rev.reuse expects 1 or 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val tail = if (xaireListLen(vals) >= 2L) nth(1L, vals) else null
-                            val (okr, revl) = xaireRevAppendDeref(nth(0L, vals), tail, dgen, mem)
-                            if (okr == null) {
-                                Pair(null, revl)
-                            } else {
-                                val res = xaireWrapArena(revl, astk)
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.struct.new" -> {
-                    val hasK = (pairp(args) && (nth(0L, args)).first == "imm-kind")
-                    val kname = if (hasK != null) nth(1L, nth(0L, args)) else "vec"
-                    val fargs = if (hasK != null) args.second else args
-                    val (ok, vals) = xaireEvalOps(fargs, env, mdata, vt)
+            "h.vec.ref" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", "h.vec.ref expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
                     if (ok == null) {
                         Pair(null, vals)
                     } else {
-                        val res = xaireWrapArena(xaireMkStruct(kname, vals), astk)
-                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                        if (ok2 == null) {
-                            Pair(null, nenv)
-                        } else {
-                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                        }
-                    }
-                }
-                "h.struct.get" -> {
-                    val hasK = (pairp(args) && (nth(0L, args)).first == "imm-kind")
-                    val kname = if (hasK != null) nth(1L, nth(0L, args)) else null
-                    val rem = if (hasK != null) args.second else args
-                    if (xaireListLen(rem) < 2L) {
-                        Pair(null, listOf("trap", "arity", "h.struct.get expects struct and index"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, ds) = xaireDeref(nth(0L, vals), dgen)
-                            if (okd == null) {
-                                Pair(null, ds)
-                            } else {
-                                val idx = xaireUnwrapStrictInt(nth(1L, vals))
-                                when {
-                                    idx == null -> {
-                                        Pair(null, listOf("trap", "type", "h.struct.get expects int index"))
+                        val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
+                        when {
+                            okd == null -> {
+                                Pair(null, dv)
+                            }
+                            vecp(dv) -> {
+                                val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, "h.vec.ref")
+                                if (oki == null) {
+                                    Pair(null, idx)
+                                } else {
+                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv[idx.toInt()]), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok2 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                                     }
-                                    (xaireTagHeadP(ds, "xaire-struct")) != null -> {
-                                        if (kname != null && !(kname == nth(1L, ds))) {
-                                            Pair(null, listOf("trap", "type", "h.struct.get kind mismatch: expected " + kname))
+                                }
+                            }
+                            (xaireTagHeadP(dv, "xaire-struct")) != null -> {
+                                val fs = nth(2L, dv)
+                                val (oki, idx) = xaireResolveIdx(nth(1L, vals), xaireListLen(fs), "h.vec.ref")
+                                if (oki == null) {
+                                    Pair(null, idx)
+                                } else {
+                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(nth(idx, fs)), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok2 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                    }
+                                }
+                            }
+                            ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L) -> {
+                                val addr = nth(1L, dv)
+                                val hk = xaireHrefHdrKind(addr, mem)
+                                when {
+                                    (numberp(hk) && hk == 104L) -> {
+                                        val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
+                                        val (oki, idx) = xaireResolveIdx(nth(1L, vals), vlen, "h.vec.ref")
+                                        if (oki == null) {
+                                            Pair(null, idx)
                                         } else {
-                                            val fs = nth(2L, ds)
-                                            if (idx < 0L || idx >= xaireListLen(fs)) {
-                                                Pair(null, listOf("trap", "bounds", "h.struct.get index out of bounds"))
+                                            val (ok2, nenv) = xaireBindDstsLoop(
+                                                dsts,
+                                                listOf(xaireMemLoad(mem, addr + 16L + (idx * 8L), "val")),
+                                                env,
+                                                facts,
+                                                chkf,
+                                                dgen,
+                                                mem,
+                                                fn[1]
+                                            )
+                                            if (ok2 == null) {
+                                                Pair(null, nenv)
                                             } else {
-                                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(nth(idx, fs)), env, facts, chkf, dgen, mem, fn[1])
-                                                if (ok2 == null) {
-                                                    Pair(null, nenv)
-                                                } else {
-                                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                                }
+                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                                             }
                                         }
                                     }
-                                    vecp(ds) -> {
-                                        if (idx < 0L || idx >= ds.size) {
-                                            Pair(null, listOf("trap", "bounds", "h.struct.get index out of bounds"))
+                                    (numberp(hk) && (hk == 120L || hk == 152L)) -> {
+                                        val nfields = (xaireHrefTotb(addr, mem) - 8L) / 8L
+                                        val (oki, idx) = xaireResolveIdx(nth(1L, vals), nfields, "h.vec.ref")
+                                        if (oki == null) {
+                                            Pair(null, idx)
                                         } else {
-                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(ds[idx.toInt()]), env, facts, chkf, dgen, mem, fn[1])
+                                            val rv = run {
+                                                when {
+                                                    idx == 0L -> {
+                                                        xaireMemLoad(mem, addr + 8L, "val")
+                                                    }
+                                                    hk == 120L -> {
+                                                        xaireWrapArena(xaireUnwrapF64(xaireMemLoad(mem, addr + 16L + ((idx - 1L) * 8L), "f64")), astk)
+                                                    }
+                                                    else -> {
+                                                        val iv = xaireUnwrapInt(xaireMemLoad(mem, addr + 16L + ((idx - 1L) * 8L), "i64"))
+                                                        if (xaireFixnumP(iv) != null) {
+                                                            iv
+                                                        } else {
+                                                            xaireWrapArena(iv, astk)
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(rv), env, facts, chkf, dgen, mem, fn[1])
                                             if (ok2 == null) {
                                                 Pair(null, nenv)
                                             } else {
@@ -2763,24 +2360,212 @@ private fun xaireExecHMapStruct(inst: XaaeAnyList, st: XaaeState): Any? {
                                         }
                                     }
                                     else -> {
-                                        Pair(null, listOf("trap", "type", "h.struct.get expects struct or vec"))
+                                        Pair(null, listOf("trap", "type", "h.vec.ref expects vec or struct"))
+                                    }
+                                }
+                            }
+                            else -> {
+                                Pair(null, listOf("trap", "type", "h.vec.ref expects vec or struct"))
+                            }
+                        }
+                    }
+                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
+        }
+    })
+}
+
+// AIR-H `h.vec.set[.reuse]` across host, struct and heap vectors, plus `h.str.len`/`h.str.byte`/`h.str.cat`.
+// !caps: (!io !try)
+private fun xaireExecHVecSetStr(inst: XaaeAnyList, st: XaaeState): Any? {
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "h.vec.set", "h.vec.set.reuse" -> {
+                if (xaireListLen(args) < 3L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 3 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dv) = xaireDerefLiveHref(nth(0L, vals), dgen, xaireStAgen(st))
+                        when {
+                            okd == null -> {
+                                Pair(null, dv)
+                            }
+                            vecp(dv) -> {
+                                val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, op)
+                                if (oki == null) {
+                                    Pair(null, idx)
+                                } else {
+                                    val res = xaireWrapArena(vecSet(dv, idx, nth(2L, vals)), astk)
+                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok2 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                    }
+                                }
+                            }
+                            (xaireTagHeadP(dv, "xaire-struct")) != null -> {
+                                val fs = nth(2L, dv)
+                                val sk = nth(1L, dv)
+                                val (oki, idx) = xaireResolveIdx(nth(1L, vals), xaireListLen(fs), op)
+                                if (oki == null) {
+                                    Pair(null, idx)
+                                } else {
+                                    val (okv, drep) = xaireDerefMem(nth(2L, vals), dgen, mem)
+                                    if (okv == null) {
+                                        Pair(null, drep)
+                                    } else {
+                                        val keepRaw = run {
+                                            when {
+                                                sk == "raw-f64-struct" -> {
+                                                    (idx > 0L && f64p(drep))
+                                                }
+                                                sk == "raw-i64-struct" -> {
+                                                    (idx > 0L && numberp(drep) && !f64p(drep) && drep >= xaireI64Min() && drep <= xaireI64Max())
+                                                }
+                                                else -> {
+                                                    true
+                                                }
+                                            }
+                                        }
+                                        val nfs = xaireListSet(fs, idx, nth(2L, vals))
+                                        val res = xaireWrapArena(if (keepRaw != null) xaireMkStruct(sk, nfs) else xaireListToVec(nfs), astk)
+                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                        if (ok2 == null) {
+                                            Pair(null, nenv)
+                                        } else {
+                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                        }
+                                    }
+                                }
+                            }
+                            ((xaireTagHeadP(dv, "xaire-href")) != null && nth(2L, dv) == 5L && mem != null) -> {
+                                val addr = nth(1L, dv)
+                                val hk = xaireHrefHdrKind(addr, mem)
+                                when {
+                                    (numberp(hk) && hk == 104L) -> {
+                                        val vlen = xaireUnwrapInt(xaireMemLoad(mem, addr + 8L, "i64"))
+                                        val (oki, idx) = xaireResolveIdx(nth(1L, vals), vlen, op)
+                                        if (oki == null) {
+                                            Pair(null, idx)
+                                        } else {
+                                            val nv = xaireListToVec(xaireHrefVecToList(mem, addr, 0L, vlen, null))
+                                            val res = xaireWrapArena(vecSet(nv, idx, nth(2L, vals)), astk)
+                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                            if (ok2 == null) {
+                                                Pair(null, nenv)
+                                            } else {
+                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                            }
+                                        }
+                                    }
+                                    (numberp(hk) && (hk == 120L || hk == 152L)) -> {
+                                        val (oks, res, st1) = xaireRawStructSet(addr, hk, nth(1L, vals), nth(2L, vals), op, st)
+                                        if (oks == null) {
+                                            Pair(null, res)
+                                        } else {
+                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, xaireStMem(st1), fn[1])
+                                            if (ok2 == null) {
+                                                Pair(null, nenv)
+                                            } else {
+                                                Pair(true, xaireStWithPc(st1, fn, blk, pc + 1L, nenv))
+                                            }
+                                        }
+                                    }
+                                    else -> {
+                                        Pair(null, listOf("trap", "type", op + " expects vec or struct"))
+                                    }
+                                }
+                            }
+                            else -> {
+                                Pair(null, listOf("trap", "type", op + " expects vec or struct"))
+                            }
+                        }
+                    }
+                }
+            }
+            "h.str.len" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "h.str.len expects 1 arg"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
+                        when {
+                            okd == null -> {
+                                Pair(null, dv)
+                            }
+                            !stringp(dv) -> {
+                                Pair(null, listOf("trap", "type", "h.str.len expects string"))
+                            }
+                            else -> {
+                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(dv.size), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok2 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "h.str.byte" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", "h.str.byte expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
+                        when {
+                            okd == null -> {
+                                Pair(null, dv)
+                            }
+                            !stringp(dv) -> {
+                                Pair(null, listOf("trap", "type", "h.str.byte expects string"))
+                            }
+                            else -> {
+                                val (oki, idx) = xaireResolveIdx(nth(1L, vals), dv.size, "h.str.byte")
+                                if (oki == null) {
+                                    Pair(null, idx)
+                                } else {
+                                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(charCodeAt(dv, idx)), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok2 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
                                     }
                                 }
                             }
                         }
                     }
                 }
-                "h.clo.new" -> {
-                    if (xaireListLen(args) < 1L || (nth(1L, nth(0L, args))) == null) {
-                        Pair(null, listOf("trap", "arity", "h.clo.new expects closure fn name"))
-                    } else {
-                        val cname = nth(1L, nth(0L, args))
-                        val (ok, caps) = xaireEvalOps(args.second, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, caps)
-                        } else {
-                            val clo = if (stringp(cname) && cname.size > 7L && sub(cname, 0L, 7L) == "__xa_b_") listOf("xaire-clo", sub(cname, 7L, cname.size), caps, "builtin") else xaireMkClo(cname, caps)
-                            val res = xaireWrapArena(clo, astk)
+            }
+            "h.str.cat" -> {
+                val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if (ok == null) {
+                    Pair(null, vals)
+                } else {
+                    val (okd, dvals) = xaireDerefList(vals, dgen, null)
+                    when {
+                        okd == null -> {
+                            Pair(null, dvals)
+                        }
+                        !(xaireAllStrsP(dvals) != null) -> {
+                            Pair(null, listOf("trap", "type", "h.str.cat expects strings"))
+                        }
+                        else -> {
+                            val res = xaireWrapArena(bytesConcat(dvals), astk)
                             val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
                             if (ok2 == null) {
                                 Pair(null, nenv)
@@ -2790,41 +2575,292 @@ private fun xaireExecHMapStruct(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
-                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
             }
         }
-    )
+    })
+}
+
+// AIR-H map get/put, `h.rev.reuse`, struct construction/access and closure creation.
+// !caps: (!io !try)
+private fun xaireExecHMapStruct(inst: XaaeAnyList, st: XaaeState): Any? {
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "h.map.get" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", "h.map.get expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dm) = xaireDeref(nth(0L, vals), dgen)
+                        if (okd == null) {
+                            Pair(null, dm)
+                        } else {
+                            val (okc, err) = xaireCheckNoDeadWl(listOf(nth(1L, vals)), dgen, xaireStAgen(st))
+                            if (okc == null) {
+                                Pair(null, err)
+                            } else {
+                                val (okd2, dk) = xaireDeref(nth(1L, vals), dgen)
+                                when {
+                                    okd2 == null -> {
+                                        Pair(null, dk)
+                                    }
+                                    !mapp(dm) -> {
+                                        Pair(null, listOf("trap", "type", "h.map.get expects map"))
+                                    }
+                                    else -> {
+                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMapGetKey(dm, dk, mem)), env, facts, chkf, dgen, mem, fn[1])
+                                        if (ok2 == null) {
+                                            Pair(null, nenv)
+                                        } else {
+                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "h.map.put", "h.map.put.reuse" -> {
+                if (xaireListLen(args) < 3L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 3 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dm) = xaireDeref(nth(0L, vals), dgen)
+                        if (okd == null) {
+                            Pair(null, dm)
+                        } else {
+                            val (okc, err) = xaireCheckNoDeadWl(listOf(nth(1L, vals)), dgen, xaireStAgen(st))
+                            if (okc == null) {
+                                Pair(null, err)
+                            } else {
+                                val (okd2, dk) = xaireDeref(nth(1L, vals), dgen)
+                                when {
+                                    okd2 == null -> {
+                                        Pair(null, dk)
+                                    }
+                                    !mapp(dm) -> {
+                                        Pair(null, listOf("trap", "type", op + " expects map"))
+                                    }
+                                    else -> {
+                                        val res = xaireWrapArena(xaireMapPutKey(dm, dk, nth(2L, vals), mem), astk)
+                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                        if (ok2 == null) {
+                                            Pair(null, nenv)
+                                        } else {
+                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "h.rev.reuse" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "h.rev.reuse expects 1 or 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val tail = if (xaireListLen(vals) >= 2L) nth(1L, vals) else null
+                        val (okr, revl) = xaireRevAppendDeref(nth(0L, vals), tail, dgen, mem)
+                        if (okr == null) {
+                            Pair(null, revl)
+                        } else {
+                            val res = xaireWrapArena(revl, astk)
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                            if (ok2 == null) {
+                                Pair(null, nenv)
+                            } else {
+                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                            }
+                        }
+                    }
+                }
+            }
+            "h.struct.new" -> {
+                val hasK = (pairp(args) && (nth(0L, args)).first == "imm-kind")
+                val kname = if (hasK != null) nth(1L, nth(0L, args)) else "vec"
+                val fargs = if (hasK != null) args.second else args
+                val (ok, vals) = xaireEvalOps(fargs, env, mdata, vt)
+                if (ok == null) {
+                    Pair(null, vals)
+                } else {
+                    val res = xaireWrapArena(xaireMkStruct(kname, vals), astk)
+                    val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                    if (ok2 == null) {
+                        Pair(null, nenv)
+                    } else {
+                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                    }
+                }
+            }
+            "h.struct.get" -> {
+                val hasK = (pairp(args) && (nth(0L, args)).first == "imm-kind")
+                val kname = if (hasK != null) nth(1L, nth(0L, args)) else null
+                val rem = if (hasK != null) args.second else args
+                if (xaireListLen(rem) < 2L) {
+                    Pair(null, listOf("trap", "arity", "h.struct.get expects struct and index"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, ds) = xaireDeref(nth(0L, vals), dgen)
+                        if (okd == null) {
+                            Pair(null, ds)
+                        } else {
+                            val idx = xaireUnwrapStrictInt(nth(1L, vals))
+                            when {
+                                idx == null -> {
+                                    Pair(null, listOf("trap", "type", "h.struct.get expects int index"))
+                                }
+                                (xaireTagHeadP(ds, "xaire-struct")) != null -> {
+                                    if (kname != null && !(kname == nth(1L, ds))) {
+                                        Pair(null, listOf("trap", "type", "h.struct.get kind mismatch: expected " + kname))
+                                    } else {
+                                        val fs = nth(2L, ds)
+                                        if (idx < 0L || idx >= xaireListLen(fs)) {
+                                            Pair(null, listOf("trap", "bounds", "h.struct.get index out of bounds"))
+                                        } else {
+                                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(nth(idx, fs)), env, facts, chkf, dgen, mem, fn[1])
+                                            if (ok2 == null) {
+                                                Pair(null, nenv)
+                                            } else {
+                                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                            }
+                                        }
+                                    }
+                                }
+                                vecp(ds) -> {
+                                    if (idx < 0L || idx >= ds.size) {
+                                        Pair(null, listOf("trap", "bounds", "h.struct.get index out of bounds"))
+                                    } else {
+                                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(ds[idx.toInt()]), env, facts, chkf, dgen, mem, fn[1])
+                                        if (ok2 == null) {
+                                            Pair(null, nenv)
+                                        } else {
+                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                        }
+                                    }
+                                }
+                                else -> {
+                                    Pair(null, listOf("trap", "type", "h.struct.get expects struct or vec"))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "h.clo.new" -> {
+                if (xaireListLen(args) < 1L || (nth(1L, nth(0L, args))) == null) {
+                    Pair(null, listOf("trap", "arity", "h.clo.new expects closure fn name"))
+                } else {
+                    val cname = nth(1L, nth(0L, args))
+                    val (ok, caps) = xaireEvalOps(args.second, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, caps)
+                    } else {
+                        val clo = if (stringp(cname) && cname.size > 7L && sub(cname, 0L, 7L) == "__xa_b_") listOf("xaire-clo", sub(cname, 7L, cname.size), caps, "builtin") else xaireMkClo(cname, caps)
+                        val res = xaireWrapArena(clo, astk)
+                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                        if (ok2 == null) {
+                            Pair(null, nenv)
+                        } else {
+                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                        }
+                    }
+                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
+        }
+    })
 }
 
 // AIR-H catch frames, generational arena enter/exit with evacuation, and `h.fuel` accounting.
 // !caps: (!io !try)
 private fun xaireExecHRegion(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "h.catch.enter" -> {
-                    if (xaireListLen(args) < 1L || !((nth(0L, args)).first == "blk-ref")) {
-                        Pair(null, listOf("trap", "arity", "h.catch.enter expects handler block"))
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "h.catch.enter" -> {
+                if (xaireListLen(args) < 1L || !((nth(0L, args)).first == "blk-ref")) {
+                    Pair(null, listOf("trap", "arity", "h.catch.enter expects handler block"))
+                } else {
+                    val bref = nth(0L, args)
+                    val hname = nth(1L, bref)
+                    val hargOps = nth(2L, bref)
+                    val (ok, hargs) = xaireEvalOps(hargOps, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, hargs)
                     } else {
-                        val bref = nth(0L, args)
-                        val hname = nth(1L, bref)
-                        val hargOps = nth(2L, bref)
-                        val (ok, hargs) = xaireEvalOps(hargOps, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, hargs)
+                        val nenv = xaireSaveResultCount(env, "xaire-catch-results", hname, null)
+                        val cf = listOf(xaireStCfid(st), fn, hname, nenv, xaireListLen(astk), hargs, xaireStCurClo(st))
+                        val nkstk = Pair(cf, xaireStKstk(st))
+                        Pair(true, listOf(
+                            fn,
+                            blk,
+                            pc + 1L,
+                            nenv,
+                            st[4],
+                            nkstk,
+                            astk,
+                            ngen,
+                            dgen,
+                            st[9],
+                            mem,
+                            st[11],
+                            st[12],
+                            st[13] - 1L,
+                            st[14] + 1L,
+                            mdata,
+                            fmap,
+                            chkf,
+                            st[18],
+                            st[19],
+                            st[20],
+                            st[21]
+                        ))
+                    }
+                }
+            }
+            "h.catch.exit" -> {
+                val kstk = xaireStKstk(st)
+                if (kstk == null || !(nth(0L, kstk.first) == xaireStCfid(st))) {
+                    Pair(null, listOf("trap", "user", "h.catch.exit without active catch frame in current call"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (ok2, nenv) = if (dsts == null) Pair(true, env) else xaireBindDstsLoop(dsts, vals, env, facts, chkf, dgen, mem, fn[1])
+                        if (ok2 == null) {
+                            Pair(null, nenv)
                         } else {
-                            val nenv = xaireSaveResultCount(env, "xaire-catch-results", hname, null)
-                            val cf = listOf(xaireStCfid(st), fn, hname, nenv, xaireListLen(astk), hargs, xaireStCurClo(st))
-                            val nkstk = Pair(cf, xaireStKstk(st))
                             Pair(true, listOf(
                                 fn,
                                 blk,
                                 pc + 1L,
-                                nenv,
+                                xaireSaveResultCount(
+                                    nenv,
+                                    "xaire-catch-results",
+                                    nth(2L, kstk.first),
+                                    xaireResultCountAttr(nth(6L, inst), args, env)
+                                ),
                                 st[4],
-                                nkstk,
+                                kstk.second,
                                 astk,
                                 ngen,
                                 dgen,
@@ -2845,16 +2881,64 @@ private fun xaireExecHRegion(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "h.catch.exit" -> {
-                    val kstk = xaireStKstk(st)
-                    if (kstk == null || !(nth(0L, kstk.first) == xaireStCfid(st))) {
-                        Pair(null, listOf("trap", "user", "h.catch.exit without active catch frame in current call"))
+            }
+            "h.arena.enter" -> {
+                if (xaireTaskArenaDepth(astk, st[4], st[12]) >= 64L) {
+                    Pair(null, listOf("trap", "user", "with-arena nesting depth exceeded"))
+                } else {
+                    val nastk = Pair(Pair(ngen, xaireStCfid(st)), astk)
+                    Pair(true, listOf(
+                        fn,
+                        blk,
+                        pc + 1L,
+                        env,
+                        st[4],
+                        st[5],
+                        nastk,
+                        ngen + 1L,
+                        dgen,
+                        st[9],
+                        mem,
+                        st[11],
+                        st[12],
+                        st[13] - 1L,
+                        st[14] + 1L,
+                        mdata,
+                        fmap,
+                        chkf,
+                        st[18],
+                        st[19],
+                        st[20],
+                        st[21]
+                    ))
+                }
+            }
+            "h.arena.exit" -> {
+                if (astk == null || !(astk.first.second == xaireStCfid(st))) {
+                    Pair(null, listOf("trap", "user", "h.arena.exit without active arena in current frame"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val curGen = astk.first.first
+                        val restAstk = astk.second
+                        val outerGen = if (restAstk == null) 0L else restAstk.first.first
+                        val evst = listOf(mem, xaireStHp(st), xaireStAgen(st), xaireStAsize(st))
+                        val (oke, eres) = xaireEvacuateList(vals, dgen, outerGen, evst, null)
+                        if (oke == null) {
+                            Pair(null, eres)
                         } else {
-                            val (ok2, nenv) = if (dsts == null) Pair(true, env) else xaireBindDstsLoop(dsts, vals, env, facts, chkf, dgen, mem, fn[1])
+                            val evacVals = eres.first
+                            val nev = eres.second
+                            val nmem = nth(0L, nev)
+                            val nhp = nth(1L, nev)
+                            val nagen = nth(2L, nev)
+                            val nasize = nth(3L, nev)
+                            val ndgen = (dgen + (curGen to true))
+                            val count = xaireResultCountAttr(nth(6L, inst), args, env)
+                            val renv = if (pairp(dsts) && pairp(dsts.second)) xaireSaveResultCount(env, "xaire-call-results", nth(0L, dsts.first), count) else env
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, evacVals, renv, facts, chkf, ndgen, nmem, fn[1])
                             if (ok2 == null) {
                                 Pair(null, nenv)
                             } else {
@@ -2862,20 +2946,15 @@ private fun xaireExecHRegion(inst: XaaeAnyList, st: XaaeState): Any? {
                                     fn,
                                     blk,
                                     pc + 1L,
-                                    xaireSaveResultCount(
-                                        nenv,
-                                        "xaire-catch-results",
-                                        nth(2L, kstk.first),
-                                        xaireResultCountAttr(nth(6L, inst), args, env)
-                                    ),
+                                    nenv,
                                     st[4],
-                                    kstk.second,
-                                    astk,
+                                    st[5],
+                                    restAstk,
                                     ngen,
-                                    dgen,
-                                    st[9],
-                                    mem,
-                                    st[11],
+                                    ndgen,
+                                    nagen,
+                                    nmem,
+                                    nhp,
                                     st[12],
                                     st[13] - 1L,
                                     st[14] + 1L,
@@ -2884,167 +2963,78 @@ private fun xaireExecHRegion(inst: XaaeAnyList, st: XaaeState): Any? {
                                     chkf,
                                     st[18],
                                     st[19],
-                                    st[20],
+                                    nasize,
                                     st[21]
                                 ))
                             }
                         }
                     }
-                }
-                "h.arena.enter" -> {
-                    if (xaireTaskArenaDepth(astk, st[4], st[12]) >= 64L) {
-                        Pair(null, listOf("trap", "user", "with-arena nesting depth exceeded"))
-                    } else {
-                        val nastk = Pair(Pair(ngen, xaireStCfid(st)), astk)
-                        Pair(true, listOf(
-                            fn,
-                            blk,
-                            pc + 1L,
-                            env,
-                            st[4],
-                            st[5],
-                            nastk,
-                            ngen + 1L,
-                            dgen,
-                            st[9],
-                            mem,
-                            st[11],
-                            st[12],
-                            st[13] - 1L,
-                            st[14] + 1L,
-                            mdata,
-                            fmap,
-                            chkf,
-                            st[18],
-                            st[19],
-                            st[20],
-                            st[21]
-                        ))
-                    }
-                }
-                "h.arena.exit" -> {
-                    if (astk == null || !(astk.first.second == xaireStCfid(st))) {
-                        Pair(null, listOf("trap", "user", "h.arena.exit without active arena in current frame"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val curGen = astk.first.first
-                            val restAstk = astk.second
-                            val outerGen = if (restAstk == null) 0L else restAstk.first.first
-                            val evst = listOf(mem, xaireStHp(st), xaireStAgen(st), xaireStAsize(st))
-                            val (oke, eres) = xaireEvacuateList(vals, dgen, outerGen, evst, null)
-                            if (oke == null) {
-                                Pair(null, eres)
-                            } else {
-                                val evacVals = eres.first
-                                val nev = eres.second
-                                val nmem = nth(0L, nev)
-                                val nhp = nth(1L, nev)
-                                val nagen = nth(2L, nev)
-                                val nasize = nth(3L, nev)
-                                val ndgen = (dgen + (curGen to true))
-                                val count = xaireResultCountAttr(nth(6L, inst), args, env)
-                                val renv = if (pairp(dsts) && pairp(dsts.second)) xaireSaveResultCount(env, "xaire-call-results", nth(0L, dsts.first), count) else env
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, evacVals, renv, facts, chkf, ndgen, nmem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, listOf(
-                                        fn,
-                                        blk,
-                                        pc + 1L,
-                                        nenv,
-                                        st[4],
-                                        st[5],
-                                        restAstk,
-                                        ngen,
-                                        ndgen,
-                                        nagen,
-                                        nmem,
-                                        nhp,
-                                        st[12],
-                                        st[13] - 1L,
-                                        st[14] + 1L,
-                                        mdata,
-                                        fmap,
-                                        chkf,
-                                        st[18],
-                                        st[19],
-                                        nasize,
-                                        st[21]
-                                    ))
-                                }
-                            }
-                        }
-                    }
-                }
-                "h.fuel" -> {
-                    val (ok1, amt) = run {
-                        if (args == null) {
-                            Pair(true, 1L)
-                        } else {
-                            val (okv, fv) = xaireEvalOp(nth(0L, args), env, mdata, vt)
-                            if (okv == null) {
-                                Pair(null, fv)
-                            } else {
-                                val iv = xaireUnwrapStrictInt(fv)
-                                if (numberp(iv)) {
-                                    Pair(true, iv)
-                                } else {
-                                    Pair(null, listOf("trap", "type", "h.fuel expects integer amount"))
-                                }
-                            }
-                        }
-                    }
-                    when {
-                        ok1 == null -> {
-                            Pair(null, amt)
-                        }
-                        amt < 0L -> {
-                            Pair(null, listOf("trap", "bounds", "h.fuel negative amount"))
-                        }
-                        else -> {
-                            val cost = if (amt > 0L) amt else 1L
-                            val nf = xaireStFuel(st) - cost
-                            if (nf < 0L) {
-                                Pair(null, listOf("trap", "fuel", "h.fuel exhausted"))
-                            } else {
-                                Pair(true, listOf(
-                                    fn,
-                                    blk,
-                                    pc + 1L,
-                                    env,
-                                    st[4],
-                                    st[5],
-                                    astk,
-                                    ngen,
-                                    dgen,
-                                    st[9],
-                                    mem,
-                                    st[11],
-                                    st[12],
-                                    nf,
-                                    st[14] + cost,
-                                    mdata,
-                                    fmap,
-                                    chkf,
-                                    st[18],
-                                    st[19],
-                                    st[20],
-                                    st[21]
-                                ))
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
                 }
             }
+            "h.fuel" -> {
+                val (ok1, amt) = run {
+                    if (args == null) {
+                        Pair(true, 1L)
+                    } else {
+                        val (okv, fv) = xaireEvalOp(nth(0L, args), env, mdata, vt)
+                        if (okv == null) {
+                            Pair(null, fv)
+                        } else {
+                            val iv = xaireUnwrapStrictInt(fv)
+                            if (numberp(iv)) {
+                                Pair(true, iv)
+                            } else {
+                                Pair(null, listOf("trap", "type", "h.fuel expects integer amount"))
+                            }
+                        }
+                    }
+                }
+                when {
+                    ok1 == null -> {
+                        Pair(null, amt)
+                    }
+                    amt < 0L -> {
+                        Pair(null, listOf("trap", "bounds", "h.fuel negative amount"))
+                    }
+                    else -> {
+                        val cost = if (amt > 0L) amt else 1L
+                        val nf = xaireStFuel(st) - cost
+                        if (nf < 0L) {
+                            Pair(null, listOf("trap", "fuel", "h.fuel exhausted"))
+                        } else {
+                            Pair(true, listOf(
+                                fn,
+                                blk,
+                                pc + 1L,
+                                env,
+                                st[4],
+                                st[5],
+                                astk,
+                                ngen,
+                                dgen,
+                                st[9],
+                                mem,
+                                st[11],
+                                st[12],
+                                nf,
+                                st[14] + cost,
+                                mdata,
+                                fmap,
+                                chkf,
+                                st[18],
+                                st[19],
+                                st[20],
+                                st[21]
+                            ))
+                        }
+                    }
+                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
         }
-    )
+    })
 }
 
 // AIR-H `h.case` dispatch and the `call`/`call.clo`/`call.ext`/`call.rt`/`h.mv.call` call family.
@@ -3219,139 +3209,31 @@ private fun xaireExecHCalls(inst: XaaeAnyList, st: XaaeState): Any? {
 // AIR-L integer binary/overflow/unary ops, integer comparisons, `l.select` and width conversions.
 // !caps: (!io !try)
 private fun xaireExecLInt(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "l.add", "l.sub", "l.mul", "l.and", "l.or", "l.xor", "l.shl", "l.shr", "l.sar", "l.sdiv", "l.udiv", "l.srem", "l.urem", "l.mulh", "l.umulh", "l.rotr32" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "l.add", "l.sub", "l.mul", "l.and", "l.or", "l.xor", "l.shl", "l.shr", "l.sar", "l.sdiv", "l.udiv", "l.srem", "l.urem", "l.mulh", "l.umulh", "l.rotr32" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
+                    val w = if (pairp(dsts)) xaireTypeBits(nth(1L, dsts.first)) else 64L
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val w = if (pairp(dsts)) xaireTypeBits(nth(1L, dsts.first)) else 64L
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
+                        if (ok1 == null) {
+                            Pair(null, ia)
                         } else {
-                            val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
-                            if (ok1 == null) {
-                                Pair(null, ia)
+                            val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
+                            if (ok2 == null) {
+                                Pair(null, ib)
                             } else {
-                                val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
-                                if (ok2 == null) {
-                                    Pair(null, ib)
+                                val (ok3, res) = xaireEvalLInt2(op, ia, ib, w)
+                                if (ok3 == null) {
+                                    Pair(null, res)
                                 } else {
-                                    val (ok3, res) = xaireEvalLInt2(op, ia, ib, w)
-                                    if (ok3 == null) {
-                                        Pair(null, res)
-                                    } else {
-                                        val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok4 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.add.ovf", "l.sub.ovf", "l.mul.ovf", "l.add.c", "l.sub.c" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
-                            if (ok1 == null) {
-                                Pair(null, ia)
-                            } else {
-                                val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
-                                if (ok2 == null) {
-                                    Pair(null, ib)
-                                } else {
-                                    val (ok3, res) = xaireEvalLOvf(op, ia, ib)
-                                    if (ok3 == null) {
-                                        Pair(null, res)
-                                    } else {
-                                        val (ok4, nenv) = xaireBindDstsLoop(dsts, res, env, facts, chkf, dgen, mem, fn[1])
-                                        if (ok4 == null) {
-                                            Pair(null, nenv)
-                                        } else {
-                                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.not", "l.neg", "l.popcnt", "l.clz", "l.ctz", "l.bswap" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 1 arg"))
-                    } else {
-                        val w = if (pairp(dsts)) xaireTypeBits(nth(1L, dsts.first)) else 64L
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (ok1, a) = xaireReqInt(nth(0L, vals), op)
-                            if (ok1 == null) {
-                                Pair(null, a)
-                            } else {
-                                val rv = run {
-                                    when {
-                                        op == "l.not" -> {
-                                            xaireIntWrap(xaireU64Not(a, w), w)
-                                        }
-                                        op == "l.neg" -> {
-                                            xaireIntWrap(0L - a, w)
-                                        }
-                                        op == "l.popcnt" -> {
-                                            xairePopcnt(a, w)
-                                        }
-                                        op == "l.clz" -> {
-                                            xaireClz64(a)
-                                        }
-                                        op == "l.ctz" -> {
-                                            xaireCtz64(a)
-                                        }
-                                        else -> {
-                                            xaireBswap(a, w)
-                                        }
-                                    }
-                                }
-                                val res = xaireMkIntTyped(rv, if (pairp(dsts)) nth(1L, dsts.first) else "i64")
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.eq", "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge" -> {
-                    if (xaireListLen(args) < 2L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 2 args"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
-                            if (ok1 == null) {
-                                Pair(null, ia)
-                            } else {
-                                val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
-                                if (ok2 == null) {
-                                    Pair(null, ib)
-                                } else {
-                                    val res = xaireEvalLCmp(op, ia, ib)
-                                    val (ok3, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                    if (ok3 == null) {
+                                    val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok4 == null) {
                                         Pair(null, nenv)
                                     } else {
                                         Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
@@ -3361,15 +3243,75 @@ private fun xaireExecLInt(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "l.select" -> {
-                    if (xaireListLen(args) < 3L) {
-                        Pair(null, listOf("trap", "arity", "l.select expects 3 args"))
+            }
+            "l.add.ovf", "l.sub.ovf", "l.mul.ovf", "l.add.c", "l.sub.c" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
                     } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
+                        val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
+                        if (ok1 == null) {
+                            Pair(null, ia)
                         } else {
-                            val res = if ((xaireB1TrueP(nth(0L, vals))) != null) nth(1L, vals) else nth(2L, vals)
+                            val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
+                            if (ok2 == null) {
+                                Pair(null, ib)
+                            } else {
+                                val (ok3, res) = xaireEvalLOvf(op, ia, ib)
+                                if (ok3 == null) {
+                                    Pair(null, res)
+                                } else {
+                                    val (ok4, nenv) = xaireBindDstsLoop(dsts, res, env, facts, chkf, dgen, mem, fn[1])
+                                    if (ok4 == null) {
+                                        Pair(null, nenv)
+                                    } else {
+                                        Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "l.not", "l.neg", "l.popcnt", "l.clz", "l.ctz", "l.bswap" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 1 arg"))
+                } else {
+                    val w = if (pairp(dsts)) xaireTypeBits(nth(1L, dsts.first)) else 64L
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (ok1, a) = xaireReqInt(nth(0L, vals), op)
+                        if (ok1 == null) {
+                            Pair(null, a)
+                        } else {
+                            val rv = run {
+                                when {
+                                    op == "l.not" -> {
+                                        xaireIntWrap(xaireU64Not(a, w), w)
+                                    }
+                                    op == "l.neg" -> {
+                                        xaireIntWrap(0L - a, w)
+                                    }
+                                    op == "l.popcnt" -> {
+                                        xairePopcnt(a, w)
+                                    }
+                                    op == "l.clz" -> {
+                                        xaireClz64(a)
+                                    }
+                                    op == "l.ctz" -> {
+                                        xaireCtz64(a)
+                                    }
+                                    else -> {
+                                        xaireBswap(a, w)
+                                    }
+                                }
+                            }
+                            val res = xaireMkIntTyped(rv, if (pairp(dsts)) nth(1L, dsts.first) else "i64")
                             val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
                             if (ok2 == null) {
                                 Pair(null, nenv)
@@ -3379,263 +3321,88 @@ private fun xaireExecLInt(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                "l.zext", "l.sext", "l.trunc" -> {
-                    val dty = if (pairp(dsts)) nth(1L, dsts.first) else "i64"
-                    val mr = xaireExtractMtyAndRest(args, dty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 1L) {
-                        Pair(null, listOf("trap", "arity", op + " expects 1 operand"))
-                    } else {
-                        val sty = xaireOpValType(rem.first, vt)
-                        val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (ok1, raw) = xaireReqInt(nth(0L, vals), op)
-                            if (ok1 == null) {
-                                Pair(null, raw)
-                            } else {
-                                val sw = xaireTypeBits(sty)
-                                val dw = xaireTypeBits(mty)
-                                val rv = run {
-                                    when {
-                                        op == "l.zext" -> {
-                                            xaireIntWrap(xaireUwrap(raw, sw), dw)
-                                        }
-                                        op == "l.sext" -> {
-                                            xaireIntWrap(xaireIntWrap(raw, sw), dw)
-                                        }
-                                        else -> {
-                                            xaireIntWrap(xaireUwrap(raw, dw), dw)
-                                        }
-                                    }
-                                }
-                                val res = xaireMkIntTyped(rv, mty)
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
-                }
             }
-        }
-    )
-}
-
-// AIR-L `l.bitcast`, `l.val.bits` tagged-word hashing, `l.fix.word` and the float arithmetic/conversion ops.
-// !caps: (!io !try)
-private fun xaireExecLConv(inst: XaaeAnyList, st: XaaeState): Any? {
-    return xaireWithInstCtx(
-        run {
-            when (inst.first) {
-                "l.bitcast" -> {
-                    val dty = if (pairp(dsts)) nth(1L, dsts.first) else "i64"
-                    val mr = xaireExtractMtyAndRest(args, dty)
-                    val mty = mr.first
-                    val rem = mr.second
-                    if (xaireListLen(rem) < 1L) {
-                        Pair(null, listOf("trap", "arity", "l.bitcast expects 1 operand"))
-                    } else {
-                        val sty = xaireOpValType(rem.first, vt)
-                        val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val v0 = nth(0L, vals)
-                            val (okr, res) = run {
-                                when {
-                                    (mty == "f64" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
-                                        val (oki, iv) = xaireReqInt(v0, op)
-                                        if (oki == null) {
-                                            Pair(null, iv)
-                                        } else {
-                                            Pair(true, xaireMkF64(xaireBitsToF64(iv)))
-                                        }
-                                    }
-                                    (mty == "i64" && (sty == "f64" || (xaireTagHeadP(v0, "xaire-f64")) != null)) -> {
-                                        val (okf, fv) = xaireReqF64(v0, op)
-                                        if (okf == null) {
-                                            Pair(null, fv)
-                                        } else {
-                                            Pair(true, xaireMkI64(xaireF64ToBits(fv)))
-                                        }
-                                    }
-                                    (mty == "f32" && (sty == "i32" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
-                                        val (oki, iv) = xaireReqInt(v0, op)
-                                        if (oki == null) {
-                                            Pair(null, iv)
-                                        } else {
-                                            Pair(true, xaireMkF64(xaireBits32ToF64(iv)))
-                                        }
-                                    }
-                                    (mty == "i32" && (sty == "f32" || (xaireTagHeadP(v0, "xaire-f64")) != null)) -> {
-                                        val (okf, fv) = xaireReqF64(v0, op)
-                                        if (okf == null) {
-                                            Pair(null, fv)
-                                        } else {
-                                            Pair(true, xaireMkIntTyped(xaireF64ToBits32(fv), "i32"))
-                                        }
-                                    }
-                                    (mty == "ptr" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
-                                        val (oki, iv) = xaireReqInt(v0, op)
-                                        if (oki == null) {
-                                            Pair(null, iv)
-                                        } else {
-                                            Pair(true, xaireMkPtr(iv))
-                                        }
-                                    }
-                                    (mty == "i64" && (sty == "ptr" || (xaireTagHeadP(v0, "xaire-ptr")) != null)) -> {
-                                        val (oki, iv) = xaireReqInt(v0, op)
-                                        if (oki == null) {
-                                            Pair(null, iv)
-                                        } else {
-                                            Pair(true, xaireMkI64(iv))
-                                        }
-                                    }
-                                    (mty == "i64" && (sty == "val" || !(xaireRawP(v0) != null))) -> {
-                                        val (okd, dv) = xaireDeref(v0, dgen)
-                                        if (okd == null) {
-                                            Pair(null, dv)
-                                        } else {
-                                            Pair(true, xaireMkI64(xaireValToWord64(dv)))
-                                        }
-                                    }
-                                    (mty == "val" &&
-                                        (sty == "i64" ||
-                                            (xaireTagHeadP(v0, "xaire-i64")) != null ||
-                                            (xaireTagHeadP(v0, "xaire-ptr")) != null)) -> {
-                                        val (oki, iv) = xaireReqInt(v0, op)
-                                        if (oki == null) {
-                                            Pair(null, iv)
-                                        } else {
-                                            Pair(true, xaireWord64ToVal(xaireUwrap(iv, 64L)))
-                                        }
-                                    }
-                                    else -> {
-                                        Pair(true, v0)
-                                    }
-                                }
-                            }
-                            if (okr == null) {
-                                Pair(null, res)
-                            } else {
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.val.bits" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "l.val.bits expects 1 operand"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
-                            if (okd == null) {
-                                Pair(null, dv)
-                            } else {
-                                val w64 = run {
-                                    when {
-                                        ((xaireTagHeadP(dv, "xaire-href")) != null ||
-                                            (xaireTagHeadP(dv, "xaire-ptr")) != null ||
-                                            (xaireTagHeadP(dv, "xaire-i64")) != null ||
-                                            (xaireTagHeadP(dv, "xaire-f64")) != null ||
-                                            (xaireTagHeadP(dv, "xaire-b1")) != null ||
-                                            dv == null ||
-                                            dv == true ||
-                                            xaireFixnumP(dv) != null) -> {
-                                            xaireValToWord64(dv)
-                                        }
-                                        numberp(dv) -> {
-                                            (xaireStrHash56("B:" + dv.toString()) * 8L) + 6L
-                                        }
-                                        symbolp(dv) -> {
-                                            (xaireStrHash56("S:" + symbolToString(dv)) * 8L) + 3L
-                                        }
-                                        stringp(dv) -> {
-                                            (xaireStrHash56("T:" + dv) * 8L) + 2L
-                                        }
-                                        (xaireTagHeadP(dv, "xaire-clo")) != null -> {
-                                            (xaireStrHash56("C:" + formatSexp(dv)) * 8L) + 4L
-                                        }
-                                        (xaireTagHeadP(dv, "xaire-hamt-fallback")) != null -> {
-                                            341L
-                                        }
-                                        f64p(dv) -> {
-                                            (xaireStrHash56("F:" + xaireF64ToBits(dv).toString()) * 8L) + 5L
-                                        }
-                                        (pairp(dv) && !(xaireRawP(dv) != null) && !(xaireSpecialValP(dv) != null)) -> {
-                                            (xaireStrHash56("P:" + xaireFormatVal(dv)) * 8L) + 1L
-                                        }
-                                        else -> {
-                                            val (okt, tg) = xaireValTag(dv, dgen, mem)
-                                            if (okt != null && numberp(tg) && tg >= 1L && tg <= 6L) {
-                                                (xaireStrHash56("V:" + xaireFormatVal(dv)) * 8L) + tg
-                                            } else {
-                                                0L
-                                            }
-                                        }
-                                    }
-                                }
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMkI64(w64)), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.fix.word" -> {
-                    if (xaireListLen(args) < 1L) {
-                        Pair(null, listOf("trap", "arity", "l.fix.word expects 1 operand"))
-                    } else {
-                        val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
-                        if (ok == null) {
-                            Pair(null, vals)
-                        } else {
-                            val (oki, w) = xaireReqInt(nth(0L, vals), op)
-                            if (oki == null) {
-                                Pair(null, w)
-                            } else {
-                                val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireFixWordToVal(w)), env, facts, chkf, dgen, mem, fn[1])
-                                if (ok2 == null) {
-                                    Pair(null, nenv)
-                                } else {
-                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
-                                }
-                            }
-                        }
-                    }
-                }
-                "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
-                    val d0ty = if (pairp(dsts)) nth(1L, dsts.first) else "f64"
+            "l.eq", "l.ne", "l.lt", "l.le", "l.gt", "l.ge", "l.ult", "l.ule", "l.ugt", "l.uge" -> {
+                if (xaireListLen(args) < 2L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 2 args"))
+                } else {
                     val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
                     if (ok == null) {
                         Pair(null, vals)
                     } else {
-                        val (ok3, res) = xaireEvalLFloat(op, vals, d0ty)
-                        if (ok3 == null) {
-                            Pair(null, res)
+                        val (ok1, ia) = xaireReqInt(nth(0L, vals), op)
+                        if (ok1 == null) {
+                            Pair(null, ia)
                         } else {
-                            val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
-                            if (ok4 == null) {
+                            val (ok2, ib) = xaireReqInt(nth(1L, vals), op)
+                            if (ok2 == null) {
+                                Pair(null, ib)
+                            } else {
+                                val res = xaireEvalLCmp(op, ia, ib)
+                                val (ok3, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                                if (ok3 == null) {
+                                    Pair(null, nenv)
+                                } else {
+                                    Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "l.select" -> {
+                if (xaireListLen(args) < 3L) {
+                    Pair(null, listOf("trap", "arity", "l.select expects 3 args"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val res = if ((xaireB1TrueP(nth(0L, vals))) != null) nth(1L, vals) else nth(2L, vals)
+                        val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                        if (ok2 == null) {
+                            Pair(null, nenv)
+                        } else {
+                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                        }
+                    }
+                }
+            }
+            "l.zext", "l.sext", "l.trunc" -> {
+                val dty = if (pairp(dsts)) nth(1L, dsts.first) else "i64"
+                val mr = xaireExtractMtyAndRest(args, dty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 1L) {
+                    Pair(null, listOf("trap", "arity", op + " expects 1 operand"))
+                } else {
+                    val sty = xaireOpValType(rem.first, vt)
+                    val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (ok1, raw) = xaireReqInt(nth(0L, vals), op)
+                        if (ok1 == null) {
+                            Pair(null, raw)
+                        } else {
+                            val sw = xaireTypeBits(sty)
+                            val dw = xaireTypeBits(mty)
+                            val rv = run {
+                                when {
+                                    op == "l.zext" -> {
+                                        xaireIntWrap(xaireUwrap(raw, sw), dw)
+                                    }
+                                    op == "l.sext" -> {
+                                        xaireIntWrap(xaireIntWrap(raw, sw), dw)
+                                    }
+                                    else -> {
+                                        xaireIntWrap(xaireUwrap(raw, dw), dw)
+                                    }
+                                }
+                            }
+                            val res = xaireMkIntTyped(rv, mty)
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                            if (ok2 == null) {
                                 Pair(null, nenv)
                             } else {
                                 Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
@@ -3643,12 +3410,231 @@ private fun xaireExecLConv(inst: XaaeAnyList, st: XaaeState): Any? {
                         }
                     }
                 }
-                else -> {
-                    Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
-                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
             }
         }
-    )
+    })
+}
+
+// AIR-L `l.bitcast`, `l.val.bits` tagged-word hashing, `l.fix.word` and the float arithmetic/conversion ops.
+// !caps: (!io !try)
+private fun xaireExecLConv(inst: XaaeAnyList, st: XaaeState): Any? {
+    return xaireWithInstCtx(run {
+        when (inst.first) {
+            "l.bitcast" -> {
+                val dty = if (pairp(dsts)) nth(1L, dsts.first) else "i64"
+                val mr = xaireExtractMtyAndRest(args, dty)
+                val mty = mr.first
+                val rem = mr.second
+                if (xaireListLen(rem) < 1L) {
+                    Pair(null, listOf("trap", "arity", "l.bitcast expects 1 operand"))
+                } else {
+                    val sty = xaireOpValType(rem.first, vt)
+                    val (ok, vals) = xaireEvalOps(rem, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val v0 = nth(0L, vals)
+                        val (okr, res) = run {
+                            when {
+                                (mty == "f64" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
+                                    val (oki, iv) = xaireReqInt(v0, op)
+                                    if (oki == null) {
+                                        Pair(null, iv)
+                                    } else {
+                                        Pair(true, xaireMkF64(xaireBitsToF64(iv)))
+                                    }
+                                }
+                                (mty == "i64" && (sty == "f64" || (xaireTagHeadP(v0, "xaire-f64")) != null)) -> {
+                                    val (okf, fv) = xaireReqF64(v0, op)
+                                    if (okf == null) {
+                                        Pair(null, fv)
+                                    } else {
+                                        Pair(true, xaireMkI64(xaireF64ToBits(fv)))
+                                    }
+                                }
+                                (mty == "f32" && (sty == "i32" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
+                                    val (oki, iv) = xaireReqInt(v0, op)
+                                    if (oki == null) {
+                                        Pair(null, iv)
+                                    } else {
+                                        Pair(true, xaireMkF64(xaireBits32ToF64(iv)))
+                                    }
+                                }
+                                (mty == "i32" && (sty == "f32" || (xaireTagHeadP(v0, "xaire-f64")) != null)) -> {
+                                    val (okf, fv) = xaireReqF64(v0, op)
+                                    if (okf == null) {
+                                        Pair(null, fv)
+                                    } else {
+                                        Pair(true, xaireMkIntTyped(xaireF64ToBits32(fv), "i32"))
+                                    }
+                                }
+                                (mty == "ptr" && (sty == "i64" || (xaireTagHeadP(v0, "xaire-i64")) != null)) -> {
+                                    val (oki, iv) = xaireReqInt(v0, op)
+                                    if (oki == null) {
+                                        Pair(null, iv)
+                                    } else {
+                                        Pair(true, xaireMkPtr(iv))
+                                    }
+                                }
+                                (mty == "i64" && (sty == "ptr" || (xaireTagHeadP(v0, "xaire-ptr")) != null)) -> {
+                                    val (oki, iv) = xaireReqInt(v0, op)
+                                    if (oki == null) {
+                                        Pair(null, iv)
+                                    } else {
+                                        Pair(true, xaireMkI64(iv))
+                                    }
+                                }
+                                (mty == "i64" && (sty == "val" || !(xaireRawP(v0) != null))) -> {
+                                    val (okd, dv) = xaireDeref(v0, dgen)
+                                    if (okd == null) {
+                                        Pair(null, dv)
+                                    } else {
+                                        Pair(true, xaireMkI64(xaireValToWord64(dv)))
+                                    }
+                                }
+                                (mty == "val" &&
+                                    (sty == "i64" ||
+                                        (xaireTagHeadP(v0, "xaire-i64")) != null ||
+                                        (xaireTagHeadP(v0, "xaire-ptr")) != null)) -> {
+                                    val (oki, iv) = xaireReqInt(v0, op)
+                                    if (oki == null) {
+                                        Pair(null, iv)
+                                    } else {
+                                        Pair(true, xaireWord64ToVal(xaireUwrap(iv, 64L)))
+                                    }
+                                }
+                                else -> {
+                                    Pair(true, v0)
+                                }
+                            }
+                        }
+                        if (okr == null) {
+                            Pair(null, res)
+                        } else {
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                            if (ok2 == null) {
+                                Pair(null, nenv)
+                            } else {
+                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                            }
+                        }
+                    }
+                }
+            }
+            "l.val.bits" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "l.val.bits expects 1 operand"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (okd, dv) = xaireDeref(nth(0L, vals), dgen)
+                        if (okd == null) {
+                            Pair(null, dv)
+                        } else {
+                            val w64 = run {
+                                when {
+                                    ((xaireTagHeadP(dv, "xaire-href")) != null ||
+                                        (xaireTagHeadP(dv, "xaire-ptr")) != null ||
+                                        (xaireTagHeadP(dv, "xaire-i64")) != null ||
+                                        (xaireTagHeadP(dv, "xaire-f64")) != null ||
+                                        (xaireTagHeadP(dv, "xaire-b1")) != null ||
+                                        dv == null ||
+                                        dv == true ||
+                                        xaireFixnumP(dv) != null) -> {
+                                        xaireValToWord64(dv)
+                                    }
+                                    numberp(dv) -> {
+                                        (xaireStrHash56("B:" + dv.toString()) * 8L) + 6L
+                                    }
+                                    symbolp(dv) -> {
+                                        (xaireStrHash56("S:" + symbolToString(dv)) * 8L) + 3L
+                                    }
+                                    stringp(dv) -> {
+                                        (xaireStrHash56("T:" + dv) * 8L) + 2L
+                                    }
+                                    (xaireTagHeadP(dv, "xaire-clo")) != null -> {
+                                        (xaireStrHash56("C:" + formatSexp(dv)) * 8L) + 4L
+                                    }
+                                    (xaireTagHeadP(dv, "xaire-hamt-fallback")) != null -> {
+                                        341L
+                                    }
+                                    f64p(dv) -> {
+                                        (xaireStrHash56("F:" + xaireF64ToBits(dv).toString()) * 8L) + 5L
+                                    }
+                                    (pairp(dv) && !(xaireRawP(dv) != null) && !(xaireSpecialValP(dv) != null)) -> {
+                                        (xaireStrHash56("P:" + xaireFormatVal(dv)) * 8L) + 1L
+                                    }
+                                    else -> {
+                                        val (okt, tg) = xaireValTag(dv, dgen, mem)
+                                        if (okt != null && numberp(tg) && tg >= 1L && tg <= 6L) {
+                                            (xaireStrHash56("V:" + xaireFormatVal(dv)) * 8L) + tg
+                                        } else {
+                                            0L
+                                        }
+                                    }
+                                }
+                            }
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireMkI64(w64)), env, facts, chkf, dgen, mem, fn[1])
+                            if (ok2 == null) {
+                                Pair(null, nenv)
+                            } else {
+                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                            }
+                        }
+                    }
+                }
+            }
+            "l.fix.word" -> {
+                if (xaireListLen(args) < 1L) {
+                    Pair(null, listOf("trap", "arity", "l.fix.word expects 1 operand"))
+                } else {
+                    val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                    if (ok == null) {
+                        Pair(null, vals)
+                    } else {
+                        val (oki, w) = xaireReqInt(nth(0L, vals), op)
+                        if (oki == null) {
+                            Pair(null, w)
+                        } else {
+                            val (ok2, nenv) = xaireBindDstsLoop(dsts, listOf(xaireFixWordToVal(w)), env, facts, chkf, dgen, mem, fn[1])
+                            if (ok2 == null) {
+                                Pair(null, nenv)
+                            } else {
+                                Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                            }
+                        }
+                    }
+                }
+            }
+            "l.fadd", "l.fsub", "l.fmul", "l.fdiv", "l.fsqrt", "l.ffloor", "l.fceil", "l.ftrunc", "l.fma", "l.fmsub", "l.fmin", "l.fmax", "l.cvt.i64.f64", "l.cvt.f64.i64", "l.cvt.f32.f64", "l.cvt.f64.f32", "l.f16.widen", "l.f16.narrow" -> {
+                val d0ty = if (pairp(dsts)) nth(1L, dsts.first) else "f64"
+                val (ok, vals) = xaireEvalOps(args, env, mdata, vt)
+                if (ok == null) {
+                    Pair(null, vals)
+                } else {
+                    val (ok3, res) = xaireEvalLFloat(op, vals, d0ty)
+                    if (ok3 == null) {
+                        Pair(null, res)
+                    } else {
+                        val (ok4, nenv) = xaireBindDstsLoop(dsts, listOf(res), env, facts, chkf, dgen, mem, fn[1])
+                        if (ok4 == null) {
+                            Pair(null, nenv)
+                        } else {
+                            Pair(true, xaireStWithPc(st, fn, blk, pc + 1L, nenv))
+                        }
+                    }
+                }
+            }
+            else -> {
+                Pair(null, listOf("trap", "user", "unsupported instruction: " + op))
+            }
+        }
+    })
 }
 
 // AIR-L float compare, cycle counter, closure self, CPU feature probe and raw pointer/word conversions.

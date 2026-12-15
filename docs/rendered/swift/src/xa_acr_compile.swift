@@ -1277,31 +1277,171 @@ func xaAcrClParkIoSwitchForm() -> Any? {
 /// When local queues (w+8, w+80, Split Chase-Lev) are all empty, polls the own shard with take_first=1 so the first
 /// woken actor switches directly without a push/pop round-trip on w+8 or a peer-wake fence on single-event batches.
 func xaAcrClParkIoHandoffForm() -> Any? {
-    return [
-        "let*",
+    return ["let*", [
+        ["stc", "i64", ["load", "i64", ["i64->ptr", "w"], 48]],
+        ["th0", "i64", ["load-acq", "i64", ["i64->ptr", "w"], 24]],
         [
-            ["stc", "i64", ["load", "i64", ["i64->ptr", "w"], 48]],
-            ["th0", "i64", ["load-acq", "i64", ["i64->ptr", "w"], 24]],
+            "slim",
+            "i64",
             [
-                "slim",
-                "i64",
+                "if",
+                [
+                    "or",
+                    ["!=", ["load", "i64", ["i64->ptr", ["+", "stc", 126472]], 0], 0],
+                    ["and", ["!=", "th0", 0], ["!=", ["load-acq", "i64", ["i64->ptr", "th0"], 0], 0]]
+                ],
+                15,
                 [
                     "if",
                     [
-                        "or",
-                        ["!=", ["load", "i64", ["i64->ptr", ["+", "stc", 126472]], 0], 0],
-                        ["and", ["!=", "th0", 0], ["!=", ["load-acq", "i64", ["i64->ptr", "th0"], 0], 0]]
+                        "and",
+                        ["==", ["load-acq", "i64", ["i64->ptr", "w"], 80], 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0]
                     ],
-                    15,
+                    127,
+                    63
+                ]
+            ]
+        ]
+    ], ["if", [
+        "and",
+        ["==", ["load", "i64", ["i64->ptr", "w"], 184], 0],
+        ["<", "streak", "slim"],
+        ["==", ["load", "i64", ["i64->ptr", "act"], 144], 0]
+    ], [
+        "progn",
+        [
+            "impl",
+            ["acr-no-reactor", ["progn"]],
+            [
+                "portable",
+                [
+                    "if",
+                    [
+                        "and",
+                        ["==", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", "w"], 80], 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0],
+                        ["==", ["load-acq", "i64", ["i64->ptr", "act"], 192], 0],
+                        [
+                            "<=",
+                            ["load", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
+                            ["load", "i64", ["i64->ptr", ["+", "stc", 128072]], 0]
+                        ],
+                        ["!=", ["call", "rt_acr_reactor_shard_has_waiters", "w"], 0]
+                    ],
+                    [
+                        "progn",
+                        ["store", "i64", ["i64->ptr", "oa_p"], 0, 0],
+                        ["call-void", "rt_acr_reactor_poll_shard", "w", 0, 0, 1, "oa_p"],
+                        [
+                            "let",
+                            [["next", "i64", ["load", "i64", ["i64->ptr", "oa_p"], 0]]],
+                            [
+                                "if",
+                                ["!=", "next", 0],
+                                [
+                                    "if",
+                                    [
+                                        "and",
+                                        ["!=", "next", "act"],
+                                        ["==", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
+                                        ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
+                                        ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
+                                    ],
+                                    [
+                                        "progn",
+                                        ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
+                                        [
+                                            "if",
+                                            ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
+                                            [
+                                                "progn",
+                                                ["store", "i64", ["i64->ptr", "next"], 16, 0],
+                                                ["call-void", "rt_acr_runq_push_locked", "w", "next"],
+                                                ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
+                                                ["continue"]
+                                            ]
+                                        ],
+                                        xaAcrClParkIoSwitchForm()
+                                    ],
+                                    [
+                                        "progn",
+                                        ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
+                                        ["store", "i64", ["i64->ptr", "next"], 16, 0],
+                                        ["call-void", "rt_acr_runq_push_locked", "w", "next"],
+                                        ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
+                                        ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0], ["continue"]]
+                                    ]
+                                ],
+                                [
+                                    "progn",
+                                    ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0], ["continue"]],
+                                    [
+                                        "if",
+                                        ["==", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0],
+                                        ["store", "i64", ["i64->ptr", ["+", "stc", 128080]], 0, 1]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            "if",
+            ["and", ["==", "handed", 0], ["!=", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0]],
+            [
+                "progn",
+                ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
+                [
+                    "if",
+                    ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
+                    ["progn", ["store-rel", "i64", ["i64->ptr", "w"], 0, 0], ["continue"]]
+                ],
+                [
+                    "let",
+                    [["next", "i64", ["load", "i64", ["i64->ptr", "w"], 8]]],
                     [
                         "if",
                         [
                             "and",
-                            ["==", ["load-acq", "i64", ["i64->ptr", "w"], 80], 0],
-                            ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0]
+                            ["!=", "next", 0],
+                            ["!=", "next", "act"],
+                            ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
+                            ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
                         ],
-                        127,
-                        63
+                        [
+                            "let",
+                            [
+                                ["nxt", "i64", ["load", "i64", ["i64->ptr", "next"], 56]],
+                                ["ql_d", "i64", ["-", ["load", "i64", ["i64->ptr", "w"], 152], 1]]
+                            ],
+                            ["store", "i64", ["i64->ptr", "next"], 56, 0],
+                            ["store", "i64", ["i64->ptr", "w"], 8, "nxt"],
+                            ["store", "i64", ["i64->ptr", "w"], 152, "ql_d"],
+                            [
+                                "if",
+                                ["==", "ql_d", 0],
+                                [
+                                    "if",
+                                    [
+                                        "and",
+                                        [
+                                            "<=",
+                                            ["load-acq", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
+                                            ["load-acq", "i64", ["i64->ptr", ["+", "stc", 127936]], 0]
+                                        ],
+                                        ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0]
+                                    ],
+                                    ["xadd", "i64", ["i64->ptr", "w"], 160, 1]
+                                ]
+                            ],
+                            ["if", ["==", "nxt", 0], ["store", "i64", ["i64->ptr", "w"], 16, 0]],
+                            xaAcrClParkIoSwitchForm()
+                        ],
+                        ["call-void", "rt_spin_unlock", "w"]
                     ]
                 ]
             ]
@@ -1310,197 +1450,49 @@ func xaAcrClParkIoHandoffForm() -> Any? {
             "if",
             [
                 "and",
-                ["==", ["load", "i64", ["i64->ptr", "w"], 184], 0],
-                ["<", "streak", "slim"],
-                ["==", ["load", "i64", ["i64->ptr", "act"], 144], 0]
+                ["==", "handed", 0],
+                [
+                    ">",
+                    ["load", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
+                    ["load", "i64", ["i64->ptr", ["+", "stc", 128072]], 0]
+                ]
             ],
             [
-                "progn",
-                [
-                    "impl",
-                    ["acr-no-reactor", ["progn"]],
-                    [
-                        "portable",
-                        [
-                            "if",
-                            [
-                                "and",
-                                ["==", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0],
-                                ["==", ["load-acq", "i64", ["i64->ptr", "w"], 80], 0],
-                                ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0],
-                                ["==", ["load-acq", "i64", ["i64->ptr", "act"], 192], 0],
-                                [
-                                    "<=",
-                                    ["load", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
-                                    ["load", "i64", ["i64->ptr", ["+", "stc", 128072]], 0]
-                                ],
-                                ["!=", ["call", "rt_acr_reactor_shard_has_waiters", "w"], 0]
-                            ],
-                            [
-                                "progn",
-                                ["store", "i64", ["i64->ptr", "oa_p"], 0, 0],
-                                ["call-void", "rt_acr_reactor_poll_shard", "w", 0, 0, 1, "oa_p"],
-                                [
-                                    "let",
-                                    [["next", "i64", ["load", "i64", ["i64->ptr", "oa_p"], 0]]],
-                                    [
-                                        "if",
-                                        ["!=", "next", 0],
-                                        [
-                                            "if",
-                                            [
-                                                "and",
-                                                ["!=", "next", "act"],
-                                                ["==", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
-                                                ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
-                                                ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
-                                            ],
-                                            [
-                                                "progn",
-                                                ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
-                                                [
-                                                    "if",
-                                                    ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
-                                                    [
-                                                        "progn",
-                                                        ["store", "i64", ["i64->ptr", "next"], 16, 0],
-                                                        ["call-void", "rt_acr_runq_push_locked", "w", "next"],
-                                                        ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
-                                                        ["continue"]
-                                                    ]
-                                                ],
-                                                xaAcrClParkIoSwitchForm()
-                                            ],
-                                            [
-                                                "progn",
-                                                ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
-                                                ["store", "i64", ["i64->ptr", "next"], 16, 0],
-                                                ["call-void", "rt_acr_runq_push_locked", "w", "next"],
-                                                ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
-                                                ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0], ["continue"]]
-                                            ]
-                                        ],
-                                        [
-                                            "progn",
-                                            ["if", ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0], ["continue"]],
-                                            [
-                                                "if",
-                                                ["==", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0],
-                                                ["store", "i64", ["i64->ptr", ["+", "stc", 128080]], 0, 1]
-                                            ]
-                                        ]
-                                    ]
-                                ]
-                            ]
-                        ]
-                    ]
-                ],
+                "let",
+                [["next", "i64", 0]],
+                xaAcrClPopTopForm("w", "next"),
                 [
                     "if",
-                    ["and", ["==", "handed", 0], ["!=", ["load-acq", "i64", ["i64->ptr", "w"], 8], 0]],
+                    ["!=", "next", 0],
                     [
-                        "progn",
-                        ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
+                        "if",
                         [
-                            "if",
-                            ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
-                            ["progn", ["store-rel", "i64", ["i64->ptr", "w"], 0, 0], ["continue"]]
+                            "and",
+                            ["!=", "next", "act"],
+                            ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
+                            ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
                         ],
                         [
-                            "let",
-                            [["next", "i64", ["load", "i64", ["i64->ptr", "w"], 8]]],
+                            "progn",
+                            ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
                             [
                                 "if",
-                                [
-                                    "and",
-                                    ["!=", "next", 0],
-                                    ["!=", "next", "act"],
-                                    ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
-                                    ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
-                                ],
-                                [
-                                    "let",
-                                    [
-                                        ["nxt", "i64", ["load", "i64", ["i64->ptr", "next"], 56]],
-                                        ["ql_d", "i64", ["-", ["load", "i64", ["i64->ptr", "w"], 152], 1]]
-                                    ],
-                                    ["store", "i64", ["i64->ptr", "next"], 56, 0],
-                                    ["store", "i64", ["i64->ptr", "w"], 8, "nxt"],
-                                    ["store", "i64", ["i64->ptr", "w"], 152, "ql_d"],
-                                    [
-                                        "if",
-                                        ["==", "ql_d", 0],
-                                        [
-                                            "if",
-                                            [
-                                                "and",
-                                                [
-                                                    "<=",
-                                                    ["load-acq", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
-                                                    ["load-acq", "i64", ["i64->ptr", ["+", "stc", 127936]], 0]
-                                                ],
-                                                ["==", ["load-acq", "i64", ["i64->ptr", ["+", "stc", 130304]], 0], 0]
-                                            ],
-                                            ["xadd", "i64", ["i64->ptr", "w"], 160, 1]
-                                        ]
-                                    ],
-                                    ["if", ["==", "nxt", 0], ["store", "i64", ["i64->ptr", "w"], 16, 0]],
-                                    xaAcrClParkIoSwitchForm()
-                                ],
-                                ["call-void", "rt_spin_unlock", "w"]
-                            ]
-                        ]
-                    ]
-                ],
-                [
-                    "if",
-                    [
-                        "and",
-                        ["==", "handed", 0],
-                        [
-                            ">",
-                            ["load", "i64", ["i64->ptr", ["+", "stc", 128064]], 0],
-                            ["load", "i64", ["i64->ptr", ["+", "stc", 128072]], 0]
-                        ]
-                    ],
-                    [
-                        "let",
-                        [["next", "i64", 0]],
-                        xaAcrClPopTopForm("w", "next"),
-                        [
-                            "if",
-                            ["!=", "next", 0],
-                            [
-                                "if",
-                                [
-                                    "and",
-                                    ["!=", "next", "act"],
-                                    ["!=", ["load", "i64", ["i64->ptr", "next"], 24], 0],
-                                    ["!=", ["load", "i64", ["i64->ptr", "next"], 32], 0]
-                                ],
+                                ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
                                 [
                                     "progn",
-                                    ["if", ["!=", ["xchg", "i64", ["i64->ptr", "w"], 0, 1], 0], ["call-void", "rt_spin_lock", "w"]],
-                                    [
-                                        "if",
-                                        ["!=", ["load-acq", "i64", ["i64->ptr", "act"], 216], 0],
-                                        [
-                                            "progn",
-                                            xaAcrClPushForm("w", "next", true),
-                                            ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
-                                            ["continue"]
-                                        ]
-                                    ],
-                                    xaAcrClParkIoSwitchForm()
-                                ],
-                                xaAcrClPushForm("w", "next", nil)
-                            ]
-                        ]
+                                    xaAcrClPushForm("w", "next", true),
+                                    ["store-rel", "i64", ["i64->ptr", "w"], 0, 0],
+                                    ["continue"]
+                                ]
+                            ],
+                            xaAcrClParkIoSwitchForm()
+                        ],
+                        xaAcrClPushForm("w", "next", nil)
                     ]
                 ]
             ]
         ]
-    ]
+    ]]]
 }
 
 /// Construct the combined ACR runtime + dirty I/O + epoll reactor + par manifest for x86-64 compilation.

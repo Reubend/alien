@@ -6585,119 +6585,101 @@ function xavRunFsIrvTests(rtA, rtB) {
 /** @param {string} comp @param {string} td @param {readonly unknown[]} rtA @caps (!fs !exec !try) @returns {readonly unknown[]} */
 function xavRunA64Selftest(comp, td, rtA, verbose) {
   const rtB = xavMakeRtTablesOpts(true);
-  const negs = xavA64AcrNeg(
-    xavPolAcrInternal(),
+  const negs = xavA64AcrNeg(xavPolAcrInternal(), append(xavA64NegPrivCases(), append(xavA64NegFrameCases(), append(xavA64NegPolicyCases(), append(xavA64NegHardeningCases(), append(xavA64NegRound2Cases(), append(
+    xavA64NegB4CasesA(),
     append(
-      xavA64NegPrivCases(),
+      xavA64NegB4CasesB(),
       append(
-        xavA64NegFrameCases(),
+        xavA64NegW6A7CasesA(),
         append(
-          xavA64NegPolicyCases(),
+          xavA64NegW6A7CasesB(),
           append(
-            xavA64NegHardeningCases(),
+            xavA64NegW6A6Cases(),
             append(
-              xavA64NegRound2Cases(),
+              xavA64NegW6BCases(),
               append(
-                xavA64NegB4CasesA(),
+                xavA64NegW6CatchCases(),
                 append(
-                  xavA64NegB4CasesB(),
+                  xavA64NegW6ReviewCases(),
                   append(
-                    xavA64NegW6A7CasesA(),
+                    xavA64NegVecCases(),
                     append(
-                      xavA64NegW6A7CasesB(),
+                      xavA64NegW7FuelCases(),
                       append(
-                        xavA64NegW6A6Cases(),
+                        xavA64NegW7EnvCases(),
                         append(
-                          xavA64NegW6BCases(),
+                          xavA64NegW8Cases(),
                           append(
-                            xavA64NegW6CatchCases(),
+                            xavA64NegW8r2Cases(),
                             append(
-                              xavA64NegW6ReviewCases(),
+                              xavA64NegW87Cases(),
                               append(
-                                xavA64NegVecCases(),
+                                xavA64NegR85bCases(),
                                 append(
-                                  xavA64NegW7FuelCases(),
+                                  xavA64NegW93EntryCases(),
                                   append(
-                                    xavA64NegW7EnvCases(),
+                                    xavA64NegW93AllocCases(),
                                     append(
-                                      xavA64NegW8Cases(),
+                                      xavA64IsrX9NegCases(),
                                       append(
-                                        xavA64NegW8r2Cases(),
+                                        xavA64NegFrameLinkCases(),
                                         append(
-                                          xavA64NegW87Cases(),
+                                          xavA64NegTcLinkCases(),
                                           append(
-                                            xavA64NegR85bCases(),
+                                            xavA64NegR141cCases(),
                                             append(
-                                              xavA64NegW93EntryCases(),
+                                              xavA64NegVscrCases(),
                                               append(
-                                                xavA64NegW93AllocCases(),
+                                                xavA64NegR159Cases(),
                                                 append(
-                                                  xavA64IsrX9NegCases(),
+                                                  xavA64NegR159CasesB(),
                                                   append(
-                                                    xavA64NegFrameLinkCases(),
+                                                    xavA64NegR159bCases(),
                                                     append(
-                                                      xavA64NegTcLinkCases(),
+                                                      xavA64NegR159bCasesB(),
                                                       append(
-                                                        xavA64NegR141cCases(),
+                                                        xavA64NegR159cCases(),
                                                         append(
-                                                          xavA64NegVscrCases(),
+                                                          xavA64NegR159cCasesB(),
                                                           append(
-                                                            xavA64NegR159Cases(),
+                                                            xavA64NegR181bCases(),
                                                             append(
-                                                              xavA64NegR159CasesB(),
+                                                              xavA64W2D4aNegCases(),
                                                               append(
-                                                                xavA64NegR159bCases(),
+                                                                xavA64NegR191StagedCases(),
                                                                 append(
-                                                                  xavA64NegR159bCasesB(),
+                                                                  xavA64NegR191UnwrittenCases(),
                                                                   append(
-                                                                    xavA64NegR159cCases(),
+                                                                    xavA64NegR191bCdCases(),
                                                                     append(
-                                                                      xavA64NegR159cCasesB(),
+                                                                      xavA64NegR191cCasesA(),
                                                                       append(
-                                                                        xavA64NegR181bCases(),
+                                                                        xavA64NegR191cCasesB(),
                                                                         append(
-                                                                          xavA64W2D4aNegCases(),
+                                                                          xavA64NegR191dCasesA(),
                                                                           append(
-                                                                            xavA64NegR191StagedCases(),
+                                                                            xavA64NegR191dCasesB(),
                                                                             append(
-                                                                              xavA64NegR191UnwrittenCases(),
+                                                                              xavA64NegR191eCasesA(),
                                                                               append(
-                                                                                xavA64NegR191bCdCases(),
+                                                                                xavA64NegR191eCasesB(),
                                                                                 append(
-                                                                                  xavA64NegR191cCasesA(),
+                                                                                  xavA64NegR191fCasesA(),
                                                                                   append(
-                                                                                    xavA64NegR191cCasesB(),
+                                                                                    xavA64NegR191fCasesB(),
                                                                                     append(
-                                                                                      xavA64NegR191dCasesA(),
+                                                                                      xavA64NegR191gCasesA(),
                                                                                       append(
-                                                                                        xavA64NegR191dCasesB(),
+                                                                                        xavA64NegR191gCasesB(),
                                                                                         append(
-                                                                                          xavA64NegR191eCasesA(),
+                                                                                          xavA64NegR191hCasesA(),
                                                                                           append(
-                                                                                            xavA64NegR191eCasesB(),
+                                                                                            xavA64NegR191hCasesB(),
                                                                                             append(
-                                                                                              xavA64NegR191fCasesA(),
+                                                                                              xavA64NegR191hCasesC(),
                                                                                               append(
-                                                                                                xavA64NegR191fCasesB(),
-                                                                                                append(
-                                                                                                  xavA64NegR191gCasesA(),
-                                                                                                  append(
-                                                                                                    xavA64NegR191gCasesB(),
-                                                                                                    append(
-                                                                                                      xavA64NegR191hCasesA(),
-                                                                                                      append(
-                                                                                                        xavA64NegR191hCasesB(),
-                                                                                                        append(
-                                                                                                          xavA64NegR191hCasesC(),
-                                                                                                          append(
-                                                                                                            xavA64NegR191iCases(),
-                                                                                                            append(xavA64NegM8InterprocCases(), append(xavA64NegR1074Cases(), xavA64NegCspCases()))
-                                                                                                          )
-                                                                                                        )
-                                                                                                      )
-                                                                                                    )
-                                                                                                  )
-                                                                                                )
+                                                                                                xavA64NegR191iCases(),
+                                                                                                append(xavA64NegM8InterprocCases(), append(xavA64NegR1074Cases(), xavA64NegCspCases()))
                                                                                               )
                                                                                             )
                                                                                           )
@@ -6744,7 +6726,7 @@ function xavRunA64Selftest(comp, td, rtA, verbose) {
         )
       )
     )
-  );
+  )))))));
   const poss = xavA64AcrPos(
     xavPolAcrPublic(),
     append(

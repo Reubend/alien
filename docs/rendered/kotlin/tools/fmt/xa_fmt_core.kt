@@ -1073,368 +1073,349 @@ fun xafParseAttachFast(single: Any?, loop: Any?, attach: Any?, src: Any?, endPos
 // Generate both readers from one scanner so full and streaming mode recognize identical tokens.
 // macro
 fun xafDefineParseLoop(single: Any?, loop: Any?, attach: Any?): Any? {
-    return listOf(
-        "def-",
-        loop,
+    return listOf("def-", loop, listOf(
+        listOf("src", "str"),
+        listOf("i", "i64"),
+        listOf("n", "i64"),
+        listOf("ls", "i64"),
+        listOf("frames", listOf("list", "vec")),
+        listOf("quotes", listOf("list", "vec")),
+        listOf("ritems", listOf("list", "vec"))
+    ), listOf("bind", listOf("triv", "p", "ls1"), listOf(
+        "if",
         listOf(
-            listOf("src", "str"),
-            listOf("i", "i64"),
-            listOf("n", "i64"),
-            listOf("ls", "i64"),
-            listOf("frames", listOf("list", "vec")),
-            listOf("quotes", listOf("list", "vec")),
-            listOf("ritems", listOf("list", "vec"))
+            "and",
+            listOf("fx<", "i", "n"),
+            listOf(
+                "let",
+                listOf(listOf("c0", listOf("byte", "src", "i"))),
+                listOf("and", listOf("fx>", "c0", 32L), listOf("not", listOf("fx=", "c0", 59L)))
+            )
+        ),
+        listOf("values", null, "i", "ls"),
+        listOf("xaf-scan-trivia-loop", "src", "i", "n", 0L, "ls", null)
+    ), listOf("if", listOf("fx>=", "p", "n"), listOf(
+        "if",
+        listOf("or", listOf("pairp", "frames"), listOf("pairp", "quotes")),
+        listOf("xaf-parse-error", single, "Unclosed '(' or '#(' or dangling quote", "n", "ls1"),
+        run {
+            if (single != null) {
+                listOf("values", listOf("quote", "eof"), null, "n", "ls1")
+            } else {
+                listOf(
+                    "values",
+                    true,
+                    listOf(
+                        "if",
+                        listOf("or", listOf("null", "ritems"), listOf("null", listOf("cdr", "ritems"))),
+                        "ritems",
+                        listOf("reverse", "ritems")
+                    ),
+                    "triv"
+                )
+            }
+        }
+    ), listOf("let", listOf(listOf("c", listOf("byte", "src", "p"))), listOf(
+        "cond",
+        listOf(
+            listOf("or", listOf("fx=", "c", 39L), listOf("fx=", "c", 96L), listOf("fx=", "c", 44L)),
+            listOf(
+                "let*",
+                listOf(
+                    listOf(
+                        "splice",
+                        listOf(
+                            "and",
+                            listOf("fx=", "c", 44L),
+                            listOf("fx<", listOf("fx+", "p", 1L), "n"),
+                            listOf("fx=", listOf("byte", "src", listOf("fx+", "p", 1L)), 64L)
+                        )
+                    ),
+                    listOf(
+                        "qstr",
+                        listOf(
+                            "cond",
+                            listOf(listOf("fx=", "c", 39L), "'"),
+                            listOf(listOf("fx=", "c", 96L), "`"),
+                            listOf("splice", ",@"),
+                            listOf(true, ",")
+                        )
+                    ),
+                    listOf("next", listOf("fx+", "p", listOf("if", "splice", 2L, 1L)))
+                ),
+                listOf(
+                    loop,
+                    "src",
+                    "next",
+                    "n",
+                    "ls1",
+                    "frames",
+                    listOf("cons", listOf("vec", "qstr", "p", listOf("fx-", "p", "ls1"), "triv"), "quotes"),
+                    "ritems"
+                )
+            )
         ),
         listOf(
-            "bind",
-            listOf("triv", "p", "ls1"),
             listOf(
-                "if",
+                "or",
+                listOf("fx=", "c", 40L),
                 listOf(
                     "and",
-                    listOf("fx<", "i", "n"),
-                    listOf(
-                        "let",
-                        listOf(listOf("c0", listOf("byte", "src", "i"))),
-                        listOf("and", listOf("fx>", "c0", 32L), listOf("not", listOf("fx=", "c0", 59L)))
-                    )
-                ),
-                listOf("values", null, "i", "ls"),
-                listOf("xaf-scan-trivia-loop", "src", "i", "n", 0L, "ls", null)
+                    listOf("fx=", "c", 35L),
+                    listOf("fx<", listOf("fx+", "p", 1L), "n"),
+                    listOf("fx=", listOf("byte", "src", listOf("fx+", "p", 1L)), 40L)
+                )
             ),
             listOf(
-                "if",
-                listOf("fx>=", "p", "n"),
+                "let",
                 listOf(
-                    "if",
-                    listOf("or", listOf("pairp", "frames"), listOf("pairp", "quotes")),
-                    listOf("xaf-parse-error", single, "Unclosed '(' or '#(' or dangling quote", "n", "ls1"),
-                    run {
-                        if (single != null) {
-                            listOf("values", listOf("quote", "eof"), null, "n", "ls1")
-                        } else {
-                            listOf(
-                                "values",
-                                true,
-                                listOf(
-                                    "if",
-                                    listOf("or", listOf("null", "ritems"), listOf("null", listOf("cdr", "ritems"))),
-                                    "ritems",
-                                    listOf("reverse", "ritems")
-                                ),
-                                "triv"
-                            )
-                        }
-                    }
+                    listOf(
+                        "fr",
+                        listOf(
+                            "vec",
+                            listOf("if", listOf("fx=", "c", 40L), listOf("quote", "list"), listOf("quote", "vec")),
+                            "p",
+                            listOf("fx-", "p", "ls1"),
+                            "ritems",
+                            "quotes",
+                            "triv"
+                        )
+                    )
                 ),
                 listOf(
-                    "let",
-                    listOf(listOf("c", listOf("byte", "src", "p"))),
+                    loop,
+                    "src",
+                    listOf("fx+", "p", listOf("if", listOf("fx=", "c", 40L), 1L, 2L)),
+                    "n",
+                    "ls1",
+                    listOf("cons", "fr", "frames"),
+                    null,
+                    null
+                )
+            )
+        ),
+        listOf(
+            listOf("fx=", "c", 41L),
+            listOf(
+                "if",
+                listOf("or", listOf("null", "frames"), listOf("pairp", "quotes")),
+                listOf("xaf-parse-error", single, "Unexpected ')'", "p", "ls1"),
+                listOf(
+                    "let*",
                     listOf(
-                        "cond",
+                        listOf("fr", listOf("car", "frames")),
+                        listOf("kind", listOf("at", "fr", 0L)),
+                        listOf("start", listOf("at", "fr", 1L)),
+                        listOf("col", listOf("at", "fr", 2L)),
+                        listOf("end-pos", listOf("fx+", "p", 1L)),
                         listOf(
-                            listOf("or", listOf("fx=", "c", 39L), listOf("fx=", "c", 96L), listOf("fx=", "c", 44L)),
+                            "dotted",
                             listOf(
-                                "let*",
+                                "and",
+                                listOf("pairp", "ritems"),
+                                listOf("pairp", listOf("cdr", "ritems")),
+                                listOf("pairp", listOf("cddr", "ritems")),
                                 listOf(
-                                    listOf(
-                                        "splice",
-                                        listOf(
-                                            "and",
-                                            listOf("fx=", "c", 44L),
-                                            listOf("fx<", listOf("fx+", "p", 1L), "n"),
-                                            listOf("fx=", listOf("byte", "src", listOf("fx+", "p", 1L)), 64L)
-                                        )
-                                    ),
-                                    listOf(
-                                        "qstr",
-                                        listOf(
-                                            "cond",
-                                            listOf(listOf("fx=", "c", 39L), "'"),
-                                            listOf(listOf("fx=", "c", 96L), "`"),
-                                            listOf("splice", ",@"),
-                                            listOf(true, ",")
-                                        )
-                                    ),
-                                    listOf("next", listOf("fx+", "p", listOf("if", "splice", 2L, 1L)))
-                                ),
-                                listOf(
-                                    loop,
-                                    "src",
-                                    "next",
-                                    "n",
-                                    "ls1",
-                                    "frames",
-                                    listOf("cons", listOf("vec", "qstr", "p", listOf("fx-", "p", "ls1"), "triv"), "quotes"),
-                                    "ritems"
-                                )
-                            )
-                        ),
-                        listOf(
-                            listOf(
-                                "or",
-                                listOf("fx=", "c", 40L),
-                                listOf(
-                                    "and",
-                                    listOf("fx=", "c", 35L),
-                                    listOf("fx<", listOf("fx+", "p", 1L), "n"),
-                                    listOf("fx=", listOf("byte", "src", listOf("fx+", "p", 1L)), 40L)
-                                )
-                            ),
-                            listOf(
-                                "let",
-                                listOf(
-                                    listOf(
-                                        "fr",
-                                        listOf(
-                                            "vec",
-                                            listOf("if", listOf("fx=", "c", 40L), listOf("quote", "list"), listOf("quote", "vec")),
-                                            "p",
-                                            listOf("fx-", "p", "ls1"),
-                                            "ritems",
-                                            "quotes",
-                                            "triv"
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    loop,
-                                    "src",
-                                    listOf("fx+", "p", listOf("if", listOf("fx=", "c", 40L), 1L, 2L)),
-                                    "n",
-                                    "ls1",
-                                    listOf("cons", "fr", "frames"),
-                                    null,
-                                    null
-                                )
-                            )
-                        ),
-                        listOf(
-                            listOf("fx=", "c", 41L),
-                            listOf(
-                                "if",
-                                listOf("or", listOf("null", "frames"), listOf("pairp", "quotes")),
-                                listOf("xaf-parse-error", single, "Unexpected ')'", "p", "ls1"),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf("fr", listOf("car", "frames")),
-                                        listOf("kind", listOf("at", "fr", 0L)),
-                                        listOf("start", listOf("at", "fr", 1L)),
-                                        listOf("col", listOf("at", "fr", 2L)),
-                                        listOf("end-pos", listOf("fx+", "p", 1L)),
-                                        listOf(
-                                            "dotted",
-                                            listOf(
-                                                "and",
-                                                listOf("pairp", "ritems"),
-                                                listOf("pairp", listOf("cdr", "ritems")),
-                                                listOf("pairp", listOf("cddr", "ritems")),
-                                                listOf(
-                                                    "let",
-                                                    listOf(listOf("dnd", listOf("at", listOf("cadr", "ritems"), 2L))),
-                                                    listOf(
-                                                        "and",
-                                                        listOf("eq", listOf("at", "dnd", 0L), listOf("quote", "atom")),
-                                                        listOf(
-                                                            "let",
-                                                            listOf(listOf("draw", listOf("at", "dnd", 1L))),
-                                                            listOf(
-                                                                "and",
-                                                                listOf("fx=", listOf("len", "draw"), 1L),
-                                                                listOf("fx=", listOf("byte", "draw", 0L), 46L)
-                                                            )
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("and", "dotted", listOf("eq", "kind", listOf("quote", "vec"))),
-                                        listOf(
-                                            "xaf-parse-error",
-                                            single,
-                                            "Dotted pair syntax not allowed inside vector literal",
-                                            "p",
-                                            "ls1"
-                                        ),
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf(
-                                                    "node",
-                                                    listOf(
-                                                        "if",
-                                                        "dotted",
-                                                        listOf(
-                                                            "vec",
-                                                            listOf("quote", "dot"),
-                                                            listOf("reverse", listOf("cddr", "ritems")),
-                                                            listOf("xaf-merge-dot-tail", listOf("cadr", "ritems"), listOf("car", "ritems")),
-                                                            "triv",
-                                                            "start",
-                                                            "end-pos",
-                                                            "col"
-                                                        ),
-                                                        listOf(
-                                                            "vec",
-                                                            "kind",
-                                                            listOf(
-                                                                "if",
-                                                                listOf("or", listOf("null", "ritems"), listOf("null", listOf("cdr", "ritems"))),
-                                                                "ritems",
-                                                                listOf("reverse", "ritems")
-                                                            ),
-                                                            "triv",
-                                                            "start",
-                                                            "end-pos",
-                                                            "col"
-                                                        )
-                                                    )
-                                                )
-                                            ),
-                                            listOf(
-                                                "xaf-parse-attach-fast",
-                                                single,
-                                                loop,
-                                                attach,
-                                                "src",
-                                                "end-pos",
-                                                "n",
-                                                "ls1",
-                                                listOf("cdr", "frames"),
-                                                listOf("at", "fr", 4L),
-                                                listOf("at", "fr", 5L),
-                                                listOf("at", "fr", 3L),
-                                                "node"
-                                            )
-                                        )
-                                    )
-                                )
-                            )
-                        ),
-                        listOf(
-                            listOf("or", listOf("fx=", "c", 34L), listOf("fx=", "c", 124L)),
-                            listOf(
-                                "bind",
-                                listOf("ok", "end-pos", "ls2"),
-                                listOf("xaf-skip-lit-loop", "src", listOf("fx+", "p", 1L), "n", "c", "ls1"),
-                                listOf(
-                                    "if",
-                                    listOf("null", "ok"),
-                                    listOf("xaf-parse-error", single, "end-pos", "p", "ls1"),
-                                    listOf(
-                                        "let*",
-                                        listOf(
-                                            listOf("raw", listOf("sub", "src", "p", "end-pos")),
-                                            listOf(
-                                                "node",
-                                                listOf(
-                                                    "vec",
-                                                    listOf("quote", "atom"),
-                                                    "raw",
-                                                    listOf("if", listOf("fx=", "c", 34L), "raw", listOf("xaf-bar-low", "raw")),
-                                                    "p",
-                                                    "end-pos",
-                                                    listOf("fx-", "p", "ls1"),
-                                                    listOf("not", listOf("fx=", "c", 34L))
-                                                )
-                                            )
-                                        ),
-                                        listOf(attach, "src", "end-pos", "n", "ls2", "frames", "quotes", "triv", "ritems", "node")
-                                    )
-                                )
-                            )
-                        ),
-                        listOf(
-                            true,
-                            listOf(
-                                "let",
-                                listOf(listOf("end-pos", listOf("bytes-scan-atom", "src", "p"))),
-                                listOf(
-                                    "if",
+                                    "let",
+                                    listOf(listOf("dnd", listOf("at", listOf("cadr", "ritems"), 2L))),
                                     listOf(
                                         "and",
-                                        listOf("fx=", listOf("fx-", "end-pos", "p"), 1L),
-                                        listOf("fx>=", "c", 33L),
-                                        listOf("fx<=", "c", 126L)
-                                    ),
-                                    listOf(
-                                        "let*",
+                                        listOf("eq", listOf("at", "dnd", 0L), listOf("quote", "atom")),
                                         listOf(
-                                            listOf("tbl", listOf("xaf-ascii33")),
-                                            listOf("raw", listOf("at", "tbl", listOf("fx-", "c", 33L))),
+                                            "let",
+                                            listOf(listOf("draw", listOf("at", "dnd", 1L))),
                                             listOf(
-                                                "low",
-                                                listOf(
-                                                    "if",
-                                                    listOf("and", listOf("fx>=", "c", 65L), listOf("fx<=", "c", 90L)),
-                                                    listOf("at", "tbl", listOf("fx-", "c", 1L)),
-                                                    "raw"
-                                                )
-                                            ),
-                                            listOf("symp", listOf("not", listOf("and", listOf("fx>=", "c", 48L), listOf("fx<=", "c", 57L)))),
-                                            listOf(
-                                                "node",
-                                                listOf(
-                                                    "vec",
-                                                    listOf("quote", "atom"),
-                                                    "raw",
-                                                    "low",
-                                                    "p",
-                                                    "end-pos",
-                                                    listOf("fx-", "p", "ls1"),
-                                                    "symp"
-                                                )
+                                                "and",
+                                                listOf("fx=", listOf("len", "draw"), 1L),
+                                                listOf("fx=", listOf("byte", "draw", 0L), 46L)
                                             )
-                                        ),
-                                        listOf(
-                                            "xaf-parse-attach-fast", single, loop, attach, "src", "end-pos", "n", "ls1",
-                                            "frames", "quotes", "triv", "ritems", "node"
-                                        )
-                                    ),
-                                    listOf(
-                                        "let*",
-                                        listOf(
-                                            listOf("raw", listOf("sub", "src", "p", "end-pos")),
-                                            listOf(
-                                                "numeric",
-                                                listOf(
-                                                    "and",
-                                                    listOf("fx<=", "c", 57L),
-                                                    listOf("or", listOf("fx>=", "c", 48L), listOf("fx=", "c", 45L), listOf("fx=", "c", 43L)),
-                                                    listOf("xaf-atom-is-num-p", "raw")
-                                                )
-                                            ),
-                                            listOf(
-                                                "node",
-                                                listOf(
-                                                    "vec",
-                                                    listOf("quote", "atom"),
-                                                    "raw",
-                                                    listOf("string-downcase", "raw"),
-                                                    "p",
-                                                    "end-pos",
-                                                    listOf("fx-", "p", "ls1"),
-                                                    listOf("not", "numeric")
-                                                )
-                                            )
-                                        ),
-                                        listOf(
-                                            "xaf-parse-attach-fast", single, loop, attach, "src", "end-pos", "n", "ls1",
-                                            "frames", "quotes", "triv", "ritems", "node"
                                         )
                                     )
                                 )
                             )
                         )
+                    ),
+                    listOf(
+                        "if",
+                        listOf("and", "dotted", listOf("eq", "kind", listOf("quote", "vec"))),
+                        listOf(
+                            "xaf-parse-error",
+                            single,
+                            "Dotted pair syntax not allowed inside vector literal",
+                            "p",
+                            "ls1"
+                        ),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "node",
+                                    listOf(
+                                        "if",
+                                        "dotted",
+                                        listOf(
+                                            "vec",
+                                            listOf("quote", "dot"),
+                                            listOf("reverse", listOf("cddr", "ritems")),
+                                            listOf("xaf-merge-dot-tail", listOf("cadr", "ritems"), listOf("car", "ritems")),
+                                            "triv",
+                                            "start",
+                                            "end-pos",
+                                            "col"
+                                        ),
+                                        listOf(
+                                            "vec",
+                                            "kind",
+                                            listOf(
+                                                "if",
+                                                listOf("or", listOf("null", "ritems"), listOf("null", listOf("cdr", "ritems"))),
+                                                "ritems",
+                                                listOf("reverse", "ritems")
+                                            ),
+                                            "triv",
+                                            "start",
+                                            "end-pos",
+                                            "col"
+                                        )
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "xaf-parse-attach-fast",
+                                single,
+                                loop,
+                                attach,
+                                "src",
+                                "end-pos",
+                                "n",
+                                "ls1",
+                                listOf("cdr", "frames"),
+                                listOf("at", "fr", 4L),
+                                listOf("at", "fr", 5L),
+                                listOf("at", "fr", 3L),
+                                "node"
+                            )
+                        )
+                    )
+                )
+            )
+        ),
+        listOf(
+            listOf("or", listOf("fx=", "c", 34L), listOf("fx=", "c", 124L)),
+            listOf(
+                "bind",
+                listOf("ok", "end-pos", "ls2"),
+                listOf("xaf-skip-lit-loop", "src", listOf("fx+", "p", 1L), "n", "c", "ls1"),
+                listOf(
+                    "if",
+                    listOf("null", "ok"),
+                    listOf("xaf-parse-error", single, "end-pos", "p", "ls1"),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("raw", listOf("sub", "src", "p", "end-pos")),
+                            listOf(
+                                "node",
+                                listOf(
+                                    "vec",
+                                    listOf("quote", "atom"),
+                                    "raw",
+                                    listOf("if", listOf("fx=", "c", 34L), "raw", listOf("xaf-bar-low", "raw")),
+                                    "p",
+                                    "end-pos",
+                                    listOf("fx-", "p", "ls1"),
+                                    listOf("not", listOf("fx=", "c", 34L))
+                                )
+                            )
+                        ),
+                        listOf(attach, "src", "end-pos", "n", "ls2", "frames", "quotes", "triv", "ritems", "node")
+                    )
+                )
+            )
+        ),
+        listOf(
+            true,
+            listOf(
+                "let",
+                listOf(listOf("end-pos", listOf("bytes-scan-atom", "src", "p"))),
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("fx=", listOf("fx-", "end-pos", "p"), 1L),
+                        listOf("fx>=", "c", 33L),
+                        listOf("fx<=", "c", 126L)
+                    ),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("tbl", listOf("xaf-ascii33")),
+                            listOf("raw", listOf("at", "tbl", listOf("fx-", "c", 33L))),
+                            listOf(
+                                "low",
+                                listOf(
+                                    "if",
+                                    listOf("and", listOf("fx>=", "c", 65L), listOf("fx<=", "c", 90L)),
+                                    listOf("at", "tbl", listOf("fx-", "c", 1L)),
+                                    "raw"
+                                )
+                            ),
+                            listOf("symp", listOf("not", listOf("and", listOf("fx>=", "c", 48L), listOf("fx<=", "c", 57L)))),
+                            listOf(
+                                "node",
+                                listOf(
+                                    "vec",
+                                    listOf("quote", "atom"),
+                                    "raw",
+                                    "low",
+                                    "p",
+                                    "end-pos",
+                                    listOf("fx-", "p", "ls1"),
+                                    "symp"
+                                )
+                            )
+                        ),
+                        listOf(
+                            "xaf-parse-attach-fast", single, loop, attach, "src", "end-pos", "n", "ls1",
+                            "frames", "quotes", "triv", "ritems", "node"
+                        )
+                    ),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("raw", listOf("sub", "src", "p", "end-pos")),
+                            listOf(
+                                "numeric",
+                                listOf(
+                                    "and",
+                                    listOf("fx<=", "c", 57L),
+                                    listOf("or", listOf("fx>=", "c", 48L), listOf("fx=", "c", 45L), listOf("fx=", "c", 43L)),
+                                    listOf("xaf-atom-is-num-p", "raw")
+                                )
+                            ),
+                            listOf(
+                                "node",
+                                listOf(
+                                    "vec",
+                                    listOf("quote", "atom"),
+                                    "raw",
+                                    listOf("string-downcase", "raw"),
+                                    "p",
+                                    "end-pos",
+                                    listOf("fx-", "p", "ls1"),
+                                    listOf("not", "numeric")
+                                )
+                            )
+                        ),
+                        listOf(
+                            "xaf-parse-attach-fast", single, loop, attach, "src", "end-pos", "n", "ls1",
+                            "frames", "quotes", "triv", "ritems", "node"
+                        )
                     )
                 )
             )
         )
-    )
+    )))))
 }
 
 private fun alInit62() {

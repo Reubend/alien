@@ -2442,631 +2442,43 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
 // local
 // effects: (!io !try)
 [[nodiscard]] AlVal xaire_exec_h_arith(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("h.add")) || al_equal(xar_case_k, al_sym("h.sub")) || al_equal(xar_case_k, al_sym("h.mul")) || al_equal(xar_case_k, al_sym("h.div")) || al_equal(xar_case_k, al_sym("h.mod"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [ok1, dv0] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, dv0);
-            } else {
-              const auto [ok2, dv1] = xaire_deref_mem(al_nth(int64_t{1}, vals), dgen, mem);
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, dv1);
-              } else {
-                const auto [ok3, res] = xaire_eval_h_num_op(op, dv0, dv1, astk);
-                if (al_is_null(ok3)) {
-                  return al_values(nullptr, res);
-                } else {
-                  const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok4)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.fx.add")) || al_equal(xar_case_k, al_sym("h.fx.sub")) || al_equal(xar_case_k, al_sym("h.fx.mul")) || al_equal(xar_case_k, al_sym("h.fx.div")) || al_equal(xar_case_k, al_sym("h.fx.mod")) || al_equal(xar_case_k, al_sym("h.fx.and")) || al_equal(xar_case_k, al_sym("h.fx.or")) || al_equal(xar_case_k, al_sym("h.fx.xor")) || al_equal(xar_case_k, al_sym("h.fx.shl")) || al_equal(xar_case_k, al_sym("h.fx.shr"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dvals] = xaire_deref_list(vals, dgen, nullptr);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dvals);
-            } else {
-              const auto [ok3, res] = xaire_eval_h_fx_op(op, al_nth(int64_t{0}, dvals), al_nth(int64_t{1}, dvals));
-              if (al_is_null(ok3)) {
-                return al_values(nullptr, res);
-              } else {
-                const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                if (al_is_null(ok4)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.lt")) || al_equal(xar_case_k, al_sym("h.le")) || al_equal(xar_case_k, al_sym("h.gt")) || al_equal(xar_case_k, al_sym("h.ge")) || al_equal(xar_case_k, al_sym("h.num.eq")) || al_equal(xar_case_k, al_sym("h.fx.eq")) || al_equal(xar_case_k, al_sym("h.fx.lt")) || al_equal(xar_case_k, al_sym("h.fx.le")) || al_equal(xar_case_k, al_sym("h.fx.gt")) || al_equal(xar_case_k, al_sym("h.fx.ge")) || al_equal(xar_case_k, al_sym("h.eq")) || al_equal(xar_case_k, al_sym("h.ne")) || al_equal(xar_case_k, al_sym("h.equal"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dvals] = xaire_deref_list(vals, dgen, nullptr);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dvals);
-            } else {
-              const auto [ok3, res] = xaire_eval_h_cmp(op, al_nth(int64_t{0}, dvals), al_nth(int64_t{1}, dvals), dgen, mem);
-              if (al_is_null(ok3)) {
-                return al_values(nullptr, res);
-              } else {
-                const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                if (al_is_null(ok4)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.f64.box"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.f64.box expects 1 arg"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto fv = xaire_unwrap_f64(al_nth(int64_t{0}, vals));
-            if (!al_is_f64(fv)) {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.f64.box expects f64"));
-            } else {
-              const auto res = xaire_wrap_arena(fv, astk);
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.f64.unbox"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.f64.unbox expects 1 arg"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else {
-              const auto fv = [&]() -> AlVal {
-                if (al_is_f64(dv)) {
-                  return dv;
-                } else if (al_is_int(dv)) {
-                  return al_f64(dv);
-                } else {
-                  return nullptr;
-                }
-              }();
-              if (!al_is_f64(fv)) {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.f64.unbox expects boxed f64 or int"));
-              } else {
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                  dsts,
-                  al_list(xaire_mk_f64(fv)),
-                  env,
-                  facts,
-                  chkf,
-                  dgen,
-                  mem,
-                  al_at_c<1>(fn)
-                );
-                if (al_is_null(ok2)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.cons"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.cons expects 2 args"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto res = xaire_wrap_arena(al_cons(al_nth(int64_t{0}, vals), al_nth(int64_t{1}, vals)), astk);
-            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-            if (al_is_null(ok2)) {
-              return al_values(nullptr, nenv);
-            } else {
-              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.car")) || al_equal(xar_case_k, al_sym("h.cdr"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 arg")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (al_is_null(dv)) {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(nullptr),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            } else if ((!al_is_pair(dv)) || al_truthy(xaire_raw_p(dv)) || al_truthy(xaire_special_val_p(dv))) {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, ": expected pair")));
-            } else {
-              const auto res = al_if(al_equal(op, "h.car"), [&]() { return al_head(dv); }, [&]() { return al_tail(dv); });
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("h.add")) || al_equal(xar_case_k, al_sym("h.sub")) || al_equal(xar_case_k, al_sym("h.mul")) || al_equal(xar_case_k, al_sym("h.div")) || al_equal(xar_case_k, al_sym("h.mod"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
       } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
-      }
-    }()
-  );
-}
-
-/// AIR-H vector construction, `h.vec.len` and bounds-checked `h.vec.ref` (host and AIR-L heap vectors).
-// local
-// effects: (!io !try)
-[[nodiscard]] AlVal xaire_exec_h_vec(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("h.vec.new"))) {
         const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
         if (al_is_null(ok)) {
           return al_values(nullptr, vals);
         } else {
-          const auto res = xaire_wrap_arena(xaire_list_to_vec(vals), astk);
-          const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-          if (al_is_null(ok2)) {
-            return al_values(nullptr, nenv);
+          const auto [ok1, dv0] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, dv0);
           } else {
-            return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.vec.len"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.vec.len expects 1 arg"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (al_is_vec(dv)) {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(al_len(dv)),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
+            const auto [ok2, dv1] = xaire_deref_mem(al_nth(int64_t{1}, vals), dgen, mem);
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, dv1);
+            } else {
+              const auto [ok3, res] = xaire_eval_h_num_op(op, dv0, dv1, astk);
+              if (al_is_null(ok3)) {
+                return al_values(nullptr, res);
               } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(xaire_list_len(al_nth(int64_t{2}, dv))),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
-              (al_nth(int64_t{2}, dv) == int64_t{5})) {
-              const auto addr = al_nth(int64_t{1}, dv);
-              const auto hk = xaire_href_hdr_kind(addr, mem);
-              const auto vlen = [&]() -> AlVal {
-                if (al_is_int(hk) && (hk == int64_t{104})) {
-                  return xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
-                } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
-                  return al_div((xaire_href_totb(addr, mem) - int64_t{8}), int64_t{8});
-                } else {
-                  return nullptr;
-                }
-              }();
-              if (al_is_null(vlen)) {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.len expects vec or struct"));
-              } else {
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(vlen), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                if (al_is_null(ok2)) {
+                const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok4)) {
                   return al_values(nullptr, nenv);
                 } else {
                   return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
                 }
               }
-            } else {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.len expects vec or struct"));
             }
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("h.vec.ref"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.vec.ref expects 2 args"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (al_is_vec(dv)) {
-              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), "h.vec.ref");
-              if (al_is_null(oki)) {
-                return al_values(nullptr, idx);
-              } else {
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                  dsts,
-                  al_list(al_vec_ref(dv, idx)),
-                  env,
-                  facts,
-                  chkf,
-                  dgen,
-                  mem,
-                  al_at_c<1>(fn)
-                );
-                if (al_is_null(ok2)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
-              const auto fs = al_nth(int64_t{2}, dv);
-              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), xaire_list_len(fs), "h.vec.ref");
-              if (al_is_null(oki)) {
-                return al_values(nullptr, idx);
-              } else {
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                  dsts,
-                  al_list(al_nth(idx, fs)),
-                  env,
-                  facts,
-                  chkf,
-                  dgen,
-                  mem,
-                  al_at_c<1>(fn)
-                );
-                if (al_is_null(ok2)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
-              (al_nth(int64_t{2}, dv) == int64_t{5})) {
-              const auto addr = al_nth(int64_t{1}, dv);
-              const auto hk = xaire_href_hdr_kind(addr, mem);
-              if (al_is_int(hk) && (hk == int64_t{104})) {
-                const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
-                const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), vlen, "h.vec.ref");
-                if (al_is_null(oki)) {
-                  return al_values(nullptr, idx);
-                } else {
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                    dsts,
-                    al_list(xaire_mem_load(mem, (addr + int64_t{16} + (idx * int64_t{8})), "val")),
-                    env,
-                    facts,
-                    chkf,
-                    dgen,
-                    mem,
-                    al_at_c<1>(fn)
-                  );
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
-                const auto nfields = al_div((xaire_href_totb(addr, mem) - int64_t{8}), int64_t{8});
-                const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), nfields, "h.vec.ref");
-                if (al_is_null(oki)) {
-                  return al_values(nullptr, idx);
-                } else {
-                  const auto rv = [&]() -> AlVal {
-                    if (idx == int64_t{0}) {
-                      return xaire_mem_load(mem, (addr + int64_t{8}), "val");
-                    } else if (hk == int64_t{120}) {
-                      return xaire_wrap_arena(
-                        xaire_unwrap_f64(xaire_mem_load(mem, (addr + int64_t{16} + ((idx - int64_t{1}) * int64_t{8})), "f64")),
-                        astk
-                      );
-                    } else {
-                      const auto iv = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{16} + ((idx - int64_t{1}) * int64_t{8})), "i64"));
-                      if (al_truthy(xaire_fixnum_p(iv))) {
-                        return iv;
-                      } else {
-                        return xaire_wrap_arena(iv, astk);
-                      }
-                    }
-                  }();
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(rv), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              } else {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.ref expects vec or struct"));
-              }
-            } else {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.ref expects vec or struct"));
-            }
-          }
-        }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
-}
-
-/// AIR-H `h.vec.set[.reuse]` across host, struct and heap vectors, plus `h.str.len`/`h.str.byte`/`h.str.cat`.
-// local
-// effects: (!io !try)
-[[nodiscard]] AlVal xaire_exec_h_vec_set_str(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("h.vec.set")) || al_equal(xar_case_k, al_sym("h.vec.set.reuse"))) {
-        if (xaire_list_len(args) < int64_t{3}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 3 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref_live_href(al_nth(int64_t{0}, vals), dgen, xaire_st_agen(st));
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (al_is_vec(dv)) {
-              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), op);
-              if (al_is_null(oki)) {
-                return al_values(nullptr, idx);
-              } else {
-                const auto res = xaire_wrap_arena(al_vec_set(dv, idx, al_nth(int64_t{2}, vals)), astk);
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                if (al_is_null(ok2)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
-              const auto fs = al_nth(int64_t{2}, dv);
-              const auto sk = al_nth(int64_t{1}, dv);
-              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), xaire_list_len(fs), op);
-              if (al_is_null(oki)) {
-                return al_values(nullptr, idx);
-              } else {
-                const auto [okv, drep] = xaire_deref_mem(al_nth(int64_t{2}, vals), dgen, mem);
-                if (al_is_null(okv)) {
-                  return al_values(nullptr, drep);
-                } else {
-                  const auto keep_raw = [&]() -> AlVal {
-                    if (al_equal(sk, "raw-f64-struct")) {
-                      return ((idx > int64_t{0}) && al_is_f64(drep));
-                    } else if (al_equal(sk, "raw-i64-struct")) {
-                      return ((idx > int64_t{0}) &&
-                        al_is_int(drep) &&
-                        (!al_is_f64(drep)) &&
-                        (drep >= xaire_i64_min()) &&
-                        (drep <= xaire_i64_max()));
-                    } else {
-                      return true;
-                    }
-                  }();
-                  const auto nfs = xaire_list_set(fs, idx, al_nth(int64_t{2}, vals));
-                  const auto res = xaire_wrap_arena(
-                    al_if(al_truthy(keep_raw), [&]() { return xaire_mk_struct(sk, nfs); }, [&]() { return xaire_list_to_vec(nfs); }),
-                    astk
-                  );
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              }
-            } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
-              (al_nth(int64_t{2}, dv) == int64_t{5}) &&
-              (!al_is_null(mem))) {
-              const auto addr = al_nth(int64_t{1}, dv);
-              const auto hk = xaire_href_hdr_kind(addr, mem);
-              if (al_is_int(hk) && (hk == int64_t{104})) {
-                const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
-                const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), vlen, op);
-                if (al_is_null(oki)) {
-                  return al_values(nullptr, idx);
-                } else {
-                  const auto nv = xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr));
-                  const auto res = xaire_wrap_arena(al_vec_set(nv, idx, al_nth(int64_t{2}, vals)), astk);
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
-                const auto [oks, res, st1] = xaire_raw_struct_set(
-                  addr,
-                  hk,
-                  al_nth(int64_t{1}, vals),
-                  al_nth(int64_t{2}, vals),
-                  op,
-                  st
-                );
-                if (al_is_null(oks)) {
-                  return al_values(nullptr, res);
-                } else {
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                    dsts,
-                    al_list(res),
-                    env,
-                    facts,
-                    chkf,
-                    dgen,
-                    xaire_st_mem(st1),
-                    al_at_c<1>(fn)
-                  );
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st1, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              } else {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects vec or struct")));
-              }
-            } else {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects vec or struct")));
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.str.len"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.str.len expects 1 arg"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (!al_is_str(dv)) {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.len expects string"));
-            } else {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(al_len(dv)),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.str.byte"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.str.byte expects 2 args"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else if (!al_is_str(dv)) {
-              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.byte expects string"));
-            } else {
-              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), "h.str.byte");
-              if (al_is_null(oki)) {
-                return al_values(nullptr, idx);
-              } else {
-                const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                  dsts,
-                  al_list(al_at(dv, idx)),
-                  env,
-                  facts,
-                  chkf,
-                  dgen,
-                  mem,
-                  al_at_c<1>(fn)
-                );
-                if (al_is_null(ok2)) {
-                  return al_values(nullptr, nenv);
-                } else {
-                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.str.cat"))) {
+    } else if (al_equal(xar_case_k, al_sym("h.fx.add")) || al_equal(xar_case_k, al_sym("h.fx.sub")) || al_equal(xar_case_k, al_sym("h.fx.mul")) || al_equal(xar_case_k, al_sym("h.fx.div")) || al_equal(xar_case_k, al_sym("h.fx.mod")) || al_equal(xar_case_k, al_sym("h.fx.and")) || al_equal(xar_case_k, al_sym("h.fx.or")) || al_equal(xar_case_k, al_sym("h.fx.xor")) || al_equal(xar_case_k, al_sym("h.fx.shl")) || al_equal(xar_case_k, al_sym("h.fx.shr"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+      } else {
         const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
         if (al_is_null(ok)) {
           return al_values(nullptr, vals);
@@ -3074,10 +2486,60 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
           const auto [okd, dvals] = xaire_deref_list(vals, dgen, nullptr);
           if (al_is_null(okd)) {
             return al_values(nullptr, dvals);
-          } else if (!al_truthy(xaire_all_strs_p(dvals))) {
-            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.cat expects strings"));
           } else {
-            const auto res = xaire_wrap_arena(al_bytes_concat(dvals), astk);
+            const auto [ok3, res] = xaire_eval_h_fx_op(op, al_nth(int64_t{0}, dvals), al_nth(int64_t{1}, dvals));
+            if (al_is_null(ok3)) {
+              return al_values(nullptr, res);
+            } else {
+              const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              if (al_is_null(ok4)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.lt")) || al_equal(xar_case_k, al_sym("h.le")) || al_equal(xar_case_k, al_sym("h.gt")) || al_equal(xar_case_k, al_sym("h.ge")) || al_equal(xar_case_k, al_sym("h.num.eq")) || al_equal(xar_case_k, al_sym("h.fx.eq")) || al_equal(xar_case_k, al_sym("h.fx.lt")) || al_equal(xar_case_k, al_sym("h.fx.le")) || al_equal(xar_case_k, al_sym("h.fx.gt")) || al_equal(xar_case_k, al_sym("h.fx.ge")) || al_equal(xar_case_k, al_sym("h.eq")) || al_equal(xar_case_k, al_sym("h.ne")) || al_equal(xar_case_k, al_sym("h.equal"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dvals] = xaire_deref_list(vals, dgen, nullptr);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dvals);
+          } else {
+            const auto [ok3, res] = xaire_eval_h_cmp(op, al_nth(int64_t{0}, dvals), al_nth(int64_t{1}, dvals), dgen, mem);
+            if (al_is_null(ok3)) {
+              return al_values(nullptr, res);
+            } else {
+              const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              if (al_is_null(ok4)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.f64.box"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.f64.box expects 1 arg"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto fv = xaire_unwrap_f64(al_nth(int64_t{0}, vals));
+          if (!al_is_f64(fv)) {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.f64.box expects f64"));
+          } else {
+            const auto res = xaire_wrap_arena(fv, astk);
             const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
             if (al_is_null(ok2)) {
               return al_values(nullptr, nenv);
@@ -3086,111 +2548,41 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             }
           }
         }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
-}
-
-/// AIR-H map get/put, `h.rev.reuse`, struct construction/access and closure creation.
-// local
-// effects: (!io !try)
-[[nodiscard]] AlVal xaire_exec_h_map_struct(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("h.map.get"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.map.get expects 2 args"));
+    } else if (al_equal(xar_case_k, al_sym("h.f64.unbox"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.f64.unbox expects 1 arg"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
         } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
+          const auto [okd, dv] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
           } else {
-            const auto [okd, dm] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dm);
-            } else {
-              const auto [okc, err] = xaire_check_no_dead_wl(al_list(al_nth(int64_t{1}, vals)), dgen, xaire_st_agen(st));
-              if (al_is_null(okc)) {
-                return al_values(nullptr, err);
+            const auto fv = [&]() -> AlVal {
+              if (al_is_f64(dv)) {
+                return dv;
+              } else if (al_is_int(dv)) {
+                return al_f64(dv);
               } else {
-                const auto [okd2, dk] = xaire_deref(al_nth(int64_t{1}, vals), dgen);
-                if (al_is_null(okd2)) {
-                  return al_values(nullptr, dk);
-                } else if (!al_is_map(dm)) {
-                  return al_values(nullptr, al_list(al_sym("trap"), "type", "h.map.get expects map"));
-                } else {
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                    dsts,
-                    al_list(xaire_map_get_key(dm, dk, mem)),
-                    env,
-                    facts,
-                    chkf,
-                    dgen,
-                    mem,
-                    al_at_c<1>(fn)
-                  );
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
+                return nullptr;
               }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.map.put")) || al_equal(xar_case_k, al_sym("h.map.put.reuse"))) {
-        if (xaire_list_len(args) < int64_t{3}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 3 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dm] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dm);
+            }();
+            if (!al_is_f64(fv)) {
+              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.f64.unbox expects boxed f64 or int"));
             } else {
-              const auto [okc, err] = xaire_check_no_dead_wl(al_list(al_nth(int64_t{1}, vals)), dgen, xaire_st_agen(st));
-              if (al_is_null(okc)) {
-                return al_values(nullptr, err);
-              } else {
-                const auto [okd2, dk] = xaire_deref(al_nth(int64_t{1}, vals), dgen);
-                if (al_is_null(okd2)) {
-                  return al_values(nullptr, dk);
-                } else if (!al_is_map(dm)) {
-                  return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects map")));
-                } else {
-                  const auto res = xaire_wrap_arena(xaire_map_put_key(dm, dk, al_nth(int64_t{2}, vals), mem), astk);
-                  const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok2)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.rev.reuse"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.rev.reuse expects 1 or 2 args"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto tail = al_if((xaire_list_len(vals) >= int64_t{2}), [&]() { return al_nth(int64_t{1}, vals); }, [&]() { return nullptr; });
-            const auto [okr, revl] = xaire_rev_append_deref(al_nth(int64_t{0}, vals), tail, dgen, mem);
-            if (al_is_null(okr)) {
-              return al_values(nullptr, revl);
-            } else {
-              const auto res = xaire_wrap_arena(revl, astk);
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                dsts,
+                al_list(xaire_mk_f64(fv)),
+                env,
+                facts,
+                chkf,
+                dgen,
+                mem,
+                al_at_c<1>(fn)
+              );
               if (al_is_null(ok2)) {
                 return al_values(nullptr, nenv);
               } else {
@@ -3199,15 +2591,16 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             }
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("h.struct.new"))) {
-        const auto has_k = (al_is_pair(args) && al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("imm-kind")));
-        const auto kname = al_if(al_truthy(has_k), [&]() { return al_nth(int64_t{1}, al_nth(int64_t{0}, args)); }, [&]() { return "vec"; });
-        const auto fargs = al_if(al_truthy(has_k), [&]() { return al_tail(args); }, [&]() { return args; });
-        const auto [ok, vals] = xaire_eval_ops(fargs, env, mdata, vt);
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.cons"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.cons expects 2 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
         if (al_is_null(ok)) {
           return al_values(nullptr, vals);
         } else {
-          const auto res = xaire_wrap_arena(xaire_mk_struct(kname, vals), astk);
+          const auto res = xaire_wrap_arena(al_cons(al_nth(int64_t{0}, vals), al_nth(int64_t{1}, vals)), astk);
           const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
           if (al_is_null(ok2)) {
             return al_values(nullptr, nenv);
@@ -3215,56 +2608,635 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("h.struct.get"))) {
-        const auto has_k = (al_is_pair(args) && al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("imm-kind")));
-        const auto kname = al_if(al_truthy(has_k), [&]() { return al_nth(int64_t{1}, al_nth(int64_t{0}, args)); }, [&]() { return nullptr; });
-        const auto rem = al_if(al_truthy(has_k), [&]() { return al_tail(args); }, [&]() { return args; });
-        if (xaire_list_len(rem) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.struct.get expects struct and index"));
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.car")) || al_equal(xar_case_k, al_sym("h.cdr"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 arg")));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
         } else {
-          const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, ds] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, ds);
+          const auto [okd, dv] = xaire_deref_mem(al_nth(int64_t{0}, vals), dgen, mem);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (al_is_null(dv)) {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(nullptr),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
             } else {
-              const auto idx = xaire_unwrap_strict_int(al_nth(int64_t{1}, vals));
-              if (al_is_null(idx)) {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.struct.get expects int index"));
-              } else if (al_truthy(xaire_tag_head_p(ds, al_sym("xaire-struct")))) {
-                if ((!al_is_null(kname)) && (!(al_equal(kname, al_nth(int64_t{1}, ds))))) {
-                  return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat("h.struct.get kind mismatch: expected ", kname)));
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          } else if ((!al_is_pair(dv)) || al_truthy(xaire_raw_p(dv)) || al_truthy(xaire_special_val_p(dv))) {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, ": expected pair")));
+          } else {
+            const auto res = al_if(al_equal(op, "h.car"), [&]() { return al_head(dv); }, [&]() { return al_tail(dv); });
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
+}
+
+/// AIR-H vector construction, `h.vec.len` and bounds-checked `h.vec.ref` (host and AIR-L heap vectors).
+// local
+// effects: (!io !try)
+[[nodiscard]] AlVal xaire_exec_h_vec(XaaeAnyList inst, XaaeState st) {
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("h.vec.new"))) {
+      const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+      if (al_is_null(ok)) {
+        return al_values(nullptr, vals);
+      } else {
+        const auto res = xaire_wrap_arena(xaire_list_to_vec(vals), astk);
+        const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+        if (al_is_null(ok2)) {
+          return al_values(nullptr, nenv);
+        } else {
+          return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.vec.len"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.vec.len expects 1 arg"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (al_is_vec(dv)) {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(al_len(dv)),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(xaire_list_len(al_nth(int64_t{2}, dv))),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
+            (al_nth(int64_t{2}, dv) == int64_t{5})) {
+            const auto addr = al_nth(int64_t{1}, dv);
+            const auto hk = xaire_href_hdr_kind(addr, mem);
+            const auto vlen = [&]() -> AlVal {
+              if (al_is_int(hk) && (hk == int64_t{104})) {
+                return xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
+              } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
+                return al_div((xaire_href_totb(addr, mem) - int64_t{8}), int64_t{8});
+              } else {
+                return nullptr;
+              }
+            }();
+            if (al_is_null(vlen)) {
+              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.len expects vec or struct"));
+            } else {
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(vlen), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              if (al_is_null(ok2)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          } else {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.len expects vec or struct"));
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.vec.ref"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.vec.ref expects 2 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (al_is_vec(dv)) {
+            const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), "h.vec.ref");
+            if (al_is_null(oki)) {
+              return al_values(nullptr, idx);
+            } else {
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                dsts,
+                al_list(al_vec_ref(dv, idx)),
+                env,
+                facts,
+                chkf,
+                dgen,
+                mem,
+                al_at_c<1>(fn)
+              );
+              if (al_is_null(ok2)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
+            const auto fs = al_nth(int64_t{2}, dv);
+            const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), xaire_list_len(fs), "h.vec.ref");
+            if (al_is_null(oki)) {
+              return al_values(nullptr, idx);
+            } else {
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                dsts,
+                al_list(al_nth(idx, fs)),
+                env,
+                facts,
+                chkf,
+                dgen,
+                mem,
+                al_at_c<1>(fn)
+              );
+              if (al_is_null(ok2)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
+            (al_nth(int64_t{2}, dv) == int64_t{5})) {
+            const auto addr = al_nth(int64_t{1}, dv);
+            const auto hk = xaire_href_hdr_kind(addr, mem);
+            if (al_is_int(hk) && (hk == int64_t{104})) {
+              const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
+              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), vlen, "h.vec.ref");
+              if (al_is_null(oki)) {
+                return al_values(nullptr, idx);
+              } else {
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                  dsts,
+                  al_list(xaire_mem_load(mem, (addr + int64_t{16} + (idx * int64_t{8})), "val")),
+                  env,
+                  facts,
+                  chkf,
+                  dgen,
+                  mem,
+                  al_at_c<1>(fn)
+                );
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
                 } else {
-                  const auto fs = al_nth(int64_t{2}, ds);
-                  if ((idx < int64_t{0}) || (idx >= xaire_list_len(fs))) {
-                    return al_values(nullptr, al_list(al_sym("trap"), "bounds", "h.struct.get index out of bounds"));
-                  } else {
-                    const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                      dsts,
-                      al_list(al_nth(idx, fs)),
-                      env,
-                      facts,
-                      chkf,
-                      dgen,
-                      mem,
-                      al_at_c<1>(fn)
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
+              const auto nfields = al_div((xaire_href_totb(addr, mem) - int64_t{8}), int64_t{8});
+              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), nfields, "h.vec.ref");
+              if (al_is_null(oki)) {
+                return al_values(nullptr, idx);
+              } else {
+                const auto rv = [&]() -> AlVal {
+                  if (idx == int64_t{0}) {
+                    return xaire_mem_load(mem, (addr + int64_t{8}), "val");
+                  } else if (hk == int64_t{120}) {
+                    return xaire_wrap_arena(
+                      xaire_unwrap_f64(xaire_mem_load(mem, (addr + int64_t{16} + ((idx - int64_t{1}) * int64_t{8})), "f64")),
+                      astk
                     );
-                    if (al_is_null(ok2)) {
-                      return al_values(nullptr, nenv);
+                  } else {
+                    const auto iv = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{16} + ((idx - int64_t{1}) * int64_t{8})), "i64"));
+                    if (al_truthy(xaire_fixnum_p(iv))) {
+                      return iv;
                     } else {
-                      return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                      return xaire_wrap_arena(iv, astk);
                     }
                   }
+                }();
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(rv), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
                 }
-              } else if (al_is_vec(ds)) {
-                if ((idx < int64_t{0}) || (idx >= al_len(ds))) {
+              }
+            } else {
+              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.ref expects vec or struct"));
+            }
+          } else {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.vec.ref expects vec or struct"));
+          }
+        }
+      }
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
+}
+
+/// AIR-H `h.vec.set[.reuse]` across host, struct and heap vectors, plus `h.str.len`/`h.str.byte`/`h.str.cat`.
+// local
+// effects: (!io !try)
+[[nodiscard]] AlVal xaire_exec_h_vec_set_str(XaaeAnyList inst, XaaeState st) {
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("h.vec.set")) || al_equal(xar_case_k, al_sym("h.vec.set.reuse"))) {
+      if (xaire_list_len(args) < int64_t{3}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 3 args")));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref_live_href(al_nth(int64_t{0}, vals), dgen, xaire_st_agen(st));
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (al_is_vec(dv)) {
+            const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), op);
+            if (al_is_null(oki)) {
+              return al_values(nullptr, idx);
+            } else {
+              const auto res = xaire_wrap_arena(al_vec_set(dv, idx, al_nth(int64_t{2}, vals)), astk);
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              if (al_is_null(ok2)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-struct")))) {
+            const auto fs = al_nth(int64_t{2}, dv);
+            const auto sk = al_nth(int64_t{1}, dv);
+            const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), xaire_list_len(fs), op);
+            if (al_is_null(oki)) {
+              return al_values(nullptr, idx);
+            } else {
+              const auto [okv, drep] = xaire_deref_mem(al_nth(int64_t{2}, vals), dgen, mem);
+              if (al_is_null(okv)) {
+                return al_values(nullptr, drep);
+              } else {
+                const auto keep_raw = [&]() -> AlVal {
+                  if (al_equal(sk, "raw-f64-struct")) {
+                    return ((idx > int64_t{0}) && al_is_f64(drep));
+                  } else if (al_equal(sk, "raw-i64-struct")) {
+                    return ((idx > int64_t{0}) &&
+                      al_is_int(drep) &&
+                      (!al_is_f64(drep)) &&
+                      (drep >= xaire_i64_min()) &&
+                      (drep <= xaire_i64_max()));
+                  } else {
+                    return true;
+                  }
+                }();
+                const auto nfs = xaire_list_set(fs, idx, al_nth(int64_t{2}, vals));
+                const auto res = xaire_wrap_arena(
+                  al_if(al_truthy(keep_raw), [&]() { return xaire_mk_struct(sk, nfs); }, [&]() { return xaire_list_to_vec(nfs); }),
+                  astk
+                );
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            }
+          } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) &&
+            (al_nth(int64_t{2}, dv) == int64_t{5}) &&
+            (!al_is_null(mem))) {
+            const auto addr = al_nth(int64_t{1}, dv);
+            const auto hk = xaire_href_hdr_kind(addr, mem);
+            if (al_is_int(hk) && (hk == int64_t{104})) {
+              const auto vlen = xaire_unwrap_int(xaire_mem_load(mem, (addr + int64_t{8}), "i64"));
+              const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), vlen, op);
+              if (al_is_null(oki)) {
+                return al_values(nullptr, idx);
+              } else {
+                const auto nv = xaire_list_to_vec(xaire_href_vec_to_list(mem, addr, int64_t{0}, vlen, nullptr));
+                const auto res = xaire_wrap_arena(al_vec_set(nv, idx, al_nth(int64_t{2}, vals)), astk);
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            } else if (al_is_int(hk) && ((hk == int64_t{120}) || (hk == int64_t{152}))) {
+              const auto [oks, res, st1] = xaire_raw_struct_set(
+                addr,
+                hk,
+                al_nth(int64_t{1}, vals),
+                al_nth(int64_t{2}, vals),
+                op,
+                st
+              );
+              if (al_is_null(oks)) {
+                return al_values(nullptr, res);
+              } else {
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                  dsts,
+                  al_list(res),
+                  env,
+                  facts,
+                  chkf,
+                  dgen,
+                  xaire_st_mem(st1),
+                  al_at_c<1>(fn)
+                );
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st1, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            } else {
+              return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects vec or struct")));
+            }
+          } else {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects vec or struct")));
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.str.len"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.str.len expects 1 arg"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (!al_is_str(dv)) {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.len expects string"));
+          } else {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(al_len(dv)),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.str.byte"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.str.byte expects 2 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else if (!al_is_str(dv)) {
+            return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.byte expects string"));
+          } else {
+            const auto [oki, idx] = xaire_resolve_idx(al_nth(int64_t{1}, vals), al_len(dv), "h.str.byte");
+            if (al_is_null(oki)) {
+              return al_values(nullptr, idx);
+            } else {
+              const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                dsts,
+                al_list(al_at(dv, idx)),
+                env,
+                facts,
+                chkf,
+                dgen,
+                mem,
+                al_at_c<1>(fn)
+              );
+              if (al_is_null(ok2)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.str.cat"))) {
+      const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+      if (al_is_null(ok)) {
+        return al_values(nullptr, vals);
+      } else {
+        const auto [okd, dvals] = xaire_deref_list(vals, dgen, nullptr);
+        if (al_is_null(okd)) {
+          return al_values(nullptr, dvals);
+        } else if (!al_truthy(xaire_all_strs_p(dvals))) {
+          return al_values(nullptr, al_list(al_sym("trap"), "type", "h.str.cat expects strings"));
+        } else {
+          const auto res = xaire_wrap_arena(al_bytes_concat(dvals), astk);
+          const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+          if (al_is_null(ok2)) {
+            return al_values(nullptr, nenv);
+          } else {
+            return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+          }
+        }
+      }
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
+}
+
+/// AIR-H map get/put, `h.rev.reuse`, struct construction/access and closure creation.
+// local
+// effects: (!io !try)
+[[nodiscard]] AlVal xaire_exec_h_map_struct(XaaeAnyList inst, XaaeState st) {
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("h.map.get"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.map.get expects 2 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dm] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dm);
+          } else {
+            const auto [okc, err] = xaire_check_no_dead_wl(al_list(al_nth(int64_t{1}, vals)), dgen, xaire_st_agen(st));
+            if (al_is_null(okc)) {
+              return al_values(nullptr, err);
+            } else {
+              const auto [okd2, dk] = xaire_deref(al_nth(int64_t{1}, vals), dgen);
+              if (al_is_null(okd2)) {
+                return al_values(nullptr, dk);
+              } else if (!al_is_map(dm)) {
+                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.map.get expects map"));
+              } else {
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                  dsts,
+                  al_list(xaire_map_get_key(dm, dk, mem)),
+                  env,
+                  facts,
+                  chkf,
+                  dgen,
+                  mem,
+                  al_at_c<1>(fn)
+                );
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.map.put")) || al_equal(xar_case_k, al_sym("h.map.put.reuse"))) {
+      if (xaire_list_len(args) < int64_t{3}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 3 args")));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dm] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dm);
+          } else {
+            const auto [okc, err] = xaire_check_no_dead_wl(al_list(al_nth(int64_t{1}, vals)), dgen, xaire_st_agen(st));
+            if (al_is_null(okc)) {
+              return al_values(nullptr, err);
+            } else {
+              const auto [okd2, dk] = xaire_deref(al_nth(int64_t{1}, vals), dgen);
+              if (al_is_null(okd2)) {
+                return al_values(nullptr, dk);
+              } else if (!al_is_map(dm)) {
+                return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat(op, " expects map")));
+              } else {
+                const auto res = xaire_wrap_arena(xaire_map_put_key(dm, dk, al_nth(int64_t{2}, vals), mem), astk);
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.rev.reuse"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.rev.reuse expects 1 or 2 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto tail = al_if((xaire_list_len(vals) >= int64_t{2}), [&]() { return al_nth(int64_t{1}, vals); }, [&]() { return nullptr; });
+          const auto [okr, revl] = xaire_rev_append_deref(al_nth(int64_t{0}, vals), tail, dgen, mem);
+          if (al_is_null(okr)) {
+            return al_values(nullptr, revl);
+          } else {
+            const auto res = xaire_wrap_arena(revl, astk);
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.struct.new"))) {
+      const auto has_k = (al_is_pair(args) && al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("imm-kind")));
+      const auto kname = al_if(al_truthy(has_k), [&]() { return al_nth(int64_t{1}, al_nth(int64_t{0}, args)); }, [&]() { return "vec"; });
+      const auto fargs = al_if(al_truthy(has_k), [&]() { return al_tail(args); }, [&]() { return args; });
+      const auto [ok, vals] = xaire_eval_ops(fargs, env, mdata, vt);
+      if (al_is_null(ok)) {
+        return al_values(nullptr, vals);
+      } else {
+        const auto res = xaire_wrap_arena(xaire_mk_struct(kname, vals), astk);
+        const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+        if (al_is_null(ok2)) {
+          return al_values(nullptr, nenv);
+        } else {
+          return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.struct.get"))) {
+      const auto has_k = (al_is_pair(args) && al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("imm-kind")));
+      const auto kname = al_if(al_truthy(has_k), [&]() { return al_nth(int64_t{1}, al_nth(int64_t{0}, args)); }, [&]() { return nullptr; });
+      const auto rem = al_if(al_truthy(has_k), [&]() { return al_tail(args); }, [&]() { return args; });
+      if (xaire_list_len(rem) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.struct.get expects struct and index"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, ds] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, ds);
+          } else {
+            const auto idx = xaire_unwrap_strict_int(al_nth(int64_t{1}, vals));
+            if (al_is_null(idx)) {
+              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.struct.get expects int index"));
+            } else if (al_truthy(xaire_tag_head_p(ds, al_sym("xaire-struct")))) {
+              if ((!al_is_null(kname)) && (!(al_equal(kname, al_nth(int64_t{1}, ds))))) {
+                return al_values(nullptr, al_list(al_sym("trap"), "type", al_cat("h.struct.get kind mismatch: expected ", kname)));
+              } else {
+                const auto fs = al_nth(int64_t{2}, ds);
+                if ((idx < int64_t{0}) || (idx >= xaire_list_len(fs))) {
                   return al_values(nullptr, al_list(al_sym("trap"), "bounds", "h.struct.get index out of bounds"));
                 } else {
                   const auto [ok2, nenv] = xaire_bind_dsts_loop(
                     dsts,
-                    al_list(al_vec_ref(ds, idx)),
+                    al_list(al_nth(idx, fs)),
                     env,
                     facts,
                     chkf,
@@ -3278,89 +3250,162 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
                     return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
                   }
                 }
-              } else {
-                return al_values(nullptr, al_list(al_sym("trap"), "type", "h.struct.get expects struct or vec"));
               }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.clo.new"))) {
-        if ((xaire_list_len(args) < int64_t{1}) ||
-          al_is_null(al_nth(int64_t{1}, al_nth(int64_t{0}, args)))) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.clo.new expects closure fn name"));
-        } else {
-          const auto cname = al_nth(int64_t{1}, al_nth(int64_t{0}, args));
-          const auto [ok, caps] = xaire_eval_ops(al_tail(args), env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, caps);
-          } else {
-            const auto clo = [&]() -> AlVal {
-              if (al_is_str(cname) &&
-                (al_len(cname) > int64_t{7}) &&
-                al_equal(al_sub(cname, int64_t{0}, int64_t{7}), "__xa_b_")) {
-                return al_list(
-                  al_sym("xaire-clo"),
-                  al_sub(cname, int64_t{7}, al_len(cname)),
-                  caps,
-                  al_sym("builtin")
+            } else if (al_is_vec(ds)) {
+              if ((idx < int64_t{0}) || (idx >= al_len(ds))) {
+                return al_values(nullptr, al_list(al_sym("trap"), "bounds", "h.struct.get index out of bounds"));
+              } else {
+                const auto [ok2, nenv] = xaire_bind_dsts_loop(
+                  dsts,
+                  al_list(al_vec_ref(ds, idx)),
+                  env,
+                  facts,
+                  chkf,
+                  dgen,
+                  mem,
+                  al_at_c<1>(fn)
                 );
-              } else {
-                return xaire_mk_clo(cname, caps);
+                if (al_is_null(ok2)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
               }
-            }();
-            const auto res = xaire_wrap_arena(clo, astk);
-            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-            if (al_is_null(ok2)) {
-              return al_values(nullptr, nenv);
             } else {
-              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              return al_values(nullptr, al_list(al_sym("trap"), "type", "h.struct.get expects struct or vec"));
             }
           }
         }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
+    } else if (al_equal(xar_case_k, al_sym("h.clo.new"))) {
+      if ((xaire_list_len(args) < int64_t{1}) ||
+        al_is_null(al_nth(int64_t{1}, al_nth(int64_t{0}, args)))) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.clo.new expects closure fn name"));
+      } else {
+        const auto cname = al_nth(int64_t{1}, al_nth(int64_t{0}, args));
+        const auto [ok, caps] = xaire_eval_ops(al_tail(args), env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, caps);
+        } else {
+          const auto clo = [&]() -> AlVal {
+            if (al_is_str(cname) &&
+              (al_len(cname) > int64_t{7}) &&
+              al_equal(al_sub(cname, int64_t{0}, int64_t{7}), "__xa_b_")) {
+              return al_list(
+                al_sym("xaire-clo"),
+                al_sub(cname, int64_t{7}, al_len(cname)),
+                caps,
+                al_sym("builtin")
+              );
+            } else {
+              return xaire_mk_clo(cname, caps);
+            }
+          }();
+          const auto res = xaire_wrap_arena(clo, astk);
+          const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+          if (al_is_null(ok2)) {
+            return al_values(nullptr, nenv);
+          } else {
+            return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+          }
+        }
+      }
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
 }
 
 /// AIR-H catch frames, generational arena enter/exit with evacuation, and `h.fuel` accounting.
 // local
 // effects: (!io !try)
 [[nodiscard]] AlVal xaire_exec_h_region(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("h.catch.enter"))) {
-        if ((xaire_list_len(args) < int64_t{1}) ||
-          (!(al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("blk-ref"))))) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.catch.enter expects handler block"));
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("h.catch.enter"))) {
+      if ((xaire_list_len(args) < int64_t{1}) ||
+        (!(al_eq(al_head(al_nth(int64_t{0}, args)), al_sym("blk-ref"))))) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "h.catch.enter expects handler block"));
+      } else {
+        const auto bref = al_nth(int64_t{0}, args);
+        const auto hname = al_nth(int64_t{1}, bref);
+        const auto harg_ops = al_nth(int64_t{2}, bref);
+        const auto [ok, hargs] = xaire_eval_ops(harg_ops, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, hargs);
         } else {
-          const auto bref = al_nth(int64_t{0}, args);
-          const auto hname = al_nth(int64_t{1}, bref);
-          const auto harg_ops = al_nth(int64_t{2}, bref);
-          const auto [ok, hargs] = xaire_eval_ops(harg_ops, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, hargs);
+          const auto nenv = xaire_save_result_count(env, al_sym("xaire-catch-results"), hname, nullptr);
+          const auto cf = al_list(
+            xaire_st_cfid(st),
+            fn,
+            hname,
+            nenv,
+            xaire_list_len(astk),
+            hargs,
+            xaire_st_cur_clo(st)
+          );
+          const auto nkstk = al_cons(cf, xaire_st_kstk(st));
+          return al_values(true, std::vector<AlVal>{
+            fn,
+            blk,
+            al_fx_add(pc, int64_t{1}),
+            nenv,
+            al_at_c<4>(st),
+            nkstk,
+            astk,
+            ngen,
+            dgen,
+            al_at_c<9>(st),
+            mem,
+            al_at_c<11>(st),
+            al_at_c<12>(st),
+            (al_at_c<13>(st) - int64_t{1}),
+            (al_at_c<14>(st) + int64_t{1}),
+            mdata,
+            fmap,
+            chkf,
+            al_at_c<18>(st),
+            al_at_c<19>(st),
+            al_at_c<20>(st),
+            al_at_c<21>(st),
+          });
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.catch.exit"))) {
+      const auto kstk = xaire_st_kstk(st);
+      if (al_is_null(kstk) || (!(al_nth(int64_t{0}, al_head(kstk)) == xaire_st_cfid(st)))) {
+        return al_values(nullptr, al_list(
+          al_sym("trap"),
+          "user",
+          "h.catch.exit without active catch frame in current call"
+        ));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [ok2, nenv] = [&]() -> std::tuple<AlVal, AlVal> {
+            if (al_is_null(dsts)) {
+              return std::make_tuple(true, env);
+            } else {
+              return xaire_bind_dsts_loop(dsts, vals, env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+            }
+          }();
+          if (al_is_null(ok2)) {
+            return al_values(nullptr, nenv);
           } else {
-            const auto nenv = xaire_save_result_count(env, al_sym("xaire-catch-results"), hname, nullptr);
-            const auto cf = al_list(
-              xaire_st_cfid(st),
-              fn,
-              hname,
-              nenv,
-              xaire_list_len(astk),
-              hargs,
-              xaire_st_cur_clo(st)
-            );
-            const auto nkstk = al_cons(cf, xaire_st_kstk(st));
             return al_values(true, std::vector<AlVal>{
               fn,
               blk,
               al_fx_add(pc, int64_t{1}),
-              nenv,
+              xaire_save_result_count(
+                nenv,
+                al_sym("xaire-catch-results"),
+                al_nth(int64_t{2}, al_head(kstk)),
+                xaire_result_count_attr(al_nth(int64_t{6}, inst), args, env)
+              ),
               al_at_c<4>(st),
-              nkstk,
+              al_tail(kstk),
               astk,
               ngen,
               dgen,
@@ -3380,26 +3425,74 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             });
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("h.catch.exit"))) {
-        const auto kstk = xaire_st_kstk(st);
-        if (al_is_null(kstk) || (!(al_nth(int64_t{0}, al_head(kstk)) == xaire_st_cfid(st)))) {
-          return al_values(nullptr, al_list(
-            al_sym("trap"),
-            "user",
-            "h.catch.exit without active catch frame in current call"
-          ));
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.arena.enter"))) {
+      if (xaire_task_arena_depth(astk, al_at_c<4>(st), al_at_c<12>(st)) >= int64_t{64}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "user", "with-arena nesting depth exceeded"));
+      } else {
+        const auto nastk = al_cons(al_cons(ngen, xaire_st_cfid(st)), astk);
+        return al_values(true, std::vector<AlVal>{
+          fn,
+          blk,
+          al_fx_add(pc, int64_t{1}),
+          env,
+          al_at_c<4>(st),
+          al_at_c<5>(st),
+          nastk,
+          (ngen + int64_t{1}),
+          dgen,
+          al_at_c<9>(st),
+          mem,
+          al_at_c<11>(st),
+          al_at_c<12>(st),
+          (al_at_c<13>(st) - int64_t{1}),
+          (al_at_c<14>(st) + int64_t{1}),
+          mdata,
+          fmap,
+          chkf,
+          al_at_c<18>(st),
+          al_at_c<19>(st),
+          al_at_c<20>(st),
+          al_at_c<21>(st),
+        });
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.arena.exit"))) {
+      if (al_is_null(astk) || (!(al_tail(al_head(astk)) == xaire_st_cfid(st)))) {
+        return al_values(nullptr, al_list(al_sym("trap"), "user", "h.arena.exit without active arena in current frame"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
         } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
+          const auto cur_gen = al_head(al_head(astk));
+          const auto rest_astk = al_tail(astk);
+          const auto outer_gen = al_if(al_is_null(rest_astk), [&]() { return int64_t{0}; }, [&]() { return al_head(al_head(rest_astk)); });
+          const auto evst = al_list(mem, xaire_st_hp(st), xaire_st_agen(st), xaire_st_asize(st));
+          const auto [oke, eres] = xaire_evacuate_list(vals, dgen, outer_gen, evst, nullptr);
+          if (al_is_null(oke)) {
+            return al_values(nullptr, eres);
           } else {
-            const auto [ok2, nenv] = [&]() -> std::tuple<AlVal, AlVal> {
-              if (al_is_null(dsts)) {
-                return std::make_tuple(true, env);
+            const auto evac_vals = al_head(eres);
+            const auto nev = al_tail(eres);
+            const auto nmem = al_nth(int64_t{0}, nev);
+            const auto nhp = al_nth(int64_t{1}, nev);
+            const auto nagen = al_nth(int64_t{2}, nev);
+            const auto nasize = al_nth(int64_t{3}, nev);
+            const auto ndgen = al_put(dgen, cur_gen, true);
+            const auto count = xaire_result_count_attr(al_nth(int64_t{6}, inst), args, env);
+            const auto renv = [&]() -> AlVal {
+              if (al_is_pair(dsts) && al_is_pair(al_tail(dsts))) {
+                return xaire_save_result_count(
+                  env,
+                  al_sym("xaire-call-results"),
+                  al_nth(int64_t{0}, al_head(dsts)),
+                  count
+                );
               } else {
-                return xaire_bind_dsts_loop(dsts, vals, env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                return env;
               }
             }();
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, evac_vals, renv, facts, chkf, ndgen, nmem, al_at_c<1>(fn));
             if (al_is_null(ok2)) {
               return al_values(nullptr, nenv);
             } else {
@@ -3407,20 +3500,15 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
                 fn,
                 blk,
                 al_fx_add(pc, int64_t{1}),
-                xaire_save_result_count(
-                  nenv,
-                  al_sym("xaire-catch-results"),
-                  al_nth(int64_t{2}, al_head(kstk)),
-                  xaire_result_count_attr(al_nth(int64_t{6}, inst), args, env)
-                ),
+                nenv,
                 al_at_c<4>(st),
-                al_tail(kstk),
-                astk,
+                al_at_c<5>(st),
+                rest_astk,
                 ngen,
-                dgen,
-                al_at_c<9>(st),
-                mem,
-                al_at_c<11>(st),
+                ndgen,
+                nagen,
+                nmem,
+                nhp,
                 al_at_c<12>(st),
                 (al_at_c<13>(st) - int64_t{1}),
                 (al_at_c<14>(st) + int64_t{1}),
@@ -3429,17 +3517,41 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
                 chkf,
                 al_at_c<18>(st),
                 al_at_c<19>(st),
-                al_at_c<20>(st),
+                nasize,
                 al_at_c<21>(st),
               });
             }
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("h.arena.enter"))) {
-        if (xaire_task_arena_depth(astk, al_at_c<4>(st), al_at_c<12>(st)) >= int64_t{64}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "user", "with-arena nesting depth exceeded"));
+      }
+    } else if (al_equal(xar_case_k, al_sym("h.fuel"))) {
+      const auto [ok1, amt] = [&]() -> std::tuple<AlVal, AlVal> {
+        if (al_is_null(args)) {
+          return std::make_tuple(true, int64_t{1});
         } else {
-          const auto nastk = al_cons(al_cons(ngen, xaire_st_cfid(st)), astk);
+          const auto [okv, fv] = xaire_eval_op(al_nth(int64_t{0}, args), env, mdata, vt);
+          if (al_is_null(okv)) {
+            return std::make_tuple(nullptr, fv);
+          } else {
+            const auto iv = xaire_unwrap_strict_int(fv);
+            if (al_is_int(iv)) {
+              return std::make_tuple(true, iv);
+            } else {
+              return std::make_tuple(nullptr, al_list(al_sym("trap"), "type", "h.fuel expects integer amount"));
+            }
+          }
+        }
+      }();
+      if (al_is_null(ok1)) {
+        return al_values(nullptr, amt);
+      } else if (amt < int64_t{0}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "bounds", "h.fuel negative amount"));
+      } else {
+        const auto cost = al_if((amt > int64_t{0}), [&]() { return amt; }, [&]() { return int64_t{1}; });
+        const auto nf = (xaire_st_fuel(st) - cost);
+        if (nf < int64_t{0}) {
+          return al_values(nullptr, al_list(al_sym("trap"), "fuel", "h.fuel exhausted"));
+        } else {
           return al_values(true, std::vector<AlVal>{
             fn,
             blk,
@@ -3447,15 +3559,15 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             env,
             al_at_c<4>(st),
             al_at_c<5>(st),
-            nastk,
-            (ngen + int64_t{1}),
+            astk,
+            ngen,
             dgen,
             al_at_c<9>(st),
             mem,
             al_at_c<11>(st),
             al_at_c<12>(st),
-            (al_at_c<13>(st) - int64_t{1}),
-            (al_at_c<14>(st) + int64_t{1}),
+            nf,
+            (al_at_c<14>(st) + cost),
             mdata,
             fmap,
             chkf,
@@ -3465,133 +3577,11 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             al_at_c<21>(st),
           });
         }
-      } else if (al_equal(xar_case_k, al_sym("h.arena.exit"))) {
-        if (al_is_null(astk) || (!(al_tail(al_head(astk)) == xaire_st_cfid(st)))) {
-          return al_values(nullptr, al_list(al_sym("trap"), "user", "h.arena.exit without active arena in current frame"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto cur_gen = al_head(al_head(astk));
-            const auto rest_astk = al_tail(astk);
-            const auto outer_gen = al_if(al_is_null(rest_astk), [&]() { return int64_t{0}; }, [&]() { return al_head(al_head(rest_astk)); });
-            const auto evst = al_list(mem, xaire_st_hp(st), xaire_st_agen(st), xaire_st_asize(st));
-            const auto [oke, eres] = xaire_evacuate_list(vals, dgen, outer_gen, evst, nullptr);
-            if (al_is_null(oke)) {
-              return al_values(nullptr, eres);
-            } else {
-              const auto evac_vals = al_head(eres);
-              const auto nev = al_tail(eres);
-              const auto nmem = al_nth(int64_t{0}, nev);
-              const auto nhp = al_nth(int64_t{1}, nev);
-              const auto nagen = al_nth(int64_t{2}, nev);
-              const auto nasize = al_nth(int64_t{3}, nev);
-              const auto ndgen = al_put(dgen, cur_gen, true);
-              const auto count = xaire_result_count_attr(al_nth(int64_t{6}, inst), args, env);
-              const auto renv = [&]() -> AlVal {
-                if (al_is_pair(dsts) && al_is_pair(al_tail(dsts))) {
-                  return xaire_save_result_count(
-                    env,
-                    al_sym("xaire-call-results"),
-                    al_nth(int64_t{0}, al_head(dsts)),
-                    count
-                  );
-                } else {
-                  return env;
-                }
-              }();
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, evac_vals, renv, facts, chkf, ndgen, nmem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, std::vector<AlVal>{
-                  fn,
-                  blk,
-                  al_fx_add(pc, int64_t{1}),
-                  nenv,
-                  al_at_c<4>(st),
-                  al_at_c<5>(st),
-                  rest_astk,
-                  ngen,
-                  ndgen,
-                  nagen,
-                  nmem,
-                  nhp,
-                  al_at_c<12>(st),
-                  (al_at_c<13>(st) - int64_t{1}),
-                  (al_at_c<14>(st) + int64_t{1}),
-                  mdata,
-                  fmap,
-                  chkf,
-                  al_at_c<18>(st),
-                  al_at_c<19>(st),
-                  nasize,
-                  al_at_c<21>(st),
-                });
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("h.fuel"))) {
-        const auto [ok1, amt] = [&]() -> std::tuple<AlVal, AlVal> {
-          if (al_is_null(args)) {
-            return std::make_tuple(true, int64_t{1});
-          } else {
-            const auto [okv, fv] = xaire_eval_op(al_nth(int64_t{0}, args), env, mdata, vt);
-            if (al_is_null(okv)) {
-              return std::make_tuple(nullptr, fv);
-            } else {
-              const auto iv = xaire_unwrap_strict_int(fv);
-              if (al_is_int(iv)) {
-                return std::make_tuple(true, iv);
-              } else {
-                return std::make_tuple(nullptr, al_list(al_sym("trap"), "type", "h.fuel expects integer amount"));
-              }
-            }
-          }
-        }();
-        if (al_is_null(ok1)) {
-          return al_values(nullptr, amt);
-        } else if (amt < int64_t{0}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "bounds", "h.fuel negative amount"));
-        } else {
-          const auto cost = al_if((amt > int64_t{0}), [&]() { return amt; }, [&]() { return int64_t{1}; });
-          const auto nf = (xaire_st_fuel(st) - cost);
-          if (nf < int64_t{0}) {
-            return al_values(nullptr, al_list(al_sym("trap"), "fuel", "h.fuel exhausted"));
-          } else {
-            return al_values(true, std::vector<AlVal>{
-              fn,
-              blk,
-              al_fx_add(pc, int64_t{1}),
-              env,
-              al_at_c<4>(st),
-              al_at_c<5>(st),
-              astk,
-              ngen,
-              dgen,
-              al_at_c<9>(st),
-              mem,
-              al_at_c<11>(st),
-              al_at_c<12>(st),
-              nf,
-              (al_at_c<14>(st) + cost),
-              mdata,
-              fmap,
-              chkf,
-              al_at_c<18>(st),
-              al_at_c<19>(st),
-              al_at_c<20>(st),
-              al_at_c<21>(st),
-            });
-          }
-        }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
 }
 
 /// AIR-H `h.case` dispatch and the `call`/`call.clo`/`call.ext`/`call.rt`/`h.mv.call` call family.
@@ -3762,132 +3752,31 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
 // local
 // effects: (!io !try)
 [[nodiscard]] AlVal xaire_exec_l_int(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("l.add")) || al_equal(xar_case_k, al_sym("l.sub")) || al_equal(xar_case_k, al_sym("l.mul")) || al_equal(xar_case_k, al_sym("l.and")) || al_equal(xar_case_k, al_sym("l.or")) || al_equal(xar_case_k, al_sym("l.xor")) || al_equal(xar_case_k, al_sym("l.shl")) || al_equal(xar_case_k, al_sym("l.shr")) || al_equal(xar_case_k, al_sym("l.sar")) || al_equal(xar_case_k, al_sym("l.sdiv")) || al_equal(xar_case_k, al_sym("l.udiv")) || al_equal(xar_case_k, al_sym("l.srem")) || al_equal(xar_case_k, al_sym("l.urem")) || al_equal(xar_case_k, al_sym("l.mulh")) || al_equal(xar_case_k, al_sym("l.umulh")) || al_equal(xar_case_k, al_sym("l.rotr32"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("l.add")) || al_equal(xar_case_k, al_sym("l.sub")) || al_equal(xar_case_k, al_sym("l.mul")) || al_equal(xar_case_k, al_sym("l.and")) || al_equal(xar_case_k, al_sym("l.or")) || al_equal(xar_case_k, al_sym("l.xor")) || al_equal(xar_case_k, al_sym("l.shl")) || al_equal(xar_case_k, al_sym("l.shr")) || al_equal(xar_case_k, al_sym("l.sar")) || al_equal(xar_case_k, al_sym("l.sdiv")) || al_equal(xar_case_k, al_sym("l.udiv")) || al_equal(xar_case_k, al_sym("l.srem")) || al_equal(xar_case_k, al_sym("l.urem")) || al_equal(xar_case_k, al_sym("l.mulh")) || al_equal(xar_case_k, al_sym("l.umulh")) || al_equal(xar_case_k, al_sym("l.rotr32"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+      } else {
+        const auto w = al_if(al_is_pair(dsts), [&]() { return xaire_type_bits(al_nth(int64_t{1}, al_head(dsts))); }, [&]() { return int64_t{64}; });
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
         } else {
-          const auto w = al_if(al_is_pair(dsts), [&]() { return xaire_type_bits(al_nth(int64_t{1}, al_head(dsts))); }, [&]() { return int64_t{64}; });
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
+          const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, ia);
           } else {
-            const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, ia);
+            const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, ib);
             } else {
-              const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, ib);
+              const auto [ok3, res] = xaire_eval_l_int2(op, ia, ib, w);
+              if (al_is_null(ok3)) {
+                return al_values(nullptr, res);
               } else {
-                const auto [ok3, res] = xaire_eval_l_int2(op, ia, ib, w);
-                if (al_is_null(ok3)) {
-                  return al_values(nullptr, res);
-                } else {
-                  const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok4)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.add.ovf")) || al_equal(xar_case_k, al_sym("l.sub.ovf")) || al_equal(xar_case_k, al_sym("l.mul.ovf")) || al_equal(xar_case_k, al_sym("l.add.c")) || al_equal(xar_case_k, al_sym("l.sub.c"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, ia);
-            } else {
-              const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, ib);
-              } else {
-                const auto [ok3, res] = xaire_eval_l_ovf(op, ia, ib);
-                if (al_is_null(ok3)) {
-                  return al_values(nullptr, res);
-                } else {
-                  const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, res, env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                  if (al_is_null(ok4)) {
-                    return al_values(nullptr, nenv);
-                  } else {
-                    return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-                  }
-                }
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.not")) || al_equal(xar_case_k, al_sym("l.neg")) || al_equal(xar_case_k, al_sym("l.popcnt")) || al_equal(xar_case_k, al_sym("l.clz")) || al_equal(xar_case_k, al_sym("l.ctz")) || al_equal(xar_case_k, al_sym("l.bswap"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 arg")));
-        } else {
-          const auto w = al_if(al_is_pair(dsts), [&]() { return xaire_type_bits(al_nth(int64_t{1}, al_head(dsts))); }, [&]() { return int64_t{64}; });
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [ok1, a] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, a);
-            } else {
-              const auto rv = [&]() -> AlVal {
-                if (al_equal(op, "l.not")) {
-                  return xaire_int_wrap(xaire_u64_not(a, w), w);
-                } else if (al_equal(op, "l.neg")) {
-                  return xaire_int_wrap((int64_t{0} - a), w);
-                } else if (al_equal(op, "l.popcnt")) {
-                  return xaire_popcnt(a, w);
-                } else if (al_equal(op, "l.clz")) {
-                  return xaire_clz64(a);
-                } else if (al_equal(op, "l.ctz")) {
-                  return xaire_ctz64(a);
-                } else {
-                  return xaire_bswap(a, w);
-                }
-              }();
-              const auto res = xaire_mk_int_typed(
-                rv,
-                al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; })
-              );
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.eq")) || al_equal(xar_case_k, al_sym("l.ne")) || al_equal(xar_case_k, al_sym("l.lt")) || al_equal(xar_case_k, al_sym("l.le")) || al_equal(xar_case_k, al_sym("l.gt")) || al_equal(xar_case_k, al_sym("l.ge")) || al_equal(xar_case_k, al_sym("l.ult")) || al_equal(xar_case_k, al_sym("l.ule")) || al_equal(xar_case_k, al_sym("l.ugt")) || al_equal(xar_case_k, al_sym("l.uge"))) {
-        if (xaire_list_len(args) < int64_t{2}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, ia);
-            } else {
-              const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, ib);
-              } else {
-                const auto res = xaire_eval_l_cmp(op, ia, ib);
-                const auto [ok3, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-                if (al_is_null(ok3)) {
+                const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok4)) {
                   return al_values(nullptr, nenv);
                 } else {
                   return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
@@ -3896,15 +3785,70 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             }
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("l.select"))) {
-        if (xaire_list_len(args) < int64_t{3}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.select expects 3 args"));
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.add.ovf")) || al_equal(xar_case_k, al_sym("l.sub.ovf")) || al_equal(xar_case_k, al_sym("l.mul.ovf")) || al_equal(xar_case_k, al_sym("l.add.c")) || al_equal(xar_case_k, al_sym("l.sub.c"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
         } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
+          const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, ia);
           } else {
-            const auto res = al_if(al_truthy(xaire_b1_true_p(al_nth(int64_t{0}, vals))), [&]() { return al_nth(int64_t{1}, vals); }, [&]() { return al_nth(int64_t{2}, vals); });
+            const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, ib);
+            } else {
+              const auto [ok3, res] = xaire_eval_l_ovf(op, ia, ib);
+              if (al_is_null(ok3)) {
+                return al_values(nullptr, res);
+              } else {
+                const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, res, env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+                if (al_is_null(ok4)) {
+                  return al_values(nullptr, nenv);
+                } else {
+                  return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+                }
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.not")) || al_equal(xar_case_k, al_sym("l.neg")) || al_equal(xar_case_k, al_sym("l.popcnt")) || al_equal(xar_case_k, al_sym("l.clz")) || al_equal(xar_case_k, al_sym("l.ctz")) || al_equal(xar_case_k, al_sym("l.bswap"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 arg")));
+      } else {
+        const auto w = al_if(al_is_pair(dsts), [&]() { return xaire_type_bits(al_nth(int64_t{1}, al_head(dsts))); }, [&]() { return int64_t{64}; });
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [ok1, a] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, a);
+          } else {
+            const auto rv = [&]() -> AlVal {
+              if (al_equal(op, "l.not")) {
+                return xaire_int_wrap(xaire_u64_not(a, w), w);
+              } else if (al_equal(op, "l.neg")) {
+                return xaire_int_wrap((int64_t{0} - a), w);
+              } else if (al_equal(op, "l.popcnt")) {
+                return xaire_popcnt(a, w);
+              } else if (al_equal(op, "l.clz")) {
+                return xaire_clz64(a);
+              } else if (al_equal(op, "l.ctz")) {
+                return xaire_ctz64(a);
+              } else {
+                return xaire_bswap(a, w);
+              }
+            }();
+            const auto res = xaire_mk_int_typed(
+              rv,
+              al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; })
+            );
             const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
             if (al_is_null(ok2)) {
               return al_values(nullptr, nenv);
@@ -3913,270 +3857,312 @@ inline AlVal al_write_stdout(const std::string&) { return nullptr; }
             }
           }
         }
-      } else if (al_equal(xar_case_k, al_sym("l.zext")) || al_equal(xar_case_k, al_sym("l.sext")) || al_equal(xar_case_k, al_sym("l.trunc"))) {
-        const auto dty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; });
-        const auto mr = xaire_extract_mty_and_rest(args, dty);
-        const auto mty = al_head(mr);
-        const auto rem = al_tail(mr);
-        if (xaire_list_len(rem) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 operand")));
-        } else {
-          const auto sty = xaire_op_val_type(al_head(rem), vt);
-          const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [ok1, raw] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(ok1)) {
-              return al_values(nullptr, raw);
-            } else {
-              const auto sw = xaire_type_bits(sty);
-              const auto dw = xaire_type_bits(mty);
-              const auto rv = [&]() -> AlVal {
-                if (al_equal(op, "l.zext")) {
-                  return xaire_int_wrap(xaire_uwrap(raw, sw), dw);
-                } else if (al_equal(op, "l.sext")) {
-                  return xaire_int_wrap(xaire_int_wrap(raw, sw), dw);
-                } else {
-                  return xaire_int_wrap(xaire_uwrap(raw, dw), dw);
-                }
-              }();
-              const auto res = xaire_mk_int_typed(rv, mty);
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
-}
-
-/// AIR-L `l.bitcast`, `l.val.bits` tagged-word hashing, `l.fix.word` and the float arithmetic/conversion ops.
-// local
-// effects: (!io !try)
-[[nodiscard]] AlVal xaire_exec_l_conv(XaaeAnyList inst, XaaeState st) {
-  return xaire_with_inst_ctx(
-    [&]() -> AlVal {
-      const auto xar_case_k = al_head(inst);
-      if (al_equal(xar_case_k, al_sym("l.bitcast"))) {
-        const auto dty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; });
-        const auto mr = xaire_extract_mty_and_rest(args, dty);
-        const auto mty = al_head(mr);
-        const auto rem = al_tail(mr);
-        if (xaire_list_len(rem) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.bitcast expects 1 operand"));
-        } else {
-          const auto sty = xaire_op_val_type(al_head(rem), vt);
-          const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto v0 = al_nth(int64_t{0}, vals);
-            const auto [okr, res] = [&]() -> std::tuple<AlVal, AlVal> {
-              if (al_equal(mty, "f64") &&
-                (al_equal(sty, "i64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
-                const auto [oki, iv] = xaire_req_int(v0, op);
-                if (al_is_null(oki)) {
-                  return std::make_tuple(nullptr, iv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_f64(xaire_bits_to_f64(iv)));
-                }
-              } else if (al_equal(mty, "i64") &&
-                (al_equal(sty, "f64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-f64"))))) {
-                const auto [okf, fv] = xaire_req_f64(v0, op);
-                if (al_is_null(okf)) {
-                  return std::make_tuple(nullptr, fv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_i64(xaire_f64_to_bits(fv)));
-                }
-              } else if (al_equal(mty, "f32") &&
-                (al_equal(sty, "i32") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
-                const auto [oki, iv] = xaire_req_int(v0, op);
-                if (al_is_null(oki)) {
-                  return std::make_tuple(nullptr, iv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_f64(xaire_bits32_to_f64(iv)));
-                }
-              } else if (al_equal(mty, "i32") &&
-                (al_equal(sty, "f32") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-f64"))))) {
-                const auto [okf, fv] = xaire_req_f64(v0, op);
-                if (al_is_null(okf)) {
-                  return std::make_tuple(nullptr, fv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_int_typed(xaire_f64_to_bits32(fv), "i32"));
-                }
-              } else if (al_equal(mty, "ptr") &&
-                (al_equal(sty, "i64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
-                const auto [oki, iv] = xaire_req_int(v0, op);
-                if (al_is_null(oki)) {
-                  return std::make_tuple(nullptr, iv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_ptr(iv));
-                }
-              } else if (al_equal(mty, "i64") &&
-                (al_equal(sty, "ptr") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-ptr"))))) {
-                const auto [oki, iv] = xaire_req_int(v0, op);
-                if (al_is_null(oki)) {
-                  return std::make_tuple(nullptr, iv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_i64(iv));
-                }
-              } else if (al_equal(mty, "i64") && (al_equal(sty, "val") || (!al_truthy(xaire_raw_p(v0))))) {
-                const auto [okd, dv] = xaire_deref(v0, dgen);
-                if (al_is_null(okd)) {
-                  return std::make_tuple(nullptr, dv);
-                } else {
-                  return std::make_tuple(true, xaire_mk_i64(xaire_val_to_word64(dv)));
-                }
-              } else if (al_equal(mty, "val") &&
-                (al_equal(sty, "i64") ||
-                  al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))) ||
-                  al_truthy(xaire_tag_head_p(v0, al_sym("xaire-ptr"))))) {
-                const auto [oki, iv] = xaire_req_int(v0, op);
-                if (al_is_null(oki)) {
-                  return std::make_tuple(nullptr, iv);
-                } else {
-                  return std::make_tuple(true, xaire_word64_to_val(xaire_uwrap(iv, int64_t{64})));
-                }
-              } else {
-                return std::make_tuple(true, v0);
-              }
-            }();
-            if (al_is_null(okr)) {
-              return al_values(nullptr, res);
-            } else {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.val.bits"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.val.bits expects 1 operand"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
-            if (al_is_null(okd)) {
-              return al_values(nullptr, dv);
-            } else {
-              const auto w64 = [&]() -> AlVal {
-                if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) ||
-                  al_truthy(xaire_tag_head_p(dv, al_sym("xaire-ptr"))) ||
-                  al_truthy(xaire_tag_head_p(dv, al_sym("xaire-i64"))) ||
-                  al_truthy(xaire_tag_head_p(dv, al_sym("xaire-f64"))) ||
-                  al_truthy(xaire_tag_head_p(dv, al_sym("xaire-b1"))) ||
-                  al_is_null(dv) ||
-                  al_eq(dv, true) ||
-                  al_truthy(xaire_fixnum_p(dv))) {
-                  return xaire_val_to_word64(dv);
-                } else if (al_is_int(dv)) {
-                  return ((xaire_str_hash56(al_cat("B:", al_str(dv))) * int64_t{8}) + int64_t{6});
-                } else if (al_is_sym(dv)) {
-                  return ((xaire_str_hash56(al_cat("S:", al_str(dv))) * int64_t{8}) + int64_t{3});
-                } else if (al_is_str(dv)) {
-                  return ((xaire_str_hash56(al_cat("T:", dv)) * int64_t{8}) + int64_t{2});
-                } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-clo")))) {
-                  return ((xaire_str_hash56(al_cat("C:", al_format_sexp(dv))) * int64_t{8}) + int64_t{4});
-                } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-hamt-fallback")))) {
-                  return int64_t{341};
-                } else if (al_is_f64(dv)) {
-                  return ((xaire_str_hash56(al_cat("F:", al_str(xaire_f64_to_bits(dv)))) * int64_t{8}) + int64_t{5});
-                } else if (al_is_pair(dv) && (!al_truthy(xaire_raw_p(dv))) && (!al_truthy(xaire_special_val_p(dv)))) {
-                  return ((xaire_str_hash56(al_cat("P:", xaire_format_val(dv))) * int64_t{8}) + int64_t{1});
-                } else {
-                  const auto [okt, tg] = xaire_val_tag(dv, dgen, mem);
-                  if (al_truthy(okt) && al_is_int(tg) && (tg >= int64_t{1}) && (tg <= int64_t{6})) {
-                    return ((xaire_str_hash56(al_cat("V:", xaire_format_val(dv))) * int64_t{8}) + tg);
-                  } else {
-                    return int64_t{0};
-                  }
-                }
-              }();
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(xaire_mk_i64(w64)),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.fix.word"))) {
-        if (xaire_list_len(args) < int64_t{1}) {
-          return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.fix.word expects 1 operand"));
-        } else {
-          const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
-          if (al_is_null(ok)) {
-            return al_values(nullptr, vals);
-          } else {
-            const auto [oki, w] = xaire_req_int(al_nth(int64_t{0}, vals), op);
-            if (al_is_null(oki)) {
-              return al_values(nullptr, w);
-            } else {
-              const auto [ok2, nenv] = xaire_bind_dsts_loop(
-                dsts,
-                al_list(xaire_fix_word_to_val(w)),
-                env,
-                facts,
-                chkf,
-                dgen,
-                mem,
-                al_at_c<1>(fn)
-              );
-              if (al_is_null(ok2)) {
-                return al_values(nullptr, nenv);
-              } else {
-                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
-              }
-            }
-          }
-        }
-      } else if (al_equal(xar_case_k, al_sym("l.fadd")) || al_equal(xar_case_k, al_sym("l.fsub")) || al_equal(xar_case_k, al_sym("l.fmul")) || al_equal(xar_case_k, al_sym("l.fdiv")) || al_equal(xar_case_k, al_sym("l.fsqrt")) || al_equal(xar_case_k, al_sym("l.ffloor")) || al_equal(xar_case_k, al_sym("l.fceil")) || al_equal(xar_case_k, al_sym("l.ftrunc")) || al_equal(xar_case_k, al_sym("l.fma")) || al_equal(xar_case_k, al_sym("l.fmsub")) || al_equal(xar_case_k, al_sym("l.fmin")) || al_equal(xar_case_k, al_sym("l.fmax")) || al_equal(xar_case_k, al_sym("l.cvt.i64.f64")) || al_equal(xar_case_k, al_sym("l.cvt.f64.i64")) || al_equal(xar_case_k, al_sym("l.cvt.f32.f64")) || al_equal(xar_case_k, al_sym("l.cvt.f64.f32")) || al_equal(xar_case_k, al_sym("l.f16.widen")) || al_equal(xar_case_k, al_sym("l.f16.narrow"))) {
-        const auto d0ty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "f64"; });
+    } else if (al_equal(xar_case_k, al_sym("l.eq")) || al_equal(xar_case_k, al_sym("l.ne")) || al_equal(xar_case_k, al_sym("l.lt")) || al_equal(xar_case_k, al_sym("l.le")) || al_equal(xar_case_k, al_sym("l.gt")) || al_equal(xar_case_k, al_sym("l.ge")) || al_equal(xar_case_k, al_sym("l.ult")) || al_equal(xar_case_k, al_sym("l.ule")) || al_equal(xar_case_k, al_sym("l.ugt")) || al_equal(xar_case_k, al_sym("l.uge"))) {
+      if (xaire_list_len(args) < int64_t{2}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 2 args")));
+      } else {
         const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
         if (al_is_null(ok)) {
           return al_values(nullptr, vals);
         } else {
-          const auto [ok3, res] = xaire_eval_l_float(op, vals, d0ty);
-          if (al_is_null(ok3)) {
-            return al_values(nullptr, res);
+          const auto [ok1, ia] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, ia);
           } else {
-            const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
-            if (al_is_null(ok4)) {
+            const auto [ok2, ib] = xaire_req_int(al_nth(int64_t{1}, vals), op);
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, ib);
+            } else {
+              const auto res = xaire_eval_l_cmp(op, ia, ib);
+              const auto [ok3, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+              if (al_is_null(ok3)) {
+                return al_values(nullptr, nenv);
+              } else {
+                return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+              }
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.select"))) {
+      if (xaire_list_len(args) < int64_t{3}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.select expects 3 args"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto res = al_if(al_truthy(xaire_b1_true_p(al_nth(int64_t{0}, vals))), [&]() { return al_nth(int64_t{1}, vals); }, [&]() { return al_nth(int64_t{2}, vals); });
+          const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+          if (al_is_null(ok2)) {
+            return al_values(nullptr, nenv);
+          } else {
+            return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.zext")) || al_equal(xar_case_k, al_sym("l.sext")) || al_equal(xar_case_k, al_sym("l.trunc"))) {
+      const auto dty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; });
+      const auto mr = xaire_extract_mty_and_rest(args, dty);
+      const auto mty = al_head(mr);
+      const auto rem = al_tail(mr);
+      if (xaire_list_len(rem) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", al_cat(op, " expects 1 operand")));
+      } else {
+        const auto sty = xaire_op_val_type(al_head(rem), vt);
+        const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [ok1, raw] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(ok1)) {
+            return al_values(nullptr, raw);
+          } else {
+            const auto sw = xaire_type_bits(sty);
+            const auto dw = xaire_type_bits(mty);
+            const auto rv = [&]() -> AlVal {
+              if (al_equal(op, "l.zext")) {
+                return xaire_int_wrap(xaire_uwrap(raw, sw), dw);
+              } else if (al_equal(op, "l.sext")) {
+                return xaire_int_wrap(xaire_int_wrap(raw, sw), dw);
+              } else {
+                return xaire_int_wrap(xaire_uwrap(raw, dw), dw);
+              }
+            }();
+            const auto res = xaire_mk_int_typed(rv, mty);
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+            if (al_is_null(ok2)) {
               return al_values(nullptr, nenv);
             } else {
               return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
             }
           }
         }
-      } else {
-        return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
       }
-    }()
-  );
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
+}
+
+/// AIR-L `l.bitcast`, `l.val.bits` tagged-word hashing, `l.fix.word` and the float arithmetic/conversion ops.
+// local
+// effects: (!io !try)
+[[nodiscard]] AlVal xaire_exec_l_conv(XaaeAnyList inst, XaaeState st) {
+  return xaire_with_inst_ctx([&]() -> AlVal {
+    const auto xar_case_k = al_head(inst);
+    if (al_equal(xar_case_k, al_sym("l.bitcast"))) {
+      const auto dty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "i64"; });
+      const auto mr = xaire_extract_mty_and_rest(args, dty);
+      const auto mty = al_head(mr);
+      const auto rem = al_tail(mr);
+      if (xaire_list_len(rem) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.bitcast expects 1 operand"));
+      } else {
+        const auto sty = xaire_op_val_type(al_head(rem), vt);
+        const auto [ok, vals] = xaire_eval_ops(rem, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto v0 = al_nth(int64_t{0}, vals);
+          const auto [okr, res] = [&]() -> std::tuple<AlVal, AlVal> {
+            if (al_equal(mty, "f64") &&
+              (al_equal(sty, "i64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
+              const auto [oki, iv] = xaire_req_int(v0, op);
+              if (al_is_null(oki)) {
+                return std::make_tuple(nullptr, iv);
+              } else {
+                return std::make_tuple(true, xaire_mk_f64(xaire_bits_to_f64(iv)));
+              }
+            } else if (al_equal(mty, "i64") &&
+              (al_equal(sty, "f64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-f64"))))) {
+              const auto [okf, fv] = xaire_req_f64(v0, op);
+              if (al_is_null(okf)) {
+                return std::make_tuple(nullptr, fv);
+              } else {
+                return std::make_tuple(true, xaire_mk_i64(xaire_f64_to_bits(fv)));
+              }
+            } else if (al_equal(mty, "f32") &&
+              (al_equal(sty, "i32") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
+              const auto [oki, iv] = xaire_req_int(v0, op);
+              if (al_is_null(oki)) {
+                return std::make_tuple(nullptr, iv);
+              } else {
+                return std::make_tuple(true, xaire_mk_f64(xaire_bits32_to_f64(iv)));
+              }
+            } else if (al_equal(mty, "i32") &&
+              (al_equal(sty, "f32") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-f64"))))) {
+              const auto [okf, fv] = xaire_req_f64(v0, op);
+              if (al_is_null(okf)) {
+                return std::make_tuple(nullptr, fv);
+              } else {
+                return std::make_tuple(true, xaire_mk_int_typed(xaire_f64_to_bits32(fv), "i32"));
+              }
+            } else if (al_equal(mty, "ptr") &&
+              (al_equal(sty, "i64") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))))) {
+              const auto [oki, iv] = xaire_req_int(v0, op);
+              if (al_is_null(oki)) {
+                return std::make_tuple(nullptr, iv);
+              } else {
+                return std::make_tuple(true, xaire_mk_ptr(iv));
+              }
+            } else if (al_equal(mty, "i64") &&
+              (al_equal(sty, "ptr") || al_truthy(xaire_tag_head_p(v0, al_sym("xaire-ptr"))))) {
+              const auto [oki, iv] = xaire_req_int(v0, op);
+              if (al_is_null(oki)) {
+                return std::make_tuple(nullptr, iv);
+              } else {
+                return std::make_tuple(true, xaire_mk_i64(iv));
+              }
+            } else if (al_equal(mty, "i64") && (al_equal(sty, "val") || (!al_truthy(xaire_raw_p(v0))))) {
+              const auto [okd, dv] = xaire_deref(v0, dgen);
+              if (al_is_null(okd)) {
+                return std::make_tuple(nullptr, dv);
+              } else {
+                return std::make_tuple(true, xaire_mk_i64(xaire_val_to_word64(dv)));
+              }
+            } else if (al_equal(mty, "val") &&
+              (al_equal(sty, "i64") ||
+                al_truthy(xaire_tag_head_p(v0, al_sym("xaire-i64"))) ||
+                al_truthy(xaire_tag_head_p(v0, al_sym("xaire-ptr"))))) {
+              const auto [oki, iv] = xaire_req_int(v0, op);
+              if (al_is_null(oki)) {
+                return std::make_tuple(nullptr, iv);
+              } else {
+                return std::make_tuple(true, xaire_word64_to_val(xaire_uwrap(iv, int64_t{64})));
+              }
+            } else {
+              return std::make_tuple(true, v0);
+            }
+          }();
+          if (al_is_null(okr)) {
+            return al_values(nullptr, res);
+          } else {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.val.bits"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.val.bits expects 1 operand"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [okd, dv] = xaire_deref(al_nth(int64_t{0}, vals), dgen);
+          if (al_is_null(okd)) {
+            return al_values(nullptr, dv);
+          } else {
+            const auto w64 = [&]() -> AlVal {
+              if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-href"))) ||
+                al_truthy(xaire_tag_head_p(dv, al_sym("xaire-ptr"))) ||
+                al_truthy(xaire_tag_head_p(dv, al_sym("xaire-i64"))) ||
+                al_truthy(xaire_tag_head_p(dv, al_sym("xaire-f64"))) ||
+                al_truthy(xaire_tag_head_p(dv, al_sym("xaire-b1"))) ||
+                al_is_null(dv) ||
+                al_eq(dv, true) ||
+                al_truthy(xaire_fixnum_p(dv))) {
+                return xaire_val_to_word64(dv);
+              } else if (al_is_int(dv)) {
+                return ((xaire_str_hash56(al_cat("B:", al_str(dv))) * int64_t{8}) + int64_t{6});
+              } else if (al_is_sym(dv)) {
+                return ((xaire_str_hash56(al_cat("S:", al_str(dv))) * int64_t{8}) + int64_t{3});
+              } else if (al_is_str(dv)) {
+                return ((xaire_str_hash56(al_cat("T:", dv)) * int64_t{8}) + int64_t{2});
+              } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-clo")))) {
+                return ((xaire_str_hash56(al_cat("C:", al_format_sexp(dv))) * int64_t{8}) + int64_t{4});
+              } else if (al_truthy(xaire_tag_head_p(dv, al_sym("xaire-hamt-fallback")))) {
+                return int64_t{341};
+              } else if (al_is_f64(dv)) {
+                return ((xaire_str_hash56(al_cat("F:", al_str(xaire_f64_to_bits(dv)))) * int64_t{8}) + int64_t{5});
+              } else if (al_is_pair(dv) && (!al_truthy(xaire_raw_p(dv))) && (!al_truthy(xaire_special_val_p(dv)))) {
+                return ((xaire_str_hash56(al_cat("P:", xaire_format_val(dv))) * int64_t{8}) + int64_t{1});
+              } else {
+                const auto [okt, tg] = xaire_val_tag(dv, dgen, mem);
+                if (al_truthy(okt) && al_is_int(tg) && (tg >= int64_t{1}) && (tg <= int64_t{6})) {
+                  return ((xaire_str_hash56(al_cat("V:", xaire_format_val(dv))) * int64_t{8}) + tg);
+                } else {
+                  return int64_t{0};
+                }
+              }
+            }();
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(xaire_mk_i64(w64)),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.fix.word"))) {
+      if (xaire_list_len(args) < int64_t{1}) {
+        return al_values(nullptr, al_list(al_sym("trap"), "arity", "l.fix.word expects 1 operand"));
+      } else {
+        const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+        if (al_is_null(ok)) {
+          return al_values(nullptr, vals);
+        } else {
+          const auto [oki, w] = xaire_req_int(al_nth(int64_t{0}, vals), op);
+          if (al_is_null(oki)) {
+            return al_values(nullptr, w);
+          } else {
+            const auto [ok2, nenv] = xaire_bind_dsts_loop(
+              dsts,
+              al_list(xaire_fix_word_to_val(w)),
+              env,
+              facts,
+              chkf,
+              dgen,
+              mem,
+              al_at_c<1>(fn)
+            );
+            if (al_is_null(ok2)) {
+              return al_values(nullptr, nenv);
+            } else {
+              return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+            }
+          }
+        }
+      }
+    } else if (al_equal(xar_case_k, al_sym("l.fadd")) || al_equal(xar_case_k, al_sym("l.fsub")) || al_equal(xar_case_k, al_sym("l.fmul")) || al_equal(xar_case_k, al_sym("l.fdiv")) || al_equal(xar_case_k, al_sym("l.fsqrt")) || al_equal(xar_case_k, al_sym("l.ffloor")) || al_equal(xar_case_k, al_sym("l.fceil")) || al_equal(xar_case_k, al_sym("l.ftrunc")) || al_equal(xar_case_k, al_sym("l.fma")) || al_equal(xar_case_k, al_sym("l.fmsub")) || al_equal(xar_case_k, al_sym("l.fmin")) || al_equal(xar_case_k, al_sym("l.fmax")) || al_equal(xar_case_k, al_sym("l.cvt.i64.f64")) || al_equal(xar_case_k, al_sym("l.cvt.f64.i64")) || al_equal(xar_case_k, al_sym("l.cvt.f32.f64")) || al_equal(xar_case_k, al_sym("l.cvt.f64.f32")) || al_equal(xar_case_k, al_sym("l.f16.widen")) || al_equal(xar_case_k, al_sym("l.f16.narrow"))) {
+      const auto d0ty = al_if(al_is_pair(dsts), [&]() { return al_nth(int64_t{1}, al_head(dsts)); }, [&]() { return "f64"; });
+      const auto [ok, vals] = xaire_eval_ops(args, env, mdata, vt);
+      if (al_is_null(ok)) {
+        return al_values(nullptr, vals);
+      } else {
+        const auto [ok3, res] = xaire_eval_l_float(op, vals, d0ty);
+        if (al_is_null(ok3)) {
+          return al_values(nullptr, res);
+        } else {
+          const auto [ok4, nenv] = xaire_bind_dsts_loop(dsts, al_list(res), env, facts, chkf, dgen, mem, al_at_c<1>(fn));
+          if (al_is_null(ok4)) {
+            return al_values(nullptr, nenv);
+          } else {
+            return al_values(true, xaire_st_with_pc(st, fn, blk, al_fx_add(pc, int64_t{1}), nenv));
+          }
+        }
+      }
+    } else {
+      return al_values(nullptr, al_list(al_sym("trap"), "user", al_cat("unsupported instruction: ", op)));
+    }
+  }());
 }
 
 /// AIR-L float compare, cycle counter, closure self, CPU feature probe and raw pointer/word conversions.

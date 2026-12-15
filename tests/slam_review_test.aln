@@ -603,7 +603,8 @@
                       (match (s/ukf-step-batch o st mp ukf-id-batch q0 ukf6-proj2-batch z2 r2 -1 -7)
                         ((r/Err _) t) ((r/Ok _) nil)))))
     (and ok-6x2 ok-ang ok-m3 ok-ill ok-hi ok-kap ok-huge ok-rej
-         (ukf-m1-chol6-regression o) (ukf-scale-and-spd2-regressions o) (ukf-6x2-consistency-regressions o))))
+         (ukf-m1-chol6-regression o) (ukf-scale-and-spd2-regressions o) (ukf-6x2-consistency-regressions o)
+         (ukf-exact-chol6-regression o))))
 
 ;; Batch observation helper for extreme-scale correlated 6x2 UKF posterior regression.
 (def- corr-obs-loop ((pts f64-vec) (rows i64) (k i64) (out !f64-vec)) -> f64-vec
@@ -696,6 +697,23 @@
     (match (s/ukf-step-batch o (s/make-ukfstate x p) mp ukf-id-batch q m1-obs-batch z rn -1 -1)
       ((r/Err _) t)
       ((r/Ok _) nil))))
+
+;; Pins exact-division 6x6 Cholesky on the 6x2 fast path: rank-5 integer priors fail and an integer SPD prior keeps 9f1a998 bits.
+(def- ukf-exact-chol6-regression ((o s/SlamLimits)) -> bool
+  (let* ((mp (s/make-merweparams 0.7 2.0 0.0)) (q (diag6-pair 0.01 0 0 0.0)) (x (f64-vec-make 6 0.0))
+         (z (f64-vec-from-list (list 0.1 -0.1))) (rn (f64-vec-from-list (list 0.01 0.0 0.0 0.01)))
+         (s1 (f64-vec-from-list (list 24.0 9.0 -8.0 2.0 4.0 15.0 9.0 37.0 -19.0 -9.0 8.0 0.0 -8.0 -19.0 27.0 16.0 -8.0 -2.0
+                                      2.0 -9.0 16.0 22.0 13.0 -11.0 4.0 8.0 -8.0 13.0 31.0 -22.0 15.0 0.0 -2.0 -11.0 -22.0 30.0)))
+         (s2 (f64-vec-from-list (list 30.0 -8.0 -9.0 -11.0 11.0 10.0 -8.0 37.0 8.0 3.0 -13.0 3.0 -9.0 8.0 37.0 9.0 2.0 0.0
+                                      -11.0 3.0 9.0 31.0 -16.0 -14.0 11.0 -13.0 2.0 -16.0 15.0 8.0 10.0 3.0 0.0 -14.0 8.0 27.0)))
+         (p7 (f64-vec-from-list (list 7.0 0.0 1.0 -1.0 0.0 1.0 0.0 7.0 -1.0 0.0 1.0 -1.0 1.0 -1.0 7.0 1.0 -1.0 0.0
+                                      -1.0 0.0 1.0 7.0 0.0 1.0 0.0 1.0 -1.0 0.0 7.0 -1.0 1.0 -1.0 0.0 1.0 -1.0 7.0))))
+    (and (match (s/ukf-step-batch o (s/make-ukfstate x s1) mp ukf-id-batch q ukf6-proj2-batch z rn -1 -1) ((r/Err _) t) ((r/Ok _) nil))
+         (match (s/ukf-step-batch o (s/make-ukfstate x s2) mp ukf-id-batch q ukf6-proj2-batch z rn -1 -1) ((r/Err _) t) ((r/Ok _) nil))
+         (match (s/ukf-step-batch o (s/make-ukfstate x p7) mp ukf-id-batch q ukf6-proj2-batch z rn -1 -1)
+           ((r/Err _) nil)
+           ((r/Ok u) (let ((c (s/ukfstate-cov (s/ukfupdate-state u))))
+                       (and (= (f64->bits (at c 2)) 4564212176201545728) (= (f64->bits (at c 22)) 4356604586471695730))))))))
 
 ;; Relative closeness that rejects NaN and treats both-zero as equal.
 (def- rel-close? ((a f64) (b f64) (tol f64)) -> bool

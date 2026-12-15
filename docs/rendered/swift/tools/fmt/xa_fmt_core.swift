@@ -972,338 +972,319 @@ func xafParseAttachFast(_ single: Any?, _ loop: Any?, _ attach: Any?, _ src: Any
 /// Generate both readers from one scanner so full and streaming mode recognize identical tokens.
 // macro
 func xafDefineParseLoop(_ single: Any?, _ loop: Any?, _ attach: Any?) -> Any? {
-    return [
-        "def-",
-        loop,
+    return ["def-", loop, [
+        ["src", "str"],
+        ["i", "i64"],
+        ["n", "i64"],
+        ["ls", "i64"],
+        ["frames", ["list", "vec"]],
+        ["quotes", ["list", "vec"]],
+        ["ritems", ["list", "vec"]]
+    ], ["bind", ["triv", "p", "ls1"], [
+        "if",
         [
-            ["src", "str"],
-            ["i", "i64"],
-            ["n", "i64"],
-            ["ls", "i64"],
-            ["frames", ["list", "vec"]],
-            ["quotes", ["list", "vec"]],
-            ["ritems", ["list", "vec"]]
+            "and",
+            ["fx<", "i", "n"],
+            ["let", [["c0", ["byte", "src", "i"]]], ["and", ["fx>", "c0", 32], ["not", ["fx=", "c0", 59]]]]
+        ],
+        ["values", nil, "i", "ls"],
+        ["xaf-scan-trivia-loop", "src", "i", "n", 0, "ls", nil]
+    ], ["if", ["fx>=", "p", "n"], [
+        "if",
+        ["or", ["pairp", "frames"], ["pairp", "quotes"]],
+        ["xaf-parse-error", single, "Unclosed '(' or '#(' or dangling quote", "n", "ls1"],
+        ({
+            if single != nil {
+                return ["values", ["quote", "eof"], nil, "n", "ls1"]
+            } else {
+                return [
+                    "values",
+                    true,
+                    ["if", ["or", ["null", "ritems"], ["null", ["cdr", "ritems"]]], "ritems", ["reverse", "ritems"]],
+                    "triv"
+                ]
+            }
+        }())
+    ], ["let", [["c", ["byte", "src", "p"]]], [
+        "cond",
+        [
+            ["or", ["fx=", "c", 39], ["fx=", "c", 96], ["fx=", "c", 44]],
+            [
+                "let*",
+                [
+                    [
+                        "splice",
+                        [
+                            "and",
+                            ["fx=", "c", 44],
+                            ["fx<", ["fx+", "p", 1], "n"],
+                            ["fx=", ["byte", "src", ["fx+", "p", 1]], 64]
+                        ]
+                    ],
+                    [
+                        "qstr",
+                        ["cond", [["fx=", "c", 39], "'"], [["fx=", "c", 96], "`"], ["splice", ",@"], [true, ","]]
+                    ],
+                    ["next", ["fx+", "p", ["if", "splice", 2, 1]]]
+                ],
+                [
+                    loop,
+                    "src",
+                    "next",
+                    "n",
+                    "ls1",
+                    "frames",
+                    ["cons", ["vec", "qstr", "p", ["fx-", "p", "ls1"], "triv"], "quotes"],
+                    "ritems"
+                ]
+            ]
         ],
         [
-            "bind",
-            ["triv", "p", "ls1"],
             [
-                "if",
+                "or",
+                ["fx=", "c", 40],
                 [
                     "and",
-                    ["fx<", "i", "n"],
-                    ["let", [["c0", ["byte", "src", "i"]]], ["and", ["fx>", "c0", 32], ["not", ["fx=", "c0", 59]]]]
-                ],
-                ["values", nil, "i", "ls"],
-                ["xaf-scan-trivia-loop", "src", "i", "n", 0, "ls", nil]
+                    ["fx=", "c", 35],
+                    ["fx<", ["fx+", "p", 1], "n"],
+                    ["fx=", ["byte", "src", ["fx+", "p", 1]], 40]
+                ]
             ],
             [
-                "if",
-                ["fx>=", "p", "n"],
+                "let",
                 [
-                    "if",
-                    ["or", ["pairp", "frames"], ["pairp", "quotes"]],
-                    ["xaf-parse-error", single, "Unclosed '(' or '#(' or dangling quote", "n", "ls1"],
-                    ({
-                        if single != nil {
-                            return ["values", ["quote", "eof"], nil, "n", "ls1"]
-                        } else {
-                            return [
-                                "values",
-                                true,
-                                ["if", ["or", ["null", "ritems"], ["null", ["cdr", "ritems"]]], "ritems", ["reverse", "ritems"]],
-                                "triv"
-                            ]
-                        }
-                    }())
+                    [
+                        "fr",
+                        [
+                            "vec",
+                            ["if", ["fx=", "c", 40], ["quote", "list"], ["quote", "vec"]],
+                            "p",
+                            ["fx-", "p", "ls1"],
+                            "ritems",
+                            "quotes",
+                            "triv"
+                        ]
+                    ]
                 ],
                 [
-                    "let",
-                    [["c", ["byte", "src", "p"]]],
+                    loop,
+                    "src",
+                    ["fx+", "p", ["if", ["fx=", "c", 40], 1, 2]],
+                    "n",
+                    "ls1",
+                    ["cons", "fr", "frames"],
+                    nil,
+                    nil
+                ]
+            ]
+        ],
+        [
+            ["fx=", "c", 41],
+            [
+                "if",
+                ["or", ["null", "frames"], ["pairp", "quotes"]],
+                ["xaf-parse-error", single, "Unexpected ')'", "p", "ls1"],
+                [
+                    "let*",
                     [
-                        "cond",
+                        ["fr", ["car", "frames"]],
+                        ["kind", ["at", "fr", 0]],
+                        ["start", ["at", "fr", 1]],
+                        ["col", ["at", "fr", 2]],
+                        ["end-pos", ["fx+", "p", 1]],
                         [
-                            ["or", ["fx=", "c", 39], ["fx=", "c", 96], ["fx=", "c", 44]],
+                            "dotted",
                             [
-                                "let*",
+                                "and",
+                                ["pairp", "ritems"],
+                                ["pairp", ["cdr", "ritems"]],
+                                ["pairp", ["cddr", "ritems"]],
                                 [
+                                    "let",
+                                    [["dnd", ["at", ["cadr", "ritems"], 2]]],
                                     [
-                                        "splice",
-                                        [
-                                            "and",
-                                            ["fx=", "c", 44],
-                                            ["fx<", ["fx+", "p", 1], "n"],
-                                            ["fx=", ["byte", "src", ["fx+", "p", 1]], 64]
-                                        ]
-                                    ],
-                                    [
-                                        "qstr",
-                                        ["cond", [["fx=", "c", 39], "'"], [["fx=", "c", 96], "`"], ["splice", ",@"], [true, ","]]
-                                    ],
-                                    ["next", ["fx+", "p", ["if", "splice", 2, 1]]]
-                                ],
-                                [
-                                    loop,
-                                    "src",
-                                    "next",
-                                    "n",
-                                    "ls1",
-                                    "frames",
-                                    ["cons", ["vec", "qstr", "p", ["fx-", "p", "ls1"], "triv"], "quotes"],
-                                    "ritems"
-                                ]
-                            ]
-                        ],
-                        [
-                            [
-                                "or",
-                                ["fx=", "c", 40],
-                                [
-                                    "and",
-                                    ["fx=", "c", 35],
-                                    ["fx<", ["fx+", "p", 1], "n"],
-                                    ["fx=", ["byte", "src", ["fx+", "p", 1]], 40]
-                                ]
-                            ],
-                            [
-                                "let",
-                                [
-                                    [
-                                        "fr",
-                                        [
-                                            "vec",
-                                            ["if", ["fx=", "c", 40], ["quote", "list"], ["quote", "vec"]],
-                                            "p",
-                                            ["fx-", "p", "ls1"],
-                                            "ritems",
-                                            "quotes",
-                                            "triv"
-                                        ]
-                                    ]
-                                ],
-                                [
-                                    loop,
-                                    "src",
-                                    ["fx+", "p", ["if", ["fx=", "c", 40], 1, 2]],
-                                    "n",
-                                    "ls1",
-                                    ["cons", "fr", "frames"],
-                                    nil,
-                                    nil
-                                ]
-                            ]
-                        ],
-                        [
-                            ["fx=", "c", 41],
-                            [
-                                "if",
-                                ["or", ["null", "frames"], ["pairp", "quotes"]],
-                                ["xaf-parse-error", single, "Unexpected ')'", "p", "ls1"],
-                                [
-                                    "let*",
-                                    [
-                                        ["fr", ["car", "frames"]],
-                                        ["kind", ["at", "fr", 0]],
-                                        ["start", ["at", "fr", 1]],
-                                        ["col", ["at", "fr", 2]],
-                                        ["end-pos", ["fx+", "p", 1]],
-                                        [
-                                            "dotted",
-                                            [
-                                                "and",
-                                                ["pairp", "ritems"],
-                                                ["pairp", ["cdr", "ritems"]],
-                                                ["pairp", ["cddr", "ritems"]],
-                                                [
-                                                    "let",
-                                                    [["dnd", ["at", ["cadr", "ritems"], 2]]],
-                                                    [
-                                                        "and",
-                                                        ["eq", ["at", "dnd", 0], ["quote", "atom"]],
-                                                        [
-                                                            "let",
-                                                            [["draw", ["at", "dnd", 1]]],
-                                                            ["and", ["fx=", ["len", "draw"], 1], ["fx=", ["byte", "draw", 0], 46]]
-                                                        ]
-                                                    ]
-                                                ]
-                                            ]
-                                        ]
-                                    ],
-                                    [
-                                        "if",
-                                        ["and", "dotted", ["eq", "kind", ["quote", "vec"]]],
-                                        ["xaf-parse-error", single, "Dotted pair syntax not allowed inside vector literal", "p", "ls1"],
+                                        "and",
+                                        ["eq", ["at", "dnd", 0], ["quote", "atom"]],
                                         [
                                             "let",
-                                            [
-                                                [
-                                                    "node",
-                                                    [
-                                                        "if",
-                                                        "dotted",
-                                                        [
-                                                            "vec",
-                                                            ["quote", "dot"],
-                                                            ["reverse", ["cddr", "ritems"]],
-                                                            ["xaf-merge-dot-tail", ["cadr", "ritems"], ["car", "ritems"]],
-                                                            "triv",
-                                                            "start",
-                                                            "end-pos",
-                                                            "col"
-                                                        ],
-                                                        [
-                                                            "vec",
-                                                            "kind",
-                                                            ["if", ["or", ["null", "ritems"], ["null", ["cdr", "ritems"]]], "ritems", ["reverse", "ritems"]],
-                                                            "triv",
-                                                            "start",
-                                                            "end-pos",
-                                                            "col"
-                                                        ]
-                                                    ]
-                                                ]
-                                            ],
-                                            [
-                                                "xaf-parse-attach-fast",
-                                                single,
-                                                loop,
-                                                attach,
-                                                "src",
-                                                "end-pos",
-                                                "n",
-                                                "ls1",
-                                                ["cdr", "frames"],
-                                                ["at", "fr", 4],
-                                                ["at", "fr", 5],
-                                                ["at", "fr", 3],
-                                                "node"
-                                            ]
-                                        ]
-                                    ]
-                                ]
-                            ]
-                        ],
-                        [
-                            ["or", ["fx=", "c", 34], ["fx=", "c", 124]],
-                            [
-                                "bind",
-                                ["ok", "end-pos", "ls2"],
-                                ["xaf-skip-lit-loop", "src", ["fx+", "p", 1], "n", "c", "ls1"],
-                                [
-                                    "if",
-                                    ["null", "ok"],
-                                    ["xaf-parse-error", single, "end-pos", "p", "ls1"],
-                                    [
-                                        "let*",
-                                        [
-                                            ["raw", ["sub", "src", "p", "end-pos"]],
-                                            [
-                                                "node",
-                                                [
-                                                    "vec",
-                                                    ["quote", "atom"],
-                                                    "raw",
-                                                    ["if", ["fx=", "c", 34], "raw", ["xaf-bar-low", "raw"]],
-                                                    "p",
-                                                    "end-pos",
-                                                    ["fx-", "p", "ls1"],
-                                                    ["not", ["fx=", "c", 34]]
-                                                ]
-                                            ]
-                                        ],
-                                        [attach, "src", "end-pos", "n", "ls2", "frames", "quotes", "triv", "ritems", "node"]
-                                    ]
-                                ]
-                            ]
-                        ],
-                        [
-                            true,
-                            [
-                                "let",
-                                [["end-pos", ["bytes-scan-atom", "src", "p"]]],
-                                [
-                                    "if",
-                                    ["and", ["fx=", ["fx-", "end-pos", "p"], 1], ["fx>=", "c", 33], ["fx<=", "c", 126]],
-                                    [
-                                        "let*",
-                                        [
-                                            ["tbl", ["xaf-ascii33"]],
-                                            ["raw", ["at", "tbl", ["fx-", "c", 33]]],
-                                            [
-                                                "low",
-                                                ["if", ["and", ["fx>=", "c", 65], ["fx<=", "c", 90]], ["at", "tbl", ["fx-", "c", 1]], "raw"]
-                                            ],
-                                            ["symp", ["not", ["and", ["fx>=", "c", 48], ["fx<=", "c", 57]]]],
-                                            ["node", ["vec", ["quote", "atom"], "raw", "low", "p", "end-pos", ["fx-", "p", "ls1"], "symp"]]
-                                        ],
-                                        [
-                                            "xaf-parse-attach-fast",
-                                            single,
-                                            loop,
-                                            attach,
-                                            "src",
-                                            "end-pos",
-                                            "n",
-                                            "ls1",
-                                            "frames",
-                                            "quotes",
-                                            "triv",
-                                            "ritems",
-                                            "node"
-                                        ]
-                                    ],
-                                    [
-                                        "let*",
-                                        [
-                                            ["raw", ["sub", "src", "p", "end-pos"]],
-                                            [
-                                                "numeric",
-                                                [
-                                                    "and",
-                                                    ["fx<=", "c", 57],
-                                                    ["or", ["fx>=", "c", 48], ["fx=", "c", 45], ["fx=", "c", 43]],
-                                                    ["xaf-atom-is-num-p", "raw"]
-                                                ]
-                                            ],
-                                            [
-                                                "node",
-                                                [
-                                                    "vec",
-                                                    ["quote", "atom"],
-                                                    "raw",
-                                                    ["string-downcase", "raw"],
-                                                    "p",
-                                                    "end-pos",
-                                                    ["fx-", "p", "ls1"],
-                                                    ["not", "numeric"]
-                                                ]
-                                            ]
-                                        ],
-                                        [
-                                            "xaf-parse-attach-fast",
-                                            single,
-                                            loop,
-                                            attach,
-                                            "src",
-                                            "end-pos",
-                                            "n",
-                                            "ls1",
-                                            "frames",
-                                            "quotes",
-                                            "triv",
-                                            "ritems",
-                                            "node"
+                                            [["draw", ["at", "dnd", 1]]],
+                                            ["and", ["fx=", ["len", "draw"], 1], ["fx=", ["byte", "draw", 0], 46]]
                                         ]
                                     ]
                                 ]
                             ]
                         ]
+                    ],
+                    [
+                        "if",
+                        ["and", "dotted", ["eq", "kind", ["quote", "vec"]]],
+                        ["xaf-parse-error", single, "Dotted pair syntax not allowed inside vector literal", "p", "ls1"],
+                        [
+                            "let",
+                            [
+                                [
+                                    "node",
+                                    [
+                                        "if",
+                                        "dotted",
+                                        [
+                                            "vec",
+                                            ["quote", "dot"],
+                                            ["reverse", ["cddr", "ritems"]],
+                                            ["xaf-merge-dot-tail", ["cadr", "ritems"], ["car", "ritems"]],
+                                            "triv",
+                                            "start",
+                                            "end-pos",
+                                            "col"
+                                        ],
+                                        [
+                                            "vec",
+                                            "kind",
+                                            ["if", ["or", ["null", "ritems"], ["null", ["cdr", "ritems"]]], "ritems", ["reverse", "ritems"]],
+                                            "triv",
+                                            "start",
+                                            "end-pos",
+                                            "col"
+                                        ]
+                                    ]
+                                ]
+                            ],
+                            [
+                                "xaf-parse-attach-fast",
+                                single,
+                                loop,
+                                attach,
+                                "src",
+                                "end-pos",
+                                "n",
+                                "ls1",
+                                ["cdr", "frames"],
+                                ["at", "fr", 4],
+                                ["at", "fr", 5],
+                                ["at", "fr", 3],
+                                "node"
+                            ]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            ["or", ["fx=", "c", 34], ["fx=", "c", 124]],
+            [
+                "bind",
+                ["ok", "end-pos", "ls2"],
+                ["xaf-skip-lit-loop", "src", ["fx+", "p", 1], "n", "c", "ls1"],
+                [
+                    "if",
+                    ["null", "ok"],
+                    ["xaf-parse-error", single, "end-pos", "p", "ls1"],
+                    [
+                        "let*",
+                        [
+                            ["raw", ["sub", "src", "p", "end-pos"]],
+                            [
+                                "node",
+                                [
+                                    "vec",
+                                    ["quote", "atom"],
+                                    "raw",
+                                    ["if", ["fx=", "c", 34], "raw", ["xaf-bar-low", "raw"]],
+                                    "p",
+                                    "end-pos",
+                                    ["fx-", "p", "ls1"],
+                                    ["not", ["fx=", "c", 34]]
+                                ]
+                            ]
+                        ],
+                        [attach, "src", "end-pos", "n", "ls2", "frames", "quotes", "triv", "ritems", "node"]
+                    ]
+                ]
+            ]
+        ],
+        [
+            true,
+            [
+                "let",
+                [["end-pos", ["bytes-scan-atom", "src", "p"]]],
+                [
+                    "if",
+                    ["and", ["fx=", ["fx-", "end-pos", "p"], 1], ["fx>=", "c", 33], ["fx<=", "c", 126]],
+                    [
+                        "let*",
+                        [
+                            ["tbl", ["xaf-ascii33"]],
+                            ["raw", ["at", "tbl", ["fx-", "c", 33]]],
+                            [
+                                "low",
+                                ["if", ["and", ["fx>=", "c", 65], ["fx<=", "c", 90]], ["at", "tbl", ["fx-", "c", 1]], "raw"]
+                            ],
+                            ["symp", ["not", ["and", ["fx>=", "c", 48], ["fx<=", "c", 57]]]],
+                            ["node", ["vec", ["quote", "atom"], "raw", "low", "p", "end-pos", ["fx-", "p", "ls1"], "symp"]]
+                        ],
+                        [
+                            "xaf-parse-attach-fast",
+                            single,
+                            loop,
+                            attach,
+                            "src",
+                            "end-pos",
+                            "n",
+                            "ls1",
+                            "frames",
+                            "quotes",
+                            "triv",
+                            "ritems",
+                            "node"
+                        ]
+                    ],
+                    [
+                        "let*",
+                        [
+                            ["raw", ["sub", "src", "p", "end-pos"]],
+                            [
+                                "numeric",
+                                [
+                                    "and",
+                                    ["fx<=", "c", 57],
+                                    ["or", ["fx>=", "c", 48], ["fx=", "c", 45], ["fx=", "c", 43]],
+                                    ["xaf-atom-is-num-p", "raw"]
+                                ]
+                            ],
+                            [
+                                "node",
+                                [
+                                    "vec",
+                                    ["quote", "atom"],
+                                    "raw",
+                                    ["string-downcase", "raw"],
+                                    "p",
+                                    "end-pos",
+                                    ["fx-", "p", "ls1"],
+                                    ["not", "numeric"]
+                                ]
+                            ]
+                        ],
+                        [
+                            "xaf-parse-attach-fast",
+                            single,
+                            loop,
+                            attach,
+                            "src",
+                            "end-pos",
+                            "n",
+                            "ls1",
+                            "frames",
+                            "quotes",
+                            "triv",
+                            "ritems",
+                            "node"
+                        ]
                     ]
                 ]
             ]
         ]
-    ]
+    ]]]]]
 }
 
 xafDefineParseAdd(nil, xafParseAddFast, xafParseLoop)

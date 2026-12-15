@@ -952,492 +952,465 @@ fun xaAcrP3RetireRoutines(): Any? {
 
 // Emit ring creation, per-shard ring setup, queue reset and deferred ring enable.
 private fun xaAcrReactorUringSetupRoutines(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_acr_uring_open", listOf(listOf("multi", "i64"), listOf("mode", "i64")), "->", listOf("i64"), listOf("attrs", "noguard"), listOf("let*", listOf(
         listOf(
-            "routine",
-            "rt_acr_uring_open",
-            listOf(listOf("multi", "i64"), listOf("mode", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            "test_gen",
+            "i64",
+            listOf(
+                "call",
+                "rt_acr_parse_env_u64",
+                listOf("val->i64", listOf("data", "acr_d_env_uring_test_gen")),
+                25L,
+                0L,
+                0L,
+                2147483646L
+            )
+        ),
+        listOf(
+            "test_fail",
+            "i64",
+            listOf(
+                "call",
+                "rt_acr_parse_env_u64",
+                listOf("val->i64", listOf("data", "acr_d_env_uring_test_fail")),
+                32L,
+                0L,
+                0L,
+                2147483646L
+            )
+        ),
+        listOf("p", "i64", listOf("ptr->i64", listOf("alloca", 120L))),
+        listOf("probe", "i64", listOf("ptr->i64", listOf("alloca", 136L))),
+        listOf("ops", "i64", listOf("if", listOf("!=", "multi", 0L), 15L, 8L)),
+        listOf("i", "i64", 0L)
+    ), listOf(
+        "while",
+        listOf("<", "i", 120L),
+        listOf("store", "i64", listOf("i64->ptr", "p"), "i", 0L),
+        listOf("set!", "i", listOf("+", "i", 8L))
+    ), listOf(
+        "if",
+        listOf("!=", "mode", 0L),
+        listOf(
+            "store",
+            "i32",
+            listOf("i64->ptr", "p"),
+            8L,
+            listOf("trunc", "i32", listOf("or", "mode", 64L))
+        )
+    ), listOf("let*", listOf(
+        listOf("fd", "i64", listOf("call", "rt_acr_sys_io_uring_setup", 256L, "p")),
+        listOf(
+            "feat",
+            "i64",
+            listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 20L))
+        )
+    ), listOf("if", listOf("<", "fd", 0L), listOf("ret", 0L)), listOf("set!", "i", 0L), listOf(
+        "while",
+        listOf("<", "i", listOf("+", 16L, listOf("shl", "ops", 3L))),
+        listOf("store", "i64", listOf("i64->ptr", "probe"), "i", 0L),
+        listOf("set!", "i", listOf("+", "i", 8L))
+    ), listOf(
+        "let*",
+        listOf(
+            listOf("cancel", "i64", listOf("-", "ops", 1L)),
+            listOf("off", "i64", listOf("+", 16L, listOf("shl", "cancel", 3L)))
+        ),
+        listOf(
+            "if",
+            listOf(
+                "or",
+                listOf("!=", listOf("and", "feat", 258L), 258L),
+                listOf("<", listOf("call", "rt_acr_sys_io_uring_register", "fd", 8L, "probe", "ops"), 0L),
+                listOf("<", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), 1L)), "ops"),
+                listOf("!=", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), 64L)), 6L),
+                listOf(
+                    "!=",
+                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), "off")),
+                    "cancel"
+                ),
+                listOf(
+                    "==",
+                    listOf(
+                        "and",
+                        listOf("zext", "i64", listOf("load", "i16", listOf("i64->ptr", "probe"), 66L)),
+                        1L
+                    ),
+                    0L
+                ),
+                listOf(
+                    "==",
+                    listOf(
+                        "and",
+                        listOf(
+                            "zext",
+                            "i64",
+                            listOf("load", "i16", listOf("i64->ptr", "probe"), listOf("+", "off", 2L))
+                        ),
+                        1L
+                    ),
+                    0L
+                ),
+                listOf(
+                    "and",
+                    listOf("==", "mode", 0L),
+                    listOf("<", listOf("call", "rt_acr_sys_io_uring_enter", "fd", 0L, 0L, 0L, 0L, 0L), 0L)
+                )
+            ),
+            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
+        )
+    ), listOf(
+        "let*",
+        listOf(
+            listOf("ne", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 0L))),
+            listOf("nc", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 4L))),
+            listOf("arr", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 64L))),
+            listOf(
+                "cqe",
+                "i64",
+                listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 100L))
+            ),
+            listOf("sl", "i64", listOf("+", "arr", listOf("*", "ne", 4L))),
+            listOf("cl", "i64", listOf("+", "cqe", listOf("*", "nc", 16L))),
+            listOf("one", "i64", listOf("and", "feat", 1L)),
+            listOf(
+                "slen",
+                "i64",
+                listOf("if", listOf("and", listOf("!=", "one", 0L), listOf(">", "cl", "sl")), "cl", "sl")
+            ),
+            listOf("elen", "i64", listOf("*", "ne", 64L)),
+            listOf("r", "i64", 0L)
+        ),
+        listOf(
+            "if",
+            listOf(
+                "or",
+                listOf("<=", "ne", 0L),
+                listOf(">", "ne", 256L),
+                listOf("!=", listOf("and", "ne", listOf("-", "ne", 1L)), 0L),
+                listOf("<", "nc", "ne"),
+                listOf("!=", listOf("and", "nc", listOf("-", "nc", 1L)), 0L)
+            ),
+            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
+        ),
+        listOf("set!", "r", listOf("sys", "mmap", 0L, 8192L, 3L, 34L, -1L, 0L)),
+        listOf(
+            "if",
+            listOf("<=", "r", 0L),
+            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
+        ),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 0L, "fd"),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 32L, "slen"),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 40L, "cl"),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 48L, "elen"),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 224L, listOf("+", "r", 384L)),
+        listOf(
+            "store",
+            "i64",
+            listOf("i64->ptr", "r"),
+            232L,
+            listOf("if", listOf("==", "mode", 0L), 1L, 0L)
+        ),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 240L, "mode"),
+        listOf(
+            "if",
+            listOf("!=", listOf("and", "mode", 8192L), 0L),
+            listOf(
+                "store",
+                "i64",
+                listOf("i64->ptr", "r"),
+                4184L,
+                listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "acr_uring_batch_on")), 0L)
+            )
+        ),
+        listOf(
+            "let",
+            listOf(listOf("sq", "i64", listOf("sys", "mmap", 0L, "slen", 3L, 1L, "fd", 0L))),
+            listOf(
+                "if",
+                listOf("<=", "sq", 0L),
+                listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
+            ),
+            listOf("store", "i64", listOf("i64->ptr", "r"), 8L, "sq"),
+            listOf(
+                "let",
+                listOf(
+                    listOf(
+                        "cq",
+                        "i64",
+                        listOf(
+                            "if",
+                            listOf("!=", "one", 0L),
+                            "sq",
+                            listOf("sys", "mmap", 0L, "cl", 3L, 1L, "fd", 134217728L)
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf("<=", "cq", 0L),
+                    listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
+                ),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 16L, "cq"),
+                listOf(
+                    "let",
+                    listOf(listOf("es", "i64", listOf("sys", "mmap", 0L, "elen", 3L, 1L, "fd", 268435456L))),
+                    listOf(
+                        "if",
+                        listOf("<=", "es", 0L),
+                        listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
+                    ),
+                    listOf("store", "i64", listOf("i64->ptr", "r"), 24L, "es")
+                )
+            ),
             listOf(
                 "let*",
                 listOf(
+                    listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 16L)),
                     listOf(
-                        "test_gen",
+                        "sm",
                         "i64",
                         listOf(
-                            "call",
-                            "rt_acr_parse_env_u64",
-                            listOf("val->i64", listOf("data", "acr_d_env_uring_test_gen")),
-                            25L,
-                            0L,
-                            0L,
-                            2147483646L
+                            "zext",
+                            "i64",
+                            listOf(
+                                "load",
+                                "i32",
+                                listOf(
+                                    "i64->ptr",
+                                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 48L)))
+                                ),
+                                0L
+                            )
                         )
                     ),
                     listOf(
-                        "test_fail",
+                        "cm",
                         "i64",
                         listOf(
-                            "call",
-                            "rt_acr_parse_env_u64",
-                            listOf("val->i64", listOf("data", "acr_d_env_uring_test_fail")),
-                            32L,
-                            0L,
-                            0L,
-                            2147483646L
+                            "zext",
+                            "i64",
+                            listOf(
+                                "load",
+                                "i32",
+                                listOf(
+                                    "i64->ptr",
+                                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 88L)))
+                                ),
+                                0L
+                            )
                         )
-                    ),
-                    listOf("p", "i64", listOf("ptr->i64", listOf("alloca", 120L))),
-                    listOf("probe", "i64", listOf("ptr->i64", listOf("alloca", 136L))),
-                    listOf("ops", "i64", listOf("if", listOf("!=", "multi", 0L), 15L, 8L)),
-                    listOf("i", "i64", 0L)
-                ),
-                listOf(
-                    "while",
-                    listOf("<", "i", 120L),
-                    listOf("store", "i64", listOf("i64->ptr", "p"), "i", 0L),
-                    listOf("set!", "i", listOf("+", "i", 8L))
-                ),
-                listOf(
-                    "if",
-                    listOf("!=", "mode", 0L),
-                    listOf(
-                        "store",
-                        "i32",
-                        listOf("i64->ptr", "p"),
-                        8L,
-                        listOf("trunc", "i32", listOf("or", "mode", 64L))
                     )
                 ),
                 listOf(
-                    "let*",
+                    "if",
                     listOf(
-                        listOf("fd", "i64", listOf("call", "rt_acr_sys_io_uring_setup", 256L, "p")),
+                        "or",
+                        listOf("!=", "sm", listOf("-", "ne", 1L)),
+                        listOf("!=", "cm", listOf("-", "nc", 1L)),
                         listOf(
-                            "feat",
-                            "i64",
-                            listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 20L))
-                        )
-                    ),
-                    listOf("if", listOf("<", "fd", 0L), listOf("ret", 0L)),
-                    listOf("set!", "i", 0L),
-                    listOf(
-                        "while",
-                        listOf("<", "i", listOf("+", 16L, listOf("shl", "ops", 3L))),
-                        listOf("store", "i64", listOf("i64->ptr", "probe"), "i", 0L),
-                        listOf("set!", "i", listOf("+", "i", 8L))
-                    ),
-                    listOf(
-                        "let*",
-                        listOf(
-                            listOf("cancel", "i64", listOf("-", "ops", 1L)),
-                            listOf("off", "i64", listOf("+", 16L, listOf("shl", "cancel", 3L)))
-                        ),
-                        listOf(
-                            "if",
+                            "!=",
                             listOf(
-                                "or",
-                                listOf("!=", listOf("and", "feat", 258L), 258L),
-                                listOf("<", listOf("call", "rt_acr_sys_io_uring_register", "fd", 8L, "probe", "ops"), 0L),
-                                listOf("<", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), 1L)), "ops"),
-                                listOf("!=", listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), 64L)), 6L),
+                                "zext",
+                                "i64",
                                 listOf(
-                                    "!=",
-                                    listOf("zext", "i64", listOf("load", "i8", listOf("i64->ptr", "probe"), "off")),
-                                    "cancel"
-                                ),
-                                listOf(
-                                    "==",
+                                    "load",
+                                    "i32",
                                     listOf(
-                                        "and",
-                                        listOf("zext", "i64", listOf("load", "i16", listOf("i64->ptr", "probe"), 66L)),
-                                        1L
+                                        "i64->ptr",
+                                        listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 52L)))
                                     ),
                                     0L
-                                ),
-                                listOf(
-                                    "==",
-                                    listOf(
-                                        "and",
-                                        listOf(
-                                            "zext",
-                                            "i64",
-                                            listOf("load", "i16", listOf("i64->ptr", "probe"), listOf("+", "off", 2L))
-                                        ),
-                                        1L
-                                    ),
-                                    0L
-                                ),
-                                listOf(
-                                    "and",
-                                    listOf("==", "mode", 0L),
-                                    listOf("<", listOf("call", "rt_acr_sys_io_uring_enter", "fd", 0L, 0L, 0L, 0L, 0L), 0L)
                                 )
                             ),
-                            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
+                            "ne"
+                        ),
+                        listOf(
+                            "!=",
+                            listOf(
+                                "zext",
+                                "i64",
+                                listOf(
+                                    "load",
+                                    "i32",
+                                    listOf(
+                                        "i64->ptr",
+                                        listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 92L)))
+                                    ),
+                                    0L
+                                )
+                            ),
+                            "nc"
                         )
                     ),
+                    listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
+                ),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    56L,
+                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 40L)))
+                ),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    64L,
+                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 44L)))
+                ),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    168L,
+                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 56L)))
+                ),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 72L, listOf("+", "sq", "arr")),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 80L, "sm"),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 88L, "ne"),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    96L,
+                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 80L)))
+                ),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    104L,
+                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 84L)))
+                ),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 112L, listOf("+", "cq", "cqe")),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 120L, "cm"),
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    136L,
+                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 96L)))
+                )
+            ),
+            listOf("store", "i64", listOf("i64->ptr", "r"), 128L, "test_gen"),
+            listOf("store", "i64", listOf("i64->ptr", "r"), 160L, "test_fail"),
+            listOf("ret", "r")
+        )
+    )))), listOf(
+        "routine",
+        "rt_acr_uring_init_shards",
+        listOf(listOf("shards", "i64"), listOf("ns", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "let",
+            listOf(listOf("i", "i64", 0L)),
+            listOf(
+                "while",
+                listOf("<", "i", "ns"),
+                listOf(
+                    "let",
+                    listOf(listOf("ring", "i64", listOf("call", "rt_acr_uring_open", 0L, 0L))),
                     listOf(
-                        "let*",
+                        "if",
+                        listOf("==", "ring", 0L),
                         listOf(
-                            listOf("ne", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 0L))),
-                            listOf("nc", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 4L))),
-                            listOf("arr", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 64L))),
+                            "progn",
                             listOf(
-                                "cqe",
-                                "i64",
-                                listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 100L))
-                            ),
-                            listOf("sl", "i64", listOf("+", "arr", listOf("*", "ne", 4L))),
-                            listOf("cl", "i64", listOf("+", "cqe", listOf("*", "nc", 16L))),
-                            listOf("one", "i64", listOf("and", "feat", 1L)),
-                            listOf(
-                                "slen",
-                                "i64",
-                                listOf("if", listOf("and", listOf("!=", "one", 0L), listOf(">", "cl", "sl")), "cl", "sl")
-                            ),
-                            listOf("elen", "i64", listOf("*", "ne", 64L)),
-                            listOf("r", "i64", 0L)
-                        ),
-                        listOf(
-                            "if",
-                            listOf(
-                                "or",
-                                listOf("<=", "ne", 0L),
-                                listOf(">", "ne", 256L),
-                                listOf("!=", listOf("and", "ne", listOf("-", "ne", 1L)), 0L),
-                                listOf("<", "nc", "ne"),
-                                listOf("!=", listOf("and", "nc", listOf("-", "nc", 1L)), 0L)
-                            ),
-                            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
-                        ),
-                        listOf("set!", "r", listOf("sys", "mmap", 0L, 8192L, 3L, 34L, -1L, 0L)),
-                        listOf(
-                            "if",
-                            listOf("<=", "r", 0L),
-                            listOf("progn", listOf("sys-void", "close", "fd"), listOf("ret", 0L))
-                        ),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 0L, "fd"),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 32L, "slen"),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 40L, "cl"),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 48L, "elen"),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 224L, listOf("+", "r", 384L)),
-                        listOf(
-                            "store",
-                            "i64",
-                            listOf("i64->ptr", "r"),
-                            232L,
-                            listOf("if", listOf("==", "mode", 0L), 1L, 0L)
-                        ),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 240L, "mode"),
-                        listOf(
-                            "if",
-                            listOf("!=", listOf("and", "mode", 8192L), 0L),
-                            listOf(
-                                "store",
-                                "i64",
-                                listOf("i64->ptr", "r"),
-                                4184L,
-                                listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "acr_uring_batch_on")), 0L)
-                            )
-                        ),
-                        listOf(
-                            "let",
-                            listOf(listOf("sq", "i64", listOf("sys", "mmap", 0L, "slen", 3L, 1L, "fd", 0L))),
-                            listOf(
-                                "if",
-                                listOf("<=", "sq", 0L),
-                                listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
-                            ),
-                            listOf("store", "i64", listOf("i64->ptr", "r"), 8L, "sq"),
-                            listOf(
-                                "let",
-                                listOf(
-                                    listOf(
-                                        "cq",
-                                        "i64",
-                                        listOf(
-                                            "if",
-                                            listOf("!=", "one", 0L),
-                                            "sq",
-                                            listOf("sys", "mmap", 0L, "cl", 3L, 1L, "fd", 134217728L)
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("<=", "cq", 0L),
-                                    listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
-                                ),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 16L, "cq"),
+                                "while",
+                                listOf(">", "i", 0L),
+                                listOf("set!", "i", listOf("-", "i", 1L)),
                                 listOf(
                                     "let",
-                                    listOf(listOf("es", "i64", listOf("sys", "mmap", 0L, "elen", 3L, 1L, "fd", 268435456L))),
+                                    listOf(listOf("sb", "i64", listOf("+", "shards", listOf("shl", "i", 7L)))),
                                     listOf(
-                                        "if",
-                                        listOf("<=", "es", 0L),
-                                        listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
+                                        "call-void",
+                                        "rt_acr_uring_dispose",
+                                        listOf("load", "i64", listOf("i64->ptr", "sb"), 40L)
                                     ),
-                                    listOf("store", "i64", listOf("i64->ptr", "r"), 24L, "es")
+                                    listOf("store", "i64", listOf("i64->ptr", "sb"), 40L, 0L)
                                 )
                             ),
-                            listOf(
-                                "let*",
-                                listOf(
-                                    listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 16L)),
-                                    listOf(
-                                        "sm",
-                                        "i64",
-                                        listOf(
-                                            "zext",
-                                            "i64",
-                                            listOf(
-                                                "load",
-                                                "i32",
-                                                listOf(
-                                                    "i64->ptr",
-                                                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 48L)))
-                                                ),
-                                                0L
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "cm",
-                                        "i64",
-                                        listOf(
-                                            "zext",
-                                            "i64",
-                                            listOf(
-                                                "load",
-                                                "i32",
-                                                listOf(
-                                                    "i64->ptr",
-                                                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 88L)))
-                                                ),
-                                                0L
-                                            )
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf(
-                                        "or",
-                                        listOf("!=", "sm", listOf("-", "ne", 1L)),
-                                        listOf("!=", "cm", listOf("-", "nc", 1L)),
-                                        listOf(
-                                            "!=",
-                                            listOf(
-                                                "zext",
-                                                "i64",
-                                                listOf(
-                                                    "load",
-                                                    "i32",
-                                                    listOf(
-                                                        "i64->ptr",
-                                                        listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 52L)))
-                                                    ),
-                                                    0L
-                                                )
-                                            ),
-                                            "ne"
-                                        ),
-                                        listOf(
-                                            "!=",
-                                            listOf(
-                                                "zext",
-                                                "i64",
-                                                listOf(
-                                                    "load",
-                                                    "i32",
-                                                    listOf(
-                                                        "i64->ptr",
-                                                        listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 92L)))
-                                                    ),
-                                                    0L
-                                                )
-                                            ),
-                                            "nc"
-                                        )
-                                    ),
-                                    listOf("progn", listOf("call-void", "rt_acr_uring_dispose", "r"), listOf("ret", 0L))
-                                ),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    56L,
-                                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 40L)))
-                                ),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    64L,
-                                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 44L)))
-                                ),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    168L,
-                                    listOf("+", "sq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 56L)))
-                                ),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 72L, listOf("+", "sq", "arr")),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 80L, "sm"),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 88L, "ne"),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    96L,
-                                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 80L)))
-                                ),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    104L,
-                                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 84L)))
-                                ),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 112L, listOf("+", "cq", "cqe")),
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 120L, "cm"),
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    136L,
-                                    listOf("+", "cq", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "p"), 96L)))
-                                )
-                            ),
-                            listOf("store", "i64", listOf("i64->ptr", "r"), 128L, "test_gen"),
-                            listOf("store", "i64", listOf("i64->ptr", "r"), 160L, "test_fail"),
-                            listOf("ret", "r")
-                        )
-                    )
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_init_shards",
-            listOf(listOf("shards", "i64"), listOf("ns", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("i", "i64", 0L)),
-                listOf(
-                    "while",
-                    listOf("<", "i", "ns"),
-                    listOf(
-                        "let",
-                        listOf(listOf("ring", "i64", listOf("call", "rt_acr_uring_open", 0L, 0L))),
-                        listOf(
-                            "if",
-                            listOf("==", "ring", 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "while",
-                                    listOf(">", "i", 0L),
-                                    listOf("set!", "i", listOf("-", "i", 1L)),
-                                    listOf(
-                                        "let",
-                                        listOf(listOf("sb", "i64", listOf("+", "shards", listOf("shl", "i", 7L)))),
-                                        listOf(
-                                            "call-void",
-                                            "rt_acr_uring_dispose",
-                                            listOf("load", "i64", listOf("i64->ptr", "sb"), 40L)
-                                        ),
-                                        listOf("store", "i64", listOf("i64->ptr", "sb"), 40L, 0L)
-                                    )
-                                ),
-                                listOf("ret")
-                            )
-                        ),
-                        listOf(
-                            "store",
-                            "i64",
-                            listOf("i64->ptr", listOf("+", "shards", listOf("shl", "i", 7L))),
-                            40L,
-                            "ring"
+                            listOf("ret")
                         )
                     ),
-                    listOf("set!", "i", listOf("+", "i", 1L))
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_queue_locked",
-            listOf(listOf("sb", "i64"), listOf("w", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("last", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 56L))),
-                listOf("store", "i64", listOf("i64->ptr", "w"), 96L, 0L),
-                listOf("store", "i64", listOf("i64->ptr", "sb"), 56L, "w"),
-                listOf(
-                    "if",
-                    listOf("==", "last", 0L),
                     listOf(
-                        "progn",
-                        listOf("store", "i64", listOf("i64->ptr", "sb"), 48L, "w"),
-                        listOf("call-void", "rt_acr_uring_kick", "sb")
-                    ),
-                    listOf("store", "i64", listOf("i64->ptr", "last"), 96L, "w")
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_enable_locked",
-            listOf(listOf("r", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "if",
-                listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 232L), 0L),
-                listOf("ret", 1L)
-            ),
-            listOf(
-                "let",
-                listOf(
-                    listOf(
-                        "rc",
+                        "store",
                         "i64",
-                        listOf(
-                            "call",
-                            "rt_acr_sys_io_uring_register",
-                            listOf("load", "i64", listOf("i64->ptr", "r"), 0L),
-                            12L,
-                            0L,
-                            0L
-                        )
+                        listOf("i64->ptr", listOf("+", "shards", listOf("shl", "i", 7L))),
+                        40L,
+                        "ring"
                     )
                 ),
+                listOf("set!", "i", listOf("+", "i", 1L))
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_queue_locked",
+        listOf(listOf("sb", "i64"), listOf("w", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "let",
+            listOf(listOf("last", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 56L))),
+            listOf("store", "i64", listOf("i64->ptr", "w"), 96L, 0L),
+            listOf("store", "i64", listOf("i64->ptr", "sb"), 56L, "w"),
+            listOf(
+                "if",
+                listOf("==", "last", 0L),
                 listOf(
-                    "if",
-                    listOf("<", "rc", 0L),
+                    "progn",
+                    listOf("store", "i64", listOf("i64->ptr", "sb"), 48L, "w"),
+                    listOf("call-void", "rt_acr_uring_kick", "sb")
+                ),
+                listOf("store", "i64", listOf("i64->ptr", "last"), 96L, "w")
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_enable_locked",
+        listOf(listOf("r", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "if",
+            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 232L), 0L),
+            listOf("ret", 1L)
+        ),
+        listOf(
+            "let",
+            listOf(
+                listOf(
+                    "rc",
+                    "i64",
                     listOf(
-                        "progn",
-                        listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L),
-                        listOf("ret", 0L)
+                        "call",
+                        "rt_acr_sys_io_uring_register",
+                        listOf("load", "i64", listOf("i64->ptr", "r"), 0L),
+                        12L,
+                        0L,
+                        0L
                     )
                 )
             ),
-            listOf("store-rel", "i64", listOf("i64->ptr", "r"), 232L, 1L),
-            listOf("ret", 1L)
-        )
-    )
+            listOf(
+                "if",
+                listOf("<", "rc", 0L),
+                listOf(
+                    "progn",
+                    listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L),
+                    listOf("ret", 0L)
+                )
+            )
+        ),
+        listOf("store-rel", "i64", listOf("i64->ptr", "r"), 232L, 1L),
+        listOf("ret", 1L)
+    ))
 }
 
 // Emit ring mode probing, SQE reservation, flushing and the overflow SQ queue.
@@ -2656,837 +2629,808 @@ private fun xaAcrReactorUringWatchRoutines(): Any? {
 
 // Emit CQE harvesting, ring retirement, the bridge poll and completion readiness probes.
 private fun xaAcrReactorUringHarvestRoutines(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_acr_uring_harvest_locked", listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("wake0", "i64")), "->", listOf("i64"), listOf("attrs", "noguard"), listOf(
+        "let*",
         listOf(
-            "routine",
-            "rt_acr_uring_harvest_locked",
-            listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("wake0", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            listOf("ch", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
+            listOf("h", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "ch"), 0L))),
+            listOf(
+                "end",
+                "i64",
+                listOf(
+                    "zext",
+                    "i64",
+                    listOf(
+                        "load-acq",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
+                        0L
+                    )
+                )
+            ),
+            listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 112L)),
+            listOf("cm", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 120L)),
+            listOf("whd", "i64", listOf("+", "sb", 24L)),
+            listOf("owner", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 64L)),
+            listOf(
+                "tbl",
+                "i64",
+                listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "acr_reactor_fdst")), 0L)
+            ),
+            listOf("more_count", "i64", 0L),
+            listOf("wake", "i64", "wake0")
+        ),
+        listOf(
+            "while",
+            listOf("!=", "h", "end"),
             listOf(
                 "let*",
                 listOf(
-                    listOf("ch", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
-                    listOf("h", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "ch"), 0L))),
                     listOf(
-                        "end",
-                        "i64",
-                        listOf(
-                            "zext",
-                            "i64",
-                            listOf(
-                                "load-acq",
-                                "i32",
-                                listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
-                                0L
-                            )
-                        )
+                        "p",
+                        "ptr",
+                        listOf("i64->ptr", listOf("+", "cq", listOf("shl", listOf("and", "h", "cm"), 4L)))
                     ),
-                    listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 112L)),
-                    listOf("cm", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 120L)),
-                    listOf("whd", "i64", listOf("+", "sb", 24L)),
-                    listOf("owner", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 64L)),
-                    listOf(
-                        "tbl",
-                        "i64",
-                        listOf("load-acq", "i64", listOf("i64->ptr", listOf("sym-addr", "acr_reactor_fdst")), 0L)
-                    ),
-                    listOf("more_count", "i64", 0L),
-                    listOf("wake", "i64", "wake0")
+                    listOf("id", "i64", listOf("load", "i64", "p", 0L)),
+                    listOf("rev", "i64", listOf("sext", "i64", listOf("load", "i32", "p", 8L))),
+                    listOf("more", "i64", listOf("and", listOf("zext", "i64", listOf("load", "i32", "p", 12L)), 2L))
                 ),
+                listOf("set!", "h", listOf("and", listOf("+", "h", 1L), 4294967295L)),
                 listOf(
-                    "while",
-                    listOf("!=", "h", "end"),
+                    "if",
+                    listOf("==", "id", 0L),
                     listOf(
-                        "let*",
-                        listOf(
-                            listOf(
-                                "p",
-                                "ptr",
-                                listOf("i64->ptr", listOf("+", "cq", listOf("shl", listOf("and", "h", "cm"), 4L)))
-                            ),
-                            listOf("id", "i64", listOf("load", "i64", "p", 0L)),
-                            listOf("rev", "i64", listOf("sext", "i64", listOf("load", "i32", "p", 8L))),
-                            listOf("more", "i64", listOf("and", listOf("zext", "i64", listOf("load", "i32", "p", 12L)), 2L))
-                        ),
-                        listOf("set!", "h", listOf("and", listOf("+", "h", 1L), 4294967295L)),
+                        "progn",
+                        listOf("store", "i64", listOf("i64->ptr", "r"), 176L, 2L),
                         listOf(
                             "if",
-                            listOf("==", "id", 0L),
-                            listOf(
-                                "progn",
-                                listOf("store", "i64", listOf("i64->ptr", "r"), 176L, 2L),
-                                listOf(
-                                    "if",
-                                    listOf("<", "rev", 0L),
-                                    listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
-                                ),
-                                listOf("continue")
-                            )
+                            listOf("<", "rev", 0L),
+                            listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
                         ),
-                        listOf(
-                            "if",
-                            listOf("<", "id", 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "store",
-                                    "i64",
-                                    listOf("i64->ptr", "r"),
-                                    256L,
-                                    listOf("-", listOf("load", "i64", listOf("i64->ptr", "r"), 256L), 1L)
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf("==", "rev", -114L),
-                                    listOf("call", "rt_acr_uring_cancel_token_locked", "r", listOf("xor", "id", -1L)),
-                                    listOf(
-                                        "if",
-                                        listOf("and", listOf("<", "rev", 0L), listOf("!=", "rev", -2L)),
-                                        listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
-                                    )
-                                ),
-                                listOf("continue")
-                            )
-                        ),
-                        listOf(
-                            "if",
-                            listOf("!=", listOf("and", "id", 4611686018427387904L), 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "set!",
-                                    "wake",
-                                    listOf(
-                                        "call",
-                                        "rt_acr_upb_cqe_locked",
-                                        "sb",
-                                        "r",
-                                        "id",
-                                        "rev",
-                                        listOf("zext", "i64", listOf("load", "i32", "p", 12L)),
-                                        "wake"
-                                    )
-                                ),
-                                listOf("continue")
-                            )
-                        ),
-                        listOf(
-                            "if",
-                            listOf("==", "more", 0L),
-                            listOf(
-                                "store",
-                                "i64",
-                                listOf("i64->ptr", "r"),
-                                264L,
-                                listOf("-", listOf("load", "i64", listOf("i64->ptr", "r"), 264L), 1L)
-                            )
-                        ),
-                        listOf(
-                            "let*",
-                            listOf(
-                                listOf("fd", "i64", listOf("-", listOf("and", "id", 131071L), 1L)),
-                                listOf(
-                                    "sp",
-                                    "i64",
-                                    listOf("if", listOf("u<", "fd", 65536L), listOf("+", "tbl", listOf("shl", "fd", 6L)), 0L)
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf(
-                                    "or",
-                                    listOf("==", "sp", 0L),
-                                    listOf(
-                                        "!=",
-                                        listOf("and", listOf("load-acq", "i64", listOf("i64->ptr", "sp"), 16L), 65535L),
-                                        "owner"
-                                    ),
-                                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sp"), 24L), "id")
-                                ),
-                                listOf("continue")
-                            ),
-                            listOf(
-                                "if",
-                                listOf("<", "rev", 0L),
-                                listOf("progn", listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L), listOf("break"))
-                            ),
-                            listOf(
-                                "if",
-                                listOf("!=", "more", 0L),
-                                listOf("set!", "more_count", listOf("+", "more_count", 1L))
-                            ),
-                            listOf(
-                                "let",
-                                listOf(
-                                    listOf("w", "i64", listOf("load", "i64", listOf("i64->ptr", "sp"), 8L)),
-                                    listOf("taken", "i64", 0L)
-                                ),
-                                listOf(
-                                    "while",
-                                    listOf("!=", "w", 0L),
-                                    listOf(
-                                        "let",
-                                        listOf(
-                                            listOf("n", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 120L)),
-                                            listOf("em", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 24L))
-                                        ),
-                                        listOf(
-                                            "if",
-                                            listOf("==", listOf("load", "i64", listOf("i64->ptr", "w"), 112L), 2L),
-                                            listOf(
-                                                "if",
-                                                listOf(
-                                                    "or",
-                                                    listOf("!=", listOf("and", "em", "rev"), 0L),
-                                                    listOf("!=", listOf("and", "rev", 24L), 0L),
-                                                    listOf(
-                                                        "and",
-                                                        listOf("!=", listOf("and", "em", 1L), 0L),
-                                                        listOf("!=", listOf("and", "rev", 8192L), 0L)
-                                                    )
-                                                ),
-                                                listOf(
-                                                    "progn",
-                                                    listOf("set!", "taken", listOf("or", "taken", "em")),
-                                                    listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "w"),
-                                                    listOf("store", "i64", listOf("i64->ptr", "w"), 48L, "rev"),
-                                                    listOf("store", "i64", listOf("i64->ptr", "w"), 0L, "wake"),
-                                                    listOf("set!", "wake", "w")
-                                                )
-                                            )
-                                        ),
-                                        listOf("set!", "w", "n")
-                                    )
-                                ),
-                                listOf(
-                                    "call-void",
-                                    "rt_acr_reactor_cache_edge_locked",
-                                    "sp",
-                                    listOf("and", "rev", -5L),
-                                    "taken"
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf(
-                                        "or",
-                                        listOf("==", "more", 0L),
-                                        listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sp"), 56L), 0L)
-                                    ),
-                                    listOf("call-void", "rt_acr_uring_refresh_locked", "r", "sp", "fd", "more")
-                                )
-                            )
-                        )
+                        listOf("continue")
                     )
                 ),
-                listOf("set!", "wake", listOf("call", "rt_acr_upb_flush_dirty_locked", "sb", "r", "wake")),
                 listOf(
                     "if",
-                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 4328L), 0L),
-                    listOf("set!", "wake", listOf("call", "rt_acr_udp_flush", "sb", "r", "wake"))
-                ),
-                listOf(
-                    "if",
-                    listOf("!=", "more_count", 0L),
+                    listOf("<", "id", 0L),
                     listOf(
                         "progn",
                         listOf(
                             "store",
                             "i64",
                             listOf("i64->ptr", "r"),
-                            200L,
-                            listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 200L), "more_count")
+                            256L,
+                            listOf("-", listOf("load", "i64", listOf("i64->ptr", "r"), 256L), 1L)
                         ),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 272L, 1L)
-                    )
-                ),
-                listOf("store-rel", "i32", listOf("i64->ptr", "ch"), 0L, listOf("trunc", "i32", "h")),
-                listOf("ret", "wake")
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_retire",
-            listOf(listOf("sb", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("held", "i64", 0L), listOf("wake", "i64", 0L)),
-                listOf("call-void", "rt_acr_uring_kick", "sb"),
-                listOf(
-                    "while",
-                    listOf("==", "held", 0L),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "sb"), 48L), 0L),
-                        listOf("ret")
-                    ),
-                    listOf(
-                        "let-mv",
-                        listOf(listOf("_old", "i64"), listOf("ok", "b1")),
-                        listOf("cas", "i64", listOf("i64->ptr", "sb"), 88L, 0L, 1L),
-                        listOf("if", "ok", listOf("set!", "held", 1L), listOf("spin-hint"))
-                    )
-                ),
-                listOf("call-void", "rt_spin_lock", "sb"),
-                listOf(
-                    "let",
-                    listOf(listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 48L))),
-                    listOf(
-                        "if",
                         listOf(
-                            "and",
-                            listOf("!=", "r", 0L),
-                            listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
+                            "if",
+                            listOf("==", "rev", -114L),
+                            listOf("call", "rt_acr_uring_cancel_token_locked", "r", listOf("xor", "id", -1L)),
+                            listOf(
+                                "if",
+                                listOf("and", listOf("<", "rev", 0L), listOf("!=", "rev", -2L)),
+                                listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
+                            )
                         ),
-                        listOf("set!", "wake", listOf("call", "rt_acr_uring_migrate_locked", "sb", "r", 0L))
+                        listOf("continue")
                     )
                 ),
-                listOf("call-void", "rt_spin_unlock", "sb"),
-                listOf("store-rel", "i64", listOf("i64->ptr", "sb"), 88L, 0L),
-                listOf("call-void", "rt_acr_upb_accept_release", "sb"),
-                listOf("call-void", "rt_acr_reactor_wake_list", "wake")
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_bridge_locked",
-            listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("wake0", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("bridge", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 176L))),
-                listOf("if", listOf("==", "bridge", 1L), listOf("ret", "wake0")),
+                listOf(
+                    "if",
+                    listOf("!=", listOf("and", "id", 4611686018427387904L), 0L),
+                    listOf(
+                        "progn",
+                        listOf(
+                            "set!",
+                            "wake",
+                            listOf(
+                                "call",
+                                "rt_acr_upb_cqe_locked",
+                                "sb",
+                                "r",
+                                "id",
+                                "rev",
+                                listOf("zext", "i64", listOf("load", "i32", "p", 12L)),
+                                "wake"
+                            )
+                        ),
+                        listOf("continue")
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf("==", "more", 0L),
+                    listOf(
+                        "store",
+                        "i64",
+                        listOf("i64->ptr", "r"),
+                        264L,
+                        listOf("-", listOf("load", "i64", listOf("i64->ptr", "r"), 264L), 1L)
+                    )
+                ),
                 listOf(
                     "let*",
                     listOf(
-                        listOf("epfd", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 8L)),
-                        listOf("buf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
-                        listOf("wake", "i64", "wake0"),
+                        listOf("fd", "i64", listOf("-", listOf("and", "id", 131071L), 1L)),
                         listOf(
-                            "n",
+                            "sp",
                             "i64",
-                            listOf(
-                                "if",
-                                listOf("==", "bridge", 0L),
-                                0L,
-                                listOf("call", "rt_acr_sys_epoll_pwait", "epfd", "buf", 64L, 0L, 0L, 8L)
-                            )
-                        )
-                    ),
-                    listOf(
-                        "if",
-                        listOf(">", "n", 0L),
-                        listOf(
-                            "let-mv",
-                            listOf(listOf("ready", "i64"), listOf("info", "i64")),
-                            listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "buf", "n", "wake"),
-                            listOf("set!", "wake", "ready"),
-                            listOf(
-                                "if",
-                                listOf("!=", listOf("and", "info", 1L), 0L),
-                                listOf("call-void", "rt_acr_reactor_evfd_drain", "sb")
-                            )
+                            listOf("if", listOf("u<", "fd", 65536L), listOf("+", "tbl", listOf("shl", "fd", 6L)), 0L)
                         )
                     ),
                     listOf(
                         "if",
                         listOf(
-                            "!=",
-                            listOf("call", "rt_acr_uring_put_locked", "r", 6L, "epfd", listOf("shl", 1L, 32L), 0L),
-                            0L
+                            "or",
+                            listOf("==", "sp", 0L),
+                            listOf(
+                                "!=",
+                                listOf("and", listOf("load-acq", "i64", listOf("i64->ptr", "sp"), 16L), 65535L),
+                                "owner"
+                            ),
+                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sp"), 24L), "id")
                         ),
-                        listOf("store", "i64", listOf("i64->ptr", "r"), 176L, 1L)
+                        listOf("continue")
                     ),
-                    listOf("ret", "wake")
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_cq_ready",
-            listOf(listOf("r", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "ret",
-                listOf(
-                    "if",
                     listOf(
-                        "!=",
-                        listOf(
-                            "load",
-                            "i32",
-                            listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
-                            0L
-                        ),
-                        listOf(
-                            "load-acq",
-                            "i32",
-                            listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
-                            0L
-                        )
+                        "if",
+                        listOf("<", "rev", 0L),
+                        listOf("progn", listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L), listOf("break"))
                     ),
-                    1L,
-                    0L
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_needs_enter",
-            listOf(listOf("r", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "ret",
-                listOf(
-                    "and",
                     listOf(
-                        "zext",
-                        "i64",
-                        listOf(
-                            "load-acq",
-                            "i32",
-                            listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L)),
-                            0L
-                        )
+                        "if",
+                        listOf("!=", "more", 0L),
+                        listOf("set!", "more_count", listOf("+", "more_count", 1L))
                     ),
-                    6L
-                )
-            )
-        )
-    )
-}
-
-// Emit the GETEVENTS wait, the bounded spin and peer ring polling.
-private fun xaAcrReactorUringWaitRoutines(): Any? {
-    return listOf(
-        listOf(
-            "routine",
-            "rt_acr_uring_wait",
-            listOf(listOf("r", "i64"), listOf("ns", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf("tailcall", "rt_acr_uring_submit_wait", "r", 0L, "ns")
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_submit_wait",
-            listOf(listOf("r", "i64"), listOf("n", "i64"), listOf("ns", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "let",
-                listOf(listOf("rc", "i64", 0L)),
-                listOf(
-                    "if",
-                    listOf(">", "ns", 0L),
                     listOf(
                         "let",
-                        listOf(listOf("ts", "ptr", listOf("alloca", 16L)), listOf("arg", "ptr", listOf("alloca", 24L))),
-                        listOf("store", "i64", "ts", 0L, listOf("sdiv", "ns", 1000000000L)),
-                        listOf("store", "i64", "ts", 8L, listOf("urem", "ns", 1000000000L)),
-                        listOf("store", "i64", "arg", 0L, 0L),
-                        listOf("store", "i64", "arg", 8L, 0L),
-                        listOf("store", "i64", "arg", 16L, listOf("ptr->i64", "ts")),
                         listOf(
-                            "set!",
-                            "rc",
-                            listOf("call", "rt_acr_uring_enter", "r", "n", 1L, 9L, listOf("ptr->i64", "arg"), 24L)
-                        )
-                    ),
-                    listOf(
-                        "set!",
-                        "rc",
+                            listOf("w", "i64", listOf("load", "i64", listOf("i64->ptr", "sp"), 8L)),
+                            listOf("taken", "i64", 0L)
+                        ),
                         listOf(
-                            "call",
-                            "rt_acr_uring_enter",
-                            "r",
-                            "n",
-                            listOf("if", listOf("==", "ns", 0L), 0L, 1L),
-                            1L,
-                            0L,
-                            0L
+                            "while",
+                            listOf("!=", "w", 0L),
+                            listOf(
+                                "let",
+                                listOf(
+                                    listOf("n", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 120L)),
+                                    listOf("em", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 24L))
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf("==", listOf("load", "i64", listOf("i64->ptr", "w"), 112L), 2L),
+                                    listOf(
+                                        "if",
+                                        listOf(
+                                            "or",
+                                            listOf("!=", listOf("and", "em", "rev"), 0L),
+                                            listOf("!=", listOf("and", "rev", 24L), 0L),
+                                            listOf(
+                                                "and",
+                                                listOf("!=", listOf("and", "em", 1L), 0L),
+                                                listOf("!=", listOf("and", "rev", 8192L), 0L)
+                                            )
+                                        ),
+                                        listOf(
+                                            "progn",
+                                            listOf("set!", "taken", listOf("or", "taken", "em")),
+                                            listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "w"),
+                                            listOf("store", "i64", listOf("i64->ptr", "w"), 48L, "rev"),
+                                            listOf("store", "i64", listOf("i64->ptr", "w"), 0L, "wake"),
+                                            listOf("set!", "wake", "w")
+                                        )
+                                    )
+                                ),
+                                listOf("set!", "w", "n")
+                            )
+                        ),
+                        listOf(
+                            "call-void",
+                            "rt_acr_reactor_cache_edge_locked",
+                            "sp",
+                            listOf("and", "rev", -5L),
+                            "taken"
+                        ),
+                        listOf(
+                            "if",
+                            listOf(
+                                "or",
+                                listOf("==", "more", 0L),
+                                listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sp"), 56L), 0L)
+                            ),
+                            listOf("call-void", "rt_acr_uring_refresh_locked", "r", "sp", "fd", "more")
                         )
                     )
+                )
+            )
+        ),
+        listOf("set!", "wake", listOf("call", "rt_acr_upb_flush_dirty_locked", "sb", "r", "wake")),
+        listOf(
+            "if",
+            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 4328L), 0L),
+            listOf("set!", "wake", listOf("call", "rt_acr_udp_flush", "sb", "r", "wake"))
+        ),
+        listOf(
+            "if",
+            listOf("!=", "more_count", 0L),
+            listOf(
+                "progn",
+                listOf(
+                    "store",
+                    "i64",
+                    listOf("i64->ptr", "r"),
+                    200L,
+                    listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 200L), "more_count")
+                ),
+                listOf("store", "i64", listOf("i64->ptr", "r"), 272L, 1L)
+            )
+        ),
+        listOf("store-rel", "i32", listOf("i64->ptr", "ch"), 0L, listOf("trunc", "i32", "h")),
+        listOf("ret", "wake")
+    )), listOf(
+        "routine",
+        "rt_acr_uring_retire",
+        listOf(listOf("sb", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "let",
+            listOf(listOf("held", "i64", 0L), listOf("wake", "i64", 0L)),
+            listOf("call-void", "rt_acr_uring_kick", "sb"),
+            listOf(
+                "while",
+                listOf("==", "held", 0L),
+                listOf(
+                    "if",
+                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "sb"), 48L), 0L),
+                    listOf("ret")
                 ),
                 listOf(
-                    "if",
-                    listOf(
-                        "and",
-                        listOf("<", "rc", 0L),
-                        listOf("!=", "rc", -4L),
-                        listOf("!=", "rc", -62L),
-                        listOf("!=", "rc", -11L),
-                        listOf("!=", "rc", -16L)
-                    ),
-                    listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_handoff_locked",
-            listOf(listOf("sb", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
-            listOf(
-                "if",
-                listOf("==", listOf("load", "i64", listOf("i64->ptr", "sb"), 64L), 0L),
-                listOf("ret", 0L)
-            ),
-            listOf(
-                "let",
-                listOf(listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 48L))),
-                listOf(
-                    "ret",
-                    listOf("if", listOf("==", "r", 0L), 0L, listOf("load", "i64", listOf("i64->ptr", "r"), 4112L))
-                )
-            )
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_batch_wait_locked",
-            listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("n", "i64"), listOf("ns", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "store",
-                "i64",
-                listOf("i64->ptr", "r"),
-                4160L,
-                listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 4160L), 1L)
-            ),
-            listOf(
-                "store",
-                "i64",
-                listOf("i64->ptr", "r"),
-                4168L,
-                listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 4168L), "n")
-            ),
-            listOf("store", "i64", listOf("i64->ptr", "r"), 4112L, 1L),
-            listOf("call-void", "rt_spin_unlock", "sb"),
-            listOf(
-                "call-void",
-                "rt_acr_uring_submit_wait",
-                "r",
-                "n",
-                listOf("if", listOf("or", listOf("<", "ns", 0L), listOf(">", "ns", 1000000L)), 1000000L, "ns")
-            ),
-            listOf(
-                "let",
-                listOf(listOf("left", "i64", listOf("call", "rt_acr_uring_pending", "r"))),
-                listOf(
-                    "if",
-                    listOf(
-                        "and",
-                        listOf("!=", "left", 0L),
-                        listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
-                    ),
-                    listOf("call-void", "rt_acr_uring_submit_wait", "r", "left", 0L)
+                    "let-mv",
+                    listOf(listOf("_old", "i64"), listOf("ok", "b1")),
+                    listOf("cas", "i64", listOf("i64->ptr", "sb"), 88L, 0L, 1L),
+                    listOf("if", "ok", listOf("set!", "held", 1L), listOf("spin-hint"))
                 )
             ),
             listOf("call-void", "rt_spin_lock", "sb"),
             listOf(
-                "if",
-                listOf("!=", listOf("call", "rt_acr_uring_pending", "r"), 0L),
-                listOf(
-                    "progn",
-                    listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L),
-                    listOf("call-void", "rt_acr_p3_discard_sq", "r"),
-                    listOf(
-                        "store-rel",
-                        "i32",
-                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 64L)),
-                        0L,
-                        listOf(
-                            "load-acq",
-                            "i32",
-                            listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 56L)),
-                            0L
-                        )
-                    )
-                )
-            ),
-            listOf("store", "i64", listOf("i64->ptr", "r"), 4112L, 0L)
-        ),
-        listOf(
-            "routine",
-            "rt_acr_uring_spin",
-            listOf(listOf("r", "i64"), listOf("ns", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
-            listOf(
-                "if",
-                listOf(
-                    "or",
-                    listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 272L), 0L),
-                    listOf("and", listOf(">=", "ns", 0L), listOf("<", "ns", 50000L))
-                ),
-                listOf("ret")
-            ),
-            listOf("store", "i64", listOf("i64->ptr", "r"), 272L, 0L),
-            listOf(
                 "let",
+                listOf(listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 48L))),
                 listOf(
-                    listOf("ch", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 96L))),
-                    listOf("ct", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L))),
-                    listOf("sqf", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L))),
-                    listOf("i", "i64", 0L)
-                ),
-                listOf(
-                    "while",
+                    "if",
                     listOf(
                         "and",
-                        listOf("<", "i", 8L),
-                        listOf("==", listOf("load", "i32", "ch", 0L), listOf("load-acq", "i32", "ct", 0L)),
-                        listOf("==", listOf("and", listOf("zext", "i64", listOf("load-acq", "i32", "sqf", 0L)), 6L), 0L)
+                        listOf("!=", "r", 0L),
+                        listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
                     ),
-                    listOf("spin-hint"),
-                    listOf("set!", "i", listOf("+", "i", 1L))
+                    listOf("set!", "wake", listOf("call", "rt_acr_uring_migrate_locked", "sb", "r", 0L))
                 )
-            )
-        ),
+            ),
+            listOf("call-void", "rt_spin_unlock", "sb"),
+            listOf("store-rel", "i64", listOf("i64->ptr", "sb"), 88L, 0L),
+            listOf("call-void", "rt_acr_upb_accept_release", "sb"),
+            listOf("call-void", "rt_acr_reactor_wake_list", "wake")
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_bridge_locked",
+        listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("wake0", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
         listOf(
-            "routine",
-            "rt_acr_uring_peer_locked",
-            listOf(listOf("sb", "i64"), listOf("r", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            "let",
+            listOf(listOf("bridge", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 176L))),
+            listOf("if", listOf("==", "bridge", 1L), listOf("ret", "wake0")),
             listOf(
-                "let",
+                "let*",
                 listOf(
-                    listOf("wake", "i64", 0L),
+                    listOf("epfd", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 8L)),
+                    listOf("buf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
+                    listOf("wake", "i64", "wake0"),
                     listOf(
-                        "raw",
+                        "n",
                         "i64",
-                        listOf("if", listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 1L), 0L, 1L)
-                    )
-                ),
-                listOf(
-                    "let*",
-                    listOf(
-                        listOf("whd", "i64", listOf("+", "sb", 24L)),
-                        listOf("cursor", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 280L)),
                         listOf(
-                            "w",
-                            "i64",
-                            listOf(
-                                "if",
-                                listOf("==", "cursor", 0L),
-                                listOf("load", "i64", listOf("i64->ptr", "whd"), 0L),
-                                "cursor"
-                            )
-                        ),
-                        listOf("pfds", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
-                        listOf("waiters", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
-                        listOf("ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
-                        listOf("n", "i64", 0L),
-                        listOf("visited", "i64", 0L)
-                    ),
-                    listOf(
-                        "while",
-                        listOf("and", listOf("!=", "w", 0L), listOf("<", "visited", 64L)),
-                        listOf(
-                            "let",
-                            listOf(listOf("kind", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 112L))),
-                            listOf(
-                                "if",
-                                listOf(
-                                    "or",
-                                    listOf("==", "kind", 2L),
-                                    listOf("==", "kind", 6L),
-                                    listOf(
-                                        "and",
-                                        listOf("==", "kind", 8L),
-                                        listOf(
-                                            "!=",
-                                            listOf("call", "rt_acr_udp_peer_p", "r", listOf("load", "i64", listOf("i64->ptr", "w"), 16L)),
-                                            0L
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf("off", "i64", listOf("shl", "n", 3L)),
-                                        listOf(
-                                            "em",
-                                            "i64",
-                                            listOf(
-                                                "if",
-                                                listOf("==", "kind", 2L),
-                                                listOf("and", listOf("load", "i64", listOf("i64->ptr", "w"), 24L), 65535L),
-                                                1L
-                                            )
-                                        )
-                                    ),
-                                    listOf("store", "i64", listOf("i64->ptr", "waiters"), "off", "w"),
-                                    listOf(
-                                        "store",
-                                        "i64",
-                                        listOf("i64->ptr", "pfds"),
-                                        "off",
-                                        listOf(
-                                            "or",
-                                            listOf("load", "i64", listOf("i64->ptr", "w"), 16L),
-                                            listOf(
-                                                "shl",
-                                                listOf(
-                                                    "or",
-                                                    "em",
-                                                    listOf(
-                                                        "if",
-                                                        listOf("and", listOf("==", "kind", 2L), listOf("!=", listOf("and", "em", 1L), 0L)),
-                                                        8192L,
-                                                        0L
-                                                    )
-                                                ),
-                                                32L
-                                            )
-                                        )
-                                    ),
-                                    listOf("set!", "n", listOf("+", "n", 1L))
-                                ),
-                                listOf("set!", "raw", 1L)
-                            )
-                        ),
-                        listOf("set!", "w", listOf("load", "i64", listOf("i64->ptr", "w"), 0L)),
-                        listOf("set!", "visited", listOf("+", "visited", 1L))
-                    ),
-                    listOf("store", "i64", listOf("i64->ptr", "r"), 280L, "w"),
-                    listOf("store", "i64", listOf("i64->ptr", "ts"), 0L, 0L),
-                    listOf("store", "i64", listOf("i64->ptr", "ts"), 8L, 0L),
-                    listOf(
-                        "if",
-                        listOf(
-                            "and",
-                            listOf("!=", "n", 0L),
-                            listOf(">", listOf("sys", "ppoll", "pfds", "n", "ts", 0L, 8L), 0L)
-                        ),
-                        listOf(
-                            "let",
-                            listOf(listOf("i", "i64", 0L)),
-                            listOf(
-                                "while",
-                                listOf("<", "i", "n"),
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf(
-                                            "rev",
-                                            "i64",
-                                            listOf(
-                                                "zext",
-                                                "i64",
-                                                listOf("load", "i16", listOf("i64->ptr", "pfds"), listOf("+", listOf("shl", "i", 3L), 6L))
-                                            )
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("!=", "rev", 0L),
-                                        listOf(
-                                            "let",
-                                            listOf(
-                                                listOf(
-                                                    "ready",
-                                                    "i64",
-                                                    listOf("load", "i64", listOf("i64->ptr", "waiters"), listOf("shl", "i", 3L))
-                                                )
-                                            ),
-                                            listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "ready"),
-                                            listOf("call-void", "rt_acr_uring_writer_left_locked", "sb", "ready"),
-                                            listOf(
-                                                "if",
-                                                listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 8L),
-                                                listOf(
-                                                    "call-void",
-                                                    "rt_acr_udp_peer_fallback",
-                                                    "sb",
-                                                    "r",
-                                                    listOf("load", "i64", listOf("i64->ptr", "ready"), 16L),
-                                                    listOf("-", listOf("load", "i64", listOf("i64->ptr", "ready"), 64L), 1L)
-                                                )
-                                            ),
-                                            listOf(
-                                                "store",
-                                                "i64",
-                                                listOf("i64->ptr", "ready"),
-                                                48L,
-                                                listOf(
-                                                    "if",
-                                                    listOf(
-                                                        "or",
-                                                        listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 6L),
-                                                        listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 8L)
-                                                    ),
-                                                    listOf("if", listOf("!=", listOf("and", "rev", 1L), 0L), -1000L, -9L),
-                                                    listOf("if", listOf("!=", listOf("and", "rev", 32L), 0L), -9L, "rev")
-                                                )
-                                            ),
-                                            listOf("store", "i64", listOf("i64->ptr", "ready"), 0L, "wake"),
-                                            listOf("set!", "wake", "ready")
-                                        )
-                                    )
-                                ),
-                                listOf("set!", "i", listOf("+", "i", 1L))
-                            )
+                            "if",
+                            listOf("==", "bridge", 0L),
+                            0L,
+                            listOf("call", "rt_acr_sys_epoll_pwait", "epfd", "buf", 64L, 0L, 0L, 8L)
                         )
                     )
                 ),
                 listOf(
                     "if",
-                    listOf("!=", "raw", 0L),
+                    listOf(">", "n", 0L),
                     listOf(
-                        "let*",
-                        listOf(
-                            listOf("buf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
-                            listOf(
-                                "n",
-                                "i64",
-                                listOf(
-                                    "call",
-                                    "rt_acr_sys_epoll_pwait",
-                                    listOf("load", "i64", listOf("i64->ptr", "sb"), 8L),
-                                    "buf",
-                                    64L,
-                                    0L,
-                                    0L,
-                                    8L
-                                )
-                            )
-                        ),
+                        "let-mv",
+                        listOf(listOf("ready", "i64"), listOf("info", "i64")),
+                        listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "buf", "n", "wake"),
+                        listOf("set!", "wake", "ready"),
                         listOf(
                             "if",
-                            listOf(">", "n", 0L),
-                            listOf(
-                                "let-mv",
-                                listOf(listOf("ready", "i64"), listOf("_info", "i64")),
-                                listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "buf", "n", "wake"),
-                                listOf("set!", "wake", "ready")
-                            )
+                            listOf("!=", listOf("and", "info", 1L), 0L),
+                            listOf("call-void", "rt_acr_reactor_evfd_drain", "sb")
                         )
                     )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "!=",
+                        listOf("call", "rt_acr_uring_put_locked", "r", 6L, "epfd", listOf("shl", 1L, 32L), 0L),
+                        0L
+                    ),
+                    listOf("store", "i64", listOf("i64->ptr", "r"), 176L, 1L)
                 ),
                 listOf("ret", "wake")
             )
         )
-    )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_cq_ready",
+        listOf(listOf("r", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "ret",
+            listOf(
+                "if",
+                listOf(
+                    "!=",
+                    listOf(
+                        "load",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
+                        0L
+                    ),
+                    listOf(
+                        "load-acq",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
+                        0L
+                    )
+                ),
+                1L,
+                0L
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_needs_enter",
+        listOf(listOf("r", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "ret",
+            listOf(
+                "and",
+                listOf(
+                    "zext",
+                    "i64",
+                    listOf(
+                        "load-acq",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L)),
+                        0L
+                    )
+                ),
+                6L
+            )
+        )
+    ))
+}
+
+// Emit the GETEVENTS wait, the bounded spin and peer ring polling.
+private fun xaAcrReactorUringWaitRoutines(): Any? {
+    return listOf(listOf(
+        "routine",
+        "rt_acr_uring_wait",
+        listOf(listOf("r", "i64"), listOf("ns", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf("tailcall", "rt_acr_uring_submit_wait", "r", 0L, "ns")
+    ), listOf(
+        "routine",
+        "rt_acr_uring_submit_wait",
+        listOf(listOf("r", "i64"), listOf("n", "i64"), listOf("ns", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "let",
+            listOf(listOf("rc", "i64", 0L)),
+            listOf(
+                "if",
+                listOf(">", "ns", 0L),
+                listOf(
+                    "let",
+                    listOf(listOf("ts", "ptr", listOf("alloca", 16L)), listOf("arg", "ptr", listOf("alloca", 24L))),
+                    listOf("store", "i64", "ts", 0L, listOf("sdiv", "ns", 1000000000L)),
+                    listOf("store", "i64", "ts", 8L, listOf("urem", "ns", 1000000000L)),
+                    listOf("store", "i64", "arg", 0L, 0L),
+                    listOf("store", "i64", "arg", 8L, 0L),
+                    listOf("store", "i64", "arg", 16L, listOf("ptr->i64", "ts")),
+                    listOf(
+                        "set!",
+                        "rc",
+                        listOf("call", "rt_acr_uring_enter", "r", "n", 1L, 9L, listOf("ptr->i64", "arg"), 24L)
+                    )
+                ),
+                listOf(
+                    "set!",
+                    "rc",
+                    listOf(
+                        "call",
+                        "rt_acr_uring_enter",
+                        "r",
+                        "n",
+                        listOf("if", listOf("==", "ns", 0L), 0L, 1L),
+                        1L,
+                        0L,
+                        0L
+                    )
+                )
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("<", "rc", 0L),
+                    listOf("!=", "rc", -4L),
+                    listOf("!=", "rc", -62L),
+                    listOf("!=", "rc", -11L),
+                    listOf("!=", "rc", -16L)
+                ),
+                listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L)
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_handoff_locked",
+        listOf(listOf("sb", "i64")),
+        "->",
+        listOf("i64"),
+        listOf("attrs", "noguard"),
+        listOf(
+            "if",
+            listOf("==", listOf("load", "i64", listOf("i64->ptr", "sb"), 64L), 0L),
+            listOf("ret", 0L)
+        ),
+        listOf(
+            "let",
+            listOf(listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 48L))),
+            listOf(
+                "ret",
+                listOf("if", listOf("==", "r", 0L), 0L, listOf("load", "i64", listOf("i64->ptr", "r"), 4112L))
+            )
+        )
+    ), listOf(
+        "routine",
+        "rt_acr_uring_batch_wait_locked",
+        listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("n", "i64"), listOf("ns", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "store",
+            "i64",
+            listOf("i64->ptr", "r"),
+            4160L,
+            listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 4160L), 1L)
+        ),
+        listOf(
+            "store",
+            "i64",
+            listOf("i64->ptr", "r"),
+            4168L,
+            listOf("+", listOf("load", "i64", listOf("i64->ptr", "r"), 4168L), "n")
+        ),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 4112L, 1L),
+        listOf("call-void", "rt_spin_unlock", "sb"),
+        listOf(
+            "call-void",
+            "rt_acr_uring_submit_wait",
+            "r",
+            "n",
+            listOf("if", listOf("or", listOf("<", "ns", 0L), listOf(">", "ns", 1000000L)), 1000000L, "ns")
+        ),
+        listOf(
+            "let",
+            listOf(listOf("left", "i64", listOf("call", "rt_acr_uring_pending", "r"))),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("!=", "left", 0L),
+                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
+                ),
+                listOf("call-void", "rt_acr_uring_submit_wait", "r", "left", 0L)
+            )
+        ),
+        listOf("call-void", "rt_spin_lock", "sb"),
+        listOf(
+            "if",
+            listOf("!=", listOf("call", "rt_acr_uring_pending", "r"), 0L),
+            listOf(
+                "progn",
+                listOf("store-rel", "i64", listOf("i64->ptr", "r"), 216L, 1L),
+                listOf("call-void", "rt_acr_p3_discard_sq", "r"),
+                listOf(
+                    "store-rel",
+                    "i32",
+                    listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 64L)),
+                    0L,
+                    listOf(
+                        "load-acq",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 56L)),
+                        0L
+                    )
+                )
+            )
+        ),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 4112L, 0L)
+    ), listOf(
+        "routine",
+        "rt_acr_uring_spin",
+        listOf(listOf("r", "i64"), listOf("ns", "i64")),
+        "->",
+        null,
+        listOf("attrs", "noguard"),
+        listOf(
+            "if",
+            listOf(
+                "or",
+                listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 272L), 0L),
+                listOf("and", listOf(">=", "ns", 0L), listOf("<", "ns", 50000L))
+            ),
+            listOf("ret")
+        ),
+        listOf("store", "i64", listOf("i64->ptr", "r"), 272L, 0L),
+        listOf(
+            "let",
+            listOf(
+                listOf("ch", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 96L))),
+                listOf("ct", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 104L))),
+                listOf("sqf", "ptr", listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L))),
+                listOf("i", "i64", 0L)
+            ),
+            listOf(
+                "while",
+                listOf(
+                    "and",
+                    listOf("<", "i", 8L),
+                    listOf("==", listOf("load", "i32", "ch", 0L), listOf("load-acq", "i32", "ct", 0L)),
+                    listOf("==", listOf("and", listOf("zext", "i64", listOf("load-acq", "i32", "sqf", 0L)), 6L), 0L)
+                ),
+                listOf("spin-hint"),
+                listOf("set!", "i", listOf("+", "i", 1L))
+            )
+        )
+    ), listOf("routine", "rt_acr_uring_peer_locked", listOf(listOf("sb", "i64"), listOf("r", "i64")), "->", listOf("i64"), listOf("attrs", "noguard"), listOf(
+        "let",
+        listOf(
+            listOf("wake", "i64", 0L),
+            listOf(
+                "raw",
+                "i64",
+                listOf("if", listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 1L), 0L, 1L)
+            )
+        ),
+        listOf(
+            "let*",
+            listOf(
+                listOf("whd", "i64", listOf("+", "sb", 24L)),
+                listOf("cursor", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 280L)),
+                listOf(
+                    "w",
+                    "i64",
+                    listOf(
+                        "if",
+                        listOf("==", "cursor", 0L),
+                        listOf("load", "i64", listOf("i64->ptr", "whd"), 0L),
+                        "cursor"
+                    )
+                ),
+                listOf("pfds", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
+                listOf("waiters", "i64", listOf("ptr->i64", listOf("alloca", 512L))),
+                listOf("ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
+                listOf("n", "i64", 0L),
+                listOf("visited", "i64", 0L)
+            ),
+            listOf(
+                "while",
+                listOf("and", listOf("!=", "w", 0L), listOf("<", "visited", 64L)),
+                listOf(
+                    "let",
+                    listOf(listOf("kind", "i64", listOf("load", "i64", listOf("i64->ptr", "w"), 112L))),
+                    listOf(
+                        "if",
+                        listOf(
+                            "or",
+                            listOf("==", "kind", 2L),
+                            listOf("==", "kind", 6L),
+                            listOf(
+                                "and",
+                                listOf("==", "kind", 8L),
+                                listOf(
+                                    "!=",
+                                    listOf("call", "rt_acr_udp_peer_p", "r", listOf("load", "i64", listOf("i64->ptr", "w"), 16L)),
+                                    0L
+                                )
+                            )
+                        ),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf("off", "i64", listOf("shl", "n", 3L)),
+                                listOf(
+                                    "em",
+                                    "i64",
+                                    listOf(
+                                        "if",
+                                        listOf("==", "kind", 2L),
+                                        listOf("and", listOf("load", "i64", listOf("i64->ptr", "w"), 24L), 65535L),
+                                        1L
+                                    )
+                                )
+                            ),
+                            listOf("store", "i64", listOf("i64->ptr", "waiters"), "off", "w"),
+                            listOf(
+                                "store",
+                                "i64",
+                                listOf("i64->ptr", "pfds"),
+                                "off",
+                                listOf(
+                                    "or",
+                                    listOf("load", "i64", listOf("i64->ptr", "w"), 16L),
+                                    listOf(
+                                        "shl",
+                                        listOf(
+                                            "or",
+                                            "em",
+                                            listOf(
+                                                "if",
+                                                listOf("and", listOf("==", "kind", 2L), listOf("!=", listOf("and", "em", 1L), 0L)),
+                                                8192L,
+                                                0L
+                                            )
+                                        ),
+                                        32L
+                                    )
+                                )
+                            ),
+                            listOf("set!", "n", listOf("+", "n", 1L))
+                        ),
+                        listOf("set!", "raw", 1L)
+                    )
+                ),
+                listOf("set!", "w", listOf("load", "i64", listOf("i64->ptr", "w"), 0L)),
+                listOf("set!", "visited", listOf("+", "visited", 1L))
+            ),
+            listOf("store", "i64", listOf("i64->ptr", "r"), 280L, "w"),
+            listOf("store", "i64", listOf("i64->ptr", "ts"), 0L, 0L),
+            listOf("store", "i64", listOf("i64->ptr", "ts"), 8L, 0L),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("!=", "n", 0L),
+                    listOf(">", listOf("sys", "ppoll", "pfds", "n", "ts", 0L, 8L), 0L)
+                ),
+                listOf(
+                    "let",
+                    listOf(listOf("i", "i64", 0L)),
+                    listOf(
+                        "while",
+                        listOf("<", "i", "n"),
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf(
+                                    "rev",
+                                    "i64",
+                                    listOf(
+                                        "zext",
+                                        "i64",
+                                        listOf("load", "i16", listOf("i64->ptr", "pfds"), listOf("+", listOf("shl", "i", 3L), 6L))
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf("!=", "rev", 0L),
+                                listOf(
+                                    "let",
+                                    listOf(
+                                        listOf(
+                                            "ready",
+                                            "i64",
+                                            listOf("load", "i64", listOf("i64->ptr", "waiters"), listOf("shl", "i", 3L))
+                                        )
+                                    ),
+                                    listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "ready"),
+                                    listOf("call-void", "rt_acr_uring_writer_left_locked", "sb", "ready"),
+                                    listOf(
+                                        "if",
+                                        listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 8L),
+                                        listOf(
+                                            "call-void",
+                                            "rt_acr_udp_peer_fallback",
+                                            "sb",
+                                            "r",
+                                            listOf("load", "i64", listOf("i64->ptr", "ready"), 16L),
+                                            listOf("-", listOf("load", "i64", listOf("i64->ptr", "ready"), 64L), 1L)
+                                        )
+                                    ),
+                                    listOf(
+                                        "store",
+                                        "i64",
+                                        listOf("i64->ptr", "ready"),
+                                        48L,
+                                        listOf(
+                                            "if",
+                                            listOf(
+                                                "or",
+                                                listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 6L),
+                                                listOf("==", listOf("load", "i64", listOf("i64->ptr", "ready"), 112L), 8L)
+                                            ),
+                                            listOf("if", listOf("!=", listOf("and", "rev", 1L), 0L), -1000L, -9L),
+                                            listOf("if", listOf("!=", listOf("and", "rev", 32L), 0L), -9L, "rev")
+                                        )
+                                    ),
+                                    listOf("store", "i64", listOf("i64->ptr", "ready"), 0L, "wake"),
+                                    listOf("set!", "wake", "ready")
+                                )
+                            )
+                        ),
+                        listOf("set!", "i", listOf("+", "i", 1L))
+                    )
+                )
+            )
+        ),
+        listOf(
+            "if",
+            listOf("!=", "raw", 0L),
+            listOf(
+                "let*",
+                listOf(
+                    listOf("buf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
+                    listOf(
+                        "n",
+                        "i64",
+                        listOf(
+                            "call",
+                            "rt_acr_sys_epoll_pwait",
+                            listOf("load", "i64", listOf("i64->ptr", "sb"), 8L),
+                            "buf",
+                            64L,
+                            0L,
+                            0L,
+                            8L
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(">", "n", 0L),
+                    listOf(
+                        "let-mv",
+                        listOf(listOf("ready", "i64"), listOf("_info", "i64")),
+                        listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "buf", "n", "wake"),
+                        listOf("set!", "wake", "ready")
+                    )
+                )
+            )
+        ),
+        listOf("ret", "wake")
+    )))
 }
 
 // Emit hit-adaptive zero-syscall micro-recheck for active green actors parking on an inline io_uring shard.
@@ -3626,30 +3570,62 @@ private fun xaAcrReactorUringRepollRoutines(): Any? {
 
 // Emit the worker inline poll, cancel slots, SQE fill and waiter token lookup.
 private fun xaAcrReactorUringInlineRoutines(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_acr_uring_inline_poll", listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("ns", "i64"), listOf("own", "i64")), "->", listOf("i64"), listOf("attrs", "noguard"), listOf(
+        "let",
+        listOf(listOf("wake", "i64", 0L), listOf("may_wait", "i64", "ns"), listOf("pass", "i64", 0L)),
         listOf(
-            "routine",
-            "rt_acr_uring_inline_poll",
-            listOf(listOf("sb", "i64"), listOf("r", "i64"), listOf("ns", "i64"), listOf("own", "i64")),
-            "->",
-            listOf("i64"),
-            listOf("attrs", "noguard"),
+            "if",
             listOf(
-                "let",
-                listOf(listOf("wake", "i64", 0L), listOf("may_wait", "i64", "ns"), listOf("pass", "i64", 0L)),
+                "and",
+                listOf("!=", "own", 0L),
+                listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 1L),
+                listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
+                listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 312L), 0L),
+                listOf(
+                    "or",
+                    listOf("==", "ns", 0L),
+                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 4200L), 0L)
+                ),
+                listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
+                listOf(
+                    "==",
+                    listOf(
+                        "load-acq",
+                        "i32",
+                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
+                        0L
+                    ),
+                    listOf("trunc", "i32", 0L)
+                ),
+                listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L)
+            ),
+            listOf(
+                "progn",
+                listOf("if", listOf("!=", "ns", 0L), listOf("call-void", "rt_acr_uring_spin", "r", "ns")),
                 listOf(
                     "if",
                     listOf(
                         "and",
-                        listOf("!=", "own", 0L),
-                        listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 1L),
-                        listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
-                        listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 312L), 0L),
-                        listOf(
-                            "or",
-                            listOf("==", "ns", 0L),
-                            listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 4200L), 0L)
-                        ),
+                        listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                        listOf("!=", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
+                    ),
+                    listOf("call-void", "rt_acr_uring_wait", "r", 0L)
+                ),
+                listOf(
+                    "if",
+                    listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                    listOf(
+                        "if",
+                        listOf("!=", "ns", 0L),
+                        listOf("call-void", "rt_acr_uring_wait", "r", "ns"),
+                        listOf("ret", 0L)
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
                         listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
                         listOf(
                             "==",
@@ -3660,244 +3636,202 @@ private fun xaAcrReactorUringInlineRoutines(): Any? {
                                 0L
                             ),
                             listOf("trunc", "i32", 0L)
-                        ),
-                        listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L)
+                        )
                     ),
-                    listOf(
-                        "progn",
-                        listOf("if", listOf("!=", "ns", 0L), listOf("call-void", "rt_acr_uring_spin", "r", "ns")),
-                        listOf(
-                            "if",
-                            listOf(
-                                "and",
-                                listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                                listOf("!=", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
-                            ),
-                            listOf("call-void", "rt_acr_uring_wait", "r", 0L)
-                        ),
-                        listOf(
-                            "if",
-                            listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                            listOf(
-                                "if",
-                                listOf("!=", "ns", 0L),
-                                listOf("call-void", "rt_acr_uring_wait", "r", "ns"),
-                                listOf("ret", 0L)
-                            )
-                        ),
-                        listOf(
-                            "if",
-                            listOf(
-                                "and",
-                                listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                                listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
-                                listOf(
-                                    "==",
-                                    listOf(
-                                        "load-acq",
-                                        "i32",
-                                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
-                                        0L
-                                    ),
-                                    listOf("trunc", "i32", 0L)
-                                )
-                            ),
-                            listOf("ret", 0L)
-                        ),
-                        listOf("set!", "may_wait", 0L)
-                    )
+                    listOf("ret", 0L)
+                ),
+                listOf("set!", "may_wait", 0L)
+            )
+        ),
+        listOf(
+            "while",
+            listOf("<", "pass", 2L),
+            listOf("call-void", "rt_spin_lock", "sb"),
+            listOf(
+                "if",
+                listOf("!=", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                listOf("set!", "wake", listOf("call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"))
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("!=", "own", 0L),
+                    listOf("!=", "may_wait", 0L),
+                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
+                ),
+                listOf("call-void", "rt_acr_upb_accept_idle_locked", "sb", "r")
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("!=", "own", 0L),
+                    listOf("!=", "pass", 0L),
+                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 4184L), 0L),
+                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 392L), 0L)
+                ),
+                listOf("call", "rt_acr_uring_submit_locked", "sb", "r")
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("!=", "own", 0L),
+                    listOf("==", "pass", 0L),
+                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
+                    listOf(">=", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
+                    listOf("!=", listOf("call", "rt_acr_uring_enable_locked", "r"), 0L)
                 ),
                 listOf(
-                    "while",
-                    listOf("<", "pass", 2L),
-                    listOf("call-void", "rt_spin_lock", "sb"),
+                    "let*",
+                    listOf(
+                        listOf("bridge", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 176L)),
+                        listOf("queued", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 392L))
+                    ),
+                    listOf("if", listOf("==", "bridge", 2L), listOf("set!", "may_wait", 0L)),
                     listOf(
                         "if",
-                        listOf("!=", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                        listOf("set!", "wake", listOf("call", "rt_acr_uring_harvest_locked", "sb", "r", "wake"))
+                        listOf("!=", "bridge", 1L),
+                        listOf("set!", "wake", listOf("call", "rt_acr_uring_bridge_locked", "sb", "r", "wake"))
                     ),
                     listOf(
                         "if",
                         listOf(
-                            "and",
-                            listOf("!=", "own", 0L),
-                            listOf("!=", "may_wait", 0L),
-                            listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
+                            "or",
+                            listOf("!=", "queued", 0L),
+                            listOf("!=", "bridge", 1L),
+                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 312L), 0L)
                         ),
-                        listOf("call-void", "rt_acr_upb_accept_idle_locked", "sb", "r")
+                        listOf("call", "rt_acr_uring_poll_submit_locked", "sb", "r")
                     ),
                     listOf(
-                        "if",
+                        "let",
+                        listOf(listOf("n", "i64", listOf("call", "rt_acr_uring_pending", "r"))),
                         listOf(
-                            "and",
-                            listOf("!=", "own", 0L),
-                            listOf("!=", "pass", 0L),
-                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 4184L), 0L),
-                            listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 392L), 0L)
-                        ),
-                        listOf("call", "rt_acr_uring_submit_locked", "sb", "r")
-                    ),
-                    listOf(
-                        "if",
-                        listOf(
-                            "and",
-                            listOf("!=", "own", 0L),
-                            listOf("==", "pass", 0L),
-                            listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
-                            listOf(">=", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
-                            listOf("!=", listOf("call", "rt_acr_uring_enable_locked", "r"), 0L)
-                        ),
-                        listOf(
-                            "let*",
+                            "if",
                             listOf(
-                                listOf("bridge", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 176L)),
-                                listOf("queued", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 392L))
-                            ),
-                            listOf("if", listOf("==", "bridge", 2L), listOf("set!", "may_wait", 0L)),
-                            listOf(
-                                "if",
-                                listOf("!=", "bridge", 1L),
-                                listOf("set!", "wake", listOf("call", "rt_acr_uring_bridge_locked", "sb", "r", "wake"))
+                                "and",
+                                listOf("!=", "n", 0L),
+                                listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
                             ),
                             listOf(
-                                "if",
+                                "progn",
                                 listOf(
-                                    "or",
-                                    listOf("!=", "queued", 0L),
-                                    listOf("!=", "bridge", 1L),
-                                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "r"), 312L), 0L)
+                                    "call-void",
+                                    "rt_acr_uring_batch_wait_locked",
+                                    "sb",
+                                    "r",
+                                    "n",
+                                    listOf("if", listOf("==", "wake", 0L), "may_wait", 0L)
                                 ),
-                                listOf("call", "rt_acr_uring_poll_submit_locked", "sb", "r")
-                            ),
-                            listOf(
-                                "let",
-                                listOf(listOf("n", "i64", listOf("call", "rt_acr_uring_pending", "r"))),
-                                listOf(
-                                    "if",
-                                    listOf(
-                                        "and",
-                                        listOf("!=", "n", 0L),
-                                        listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
-                                    ),
-                                    listOf(
-                                        "progn",
-                                        listOf(
-                                            "call-void",
-                                            "rt_acr_uring_batch_wait_locked",
-                                            "sb",
-                                            "r",
-                                            "n",
-                                            listOf("if", listOf("==", "wake", 0L), "may_wait", 0L)
-                                        ),
-                                        listOf("set!", "may_wait", 0L),
-                                        listOf("set!", "pass", 1L)
-                                    )
-                                )
-                            ),
-                            listOf(
-                                "if",
-                                listOf(
-                                    "and",
-                                    listOf("!=", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                                    listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
-                                ),
-                                listOf(
-                                    "progn",
-                                    listOf("set!", "wake", listOf("call", "rt_acr_uring_harvest_locked", "sb", "r", "wake")),
-                                    listOf(
-                                        "if",
-                                        listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 2L),
-                                        listOf("set!", "may_wait", 0L)
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
-                                        listOf("call", "rt_acr_uring_submit_locked", "sb", "r")
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
-                                        listOf("set!", "may_wait", 0L)
-                                    )
-                                )
+                                listOf("set!", "may_wait", 0L),
+                                listOf("set!", "pass", 1L)
                             )
                         )
                     ),
                     listOf(
                         "if",
                         listOf(
-                            "or",
-                            listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
-                            listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
-                            listOf(
-                                "!=",
-                                listOf(
-                                    "load-acq",
-                                    "i32",
-                                    listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
-                                    0L
-                                ),
-                                listOf("trunc", "i32", 0L)
-                            )
+                            "and",
+                            listOf("!=", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                            listOf("==", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L)
                         ),
                         listOf(
                             "progn",
-                            listOf("set!", "wake", listOf("call", "rt_acr_uring_migrate_locked", "sb", "r", "wake")),
-                            listOf("call-void", "rt_spin_unlock", "sb"),
-                            listOf("ret", "wake")
-                        )
-                    ),
-                    listOf(
-                        "if",
-                        listOf(
-                            "and",
-                            listOf("==", "own", 0L),
-                            listOf("==", "wake", 0L),
-                            listOf(">", listOf("load", "i64", listOf("i64->ptr", "sb"), 32L), 0L)
-                        ),
-                        listOf("set!", "wake", listOf("call", "rt_acr_uring_peer_locked", "sb", "r"))
-                    ),
-                    listOf("call-void", "rt_spin_unlock", "sb"),
-                    listOf(
-                        "if",
-                        listOf(
-                            "or",
-                            listOf("==", "own", 0L),
-                            listOf("!=", "pass", 0L),
+                            listOf("set!", "wake", listOf("call", "rt_acr_uring_harvest_locked", "sb", "r", "wake")),
                             listOf(
-                                "and",
-                                listOf("!=", "wake", 0L),
-                                listOf("==", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
+                                "if",
+                                listOf("==", listOf("load", "i64", listOf("i64->ptr", "r"), 176L), 2L),
+                                listOf("set!", "may_wait", 0L)
+                            ),
+                            listOf(
+                                "if",
+                                listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
+                                listOf("call", "rt_acr_uring_submit_locked", "sb", "r")
+                            ),
+                            listOf(
+                                "if",
+                                listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 392L), 0L),
+                                listOf("set!", "may_wait", 0L)
                             )
-                        ),
-                        listOf("ret", "wake")
-                    ),
-                    listOf("if", listOf("!=", "wake", 0L), listOf("set!", "may_wait", 0L)),
-                    listOf(
-                        "if",
-                        listOf(
-                            "and",
-                            listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                            listOf("!=", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
-                        ),
-                        listOf("call-void", "rt_acr_uring_wait", "r", 0L)
-                    ),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
-                        listOf(
-                            "if",
-                            listOf("!=", "may_wait", 0L),
-                            listOf("call-void", "rt_acr_uring_wait", "r", "may_wait"),
-                            listOf("ret", "wake")
                         )
-                    ),
-                    listOf("set!", "pass", 1L)
+                    )
+                )
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "or",
+                    listOf("!=", listOf("load-acq", "i64", listOf("i64->ptr", "r"), 216L), 0L),
+                    listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
+                    listOf(
+                        "!=",
+                        listOf(
+                            "load-acq",
+                            "i32",
+                            listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
+                            0L
+                        ),
+                        listOf("trunc", "i32", 0L)
+                    )
+                ),
+                listOf(
+                    "progn",
+                    listOf("set!", "wake", listOf("call", "rt_acr_uring_migrate_locked", "sb", "r", "wake")),
+                    listOf("call-void", "rt_spin_unlock", "sb"),
+                    listOf("ret", "wake")
+                )
+            ),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("==", "own", 0L),
+                    listOf("==", "wake", 0L),
+                    listOf(">", listOf("load", "i64", listOf("i64->ptr", "sb"), 32L), 0L)
+                ),
+                listOf("set!", "wake", listOf("call", "rt_acr_uring_peer_locked", "sb", "r"))
+            ),
+            listOf("call-void", "rt_spin_unlock", "sb"),
+            listOf(
+                "if",
+                listOf(
+                    "or",
+                    listOf("==", "own", 0L),
+                    listOf("!=", "pass", 0L),
+                    listOf(
+                        "and",
+                        listOf("!=", "wake", 0L),
+                        listOf("==", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
+                    )
                 ),
                 listOf("ret", "wake")
-            )
-        )
-    )
+            ),
+            listOf("if", listOf("!=", "wake", 0L), listOf("set!", "may_wait", 0L)),
+            listOf(
+                "if",
+                listOf(
+                    "and",
+                    listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                    listOf("!=", listOf("call", "rt_acr_uring_needs_enter", "r"), 0L)
+                ),
+                listOf("call-void", "rt_acr_uring_wait", "r", 0L)
+            ),
+            listOf(
+                "if",
+                listOf("==", listOf("call", "rt_acr_uring_cq_ready", "r"), 0L),
+                listOf(
+                    "if",
+                    listOf("!=", "may_wait", 0L),
+                    listOf("call-void", "rt_acr_uring_wait", "r", "may_wait"),
+                    listOf("ret", "wake")
+                )
+            ),
+            listOf("set!", "pass", 1L)
+        ),
+        listOf("ret", "wake")
+    )))
 }
 
 // Emit cancel slot lookup, SQE encoding and waiter token allocation.
@@ -4606,349 +4540,143 @@ private fun xaAcrReactorUringStageRoutines(): Any? {
 
 // Emit the dedicated oneshot ring reactor thread loop.
 private fun xaAcrReactorUringEntryRoutines(): Any? {
-    return listOf(
+    return listOf(listOf("routine", "rt_acr_uring_entry", listOf(listOf("sb", "i64")), "->", null, listOf("attrs", "noguard"), listOf("let*", listOf(
+        listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 40L)),
+        listOf("fd", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 0L)),
+        listOf("epfd", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 8L)),
+        listOf("whd", "i64", listOf("+", "sb", 24L)),
+        listOf("sh", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 56L)),
+        listOf("st", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 64L)),
+        listOf("ch", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
+        listOf("ct", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
+        listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 112L)),
+        listOf("cm", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 120L)),
+        listOf("overflow", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
+        listOf("evbuf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
+        listOf("arg", "i64", listOf("ptr->i64", listOf("alloca", 24L))),
+        listOf("ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
+        listOf("retry_ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
+        listOf("arm", "i64", 1L),
+        listOf("retries", "i64", 0L),
+        listOf("failed", "i64", 0L)
+    ), listOf("store", "i64", listOf("i64->ptr", "retry_ts"), 0L, 0L), listOf("store", "i64", listOf("i64->ptr", "retry_ts"), 8L, 1000000L), listOf("store", "i64", listOf("i64->ptr", "arg"), 0L, 0L), listOf("store", "i64", listOf("i64->ptr", "arg"), 8L, 0L), listOf("store", "i64", listOf("i64->ptr", "arg"), 16L, "ts"), listOf("while", listOf("==", "failed", 0L), listOf(
+        "let",
         listOf(
-            "routine",
-            "rt_acr_uring_entry",
-            listOf(listOf("sb", "i64")),
-            "->",
-            null,
-            listOf("attrs", "noguard"),
+            listOf("wake", "i64", 0L),
+            listOf("submit", "i64", 0L),
+            listOf("more", "i64", 0L),
+            listOf("next", "i64", 0L)
+        ),
+        listOf("call-void", "rt_spin_lock", "sb"),
+        listOf(
+            "if",
             listOf(
-                "let*",
+                "!=",
+                listOf("load-acq", "i32", listOf("i64->ptr", "overflow"), 0L),
+                listOf("trunc", "i32", 0L)
+            ),
+            listOf("set!", "failed", 1L)
+        ),
+        listOf(
+            "let",
+            listOf(
+                listOf("h", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "ch"), 0L))),
                 listOf(
-                    listOf("r", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 40L)),
-                    listOf("fd", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 0L)),
-                    listOf("epfd", "i64", listOf("load", "i64", listOf("i64->ptr", "sb"), 8L)),
-                    listOf("whd", "i64", listOf("+", "sb", 24L)),
-                    listOf("sh", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 56L)),
-                    listOf("st", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 64L)),
-                    listOf("ch", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 96L)),
-                    listOf("ct", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 104L)),
-                    listOf("cq", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 112L)),
-                    listOf("cm", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 120L)),
-                    listOf("overflow", "i64", listOf("load", "i64", listOf("i64->ptr", "r"), 136L)),
-                    listOf("evbuf", "i64", listOf("ptr->i64", listOf("alloca", 1024L))),
-                    listOf("arg", "i64", listOf("ptr->i64", listOf("alloca", 24L))),
-                    listOf("ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
-                    listOf("retry_ts", "i64", listOf("ptr->i64", listOf("alloca", 16L))),
-                    listOf("arm", "i64", 1L),
-                    listOf("retries", "i64", 0L),
-                    listOf("failed", "i64", 0L)
-                ),
-                listOf("store", "i64", listOf("i64->ptr", "retry_ts"), 0L, 0L),
-                listOf("store", "i64", listOf("i64->ptr", "retry_ts"), 8L, 1000000L),
-                listOf("store", "i64", listOf("i64->ptr", "arg"), 0L, 0L),
-                listOf("store", "i64", listOf("i64->ptr", "arg"), 8L, 0L),
-                listOf("store", "i64", listOf("i64->ptr", "arg"), 16L, "ts"),
+                    "t0",
+                    "i64",
+                    listOf("zext", "i64", listOf("load-acq", "i32", listOf("i64->ptr", "ct"), 0L))
+                )
+            ),
+            listOf("if", listOf("!=", "h", "t0"), listOf("set!", "retries", 0L)),
+            listOf(
+                "while",
+                listOf("and", listOf("==", "failed", 0L), listOf("!=", "h", "t0")),
                 listOf(
-                    "while",
-                    listOf("==", "failed", 0L),
+                    "let*",
                     listOf(
-                        "let",
                         listOf(
-                            listOf("wake", "i64", 0L),
-                            listOf("submit", "i64", 0L),
-                            listOf("more", "i64", 0L),
-                            listOf("next", "i64", 0L)
+                            "p",
+                            "ptr",
+                            listOf("i64->ptr", listOf("+", "cq", listOf("shl", listOf("and", "h", "cm"), 4L)))
                         ),
-                        listOf("call-void", "rt_spin_lock", "sb"),
+                        listOf("id", "i64", listOf("load", "i64", "p", 0L)),
+                        listOf("res", "i64", listOf("sext", "i64", listOf("load", "i32", "p", 8L)))
+                    ),
+                    listOf(
+                        "if",
+                        listOf("==", "id", 0L),
                         listOf(
                             "if",
-                            listOf(
-                                "!=",
-                                listOf("load-acq", "i32", listOf("i64->ptr", "overflow"), 0L),
-                                listOf("trunc", "i32", 0L)
-                            ),
-                            listOf("set!", "failed", 1L)
-                        ),
-                        listOf(
-                            "let",
-                            listOf(
-                                listOf("h", "i64", listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "ch"), 0L))),
-                                listOf(
-                                    "t0",
-                                    "i64",
-                                    listOf("zext", "i64", listOf("load-acq", "i32", listOf("i64->ptr", "ct"), 0L))
-                                )
-                            ),
-                            listOf("if", listOf("!=", "h", "t0"), listOf("set!", "retries", 0L)),
-                            listOf(
-                                "while",
-                                listOf("and", listOf("==", "failed", 0L), listOf("!=", "h", "t0")),
-                                listOf(
-                                    "let*",
-                                    listOf(
-                                        listOf(
-                                            "p",
-                                            "ptr",
-                                            listOf("i64->ptr", listOf("+", "cq", listOf("shl", listOf("and", "h", "cm"), 4L)))
-                                        ),
-                                        listOf("id", "i64", listOf("load", "i64", "p", 0L)),
-                                        listOf("res", "i64", listOf("sext", "i64", listOf("load", "i32", "p", 8L)))
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "id", 0L),
-                                        listOf(
-                                            "if",
-                                            listOf("<", "res", 0L),
-                                            listOf("set!", "failed", 1L),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("n", "i64", listOf("call", "rt_acr_sys_epoll_pwait", "epfd", "evbuf", 64L, 0L, 0L, 8L))),
-                                                listOf(
-                                                    "if",
-                                                    listOf(">", "n", 0L),
-                                                    listOf(
-                                                        "let-mv",
-                                                        listOf(listOf("ready", "i64"), listOf("info", "i64")),
-                                                        listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "evbuf", "n", "wake"),
-                                                        listOf("set!", "wake", "ready"),
-                                                        listOf(
-                                                            "if",
-                                                            listOf("!=", listOf("and", "info", 1L), 0L),
-                                                            listOf("call-void", "rt_acr_reactor_evfd_drain", "sb")
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("and", listOf("<", "n", 0L), listOf("!=", "n", -4L)),
-                                                        listOf("set!", "failed", 1L)
-                                                    )
-                                                ),
-                                                listOf("set!", "arm", 1L)
-                                            )
-                                        ),
-                                        listOf(
-                                            "if",
-                                            listOf("<", "id", 0L),
-                                            listOf(
-                                                "if",
-                                                listOf("and", listOf("<", "res", 0L), listOf("!=", "res", -2L), listOf("!=", "res", -114L)),
-                                                listOf("set!", "failed", 1L),
-                                                listOf(
-                                                    "let",
-                                                    listOf(listOf("slot", "i64", listOf("call", "rt_acr_uring_cancel_slot", "r", "id"))),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("!=", "slot", 0L),
-                                                        listOf("set!", "wake", listOf("call", "rt_acr_uring_cancel_done", "slot", 2L, "wake"))
-                                                    )
-                                                )
-                                            ),
-                                            listOf(
-                                                "let",
-                                                listOf(listOf("w", "i64", listOf("call", "rt_acr_uring_find_locked", "whd", "id"))),
-                                                listOf(
-                                                    "if",
-                                                    listOf("!=", "w", 0L),
-                                                    listOf(
-                                                        "if",
-                                                        listOf("<", "res", 0L),
-                                                        listOf("set!", "failed", 1L),
-                                                        listOf(
-                                                            "progn",
-                                                            listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "w"),
-                                                            listOf("store", "i64", listOf("i64->ptr", "w"), 48L, "res"),
-                                                            listOf("store", "i64", listOf("i64->ptr", "w"), 0L, "wake"),
-                                                            listOf("set!", "wake", "w")
-                                                        )
-                                                    ),
-                                                    listOf(
-                                                        "let",
-                                                        listOf(listOf("slot", "i64", listOf("call", "rt_acr_uring_cancel_slot", "r", listOf("xor", "id", -1L)))),
-                                                        listOf(
-                                                            "if",
-                                                            listOf("!=", "slot", 0L),
-                                                            listOf("set!", "wake", listOf("call", "rt_acr_uring_cancel_done", "slot", 1L, "wake"))
-                                                        )
-                                                    )
-                                                )
-                                            )
-                                        )
-                                    )
-                                ),
-                                listOf("set!", "h", listOf("and", listOf("+", "h", 1L), 4294967295L))
-                            ),
-                            listOf("store-rel", "i32", listOf("i64->ptr", "ch"), 0L, listOf("trunc", "i32", "h"))
-                        ),
-                        listOf(
-                            "if",
-                            listOf("==", "failed", 0L),
-                            listOf(
-                                "progn",
-                                listOf(
-                                    "if",
-                                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sb"), 32L), 0L),
-                                    listOf(
-                                        "let*",
-                                        listOf(
-                                            listOf("now", "i64", listOf("call", "rt_acr_now_ns")),
-                                            listOf("sample", "i64", listOf("if", listOf("<", "now", 0L), 9223372036854775807L, "now"))
-                                        ),
-                                        listOf(
-                                            "while",
-                                            listOf("==", 1L, 1L),
-                                            listOf(
-                                                "let-mv",
-                                                listOf(listOf("deadline", "i64"), listOf("ready", "i64")),
-                                                listOf("call", "rt_acr_reactor_expire_locked", "sb", "sample", "wake"),
-                                                listOf("set!", "next", "deadline"),
-                                                listOf("set!", "wake", "ready")
-                                            ),
-                                            listOf(
-                                                "if",
-                                                listOf("or", listOf("==", "next", 0L), listOf(">", "next", "sample")),
-                                                listOf("break")
-                                            ),
-                                            listOf("call-void", "rt_spin_unlock", "sb"),
-                                            listOf("call-void", "rt_acr_reactor_wake_list", "wake"),
-                                            listOf("set!", "wake", 0L),
-                                            listOf("call-void", "rt_spin_lock", "sb")
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf(
-                                            "tail",
-                                            "i64",
-                                            listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "st"), 0L))
-                                        ),
-                                        listOf(
-                                            "head",
-                                            "i64",
-                                            listOf("zext", "i64", listOf("load-acq", "i32", listOf("i64->ptr", "sh"), 0L))
-                                        )
-                                    ),
-                                    listOf(
-                                        "if",
-                                        listOf("==", "head", "tail"),
-                                        listOf(
-                                            "if",
-                                            listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
-                                            listOf("set!", "failed", 1L),
-                                            listOf(
-                                                "let-mv",
-                                                listOf(listOf("count", "i64"), listOf("ready", "i64"), listOf("backlog", "i64")),
-                                                listOf("call", "rt_acr_uring_stage_locked", "sb", "r", "tail", "arm", "wake"),
-                                                listOf("set!", "submit", "count"),
-                                                listOf("set!", "wake", "ready"),
-                                                listOf(
-                                                    "set!",
-                                                    "more",
-                                                    listOf(
-                                                        "if",
-                                                        listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
-                                                        1L,
-                                                        "backlog"
-                                                    )
-                                                ),
-                                                listOf("set!", "arm", 0L)
-                                            )
-                                        ),
-                                        listOf(
-                                            "progn",
-                                            listOf("set!", "submit", listOf("and", listOf("-", "tail", "head"), 4294967295L)),
-                                            listOf("set!", "more", 1L)
-                                        )
-                                    )
-                                )
-                            )
-                        ),
-                        listOf("call-void", "rt_spin_unlock", "sb"),
-                        listOf("call-void", "rt_acr_reactor_wake_list", "wake"),
-                        listOf(
-                            "if",
-                            listOf("==", "failed", 0L),
+                            listOf("<", "res", 0L),
+                            listOf("set!", "failed", 1L),
                             listOf(
                                 "let",
-                                listOf(
-                                    listOf("flags", "i64", 1L),
-                                    listOf("ap", "i64", 0L),
-                                    listOf("alen", "i64", 0L),
-                                    listOf("minc", "i64", listOf("if", listOf("==", "more", 0L), 1L, 0L))
-                                ),
+                                listOf(listOf("n", "i64", listOf("call", "rt_acr_sys_epoll_pwait", "epfd", "evbuf", 64L, 0L, 0L, 8L))),
                                 listOf(
                                     "if",
-                                    listOf("and", listOf("!=", "minc", 0L), listOf("!=", "next", 0L)),
+                                    listOf(">", "n", 0L),
                                     listOf(
-                                        "let",
-                                        listOf(listOf("ns", "i64", listOf("-", "next", listOf("call", "rt_acr_now_ns")))),
+                                        "let-mv",
+                                        listOf(listOf("ready", "i64"), listOf("info", "i64")),
+                                        listOf("call", "rt_acr_reactor_dispatch_locked", "sb", "evbuf", "n", "wake"),
+                                        listOf("set!", "wake", "ready"),
                                         listOf(
                                             "if",
-                                            listOf("<=", "ns", 0L),
-                                            listOf("set!", "minc", 0L),
-                                            listOf(
-                                                "progn",
-                                                listOf("store", "i64", listOf("i64->ptr", "ts"), 0L, listOf("sdiv", "ns", 1000000000L)),
-                                                listOf("store", "i64", listOf("i64->ptr", "ts"), 8L, listOf("urem", "ns", 1000000000L)),
-                                                listOf("set!", "flags", 9L),
-                                                listOf("set!", "ap", "arg"),
-                                                listOf("set!", "alen", 24L)
-                                            )
-                                        )
-                                    )
-                                ),
-                                listOf(
-                                    "if",
-                                    listOf(
-                                        "and",
-                                        listOf("==", "minc", 0L),
-                                        listOf("==", "submit", 0L),
-                                        listOf(
-                                            "==",
-                                            listOf(
-                                                "and",
-                                                listOf(
-                                                    "zext",
-                                                    "i64",
-                                                    listOf(
-                                                        "load-acq",
-                                                        "i32",
-                                                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L)),
-                                                        0L
-                                                    )
-                                                ),
-                                                6L
-                                            ),
-                                            0L
-                                        )
-                                    ),
-                                    listOf("continue")
-                                ),
-                                listOf(
-                                    "let",
-                                    listOf(
-                                        listOf(
-                                            "rc",
-                                            "i64",
-                                            listOf("call", "rt_acr_sys_io_uring_enter", "fd", "submit", "minc", "flags", "ap", "alen")
+                                            listOf("!=", listOf("and", "info", 1L), 0L),
+                                            listOf("call-void", "rt_acr_reactor_evfd_drain", "sb")
                                         )
                                     ),
                                     listOf(
                                         "if",
-                                        listOf("or", listOf("==", "rc", -11L), listOf("==", "rc", -16L)),
+                                        listOf("and", listOf("<", "n", 0L), listOf("!=", "n", -4L)),
+                                        listOf("set!", "failed", 1L)
+                                    )
+                                ),
+                                listOf("set!", "arm", 1L)
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf("<", "id", 0L),
+                            listOf(
+                                "if",
+                                listOf("and", listOf("<", "res", 0L), listOf("!=", "res", -2L), listOf("!=", "res", -114L)),
+                                listOf("set!", "failed", 1L),
+                                listOf(
+                                    "let",
+                                    listOf(listOf("slot", "i64", listOf("call", "rt_acr_uring_cancel_slot", "r", "id"))),
+                                    listOf(
+                                        "if",
+                                        listOf("!=", "slot", 0L),
+                                        listOf("set!", "wake", listOf("call", "rt_acr_uring_cancel_done", "slot", 2L, "wake"))
+                                    )
+                                )
+                            ),
+                            listOf(
+                                "let",
+                                listOf(listOf("w", "i64", listOf("call", "rt_acr_uring_find_locked", "whd", "id"))),
+                                listOf(
+                                    "if",
+                                    listOf("!=", "w", 0L),
+                                    listOf(
+                                        "if",
+                                        listOf("<", "res", 0L),
+                                        listOf("set!", "failed", 1L),
                                         listOf(
                                             "progn",
-                                            listOf("set!", "retries", listOf("+", "retries", 1L)),
-                                            listOf(
-                                                "if",
-                                                listOf(">=", "retries", 64L),
-                                                listOf("set!", "failed", 1L),
-                                                listOf("sys-void", "nanosleep", "retry_ts", 0L)
-                                            )
-                                        ),
+                                            listOf("call-void", "rt_acr_reactor_unlink_locked", "whd", "w"),
+                                            listOf("store", "i64", listOf("i64->ptr", "w"), 48L, "res"),
+                                            listOf("store", "i64", listOf("i64->ptr", "w"), 0L, "wake"),
+                                            listOf("set!", "wake", "w")
+                                        )
+                                    ),
+                                    listOf(
+                                        "let",
+                                        listOf(listOf("slot", "i64", listOf("call", "rt_acr_uring_cancel_slot", "r", listOf("xor", "id", -1L)))),
                                         listOf(
-                                            "progn",
-                                            listOf("set!", "retries", 0L),
-                                            listOf(
-                                                "if",
-                                                listOf("and", listOf("<", "rc", 0L), listOf("!=", "rc", -4L), listOf("!=", "rc", -62L)),
-                                                listOf("set!", "failed", 1L)
-                                            )
+                                            "if",
+                                            listOf("!=", "slot", 0L),
+                                            listOf("set!", "wake", listOf("call", "rt_acr_uring_cancel_done", "slot", 1L, "wake"))
                                         )
                                     )
                                 )
@@ -4956,11 +4684,192 @@ private fun xaAcrReactorUringEntryRoutines(): Any? {
                         )
                     )
                 ),
-                listOf("call-void", "rt_acr_uring_fail", "sb", "r"),
-                listOf("tailcall", "rt_acr_reactor_entry", "sb")
+                listOf("set!", "h", listOf("and", listOf("+", "h", 1L), 4294967295L))
+            ),
+            listOf("store-rel", "i32", listOf("i64->ptr", "ch"), 0L, listOf("trunc", "i32", "h"))
+        ),
+        listOf(
+            "if",
+            listOf("==", "failed", 0L),
+            listOf(
+                "progn",
+                listOf(
+                    "if",
+                    listOf("!=", listOf("load", "i64", listOf("i64->ptr", "sb"), 32L), 0L),
+                    listOf(
+                        "let*",
+                        listOf(
+                            listOf("now", "i64", listOf("call", "rt_acr_now_ns")),
+                            listOf("sample", "i64", listOf("if", listOf("<", "now", 0L), 9223372036854775807L, "now"))
+                        ),
+                        listOf(
+                            "while",
+                            listOf("==", 1L, 1L),
+                            listOf(
+                                "let-mv",
+                                listOf(listOf("deadline", "i64"), listOf("ready", "i64")),
+                                listOf("call", "rt_acr_reactor_expire_locked", "sb", "sample", "wake"),
+                                listOf("set!", "next", "deadline"),
+                                listOf("set!", "wake", "ready")
+                            ),
+                            listOf(
+                                "if",
+                                listOf("or", listOf("==", "next", 0L), listOf(">", "next", "sample")),
+                                listOf("break")
+                            ),
+                            listOf("call-void", "rt_spin_unlock", "sb"),
+                            listOf("call-void", "rt_acr_reactor_wake_list", "wake"),
+                            listOf("set!", "wake", 0L),
+                            listOf("call-void", "rt_spin_lock", "sb")
+                        )
+                    )
+                ),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf(
+                            "tail",
+                            "i64",
+                            listOf("zext", "i64", listOf("load", "i32", listOf("i64->ptr", "st"), 0L))
+                        ),
+                        listOf(
+                            "head",
+                            "i64",
+                            listOf("zext", "i64", listOf("load-acq", "i32", listOf("i64->ptr", "sh"), 0L))
+                        )
+                    ),
+                    listOf(
+                        "if",
+                        listOf("==", "head", "tail"),
+                        listOf(
+                            "if",
+                            listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
+                            listOf("set!", "failed", 1L),
+                            listOf(
+                                "let-mv",
+                                listOf(listOf("count", "i64"), listOf("ready", "i64"), listOf("backlog", "i64")),
+                                listOf("call", "rt_acr_uring_stage_locked", "sb", "r", "tail", "arm", "wake"),
+                                listOf("set!", "submit", "count"),
+                                listOf("set!", "wake", "ready"),
+                                listOf(
+                                    "set!",
+                                    "more",
+                                    listOf(
+                                        "if",
+                                        listOf("<", listOf("load", "i64", listOf("i64->ptr", "r"), 160L), 0L),
+                                        1L,
+                                        "backlog"
+                                    )
+                                ),
+                                listOf("set!", "arm", 0L)
+                            )
+                        ),
+                        listOf(
+                            "progn",
+                            listOf("set!", "submit", listOf("and", listOf("-", "tail", "head"), 4294967295L)),
+                            listOf("set!", "more", 1L)
+                        )
+                    )
+                )
+            )
+        ),
+        listOf("call-void", "rt_spin_unlock", "sb"),
+        listOf("call-void", "rt_acr_reactor_wake_list", "wake"),
+        listOf(
+            "if",
+            listOf("==", "failed", 0L),
+            listOf(
+                "let",
+                listOf(
+                    listOf("flags", "i64", 1L),
+                    listOf("ap", "i64", 0L),
+                    listOf("alen", "i64", 0L),
+                    listOf("minc", "i64", listOf("if", listOf("==", "more", 0L), 1L, 0L))
+                ),
+                listOf(
+                    "if",
+                    listOf("and", listOf("!=", "minc", 0L), listOf("!=", "next", 0L)),
+                    listOf(
+                        "let",
+                        listOf(listOf("ns", "i64", listOf("-", "next", listOf("call", "rt_acr_now_ns")))),
+                        listOf(
+                            "if",
+                            listOf("<=", "ns", 0L),
+                            listOf("set!", "minc", 0L),
+                            listOf(
+                                "progn",
+                                listOf("store", "i64", listOf("i64->ptr", "ts"), 0L, listOf("sdiv", "ns", 1000000000L)),
+                                listOf("store", "i64", listOf("i64->ptr", "ts"), 8L, listOf("urem", "ns", 1000000000L)),
+                                listOf("set!", "flags", 9L),
+                                listOf("set!", "ap", "arg"),
+                                listOf("set!", "alen", 24L)
+                            )
+                        )
+                    )
+                ),
+                listOf(
+                    "if",
+                    listOf(
+                        "and",
+                        listOf("==", "minc", 0L),
+                        listOf("==", "submit", 0L),
+                        listOf(
+                            "==",
+                            listOf(
+                                "and",
+                                listOf(
+                                    "zext",
+                                    "i64",
+                                    listOf(
+                                        "load-acq",
+                                        "i32",
+                                        listOf("i64->ptr", listOf("load", "i64", listOf("i64->ptr", "r"), 168L)),
+                                        0L
+                                    )
+                                ),
+                                6L
+                            ),
+                            0L
+                        )
+                    ),
+                    listOf("continue")
+                ),
+                listOf(
+                    "let",
+                    listOf(
+                        listOf(
+                            "rc",
+                            "i64",
+                            listOf("call", "rt_acr_sys_io_uring_enter", "fd", "submit", "minc", "flags", "ap", "alen")
+                        )
+                    ),
+                    listOf(
+                        "if",
+                        listOf("or", listOf("==", "rc", -11L), listOf("==", "rc", -16L)),
+                        listOf(
+                            "progn",
+                            listOf("set!", "retries", listOf("+", "retries", 1L)),
+                            listOf(
+                                "if",
+                                listOf(">=", "retries", 64L),
+                                listOf("set!", "failed", 1L),
+                                listOf("sys-void", "nanosleep", "retry_ts", 0L)
+                            )
+                        ),
+                        listOf(
+                            "progn",
+                            listOf("set!", "retries", 0L),
+                            listOf(
+                                "if",
+                                listOf("and", listOf("<", "rc", 0L), listOf("!=", "rc", -4L), listOf("!=", "rc", -62L)),
+                                listOf("set!", "failed", 1L)
+                            )
+                        )
+                    )
+                )
             )
         )
-    )
+    )), listOf("call-void", "rt_acr_uring_fail", "sb", "r"), listOf("tailcall", "rt_acr_reactor_entry", "sb"))))
 }
 
 // Return the optional ring backends: dedicated oneshot or worker-integrated multishot.

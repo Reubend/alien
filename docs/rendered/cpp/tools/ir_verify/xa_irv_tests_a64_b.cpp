@@ -7379,359 +7379,354 @@ inline AlVal al_write_file(const std::string&, const std::string&) { return null
   if (!al_is_null(e3)) {
     return e3;
   } else {
-    return xav_fs_run_rows(
-      std::vector<AlVal>{
-        al_list(
-          "a64-pos-fences",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("dmb-oshld")),
-              sexp(al_sym("dmb-osh")),
-              sexp(al_sym("dsb-sy")),
-              sexp(al_sym("dsb-ish")),
-              sexp(al_sym("dsb-ishst")),
-              sexp(al_sym("isb")),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          true,
-          nullptr
+    return xav_fs_run_rows(std::vector<AlVal>{
+      al_list(
+        "a64-pos-fences",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("dmb-oshld")),
+            sexp(al_sym("dmb-osh")),
+            sexp(al_sym("dsb-sy")),
+            sexp(al_sym("dsb-ish")),
+            sexp(al_sym("dsb-ishst")),
+            sexp(al_sym("isb")),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-pos-llsc-stp-pre-x13x14",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{32}),
-              sexp(al_sym("stp-pre"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("movz"), int64_t{13}, int64_t{1}, int64_t{0}),
-              sexp(al_sym("movz"), int64_t{14}, int64_t{2}, int64_t{0}),
-              sexp(al_sym("ldp-post"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          true,
-          nullptr
+        true,
+        nullptr
+      ),
+      al_list(
+        "a64-pos-llsc-stp-pre-x13x14",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{32}),
+            sexp(al_sym("stp-pre"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("movz"), int64_t{13}, int64_t{1}, int64_t{0}),
+            sexp(al_sym("movz"), int64_t{14}, int64_t{2}, int64_t{0}),
+            sexp(al_sym("ldp-post"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-llsc-stp-pre-x13-ret",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{32}),
-              sexp(al_sym("stp-pre"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("movz"), int64_t{13}, int64_t{1}, int64_t{0}),
-              sexp(al_sym("movz"), int64_t{14}, int64_t{2}, int64_t{0}),
-              sexp(al_sym("ldp-post"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("mov-rr"), int64_t{0}, int64_t{13}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "call-clobbered dead register"
+        true,
+        nullptr
+      ),
+      al_list(
+        "a64-neg-llsc-stp-pre-x13-ret",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("sub-i"), int64_t{31}, int64_t{31}, int64_t{32}),
+            sexp(al_sym("stp-pre"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("movz"), int64_t{13}, int64_t{1}, int64_t{0}),
+            sexp(al_sym("movz"), int64_t{14}, int64_t{2}, int64_t{0}),
+            sexp(al_sym("ldp-post"), int64_t{13}, int64_t{14}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("mov-rr"), int64_t{0}, int64_t{13}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-mrs-16640",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{16640}), sexp(al_sym("ret")))),
-          nullptr,
-          "disallowed mrs-sysreg encoding: 16640"
+        nullptr,
+        "call-clobbered dead register"
+      ),
+      al_list(
+        "a64-neg-mrs-16640",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{16640}), sexp(al_sym("ret")))),
+        nullptr,
+        "disallowed mrs-sysreg encoding: 16640"
+      ),
+      al_list(
+        "a64-neg-msr-16640",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{16640}), sexp(al_sym("ret")))),
+        nullptr,
+        "disallowed msr-sysreg encoding: 16640"
+      ),
+      al_list(
+        "a64-neg-mrs-unlisted",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{16512}), sexp(al_sym("ret")))),
+        nullptr,
+        "disallowed mrs-sysreg encoding: 16512"
+      ),
+      al_list(
+        "a64-neg-mrs-wo",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{18013}), sexp(al_sym("ret")))),
+        nullptr,
+        "disallowed mrs-sysreg encoding: 18013"
+      ),
+      al_list(
+        "a64-neg-msr-ro",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{24322}), sexp(al_sym("ret")))),
+        nullptr,
+        "disallowed msr-sysreg encoding: 24322"
+      ),
+      al_list(
+        "a64-neg-msr-x28",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{28}, int64_t{24345}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden msr-sysreg from x28"
+      ),
+      al_list(
+        "a64-neg-msr-tc-copy",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("mov-rr"), int64_t{0}, int64_t{28}),
+            sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{24345}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-msr-16640",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{16640}), sexp(al_sym("ret")))),
-          nullptr,
-          "disallowed msr-sysreg encoding: 16640"
+        nullptr,
+        "TC/unknown pointer"
+      ),
+      al_list(
+        "a64-neg-dc-cvac-x28",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-cvac"), int64_t{28}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden dc-cvac from x28"
+      ),
+      al_list(
+        "a64-neg-dc-civac-x28",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-civac"), int64_t{28}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden dc-civac from x28"
+      ),
+      al_list(
+        "a64-neg-dc-ivac-x28",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-ivac"), int64_t{28}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden dc-ivac from x28"
+      ),
+      al_list(
+        "a64-neg-ic-ivau-x28",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("ic-ivau"), int64_t{28}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden ic-ivau from x28"
+      ),
+      al_list(
+        "a64-neg-dc-cvac-tc",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("mov-rr"), int64_t{0}, int64_t{28}),
+            sexp(al_sym("dc-cvac"), int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-mrs-unlisted",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{16512}), sexp(al_sym("ret")))),
-          nullptr,
-          "disallowed mrs-sysreg encoding: 16512"
+        nullptr,
+        "TC/unknown pointer"
+      ),
+      al_list(
+        "a64-neg-dc-civac-tc",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("add-i"), int64_t{0}, int64_t{28}, int64_t{16}),
+            sexp(al_sym("dc-civac"), int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-mrs-wo",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("mrs-sysreg"), int64_t{0}, int64_t{18013}), sexp(al_sym("ret")))),
-          nullptr,
-          "disallowed mrs-sysreg encoding: 18013"
+        nullptr,
+        "TC/unknown pointer"
+      ),
+      al_list(
+        "a64-pos-dc-cvac-sp-derived",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("add-i"), int64_t{0}, int64_t{31}, int64_t{0}),
+            sexp(al_sym("dc-cvac"), int64_t{0}),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-msr-ro",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{24322}), sexp(al_sym("ret")))),
-          nullptr,
-          "disallowed msr-sysreg encoding: 24322"
+        true,
+        nullptr
+      ),
+      al_list(
+        "a64-neg-dc-ivac-x29-frame",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("dc-ivac"), int64_t{29}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-msr-x28",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-sysreg"), int64_t{28}, int64_t{24345}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden msr-sysreg from x28"
+        nullptr,
+        "frame pointer x29"
+      ),
+      al_list(
+        "a64-neg-dc-ivac-sp-derived",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("add-i"), int64_t{0}, int64_t{31}, int64_t{0}),
+            sexp(al_sym("dc-ivac"), int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-msr-tc-copy",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("mov-rr"), int64_t{0}, int64_t{28}),
-              sexp(al_sym("msr-sysreg"), int64_t{0}, int64_t{24345}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "TC/unknown pointer"
+        nullptr,
+        "frame/stack/TC/unknown pointer"
+      ),
+      al_list(
+        "a64-neg-dc-ivac-unk",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("add-r"), int64_t{0}, int64_t{28}, int64_t{1}),
+            sexp(al_sym("dc-ivac"), int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-dc-cvac-x28",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-cvac"), int64_t{28}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden dc-cvac from x28"
+        nullptr,
+        "TC/unknown pointer"
+      ),
+      al_list(
+        "a64-neg-ic-ivau-unk",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("add-r"), int64_t{0}, int64_t{28}, int64_t{1}),
+            sexp(al_sym("ic-ivau"), int64_t{0}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-dc-civac-x28",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-civac"), int64_t{28}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden dc-civac from x28"
+        nullptr,
+        "TC/unknown pointer"
+      ),
+      al_list(
+        "a64-neg-hvc-1",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("hvc"), int64_t{1}), sexp(al_sym("ret")))),
+        nullptr,
+        "only #0 allowed"
+      ),
+      al_list(
+        "a64-neg-smc-1",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("smc"), int64_t{1}), sexp(al_sym("ret")))),
+        nullptr,
+        "only #0 allowed"
+      ),
+      al_list(
+        "a64-neg-dead-hvc-1",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("ret")),
+            sexp(al_sym("hvc"), int64_t{1})
+          )
         ),
-        al_list(
-          "a64-neg-dc-ivac-x28",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("dc-ivac"), int64_t{28}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden dc-ivac from x28"
+        nullptr,
+        "only #0 allowed"
+      ),
+      al_list(
+        "a64-neg-tlbi-asid",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("tlbi-aside1is"), int64_t{0}), sexp(al_sym("ret")))),
+        nullptr,
+        "tlbi-aside1is"
+      ),
+      al_list(
+        "a64-neg-tlbi-va",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("tlbi-vae1is"), int64_t{0}), sexp(al_sym("ret")))),
+        nullptr,
+        "tlbi-vae1is"
+      ),
+      al_list(
+        "a64-neg-daifset",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-daifset"), int64_t{2}), sexp(al_sym("ret")))),
+        nullptr,
+        "msr-daifset"
+      ),
+      al_list(
+        "a64-neg-daifclr",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-daifclr"), int64_t{2}), sexp(al_sym("ret")))),
+        nullptr,
+        "msr-daifclr"
+      ),
+      al_list(
+        "a64-neg-dead-tlbi",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("ret")),
+            sexp(al_sym("tlbi-aside1is"), int64_t{0})
+          )
         ),
-        al_list(
-          "a64-neg-ic-ivau-x28",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("ic-ivau"), int64_t{28}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden ic-ivau from x28"
+        nullptr,
+        "tlbi-aside1is"
+      ),
+      al_list(
+        "a64-neg-svc",
+        xav_fs_a64_v2_dump(sexp(sexp(al_sym("svc"), int64_t{0}), sexp(al_sym("ret")))),
+        nullptr,
+        "forbidden privileged/system instruction: svc"
+      ),
+      al_list(
+        "a64-neg-blr",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("blr"), int64_t{0}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-dc-cvac-tc",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("mov-rr"), int64_t{0}, int64_t{28}),
-              sexp(al_sym("dc-cvac"), int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "TC/unknown pointer"
+        nullptr,
+        "unvalidated indirect call blr"
+      ),
+      al_list(
+        "a64-neg-rt-io",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("bl"), "rt_b_read_file"),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-dc-civac-tc",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("add-i"), int64_t{0}, int64_t{28}, int64_t{16}),
-              sexp(al_sym("dc-civac"), int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "TC/unknown pointer"
+        nullptr,
+        "rt_b_read_file"
+      ),
+      al_list(
+        "a64-neg-rt-fd-open",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("bl"), "rt_b_fd_open"),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-pos-dc-cvac-sp-derived",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("add-i"), int64_t{0}, int64_t{31}, int64_t{0}),
-              sexp(al_sym("dc-cvac"), int64_t{0}),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          true,
-          nullptr
+        nullptr,
+        "rt_b_fd_open"
+      ),
+      al_list(
+        "a64-neg-rt-ffi",
+        xav_fs_a64_v2_dump(
+          sexp(
+            sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
+            sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
+            sexp(al_sym("bl"), "rt_b_ffi_call"),
+            sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
+            sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
+            sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
+            sexp(al_sym("ret"))
+          )
         ),
-        al_list(
-          "a64-neg-dc-ivac-x29-frame",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("dc-ivac"), int64_t{29}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "frame pointer x29"
-        ),
-        al_list(
-          "a64-neg-dc-ivac-sp-derived",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("add-i"), int64_t{0}, int64_t{31}, int64_t{0}),
-              sexp(al_sym("dc-ivac"), int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "frame/stack/TC/unknown pointer"
-        ),
-        al_list(
-          "a64-neg-dc-ivac-unk",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("add-r"), int64_t{0}, int64_t{28}, int64_t{1}),
-              sexp(al_sym("dc-ivac"), int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "TC/unknown pointer"
-        ),
-        al_list(
-          "a64-neg-ic-ivau-unk",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("add-r"), int64_t{0}, int64_t{28}, int64_t{1}),
-              sexp(al_sym("ic-ivau"), int64_t{0}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "TC/unknown pointer"
-        ),
-        al_list(
-          "a64-neg-hvc-1",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("hvc"), int64_t{1}), sexp(al_sym("ret")))),
-          nullptr,
-          "only #0 allowed"
-        ),
-        al_list(
-          "a64-neg-smc-1",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("smc"), int64_t{1}), sexp(al_sym("ret")))),
-          nullptr,
-          "only #0 allowed"
-        ),
-        al_list(
-          "a64-neg-dead-hvc-1",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("ret")),
-              sexp(al_sym("hvc"), int64_t{1})
-            )
-          ),
-          nullptr,
-          "only #0 allowed"
-        ),
-        al_list(
-          "a64-neg-tlbi-asid",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("tlbi-aside1is"), int64_t{0}), sexp(al_sym("ret")))),
-          nullptr,
-          "tlbi-aside1is"
-        ),
-        al_list(
-          "a64-neg-tlbi-va",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("tlbi-vae1is"), int64_t{0}), sexp(al_sym("ret")))),
-          nullptr,
-          "tlbi-vae1is"
-        ),
-        al_list(
-          "a64-neg-daifset",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-daifset"), int64_t{2}), sexp(al_sym("ret")))),
-          nullptr,
-          "msr-daifset"
-        ),
-        al_list(
-          "a64-neg-daifclr",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("msr-daifclr"), int64_t{2}), sexp(al_sym("ret")))),
-          nullptr,
-          "msr-daifclr"
-        ),
-        al_list(
-          "a64-neg-dead-tlbi",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("ret")),
-              sexp(al_sym("tlbi-aside1is"), int64_t{0})
-            )
-          ),
-          nullptr,
-          "tlbi-aside1is"
-        ),
-        al_list(
-          "a64-neg-svc",
-          xav_fs_a64_v2_dump(sexp(sexp(al_sym("svc"), int64_t{0}), sexp(al_sym("ret")))),
-          nullptr,
-          "forbidden privileged/system instruction: svc"
-        ),
-        al_list(
-          "a64-neg-blr",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("blr"), int64_t{0}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "unvalidated indirect call blr"
-        ),
-        al_list(
-          "a64-neg-rt-io",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("bl"), "rt_b_read_file"),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "rt_b_read_file"
-        ),
-        al_list(
-          "a64-neg-rt-fd-open",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("bl"), "rt_b_fd_open"),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "rt_b_fd_open"
-        ),
-        al_list(
-          "a64-neg-rt-ffi",
-          xav_fs_a64_v2_dump(
-            sexp(
-              sexp(al_sym("stp-pre"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{-2}),
-              sexp(al_sym("mov-rr"), int64_t{29}, int64_t{31}),
-              sexp(al_sym("bl"), "rt_b_ffi_call"),
-              sexp(al_sym("movz"), int64_t{0}, int64_t{7}, int64_t{0}),
-              sexp(al_sym("mov-rr"), int64_t{31}, int64_t{29}),
-              sexp(al_sym("ldp-post"), int64_t{29}, int64_t{30}, int64_t{31}, int64_t{2}),
-              sexp(al_sym("ret"))
-            )
-          ),
-          nullptr,
-          "rt_b_ffi_call"
-        ),
-      },
-      rt_bp,
-      "aarch64",
-      true
-    );
+        nullptr,
+        "rt_b_ffi_call"
+      ),
+    }, rt_bp, "aarch64", true);
   }
 }
 

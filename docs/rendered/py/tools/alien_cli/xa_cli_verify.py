@@ -2979,145 +2979,141 @@ def xac_emit_verify_ok(opts: XacOpts, path: str, source: str, contracts: int, th
 # Extract the (module-helper-pruned) source via alien-lean, check forbidden tokens and theorem counts, append #print axioms, and run the Lean 4 kernel.
 # !caps: (!io !fs !exec !try)
 def xac_verify_lean_kernel(opts: XacOpts, file_p: str, lean_bin: str, lean_exe: str, work_src: str, libs: XacStrset, contracts_cnt: int, laws_cnt: int, opt_thms: int, t0: int, emit_ok: bool) -> int:
-    return xac_let_ok_with(
-        e(xac_err_opts(opts, "verify", e, 1, t0)),
-        lean_dir(xac_mktemp_dir("xa_ver_lean"))(),
-        (
-            lambda tmp_lean:
-                (
-                    lambda pr:
-                        (
-                            lambda ex_gen:
-                                (
-                                    lambda rc_gen:
-                                        (
-                                            lambda out_gen:
-                                                (
-                                                    lambda err_gen:
-                                                        (
-                                                            (xac_rm_temp_dir(lean_dir), xac_err_opts(
-                                                                opts,
-                                                                "verify",
-                                                                xac_pick_err_msg(out_gen, err_gen, "alien-lean failed"),
-                                                                (1 if al_num_eq(rc_gen, 0) else xac_norm_rc(rc_gen)),
-                                                                t0
-                                                            ))[-1]
-                                                            if ((not al_num_eq(rc_gen, 0)) or (not al_truthy(xac_regular_file_p(tmp_lean))))
-                                                            else (
-                                                                lambda lean_txt:
-                                                                    (
-                                                                        lambda toks:
-                                                                            (
-                                                                                lambda thm_names:
-                                                                                    (
-                                                                                        lambda theorems:
-                                                                                            (
-                                                                                                lambda spec_theorems:
-                                                                                                    (
-                                                                                                        lambda law_theorems:
-                                                                                                            (
-                                                                                                                lambda spec_law_theorems:
-                                                                                                                    (
-                                                                                                                        lambda forb:
-                                                                                                                            (
-                                                                                                                                lambda mod_name:
-                                                                                                                                    (
-                                                                                                                                        lambda lean_lines:
-                                                                                                                                            ((xac_rm_temp_dir(lean_dir), xac_err_opts(
-                                                                                                                                                opts,
-                                                                                                                                                "verify",
-                                                                                                                                                ("Lean proof contains forbidden construct (" + head(forb) + "): sorry/admit/sorryAx/axiom/opaque/unsafe/implemented_by/extern/partial/native_decide are disallowed"),
-                                                                                                                                                1,
-                                                                                                                                                t0
-                                                                                                                                            ))[-1] if (not (forb is None)) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
-                                                                                                                                                opts,
-                                                                                                                                                "verify",
-                                                                                                                                                ("Lean proof count (" + str(spec_theorems) + ") < declared contracts (" + str(contracts_cnt) + ")"),
-                                                                                                                                                1,
-                                                                                                                                                t0
-                                                                                                                                            ))[-1] if (spec_theorems < contracts_cnt) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
-                                                                                                                                                opts,
-                                                                                                                                                "verify",
-                                                                                                                                                ("Lean law proof count (" + str(law_theorems) + ") < declared laws (" + str(laws_cnt) + ")"),
-                                                                                                                                                1,
-                                                                                                                                                t0
-                                                                                                                                            ))[-1] if (law_theorems < laws_cnt) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
-                                                                                                                                                opts,
-                                                                                                                                                "verify",
-                                                                                                                                                ("Lean spec+law proof count (" + str(spec_law_theorems) + ") < declared contracts + laws (" + str((contracts_cnt + laws_cnt)) + ")"),
-                                                                                                                                                1,
-                                                                                                                                                t0
-                                                                                                                                            ))[-1] if (spec_law_theorems < (contracts_cnt + laws_cnt)) else ((
+    return xac_let_ok_with(e(xac_err_opts(opts, "verify", e, 1, t0)), lean_dir(xac_mktemp_dir("xa_ver_lean"))(), (
+        lambda tmp_lean:
+            (
+                lambda pr:
+                    (
+                        lambda ex_gen:
+                            (
+                                lambda rc_gen:
+                                    (
+                                        lambda out_gen:
+                                            (
+                                                lambda err_gen:
+                                                    (
+                                                        (xac_rm_temp_dir(lean_dir), xac_err_opts(
+                                                            opts,
+                                                            "verify",
+                                                            xac_pick_err_msg(out_gen, err_gen, "alien-lean failed"),
+                                                            (1 if al_num_eq(rc_gen, 0) else xac_norm_rc(rc_gen)),
+                                                            t0
+                                                        ))[-1]
+                                                        if ((not al_num_eq(rc_gen, 0)) or (not al_truthy(xac_regular_file_p(tmp_lean))))
+                                                        else (
+                                                            lambda lean_txt:
+                                                                (
+                                                                    lambda toks:
+                                                                        (
+                                                                            lambda thm_names:
+                                                                                (
+                                                                                    lambda theorems:
+                                                                                        (
+                                                                                            lambda spec_theorems:
+                                                                                                (
+                                                                                                    lambda law_theorems:
+                                                                                                        (
+                                                                                                            lambda spec_law_theorems:
+                                                                                                                (
+                                                                                                                    lambda forb:
+                                                                                                                        (
+                                                                                                                            lambda mod_name:
+                                                                                                                                (
+                                                                                                                                    lambda lean_lines:
+                                                                                                                                        ((xac_rm_temp_dir(lean_dir), xac_err_opts(
+                                                                                                                                            opts,
+                                                                                                                                            "verify",
+                                                                                                                                            ("Lean proof contains forbidden construct (" + head(forb) + "): sorry/admit/sorryAx/axiom/opaque/unsafe/implemented_by/extern/partial/native_decide are disallowed"),
+                                                                                                                                            1,
+                                                                                                                                            t0
+                                                                                                                                        ))[-1] if (not (forb is None)) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
+                                                                                                                                            opts,
+                                                                                                                                            "verify",
+                                                                                                                                            ("Lean proof count (" + str(spec_theorems) + ") < declared contracts (" + str(contracts_cnt) + ")"),
+                                                                                                                                            1,
+                                                                                                                                            t0
+                                                                                                                                        ))[-1] if (spec_theorems < contracts_cnt) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
+                                                                                                                                            opts,
+                                                                                                                                            "verify",
+                                                                                                                                            ("Lean law proof count (" + str(law_theorems) + ") < declared laws (" + str(laws_cnt) + ")"),
+                                                                                                                                            1,
+                                                                                                                                            t0
+                                                                                                                                        ))[-1] if (law_theorems < laws_cnt) else ((xac_rm_temp_dir(lean_dir), xac_err_opts(
+                                                                                                                                            opts,
+                                                                                                                                            "verify",
+                                                                                                                                            ("Lean spec+law proof count (" + str(spec_law_theorems) + ") < declared contracts + laws (" + str((contracts_cnt + laws_cnt)) + ")"),
+                                                                                                                                            1,
+                                                                                                                                            t0
+                                                                                                                                        ))[-1] if (spec_law_theorems < (contracts_cnt + laws_cnt)) else ((
+                                                                                                                                            (
+                                                                                                                                                lambda ax_cmds:
+                                                                                                                                                    write_file(tmp_lean, (lean_txt + "\n" + ax_cmds))
+                                                                                                                                            )(xac_build_print_axioms_loop(mod_name, thm_names, None))
+                                                                                                                                            if (not (thm_names is None))
+                                                                                                                                            else None
+                                                                                                                                        ), (
+                                                                                                                                            lambda ex_k:
                                                                                                                                                 (
-                                                                                                                                                    lambda ax_cmds:
-                                                                                                                                                        write_file(tmp_lean, (lean_txt + "\n" + ax_cmds))
-                                                                                                                                                )(xac_build_print_axioms_loop(mod_name, thm_names, None))
-                                                                                                                                                if (not (thm_names is None))
-                                                                                                                                                else None
-                                                                                                                                            ), (
-                                                                                                                                                lambda ex_k:
-                                                                                                                                                    (
-                                                                                                                                                        lambda rc_k:
-                                                                                                                                                            (
-                                                                                                                                                                lambda out_k:
-                                                                                                                                                                    (
-                                                                                                                                                                        lambda err_k:
-                                                                                                                                                                            (xac_rm_temp_dir(lean_dir), (
-                                                                                                                                                                                xac_err_opts(
-                                                                                                                                                                                    opts,
-                                                                                                                                                                                    "verify",
-                                                                                                                                                                                    xac_pick_lean_err_msg(out_k, err_k, "Lean 4 kernel verification failed"),
-                                                                                                                                                                                    xac_norm_rc(rc_k),
-                                                                                                                                                                                    t0
-                                                                                                                                                                                )
-                                                                                                                                                                                if (not al_num_eq(rc_k, 0))
-                                                                                                                                                                                else (
-                                                                                                                                                                                    lambda bt_sorry, full_k:
-                                                                                                                                                                                        (xac_err_opts(opts, "verify", "Lean 4 verification output references sorryAx/sorry", 1, t0) if (al_truthy(xac_str_contains_p(full_k, "sorryAx")) or
-                                                                                                                                                                                            al_truthy(xac_str_contains_p(full_k, "uses 'sorry'")) or
-                                                                                                                                                                                            al_truthy(xac_str_contains_p(full_k, bt_sorry))) else (xac_err_opts(
-                                                                                                                                                                                            opts,
-                                                                                                                                                                                            "verify",
-                                                                                                                                                                                            xac_pick_lean_err_msg(out_k, err_k, "Lean 4 verification emitted a warning"),
-                                                                                                                                                                                            1,
-                                                                                                                                                                                            t0
-                                                                                                                                                                                        ) if al_truthy(xac_has_lean_warning_p(full_k)) else xac_let_ok_with(
-                                                                                                                                                                                            e(xac_err_opts(opts, "verify", e, 1, t0)),
-                                                                                                                                                                                            (_ax(xac_verify_axioms_output(full_k, mod_name, thm_names)))(),
-                                                                                                                                                                                            (
-                                                                                                                                                                                                xac_emit_verify_ok(opts, file_p, work_src, contracts_cnt, theorems, opt_thms, lean_lines, t0)
-                                                                                                                                                                                                if al_truthy(emit_ok)
-                                                                                                                                                                                                else 0
-                                                                                                                                                                                            )
-                                                                                                                                                                                        )))
-                                                                                                                                                                                )(("uses " + bytes_byte(96) + "sorry" + bytes_byte(96)), (out_k + "\n" + err_k))
-                                                                                                                                                                            ))[-1]
-                                                                                                                                                                    )(nth(2, ex_k))
-                                                                                                                                                            )(nth(1, ex_k))
-                                                                                                                                                    )(nth(0, ex_k))
-                                                                                                                                            )(sys_exec([lean_exe, tmp_lean], "")))[-1]))))
-                                                                                                                                    )(xac_count_lines(lean_txt))
-                                                                                                                            )(al_at(toks, 3))
-                                                                                                                    )(al_at(toks, 2))
-                                                                                                            )(xac_count_spec_or_law_thms(thm_names, 0))
-                                                                                                    )(xac_count_law_thms(thm_names, 0))
-                                                                                            )(xac_count_spec_thms(thm_names, 0))
-                                                                                    )(xac_count_user_thms(thm_names, 0))
-                                                                            )(al_at(toks, 1))
-                                                                    )(xac_lean_scan_tokens(lean_txt))
-                                                            )(read_file(tmp_lean))
-                                                        )
-                                                )(nth(2, ex_gen))
-                                        )(nth(1, ex_gen))
-                                )(nth(0, ex_gen))
-                        )((
-                                sys_exec([lean_bin, "--file", tail(pr), "--out", tmp_lean, "--stats"], "")
-                                if al_truthy(head(pr))
-                                else [1, "", tail(pr)]
-                            ))
-                )(xac_prune_verify_file(work_src, libs, lean_dir, "lean_input"))
-        )(xac_path_join(lean_dir, "verify.lean"))
-    )
+                                                                                                                                                    lambda rc_k:
+                                                                                                                                                        (
+                                                                                                                                                            lambda out_k:
+                                                                                                                                                                (
+                                                                                                                                                                    lambda err_k:
+                                                                                                                                                                        (xac_rm_temp_dir(lean_dir), (
+                                                                                                                                                                            xac_err_opts(
+                                                                                                                                                                                opts,
+                                                                                                                                                                                "verify",
+                                                                                                                                                                                xac_pick_lean_err_msg(out_k, err_k, "Lean 4 kernel verification failed"),
+                                                                                                                                                                                xac_norm_rc(rc_k),
+                                                                                                                                                                                t0
+                                                                                                                                                                            )
+                                                                                                                                                                            if (not al_num_eq(rc_k, 0))
+                                                                                                                                                                            else (
+                                                                                                                                                                                lambda bt_sorry, full_k:
+                                                                                                                                                                                    (xac_err_opts(opts, "verify", "Lean 4 verification output references sorryAx/sorry", 1, t0) if (al_truthy(xac_str_contains_p(full_k, "sorryAx")) or
+                                                                                                                                                                                        al_truthy(xac_str_contains_p(full_k, "uses 'sorry'")) or
+                                                                                                                                                                                        al_truthy(xac_str_contains_p(full_k, bt_sorry))) else (xac_err_opts(
+                                                                                                                                                                                        opts,
+                                                                                                                                                                                        "verify",
+                                                                                                                                                                                        xac_pick_lean_err_msg(out_k, err_k, "Lean 4 verification emitted a warning"),
+                                                                                                                                                                                        1,
+                                                                                                                                                                                        t0
+                                                                                                                                                                                    ) if al_truthy(xac_has_lean_warning_p(full_k)) else xac_let_ok_with(
+                                                                                                                                                                                        e(xac_err_opts(opts, "verify", e, 1, t0)),
+                                                                                                                                                                                        (_ax(xac_verify_axioms_output(full_k, mod_name, thm_names)))(),
+                                                                                                                                                                                        (
+                                                                                                                                                                                            xac_emit_verify_ok(opts, file_p, work_src, contracts_cnt, theorems, opt_thms, lean_lines, t0)
+                                                                                                                                                                                            if al_truthy(emit_ok)
+                                                                                                                                                                                            else 0
+                                                                                                                                                                                        )
+                                                                                                                                                                                    )))
+                                                                                                                                                                            )(("uses " + bytes_byte(96) + "sorry" + bytes_byte(96)), (out_k + "\n" + err_k))
+                                                                                                                                                                        ))[-1]
+                                                                                                                                                                )(nth(2, ex_k))
+                                                                                                                                                        )(nth(1, ex_k))
+                                                                                                                                                )(nth(0, ex_k))
+                                                                                                                                        )(sys_exec([lean_exe, tmp_lean], "")))[-1]))))
+                                                                                                                                )(xac_count_lines(lean_txt))
+                                                                                                                        )(al_at(toks, 3))
+                                                                                                                )(al_at(toks, 2))
+                                                                                                        )(xac_count_spec_or_law_thms(thm_names, 0))
+                                                                                                )(xac_count_law_thms(thm_names, 0))
+                                                                                        )(xac_count_spec_thms(thm_names, 0))
+                                                                                )(xac_count_user_thms(thm_names, 0))
+                                                                        )(al_at(toks, 1))
+                                                                )(xac_lean_scan_tokens(lean_txt))
+                                                        )(read_file(tmp_lean))
+                                                    )
+                                            )(nth(2, ex_gen))
+                                    )(nth(1, ex_gen))
+                            )(nth(0, ex_gen))
+                    )((
+                            sys_exec([lean_bin, "--file", tail(pr), "--out", tmp_lean, "--stats"], "")
+                            if al_truthy(head(pr))
+                            else [1, "", tail(pr)]
+                        ))
+            )(xac_prune_verify_file(work_src, libs, lean_dir, "lean_input"))
+    )(xac_path_join(lean_dir, "verify.lean")))
 
 # Project out proof laws, pure-compile with --caps none, and run Lean 4 kernel verification on a snapshot.
 # !caps: (!io !fs !exec !try)
@@ -3203,97 +3199,94 @@ def xac_run_opt_for_verify_native(opts: XacOpts, self_dir: str, verify_bin: str,
             "--verify-native --opt does not allow --opt-laws (custom uncertified rewrite laws are disallowed)"
         )
     else:
-        return xac_let_ok(
-            (opt_bin(xac_resolve_opt_bin(opts, self_dir)))(tmp_dir(xac_mktemp_dir("xa_cli_optn"))),
-            (
-                lambda tmp_opt:
-                    (
-                        lambda snap_opt:
-                            (
-                                lambda want_stats:
-                                    (
-                                        lambda cmd:
-                                            (
-                                                lambda ex:
-                                                    (
-                                                        lambda rc:
-                                                            (
-                                                                lambda out:
-                                                                    (
-                                                                        lambda err:
-                                                                            (
-                                                                                (xac_rm_temp_dir(tmp_dir), (xac_forward_io(out, err) if (opts.get("json") is None) else None), cons(
-                                                                                    None,
+        return xac_let_ok((opt_bin(xac_resolve_opt_bin(opts, self_dir)))(tmp_dir(xac_mktemp_dir("xa_cli_optn"))), (
+            lambda tmp_opt:
+                (
+                    lambda snap_opt:
+                        (
+                            lambda want_stats:
+                                (
+                                    lambda cmd:
+                                        (
+                                            lambda ex:
+                                                (
+                                                    lambda rc:
+                                                        (
+                                                            lambda out:
+                                                                (
+                                                                    lambda err:
+                                                                        (
+                                                                            (xac_rm_temp_dir(tmp_dir), (xac_forward_io(out, err) if (opts.get("json") is None) else None), cons(
+                                                                                None,
+                                                                                (
+                                                                                    xac_pick_err_msg(out, err, "alien-opt proof-carrying optimization failed")
+                                                                                    if al_truthy(opts.get("json"))
+                                                                                    else "alien-opt proof-carrying optimization failed"
+                                                                                )
+                                                                            ))[-1]
+                                                                            if ((not al_num_eq(rc, 0)) or
+                                                                                (not al_truthy(xac_regular_file_p(tmp_opt))) or
+                                                                                al_truthy(xac_symlink_p(tmp_opt)))
+                                                                            else (
+                                                                                lambda _snap:
                                                                                     (
-                                                                                        xac_pick_err_msg(out, err, "alien-opt proof-carrying optimization failed")
-                                                                                        if al_truthy(opts.get("json"))
-                                                                                        else "alien-opt proof-carrying optimization failed"
-                                                                                    )
-                                                                                ))[-1]
-                                                                                if ((not al_num_eq(rc, 0)) or
-                                                                                    (not al_truthy(xac_regular_file_p(tmp_opt))) or
-                                                                                    al_truthy(xac_symlink_p(tmp_opt)))
-                                                                                else (
-                                                                                    lambda _snap:
-                                                                                        (
-                                                                                            lambda _unlk:
-                                                                                                (
-                                                                                                    lambda combined:
-                                                                                                        (
-                                                                                                            lambda rw:
-                                                                                                                (
-                                                                                                                    lambda vf:
-                                                                                                                        (
-                                                                                                                            (xac_rm_temp_dir(tmp_dir), cons(
-                                                                                                                                None,
-                                                                                                                                ("alien-opt rewrite verification failed (rewritten=" + ("missing" if (rw is None) else str(rw)) + ", verified=" + ("missing" if (vf is None) else str(vf)) + ")")
-                                                                                                                            ))[-1]
-                                                                                                                            if ((rw is None) or (vf is None) or (not al_num_eq(rw, vf)))
-                                                                                                                            else (
-                                                                                                                                lambda ex_eq:
-                                                                                                                                    (
-                                                                                                                                        lambda rc_eq:
-                                                                                                                                            (
-                                                                                                                                                lambda out_eq:
-                                                                                                                                                    (
-                                                                                                                                                        lambda err_eq:
-                                                                                                                                                            (
-                                                                                                                                                                lambda comb_eq:
-                                                                                                                                                                    (
-                                                                                                                                                                        lambda eq_rw:
-                                                                                                                                                                            (
-                                                                                                                                                                                lambda eq_certs:
-                                                                                                                                                                                    ((xac_rm_temp_dir(tmp_dir), cons(None, xac_pick_err_msg(out_eq, err_eq, "alien-verify optimizer equivalence proof failed")))[-1] if ((not al_num_eq(rc_eq, 0)) or (eq_rw is None) or (eq_certs is None)) else ((xac_rm_temp_dir(tmp_dir), cons(
-                                                                                                                                                                                        None,
-                                                                                                                                                                                        ("alien-opt rewrite count mismatch (opt reported rewritten=" + str(rw) + ", verifier observed rewritten=" + str(eq_rw) + ")")
-                                                                                                                                                                                    ))[-1] if (not al_num_eq(rw, eq_rw)) else ((xac_rm_temp_dir(tmp_dir), cons(None, "alien-verify optimizer equivalence produced 0 kernel certificates for rewritten defuns"))[-1] if ((eq_rw > 0) and al_num_eq(eq_certs, 0)) else ((
-                                                                                                                                                                                        (xac_write_stdout(out), xac_write_stderr(err))[-1]
-                                                                                                                                                                                        if (al_truthy(want_stats) and (opts.get("json") is None))
-                                                                                                                                                                                        else None
-                                                                                                                                                                                    ), cons(True, [cons(tmp_dir, snap_opt), eq_rw, eq_certs]))[-1])))
-                                                                                                                                                                            )(xac_extract_stat_uint_last(comb_eq, "kernel_certs="))
-                                                                                                                                                                    )(xac_extract_stat_uint_last(comb_eq, "rewritten="))
-                                                                                                                                                            )((out_eq + "\n" + err_eq))
-                                                                                                                                                    )(nth(2, ex_eq))
-                                                                                                                                            )(nth(1, ex_eq))
-                                                                                                                                    )(nth(0, ex_eq))
-                                                                                                                            )(sys_exec([verify_bin, "--equiv-orig", src_path, "--file", snap_opt, "--stats"], ""))
-                                                                                                                        )
-                                                                                                                )(xac_extract_stat_uint_last(combined, "verified="))
-                                                                                                        )(xac_extract_stat_uint_last(combined, "rewritten="))
-                                                                                                )((out + "\n" + err))
-                                                                                        )(xac_safe_unlink(tmp_opt))
-                                                                                )(write_file(snap_opt, read_file(tmp_opt)))
-                                                                            )
-                                                                    )(nth(2, ex))
-                                                            )(nth(1, ex))
-                                                    )(nth(0, ex))
-                                            )(sys_exec(cmd, ""))
-                                    )([opt_bin, "--file", src_path, "--out", tmp_opt, "--stats", "--equiv-orig"])
-                            )(opts.get("opt-stats"))
-                    )(xac_path_join(tmp_dir, "opt_snap.aln"))
-            )(xac_path_join(tmp_dir, "opt.aln"))
-        )
+                                                                                        lambda _unlk:
+                                                                                            (
+                                                                                                lambda combined:
+                                                                                                    (
+                                                                                                        lambda rw:
+                                                                                                            (
+                                                                                                                lambda vf:
+                                                                                                                    (
+                                                                                                                        (xac_rm_temp_dir(tmp_dir), cons(
+                                                                                                                            None,
+                                                                                                                            ("alien-opt rewrite verification failed (rewritten=" + ("missing" if (rw is None) else str(rw)) + ", verified=" + ("missing" if (vf is None) else str(vf)) + ")")
+                                                                                                                        ))[-1]
+                                                                                                                        if ((rw is None) or (vf is None) or (not al_num_eq(rw, vf)))
+                                                                                                                        else (
+                                                                                                                            lambda ex_eq:
+                                                                                                                                (
+                                                                                                                                    lambda rc_eq:
+                                                                                                                                        (
+                                                                                                                                            lambda out_eq:
+                                                                                                                                                (
+                                                                                                                                                    lambda err_eq:
+                                                                                                                                                        (
+                                                                                                                                                            lambda comb_eq:
+                                                                                                                                                                (
+                                                                                                                                                                    lambda eq_rw:
+                                                                                                                                                                        (
+                                                                                                                                                                            lambda eq_certs:
+                                                                                                                                                                                ((xac_rm_temp_dir(tmp_dir), cons(None, xac_pick_err_msg(out_eq, err_eq, "alien-verify optimizer equivalence proof failed")))[-1] if ((not al_num_eq(rc_eq, 0)) or (eq_rw is None) or (eq_certs is None)) else ((xac_rm_temp_dir(tmp_dir), cons(
+                                                                                                                                                                                    None,
+                                                                                                                                                                                    ("alien-opt rewrite count mismatch (opt reported rewritten=" + str(rw) + ", verifier observed rewritten=" + str(eq_rw) + ")")
+                                                                                                                                                                                ))[-1] if (not al_num_eq(rw, eq_rw)) else ((xac_rm_temp_dir(tmp_dir), cons(None, "alien-verify optimizer equivalence produced 0 kernel certificates for rewritten defuns"))[-1] if ((eq_rw > 0) and al_num_eq(eq_certs, 0)) else ((
+                                                                                                                                                                                    (xac_write_stdout(out), xac_write_stderr(err))[-1]
+                                                                                                                                                                                    if (al_truthy(want_stats) and (opts.get("json") is None))
+                                                                                                                                                                                    else None
+                                                                                                                                                                                ), cons(True, [cons(tmp_dir, snap_opt), eq_rw, eq_certs]))[-1])))
+                                                                                                                                                                        )(xac_extract_stat_uint_last(comb_eq, "kernel_certs="))
+                                                                                                                                                                )(xac_extract_stat_uint_last(comb_eq, "rewritten="))
+                                                                                                                                                        )((out_eq + "\n" + err_eq))
+                                                                                                                                                )(nth(2, ex_eq))
+                                                                                                                                        )(nth(1, ex_eq))
+                                                                                                                                )(nth(0, ex_eq))
+                                                                                                                        )(sys_exec([verify_bin, "--equiv-orig", src_path, "--file", snap_opt, "--stats"], ""))
+                                                                                                                    )
+                                                                                                            )(xac_extract_stat_uint_last(combined, "verified="))
+                                                                                                    )(xac_extract_stat_uint_last(combined, "rewritten="))
+                                                                                            )((out + "\n" + err))
+                                                                                    )(xac_safe_unlink(tmp_opt))
+                                                                            )(write_file(snap_opt, read_file(tmp_opt)))
+                                                                        )
+                                                                )(nth(2, ex))
+                                                        )(nth(1, ex))
+                                                )(nth(0, ex))
+                                        )(sys_exec(cmd, ""))
+                                )([opt_bin, "--file", src_path, "--out", tmp_opt, "--stats", "--equiv-orig"])
+                        )(opts.get("opt-stats"))
+                )(xac_path_join(tmp_dir, "opt_snap.aln"))
+        )(xac_path_join(tmp_dir, "opt.aln")))
 
 # Fingerprint the verified source with SHA-256 and print the --verify-native success report in JSON or text format.
 # !caps: (!io !fs !exec)

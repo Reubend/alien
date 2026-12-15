@@ -942,139 +942,394 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// RFC 2104 HMAC-SHA1 raw driver and `bytes-hmac-sha1` builtin entrypoint.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1d_hmac_sha1_routines() {
-  return sexp(
+  return sexp(sexp(al_sym("routine"), "rt_w1d_hmac_sha1_raw", sexp(
+    sexp(al_sym("kp"), al_sym("i64")),
+    sexp(al_sym("klen"), al_sym("i64")),
+    sexp(al_sym("mp"), al_sym("i64")),
+    sexp(al_sym("mlen"), al_sym("i64")),
+    sexp(al_sym("op"), al_sym("i64"))
+  ), al_sym("->"), nullptr, sexp(al_sym("attrs"), al_sym("noguard")), sexp(
+    al_sym("let*"),
     sexp(
-      al_sym("routine"),
-      "rt_w1d_hmac_sha1_raw",
       sexp(
-        sexp(al_sym("kp"), al_sym("i64")),
-        sexp(al_sym("klen"), al_sym("i64")),
-        sexp(al_sym("mp"), al_sym("i64")),
-        sexp(al_sym("mlen"), al_sym("i64")),
-        sexp(al_sym("op"), al_sym("i64"))
+        al_sym("iv"),
+        al_sym("ptr"),
+        sexp(al_sym("i64->ptr"), sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_sha1_iv")))
       ),
-      al_sym("->"),
-      nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
       sexp(
-        al_sym("let*"),
+        al_sym("hcp"),
+        al_sym("ptr"),
+        sexp(
+          al_sym("i64->ptr"),
+          sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_hmac_consts"))
+        )
+      ),
+      sexp(
+        al_sym("shani"),
+        al_sym("i64"),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
+          int64_t{0}
+        )
+      ),
+      sexp(
+        al_sym("ip_c"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("hcp"), int64_t{0})
+      ),
+      sexp(
+        al_sym("op_c"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("hcp"), int64_t{16})
+      ),
+      sexp(al_sym("scr"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{408})),
+      sexp(al_sym("st"), al_sym("ptr"), al_sym("scr")),
+      sexp(al_sym("wp"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{24})),
+      sexp(al_sym("ipad"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{88})),
+      sexp(al_sym("blk"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{152})),
+      sexp(al_sym("opad"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{280})),
+      sexp(al_sym("oblk"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{344})),
+      sexp(al_sym("nfull"), al_sym("i64"), sexp(al_sym("shr"), al_sym("mlen"), int64_t{6})),
+      sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{63})),
+      sexp(al_sym("j"), al_sym("i64"), int64_t{0})
+    ),
+    sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("ipad")),
+    sexp(
+      al_sym("if"),
+      sexp(al_sym(">"), al_sym("klen"), int64_t{64}),
+      sexp(
+        al_sym("call-void"),
+        "rt_w1d_sha1_raw",
+        al_sym("kp"),
+        al_sym("klen"),
+        sexp(al_sym("ptr->i64"), al_sym("ipad"))
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym(">"), al_sym("klen"), int64_t{0}),
+        sexp(
+          al_sym("memcpy"),
+          al_sym("ipad"),
+          sexp(al_sym("i64->ptr"), al_sym("kp")),
+          al_sym("klen")
+        )
+      )
+    ),
+    sexp(
+      al_sym("while"),
+      sexp(al_sym("<"), al_sym("j"), int64_t{64}),
+      sexp(
+        al_sym("let"),
         sexp(
           sexp(
-            al_sym("iv"),
-            al_sym("ptr"),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_sha1_iv")))
-          ),
-          sexp(
-            al_sym("hcp"),
-            al_sym("ptr"),
-            sexp(
-              al_sym("i64->ptr"),
-              sexp(al_sym("val->i64"), sexp(al_sym("data"), "rt_d_hmac_consts"))
-            )
-          ),
-          sexp(
-            al_sym("shani"),
+            al_sym("kw"),
             al_sym("i64"),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              sexp(al_sym("i64->ptr"), sexp(al_sym("sym-addr"), "rt_has_sha_ni")),
-              int64_t{0}
-            )
-          ),
-          sexp(
-            al_sym("ip_c"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("hcp"), int64_t{0})
-          ),
-          sexp(
-            al_sym("op_c"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("hcp"), int64_t{16})
-          ),
-          sexp(al_sym("scr"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{408})),
-          sexp(al_sym("st"), al_sym("ptr"), al_sym("scr")),
-          sexp(al_sym("wp"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{24})),
-          sexp(al_sym("ipad"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{88})),
-          sexp(al_sym("blk"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{152})),
-          sexp(al_sym("opad"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{280})),
-          sexp(al_sym("oblk"), al_sym("ptr"), sexp(al_sym("ptr+"), al_sym("scr"), int64_t{344})),
-          sexp(al_sym("nfull"), al_sym("i64"), sexp(al_sym("shr"), al_sym("mlen"), int64_t{6})),
-          sexp(al_sym("rem"), al_sym("i64"), sexp(al_sym("and"), al_sym("mlen"), int64_t{63})),
-          sexp(al_sym("j"), al_sym("i64"), int64_t{0})
+            sexp(al_sym("load"), al_sym("i64"), al_sym("ipad"), al_sym("j"))
+          )
         ),
-        sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("ipad")),
         sexp(
-          al_sym("if"),
-          sexp(al_sym(">"), al_sym("klen"), int64_t{64}),
-          sexp(
-            al_sym("call-void"),
-            "rt_w1d_sha1_raw",
-            al_sym("kp"),
-            al_sym("klen"),
-            sexp(al_sym("ptr->i64"), al_sym("ipad"))
-          ),
+          al_sym("store"),
+          al_sym("i64"),
+          al_sym("opad"),
+          al_sym("j"),
+          sexp(al_sym("xor"), al_sym("kw"), al_sym("op_c"))
+        ),
+        sexp(
+          al_sym("store"),
+          al_sym("i64"),
+          al_sym("ipad"),
+          al_sym("j"),
+          sexp(al_sym("xor"), al_sym("kw"), al_sym("ip_c"))
+        )
+      ),
+      sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("+"), al_sym("j"), int64_t{8}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("st"),
+      int64_t{0},
+      sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{0})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("st"),
+      int64_t{8},
+      sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{8})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("st"),
+      int64_t{16},
+      sexp(al_sym("load"), al_sym("i32"), al_sym("iv"), int64_t{16})
+    ),
+    sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("blk")),
+    sexp(
+      al_sym("if"),
+      sexp(al_sym(">="), al_sym("rem"), int64_t{56}),
+      sexp(
+        al_sym("call-void"),
+        "rt_w1d_sha1_zero64",
+        sexp(al_sym("ptr+"), al_sym("blk"), int64_t{64})
+      )
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(al_sym(">"), al_sym("rem"), int64_t{0}),
+      sexp(
+        al_sym("memcpy"),
+        al_sym("blk"),
+        sexp(
+          al_sym("i64->ptr"),
+          sexp(al_sym("+"), al_sym("mp"), sexp(al_sym("shl"), al_sym("nfull"), int64_t{6}))
+        ),
+        al_sym("rem")
+      )
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i8"),
+      al_sym("blk"),
+      al_sym("rem"),
+      sexp(al_sym("trunc"), al_sym("i8"), int64_t{128})
+    ),
+    sexp(
+      al_sym("let"),
+      sexp(
+        sexp(
+          al_sym("nb"),
+          al_sym("i64"),
           sexp(
             al_sym("if"),
-            sexp(al_sym(">"), al_sym("klen"), int64_t{0}),
+            sexp(al_sym(">="), al_sym("rem"), int64_t{56}),
+            int64_t{2},
+            int64_t{1}
+          )
+        )
+      ),
+      sexp(
+        al_sym("store"),
+        al_sym("i64"),
+        al_sym("blk"),
+        sexp(al_sym("-"), sexp(al_sym("shl"), al_sym("nb"), int64_t{6}), int64_t{8}),
+        sexp(
+          al_sym("bswap64"),
+          sexp(al_sym("shl"), sexp(al_sym("+"), al_sym("mlen"), int64_t{64}), int64_t{3})
+        )
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
+        sexp(
+          al_sym("if"),
+          sexp(al_sym("=="), al_sym("nfull"), int64_t{0}),
+          sexp(
+            al_sym("call-void"),
+            "rt_sha1_blocks_shani",
+            al_sym("st"),
+            sexp(al_sym("ptr->i64"), al_sym("ipad")),
+            sexp(al_sym("+"), al_sym("nb"), int64_t{1})
+          ),
+          sexp(
+            al_sym("progn"),
             sexp(
-              al_sym("memcpy"),
-              al_sym("ipad"),
-              sexp(al_sym("i64->ptr"), al_sym("kp")),
-              al_sym("klen")
+              al_sym("call-void"),
+              "rt_sha1_blocks_shani",
+              al_sym("st"),
+              sexp(al_sym("ptr->i64"), al_sym("ipad")),
+              int64_t{1}
+            ),
+            sexp(
+              al_sym("call-void"),
+              "rt_sha1_blocks_shani",
+              al_sym("st"),
+              al_sym("mp"),
+              al_sym("nfull")
+            ),
+            sexp(
+              al_sym("call-void"),
+              "rt_sha1_blocks_shani",
+              al_sym("st"),
+              sexp(al_sym("ptr->i64"), al_sym("blk")),
+              al_sym("nb")
             )
           )
         ),
         sexp(
-          al_sym("while"),
-          sexp(al_sym("<"), al_sym("j"), int64_t{64}),
+          al_sym("progn"),
           sexp(
-            al_sym("let"),
+            al_sym("call-void"),
+            "rt_w1d_sha1_compress",
+            al_sym("st"),
+            sexp(al_sym("ptr->i64"), al_sym("ipad")),
+            int64_t{1},
+            al_sym("wp")
+          ),
+          sexp(
+            al_sym("if"),
+            sexp(al_sym(">"), al_sym("nfull"), int64_t{0}),
             sexp(
-              sexp(
-                al_sym("kw"),
-                al_sym("i64"),
-                sexp(al_sym("load"), al_sym("i64"), al_sym("ipad"), al_sym("j"))
-              )
-            ),
-            sexp(
-              al_sym("store"),
-              al_sym("i64"),
-              al_sym("opad"),
-              al_sym("j"),
-              sexp(al_sym("xor"), al_sym("kw"), al_sym("op_c"))
-            ),
-            sexp(
-              al_sym("store"),
-              al_sym("i64"),
-              al_sym("ipad"),
-              al_sym("j"),
-              sexp(al_sym("xor"), al_sym("kw"), al_sym("ip_c"))
+              al_sym("call-void"),
+              "rt_w1d_sha1_compress",
+              al_sym("st"),
+              al_sym("mp"),
+              al_sym("nfull"),
+              al_sym("wp")
             )
           ),
-          sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("+"), al_sym("j"), int64_t{8}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("st"),
-          int64_t{0},
-          sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{0})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("st"),
-          int64_t{8},
-          sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{8})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("st"),
-          int64_t{16},
-          sexp(al_sym("load"), al_sym("i32"), al_sym("iv"), int64_t{16})
-        ),
+          sexp(
+            al_sym("call-void"),
+            "rt_w1d_sha1_compress",
+            al_sym("st"),
+            sexp(al_sym("ptr->i64"), al_sym("blk")),
+            al_sym("nb"),
+            al_sym("wp")
+          )
+        )
+      )
+    ),
+    sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("oblk")),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("oblk"),
+      int64_t{0},
+      sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{0}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("oblk"),
+      int64_t{4},
+      sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{4}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("oblk"),
+      int64_t{8},
+      sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{8}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("oblk"),
+      int64_t{12},
+      sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{12}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("oblk"),
+      int64_t{16},
+      sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{16}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i8"),
+      al_sym("oblk"),
+      int64_t{20},
+      sexp(al_sym("trunc"), al_sym("i8"), int64_t{128})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("oblk"),
+      int64_t{56},
+      sexp(al_sym("bswap64"), int64_t{672})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("st"),
+      int64_t{0},
+      sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{0})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("st"),
+      int64_t{8},
+      sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{8})
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i32"),
+      al_sym("st"),
+      int64_t{16},
+      sexp(al_sym("load"), al_sym("i32"), al_sym("iv"), int64_t{16})
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
+      sexp(
+        al_sym("call-void"),
+        "rt_sha1_blocks_shani",
+        al_sym("st"),
+        sexp(al_sym("ptr->i64"), al_sym("opad")),
+        int64_t{2}
+      ),
+      sexp(
+        al_sym("call-void"),
+        "rt_w1d_sha1_compress",
+        al_sym("st"),
+        sexp(al_sym("ptr->i64"), al_sym("opad")),
+        int64_t{2},
+        al_sym("wp")
+      )
+    ),
+    sexp(
+      al_sym("let"),
+      sexp(sexp(al_sym("o"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("op")))),
+      sexp(
+        al_sym("store"),
+        al_sym("i32"),
+        al_sym("o"),
+        int64_t{0},
+        sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{0}))
+      ),
+      sexp(
+        al_sym("store"),
+        al_sym("i32"),
+        al_sym("o"),
+        int64_t{4},
+        sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{4}))
+      ),
+      sexp(
+        al_sym("store"),
+        al_sym("i32"),
+        al_sym("o"),
+        int64_t{8},
+        sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{8}))
+      ),
+      sexp(
+        al_sym("store"),
+        al_sym("i32"),
+        al_sym("o"),
+        int64_t{12},
+        sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{12}))
+      ),
+      sexp(
+        al_sym("store"),
+        al_sym("i32"),
+        al_sym("o"),
+        int64_t{16},
+        sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{16}))
+      )
+    ),
+    sexp(
+      al_sym("if"),
+      sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
+      sexp(
+        al_sym("progn"),
+        sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{0}, int64_t{0}),
+        sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{8}, int64_t{0}),
+        sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{16}, int64_t{0}),
+        sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("ipad")),
         sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("blk")),
         sexp(
           al_sym("if"),
@@ -1085,912 +1340,612 @@ template <typename C> inline auto al_reverse(const C& xs) {
             sexp(al_sym("ptr+"), al_sym("blk"), int64_t{64})
           )
         ),
-        sexp(
-          al_sym("if"),
-          sexp(al_sym(">"), al_sym("rem"), int64_t{0}),
-          sexp(
-            al_sym("memcpy"),
-            al_sym("blk"),
-            sexp(
-              al_sym("i64->ptr"),
-              sexp(al_sym("+"), al_sym("mp"), sexp(al_sym("shl"), al_sym("nfull"), int64_t{6}))
-            ),
-            al_sym("rem")
-          )
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i8"),
-          al_sym("blk"),
-          al_sym("rem"),
-          sexp(al_sym("trunc"), al_sym("i8"), int64_t{128})
-        ),
-        sexp(
-          al_sym("let"),
-          sexp(
-            sexp(
-              al_sym("nb"),
-              al_sym("i64"),
-              sexp(
-                al_sym("if"),
-                sexp(al_sym(">="), al_sym("rem"), int64_t{56}),
-                int64_t{2},
-                int64_t{1}
-              )
-            )
-          ),
-          sexp(
-            al_sym("store"),
-            al_sym("i64"),
-            al_sym("blk"),
-            sexp(al_sym("-"), sexp(al_sym("shl"), al_sym("nb"), int64_t{6}), int64_t{8}),
-            sexp(
-              al_sym("bswap64"),
-              sexp(al_sym("shl"), sexp(al_sym("+"), al_sym("mlen"), int64_t{64}), int64_t{3})
-            )
-          ),
-          sexp(
-            al_sym("if"),
-            sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
-            sexp(
-              al_sym("if"),
-              sexp(al_sym("=="), al_sym("nfull"), int64_t{0}),
-              sexp(
-                al_sym("call-void"),
-                "rt_sha1_blocks_shani",
-                al_sym("st"),
-                sexp(al_sym("ptr->i64"), al_sym("ipad")),
-                sexp(al_sym("+"), al_sym("nb"), int64_t{1})
-              ),
-              sexp(
-                al_sym("progn"),
-                sexp(
-                  al_sym("call-void"),
-                  "rt_sha1_blocks_shani",
-                  al_sym("st"),
-                  sexp(al_sym("ptr->i64"), al_sym("ipad")),
-                  int64_t{1}
-                ),
-                sexp(
-                  al_sym("call-void"),
-                  "rt_sha1_blocks_shani",
-                  al_sym("st"),
-                  al_sym("mp"),
-                  al_sym("nfull")
-                ),
-                sexp(
-                  al_sym("call-void"),
-                  "rt_sha1_blocks_shani",
-                  al_sym("st"),
-                  sexp(al_sym("ptr->i64"), al_sym("blk")),
-                  al_sym("nb")
-                )
-              )
-            ),
-            sexp(
-              al_sym("progn"),
-              sexp(
-                al_sym("call-void"),
-                "rt_w1d_sha1_compress",
-                al_sym("st"),
-                sexp(al_sym("ptr->i64"), al_sym("ipad")),
-                int64_t{1},
-                al_sym("wp")
-              ),
-              sexp(
-                al_sym("if"),
-                sexp(al_sym(">"), al_sym("nfull"), int64_t{0}),
-                sexp(
-                  al_sym("call-void"),
-                  "rt_w1d_sha1_compress",
-                  al_sym("st"),
-                  al_sym("mp"),
-                  al_sym("nfull"),
-                  al_sym("wp")
-                )
-              ),
-              sexp(
-                al_sym("call-void"),
-                "rt_w1d_sha1_compress",
-                al_sym("st"),
-                sexp(al_sym("ptr->i64"), al_sym("blk")),
-                al_sym("nb"),
-                al_sym("wp")
-              )
-            )
-          )
-        ),
-        sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("oblk")),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("oblk"),
-          int64_t{0},
-          sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{0}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("oblk"),
-          int64_t{4},
-          sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{4}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("oblk"),
-          int64_t{8},
-          sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{8}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("oblk"),
-          int64_t{12},
-          sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{12}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("oblk"),
-          int64_t{16},
-          sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{16}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i8"),
-          al_sym("oblk"),
-          int64_t{20},
-          sexp(al_sym("trunc"), al_sym("i8"), int64_t{128})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("oblk"),
-          int64_t{56},
-          sexp(al_sym("bswap64"), int64_t{672})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("st"),
-          int64_t{0},
-          sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{0})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("st"),
-          int64_t{8},
-          sexp(al_sym("load"), al_sym("i64"), al_sym("iv"), int64_t{8})
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i32"),
-          al_sym("st"),
-          int64_t{16},
-          sexp(al_sym("load"), al_sym("i32"), al_sym("iv"), int64_t{16})
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
-          sexp(
-            al_sym("call-void"),
-            "rt_sha1_blocks_shani",
-            al_sym("st"),
-            sexp(al_sym("ptr->i64"), al_sym("opad")),
-            int64_t{2}
-          ),
-          sexp(
-            al_sym("call-void"),
-            "rt_w1d_sha1_compress",
-            al_sym("st"),
-            sexp(al_sym("ptr->i64"), al_sym("opad")),
-            int64_t{2},
-            al_sym("wp")
-          )
-        ),
-        sexp(
-          al_sym("let"),
-          sexp(sexp(al_sym("o"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("op")))),
-          sexp(
-            al_sym("store"),
-            al_sym("i32"),
-            al_sym("o"),
-            int64_t{0},
-            sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{0}))
-          ),
-          sexp(
-            al_sym("store"),
-            al_sym("i32"),
-            al_sym("o"),
-            int64_t{4},
-            sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{4}))
-          ),
-          sexp(
-            al_sym("store"),
-            al_sym("i32"),
-            al_sym("o"),
-            int64_t{8},
-            sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{8}))
-          ),
-          sexp(
-            al_sym("store"),
-            al_sym("i32"),
-            al_sym("o"),
-            int64_t{12},
-            sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{12}))
-          ),
-          sexp(
-            al_sym("store"),
-            al_sym("i32"),
-            al_sym("o"),
-            int64_t{16},
-            sexp(al_sym("bswap32"), sexp(al_sym("load"), al_sym("i32"), al_sym("st"), int64_t{16}))
-          )
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(al_sym("=="), al_sym("shani"), int64_t{1}),
-          sexp(
-            al_sym("progn"),
-            sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{0}, int64_t{0}),
-            sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{8}, int64_t{0}),
-            sexp(al_sym("store"), al_sym("i64"), al_sym("st"), int64_t{16}, int64_t{0}),
-            sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("ipad")),
-            sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("blk")),
-            sexp(
-              al_sym("if"),
-              sexp(al_sym(">="), al_sym("rem"), int64_t{56}),
-              sexp(
-                al_sym("call-void"),
-                "rt_w1d_sha1_zero64",
-                sexp(al_sym("ptr+"), al_sym("blk"), int64_t{64})
-              )
-            ),
-            sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("opad")),
-            sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("oblk"))
-          ),
-          sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("scr"), int64_t{408})
-        )
-      )
-    ),
+        sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("opad")),
+        sexp(al_sym("call-void"), "rt_w1d_sha1_zero64", al_sym("oblk"))
+      ),
+      sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("scr"), int64_t{408})
+    )
+  )), sexp(
+    al_sym("routine"),
+    "rt_b_bytes_hmac_sha1",
+    sexp(sexp(al_sym("key"), al_sym("val")), sexp(al_sym("msg"), al_sym("val"))),
+    al_sym("->"),
+    sexp(al_sym("val")),
     sexp(
-      al_sym("routine"),
-      "rt_b_bytes_hmac_sha1",
-      sexp(sexp(al_sym("key"), al_sym("val")), sexp(al_sym("msg"), al_sym("val"))),
-      al_sym("->"),
-      sexp(al_sym("val")),
+      al_sym("let"),
       sexp(
-        al_sym("let"),
+        sexp(al_sym("wk"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("key"))),
+        sexp(al_sym("wm"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("msg")))
+      ),
+      sexp(
+        al_sym("if"),
         sexp(
-          sexp(al_sym("wk"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("key"))),
-          sexp(al_sym("wm"), al_sym("i64"), sexp(al_sym("val->i64"), al_sym("msg")))
+          al_sym("or"),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("wk"), int64_t{7}), int64_t{2}),
+          sexp(al_sym("!="), sexp(al_sym("and"), al_sym("wm"), int64_t{7}), int64_t{2})
         ),
         sexp(
-          al_sym("if"),
-          sexp(
-            al_sym("or"),
-            sexp(al_sym("!="), sexp(al_sym("and"), al_sym("wk"), int64_t{7}), int64_t{2}),
-            sexp(al_sym("!="), sexp(al_sym("and"), al_sym("wm"), int64_t{7}), int64_t{2})
-          ),
-          sexp(
-            al_sym("progn"),
-            sexp(al_sym("call-void"), "rt_err_not_str"),
-            sexp(al_sym("ret"), sexp(nullptr))
-          )
-        ),
-        sexp(
-          al_sym("if"),
-          sexp(al_sym("=="), sexp(al_sym("tc-load"), al_sym("sandbox")), int64_t{2}),
-          sexp(
-            al_sym("let*"),
-            sexp(
-              sexp(
-                al_sym("klen0"),
-                al_sym("i64"),
-                sexp(
-                  al_sym("load"),
-                  al_sym("i64"),
-                  sexp(al_sym("i64->ptr"), sexp(al_sym("-"), al_sym("wk"), int64_t{2})),
-                  int64_t{8}
-                )
-              ),
-              sexp(
-                al_sym("mlen0"),
-                al_sym("i64"),
-                sexp(
-                  al_sym("load"),
-                  al_sym("i64"),
-                  sexp(al_sym("i64->ptr"), sexp(al_sym("-"), al_sym("wm"), int64_t{2})),
-                  int64_t{8}
-                )
-              ),
-              sexp(
-                al_sym("kcost"),
-                al_sym("i64"),
-                sexp(
-                  al_sym("select"),
-                  sexp(al_sym(">"), al_sym("klen0"), int64_t{64}),
-                  al_sym("klen0"),
-                  int64_t{0}
-                )
-              )
-            ),
-            sexp(
-              al_sym("call-void"),
-              "rt_w1d_sb_charge",
-              sexp(
-                al_sym("+"),
-                int64_t{2},
-                sexp(al_sym("shr"), sexp(al_sym("+"), al_sym("kcost"), al_sym("mlen0")), int64_t{6})
-              )
-            )
-          )
-        ),
+          al_sym("progn"),
+          sexp(al_sym("call-void"), "rt_err_not_str"),
+          sexp(al_sym("ret"), sexp(nullptr))
+        )
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("=="), sexp(al_sym("tc-load"), al_sym("sandbox")), int64_t{2}),
         sexp(
           al_sym("let*"),
           sexp(
-            sexp(al_sym("out"), al_sym("val"), sexp(al_sym("call"), "rt_str_alloc", int64_t{20})),
             sexp(
-              al_sym("ok"),
+              al_sym("klen0"),
               al_sym("i64"),
-              sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("key")), int64_t{2})
+              sexp(
+                al_sym("load"),
+                al_sym("i64"),
+                sexp(al_sym("i64->ptr"), sexp(al_sym("-"), al_sym("wk"), int64_t{2})),
+                int64_t{8}
+              )
             ),
             sexp(
-              al_sym("om"),
+              al_sym("mlen0"),
               al_sym("i64"),
-              sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("msg")), int64_t{2})
+              sexp(
+                al_sym("load"),
+                al_sym("i64"),
+                sexp(al_sym("i64->ptr"), sexp(al_sym("-"), al_sym("wm"), int64_t{2})),
+                int64_t{8}
+              )
             ),
             sexp(
-              al_sym("oo"),
+              al_sym("kcost"),
               al_sym("i64"),
-              sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("out")), int64_t{2})
+              sexp(
+                al_sym("select"),
+                sexp(al_sym(">"), al_sym("klen0"), int64_t{64}),
+                al_sym("klen0"),
+                int64_t{0}
+              )
             )
           ),
           sexp(
             al_sym("call-void"),
-            "rt_w1d_hmac_sha1_raw",
-            sexp(al_sym("+"), al_sym("ok"), int64_t{16}),
-            sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("ok")), int64_t{8}),
-            sexp(al_sym("+"), al_sym("om"), int64_t{16}),
-            sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("om")), int64_t{8}),
-            sexp(al_sym("+"), al_sym("oo"), int64_t{16})
-          ),
-          sexp(al_sym("ret"), al_sym("out"))
+            "rt_w1d_sb_charge",
+            sexp(
+              al_sym("+"),
+              int64_t{2},
+              sexp(al_sym("shr"), sexp(al_sym("+"), al_sym("kcost"), al_sym("mlen0")), int64_t{6})
+            )
+          )
         )
+      ),
+      sexp(
+        al_sym("let*"),
+        sexp(
+          sexp(al_sym("out"), al_sym("val"), sexp(al_sym("call"), "rt_str_alloc", int64_t{20})),
+          sexp(
+            al_sym("ok"),
+            al_sym("i64"),
+            sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("key")), int64_t{2})
+          ),
+          sexp(
+            al_sym("om"),
+            al_sym("i64"),
+            sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("msg")), int64_t{2})
+          ),
+          sexp(
+            al_sym("oo"),
+            al_sym("i64"),
+            sexp(al_sym("-"), sexp(al_sym("val->i64"), al_sym("out")), int64_t{2})
+          )
+        ),
+        sexp(
+          al_sym("call-void"),
+          "rt_w1d_hmac_sha1_raw",
+          sexp(al_sym("+"), al_sym("ok"), int64_t{16}),
+          sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("ok")), int64_t{8}),
+          sexp(al_sym("+"), al_sym("om"), int64_t{16}),
+          sexp(al_sym("load"), al_sym("i64"), sexp(al_sym("i64->ptr"), al_sym("om")), int64_t{8}),
+          sexp(al_sym("+"), al_sym("oo"), int64_t{16})
+        ),
+        sexp(al_sym("ret"), al_sym("out"))
       )
     )
-  );
+  ));
 }
 
 /// Generated routine `rt_w1d_aes_dec_planes(rkp, nr, pl)`: constant-time 4-block bitsliced AES decryption in place.
 // local
 [[nodiscard]] AlVal xa_air_rt_w1d_aes_dec_planes_routine() {
-  return al_list(
-    al_sym("routine"),
-    "rt_w1d_aes_dec_planes",
+  return al_list(al_sym("routine"), "rt_w1d_aes_dec_planes", sexp(
+    sexp(al_sym("rkp"), al_sym("ptr")),
+    sexp(al_sym("nr"), al_sym("i64")),
+    sexp(al_sym("pl"), al_sym("ptr"))
+  ), al_sym("->"), nullptr, sexp(al_sym("attrs"), al_sym("noguard")), al_list(al_sym("let*"), sexp(
+    sexp(al_sym("top"), al_sym("i64"), sexp(al_sym("shl"), al_sym("nr"), int64_t{6})),
     sexp(
-      sexp(al_sym("rkp"), al_sym("ptr")),
-      sexp(al_sym("nr"), al_sym("i64")),
-      sexp(al_sym("pl"), al_sym("ptr"))
-    ),
-    al_sym("->"),
-    nullptr,
-    sexp(al_sym("attrs"), al_sym("noguard")),
-    al_list(
-      al_sym("let*"),
+      al_sym("p0"),
+      al_sym("i64"),
       sexp(
-        sexp(al_sym("top"), al_sym("i64"), sexp(al_sym("shl"), al_sym("nr"), int64_t{6})),
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{0}),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("rkp"), al_sym("top"))
+      )
+    ),
+    sexp(
+      al_sym("p1"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{8}),
         sexp(
-          al_sym("p0"),
+          al_sym("load"),
           al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{8})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p2"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{16}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{16})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p3"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{24}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{24})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p4"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{32}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{32})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p5"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{40}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{40})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p6"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{48}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{48})
+        )
+      )
+    ),
+    sexp(
+      al_sym("p7"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{56}),
+        sexp(
+          al_sym("load"),
+          al_sym("i64"),
+          al_sym("rkp"),
+          sexp(al_sym("+"), al_sym("top"), int64_t{56})
+        )
+      )
+    ),
+    sexp(al_sym("r"), al_sym("i64"), sexp(al_sym("-"), al_sym("nr"), int64_t{1}))
+  ), al_list(al_sym("while"), sexp(al_sym(">="), al_sym("r"), int64_t{0}), al_list(al_sym("let*"), al_list(
+    sexp(al_sym("ro"), al_sym("i64"), sexp(al_sym("shl"), al_sym("r"), int64_t{6})),
+    al_list(al_sym("q0"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p0"))),
+    al_list(al_sym("q1"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p1"))),
+    al_list(al_sym("q2"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p2"))),
+    al_list(al_sym("q3"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p3"))),
+    al_list(al_sym("q4"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p4"))),
+    al_list(al_sym("q5"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p5"))),
+    al_list(al_sym("q6"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p6"))),
+    al_list(al_sym("q7"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p7"))),
+    sexp(
+      al_sym("a0"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("xor"), al_sym("q7"), al_sym("q5")),
+        sexp(al_sym("xor"), al_sym("q2"), int64_t{-1})
+      )
+    ),
+    sexp(
+      al_sym("a1"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q0"), al_sym("q6")), al_sym("q3"))
+    ),
+    sexp(
+      al_sym("a2"),
+      al_sym("i64"),
+      sexp(
+        al_sym("xor"),
+        sexp(al_sym("xor"), al_sym("q1"), al_sym("q7")),
+        sexp(al_sym("xor"), al_sym("q4"), int64_t{-1})
+      )
+    ),
+    sexp(
+      al_sym("a3"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q2"), al_sym("q0")), al_sym("q5"))
+    ),
+    sexp(
+      al_sym("a4"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q3"), al_sym("q1")), al_sym("q6"))
+    ),
+    sexp(
+      al_sym("a5"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q4"), al_sym("q2")), al_sym("q7"))
+    ),
+    sexp(
+      al_sym("a6"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q5"), al_sym("q3")), al_sym("q0"))
+    ),
+    sexp(
+      al_sym("a7"),
+      al_sym("i64"),
+      sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q6"), al_sym("q4")), al_sym("q1"))
+    )
+  ), xa_air_rt_w1d_aes_bp_sbox(int64_t{-1}, sexp(
+    al_sym("a0"),
+    al_sym("a1"),
+    al_sym("a2"),
+    al_sym("a3"),
+    al_sym("a4"),
+    al_sym("a5"),
+    al_sym("a6"),
+    al_sym("a7")
+  ), sexp(
+    al_sym("s0"),
+    al_sym("s1"),
+    al_sym("s2"),
+    al_sym("s3"),
+    al_sym("s4"),
+    al_sym("s5"),
+    al_sym("s6"),
+    al_sym("s7")
+  ), al_list(
+    al_sym("let*"),
+    sexp(
+      sexp(
+        al_sym("c0"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
           sexp(
             al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{0}),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("rkp"), al_sym("top"))
-          )
-        ),
-        sexp(
-          al_sym("p1"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{8}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{8})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p2"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{16}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{16})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p3"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{24}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{24})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p4"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{32}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{32})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p5"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{40}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{40})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p6"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{48}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{48})
-            )
-          )
-        ),
-        sexp(
-          al_sym("p7"),
-          al_sym("i64"),
-          sexp(
-            al_sym("xor"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("pl"), int64_t{56}),
-            sexp(
-              al_sym("load"),
-              al_sym("i64"),
-              al_sym("rkp"),
-              sexp(al_sym("+"), al_sym("top"), int64_t{56})
-            )
-          )
-        ),
-        sexp(al_sym("r"), al_sym("i64"), sexp(al_sym("-"), al_sym("nr"), int64_t{1}))
-      ),
-      al_list(
-        al_sym("while"),
-        sexp(al_sym(">="), al_sym("r"), int64_t{0}),
-        al_list(
-          al_sym("let*"),
-          al_list(
-            sexp(al_sym("ro"), al_sym("i64"), sexp(al_sym("shl"), al_sym("r"), int64_t{6})),
-            al_list(al_sym("q0"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p0"))),
-            al_list(al_sym("q1"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p1"))),
-            al_list(al_sym("q2"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p2"))),
-            al_list(al_sym("q3"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p3"))),
-            al_list(al_sym("q4"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p4"))),
-            al_list(al_sym("q5"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p5"))),
-            al_list(al_sym("q6"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p6"))),
-            al_list(al_sym("q7"), al_sym("i64"), xa_air_rt_w1d_aes_isr(al_sym("p7"))),
-            sexp(
-              al_sym("a0"),
-              al_sym("i64"),
-              sexp(
-                al_sym("xor"),
-                sexp(al_sym("xor"), al_sym("q7"), al_sym("q5")),
-                sexp(al_sym("xor"), al_sym("q2"), int64_t{-1})
-              )
-            ),
-            sexp(
-              al_sym("a1"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q0"), al_sym("q6")), al_sym("q3"))
-            ),
-            sexp(
-              al_sym("a2"),
-              al_sym("i64"),
-              sexp(
-                al_sym("xor"),
-                sexp(al_sym("xor"), al_sym("q1"), al_sym("q7")),
-                sexp(al_sym("xor"), al_sym("q4"), int64_t{-1})
-              )
-            ),
-            sexp(
-              al_sym("a3"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q2"), al_sym("q0")), al_sym("q5"))
-            ),
-            sexp(
-              al_sym("a4"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q3"), al_sym("q1")), al_sym("q6"))
-            ),
-            sexp(
-              al_sym("a5"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q4"), al_sym("q2")), al_sym("q7"))
-            ),
-            sexp(
-              al_sym("a6"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q5"), al_sym("q3")), al_sym("q0"))
-            ),
-            sexp(
-              al_sym("a7"),
-              al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("q6"), al_sym("q4")), al_sym("q1"))
-            )
+            sexp(al_sym("xor"), al_sym("s7"), al_sym("s5")),
+            sexp(al_sym("xor"), al_sym("s2"), int64_t{-1})
           ),
-          xa_air_rt_w1d_aes_bp_sbox(
-            int64_t{-1},
-            sexp(
-              al_sym("a0"),
-              al_sym("a1"),
-              al_sym("a2"),
-              al_sym("a3"),
-              al_sym("a4"),
-              al_sym("a5"),
-              al_sym("a6"),
-              al_sym("a7")
-            ),
-            sexp(
-              al_sym("s0"),
-              al_sym("s1"),
-              al_sym("s2"),
-              al_sym("s3"),
-              al_sym("s4"),
-              al_sym("s5"),
-              al_sym("s6"),
-              al_sym("s7")
-            ),
-            al_list(
-              al_sym("let*"),
-              sexp(
-                sexp(
-                  al_sym("c0"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(
-                      al_sym("xor"),
-                      sexp(al_sym("xor"), al_sym("s7"), al_sym("s5")),
-                      sexp(al_sym("xor"), al_sym("s2"), int64_t{-1})
-                    ),
-                    sexp(al_sym("load"), al_sym("i64"), al_sym("rkp"), al_sym("ro"))
-                  )
-                ),
-                sexp(
-                  al_sym("c1"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s0"), al_sym("s6")), al_sym("s3")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{8})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c2"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(
-                      al_sym("xor"),
-                      sexp(al_sym("xor"), al_sym("s1"), al_sym("s7")),
-                      sexp(al_sym("xor"), al_sym("s4"), int64_t{-1})
-                    ),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{16})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c3"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s2"), al_sym("s0")), al_sym("s5")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{24})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c4"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s3"), al_sym("s1")), al_sym("s6")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{32})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c5"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s4"), al_sym("s2")), al_sym("s7")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{40})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c6"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s5"), al_sym("s3")), al_sym("s0")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{48})
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("c7"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("xor"),
-                    sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s6"), al_sym("s4")), al_sym("s1")),
-                    sexp(
-                      al_sym("load"),
-                      al_sym("i64"),
-                      al_sym("rkp"),
-                      sexp(al_sym("+"), al_sym("ro"), int64_t{56})
-                    )
-                  )
-                )
-              ),
-              al_list(
-                al_sym("if"),
-                sexp(al_sym(">"), al_sym("r"), int64_t{0}),
-                al_list(
-                  al_sym("let*"),
-                  al_list(
-                    al_list(
-                      al_sym("d0"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c0"), xa_air_rt_w1d_aes_rr2(al_sym("c0")))
-                    ),
-                    al_list(
-                      al_sym("d1"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c1"), xa_air_rt_w1d_aes_rr2(al_sym("c1")))
-                    ),
-                    al_list(
-                      al_sym("d2"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c2"), xa_air_rt_w1d_aes_rr2(al_sym("c2")))
-                    ),
-                    al_list(
-                      al_sym("d3"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c3"), xa_air_rt_w1d_aes_rr2(al_sym("c3")))
-                    ),
-                    al_list(
-                      al_sym("d4"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c4"), xa_air_rt_w1d_aes_rr2(al_sym("c4")))
-                    ),
-                    al_list(
-                      al_sym("d5"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c5"), xa_air_rt_w1d_aes_rr2(al_sym("c5")))
-                    ),
-                    al_list(
-                      al_sym("d6"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c6"), xa_air_rt_w1d_aes_rr2(al_sym("c6")))
-                    ),
-                    al_list(
-                      al_sym("d7"),
-                      al_sym("i64"),
-                      al_list(al_sym("xor"), al_sym("c7"), xa_air_rt_w1d_aes_rr2(al_sym("c7")))
-                    ),
-                    sexp(al_sym("b0"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c0"), al_sym("d6"))),
-                    sexp(
-                      al_sym("b1"),
-                      al_sym("i64"),
-                      sexp(al_sym("xor"), al_sym("c1"), sexp(al_sym("xor"), al_sym("d7"), al_sym("d6")))
-                    ),
-                    sexp(
-                      al_sym("b2"),
-                      al_sym("i64"),
-                      sexp(al_sym("xor"), al_sym("c2"), sexp(al_sym("xor"), al_sym("d0"), al_sym("d7")))
-                    ),
-                    sexp(
-                      al_sym("b3"),
-                      al_sym("i64"),
-                      sexp(al_sym("xor"), al_sym("c3"), sexp(al_sym("xor"), al_sym("d1"), al_sym("d6")))
-                    ),
-                    sexp(
-                      al_sym("b4"),
-                      al_sym("i64"),
-                      sexp(
-                        al_sym("xor"),
-                        al_sym("c4"),
-                        sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("d2"), al_sym("d7")), al_sym("d6"))
-                      )
-                    ),
-                    sexp(
-                      al_sym("b5"),
-                      al_sym("i64"),
-                      sexp(al_sym("xor"), al_sym("c5"), sexp(al_sym("xor"), al_sym("d3"), al_sym("d7")))
-                    ),
-                    sexp(al_sym("b6"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c6"), al_sym("d4"))),
-                    sexp(al_sym("b7"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c7"), al_sym("d5"))),
-                    al_list(al_sym("v0"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b0"))),
-                    al_list(al_sym("v1"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b1"))),
-                    al_list(al_sym("v2"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b2"))),
-                    al_list(al_sym("v3"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b3"))),
-                    al_list(al_sym("v4"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b4"))),
-                    al_list(al_sym("v5"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b5"))),
-                    al_list(al_sym("v6"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b6"))),
-                    al_list(al_sym("v7"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b7"))),
-                    sexp(al_sym("t0"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b0"), al_sym("v0"))),
-                    sexp(al_sym("t1"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b1"), al_sym("v1"))),
-                    sexp(al_sym("t2"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b2"), al_sym("v2"))),
-                    sexp(al_sym("t3"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b3"), al_sym("v3"))),
-                    sexp(al_sym("t4"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b4"), al_sym("v4"))),
-                    sexp(al_sym("t5"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b5"), al_sym("v5"))),
-                    sexp(al_sym("t6"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b6"), al_sym("v6"))),
-                    sexp(al_sym("t7"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b7"), al_sym("v7")))
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p0"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), al_sym("t7"), al_sym("v0")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t0"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p1"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t0"), al_sym("t7")), al_sym("v1")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t1"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p2"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), al_sym("t1"), al_sym("v2")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t2"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p3"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t2"), al_sym("t7")), al_sym("v3")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t3"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p4"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t3"), al_sym("t7")), al_sym("v4")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t4"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p5"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), al_sym("t4"), al_sym("v5")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t5"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p6"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), al_sym("t5"), al_sym("v6")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t6"))
-                    )
-                  ),
-                  al_list(
-                    al_sym("set!"),
-                    al_sym("p7"),
-                    al_list(
-                      al_sym("xor"),
-                      al_list(al_sym("xor"), al_sym("t6"), al_sym("v7")),
-                      xa_air_rt_w1d_aes_rr2(al_sym("t7"))
-                    )
-                  )
-                ),
-                sexp(
-                  al_sym("progn"),
-                  sexp(al_sym("set!"), al_sym("p0"), al_sym("c0")),
-                  sexp(al_sym("set!"), al_sym("p1"), al_sym("c1")),
-                  sexp(al_sym("set!"), al_sym("p2"), al_sym("c2")),
-                  sexp(al_sym("set!"), al_sym("p3"), al_sym("c3")),
-                  sexp(al_sym("set!"), al_sym("p4"), al_sym("c4")),
-                  sexp(al_sym("set!"), al_sym("p5"), al_sym("c5")),
-                  sexp(al_sym("set!"), al_sym("p6"), al_sym("c6")),
-                  sexp(al_sym("set!"), al_sym("p7"), al_sym("c7"))
-                )
-              )
-            )
-          ),
-          sexp(al_sym("set!"), al_sym("r"), sexp(al_sym("-"), al_sym("r"), int64_t{1}))
+          sexp(al_sym("load"), al_sym("i64"), al_sym("rkp"), al_sym("ro"))
         )
       ),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{0}, al_sym("p0")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{8}, al_sym("p1")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{16}, al_sym("p2")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{24}, al_sym("p3")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{32}, al_sym("p4")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{40}, al_sym("p5")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{48}, al_sym("p6")),
-      sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{56}, al_sym("p7"))
+      sexp(
+        al_sym("c1"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s0"), al_sym("s6")), al_sym("s3")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{8})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c2"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(
+            al_sym("xor"),
+            sexp(al_sym("xor"), al_sym("s1"), al_sym("s7")),
+            sexp(al_sym("xor"), al_sym("s4"), int64_t{-1})
+          ),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{16})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c3"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s2"), al_sym("s0")), al_sym("s5")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{24})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c4"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s3"), al_sym("s1")), al_sym("s6")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{32})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c5"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s4"), al_sym("s2")), al_sym("s7")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{40})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c6"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s5"), al_sym("s3")), al_sym("s0")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{48})
+          )
+        )
+      ),
+      sexp(
+        al_sym("c7"),
+        al_sym("i64"),
+        sexp(
+          al_sym("xor"),
+          sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("s6"), al_sym("s4")), al_sym("s1")),
+          sexp(
+            al_sym("load"),
+            al_sym("i64"),
+            al_sym("rkp"),
+            sexp(al_sym("+"), al_sym("ro"), int64_t{56})
+          )
+        )
+      )
+    ),
+    al_list(
+      al_sym("if"),
+      sexp(al_sym(">"), al_sym("r"), int64_t{0}),
+      al_list(
+        al_sym("let*"),
+        al_list(
+          al_list(
+            al_sym("d0"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c0"), xa_air_rt_w1d_aes_rr2(al_sym("c0")))
+          ),
+          al_list(
+            al_sym("d1"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c1"), xa_air_rt_w1d_aes_rr2(al_sym("c1")))
+          ),
+          al_list(
+            al_sym("d2"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c2"), xa_air_rt_w1d_aes_rr2(al_sym("c2")))
+          ),
+          al_list(
+            al_sym("d3"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c3"), xa_air_rt_w1d_aes_rr2(al_sym("c3")))
+          ),
+          al_list(
+            al_sym("d4"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c4"), xa_air_rt_w1d_aes_rr2(al_sym("c4")))
+          ),
+          al_list(
+            al_sym("d5"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c5"), xa_air_rt_w1d_aes_rr2(al_sym("c5")))
+          ),
+          al_list(
+            al_sym("d6"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c6"), xa_air_rt_w1d_aes_rr2(al_sym("c6")))
+          ),
+          al_list(
+            al_sym("d7"),
+            al_sym("i64"),
+            al_list(al_sym("xor"), al_sym("c7"), xa_air_rt_w1d_aes_rr2(al_sym("c7")))
+          ),
+          sexp(al_sym("b0"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c0"), al_sym("d6"))),
+          sexp(
+            al_sym("b1"),
+            al_sym("i64"),
+            sexp(al_sym("xor"), al_sym("c1"), sexp(al_sym("xor"), al_sym("d7"), al_sym("d6")))
+          ),
+          sexp(
+            al_sym("b2"),
+            al_sym("i64"),
+            sexp(al_sym("xor"), al_sym("c2"), sexp(al_sym("xor"), al_sym("d0"), al_sym("d7")))
+          ),
+          sexp(
+            al_sym("b3"),
+            al_sym("i64"),
+            sexp(al_sym("xor"), al_sym("c3"), sexp(al_sym("xor"), al_sym("d1"), al_sym("d6")))
+          ),
+          sexp(
+            al_sym("b4"),
+            al_sym("i64"),
+            sexp(
+              al_sym("xor"),
+              al_sym("c4"),
+              sexp(al_sym("xor"), sexp(al_sym("xor"), al_sym("d2"), al_sym("d7")), al_sym("d6"))
+            )
+          ),
+          sexp(
+            al_sym("b5"),
+            al_sym("i64"),
+            sexp(al_sym("xor"), al_sym("c5"), sexp(al_sym("xor"), al_sym("d3"), al_sym("d7")))
+          ),
+          sexp(al_sym("b6"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c6"), al_sym("d4"))),
+          sexp(al_sym("b7"), al_sym("i64"), sexp(al_sym("xor"), al_sym("c7"), al_sym("d5"))),
+          al_list(al_sym("v0"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b0"))),
+          al_list(al_sym("v1"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b1"))),
+          al_list(al_sym("v2"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b2"))),
+          al_list(al_sym("v3"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b3"))),
+          al_list(al_sym("v4"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b4"))),
+          al_list(al_sym("v5"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b5"))),
+          al_list(al_sym("v6"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b6"))),
+          al_list(al_sym("v7"), al_sym("i64"), xa_air_rt_w1d_aes_rr1(al_sym("b7"))),
+          sexp(al_sym("t0"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b0"), al_sym("v0"))),
+          sexp(al_sym("t1"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b1"), al_sym("v1"))),
+          sexp(al_sym("t2"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b2"), al_sym("v2"))),
+          sexp(al_sym("t3"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b3"), al_sym("v3"))),
+          sexp(al_sym("t4"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b4"), al_sym("v4"))),
+          sexp(al_sym("t5"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b5"), al_sym("v5"))),
+          sexp(al_sym("t6"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b6"), al_sym("v6"))),
+          sexp(al_sym("t7"), al_sym("i64"), sexp(al_sym("xor"), al_sym("b7"), al_sym("v7")))
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p0"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), al_sym("t7"), al_sym("v0")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t0"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p1"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t0"), al_sym("t7")), al_sym("v1")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t1"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p2"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), al_sym("t1"), al_sym("v2")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t2"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p3"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t2"), al_sym("t7")), al_sym("v3")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t3"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p4"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), sexp(al_sym("xor"), al_sym("t3"), al_sym("t7")), al_sym("v4")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t4"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p5"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), al_sym("t4"), al_sym("v5")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t5"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p6"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), al_sym("t5"), al_sym("v6")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t6"))
+          )
+        ),
+        al_list(
+          al_sym("set!"),
+          al_sym("p7"),
+          al_list(
+            al_sym("xor"),
+            al_list(al_sym("xor"), al_sym("t6"), al_sym("v7")),
+            xa_air_rt_w1d_aes_rr2(al_sym("t7"))
+          )
+        )
+      ),
+      sexp(
+        al_sym("progn"),
+        sexp(al_sym("set!"), al_sym("p0"), al_sym("c0")),
+        sexp(al_sym("set!"), al_sym("p1"), al_sym("c1")),
+        sexp(al_sym("set!"), al_sym("p2"), al_sym("c2")),
+        sexp(al_sym("set!"), al_sym("p3"), al_sym("c3")),
+        sexp(al_sym("set!"), al_sym("p4"), al_sym("c4")),
+        sexp(al_sym("set!"), al_sym("p5"), al_sym("c5")),
+        sexp(al_sym("set!"), al_sym("p6"), al_sym("c6")),
+        sexp(al_sym("set!"), al_sym("p7"), al_sym("c7"))
+      )
     )
-  );
+  )), sexp(al_sym("set!"), al_sym("r"), sexp(al_sym("-"), al_sym("r"), int64_t{1})))), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{0}, al_sym("p0")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{8}, al_sym("p1")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{16}, al_sym("p2")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{24}, al_sym("p3")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{32}, al_sym("p4")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{40}, al_sym("p5")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{48}, al_sym("p6")), sexp(al_sym("store"), al_sym("i64"), al_sym("pl"), int64_t{56}, al_sym("p7"))));
 }
 
 /// Portable constant-time bitsliced AES-128/256 inverse block cipher and ECB builtins.
@@ -3033,313 +2988,228 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// Variable-base 4-bit odd-signed-window P-256 scalar multiplication helper for `i64-vec-ecc` op 16 (e=1).
 // local
 [[nodiscard]] AlVal xa_air_rt_w1d_ecc_vmul_routine() {
-  return sexp(
+  return sexp(sexp(al_sym("routine"), "rt_w1d_ecc_p256_vmul", sexp(
+    sexp(al_sym("sb"), al_sym("i64")),
+    sexp(al_sym("kp"), al_sym("i64")),
+    sexp(al_sym("hw"), al_sym("i64"))
+  ), al_sym("->"), nullptr, sexp(al_sym("attrs"), al_sym("noguard")), sexp(
+    al_sym("let*"),
     sexp(
-      al_sym("routine"),
-      "rt_w1d_ecc_p256_vmul",
+      sexp(al_sym("k"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("kp"))),
       sexp(
-        sexp(al_sym("sb"), al_sym("i64")),
-        sexp(al_sym("kp"), al_sym("i64")),
-        sexp(al_sym("hw"), al_sym("i64"))
+        al_sym("k0"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{0})
       ),
-      al_sym("->"),
-      nullptr,
-      sexp(al_sym("attrs"), al_sym("noguard")),
       sexp(
-        al_sym("let*"),
+        al_sym("k1"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{8})
+      ),
+      sexp(
+        al_sym("k2"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{16})
+      ),
+      sexp(
+        al_sym("k3"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{24})
+      ),
+      sexp(
+        al_sym("k4"),
+        al_sym("i64"),
+        sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{32})
+      ),
+      sexp(
+        al_sym("w0"),
+        al_sym("i64"),
+        sexp(al_sym("or"), al_sym("k0"), sexp(al_sym("shl"), al_sym("k1"), int64_t{52}))
+      ),
+      sexp(
+        al_sym("w1"),
+        al_sym("i64"),
         sexp(
-          sexp(al_sym("k"), al_sym("ptr"), sexp(al_sym("i64->ptr"), al_sym("kp"))),
+          al_sym("or"),
+          sexp(al_sym("shr"), al_sym("k1"), int64_t{12}),
+          sexp(al_sym("shl"), al_sym("k2"), int64_t{40})
+        )
+      ),
+      sexp(
+        al_sym("w2"),
+        al_sym("i64"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("shr"), al_sym("k2"), int64_t{24}),
+          sexp(al_sym("shl"), al_sym("k3"), int64_t{28})
+        )
+      ),
+      sexp(
+        al_sym("w3"),
+        al_sym("i64"),
+        sexp(
+          al_sym("or"),
+          sexp(al_sym("shr"), al_sym("k3"), int64_t{36}),
+          sexp(al_sym("shl"), al_sym("k4"), int64_t{16})
+        )
+      ),
+      sexp(al_sym("qt"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{512})),
+      sexp(al_sym("qti"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("qt"))),
+      sexp(al_sym("u"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
+      sexp(al_sym("z0"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
+      sexp(al_sym("ny"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
+      sexp(al_sym("z0i"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("z0"))),
+      sexp(al_sym("nyi"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("ny"))),
+      sexp(al_sym("m"), al_sym("i64"), int64_t{0})
+    ),
+    sexp(
+      al_sym("while"),
+      sexp(al_sym("<"), al_sym("m"), int64_t{8}),
+      sexp(
+        al_sym("memcpy"),
+        sexp(al_sym("ptr+"), al_sym("qt"), sexp(al_sym("shl"), al_sym("m"), int64_t{6})),
+        sexp(
+          al_sym("i64->ptr"),
           sexp(
-            al_sym("k0"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{0})
-          ),
+            al_sym("+"),
+            sexp(al_sym("+"), al_sym("sb"), int64_t{800}),
+            sexp(al_sym("*"), al_sym("m"), int64_t{96})
+          )
+        ),
+        int64_t{64}
+      ),
+      sexp(al_sym("set!"), al_sym("m"), sexp(al_sym("+"), al_sym("m"), int64_t{1}))
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("u"),
+      int64_t{0},
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("shr"), al_sym("w0"), int64_t{1}),
+        sexp(al_sym("shl"), al_sym("w1"), int64_t{63})
+      )
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("u"),
+      int64_t{8},
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("shr"), al_sym("w1"), int64_t{1}),
+        sexp(al_sym("shl"), al_sym("w2"), int64_t{63})
+      )
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("u"),
+      int64_t{16},
+      sexp(
+        al_sym("or"),
+        sexp(al_sym("shr"), al_sym("w2"), int64_t{1}),
+        sexp(al_sym("shl"), al_sym("w3"), int64_t{63})
+      )
+    ),
+    sexp(
+      al_sym("store"),
+      al_sym("i64"),
+      al_sym("u"),
+      int64_t{24},
+      sexp(al_sym("shr"), al_sym("w3"), int64_t{1})
+    ),
+    sexp(al_sym("memset"), al_sym("z0"), int64_t{0}, int64_t{32}),
+    sexp(
+      al_sym("let"),
+      sexp(
+        sexp(
+          al_sym("idx63"),
+          al_sym("i64"),
           sexp(
-            al_sym("k1"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{8})
-          ),
-          sexp(
-            al_sym("k2"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{16})
-          ),
-          sexp(
-            al_sym("k3"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{24})
-          ),
-          sexp(
-            al_sym("k4"),
-            al_sym("i64"),
-            sexp(al_sym("load"), al_sym("i64"), al_sym("k"), int64_t{32})
-          ),
-          sexp(
-            al_sym("w0"),
-            al_sym("i64"),
-            sexp(al_sym("or"), al_sym("k0"), sexp(al_sym("shl"), al_sym("k1"), int64_t{52}))
-          ),
-          sexp(
-            al_sym("w1"),
-            al_sym("i64"),
+            al_sym("and"),
             sexp(
-              al_sym("or"),
-              sexp(al_sym("shr"), al_sym("k1"), int64_t{12}),
-              sexp(al_sym("shl"), al_sym("k2"), int64_t{40})
-            )
-          ),
-          sexp(
-            al_sym("w2"),
-            al_sym("i64"),
-            sexp(
-              al_sym("or"),
-              sexp(al_sym("shr"), al_sym("k2"), int64_t{24}),
-              sexp(al_sym("shl"), al_sym("k3"), int64_t{28})
-            )
-          ),
-          sexp(
-            al_sym("w3"),
-            al_sym("i64"),
-            sexp(
-              al_sym("or"),
-              sexp(al_sym("shr"), al_sym("k3"), int64_t{36}),
-              sexp(al_sym("shl"), al_sym("k4"), int64_t{16})
-            )
-          ),
-          sexp(al_sym("qt"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{512})),
-          sexp(al_sym("qti"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("qt"))),
-          sexp(al_sym("u"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
-          sexp(al_sym("z0"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
-          sexp(al_sym("ny"), al_sym("ptr"), sexp(al_sym("alloca"), int64_t{32})),
-          sexp(al_sym("z0i"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("z0"))),
-          sexp(al_sym("nyi"), al_sym("i64"), sexp(al_sym("ptr->i64"), al_sym("ny"))),
-          sexp(al_sym("m"), al_sym("i64"), int64_t{0})
+              al_sym("shr"),
+              sexp(al_sym("load"), al_sym("i64"), al_sym("u"), int64_t{24}),
+              int64_t{60}
+            ),
+            int64_t{7}
+          )
+        )
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("!="), al_sym("hw"), int64_t{0}),
+        sexp(
+          al_sym("call-void"),
+          "rt_ecc_lookup_hw",
+          al_sym("sb"),
+          al_sym("qti"),
+          int64_t{2},
+          int64_t{8},
+          al_sym("idx63")
         ),
         sexp(
-          al_sym("while"),
-          sexp(al_sym("<"), al_sym("m"), int64_t{8}),
+          al_sym("call-void"),
+          "rt_w1d_ecc_lookup",
+          al_sym("sb"),
+          al_sym("qti"),
+          int64_t{8},
+          int64_t{8},
+          al_sym("idx63")
+        )
+      ),
+      sexp(
+        al_sym("memcpy"),
+        sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{64})),
+        sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{672})),
+        int64_t{32}
+      )
+    ),
+    sexp(
+      al_sym("let"),
+      sexp(sexp(al_sym("j"), al_sym("i64"), int64_t{62})),
+      sexp(
+        al_sym("while"),
+        sexp(al_sym(">="), al_sym("j"), int64_t{1}),
+        sexp(
+          al_sym("let*"),
           sexp(
-            al_sym("memcpy"),
-            sexp(al_sym("ptr+"), al_sym("qt"), sexp(al_sym("shl"), al_sym("m"), int64_t{6})),
             sexp(
-              al_sym("i64->ptr"),
+              al_sym("wj"),
+              al_sym("i64"),
               sexp(
-                al_sym("+"),
-                sexp(al_sym("+"), al_sym("sb"), int64_t{800}),
-                sexp(al_sym("*"), al_sym("m"), int64_t{96})
+                al_sym("load"),
+                al_sym("i64"),
+                al_sym("u"),
+                sexp(al_sym("shl"), sexp(al_sym("shr"), al_sym("j"), int64_t{4}), int64_t{3})
               )
             ),
-            int64_t{64}
-          ),
-          sexp(al_sym("set!"), al_sym("m"), sexp(al_sym("+"), al_sym("m"), int64_t{1}))
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("u"),
-          int64_t{0},
-          sexp(
-            al_sym("or"),
-            sexp(al_sym("shr"), al_sym("w0"), int64_t{1}),
-            sexp(al_sym("shl"), al_sym("w1"), int64_t{63})
-          )
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("u"),
-          int64_t{8},
-          sexp(
-            al_sym("or"),
-            sexp(al_sym("shr"), al_sym("w1"), int64_t{1}),
-            sexp(al_sym("shl"), al_sym("w2"), int64_t{63})
-          )
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("u"),
-          int64_t{16},
-          sexp(
-            al_sym("or"),
-            sexp(al_sym("shr"), al_sym("w2"), int64_t{1}),
-            sexp(al_sym("shl"), al_sym("w3"), int64_t{63})
-          )
-        ),
-        sexp(
-          al_sym("store"),
-          al_sym("i64"),
-          al_sym("u"),
-          int64_t{24},
-          sexp(al_sym("shr"), al_sym("w3"), int64_t{1})
-        ),
-        sexp(al_sym("memset"), al_sym("z0"), int64_t{0}, int64_t{32}),
-        sexp(
-          al_sym("let"),
-          sexp(
             sexp(
-              al_sym("idx63"),
+              al_sym("vj"),
               al_sym("i64"),
               sexp(
                 al_sym("and"),
                 sexp(
                   al_sym("shr"),
-                  sexp(al_sym("load"), al_sym("i64"), al_sym("u"), int64_t{24}),
-                  int64_t{60}
-                ),
-                int64_t{7}
-              )
-            )
-          ),
-          sexp(
-            al_sym("if"),
-            sexp(al_sym("!="), al_sym("hw"), int64_t{0}),
-            sexp(
-              al_sym("call-void"),
-              "rt_ecc_lookup_hw",
-              al_sym("sb"),
-              al_sym("qti"),
-              int64_t{2},
-              int64_t{8},
-              al_sym("idx63")
-            ),
-            sexp(
-              al_sym("call-void"),
-              "rt_w1d_ecc_lookup",
-              al_sym("sb"),
-              al_sym("qti"),
-              int64_t{8},
-              int64_t{8},
-              al_sym("idx63")
-            )
-          ),
-          sexp(
-            al_sym("memcpy"),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{64})),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{672})),
-            int64_t{32}
-          )
-        ),
-        sexp(
-          al_sym("let"),
-          sexp(sexp(al_sym("j"), al_sym("i64"), int64_t{62})),
-          sexp(
-            al_sym("while"),
-            sexp(al_sym(">="), al_sym("j"), int64_t{1}),
-            sexp(
-              al_sym("let*"),
-              sexp(
-                sexp(
                   al_sym("wj"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("load"),
-                    al_sym("i64"),
-                    al_sym("u"),
-                    sexp(al_sym("shl"), sexp(al_sym("shr"), al_sym("j"), int64_t{4}), int64_t{3})
-                  )
+                  sexp(al_sym("shl"), sexp(al_sym("and"), al_sym("j"), int64_t{15}), int64_t{2})
                 ),
-                sexp(
-                  al_sym("vj"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("and"),
-                    sexp(
-                      al_sym("shr"),
-                      al_sym("wj"),
-                      sexp(al_sym("shl"), sexp(al_sym("and"), al_sym("j"), int64_t{15}), int64_t{2})
-                    ),
-                    int64_t{15}
-                  )
-                ),
-                sexp(
-                  al_sym("neg"),
-                  al_sym("i64"),
-                  sexp(al_sym("xor"), sexp(al_sym("shr"), al_sym("vj"), int64_t{3}), int64_t{1})
-                ),
-                sexp(
-                  al_sym("idx"),
-                  al_sym("i64"),
-                  sexp(
-                    al_sym("and"),
-                    sexp(al_sym("xor"), al_sym("vj"), sexp(al_sym("-"), int64_t{0}, al_sym("neg"))),
-                    int64_t{7}
-                  )
-                )
-              ),
-              sexp(
-                al_sym("if"),
-                sexp(al_sym("!="), al_sym("hw"), int64_t{0}),
-                sexp(
-                  al_sym("progn"),
-                  sexp(al_sym("call-void"), "rt_p256_dbl_hw", al_sym("sb"), int64_t{4}),
-                  sexp(
-                    al_sym("call-void"),
-                    "rt_ecc_lookup_hw",
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
-                    al_sym("qti"),
-                    int64_t{2},
-                    int64_t{8},
-                    al_sym("idx")
-                  ),
-                  sexp(
-                    al_sym("call-void"),
-                    "rt_p256_madd_hw",
-                    al_sym("sb"),
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
-                    al_sym("neg"),
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{320})
-                  )
-                ),
-                sexp(
-                  al_sym("progn"),
-                  sexp(al_sym("call-void"), "rt_w1d_ecc_p256_dbl_sw", al_sym("sb"), int64_t{4}),
-                  sexp(
-                    al_sym("call-void"),
-                    "rt_w1d_ecc_lookup",
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
-                    al_sym("qti"),
-                    int64_t{8},
-                    int64_t{8},
-                    al_sym("idx")
-                  ),
-                  sexp(
-                    al_sym("call-void"),
-                    "rt_w1d_ecc_p256_madd_sw",
-                    al_sym("sb"),
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
-                    al_sym("neg"),
-                    sexp(al_sym("+"), al_sym("sb"), int64_t{320})
-                  )
-                )
-              )
-            ),
-            sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("-"), al_sym("j"), int64_t{1}))
-          )
-        ),
-        sexp(
-          al_sym("let*"),
-          sexp(
-            sexp(
-              al_sym("v0"),
-              al_sym("i64"),
-              sexp(
-                al_sym("and"),
-                sexp(al_sym("load"), al_sym("i64"), al_sym("u"), int64_t{0}),
                 int64_t{15}
               )
             ),
             sexp(
-              al_sym("neg0"),
+              al_sym("neg"),
               al_sym("i64"),
-              sexp(al_sym("xor"), sexp(al_sym("shr"), al_sym("v0"), int64_t{3}), int64_t{1})
+              sexp(al_sym("xor"), sexp(al_sym("shr"), al_sym("vj"), int64_t{3}), int64_t{1})
             ),
             sexp(
-              al_sym("idx0"),
+              al_sym("idx"),
               al_sym("i64"),
               sexp(
                 al_sym("and"),
-                sexp(al_sym("xor"), al_sym("v0"), sexp(al_sym("-"), int64_t{0}, al_sym("neg0"))),
+                sexp(al_sym("xor"), al_sym("vj"), sexp(al_sym("-"), int64_t{0}, al_sym("neg"))),
                 int64_t{7}
               )
             )
@@ -3353,18 +3223,19 @@ template <typename C> inline auto al_reverse(const C& xs) {
               sexp(
                 al_sym("call-void"),
                 "rt_ecc_lookup_hw",
-                sexp(al_sym("+"), al_sym("sb"), int64_t{192}),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
                 al_sym("qti"),
                 int64_t{2},
                 int64_t{8},
-                al_sym("idx0")
+                al_sym("idx")
               ),
               sexp(
                 al_sym("call-void"),
-                "rt_p256_sub_hw",
-                al_sym("nyi"),
-                al_sym("z0i"),
-                sexp(al_sym("+"), al_sym("sb"), int64_t{224})
+                "rt_p256_madd_hw",
+                al_sym("sb"),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
+                al_sym("neg"),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{320})
               )
             ),
             sexp(
@@ -3373,43 +3244,117 @@ template <typename C> inline auto al_reverse(const C& xs) {
               sexp(
                 al_sym("call-void"),
                 "rt_w1d_ecc_lookup",
-                sexp(al_sym("+"), al_sym("sb"), int64_t{192}),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
                 al_sym("qti"),
                 int64_t{8},
                 int64_t{8},
-                al_sym("idx0")
+                al_sym("idx")
               ),
               sexp(
                 al_sym("call-void"),
-                "rt_w1d_ecc_sub",
-                al_sym("nyi"),
-                al_sym("z0i"),
-                sexp(al_sym("+"), al_sym("sb"), int64_t{224}),
-                int64_t{1}
+                "rt_w1d_ecc_p256_madd_sw",
+                al_sym("sb"),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{96}),
+                al_sym("neg"),
+                sexp(al_sym("+"), al_sym("sb"), int64_t{320})
               )
             )
+          )
+        ),
+        sexp(al_sym("set!"), al_sym("j"), sexp(al_sym("-"), al_sym("j"), int64_t{1}))
+      )
+    ),
+    sexp(
+      al_sym("let*"),
+      sexp(
+        sexp(
+          al_sym("v0"),
+          al_sym("i64"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym("load"), al_sym("i64"), al_sym("u"), int64_t{0}),
+            int64_t{15}
+          )
+        ),
+        sexp(
+          al_sym("neg0"),
+          al_sym("i64"),
+          sexp(al_sym("xor"), sexp(al_sym("shr"), al_sym("v0"), int64_t{3}), int64_t{1})
+        ),
+        sexp(
+          al_sym("idx0"),
+          al_sym("i64"),
+          sexp(
+            al_sym("and"),
+            sexp(al_sym("xor"), al_sym("v0"), sexp(al_sym("-"), int64_t{0}, al_sym("neg0"))),
+            int64_t{7}
+          )
+        )
+      ),
+      sexp(
+        al_sym("if"),
+        sexp(al_sym("!="), al_sym("hw"), int64_t{0}),
+        sexp(
+          al_sym("progn"),
+          sexp(al_sym("call-void"), "rt_p256_dbl_hw", al_sym("sb"), int64_t{4}),
+          sexp(
+            al_sym("call-void"),
+            "rt_ecc_lookup_hw",
+            sexp(al_sym("+"), al_sym("sb"), int64_t{192}),
+            al_sym("qti"),
+            int64_t{2},
+            int64_t{8},
+            al_sym("idx0")
           ),
           sexp(
             al_sym("call-void"),
-            "rt_w1d_ecc_cmov",
-            sexp(al_sym("+"), al_sym("sb"), int64_t{224}),
+            "rt_p256_sub_hw",
             al_sym("nyi"),
-            int64_t{4},
-            sexp(al_sym("-"), int64_t{0}, al_sym("neg0"))
-          ),
-          sexp(
-            al_sym("memcpy"),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{256})),
-            sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{672})),
-            int64_t{32}
+            al_sym("z0i"),
+            sexp(al_sym("+"), al_sym("sb"), int64_t{224})
           )
         ),
-        sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("qt"), int64_t{512}),
-        sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("u"), int64_t{32}),
-        sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("ny"), int64_t{32})
+        sexp(
+          al_sym("progn"),
+          sexp(al_sym("call-void"), "rt_w1d_ecc_p256_dbl_sw", al_sym("sb"), int64_t{4}),
+          sexp(
+            al_sym("call-void"),
+            "rt_w1d_ecc_lookup",
+            sexp(al_sym("+"), al_sym("sb"), int64_t{192}),
+            al_sym("qti"),
+            int64_t{8},
+            int64_t{8},
+            al_sym("idx0")
+          ),
+          sexp(
+            al_sym("call-void"),
+            "rt_w1d_ecc_sub",
+            al_sym("nyi"),
+            al_sym("z0i"),
+            sexp(al_sym("+"), al_sym("sb"), int64_t{224}),
+            int64_t{1}
+          )
+        )
+      ),
+      sexp(
+        al_sym("call-void"),
+        "rt_w1d_ecc_cmov",
+        sexp(al_sym("+"), al_sym("sb"), int64_t{224}),
+        al_sym("nyi"),
+        int64_t{4},
+        sexp(al_sym("-"), int64_t{0}, al_sym("neg0"))
+      ),
+      sexp(
+        al_sym("memcpy"),
+        sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{256})),
+        sexp(al_sym("i64->ptr"), sexp(al_sym("+"), al_sym("sb"), int64_t{672})),
+        int64_t{32}
       )
-    )
-  );
+    ),
+    sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("qt"), int64_t{512}),
+    sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("u"), int64_t{32}),
+    sexp(al_sym("call-void"), "rt_w1d_aead_zero_buf", al_sym("ny"), int64_t{32})
+  )));
 }
 
 /// Target stubs for the AES ECB/CBC-MAC/CTR leaves (`a64-p` selects `a64-aead-hw` replacement on Linux AArch64).

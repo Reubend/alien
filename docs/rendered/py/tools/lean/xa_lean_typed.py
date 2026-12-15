@@ -2297,88 +2297,84 @@ def xal_typed_match_unguarded_arm(clauses, scrut_str, orig_scrut, sk, vt, tsigs,
             al_truthy(xal_pat_catch_all_like_p(pat, tenv)))):
         return cons(None, None)
     else:
-        return xal_let_ok_or(
-            xal_fail_cons,
-            (pinfo(xal_typed_match_pat(pat, sk, vt, tenv, al_bool((not al_truthy(from_or))), is_last)))(),
-            (
-                lambda pstr:
-                    (
-                        lambda vt1:
-                            (
-                                lambda irref:
-                                    (
-                                        lambda eta:
-                                            (
-                                                lambda pstr_use:
-                                                    (
-                                                        lambda br:
-                                                            (
-                                                                lambda jk:
-                                                                    (
-                                                                        cons(None, None)
-                                                                        if (jk is None)
-                                                                        else (
-                                                                            lambda rk:
-                                                                                (
-                                                                                    lambda arm:
-                                                                                        (
-                                                                                            lambda is_wild_cov:
-                                                                                                (
-                                                                                                    lambda cv:
-                                                                                                        (
-                                                                                                            lambda sc2:
-                                                                                                                (
-                                                                                                                    lambda syc2:
-                                                                                                                        (
-                                                                                                                            lambda su2:
-                                                                                                                                (
-                                                                                                                                    lambda prev_all_syn:
-                                                                                                                                        (
-                                                                                                                                            lambda dup_ctor:
-                                                                                                                                                (
-                                                                                                                                                    lambda acc2:
-                                                                                                                                                        xal_typed_match_clauses_with(tail(clauses), scrut_str, orig_scrut, sk, vt, tsigs, tenv, rk, acc2, sc2, su2, (cov_wild if al_truthy(cov_wild) else is_wild_cov), syc2, (syn_wild if al_truthy(syn_wild) else is_wild_cov), cons(pat, ung_pats))
-                                                                                                                                                )((acc if (al_truthy(prev_all_syn) or al_truthy(dup_ctor)) else cons(arm, acc)))
-                                                                                                                                        )((al_bool((not (cv is None))) and al_bool((cv in syn_ctors))))
-                                                                                                                                )((
-                                                                                                                                        al_or(
-                                                                                                                                            xal_match_cov_complete_p(bk, syn_ctors, syn_wild, tenv),
-                                                                                                                                            lambda: (
-                                                                                                                                                (
-                                                                                                                                                    xal_adt_pats_exhaustive_p(head(tail(bk)), reverse(ung_pats), tenv)
-                                                                                                                                                    if al_truthy(xaln_tag_p(bk, sym("data")))
-                                                                                                                                                    else None
-                                                                                                                                                )
-                                                                                                                                                if pairp(bk)
+        return xal_let_ok_or(xal_fail_cons, (pinfo(xal_typed_match_pat(pat, sk, vt, tenv, al_bool((not al_truthy(from_or))), is_last)))(), (
+            lambda pstr:
+                (
+                    lambda vt1:
+                        (
+                            lambda irref:
+                                (
+                                    lambda eta:
+                                        (
+                                            lambda pstr_use:
+                                                (
+                                                    lambda br:
+                                                        (
+                                                            lambda jk:
+                                                                (
+                                                                    cons(None, None)
+                                                                    if (jk is None)
+                                                                    else (
+                                                                        lambda rk:
+                                                                            (
+                                                                                lambda arm:
+                                                                                    (
+                                                                                        lambda is_wild_cov:
+                                                                                            (
+                                                                                                lambda cv:
+                                                                                                    (
+                                                                                                        lambda sc2:
+                                                                                                            (
+                                                                                                                lambda syc2:
+                                                                                                                    (
+                                                                                                                        lambda su2:
+                                                                                                                            (
+                                                                                                                                lambda prev_all_syn:
+                                                                                                                                    (
+                                                                                                                                        lambda dup_ctor:
+                                                                                                                                            (
+                                                                                                                                                lambda acc2:
+                                                                                                                                                    xal_typed_match_clauses_with(tail(clauses), scrut_str, orig_scrut, sk, vt, tsigs, tenv, rk, acc2, sc2, su2, (cov_wild if al_truthy(cov_wild) else is_wild_cov), syc2, (syn_wild if al_truthy(syn_wild) else is_wild_cov), cons(pat, ung_pats))
+                                                                                                                                            )((acc if (al_truthy(prev_all_syn) or al_truthy(dup_ctor)) else cons(arm, acc)))
+                                                                                                                                    )((al_bool((not (cv is None))) and al_bool((cv in syn_ctors))))
+                                                                                                                            )((
+                                                                                                                                    al_or(
+                                                                                                                                        xal_match_cov_complete_p(bk, syn_ctors, syn_wild, tenv),
+                                                                                                                                        lambda: (
+                                                                                                                                            (
+                                                                                                                                                xal_adt_pats_exhaustive_p(head(tail(bk)), reverse(ung_pats), tenv)
+                                                                                                                                                if al_truthy(xaln_tag_p(bk, sym("data")))
                                                                                                                                                 else None
                                                                                                                                             )
+                                                                                                                                            if pairp(bk)
+                                                                                                                                            else None
                                                                                                                                         )
-                                                                                                                                        if (not (acc is None))
-                                                                                                                                        else None
-                                                                                                                                    ))
-                                                                                                                        )((seen_ung if (cv is None) else cons(cons(cv, item), seen_ung)))
-                                                                                                                )((syn_ctors if (cv is None) else map_put(syn_ctors, cv, True)))
-                                                                                                        )((seen_ctors if (cv is None) else map_put(seen_ctors, cv, True)))
-                                                                                                )((xal_pat_bool_lit(pat) if al_eq(bk, sym("bool")) else (None if (al_eq(pat, True) and pairp(bk) and al_eq(head(bk), sym("data"))) else xal_pat_top_ctor_covered(pat, tenv))))
-                                                                                        )((
-                                                                                                irref
-                                                                                                if al_truthy(irref)
-                                                                                                else (
-                                                                                                    al_bool((not al_truthy(from_or))) and
-                                                                                                    (al_eq(pat, True) and (pairp(bk) and al_eq(head(bk), sym("data"))))
-                                                                                                )
-                                                                                            ))
-                                                                                )(("| " + pstr_use + " => " + tail(br)))
-                                                                        )(jk)
-                                                                    )
-                                                            )((None if (br is None) else (head(br) if (ret_k is None) else xal_kind_join(ret_k, head(br)))))
-                                                    )((xal_typed_progn(body, vt1, tsigs, tenv, ret_k) if (eta is None) else cons(ret_k, tail(eta))))
-                                            )((pstr if (eta is None) else head(eta)))
-                                    )(xal_typed_match_ctor_eta(pat, body, orig_scrut, bk, ret_k, tenv))
-                            )((None if al_truthy(is_or_t_else) else xal_pat_irrefutable_p(pat, tenv)))
-                    )(al_at(pinfo, 1))
-            )(al_at(pinfo, 0))
-        )
+                                                                                                                                    )
+                                                                                                                                    if (not (acc is None))
+                                                                                                                                    else None
+                                                                                                                                ))
+                                                                                                                    )((seen_ung if (cv is None) else cons(cons(cv, item), seen_ung)))
+                                                                                                            )((syn_ctors if (cv is None) else map_put(syn_ctors, cv, True)))
+                                                                                                    )((seen_ctors if (cv is None) else map_put(seen_ctors, cv, True)))
+                                                                                            )((xal_pat_bool_lit(pat) if al_eq(bk, sym("bool")) else (None if (al_eq(pat, True) and pairp(bk) and al_eq(head(bk), sym("data"))) else xal_pat_top_ctor_covered(pat, tenv))))
+                                                                                    )((
+                                                                                            irref
+                                                                                            if al_truthy(irref)
+                                                                                            else (
+                                                                                                al_bool((not al_truthy(from_or))) and
+                                                                                                (al_eq(pat, True) and (pairp(bk) and al_eq(head(bk), sym("data"))))
+                                                                                            )
+                                                                                        ))
+                                                                            )(("| " + pstr_use + " => " + tail(br)))
+                                                                    )(jk)
+                                                                )
+                                                        )((None if (br is None) else (head(br) if (ret_k is None) else xal_kind_join(ret_k, head(br)))))
+                                                )((xal_typed_progn(body, vt1, tsigs, tenv, ret_k) if (eta is None) else cons(ret_k, tail(eta))))
+                                        )((pstr if (eta is None) else head(eta)))
+                                )(xal_typed_match_ctor_eta(pat, body, orig_scrut, bk, ret_k, tenv))
+                        )((None if al_truthy(is_or_t_else) else xal_pat_irrefutable_p(pat, tenv)))
+                )(al_at(pinfo, 1))
+        )(al_at(pinfo, 0)))
 
 # Lower a guarded arm, refining fallthrough only when the guard has no bound variables.
 # local
@@ -2393,122 +2389,118 @@ def xal_typed_match_guarded_arm(clauses, scrut_str, orig_scrut, sk, vt, tsigs, t
             al_truthy(xal_pat_catch_all_like_p(pat, tenv)))):
         return cons(None, None)
     else:
-        return xal_let_ok_or(
-            xal_fail_cons,
-            (pinfo(xal_typed_match_pat(pat, sk, vt, tenv, al_bool((not al_truthy(from_or))), None)))(),
-            (
-                lambda pstr:
-                    (
-                        lambda vt1:
-                            (
-                                lambda irref:
-                                    (
-                                        lambda gr:
-                                            (
-                                                lambda vt_body:
-                                                    (
-                                                        lambda br:
-                                                            (
-                                                                lambda jk:
-                                                                    (
-                                                                        cons(None, None)
-                                                                        if ((not al_truthy(xal_boolish_p(gr))) or (jk is None))
-                                                                        else (
-                                                                            lambda pvars:
-                                                                                (
-                                                                                    lambda safe_vt_rem:
-                                                                                        (
-                                                                                            lambda vt_rem:
-                                                                                                (
-                                                                                                    lambda rr:
-                                                                                                        (
-                                                                                                            cons(None, None)
-                                                                                                            if (head(rr) is None)
-                                                                                                            else (
-                                                                                                                lambda kres:
-                                                                                                                    (
-                                                                                                                        cons(None, None)
-                                                                                                                        if (kres is None)
-                                                                                                                        else (
-                                                                                                                            lambda fall_ty:
-                                                                                                                                (
-                                                                                                                                    lambda garm:
-                                                                                                                                        (
-                                                                                                                                            lambda cv:
-                                                                                                                                                (
-                                                                                                                                                    lambda is_wild_syn:
-                                                                                                                                                        (
-                                                                                                                                                            lambda prev_all_syn:
-                                                                                                                                                                (cons(kres, ("(match " + scrut_str + " with " + xal_join(reverse(acc), " ") + ")")) if al_truthy(prev_all_syn) else ((
-                                                                                                                                                                    lambda inner:
-                                                                                                                                                                        cons(kres, xal_typed_match_wrap_acc(acc, scrut_str, bk, syn_ctors, syn_wild, tenv, inner))
-                                                                                                                                                                )(("(let __xal_fall : Unit → " + fall_ty + " := fun (_ : Unit) => " + tail(rr) + "; (match " + scrut_str + " with " + garm + " | _ => __xal_fall ()))")) if ((not (cv is None)) and (cv in syn_ctors)) else (
-                                                                                                                                                                    lambda syc2:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda all_syn:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda arms:
-                                                                                                                                                                                        cons(
-                                                                                                                                                                                            kres,
-                                                                                                                                                                                            ("(let __xal_fall : Unit → " + fall_ty + " := fun (_ : Unit) => " + tail(rr) + "; (match " + scrut_str + " with " + xal_join(arms, " ") + "))")
-                                                                                                                                                                                        )
-                                                                                                                                                                                )((
-                                                                                                                                                                                        reverse(cons(garm, acc))
-                                                                                                                                                                                        if al_truthy(all_syn)
-                                                                                                                                                                                        else reverse(cons("| _ => __xal_fall ()", cons(garm, acc)))
-                                                                                                                                                                                    ))
-                                                                                                                                                                        )(xal_match_cov_complete_p(bk, syc2, (syn_wild if al_truthy(syn_wild) else is_wild_syn), tenv))
-                                                                                                                                                                )((syn_ctors if (cv is None) else map_put(syn_ctors, cv, True)))))
-                                                                                                                                                        )((
-                                                                                                                                                                al_or(
-                                                                                                                                                                    xal_match_cov_complete_p(bk, syn_ctors, syn_wild, tenv),
-                                                                                                                                                                    lambda: (
-                                                                                                                                                                        (
-                                                                                                                                                                            xal_adt_pats_exhaustive_p(head(tail(bk)), reverse(ung_pats), tenv)
-                                                                                                                                                                            if al_truthy(xaln_tag_p(bk, sym("data")))
-                                                                                                                                                                            else None
-                                                                                                                                                                        )
-                                                                                                                                                                        if pairp(bk)
+        return xal_let_ok_or(xal_fail_cons, (pinfo(xal_typed_match_pat(pat, sk, vt, tenv, al_bool((not al_truthy(from_or))), None)))(), (
+            lambda pstr:
+                (
+                    lambda vt1:
+                        (
+                            lambda irref:
+                                (
+                                    lambda gr:
+                                        (
+                                            lambda vt_body:
+                                                (
+                                                    lambda br:
+                                                        (
+                                                            lambda jk:
+                                                                (
+                                                                    cons(None, None)
+                                                                    if ((not al_truthy(xal_boolish_p(gr))) or (jk is None))
+                                                                    else (
+                                                                        lambda pvars:
+                                                                            (
+                                                                                lambda safe_vt_rem:
+                                                                                    (
+                                                                                        lambda vt_rem:
+                                                                                            (
+                                                                                                lambda rr:
+                                                                                                    (
+                                                                                                        cons(None, None)
+                                                                                                        if (head(rr) is None)
+                                                                                                        else (
+                                                                                                            lambda kres:
+                                                                                                                (
+                                                                                                                    cons(None, None)
+                                                                                                                    if (kres is None)
+                                                                                                                    else (
+                                                                                                                        lambda fall_ty:
+                                                                                                                            (
+                                                                                                                                lambda garm:
+                                                                                                                                    (
+                                                                                                                                        lambda cv:
+                                                                                                                                            (
+                                                                                                                                                lambda is_wild_syn:
+                                                                                                                                                    (
+                                                                                                                                                        lambda prev_all_syn:
+                                                                                                                                                            (cons(kres, ("(match " + scrut_str + " with " + xal_join(reverse(acc), " ") + ")")) if al_truthy(prev_all_syn) else ((
+                                                                                                                                                                lambda inner:
+                                                                                                                                                                    cons(kres, xal_typed_match_wrap_acc(acc, scrut_str, bk, syn_ctors, syn_wild, tenv, inner))
+                                                                                                                                                            )(("(let __xal_fall : Unit → " + fall_ty + " := fun (_ : Unit) => " + tail(rr) + "; (match " + scrut_str + " with " + garm + " | _ => __xal_fall ()))")) if ((not (cv is None)) and (cv in syn_ctors)) else (
+                                                                                                                                                                lambda syc2:
+                                                                                                                                                                    (
+                                                                                                                                                                        lambda all_syn:
+                                                                                                                                                                            (
+                                                                                                                                                                                lambda arms:
+                                                                                                                                                                                    cons(
+                                                                                                                                                                                        kres,
+                                                                                                                                                                                        ("(let __xal_fall : Unit → " + fall_ty + " := fun (_ : Unit) => " + tail(rr) + "; (match " + scrut_str + " with " + xal_join(arms, " ") + "))")
+                                                                                                                                                                                    )
+                                                                                                                                                                            )((
+                                                                                                                                                                                    reverse(cons(garm, acc))
+                                                                                                                                                                                    if al_truthy(all_syn)
+                                                                                                                                                                                    else reverse(cons("| _ => __xal_fall ()", cons(garm, acc)))
+                                                                                                                                                                                ))
+                                                                                                                                                                    )(xal_match_cov_complete_p(bk, syc2, (syn_wild if al_truthy(syn_wild) else is_wild_syn), tenv))
+                                                                                                                                                            )((syn_ctors if (cv is None) else map_put(syn_ctors, cv, True)))))
+                                                                                                                                                    )((
+                                                                                                                                                            al_or(
+                                                                                                                                                                xal_match_cov_complete_p(bk, syn_ctors, syn_wild, tenv),
+                                                                                                                                                                lambda: (
+                                                                                                                                                                    (
+                                                                                                                                                                        xal_adt_pats_exhaustive_p(head(tail(bk)), reverse(ung_pats), tenv)
+                                                                                                                                                                        if al_truthy(xaln_tag_p(bk, sym("data")))
                                                                                                                                                                         else None
                                                                                                                                                                     )
+                                                                                                                                                                    if pairp(bk)
+                                                                                                                                                                    else None
                                                                                                                                                                 )
-                                                                                                                                                                if (not (acc is None))
-                                                                                                                                                                else None
-                                                                                                                                                            ))
-                                                                                                                                                )((
-                                                                                                                                                        irref
-                                                                                                                                                        if al_truthy(irref)
-                                                                                                                                                        else (
-                                                                                                                                                            al_bool((not al_truthy(from_or))) and
-                                                                                                                                                            (al_eq(pat, True) and (pairp(bk) and al_eq(head(bk), sym("data"))))
-                                                                                                                                                        )
-                                                                                                                                                    ))
-                                                                                                                                        )((xal_pat_bool_lit(pat) if al_eq(bk, sym("bool")) else (None if (al_eq(pat, True) and pairp(bk) and al_eq(head(bk), sym("data"))) else xal_pat_top_ctor_covered(pat, tenv))))
-                                                                                                                                )(("| " + pstr + " => (if _h_wg : " + tail(gr) + " then " + tail(br) + " else __xal_fall ())"))
-                                                                                                                        )(xal_kind_lean_type(xal_strip_utd(kres)))
-                                                                                                                    )
-                                                                                                            )(xal_kind_join(jk, head(rr)))
-                                                                                                        )
-                                                                                                )(xal_typed_match_rem_expr(rem0, bk, seen_ung, scrut_str, orig_scrut, sk, vt_rem, tsigs, tenv, jk))
-                                                                                        )((xal_vt_add_nz_from_pred([sym("not"), guard], vt) if al_truthy(safe_vt_rem) else vt))
-                                                                                )((
-                                                                                        (
-                                                                                            al_bool((pvars is None)) or
-                                                                                            al_bool((not al_truthy(xal_expr_mentions_any_sym_work([guard], xal_syms_to_map(pvars, {})))))
-                                                                                        )
-                                                                                        if al_truthy(irref)
-                                                                                        else None
-                                                                                    ))
-                                                                        )((xal_collect_pat_vars(pat, xal_tenv_vmap(tenv), None) if al_truthy(irref) else None))
-                                                                    )
-                                                            )((None if (br is None) else (head(br) if (ret_k is None) else xal_kind_join(ret_k, head(br)))))
-                                                    )(xal_typed_progn(body, vt_body, tsigs, tenv, ret_k))
-                                            )(xal_vt_add_nz_from_pred(guard, vt1))
-                                    )(xal_typed_expr(guard, vt1, tsigs, tenv, True, sym("bool")))
-                            )((None if al_truthy(is_or_t_else) else xal_pat_irrefutable_p(pat, tenv)))
-                    )(al_at(pinfo, 1))
-            )(al_at(pinfo, 0))
-        )
+                                                                                                                                                            )
+                                                                                                                                                            if (not (acc is None))
+                                                                                                                                                            else None
+                                                                                                                                                        ))
+                                                                                                                                            )((
+                                                                                                                                                    irref
+                                                                                                                                                    if al_truthy(irref)
+                                                                                                                                                    else (
+                                                                                                                                                        al_bool((not al_truthy(from_or))) and
+                                                                                                                                                        (al_eq(pat, True) and (pairp(bk) and al_eq(head(bk), sym("data"))))
+                                                                                                                                                    )
+                                                                                                                                                ))
+                                                                                                                                    )((xal_pat_bool_lit(pat) if al_eq(bk, sym("bool")) else (None if (al_eq(pat, True) and pairp(bk) and al_eq(head(bk), sym("data"))) else xal_pat_top_ctor_covered(pat, tenv))))
+                                                                                                                            )(("| " + pstr + " => (if _h_wg : " + tail(gr) + " then " + tail(br) + " else __xal_fall ())"))
+                                                                                                                    )(xal_kind_lean_type(xal_strip_utd(kres)))
+                                                                                                                )
+                                                                                                        )(xal_kind_join(jk, head(rr)))
+                                                                                                    )
+                                                                                            )(xal_typed_match_rem_expr(rem0, bk, seen_ung, scrut_str, orig_scrut, sk, vt_rem, tsigs, tenv, jk))
+                                                                                    )((xal_vt_add_nz_from_pred([sym("not"), guard], vt) if al_truthy(safe_vt_rem) else vt))
+                                                                            )((
+                                                                                    (
+                                                                                        al_bool((pvars is None)) or
+                                                                                        al_bool((not al_truthy(xal_expr_mentions_any_sym_work([guard], xal_syms_to_map(pvars, {})))))
+                                                                                    )
+                                                                                    if al_truthy(irref)
+                                                                                    else None
+                                                                                ))
+                                                                    )((xal_collect_pat_vars(pat, xal_tenv_vmap(tenv), None) if al_truthy(irref) else None))
+                                                                )
+                                                        )((None if (br is None) else (head(br) if (ret_k is None) else xal_kind_join(ret_k, head(br)))))
+                                                )(xal_typed_progn(body, vt_body, tsigs, tenv, ret_k))
+                                        )(xal_vt_add_nz_from_pred(guard, vt1))
+                                )(xal_typed_expr(guard, vt1, tsigs, tenv, True, sym("bool")))
+                        )((None if al_truthy(is_or_t_else) else xal_pat_irrefutable_p(pat, tenv)))
+                )(al_at(pinfo, 1))
+        )(al_at(pinfo, 0)))
 
 # Lower a guarded or-pattern and hoist its shared fallthrough outside all alternatives.
 # local

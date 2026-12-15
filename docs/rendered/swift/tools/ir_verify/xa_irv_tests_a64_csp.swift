@@ -147,390 +147,384 @@ private func xavA64CspFCall(_ fname: String, _ ins: [Any]) -> [Any] {
 
 /// Positive machine-only csp-v1 fixtures.
 private func xavA64CspPosCases() -> [Any] {
-    return append(
-        xavA64CspPosR1074Cases(),
-        append(
-            [
-                ["a64-csp-pos-trap-user", nil, xavA64CspTDump("xfn_csp3", 5, xavA64CspFTrapu("xfn_csp3"))],
+    return append(xavA64CspPosR1074Cases(), append([
+        ["a64-csp-pos-trap-user", nil, xavA64CspTDump("xfn_csp3", 5, xavA64CspFTrapu("xfn_csp3"))],
+        [
+            "a64-csp-pos-trap-user-far-scrub",
+            nil,
+            xavA64CspTDump(
+                "xfn_csp3f",
+                5,
+                xavA64CspSubst(
+                    xavA64CspFTrapu("xfn_csp3f"),
+                    ["stur-x", 16, 29, -40],
+                    [["sub-i", 17, 29, 40], ["str-x", 16, 17, 0]]
+                )
+            )
+        ],
+        [
+            "a64-pos-x27-dyn-bounded-aligned",
+            nil,
+            xavA64CspTDump(
+                "xfn_x27_dyn_ok",
+                0,
                 [
-                    "a64-csp-pos-trap-user-far-scrub",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_csp3f",
-                        5,
-                        xavA64CspSubst(
-                            xavA64CspFTrapu("xfn_csp3f"),
-                            ["stur-x", 16, 29, -40],
-                            [["sub-i", 17, 29, 40], ["str-x", 16, 17, 0]]
-                        )
-                    )
-                ],
-                [
-                    "a64-pos-x27-dyn-bounded-aligned",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_x27_dyn_ok",
-                        0,
-                        [
-                            ["lbl", "xfn_x27_dyn_ok"],
-                            ["movz", 16, 8192, 1],
-                            ["cmp-r", 0, 16],
-                            ["bcond", "hi", ".Lslow"],
-                            ["cmp-i", 0, 0],
-                            ["bcond", "gt", ".Lnz"],
-                            ["movz", 0, 8, 0],
-                            ["lbl", ".Lnz"],
-                            ["add-i", 0, 0, 7],
-                            ["and-bm", 0, 0, 61, 60],
-                            ["add-r", 16, 27, 0],
-                            ["cmp-r", 16, 26],
-                            ["bcond", "hi", ".Lslow"],
-                            ["mov-rr", 27, 16],
-                            ["movz", 0, 0, 0],
-                            ["ret"],
-                            ["lbl", ".Lslow"],
-                            ["movz", 0, 0, 0],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                ["a64-csp-pos-div-trap", nil, xavA64CspTDump("xfn_csp4", 0, xavA64CspFDiv("xfn_csp4"))],
-                [
-                    "a64-csp-pos-x16-across-lbl",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_csp7",
-                        5,
-                        xavA64CspFBody("xfn_csp7", [["movz", 16, 9, 0], ["lbl", 98], ["mov-rr", 3, 16]])
-                    )
-                ],
-                [
-                    "a64-csp-pos-frame-store",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_csp6",
-                        5,
-                        xavA64CspFBody("xfn_csp6", [["sub-i", 8, 29, 24], ["stur-x", 0, 8, 0]])
-                    )
-                ],
-                [
-                    "a64-csp-pos-air-rt-b-error",
-                    nil,
-                    xavA64CspTDump("xfn_csp5", 5, xavA64CspFCall("xfn_csp5", nil))
-                ],
-                [
-                    "a64-r14-pos-counted-nil-root",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r14p1",
-                        3,
-                        [
-                            ["lbl", "xfn_r14p1"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 48],
-                            ["movz", 16, 3, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stp-off", 16, 16, 29, -4],
-                            ["tst-bm", 0, 0, 2],
-                            ["bcond", "ne", ".Lskip"],
-                            ["add-i", 19, 0, 8],
-                            ["stur-x", 19, 29, -24],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-fixnum-guard-mul",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r14p2",
-                        2,
-                        [
-                            ["lbl", "xfn_r14p2"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["tst-bm", 0, 0, 2],
-                            ["bcond", "ne", ".Lskip"],
-                            ["movz", 11, 3, 0],
-                            ["mul", 19, 0, 11],
-                            ["stur-x", 19, 29, -24],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-neon-nil-fill",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r14p3",
-                        5,
-                        [
-                            ["lbl", "xfn_r14p3"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 64],
-                            ["movz", 16, 5, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["v-dup-gpr", "d2", 31, 16],
-                            ["stp-q-off", 31, 31, 29, -3],
-                            ["bl", "rt_b_cons"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                ["a64-csp-pos-lit-i64", nil, xavA64CspLitI64Dump("xfn_liti64_ok", 40, true)],
-                ["a64-r14-pos-air-phi-fixret", nil, xavA64R14PhiDump("xfn_phip", "ok")],
-                [
-                    "a64-r14-pos-ubfiz-shift3",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r525p1",
-                        6,
-                        [
-                            ["lbl", "xfn_r525p1"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 64],
-                            ["movz", 16, 6, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stp-off", 16, 16, 29, -4],
-                            ["stp-off", 16, 16, 29, -6],
-                            ["stur-x", 16, 29, -56],
-                            ["movz", 1, 5, 0],
-                            ["ubfm", 1, 1, 61, 0],
-                            ["stur-x", 1, 29, -56],
-                            ["bl", "rt_fbip_i64_vec_ecc"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-sbfm-keeps-gpr-tag",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r525p2",
-                        2,
-                        [
-                            ["lbl", "xfn_r525p2"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["and-bm", 10, 2, 0, 2],
-                            ["sbfm", 11, 3, 3, 63],
-                            ["cbnz", 10, ".Lskip"],
-                            ["add-i", 19, 2, 8],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-popcnt-fixret",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r525p3",
-                        2,
-                        [
-                            ["lbl", "xfn_r525p3"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["bl", "rt_b_i64_popcnt"],
-                            ["add-r", 19, 0, 0],
-                            ["movz", 1, 7, 0],
-                            ["bl", "rt_b_cons"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-ccmp-fixnum-guard",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r581p1",
-                        3,
-                        [
-                            ["lbl", "xfn_r581p1"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 48],
-                            ["movz", 16, 3, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["stp-off", 21, 20, 29, -4],
-                            ["mov-rr", 19, 0],
-                            ["tst-bm", 19, 0, 2],
-                            ["ccmp-i", 19, 0, 4, "eq"],
-                            ["bcond", "le", ".Lskip"],
-                            ["sbfm", 1, 19, 3, 63],
-                            ["mul", 1, 1, 19],
-                            ["add-r-lsl", 21, 1, 1, 1],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldp-off", 20, 19, 29, -3],
-                            ["ldur-x", 21, 29, -32],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r14-pos-x25-copy-fixnum-guard",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r581p2",
-                        2,
-                        [
-                            ["lbl", "xfn_r581p2"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 48],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["stur-x", 25, 29, -32],
-                            ["mov-rr", 25, 2],
-                            ["tst-bm", 2, 0, 2],
-                            ["bcond", "ne", ".Lskip"],
-                            ["add-i", 19, 25, 8],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldur-x", 19, 29, -16],
-                            ["ldur-x", 25, 29, -32],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r672-pos-tcb-store-keeps-slot-alias",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r672p1",
-                        2,
-                        [
-                            ["lbl", "xfn_r672p1"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["stur-x", 0, 29, -24],
-                            ["ldur-x", 1, 29, -24],
-                            ["str-x", 31, 28, 200],
-                            ["tst-bm", 1, 0, 2],
-                            ["bcond", "ne", ".Lskip"],
-                            ["ldur-x", 2, 29, -24],
-                            ["add-i", 19, 2, 8],
-                            ["bl", "rt_b_cons"],
-                            ["lbl", ".Lskip"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r672-pos-movz-csel-pfix",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r672p2",
-                        2,
-                        [
-                            ["lbl", "xfn_r672p2"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["tst-bm", 0, 0, 2],
-                            ["movz", 2, 0, 0],
-                            ["csel", 0, 0, 2, "eq"],
-                            ["add-i", 19, 0, 8],
-                            ["bl", "rt_b_cons"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
-                ],
-                [
-                    "a64-r672-pos-orrbm-tag0-gcslot",
-                    nil,
-                    xavA64CspTDump(
-                        "xfn_r672p3",
-                        2,
-                        [
-                            ["lbl", "xfn_r672p3"],
-                            ["stp-pre", 29, 30, 31, -2],
-                            ["mov-rr", 29, 31],
-                            ["sub-i", 31, 31, 32],
-                            ["movz", 16, 2, 0],
-                            ["stp-off", 19, 16, 29, -2],
-                            ["movz", 16, 7, 0],
-                            ["stur-x", 16, 29, -24],
-                            ["orr-bm", 16, 31, 61, 51],
-                            ["stur-x", 16, 29, -24],
-                            ["bl", "rt_b_cons"],
-                            ["ldur-x", 19, 29, -16],
-                            ["mov-rr", 31, 29],
-                            ["ldp-post", 29, 30, 31, 2],
-                            ["ret"]
-                        ]
-                    )
+                    ["lbl", "xfn_x27_dyn_ok"],
+                    ["movz", 16, 8192, 1],
+                    ["cmp-r", 0, 16],
+                    ["bcond", "hi", ".Lslow"],
+                    ["cmp-i", 0, 0],
+                    ["bcond", "gt", ".Lnz"],
+                    ["movz", 0, 8, 0],
+                    ["lbl", ".Lnz"],
+                    ["add-i", 0, 0, 7],
+                    ["and-bm", 0, 0, 61, 60],
+                    ["add-r", 16, 27, 0],
+                    ["cmp-r", 16, 26],
+                    ["bcond", "hi", ".Lslow"],
+                    ["mov-rr", 27, 16],
+                    ["movz", 0, 0, 0],
+                    ["ret"],
+                    ["lbl", ".Lslow"],
+                    ["movz", 0, 0, 0],
+                    ["ret"]
                 ]
-            ],
-            xavA64PosR703Cases()
-        )
-    )
+            )
+        ],
+        ["a64-csp-pos-div-trap", nil, xavA64CspTDump("xfn_csp4", 0, xavA64CspFDiv("xfn_csp4"))],
+        [
+            "a64-csp-pos-x16-across-lbl",
+            nil,
+            xavA64CspTDump(
+                "xfn_csp7",
+                5,
+                xavA64CspFBody("xfn_csp7", [["movz", 16, 9, 0], ["lbl", 98], ["mov-rr", 3, 16]])
+            )
+        ],
+        [
+            "a64-csp-pos-frame-store",
+            nil,
+            xavA64CspTDump(
+                "xfn_csp6",
+                5,
+                xavA64CspFBody("xfn_csp6", [["sub-i", 8, 29, 24], ["stur-x", 0, 8, 0]])
+            )
+        ],
+        [
+            "a64-csp-pos-air-rt-b-error",
+            nil,
+            xavA64CspTDump("xfn_csp5", 5, xavA64CspFCall("xfn_csp5", nil))
+        ],
+        [
+            "a64-r14-pos-counted-nil-root",
+            nil,
+            xavA64CspTDump(
+                "xfn_r14p1",
+                3,
+                [
+                    ["lbl", "xfn_r14p1"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 48],
+                    ["movz", 16, 3, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stp-off", 16, 16, 29, -4],
+                    ["tst-bm", 0, 0, 2],
+                    ["bcond", "ne", ".Lskip"],
+                    ["add-i", 19, 0, 8],
+                    ["stur-x", 19, 29, -24],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-fixnum-guard-mul",
+            nil,
+            xavA64CspTDump(
+                "xfn_r14p2",
+                2,
+                [
+                    ["lbl", "xfn_r14p2"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["tst-bm", 0, 0, 2],
+                    ["bcond", "ne", ".Lskip"],
+                    ["movz", 11, 3, 0],
+                    ["mul", 19, 0, 11],
+                    ["stur-x", 19, 29, -24],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-neon-nil-fill",
+            nil,
+            xavA64CspTDump(
+                "xfn_r14p3",
+                5,
+                [
+                    ["lbl", "xfn_r14p3"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 64],
+                    ["movz", 16, 5, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["v-dup-gpr", "d2", 31, 16],
+                    ["stp-q-off", 31, 31, 29, -3],
+                    ["bl", "rt_b_cons"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        ["a64-csp-pos-lit-i64", nil, xavA64CspLitI64Dump("xfn_liti64_ok", 40, true)],
+        ["a64-r14-pos-air-phi-fixret", nil, xavA64R14PhiDump("xfn_phip", "ok")],
+        [
+            "a64-r14-pos-ubfiz-shift3",
+            nil,
+            xavA64CspTDump(
+                "xfn_r525p1",
+                6,
+                [
+                    ["lbl", "xfn_r525p1"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 64],
+                    ["movz", 16, 6, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stp-off", 16, 16, 29, -4],
+                    ["stp-off", 16, 16, 29, -6],
+                    ["stur-x", 16, 29, -56],
+                    ["movz", 1, 5, 0],
+                    ["ubfm", 1, 1, 61, 0],
+                    ["stur-x", 1, 29, -56],
+                    ["bl", "rt_fbip_i64_vec_ecc"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-sbfm-keeps-gpr-tag",
+            nil,
+            xavA64CspTDump(
+                "xfn_r525p2",
+                2,
+                [
+                    ["lbl", "xfn_r525p2"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["and-bm", 10, 2, 0, 2],
+                    ["sbfm", 11, 3, 3, 63],
+                    ["cbnz", 10, ".Lskip"],
+                    ["add-i", 19, 2, 8],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-popcnt-fixret",
+            nil,
+            xavA64CspTDump(
+                "xfn_r525p3",
+                2,
+                [
+                    ["lbl", "xfn_r525p3"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["bl", "rt_b_i64_popcnt"],
+                    ["add-r", 19, 0, 0],
+                    ["movz", 1, 7, 0],
+                    ["bl", "rt_b_cons"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-ccmp-fixnum-guard",
+            nil,
+            xavA64CspTDump(
+                "xfn_r581p1",
+                3,
+                [
+                    ["lbl", "xfn_r581p1"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 48],
+                    ["movz", 16, 3, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["stp-off", 21, 20, 29, -4],
+                    ["mov-rr", 19, 0],
+                    ["tst-bm", 19, 0, 2],
+                    ["ccmp-i", 19, 0, 4, "eq"],
+                    ["bcond", "le", ".Lskip"],
+                    ["sbfm", 1, 19, 3, 63],
+                    ["mul", 1, 1, 19],
+                    ["add-r-lsl", 21, 1, 1, 1],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldp-off", 20, 19, 29, -3],
+                    ["ldur-x", 21, 29, -32],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r14-pos-x25-copy-fixnum-guard",
+            nil,
+            xavA64CspTDump(
+                "xfn_r581p2",
+                2,
+                [
+                    ["lbl", "xfn_r581p2"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 48],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["stur-x", 25, 29, -32],
+                    ["mov-rr", 25, 2],
+                    ["tst-bm", 2, 0, 2],
+                    ["bcond", "ne", ".Lskip"],
+                    ["add-i", 19, 25, 8],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldur-x", 19, 29, -16],
+                    ["ldur-x", 25, 29, -32],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r672-pos-tcb-store-keeps-slot-alias",
+            nil,
+            xavA64CspTDump(
+                "xfn_r672p1",
+                2,
+                [
+                    ["lbl", "xfn_r672p1"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["stur-x", 0, 29, -24],
+                    ["ldur-x", 1, 29, -24],
+                    ["str-x", 31, 28, 200],
+                    ["tst-bm", 1, 0, 2],
+                    ["bcond", "ne", ".Lskip"],
+                    ["ldur-x", 2, 29, -24],
+                    ["add-i", 19, 2, 8],
+                    ["bl", "rt_b_cons"],
+                    ["lbl", ".Lskip"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r672-pos-movz-csel-pfix",
+            nil,
+            xavA64CspTDump(
+                "xfn_r672p2",
+                2,
+                [
+                    ["lbl", "xfn_r672p2"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["tst-bm", 0, 0, 2],
+                    ["movz", 2, 0, 0],
+                    ["csel", 0, 0, 2, "eq"],
+                    ["add-i", 19, 0, 8],
+                    ["bl", "rt_b_cons"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ],
+        [
+            "a64-r672-pos-orrbm-tag0-gcslot",
+            nil,
+            xavA64CspTDump(
+                "xfn_r672p3",
+                2,
+                [
+                    ["lbl", "xfn_r672p3"],
+                    ["stp-pre", 29, 30, 31, -2],
+                    ["mov-rr", 29, 31],
+                    ["sub-i", 31, 31, 32],
+                    ["movz", 16, 2, 0],
+                    ["stp-off", 19, 16, 29, -2],
+                    ["movz", 16, 7, 0],
+                    ["stur-x", 16, 29, -24],
+                    ["orr-bm", 16, 31, 61, 51],
+                    ["stur-x", 16, 29, -24],
+                    ["bl", "rt_b_cons"],
+                    ["ldur-x", 19, 29, -16],
+                    ["mov-rr", 31, 29],
+                    ["ldp-post", 29, 30, 31, 2],
+                    ["ret"]
+                ]
+            )
+        ]
+    ], xavA64PosR703Cases()))
 }
 
 /// Build an AIR-bound `-v2` dump with a verified all-fixnum quote vector `xq_r703` for R703 bounds-checked load fixtures.

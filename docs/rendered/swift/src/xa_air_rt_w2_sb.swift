@@ -365,273 +365,261 @@ private func xaAirRtW2sIsoCodecPart01() -> Any? {
 
 /// Part 02 of the iso-codec routine bundle assembled by xa-air-rt-w2s-iso-codec-routines: iso_enc_val, iso_encode_into.
 private func xaAirRtW2sIsoCodecPart02() -> Any? {
-    return [
+    return [["routine", "rt_w2s_iso_enc_val", [["cur_ptr", "i64"], ["v", "val"], ["d", "i64"]], "->", ["i64"], ["attrs", "noguard"], ["if", [">", "d", 256], ["ret", -1]], [
+        "let*",
+        [["w", "i64", ["val->i64", "v"]], ["tg", "i64", ["and", "w", 7]]],
+        ["if", ["==", "w", 7], ["tailcall", "rt_w2s_iso_enc_u8", "cur_ptr", 0]],
         [
-            "routine",
-            "rt_w2s_iso_enc_val",
-            [["cur_ptr", "i64"], ["v", "val"], ["d", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
-            ["if", [">", "d", 256], ["ret", -1]],
+            "if",
+            ["==", "tg", 0],
             [
-                "let*",
-                [["w", "i64", ["val->i64", "v"]], ["tg", "i64", ["and", "w", 7]]],
-                ["if", ["==", "w", 7], ["tailcall", "rt_w2s_iso_enc_u8", "cur_ptr", 0]],
-                [
-                    "if",
-                    ["==", "tg", 0],
-                    [
-                        "progn",
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 1], 0], ["ret", -1]],
-                        ["tailcall", "rt_w2s_iso_enc_i64", "cur_ptr", ["sar", "w", 3]]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "tg", 2],
-                    [
-                        "let*",
-                        [["so", "i64", ["-", "w", 2]], ["slen", "i64", ["load", "i64", ["i64->ptr", "so"], 8]]],
-                        ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 3], 0], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
-                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "so", 16], "slen"]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "tg", 3],
-                    [
-                        "let*",
-                        [
-                            ["sv", "val", ["load", "val", ["i64->ptr", ["-", "w", 3]], 8]],
-                            ["so", "i64", ["-", ["val->i64", "sv"], 2]],
-                            ["slen", "i64", ["load", "i64", ["i64->ptr", "so"], 8]]
-                        ],
-                        ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4096]], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 4], 0], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
-                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "so", 16], "slen"]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "tg", 6],
-                    [
-                        "let*",
-                        [
-                            ["bo", "i64", ["-", "w", 6]],
-                            ["sign", "i64", ["load", "i64", ["i64->ptr", "bo"], 8]],
-                            ["nl", "i64", ["load", "i64", ["i64->ptr", "bo"], 16]]
-                        ],
-                        ["if", ["or", ["<=", "nl", 0], ["u>", "nl", 65536]], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 2], 0], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_i64", "cur_ptr", "sign"], 0], ["ret", -1]],
-                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "nl"], 0], ["ret", -1]],
-                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bo", 24], ["shl", "nl", 2]]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "tg", 1],
-                    [
-                        "let",
-                        [["cur", "val", "v"], ["n_el", "i64", 0]],
-                        [
-                            "while",
-                            ["==", ["and", ["val->i64", "cur"], 7], 1],
-                            ["set!", "n_el", ["+", "n_el", 1]],
-                            ["if", [">", "n_el", 65536], ["ret", -1]],
-                            ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 5], 0], ["ret", -1]],
-                            [
-                                "let",
-                                [["hd", "val", ["load", "val", ["i64->ptr", ["-", ["val->i64", "cur"], 1]], 8]]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "hd", ["+", "d", 1]], 0], ["ret", -1]]
-                            ],
-                            ["set!", "cur", ["load", "val", ["i64->ptr", ["-", ["val->i64", "cur"], 1]], 16]]
-                        ],
-                        ["tailcall", "rt_w2s_iso_enc_val", "cur_ptr", "cur", ["+", "d", 1]]
-                    ]
-                ],
-                [
-                    "if",
-                    ["==", "tg", 5],
-                    [
-                        "let*",
-                        [
-                            ["obj", "i64", ["-", "w", 5]],
-                            ["hdr", "i64", ["load", "i64", ["i64->ptr", "obj"], 0]],
-                            ["sub", "i64", ["and", "hdr", 248]]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 216],
-                            [
-                                "progn",
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 11], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_i64", "cur_ptr", ["load", "i64", ["i64->ptr", "obj"], 8]]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["or", ["==", "sub", 120], ["==", "sub", 152]],
-                            [
-                                "let*",
-                                [
-                                    ["totb", "i64", ["shr", "hdr", 8]],
-                                    ["nf", "i64", ["shr", ["-", "totb", 16], 3]],
-                                    ["tcode", "i64", ["if", ["==", "sub", 120], 13, 14]],
-                                    ["tval", "val", ["load", "val", ["i64->ptr", "obj"], 8]]
-                                ],
-                                ["if", ["or", ["<", "nf", 0], ["u>", "nf", 65536]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "nf"], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "tval", ["+", "d", 1]], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "nf", 3]]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 104],
-                            [
-                                "let",
-                                [["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]], ["i", "i64", 0]],
-                                ["if", ["or", ["<", "n", 0], ["u>", "n", 65536]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 6], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
-                                [
-                                    "while",
-                                    ["<", "i", "n"],
-                                    [
-                                        "let",
-                                        [["el", "val", ["loadx", "val", ["i64->ptr", "obj"], "i", 8, 16]]],
-                                        ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "el", ["+", "d", 1]], 0], ["ret", -1]]
-                                    ],
-                                    ["set!", "i", ["+", "i", 1]]
-                                ],
-                                ["ret", 0]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 168],
-                            [
-                                "let",
-                                [["root", "val", ["load", "val", ["i64->ptr", "obj"], 16]]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 7], 0], ["ret", -1]],
-                                ["if", ["==", ["val->i64", "root"], 7], ["tailcall", "rt_w2s_iso_enc_u32", "cur_ptr", 0]],
-                                [
-                                    "let",
-                                    [["cnt", "i64", ["call", "rt_w2s_iso_count_hnode", "root", 0]]],
-                                    ["if", ["<", "cnt", 0], ["ret", -1]],
-                                    ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "cnt"], 0], ["ret", -1]],
-                                    ["tailcall", "rt_w2s_iso_enc_hnode", "cur_ptr", "root", 0]
-                                ]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["or", ["==", "sub", 136], ["==", "sub", 56]],
-                            [
-                                "let",
-                                [
-                                    ["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]],
-                                    ["tcode", "i64", ["if", ["==", "sub", 136], 12, 21]]
-                                ],
-                                ["if", ["or", ["<", "n", 0], ["u>", "n", 524288]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "n", 3]]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["or", ["==", "sub", 88], ["==", "sub", 184]],
-                            [
-                                "let",
-                                [
-                                    ["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]],
-                                    ["tcode", "i64", ["if", ["==", "sub", 88], 16, 17]]
-                                ],
-                                ["if", ["or", ["<", "n", 0], ["u>", "n", 1048576]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "n", 2]]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 248],
-                            [
-                                "let",
-                                [["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]]],
-                                ["if", ["or", ["<", "n", 0], ["u>", "n", 4194304]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 18], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], "n"]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 64],
-                            [
-                                "let",
-                                [["bk", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]]],
-                                ["if", ["==", "bk", 7], ["ret", -1]],
-                                [
-                                    "let",
-                                    [
-                                        ["off", "i64", ["load", "i64", ["i64->ptr", "obj"], 16]],
-                                        ["slen", "i64", ["load", "i64", ["i64->ptr", "obj"], 24]],
-                                        ["bko", "i64", ["-", "bk", 2]]
-                                    ],
-                                    ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
-                                    ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 22], 0], ["ret", -1]],
-                                    ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
-                                    ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bko", 16, "off"], "slen"]
-                                ]
-                            ]
-                        ],
-                        [
-                            "if",
-                            ["==", "sub", 200],
-                            [
-                                "let*",
-                                [
-                                    ["bk", "val", ["load", "val", ["i64->ptr", "obj"], 8]],
-                                    ["off", "i64", ["load", "i64", ["i64->ptr", "obj"], 16]],
-                                    ["slen", "i64", ["load", "i64", ["i64->ptr", "obj"], 24]],
-                                    ["bko", "i64", ["-", ["val->i64", "bk"], 2]]
-                                ],
-                                ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 3], 0], ["ret", -1]],
-                                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
-                                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bko", 16, "off"], "slen"]
-                            ]
-                        ]
-                    ]
-                ],
-                ["ret", -1]
+                "progn",
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 1], 0], ["ret", -1]],
+                ["tailcall", "rt_w2s_iso_enc_i64", "cur_ptr", ["sar", "w", 3]]
             ]
         ],
         [
-            "routine",
-            "rt_w2s_iso_encode_into",
-            [["v", "val"], ["buf", "i64"], ["max_len", "i64"]],
-            "->",
-            ["i64"],
-            ["attrs", "noguard"],
+            "if",
+            ["==", "tg", 2],
+            [
+                "let*",
+                [["so", "i64", ["-", "w", 2]], ["slen", "i64", ["load", "i64", ["i64->ptr", "so"], 8]]],
+                ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 3], 0], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
+                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "so", 16], "slen"]
+            ]
+        ],
+        [
+            "if",
+            ["==", "tg", 3],
+            [
+                "let*",
+                [
+                    ["sv", "val", ["load", "val", ["i64->ptr", ["-", "w", 3]], 8]],
+                    ["so", "i64", ["-", ["val->i64", "sv"], 2]],
+                    ["slen", "i64", ["load", "i64", ["i64->ptr", "so"], 8]]
+                ],
+                ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4096]], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 4], 0], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
+                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "so", 16], "slen"]
+            ]
+        ],
+        [
+            "if",
+            ["==", "tg", 6],
+            [
+                "let*",
+                [
+                    ["bo", "i64", ["-", "w", 6]],
+                    ["sign", "i64", ["load", "i64", ["i64->ptr", "bo"], 8]],
+                    ["nl", "i64", ["load", "i64", ["i64->ptr", "bo"], 16]]
+                ],
+                ["if", ["or", ["<=", "nl", 0], ["u>", "nl", 65536]], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 2], 0], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_i64", "cur_ptr", "sign"], 0], ["ret", -1]],
+                ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "nl"], 0], ["ret", -1]],
+                ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bo", 24], ["shl", "nl", 2]]
+            ]
+        ],
+        [
+            "if",
+            ["==", "tg", 1],
             [
                 "let",
-                [["cp", "ptr", ["alloca", 16]]],
-                ["store", "i64", "cp", 0, "buf"],
-                ["store", "i64", "cp", 8, ["+", "buf", "max_len"]],
-                ["if", ["<", ["call", "rt_w2s_iso_enc_val", ["ptr->i64", "cp"], "v", 0], 0], ["ret", -1]],
-                ["ret", ["-", ["load", "i64", "cp", 0], "buf"]]
+                [["cur", "val", "v"], ["n_el", "i64", 0]],
+                [
+                    "while",
+                    ["==", ["and", ["val->i64", "cur"], 7], 1],
+                    ["set!", "n_el", ["+", "n_el", 1]],
+                    ["if", [">", "n_el", 65536], ["ret", -1]],
+                    ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 5], 0], ["ret", -1]],
+                    [
+                        "let",
+                        [["hd", "val", ["load", "val", ["i64->ptr", ["-", ["val->i64", "cur"], 1]], 8]]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "hd", ["+", "d", 1]], 0], ["ret", -1]]
+                    ],
+                    ["set!", "cur", ["load", "val", ["i64->ptr", ["-", ["val->i64", "cur"], 1]], 16]]
+                ],
+                ["tailcall", "rt_w2s_iso_enc_val", "cur_ptr", "cur", ["+", "d", 1]]
             ]
+        ],
+        [
+            "if",
+            ["==", "tg", 5],
+            [
+                "let*",
+                [
+                    ["obj", "i64", ["-", "w", 5]],
+                    ["hdr", "i64", ["load", "i64", ["i64->ptr", "obj"], 0]],
+                    ["sub", "i64", ["and", "hdr", 248]]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 216],
+                    [
+                        "progn",
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 11], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_i64", "cur_ptr", ["load", "i64", ["i64->ptr", "obj"], 8]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["or", ["==", "sub", 120], ["==", "sub", 152]],
+                    [
+                        "let*",
+                        [
+                            ["totb", "i64", ["shr", "hdr", 8]],
+                            ["nf", "i64", ["shr", ["-", "totb", 16], 3]],
+                            ["tcode", "i64", ["if", ["==", "sub", 120], 13, 14]],
+                            ["tval", "val", ["load", "val", ["i64->ptr", "obj"], 8]]
+                        ],
+                        ["if", ["or", ["<", "nf", 0], ["u>", "nf", 65536]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "nf"], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "tval", ["+", "d", 1]], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "nf", 3]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 104],
+                    [
+                        "let",
+                        [["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]], ["i", "i64", 0]],
+                        ["if", ["or", ["<", "n", 0], ["u>", "n", 65536]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 6], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
+                        [
+                            "while",
+                            ["<", "i", "n"],
+                            [
+                                "let",
+                                [["el", "val", ["loadx", "val", ["i64->ptr", "obj"], "i", 8, 16]]],
+                                ["if", ["<", ["call", "rt_w2s_iso_enc_val", "cur_ptr", "el", ["+", "d", 1]], 0], ["ret", -1]]
+                            ],
+                            ["set!", "i", ["+", "i", 1]]
+                        ],
+                        ["ret", 0]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 168],
+                    [
+                        "let",
+                        [["root", "val", ["load", "val", ["i64->ptr", "obj"], 16]]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 7], 0], ["ret", -1]],
+                        ["if", ["==", ["val->i64", "root"], 7], ["tailcall", "rt_w2s_iso_enc_u32", "cur_ptr", 0]],
+                        [
+                            "let",
+                            [["cnt", "i64", ["call", "rt_w2s_iso_count_hnode", "root", 0]]],
+                            ["if", ["<", "cnt", 0], ["ret", -1]],
+                            ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "cnt"], 0], ["ret", -1]],
+                            ["tailcall", "rt_w2s_iso_enc_hnode", "cur_ptr", "root", 0]
+                        ]
+                    ]
+                ],
+                [
+                    "if",
+                    ["or", ["==", "sub", 136], ["==", "sub", 56]],
+                    [
+                        "let",
+                        [
+                            ["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]],
+                            ["tcode", "i64", ["if", ["==", "sub", 136], 12, 21]]
+                        ],
+                        ["if", ["or", ["<", "n", 0], ["u>", "n", 524288]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "n", 3]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["or", ["==", "sub", 88], ["==", "sub", 184]],
+                    [
+                        "let",
+                        [
+                            ["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]],
+                            ["tcode", "i64", ["if", ["==", "sub", 88], 16, 17]]
+                        ],
+                        ["if", ["or", ["<", "n", 0], ["u>", "n", 1048576]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", "tcode"], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], ["shl", "n", 2]]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 248],
+                    [
+                        "let",
+                        [["n", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]]],
+                        ["if", ["or", ["<", "n", 0], ["u>", "n", 4194304]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 18], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "n"], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "obj", 16], "n"]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 64],
+                    [
+                        "let",
+                        [["bk", "i64", ["load", "i64", ["i64->ptr", "obj"], 8]]],
+                        ["if", ["==", "bk", 7], ["ret", -1]],
+                        [
+                            "let",
+                            [
+                                ["off", "i64", ["load", "i64", ["i64->ptr", "obj"], 16]],
+                                ["slen", "i64", ["load", "i64", ["i64->ptr", "obj"], 24]],
+                                ["bko", "i64", ["-", "bk", 2]]
+                            ],
+                            ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
+                            ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 22], 0], ["ret", -1]],
+                            ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
+                            ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bko", 16, "off"], "slen"]
+                        ]
+                    ]
+                ],
+                [
+                    "if",
+                    ["==", "sub", 200],
+                    [
+                        "let*",
+                        [
+                            ["bk", "val", ["load", "val", ["i64->ptr", "obj"], 8]],
+                            ["off", "i64", ["load", "i64", ["i64->ptr", "obj"], 16]],
+                            ["slen", "i64", ["load", "i64", ["i64->ptr", "obj"], 24]],
+                            ["bko", "i64", ["-", ["val->i64", "bk"], 2]]
+                        ],
+                        ["if", ["or", ["<", "slen", 0], ["u>", "slen", 4194304]], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u8", "cur_ptr", 3], 0], ["ret", -1]],
+                        ["if", ["<", ["call", "rt_w2s_iso_enc_u32", "cur_ptr", "slen"], 0], ["ret", -1]],
+                        ["tailcall", "rt_w2s_iso_enc_bytes", "cur_ptr", ["+", "bko", 16, "off"], "slen"]
+                    ]
+                ]
+            ]
+        ],
+        ["ret", -1]
+    ]], [
+        "routine",
+        "rt_w2s_iso_encode_into",
+        [["v", "val"], ["buf", "i64"], ["max_len", "i64"]],
+        "->",
+        ["i64"],
+        ["attrs", "noguard"],
+        [
+            "let",
+            [["cp", "ptr", ["alloca", 16]]],
+            ["store", "i64", "cp", 0, "buf"],
+            ["store", "i64", "cp", 8, ["+", "buf", "max_len"]],
+            ["if", ["<", ["call", "rt_w2s_iso_enc_val", ["ptr->i64", "cp"], "v", 0], 0], ["ret", -1]],
+            ["ret", ["-", ["load", "i64", "cp", 0], "buf"]]
         ]
-    ]
+    ]]
 }
 
 /// Part 03 of the iso-codec routine bundle assembled by xa-air-rt-w2s-iso-codec-routines: iso_dec_u8/u32/i64.
@@ -1673,396 +1661,373 @@ private func xaAirRtW2sIsoJitSbAnchor() -> Any? {
 /// Child-process branch of rt_b_xa_jit_sandbox_isolated as a single quoted (if (== pid 0) ...)
 /// sexp spliced into part-04. Keeps the exec argv/env setup logic in one place.
 private func xaAirRtW2sIsoJitSbChild() -> Any? {
-    return [
+    return ["if", ["==", "pid", 0], ["let", [
+        ["fd_in", "i64", ["call", "rt_w2s_iso_move_fd_ge2", "p0_rd"]],
+        ["fd_out", "i64", ["call", "rt_w2s_iso_move_fd_ge2", "p1_wr"]]
+    ], [
         "if",
-        ["==", "pid", 0],
+        [
+            "or",
+            ["<", "fd_in", 0],
+            ["<", "fd_out", 0],
+            ["<", ["call", "rt_w2s_iso_dup3_retry", "fd_in", 0], 0],
+            ["<", ["call", "rt_w2s_iso_dup3_retry", "fd_out", 1], 0]
+        ],
+        ["sys-void", "exit_group", 127]
+    ], ["sys-void", "close", 2], ["if", [">", "fd_in", 2], ["sys-void", "close", "fd_in"]], ["if", [">", "fd_out", 2], ["sys-void", "close", "fd_out"]], [
+        "if",
+        ["<", ["sys", "close_range", 3, 4294967295, 0], 0],
         [
             "let",
+            [["cfd", "i64", 3]],
+            ["while", ["<=", "cfd", 1024], ["sys-void", "close", "cfd"], ["set!", "cfd", ["+", "cfd", 1]]]
+        ]
+    ], ["let", [
+        ["av_exec", "ptr", ["alloca", 40]],
+        ["ev_exec", "ptr", ["alloca", 8]],
+        ["notc", "i64", 0],
+        ["argc", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_argc"]], 0]],
+        ["argv_base", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_argv"]], 0]],
+        ["ai", "i64", 1]
+    ], [
+        "while",
+        ["<", "ai", "argc"],
+        [
+            "let",
+            [["ap", "i64", ["load", "i64", ["i64->ptr", ["+", "argv_base", ["shl", "ai", 3]]], 0]]],
+            ["if", ["==", "ap", 0], ["break"]],
             [
-                ["fd_in", "i64", ["call", "rt_w2s_iso_move_fd_ge2", "p0_rd"]],
-                ["fd_out", "i64", ["call", "rt_w2s_iso_move_fd_ge2", "p1_wr"]]
+                "if",
+                [
+                    "!=",
+                    [
+                        "call",
+                        "rt_w2s_cstr_eq",
+                        "ap",
+                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_dashdash"]], 2], 16]
+                    ],
+                    0
+                ],
+                ["break"]
+            ],
+            [
+                "if",
+                [
+                    "!=",
+                    [
+                        "call",
+                        "rt_w2s_cstr_eq",
+                        "ap",
+                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
+                    ],
+                    0
+                ],
+                ["progn", ["set!", "notc", ["or", "notc", 1]], ["set!", "ai", ["+", "ai", 1]], ["continue"]]
+            ],
+            [
+                "if",
+                [
+                    "!=",
+                    [
+                        "call",
+                        "rt_w2s_cstr_eq",
+                        "ap",
+                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
+                    ],
+                    0
+                ],
+                ["progn", ["set!", "notc", ["or", "notc", 2]], ["set!", "ai", ["+", "ai", 1]], ["continue"]]
             ],
             [
                 "if",
                 [
                     "or",
-                    ["<", "fd_in", 0],
-                    ["<", "fd_out", 0],
-                    ["<", ["call", "rt_w2s_iso_dup3_retry", "fd_in", 0], 0],
-                    ["<", ["call", "rt_w2s_iso_dup3_retry", "fd_out", 1], 0]
-                ],
-                ["sys-void", "exit_group", 127]
-            ],
-            ["sys-void", "close", 2],
-            ["if", [">", "fd_in", 2], ["sys-void", "close", "fd_in"]],
-            ["if", [">", "fd_out", 2], ["sys-void", "close", "fd_out"]],
-            [
-                "if",
-                ["<", ["sys", "close_range", 3, 4294967295, 0], 0],
-                [
-                    "let",
-                    [["cfd", "i64", 3]],
-                    ["while", ["<=", "cfd", 1024], ["sys-void", "close", "cfd"], ["set!", "cfd", ["+", "cfd", 1]]]
-                ]
-            ],
-            [
-                "let",
-                [
-                    ["av_exec", "ptr", ["alloca", 40]],
-                    ["ev_exec", "ptr", ["alloca", 8]],
-                    ["notc", "i64", 0],
-                    ["argc", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_argc"]], 0]],
-                    ["argv_base", "i64", ["load", "i64", ["i64->ptr", ["sym-addr", "rt_cli_argv"]], 0]],
-                    ["ai", "i64", 1]
-                ],
-                [
-                    "while",
-                    ["<", "ai", "argc"],
                     [
-                        "let",
-                        [["ap", "i64", ["load", "i64", ["i64->ptr", ["+", "argv_base", ["shl", "ai", 3]]], 0]]],
-                        ["if", ["==", "ap", 0], ["break"]],
+                        "!=",
                         [
-                            "if",
-                            [
-                                "!=",
-                                [
-                                    "call",
-                                    "rt_w2s_cstr_eq",
-                                    "ap",
-                                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_dashdash"]], 2], 16]
-                                ],
-                                0
-                            ],
-                            ["break"]
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_call"]], 2], 16]
                         ],
-                        [
-                            "if",
-                            [
-                                "!=",
-                                [
-                                    "call",
-                                    "rt_w2s_cstr_eq",
-                                    "ap",
-                                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
-                                ],
-                                0
-                            ],
-                            ["progn", ["set!", "notc", ["or", "notc", 1]], ["set!", "ai", ["+", "ai", 1]], ["continue"]]
-                        ],
-                        [
-                            "if",
-                            [
-                                "!=",
-                                [
-                                    "call",
-                                    "rt_w2s_cstr_eq",
-                                    "ap",
-                                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
-                                ],
-                                0
-                            ],
-                            ["progn", ["set!", "notc", ["or", "notc", 2]], ["set!", "ai", ["+", "ai", 1]], ["continue"]]
-                        ],
-                        [
-                            "if",
-                            [
-                                "or",
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_call"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_args"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_arg"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_intarg"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_farg"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_farg2"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_larg"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_lman"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_out"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_oelf"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_ohex"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_jit"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_gcsz"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_gcth"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_bench"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rinit"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rstep"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rrep"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_tsep"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_sfile"]], 2], 16]
-                                    ],
-                                    0
-                                ],
-                                [
-                                    "!=",
-                                    [
-                                        "call",
-                                        "rt_w2s_cstr_eq",
-                                        "ap",
-                                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_s"]], 2], 16]
-                                    ],
-                                    0
-                                ]
-                            ],
-                            ["set!", "ai", ["+", "ai", 2]],
-                            ["set!", "ai", ["+", "ai", 1]]
-                        ]
-                    ]
-                ],
-                [
-                    "store",
-                    "i64",
-                    "av_exec",
-                    0,
-                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_self_exe"]], 2], 16]
-                ],
-                [
-                    "store",
-                    "i64",
-                    "av_exec",
-                    8,
-                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_worker_flag"]], 2], 16]
-                ],
-                [
-                    "if",
-                    ["==", "notc", 3],
-                    [
-                        "progn",
-                        [
-                            "store",
-                            "i64",
-                            "av_exec",
-                            16,
-                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
-                        ],
-                        [
-                            "store",
-                            "i64",
-                            "av_exec",
-                            24,
-                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
-                        ],
-                        ["store", "i64", "av_exec", 32, 0]
+                        0
                     ],
                     [
-                        "if",
-                        ["==", "notc", 1],
+                        "!=",
                         [
-                            "progn",
-                            [
-                                "store",
-                                "i64",
-                                "av_exec",
-                                16,
-                                ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
-                            ],
-                            ["store", "i64", "av_exec", 24, 0]
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_args"]], 2], 16]
                         ],
+                        0
+                    ],
+                    [
+                        "!=",
                         [
-                            "if",
-                            ["==", "notc", 2],
-                            [
-                                "progn",
-                                [
-                                    "store",
-                                    "i64",
-                                    "av_exec",
-                                    16,
-                                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
-                                ],
-                                ["store", "i64", "av_exec", 24, 0]
-                            ],
-                            ["store", "i64", "av_exec", 16, 0]
-                        ]
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_arg"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_intarg"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_farg"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_farg2"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_larg"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_lman"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_out"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_oelf"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_ohex"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_jit"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_gcsz"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_gcth"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_bench"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rinit"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rstep"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_rrep"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_tsep"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_sfile"]], 2], 16]
+                        ],
+                        0
+                    ],
+                    [
+                        "!=",
+                        [
+                            "call",
+                            "rt_w2s_cstr_eq",
+                            "ap",
+                            ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_f_s"]], 2], 16]
+                        ],
+                        0
                     ]
                 ],
-                ["store", "i64", "ev_exec", 0, 0],
-                [
-                    "sys-void",
-                    "execve",
-                    ["load", "i64", "av_exec", 0],
-                    ["ptr->i64", "av_exec"],
-                    ["ptr->i64", "ev_exec"]
-                ],
-                ["sys-void", "exit_group", 127]
+                ["set!", "ai", ["+", "ai", 2]],
+                ["set!", "ai", ["+", "ai", 1]]
             ]
         ]
-    ]
+    ], [
+        "store",
+        "i64",
+        "av_exec",
+        0,
+        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_self_exe"]], 2], 16]
+    ], [
+        "store",
+        "i64",
+        "av_exec",
+        8,
+        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_worker_flag"]], 2], 16]
+    ], [
+        "if",
+        ["==", "notc", 3],
+        [
+            "progn",
+            [
+                "store",
+                "i64",
+                "av_exec",
+                16,
+                ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
+            ],
+            [
+                "store",
+                "i64",
+                "av_exec",
+                24,
+                ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
+            ],
+            ["store", "i64", "av_exec", 32, 0]
+        ],
+        [
+            "if",
+            ["==", "notc", 1],
+            [
+                "progn",
+                [
+                    "store",
+                    "i64",
+                    "av_exec",
+                    16,
+                    ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_notc_flag"]], 2], 16]
+                ],
+                ["store", "i64", "av_exec", 24, 0]
+            ],
+            [
+                "if",
+                ["==", "notc", 2],
+                [
+                    "progn",
+                    [
+                        "store",
+                        "i64",
+                        "av_exec",
+                        16,
+                        ["+", ["-", ["val->i64", ["data", "rt_d_w2s_iso_strict_flag"]], 2], 16]
+                    ],
+                    ["store", "i64", "av_exec", 24, 0]
+                ],
+                ["store", "i64", "av_exec", 16, 0]
+            ]
+        ]
+    ], ["store", "i64", "ev_exec", 0, 0], [
+        "sys-void",
+        "execve",
+        ["load", "i64", "av_exec", 0],
+        ["ptr->i64", "av_exec"],
+        ["ptr->i64", "ev_exec"]
+    ], ["sys-void", "exit_group", 127]]]]
 }
 
 /// First three body expressions of the parent coordinator's (let ((deadline ...)) ...) block:
@@ -2296,241 +2261,230 @@ private func xaAirRtW2sIsoJitSbParent() -> Any? {
 /// decode tail, and the parent (let ((deadline ...)) ...) wrapper); the emitted (routine ...) s-expression
 /// is byte-identical to the pre-split form so wire/seccomp semantics and syscall numbers are preserved.
 private func xaAirRtW2sIsoPart04() -> Any? {
-    return [
+    return [["routine", "rt_b_xa_jit_sandbox_isolated", [["argc", "i64"], ["argv", "ptr"]], "->", ["val"], [
+        "let",
+        [["sb", "i64", ["tc-load", "sandbox"]]],
         [
-            "routine",
-            "rt_b_xa_jit_sandbox_isolated",
-            [["argc", "i64"], ["argv", "ptr"]],
-            "->",
-            ["val"],
-            [
-                "let",
-                [["sb", "i64", ["tc-load", "sandbox"]]],
-                [
-                    "if",
-                    ["or", ["==", "sb", 2], ["==", "sb", 1]],
-                    ["progn", ["call-void", "rt_sb_cap_err"], ["ret", [nil]]]
-                ]
-            ],
+            "if",
+            ["or", ["==", "sb", 2], ["==", "sb", 1]],
+            ["progn", ["call-void", "rt_sb_cap_err"], ["ret", [nil]]]
+        ]
+    ], [
+        "if",
+        ["and", ["!=", "argc", 6], ["!=", "argc", 7]],
+        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_arity"]]
+    ], [
+        "let*",
+        [
+            ["av", "i64", ["ptr->i64", "argv"]],
+            ["forms", "val", ["loadx", "val", ["i64->ptr", "av"], 0, 8, 0]],
+            ["fn_name", "val", ["loadx", "val", ["i64->ptr", "av"], 1, 8, 0]],
+            ["fn_args", "val", ["loadx", "val", ["i64->ptr", "av"], 2, 8, 0]],
+            ["caps", "val", ["loadx", "val", ["i64->ptr", "av"], 3, 8, 0]],
+            ["mem_v", "val", ["loadx", "val", ["i64->ptr", "av"], 4, 8, 0]],
+            ["steps_v", "val", ["loadx", "val", ["i64->ptr", "av"], 5, 8, 0]]
+        ],
+        [
+            "let*",
+            [["fw", "i64", ["val->i64", "forms"]], ["ftg", "i64", ["and", "fw", 7]]],
             [
                 "if",
-                ["and", ["!=", "argc", 6], ["!=", "argc", 7]],
-                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_arity"]]
+                ["and", ["!=", "fw", 7], ["!=", "ftg", 1]],
+                [
+                    "if",
+                    ["or", ["!=", "ftg", 2], ["u>", ["load", "i64", ["i64->ptr", ["-", "fw", 2]], 8], 1048576]],
+                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_forms"]]
+                ]
+            ]
+        ],
+        [
+            "let",
+            [["fnw", "i64", ["val->i64", "fn_name"]]],
+            [
+                "if",
+                ["!=", ["and", "fnw", 7], 2],
+                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fn"]]
             ],
             [
                 "let*",
                 [
-                    ["av", "i64", ["ptr->i64", "argv"]],
-                    ["forms", "val", ["loadx", "val", ["i64->ptr", "av"], 0, 8, 0]],
-                    ["fn_name", "val", ["loadx", "val", ["i64->ptr", "av"], 1, 8, 0]],
-                    ["fn_args", "val", ["loadx", "val", ["i64->ptr", "av"], 2, 8, 0]],
-                    ["caps", "val", ["loadx", "val", ["i64->ptr", "av"], 3, 8, 0]],
-                    ["mem_v", "val", ["loadx", "val", ["i64->ptr", "av"], 4, 8, 0]],
-                    ["steps_v", "val", ["loadx", "val", ["i64->ptr", "av"], 5, 8, 0]]
+                    ["fno", "i64", ["-", "fnw", 2]],
+                    ["fnlen", "i64", ["load", "i64", ["i64->ptr", "fno"], 8]],
+                    ["i", "i64", 0]
                 ],
                 [
-                    "let*",
-                    [["fw", "i64", ["val->i64", "forms"]], ["ftg", "i64", ["and", "fw", 7]]],
-                    [
-                        "if",
-                        ["and", ["!=", "fw", 7], ["!=", "ftg", 1]],
-                        [
-                            "if",
-                            ["or", ["!=", "ftg", 2], ["u>", ["load", "i64", ["i64->ptr", ["-", "fw", 2]], 8], 1048576]],
-                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_forms"]]
-                        ]
-                    ]
+                    "if",
+                    ["or", ["<", "fnlen", 1], [">", "fnlen", 255]],
+                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fn"]]
                 ],
                 [
-                    "let",
-                    [["fnw", "i64", ["val->i64", "fn_name"]]],
+                    "while",
+                    ["<", "i", "fnlen"],
                     [
                         "if",
-                        ["!=", ["and", "fnw", 7], 2],
+                        ["==", ["zext", "i64", ["load", "i8", ["i64->ptr", ["+", "fno", 16]], "i"]], 0],
                         ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fn"]]
                     ],
-                    [
-                        "let*",
-                        [
-                            ["fno", "i64", ["-", "fnw", 2]],
-                            ["fnlen", "i64", ["load", "i64", ["i64->ptr", "fno"], 8]],
-                            ["i", "i64", 0]
-                        ],
-                        [
-                            "if",
-                            ["or", ["<", "fnlen", 1], [">", "fnlen", 255]],
-                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fn"]]
-                        ],
-                        [
-                            "while",
-                            ["<", "i", "fnlen"],
-                            [
-                                "if",
-                                ["==", ["zext", "i64", ["load", "i8", ["i64->ptr", ["+", "fno", 16]], "i"]], 0],
-                                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fn"]]
-                            ],
-                            ["set!", "i", ["+", "i", 1]]
-                        ]
-                    ]
-                ],
+                    ["set!", "i", ["+", "i", 1]]
+                ]
+            ]
+        ],
+        [
+            "let",
+            [["aw", "i64", ["val->i64", "fn_args"]]],
+            [
+                "if",
+                ["and", ["!=", "aw", 7], ["!=", ["and", "aw", 7], 1]],
+                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_args"]]
+            ]
+        ],
+        [
+            "let",
+            [["cw", "i64", ["val->i64", "caps"]]],
+            [
+                "if",
+                ["!=", "cw", 7],
                 [
-                    "let",
-                    [["aw", "i64", ["val->i64", "fn_args"]]],
+                    "progn",
                     [
                         "if",
-                        ["and", ["!=", "aw", 7], ["!=", ["and", "aw", 7], 1]],
-                        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_args"]]
-                    ]
-                ],
-                [
-                    "let",
-                    [["cw", "i64", ["val->i64", "caps"]]],
-                    [
-                        "if",
-                        ["!=", "cw", 7],
-                        [
-                            "progn",
-                            [
-                                "if",
-                                ["!=", ["and", "cw", 7], 2],
-                                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_caps"]]
-                            ],
-                            [
-                                "let",
-                                [["co", "ptr", ["i64->ptr", ["-", "cw", 2]]]],
-                                [
-                                    "if",
-                                    [
-                                        "or",
-                                        ["!=", ["load", "i64", "co", 8], 4],
-                                        ["!=", ["zext", "i64", ["load", "i32", "co", 16]], 1701736302]
-                                    ],
-                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_caps"]]
-                                ]
-                            ]
-                        ]
-                    ]
-                ],
-                [
-                    "let",
-                    [["mw", "i64", ["val->i64", "mem_v"]], ["sw", "i64", ["val->i64", "steps_v"]]],
-                    [
-                        "if",
-                        ["or", ["!=", ["and", "mw", 7], 0], ["!=", ["and", "sw", 7], 0]],
-                        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
+                        ["!=", ["and", "cw", 7], 2],
+                        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_caps"]]
                     ],
                     [
                         "let",
-                        [["mb", "i64", ["sar", "mw", 3]], ["ms", "i64", ["sar", "sw", 3]], ["tmo_ms", "i64", 5000]],
+                        [["co", "ptr", ["i64->ptr", ["-", "cw", 2]]]],
                         [
                             "if",
-                            ["or", ["<", "mb", 1], [">", "mb", 67108864], ["<", "ms", 1], [">", "ms", 1000000000]],
+                            [
+                                "or",
+                                ["!=", ["load", "i64", "co", 8], 4],
+                                ["!=", ["zext", "i64", ["load", "i32", "co", 16]], 1701736302]
+                            ],
+                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_caps"]]
+                        ]
+                    ]
+                ]
+            ]
+        ],
+        [
+            "let",
+            [["mw", "i64", ["val->i64", "mem_v"]], ["sw", "i64", ["val->i64", "steps_v"]]],
+            [
+                "if",
+                ["or", ["!=", ["and", "mw", 7], 0], ["!=", ["and", "sw", 7], 0]],
+                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
+            ],
+            [
+                "let",
+                [["mb", "i64", ["sar", "mw", 3]], ["ms", "i64", ["sar", "sw", 3]], ["tmo_ms", "i64", 5000]],
+                [
+                    "if",
+                    ["or", ["<", "mb", 1], [">", "mb", 67108864], ["<", "ms", 1], [">", "ms", 1000000000]],
+                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
+                ],
+                [
+                    "if",
+                    ["==", "argc", 7],
+                    [
+                        "let",
+                        [["tw", "i64", ["val->i64", ["loadx", "val", ["i64->ptr", "av"], 6, 8, 0]]]],
+                        [
+                            "if",
+                            ["!=", ["and", "tw", 7], 0],
                             ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
                         ],
+                        ["set!", "tmo_ms", ["sar", "tw", 3]],
                         [
                             "if",
-                            ["==", "argc", 7],
-                            [
-                                "let",
-                                [["tw", "i64", ["val->i64", ["loadx", "val", ["i64->ptr", "av"], 6, 8, 0]]]],
-                                [
-                                    "if",
-                                    ["!=", ["and", "tw", 7], 0],
-                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
-                                ],
-                                ["set!", "tmo_ms", ["sar", "tw", 3]],
-                                [
-                                    "if",
-                                    ["or", ["<", "tmo_ms", 1], [">", "tmo_ms", 60000]],
-                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
-                                ]
-                            ]
+                            ["or", ["<", "tmo_ms", 1], [">", "tmo_ms", 60000]],
+                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_limits"]]
+                        ]
+                    ]
+                ],
+                [
+                    "let*",
+                    [["req_p", "i64", ["call", "rt_alloc", 56]], ["req_pp", "ptr", ["i64->ptr", "req_p"]]],
+                    ["store", "i64", "req_pp", 0, 14440],
+                    ["store", "i64", "req_pp", 8, 5],
+                    ["storex", "val", "req_pp", 0, 8, 16, "forms"],
+                    ["storex", "val", "req_pp", 1, 8, 16, "fn_name"],
+                    ["storex", "val", "req_pp", 2, 8, 16, "fn_args"],
+                    ["storex", "val", "req_pp", 3, 8, 16, "mem_v"],
+                    ["storex", "val", "req_pp", 4, 8, 16, "steps_v"],
+                    ["call-void", "rt_ext_bytes_prescan_no_host", ["val->i64", "fn_args"]],
+                    [
+                        "let*",
+                        [
+                            ["req", "val", ["i64->val", ["or", "req_p", 5]]],
+                            ["ipc_buf", "i64", ["sys", "mmap", 0, 4198400, 3, 34, -1, 0]]
                         ],
                         [
-                            "let*",
-                            [["req_p", "i64", ["call", "rt_alloc", 56]], ["req_pp", "ptr", ["i64->ptr", "req_p"]]],
-                            ["store", "i64", "req_pp", 0, 14440],
-                            ["store", "i64", "req_pp", 8, 5],
-                            ["storex", "val", "req_pp", 0, 8, 16, "forms"],
-                            ["storex", "val", "req_pp", 1, 8, 16, "fn_name"],
-                            ["storex", "val", "req_pp", 2, 8, 16, "fn_args"],
-                            ["storex", "val", "req_pp", 3, 8, 16, "mem_v"],
-                            ["storex", "val", "req_pp", 4, 8, 16, "steps_v"],
-                            ["call-void", "rt_ext_bytes_prescan_no_host", ["val->i64", "fn_args"]],
+                            "if",
+                            ["or", ["<=", "ipc_buf", 0], ["u>", "ipc_buf", -4096]],
+                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_enc"]]
+                        ],
+                        [
+                            "let",
+                            [["enc_len", "i64", ["call", "rt_w2s_iso_encode_into", "req", ["+", "ipc_buf", 24], 4194304]]],
                             [
-                                "let*",
+                                "if",
+                                ["or", ["<=", "enc_len", 0], ["u>", "enc_len", 4194304]],
                                 [
-                                    ["req", "val", ["i64->val", ["or", "req_p", 5]]],
-                                    ["ipc_buf", "i64", ["sys", "mmap", 0, 4198400, 3, 34, -1, 0]]
+                                    "progn",
+                                    ["sys-void", "munmap", "ipc_buf", 4198400],
+                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_enc"]]
+                                ]
+                            ],
+                            [
+                                "let",
+                                [["p0", "i64", ["ptr->i64", ["alloca", 8]]], ["p1", "i64", ["ptr->i64", ["alloca", 8]]]],
+                                [
+                                    "if",
+                                    ["<", ["sys", "pipe2", "p0", 524288], 0],
+                                    [
+                                        "progn",
+                                        ["sys-void", "munmap", "ipc_buf", 4198400],
+                                        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_pipe"]]
+                                    ]
                                 ],
                                 [
                                     "if",
-                                    ["or", ["<=", "ipc_buf", 0], ["u>", "ipc_buf", -4096]],
-                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_enc"]]
+                                    ["<", ["sys", "pipe2", "p1", 524288], 0],
+                                    [
+                                        "progn",
+                                        ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 0]]],
+                                        ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 4]]],
+                                        ["sys-void", "munmap", "ipc_buf", 4198400],
+                                        ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_pipe"]]
+                                    ]
                                 ],
                                 [
-                                    "let",
-                                    [["enc_len", "i64", ["call", "rt_w2s_iso_encode_into", "req", ["+", "ipc_buf", 24], 4194304]]],
+                                    "let*",
                                     [
-                                        "if",
-                                        ["or", ["<=", "enc_len", 0], ["u>", "enc_len", 4194304]],
-                                        [
-                                            "progn",
-                                            ["sys-void", "munmap", "ipc_buf", 4198400],
-                                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_enc"]]
-                                        ]
+                                        ["p0_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 0]]],
+                                        ["p0_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 4]]],
+                                        ["p1_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p1"], 0]]],
+                                        ["p1_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p1"], 4]]],
+                                        ["pid", "i64", ["sys", "clone", 17, 0, 0, 0, 0]]
                                     ],
                                     [
-                                        "let",
-                                        [["p0", "i64", ["ptr->i64", ["alloca", 8]]], ["p1", "i64", ["ptr->i64", ["alloca", 8]]]],
+                                        "if",
+                                        ["<", "pid", 0],
                                         [
-                                            "if",
-                                            ["<", ["sys", "pipe2", "p0", 524288], 0],
-                                            [
-                                                "progn",
-                                                ["sys-void", "munmap", "ipc_buf", 4198400],
-                                                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_pipe"]]
-                                            ]
-                                        ],
-                                        [
-                                            "if",
-                                            ["<", ["sys", "pipe2", "p1", 524288], 0],
-                                            [
-                                                "progn",
-                                                ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 0]]],
-                                                ["sys-void", "close", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 4]]],
-                                                ["sys-void", "munmap", "ipc_buf", 4198400],
-                                                ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_pipe"]]
-                                            ]
-                                        ],
-                                        [
-                                            "let*",
-                                            [
-                                                ["p0_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 0]]],
-                                                ["p0_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p0"], 4]]],
-                                                ["p1_rd", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p1"], 0]]],
-                                                ["p1_wr", "i64", ["sext", "i64", ["load", "i32", ["i64->ptr", "p1"], 4]]],
-                                                ["pid", "i64", ["sys", "clone", 17, 0, 0, 0, 0]]
-                                            ],
-                                            [
-                                                "if",
-                                                ["<", "pid", 0],
-                                                [
-                                                    "progn",
-                                                    ["sys-void", "close", "p0_rd"],
-                                                    ["sys-void", "close", "p0_wr"],
-                                                    ["sys-void", "close", "p1_rd"],
-                                                    ["sys-void", "close", "p1_wr"],
-                                                    ["sys-void", "munmap", "ipc_buf", 4198400],
-                                                    ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fork"]]
-                                                ]
-                                            ],
-                                            xaAirRtW2sIsoJitSbChild(),
+                                            "progn",
                                             ["sys-void", "close", "p0_rd"],
+                                            ["sys-void", "close", "p0_wr"],
+                                            ["sys-void", "close", "p1_rd"],
                                             ["sys-void", "close", "p1_wr"],
-                                            xaAirRtW2sIsoJitSbParent()
+                                            ["sys-void", "munmap", "ipc_buf", 4198400],
+                                            ["tailcall", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_fork"]]
                                         ]
-                                    ]
+                                    ],
+                                    xaAirRtW2sIsoJitSbChild(),
+                                    ["sys-void", "close", "p0_rd"],
+                                    ["sys-void", "close", "p1_wr"],
+                                    xaAirRtW2sIsoJitSbParent()
                                 ]
                             ]
                         ]
@@ -2538,7 +2492,7 @@ private func xaAirRtW2sIsoPart04() -> Any? {
                 ]
             ]
         ]
-    ]
+    ]]]
 }
 
 /// Part 05 of the iso routine bundle assembled by xa-air-rt-w2s-iso-routines: iso_set_rlimit, iso_prctl.
@@ -2582,263 +2536,195 @@ private func xaAirRtW2sIsoPart05() -> Any? {
 
 /// Part 06 of the iso routine bundle assembled by xa-air-rt-w2s-iso-routines: rt_sandbox_worker_main.
 private func xaAirRtW2sIsoPart06() -> Any? {
-    return [
+    return [["routine", "rt_sandbox_worker_main", nil, "->", nil, ["attrs", "noreturn"], ["call-void", "rt_w2s_iso_set_rlimit", 4, 0], ["call-void", "rt_w2s_iso_set_rlimit", 1, 0], ["call-void", "rt_w2s_iso_set_rlimit", 6, 0], ["call-void", "rt_w2s_iso_set_rlimit", 7, 4], ["call-void", "rt_w2s_iso_set_rlimit", 0, 60], ["call-void", "rt_w2s_iso_set_rlimit", 9, 536870912], ["call-void", "rt_w2s_iso_prctl", 1, 9], ["call-void", "rt_w2s_iso_prctl", 4, 0], ["call-void", "rt_w2s_iso_prctl", 38, 1], [
+        "let*",
         [
-            "routine",
-            "rt_sandbox_worker_main",
-            nil,
-            "->",
-            nil,
-            ["attrs", "noreturn"],
-            ["call-void", "rt_w2s_iso_set_rlimit", 4, 0],
-            ["call-void", "rt_w2s_iso_set_rlimit", 1, 0],
-            ["call-void", "rt_w2s_iso_set_rlimit", 6, 0],
-            ["call-void", "rt_w2s_iso_set_rlimit", 7, 4],
-            ["call-void", "rt_w2s_iso_set_rlimit", 0, 60],
-            ["call-void", "rt_w2s_iso_set_rlimit", 9, 536870912],
-            ["call-void", "rt_w2s_iso_prctl", 1, 9],
-            ["call-void", "rt_w2s_iso_prctl", 4, 0],
-            ["call-void", "rt_w2s_iso_prctl", 38, 1],
+            ["bpf_buf", "ptr", ["alloca", 512]],
+            ["n_insns", "i64", ["call", "rt_build_seccomp_bpf", "bpf_buf", ["arch-id"]]],
+            ["prog", "ptr", ["alloca", 16]]
+        ],
+        ["store", "i16", "prog", 0, ["trunc", "i16", "n_insns"]],
+        ["store", "i64", "prog", 8, ["ptr->i64", "bpf_buf"]],
+        [
+            "if",
+            ["!=", ["sys", "seccomp", 1, 0, ["ptr->i64", "prog"]], 0],
+            ["sys-void", "exit_group", 123]
+        ]
+    ], ["let", [["ipc_buf", "i64", ["sys", "mmap", 0, 4198400, 3, 34, -1, 0]]], ["if", ["or", ["<=", "ipc_buf", 0], ["u>", "ipc_buf", -4096]], ["sys-void", "exit_group", 1]], [
+        "if",
+        ["==", ["call", "rt_w2s_iso_read_exact", 0, ["+", "ipc_buf", 20], 4], 0],
+        ["sys-void", "exit_group", 1]
+    ], ["let", [["req_len", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", ["+", "ipc_buf", 20]], 0]]]], ["if", ["or", ["<", "req_len", 1], ["u>", "req_len", 4194304]], ["sys-void", "exit_group", 1]], [
+        "if",
+        ["==", ["call", "rt_w2s_iso_read_exact", 0, ["+", "ipc_buf", 24], "req_len"], 0],
+        ["sys-void", "exit_group", 1]
+    ], ["let*", [
+        ["ok_i", "i64", ["ptr->i64", ["alloca", 8]]],
+        ["req", "val", ["call", "rt_w2s_iso_decode_from", ["+", "ipc_buf", 24], "req_len", "ok_i"]]
+    ], ["if", ["==", ["load", "i64", ["i64->ptr", "ok_i"], 0], 0], ["sys-void", "exit_group", 1]], [
+        "let",
+        [["rw", "i64", ["val->i64", "req"]]],
+        ["if", ["!=", ["and", "rw", 7], 5], ["sys-void", "exit_group", 1]],
+        [
+            "let",
+            [["rp", "ptr", ["i64->ptr", ["-", "rw", 5]]]],
+            [
+                "if",
+                ["or", ["!=", ["and", ["load", "i64", "rp", 0], 248], 104], ["!=", ["load", "i64", "rp", 8], 5]],
+                ["sys-void", "exit_group", 1]
+            ],
             [
                 "let*",
                 [
-                    ["bpf_buf", "ptr", ["alloca", 512]],
-                    ["n_insns", "i64", ["call", "rt_build_seccomp_bpf", "bpf_buf", ["arch-id"]]],
-                    ["prog", "ptr", ["alloca", 16]]
-                ],
-                ["store", "i16", "prog", 0, ["trunc", "i16", "n_insns"]],
-                ["store", "i64", "prog", 8, ["ptr->i64", "bpf_buf"]],
-                [
-                    "if",
-                    ["!=", ["sys", "seccomp", 1, 0, ["ptr->i64", "prog"]], 0],
-                    ["sys-void", "exit_group", 123]
-                ]
-            ],
-            [
-                "let",
-                [["ipc_buf", "i64", ["sys", "mmap", 0, 4198400, 3, 34, -1, 0]]],
-                ["if", ["or", ["<=", "ipc_buf", 0], ["u>", "ipc_buf", -4096]], ["sys-void", "exit_group", 1]],
-                [
-                    "if",
-                    ["==", ["call", "rt_w2s_iso_read_exact", 0, ["+", "ipc_buf", 20], 4], 0],
-                    ["sys-void", "exit_group", 1]
+                    ["forms", "val", ["load", "val", "rp", 16]],
+                    ["fn_name", "val", ["load", "val", "rp", 24]],
+                    ["fn_args", "val", ["load", "val", "rp", 32]],
+                    ["mem_v", "val", ["load", "val", "rp", 40]],
+                    ["mem_v_orig", "val", "mem_v"],
+                    ["steps_v", "val", ["load", "val", "rp", 48]],
+                    ["rep", "val", [nil]],
+                    ["parse_err", "i64", 0]
                 ],
                 [
-                    "let",
-                    [["req_len", "i64", ["zext", "i64", ["load", "i32", ["i64->ptr", ["+", "ipc_buf", 20]], 0]]]],
-                    ["if", ["or", ["<", "req_len", 1], ["u>", "req_len", 4194304]], ["sys-void", "exit_group", 1]],
+                    "if",
+                    ["==", ["and", ["val->i64", "forms"], 7], 2],
                     [
-                        "if",
-                        ["==", ["call", "rt_w2s_iso_read_exact", 0, ["+", "ipc_buf", 24], "req_len"], 0],
-                        ["sys-void", "exit_group", 1]
-                    ],
-                    [
-                        "let*",
+                        "let",
                         [
-                            ["ok_i", "i64", ["ptr->i64", ["alloca", 8]]],
-                            ["req", "val", ["call", "rt_w2s_iso_decode_from", ["+", "ipc_buf", 24], "req_len", "ok_i"]]
+                            ["fo", "ptr", ["i64->ptr", ["-", ["val->i64", "forms"], 2]]],
+                            ["mw", "i64", ["val->i64", "mem_v"]],
+                            ["sw", "i64", ["val->i64", "steps_v"]]
                         ],
-                        ["if", ["==", ["load", "i64", ["i64->ptr", "ok_i"], 0], 0], ["sys-void", "exit_group", 1]],
+                        [
+                            "if",
+                            [
+                                "or",
+                                ["u>", ["load", "i64", "fo", 8], 1048576],
+                                ["!=", ["and", "mw", 7], 0],
+                                ["!=", ["and", "sw", 7], 0]
+                            ],
+                            ["sys-void", "exit_group", 1]
+                        ],
                         [
                             "let",
-                            [["rw", "i64", ["val->i64", "req"]]],
-                            ["if", ["!=", ["and", "rw", 7], 5], ["sys-void", "exit_group", 1]],
+                            [["mb", "i64", ["sar", "mw", 3]], ["ms", "i64", ["sar", "sw", 3]]],
+                            [
+                                "if",
+                                ["or", ["<", "mb", 1], [">", "mb", 67108864], ["<", "ms", 1], [">", "ms", 1000000000]],
+                                ["sys-void", "exit_group", 1]
+                            ],
                             [
                                 "let",
-                                [["rp", "ptr", ["i64->ptr", ["-", "rw", 5]]]],
                                 [
-                                    "if",
-                                    ["or", ["!=", ["and", ["load", "i64", "rp", 0], 248], 104], ["!=", ["load", "i64", "rp", 8], 5]],
-                                    ["sys-void", "exit_group", 1]
+                                    ["pav", "ptr", ["alloca", 8]],
+                                    ["tc", "i64", ["tc-load", "base"]],
+                                    ["cur_hp", "i64", ["hp-get"]],
+                                    ["cur_hl", "i64", ["hl-get"]]
                                 ],
+                                ["store", "i64", ["i64->ptr", ["+", "tc", 408]], 0, "cur_hp"],
+                                ["store", "i64", ["i64->ptr", ["+", "tc", 368]], 0, "cur_hl"],
+                                ["store", "i64", ["i64->ptr", ["+", "tc", 416]], 0, 0],
+                                ["store", "i64", ["i64->ptr", ["+", "tc", 424]], 0, 0],
                                 [
-                                    "let*",
+                                    "let",
+                                    [["end_mb", "i64", ["+", "cur_hp", "mb"]]],
+                                    ["if", ["and", ["u>=", "end_mb", "cur_hp"], ["u<", "end_mb", "cur_hl"]], ["hl-set", "end_mb"]]
+                                ],
+                                ["store", "val", "pav", 0, "forms"],
+                                [
+                                    "let",
                                     [
-                                        ["forms", "val", ["load", "val", "rp", 16]],
-                                        ["fn_name", "val", ["load", "val", "rp", 24]],
-                                        ["fn_args", "val", ["load", "val", "rp", 32]],
-                                        ["mem_v", "val", ["load", "val", "rp", 40]],
-                                        ["mem_v_orig", "val", "mem_v"],
-                                        ["steps_v", "val", ["load", "val", "rp", 48]],
-                                        ["rep", "val", [nil]],
-                                        ["parse_err", "i64", 0]
-                                    ],
-                                    [
-                                        "if",
-                                        ["==", ["and", ["val->i64", "forms"], 7], 2],
                                         [
-                                            "let",
+                                            "pres",
+                                            "val",
                                             [
-                                                ["fo", "ptr", ["i64->ptr", ["-", ["val->i64", "forms"], 2]]],
-                                                ["mw", "i64", ["val->i64", "mem_v"]],
-                                                ["sw", "i64", ["val->i64", "steps_v"]]
-                                            ],
-                                            [
-                                                "if",
-                                                [
-                                                    "or",
-                                                    ["u>", ["load", "i64", "fo", 8], 1048576],
-                                                    ["!=", ["and", "mw", 7], 0],
-                                                    ["!=", ["and", "sw", 7], 0]
-                                                ],
-                                                ["sys-void", "exit_group", 1]
-                                            ],
-                                            [
-                                                "let",
-                                                [["mb", "i64", ["sar", "mw", 3]], ["ms", "i64", ["sar", "sw", 3]]],
-                                                [
-                                                    "if",
-                                                    ["or", ["<", "mb", 1], [">", "mb", 67108864], ["<", "ms", 1], [">", "ms", 1000000000]],
-                                                    ["sys-void", "exit_group", 1]
-                                                ],
-                                                [
-                                                    "let",
-                                                    [
-                                                        ["pav", "ptr", ["alloca", 8]],
-                                                        ["tc", "i64", ["tc-load", "base"]],
-                                                        ["cur_hp", "i64", ["hp-get"]],
-                                                        ["cur_hl", "i64", ["hl-get"]]
-                                                    ],
-                                                    ["store", "i64", ["i64->ptr", ["+", "tc", 408]], 0, "cur_hp"],
-                                                    ["store", "i64", ["i64->ptr", ["+", "tc", 368]], 0, "cur_hl"],
-                                                    ["store", "i64", ["i64->ptr", ["+", "tc", 416]], 0, 0],
-                                                    ["store", "i64", ["i64->ptr", ["+", "tc", 424]], 0, 0],
-                                                    [
-                                                        "let",
-                                                        [["end_mb", "i64", ["+", "cur_hp", "mb"]]],
-                                                        ["if", ["and", ["u>=", "end_mb", "cur_hp"], ["u<", "end_mb", "cur_hl"]], ["hl-set", "end_mb"]]
-                                                    ],
-                                                    ["store", "val", "pav", 0, "forms"],
-                                                    [
-                                                        "let",
-                                                        [
-                                                            [
-                                                                "pres",
-                                                                "val",
-                                                                [
-                                                                    "call-rt",
-                                                                    "rt_jit_invoke_tramp",
-                                                                    ["sym-addr", "rt_parse_lisp"],
-                                                                    1,
-                                                                    ["ptr->i64", "pav"],
-                                                                    2,
-                                                                    "ms",
-                                                                    "mb",
-                                                                    0
-                                                                ]
-                                                            ],
-                                                            ["orig_hl", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 368]], 0]]
-                                                        ],
-                                                        ["if", ["!=", "orig_hl", 0], ["hl-set", "orig_hl"]],
-                                                        [
-                                                            "let*",
-                                                            [
-                                                                ["prp", "ptr", ["i64->ptr", ["-", ["val->i64", "pres"], 5]]],
-                                                                ["ptag", "val", ["load", "val", "prp", 16]],
-                                                                ["pval", "val", ["load", "val", "prp", 24]],
-                                                                [
-                                                                    "ok_sym",
-                                                                    "val",
-                                                                    ["call", "rt_intern_buf", ["+", ["-", ["val->i64", ["data", "rt_d_w2s_ok"]], 2], 16], 2]
-                                                                ]
-                                                            ],
-                                                            [
-                                                                "if",
-                                                                ["==", ["val->i64", "ptag"], ["val->i64", "ok_sym"]],
-                                                                [
-                                                                    "let*",
-                                                                    [
-                                                                        ["rem_ms", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 328]], 0]],
-                                                                        ["rem_m", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 336]], 0]],
-                                                                        ["sbhp", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 408]], 0]],
-                                                                        ["oom_f", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 424]], 0]],
-                                                                        ["cur_hp2", "i64", ["hp-get"]],
-                                                                        ["cur_used", "i64", ["if", ["u>", "cur_hp2", "sbhp"], ["-", "cur_hp2", "sbhp"], 0]],
-                                                                        ["rem_mb", "i64", ["if", ["!=", "oom_f", 0], 0, ["-", "rem_m", "cur_used"]]]
-                                                                    ],
-                                                                    [
-                                                                        "if",
-                                                                        ["<=", "rem_mb", 0],
-                                                                        [
-                                                                            "progn",
-                                                                            ["set!", "rep", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_msg_sb_mem"]]],
-                                                                            ["set!", "parse_err", 1]
-                                                                        ],
-                                                                        [
-                                                                            "if",
-                                                                            ["<=", "rem_ms", 0],
-                                                                            [
-                                                                                "progn",
-                                                                                ["set!", "rep", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_msg_sb_fuel"]]],
-                                                                                ["set!", "parse_err", 1]
-                                                                            ],
-                                                                            [
-                                                                                "progn",
-                                                                                ["set!", "mem_v", ["fix-word", ["shl", "rem_mb", 3]]],
-                                                                                ["set!", "steps_v", ["fix-word", ["shl", "rem_ms", 3]]],
-                                                                                ["set!", "forms", "pval"]
-                                                                            ]
-                                                                        ]
-                                                                    ]
-                                                                ],
-                                                                ["progn", ["set!", "rep", "pres"], ["set!", "parse_err", 1]]
-                                                            ]
-                                                        ]
-                                                    ]
-                                                ]
+                                                "call-rt",
+                                                "rt_jit_invoke_tramp",
+                                                ["sym-addr", "rt_parse_lisp"],
+                                                1,
+                                                ["ptr->i64", "pav"],
+                                                2,
+                                                "ms",
+                                                "mb",
+                                                0
                                             ]
-                                        ]
+                                        ],
+                                        ["orig_hl", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 368]], 0]]
                                     ],
-                                    [
-                                        "if",
-                                        ["==", "parse_err", 0],
-                                        [
-                                            "let",
-                                            [["sba", "ptr", ["alloca", 48]]],
-                                            ["storex", "val", "sba", 0, 8, 0, "forms"],
-                                            ["storex", "val", "sba", 1, 8, 0, "fn_name"],
-                                            ["storex", "val", "sba", 2, 8, 0, "fn_args"],
-                                            ["storex", "val", "sba", 3, 8, 0, ["data", "rt_d_w2s_iso_none"]],
-                                            ["storex", "val", "sba", 4, 8, 0, "mem_v"],
-                                            ["storex", "val", "sba", 5, 8, 0, "steps_v"],
-                                            ["set!", "rep", ["call", "rt_w2s_sb_common", 6, "sba", 0]]
-                                        ]
-                                    ],
+                                    ["if", ["!=", "orig_hl", 0], ["hl-set", "orig_hl"]],
                                     [
                                         "let*",
                                         [
-                                            ["mw_o", "i64", ["val->i64", "mem_v_orig"]],
-                                            ["mb_o", "i64", ["if", ["==", ["and", "mw_o", 7], 0], ["sar", "mw_o", 3], 4194304]],
+                                            ["prp", "ptr", ["i64->ptr", ["-", ["val->i64", "pres"], 5]]],
+                                            ["ptag", "val", ["load", "val", "prp", 16]],
+                                            ["pval", "val", ["load", "val", "prp", 24]],
                                             [
-                                                "rep_cap",
-                                                "i64",
-                                                ["if", ["<", "mb_o", 4096], 4096, ["if", [">", "mb_o", 4194304], 4194304, "mb_o"]]
-                                            ],
-                                            ["rep_len", "i64", ["call", "rt_w2s_iso_encode_into", "rep", ["+", "ipc_buf", 24], "rep_cap"]]
+                                                "ok_sym",
+                                                "val",
+                                                ["call", "rt_intern_buf", ["+", ["-", ["val->i64", ["data", "rt_d_w2s_ok"]], 2], 16], 2]
+                                            ]
                                         ],
                                         [
                                             "if",
-                                            ["or", ["<=", "rep_len", 0], ["u>", "rep_len", "rep_cap"]],
+                                            ["==", ["val->i64", "ptag"], ["val->i64", "ok_sym"]],
                                             [
-                                                "let",
-                                                [["er", "val", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_rep_big"]]]],
-                                                ["set!", "rep_len", ["call", "rt_w2s_iso_encode_into", "er", ["+", "ipc_buf", 24], 4096]],
-                                                ["if", ["or", ["<=", "rep_len", 0], ["u>", "rep_len", 4096]], ["sys-void", "exit_group", 1]]
-                                            ]
-                                        ],
-                                        ["store", "i32", ["i64->ptr", ["+", "ipc_buf", 20]], 0, ["trunc", "i32", "rep_len"]],
-                                        ["call-void", "rt_w2s_iso_write_all_chk", 1, ["+", "ipc_buf", 20], ["+", "rep_len", 4]],
-                                        ["sys-void", "exit_group", 0],
-                                        ["ret"]
+                                                "let*",
+                                                [["rem_ms", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 328]], 0]], ["rem_m", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 336]], 0]], ["sbhp", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 408]], 0]], ["oom_f", "i64", ["load", "i64", ["i64->ptr", ["+", "tc", 424]], 0]], ["cur_hp2", "i64", ["hp-get"]], ["cur_used", "i64", ["if", ["u>", "cur_hp2", "sbhp"], ["-", "cur_hp2", "sbhp"], 0]], ["rem_mb", "i64", ["if", ["!=", "oom_f", 0], 0, ["-", "rem_m", "cur_used"]]]],
+                                                ["if", ["<=", "rem_mb", 0], ["progn", ["set!", "rep", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_msg_sb_mem"]]], ["set!", "parse_err", 1]], ["if", ["<=", "rem_ms", 0], ["progn", ["set!", "rep", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_msg_sb_fuel"]]], ["set!", "parse_err", 1]], ["progn", ["set!", "mem_v", ["fix-word", ["shl", "rem_mb", 3]]], ["set!", "steps_v", ["fix-word", ["shl", "rem_ms", 3]]], ["set!", "forms", "pval"]]]]
+                                            ],
+                                            ["progn", ["set!", "rep", "pres"], ["set!", "parse_err", 1]]
+                                        ]
                                     ]
                                 ]
                             ]
                         ]
                     ]
+                ],
+                [
+                    "if",
+                    ["==", "parse_err", 0],
+                    [
+                        "let",
+                        [["sba", "ptr", ["alloca", 48]]],
+                        ["storex", "val", "sba", 0, 8, 0, "forms"],
+                        ["storex", "val", "sba", 1, 8, 0, "fn_name"],
+                        ["storex", "val", "sba", 2, 8, 0, "fn_args"],
+                        ["storex", "val", "sba", 3, 8, 0, ["data", "rt_d_w2s_iso_none"]],
+                        ["storex", "val", "sba", 4, 8, 0, "mem_v"],
+                        ["storex", "val", "sba", 5, 8, 0, "steps_v"],
+                        ["set!", "rep", ["call", "rt_w2s_sb_common", 6, "sba", 0]]
+                    ]
+                ],
+                [
+                    "let*",
+                    [
+                        ["mw_o", "i64", ["val->i64", "mem_v_orig"]],
+                        ["mb_o", "i64", ["if", ["==", ["and", "mw_o", 7], 0], ["sar", "mw_o", 3], 4194304]],
+                        [
+                            "rep_cap",
+                            "i64",
+                            ["if", ["<", "mb_o", 4096], 4096, ["if", [">", "mb_o", 4194304], 4194304, "mb_o"]]
+                        ],
+                        ["rep_len", "i64", ["call", "rt_w2s_iso_encode_into", "rep", ["+", "ipc_buf", 24], "rep_cap"]]
+                    ],
+                    [
+                        "if",
+                        ["or", ["<=", "rep_len", 0], ["u>", "rep_len", "rep_cap"]],
+                        [
+                            "let",
+                            [["er", "val", ["call", "rt_w2s_iso_mk_err", ["data", "rt_d_w2s_iso_rep_big"]]]],
+                            ["set!", "rep_len", ["call", "rt_w2s_iso_encode_into", "er", ["+", "ipc_buf", 24], 4096]],
+                            ["if", ["or", ["<=", "rep_len", 0], ["u>", "rep_len", 4096]], ["sys-void", "exit_group", 1]]
+                        ]
+                    ],
+                    ["store", "i32", ["i64->ptr", ["+", "ipc_buf", 20]], 0, ["trunc", "i32", "rep_len"]],
+                    ["call-void", "rt_w2s_iso_write_all_chk", 1, ["+", "ipc_buf", 20], ["+", "rep_len", 4]],
+                    ["sys-void", "exit_group", 0],
+                    ["ret"]
                 ]
             ]
         ]
-    ]
+    ]]]]]]
 }
 
 /// Returns Wave 2 Sandbox arch-aware seccomp-BPF filter builder, timed pipe IPC,

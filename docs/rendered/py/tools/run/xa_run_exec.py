@@ -2132,121 +2132,117 @@ def xar_st_run_typecheck_checks(base: XarStrlist, work: str, cache_dir: str, tmp
 # Execute the 30-check built-in self-test suite in an isolated temporary workspace.
 # !caps: (!io !fs !exec !try)
 def xar_run_self_test(opts: XarOpts, self_exe: str, self_dir: str, mnts: Any) -> int:
-    return xar_let_ok_with(
-        e(xar_err(e, 1)),
-        (cli(xar_resolve_tool(al_map_get_or(opts, "cli", None), self_dir, ["alien"], "alien CLI", "--cli", mnts)))(
-            compiler(
-                xar_resolve_tool(
-                    al_map_get_or(opts, "compiler", None),
-                    self_dir,
-                    ["alien-compiler", "xa_stage2"],
-                    "compiler",
-                    "--compiler",
-                    mnts
-                )
-            ),
-            work(xar_mktemp_dir("alien-run-selftest"))
+    return xar_let_ok_with(e(xar_err(e, 1)), (cli(xar_resolve_tool(al_map_get_or(opts, "cli", None), self_dir, ["alien"], "alien CLI", "--cli", mnts)))(
+        compiler(
+            xar_resolve_tool(
+                al_map_get_or(opts, "compiler", None),
+                self_dir,
+                ["alien-compiler", "xa_stage2"],
+                "compiler",
+                "--compiler",
+                mnts
+            )
         ),
-        (
-            lambda proc_env:
-                (
-                    lambda gc_size:
-                        (
-                            lambda cli_rp:
-                                (
-                                    lambda comp_rp:
-                                        (
-                                            lambda cli_abs:
-                                                (
-                                                    lambda comp_abs:
-                                                        (
-                                                            lambda raw_base:
-                                                                (
-                                                                    lambda base:
-                                                                        (
-                                                                            lambda lib_dir:
-                                                                                (
-                                                                                    lambda sub_dir:
-                                                                                        (
-                                                                                            lambda cache_dir:
-                                                                                                (
-                                                                                                    lambda tmp_root:
-                                                                                                        (
-                                                                                                            lambda real_sym_tgt:
-                                                                                                                (
-                                                                                                                    lambda sym_cache:
-                                                                                                                        (
-                                                                                                                            lambda sym_work:
-                                                                                                                                (
-                                                                                                                                    lambda sym_lib:
-                                                                                                                                        (
-                                                                                                                                            lambda mod_leaf:
-                                                                                                                                                (
-                                                                                                                                                    lambda mod_wrap:
-                                                                                                                                                        (
-                                                                                                                                                            lambda app_script:
-                                                                                                                                                                (
-                                                                                                                                                                    lambda args_script:
-                                                                                                                                                                        (
-                                                                                                                                                                            lambda exit_script:
-                                                                                                                                                                                (
-                                                                                                                                                                                    lambda notc_script:
-                                                                                                                                                                                        (sys_mkdir(lib_dir), sys_mkdir(sub_dir), sys_mkdir(tmp_root), sys_mkdir(real_sym_tgt), sys_exec(["ln", "-s", real_sym_tgt, sym_cache], ""), sys_exec(["ln", "-s", work, sym_work], ""), sys_exec(["ln", "-s", lib_dir, sym_lib], ""), write_file(mod_leaf, "(module sub.leaf\n  (export leaf-val)\n  (def leaf-val () 10))\n"), write_file(
-                                                                                                                                                                                            mod_wrap,
-                                                                                                                                                                                            "(module wrap\n  (export wrap-val)\n  (import sub.leaf)\n  (def wrap-val () (+ (leaf-val) 5)))\n"
-                                                                                                                                                                                        ), write_file(
-                                                                                                                                                                                            app_script,
-                                                                                                                                                                                            "(import wrap)\n(def xa-cli-main () !io\n  (print (cat \"val=\" (str (wrap-val))))\n  0)\n"
-                                                                                                                                                                                        ), write_file(args_script, "(def xa-cli-main () !io\n  (print (format-sexp (cdr (sys-argv))))\n  0)\n"), write_file(
-                                                                                                                                                                                            exit_script,
-                                                                                                                                                                                            "(def xa-cli-main () !io\n  (let ((a (cdr (sys-argv))))\n    (if (null a) 0 (string-to-number (car a)))))\n"
-                                                                                                                                                                                        ), write_file(
-                                                                                                                                                                                            notc_script,
-                                                                                                                                                                                            "(def f ((xs (list i64))) -> i64 (len xs))\n(def xa-cli-main () !io\n  (print (str (f (list \"a\" \"b\"))))\n  0)\n"
-                                                                                                                                                                                        ), (
-                                                                                                                                                                                            lambda st8:
-                                                                                                                                                                                                (
-                                                                                                                                                                                                    lambda st9:
-                                                                                                                                                                                                        (
-                                                                                                                                                                                                            lambda st13:
-                                                                                                                                                                                                                (
-                                                                                                                                                                                                                    lambda st15s:
-                                                                                                                                                                                                                        (
-                                                                                                                                                                                                                            lambda st23:
-                                                                                                                                                                                                                                (
-                                                                                                                                                                                                                                    lambda st_final:
-                                                                                                                                                                                                                                        (xar_rm_temp_dir(work), print(("alien-run self-test: " + str(al_vec_get_or(st_final, 0, 0)) + " passed, " + str(al_vec_get_or(st_final, 1, 1)) + " failed")), (0 if al_num_eq(al_vec_get_or(st_final, 1, 1), 0) else 1))[-1]
-                                                                                                                                                                                                                                )(xar_st_run_snapshot_checks(cli_abs, base, work, xar_st_run_libcache_checks(cli_abs, base, work, xar_st_run_entry_checks(cli_abs, base, work, st23))))
-                                                                                                                                                                                                                        )(xar_st_run_audit_checks(self_exe, cli_abs, comp_abs, base, work, cache_dir, xar_path_join(work, "fast_hello.aln"), st15s))
-                                                                                                                                                                                                                )(xar_st_run_typecheck_checks(base, work, cache_dir, tmp_root, args_script, notc_script, st13))
-                                                                                                                                                                                                        )(xar_st_run_safety_and_speed(base, work, cache_dir, st9))
-                                                                                                                                                                                                )(xar_st_run_symlink_checks(base, work, cache_dir, real_sym_tgt, sym_cache, sym_work, args_script, st8))
-                                                                                                                                                                                        )(xar_st_run_core_checks(base, raw_base, work, lib_dir, cache_dir, tmp_root, mod_leaf, app_script, args_script, exit_script)))[-1]
-                                                                                                                                                                                )(xar_path_join(work, "notc.aln"))
-                                                                                                                                                                        )(xar_path_join(work, "exit_code.aln"))
-                                                                                                                                                                )(xar_path_join(work, "args.aln"))
-                                                                                                                                                        )(xar_path_join(work, "app.aln"))
-                                                                                                                                                )(xar_path_join(lib_dir, "wrap.aln"))
-                                                                                                                                        )(xar_path_join(sub_dir, "leaf.aln"))
-                                                                                                                                )(xar_path_join(work, "sym_lib"))
-                                                                                                                        )(xar_path_join(work, "sym_work"))
-                                                                                                                )(xar_path_join(work, "sym_cache"))
-                                                                                                        )(xar_path_join(work, "real_cache"))
-                                                                                                )(xar_path_join(work, "tmproot"))
-                                                                                        )(xar_path_join(work, "cache"))
-                                                                                )(xar_path_join(lib_dir, "sub"))
-                                                                        )(xar_path_join(work, "lib"))
-                                                                )((
-                                                                        append(["/usr/bin/env", "-u", "ALIEN_SCRIPT_NO_CACHE"], raw_base)
-                                                                        if al_equal(xar_getenv(proc_env, "ALIEN_SCRIPT_NO_CACHE"), "1")
-                                                                        else raw_base
-                                                                    ))
-                                                        )(xar_st_base_cmd(self_exe, cli_abs, comp_abs, gc_size))
-                                                )((comp_rp if (not (comp_rp is None)) else compiler))
-                                        )((cli_rp if (not (cli_rp is None)) else cli))
-                                )(xar_realpath(compiler))
-                        )(xar_realpath(cli))
-                )(al_map_get_or(opts, "gc-size", None))
-        )(xar_load_proc_env())
-    )
+        work(xar_mktemp_dir("alien-run-selftest"))
+    ), (
+        lambda proc_env:
+            (
+                lambda gc_size:
+                    (
+                        lambda cli_rp:
+                            (
+                                lambda comp_rp:
+                                    (
+                                        lambda cli_abs:
+                                            (
+                                                lambda comp_abs:
+                                                    (
+                                                        lambda raw_base:
+                                                            (
+                                                                lambda base:
+                                                                    (
+                                                                        lambda lib_dir:
+                                                                            (
+                                                                                lambda sub_dir:
+                                                                                    (
+                                                                                        lambda cache_dir:
+                                                                                            (
+                                                                                                lambda tmp_root:
+                                                                                                    (
+                                                                                                        lambda real_sym_tgt:
+                                                                                                            (
+                                                                                                                lambda sym_cache:
+                                                                                                                    (
+                                                                                                                        lambda sym_work:
+                                                                                                                            (
+                                                                                                                                lambda sym_lib:
+                                                                                                                                    (
+                                                                                                                                        lambda mod_leaf:
+                                                                                                                                            (
+                                                                                                                                                lambda mod_wrap:
+                                                                                                                                                    (
+                                                                                                                                                        lambda app_script:
+                                                                                                                                                            (
+                                                                                                                                                                lambda args_script:
+                                                                                                                                                                    (
+                                                                                                                                                                        lambda exit_script:
+                                                                                                                                                                            (
+                                                                                                                                                                                lambda notc_script:
+                                                                                                                                                                                    (sys_mkdir(lib_dir), sys_mkdir(sub_dir), sys_mkdir(tmp_root), sys_mkdir(real_sym_tgt), sys_exec(["ln", "-s", real_sym_tgt, sym_cache], ""), sys_exec(["ln", "-s", work, sym_work], ""), sys_exec(["ln", "-s", lib_dir, sym_lib], ""), write_file(mod_leaf, "(module sub.leaf\n  (export leaf-val)\n  (def leaf-val () 10))\n"), write_file(
+                                                                                                                                                                                        mod_wrap,
+                                                                                                                                                                                        "(module wrap\n  (export wrap-val)\n  (import sub.leaf)\n  (def wrap-val () (+ (leaf-val) 5)))\n"
+                                                                                                                                                                                    ), write_file(
+                                                                                                                                                                                        app_script,
+                                                                                                                                                                                        "(import wrap)\n(def xa-cli-main () !io\n  (print (cat \"val=\" (str (wrap-val))))\n  0)\n"
+                                                                                                                                                                                    ), write_file(args_script, "(def xa-cli-main () !io\n  (print (format-sexp (cdr (sys-argv))))\n  0)\n"), write_file(
+                                                                                                                                                                                        exit_script,
+                                                                                                                                                                                        "(def xa-cli-main () !io\n  (let ((a (cdr (sys-argv))))\n    (if (null a) 0 (string-to-number (car a)))))\n"
+                                                                                                                                                                                    ), write_file(
+                                                                                                                                                                                        notc_script,
+                                                                                                                                                                                        "(def f ((xs (list i64))) -> i64 (len xs))\n(def xa-cli-main () !io\n  (print (str (f (list \"a\" \"b\"))))\n  0)\n"
+                                                                                                                                                                                    ), (
+                                                                                                                                                                                        lambda st8:
+                                                                                                                                                                                            (
+                                                                                                                                                                                                lambda st9:
+                                                                                                                                                                                                    (
+                                                                                                                                                                                                        lambda st13:
+                                                                                                                                                                                                            (
+                                                                                                                                                                                                                lambda st15s:
+                                                                                                                                                                                                                    (
+                                                                                                                                                                                                                        lambda st23:
+                                                                                                                                                                                                                            (
+                                                                                                                                                                                                                                lambda st_final:
+                                                                                                                                                                                                                                    (xar_rm_temp_dir(work), print(("alien-run self-test: " + str(al_vec_get_or(st_final, 0, 0)) + " passed, " + str(al_vec_get_or(st_final, 1, 1)) + " failed")), (0 if al_num_eq(al_vec_get_or(st_final, 1, 1), 0) else 1))[-1]
+                                                                                                                                                                                                                            )(xar_st_run_snapshot_checks(cli_abs, base, work, xar_st_run_libcache_checks(cli_abs, base, work, xar_st_run_entry_checks(cli_abs, base, work, st23))))
+                                                                                                                                                                                                                    )(xar_st_run_audit_checks(self_exe, cli_abs, comp_abs, base, work, cache_dir, xar_path_join(work, "fast_hello.aln"), st15s))
+                                                                                                                                                                                                            )(xar_st_run_typecheck_checks(base, work, cache_dir, tmp_root, args_script, notc_script, st13))
+                                                                                                                                                                                                    )(xar_st_run_safety_and_speed(base, work, cache_dir, st9))
+                                                                                                                                                                                            )(xar_st_run_symlink_checks(base, work, cache_dir, real_sym_tgt, sym_cache, sym_work, args_script, st8))
+                                                                                                                                                                                    )(xar_st_run_core_checks(base, raw_base, work, lib_dir, cache_dir, tmp_root, mod_leaf, app_script, args_script, exit_script)))[-1]
+                                                                                                                                                                            )(xar_path_join(work, "notc.aln"))
+                                                                                                                                                                    )(xar_path_join(work, "exit_code.aln"))
+                                                                                                                                                            )(xar_path_join(work, "args.aln"))
+                                                                                                                                                    )(xar_path_join(work, "app.aln"))
+                                                                                                                                            )(xar_path_join(lib_dir, "wrap.aln"))
+                                                                                                                                    )(xar_path_join(sub_dir, "leaf.aln"))
+                                                                                                                            )(xar_path_join(work, "sym_lib"))
+                                                                                                                    )(xar_path_join(work, "sym_work"))
+                                                                                                            )(xar_path_join(work, "sym_cache"))
+                                                                                                    )(xar_path_join(work, "real_cache"))
+                                                                                            )(xar_path_join(work, "tmproot"))
+                                                                                    )(xar_path_join(work, "cache"))
+                                                                            )(xar_path_join(lib_dir, "sub"))
+                                                                    )(xar_path_join(work, "lib"))
+                                                            )((
+                                                                    append(["/usr/bin/env", "-u", "ALIEN_SCRIPT_NO_CACHE"], raw_base)
+                                                                    if al_equal(xar_getenv(proc_env, "ALIEN_SCRIPT_NO_CACHE"), "1")
+                                                                    else raw_base
+                                                                ))
+                                                    )(xar_st_base_cmd(self_exe, cli_abs, comp_abs, gc_size))
+                                            )((comp_rp if (not (comp_rp is None)) else compiler))
+                                    )((cli_rp if (not (cli_rp is None)) else cli))
+                            )(xar_realpath(compiler))
+                    )(xar_realpath(cli))
+            )(al_map_get_or(opts, "gc-size", None))
+    )(xar_load_proc_env()))
 

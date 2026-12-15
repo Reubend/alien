@@ -729,197 +729,193 @@ template <typename M, typename K, typename V> inline auto al_put(const M& m, con
 // effects: !io
 [[nodiscard]] bool xao_st_t15_rec_grammar() {
   const auto rs = al_put(AlMap{}, "r", true);
-  return al_truthy(xao_st_report(
-    "t15-record-type-grammar",
-    al_and(
-      xao_type_expr_p_with(
-        sexp(
-          al_sym("record"),
-          sexp(al_sym(":host"), al_sym("str")),
-          sexp(al_sym(":port"), al_sym("i64")),
-          sexp(al_sym(":timeout"), al_sym(":opt"), al_sym("i64"))
-        ),
-        nullptr,
-        true
+  return al_truthy(xao_st_report("t15-record-type-grammar", al_and(
+    xao_type_expr_p_with(
+      sexp(
+        al_sym("record"),
+        sexp(al_sym(":host"), al_sym("str")),
+        sexp(al_sym(":port"), al_sym("i64")),
+        sexp(al_sym(":timeout"), al_sym(":opt"), al_sym("i64"))
       ),
-      [&]() -> AlVal {
-        return al_and(
-          xao_type_expr_p_with(sexp(al_sym("record")), nullptr, true),
-          [&]() -> AlVal {
-            return al_and(
-              xao_type_expr_p_with(sexp(al_sym("record"), al_sym("&open")), nullptr, true),
-              [&]() -> AlVal {
-                return al_and(
-                  xao_type_expr_p_with(
-                    sexp(
-                      al_sym("record"),
-                      sexp(al_sym(":host"), al_sym("str")),
-                      al_sym("&open"),
-                      al_sym("r")
-                    ),
-                    rs,
-                    true
-                  ),
-                  [&]() -> AlVal {
-                    return al_and(
-                      xao_type_expr_p_with(
-                        sexp(al_sym("!record"), sexp(al_sym(":n"), al_sym("i64"))),
-                        nullptr,
-                        true
-                      ),
-                      [&]() -> AlVal {
-                        return al_and(
-                          xao_type_expr_p_with(
-                            sexp(
-                              al_sym("record"),
-                              sexp(
-                                al_sym(":inner"),
-                                sexp(al_sym("record"), sexp(al_sym(":z"), sexp(al_sym("?"), al_sym("bool"))))
-                              )
-                            ),
-                            nullptr,
-                            true
-                          ),
-                          [&]() -> AlVal {
-                            return al_and(
-                              al_is_null(xao_type_expr_p_with(
-                                sexp(
-                                  al_sym("record"),
-                                  sexp(al_sym(":host"), al_sym("str")),
-                                  al_sym("&open"),
-                                  al_sym("r")
-                                ),
-                                nullptr,
-                                true
-                              )),
-                              [&]() -> AlVal {
-                                return al_and(
-                                  al_is_null(xao_type_expr_p_with(
-                                    sexp(
-                                      al_sym("record"),
-                                      sexp(al_sym(":a"), al_sym("i64")),
-                                      sexp(al_sym(":a"), al_sym("str"))
-                                    ),
-                                    nullptr,
-                                    true
-                                  )),
-                                  [&]() -> AlVal {
-                                    return al_and(
-                                      al_is_null(xao_type_expr_p_with(
-                                        sexp(
-                                          al_sym("record"),
-                                          sexp(al_sym(":a"), al_sym("i64")),
-                                          sexp(al_sym(":a"), al_sym("str"))
-                                        ),
-                                        nullptr,
-                                        true
-                                      )),
-                                      [&]() -> AlVal {
-                                        return al_and(
-                                          al_is_null(xao_type_expr_p_with(
-                                            sexp(al_sym("record"), sexp(al_sym("host"), al_sym("str"))),
-                                            nullptr,
-                                            true
-                                          )),
-                                          [&]() -> AlVal {
-                                            return al_and(
-                                              al_is_null(xao_type_expr_p_with(sexp(al_sym("record"), sexp(al_sym(":host"))), nullptr, true)),
-                                              [&]() -> AlVal {
-                                                return al_and(
-                                                  al_is_null(xao_type_expr_p_with(
-                                                    sexp(al_sym("record"), sexp(al_sym(":host"), al_sym(":opt"))),
-                                                    nullptr,
-                                                    true
-                                                  )),
-                                                  [&]() -> AlVal {
-                                                    return al_and(
-                                                      al_is_null(xao_type_expr_p_with(
-                                                        sexp(al_sym("record"), sexp(al_sym(":host"), al_sym("str"), al_sym("i64"))),
-                                                        nullptr,
-                                                        true
-                                                      )),
-                                                      [&]() -> AlVal {
-                                                        return al_and(
-                                                          al_is_null(xao_type_expr_p_with(
-                                                            sexp(al_sym("record"), al_sym("&open"), sexp(al_sym(":host"), al_sym("str"))),
-                                                            nullptr,
-                                                            true
-                                                          )),
-                                                          [&]() -> AlVal {
-                                                            return al_and(
-                                                              al_is_null(xao_type_expr_p_with(
-                                                                sexp(al_sym("record"), sexp(al_sym(":"), al_sym("str"))),
-                                                                nullptr,
-                                                                true
-                                                              )),
-                                                              [&]() -> AlVal {
-                                                                return al_and(
-                                                                  al_is_null(xao_type_expr_p_with(
-                                                                    sexp(al_sym("list"), sexp(al_sym("!record"), sexp(al_sym(":a"), al_sym("i64")))),
-                                                                    nullptr,
-                                                                    true
-                                                                  )),
-                                                                  [&]() -> AlVal {
-                                                                    return al_and(
-                                                                      al_is_null(xao_type_expr_p_with(al_sym("record"), nullptr, true)),
-                                                                      [&]() -> AlVal {
-                                                                        return al_and(
-                                                                          al_is_null(xao_type_expr_p_with(al_sym(" rec:c"), nullptr, true)),
-                                                                          [&]() -> AlVal {
-                                                                            return al_and(
-                                                                              al_is_null(xao_type_expr_p_with(xao_st_t15_nest(int64_t{17}), nullptr, true)),
-                                                                              [&]() -> AlVal {
-                                                                                return al_and(
-                                                                                  xao_type_expr_p_with(xao_st_t15_nest(int64_t{16}), nullptr, true),
-                                                                                  [&]() -> AlVal {
-                                                                                    return al_and(
-                                                                                      xao_reserved_type_alias_name_p("record"),
-                                                                                      [&]() -> AlVal {
-                                                                                        return xao_reserved_type_alias_name_p(" rec:c");
-                                                                                      }
-                                                                                    );
-                                                                                  }
-                                                                                );
-                                                                              }
-                                                                            );
-                                                                          }
-                                                                        );
-                                                                      }
-                                                                    );
-                                                                  }
-                                                                );
-                                                              }
-                                                            );
-                                                          }
-                                                        );
-                                                      }
-                                                    );
-                                                  }
-                                                );
-                                              }
-                                            );
-                                          }
-                                        );
-                                      }
-                                    );
-                                  }
-                                );
-                              }
-                            );
-                          }
-                        );
-                      }
-                    );
-                  }
-                );
-              }
-            );
-          }
-        );
-      }
+      nullptr,
+      true
     ),
-    "fields, optional keys, rows, uniqueness, nesting cap and reserved names"
-  ));
+    [&]() -> AlVal {
+      return al_and(
+        xao_type_expr_p_with(sexp(al_sym("record")), nullptr, true),
+        [&]() -> AlVal {
+          return al_and(
+            xao_type_expr_p_with(sexp(al_sym("record"), al_sym("&open")), nullptr, true),
+            [&]() -> AlVal {
+              return al_and(
+                xao_type_expr_p_with(
+                  sexp(
+                    al_sym("record"),
+                    sexp(al_sym(":host"), al_sym("str")),
+                    al_sym("&open"),
+                    al_sym("r")
+                  ),
+                  rs,
+                  true
+                ),
+                [&]() -> AlVal {
+                  return al_and(
+                    xao_type_expr_p_with(
+                      sexp(al_sym("!record"), sexp(al_sym(":n"), al_sym("i64"))),
+                      nullptr,
+                      true
+                    ),
+                    [&]() -> AlVal {
+                      return al_and(
+                        xao_type_expr_p_with(
+                          sexp(
+                            al_sym("record"),
+                            sexp(
+                              al_sym(":inner"),
+                              sexp(al_sym("record"), sexp(al_sym(":z"), sexp(al_sym("?"), al_sym("bool"))))
+                            )
+                          ),
+                          nullptr,
+                          true
+                        ),
+                        [&]() -> AlVal {
+                          return al_and(
+                            al_is_null(xao_type_expr_p_with(
+                              sexp(
+                                al_sym("record"),
+                                sexp(al_sym(":host"), al_sym("str")),
+                                al_sym("&open"),
+                                al_sym("r")
+                              ),
+                              nullptr,
+                              true
+                            )),
+                            [&]() -> AlVal {
+                              return al_and(
+                                al_is_null(xao_type_expr_p_with(
+                                  sexp(
+                                    al_sym("record"),
+                                    sexp(al_sym(":a"), al_sym("i64")),
+                                    sexp(al_sym(":a"), al_sym("str"))
+                                  ),
+                                  nullptr,
+                                  true
+                                )),
+                                [&]() -> AlVal {
+                                  return al_and(
+                                    al_is_null(xao_type_expr_p_with(
+                                      sexp(
+                                        al_sym("record"),
+                                        sexp(al_sym(":a"), al_sym("i64")),
+                                        sexp(al_sym(":a"), al_sym("str"))
+                                      ),
+                                      nullptr,
+                                      true
+                                    )),
+                                    [&]() -> AlVal {
+                                      return al_and(
+                                        al_is_null(xao_type_expr_p_with(
+                                          sexp(al_sym("record"), sexp(al_sym("host"), al_sym("str"))),
+                                          nullptr,
+                                          true
+                                        )),
+                                        [&]() -> AlVal {
+                                          return al_and(
+                                            al_is_null(xao_type_expr_p_with(sexp(al_sym("record"), sexp(al_sym(":host"))), nullptr, true)),
+                                            [&]() -> AlVal {
+                                              return al_and(
+                                                al_is_null(xao_type_expr_p_with(
+                                                  sexp(al_sym("record"), sexp(al_sym(":host"), al_sym(":opt"))),
+                                                  nullptr,
+                                                  true
+                                                )),
+                                                [&]() -> AlVal {
+                                                  return al_and(
+                                                    al_is_null(xao_type_expr_p_with(
+                                                      sexp(al_sym("record"), sexp(al_sym(":host"), al_sym("str"), al_sym("i64"))),
+                                                      nullptr,
+                                                      true
+                                                    )),
+                                                    [&]() -> AlVal {
+                                                      return al_and(
+                                                        al_is_null(xao_type_expr_p_with(
+                                                          sexp(al_sym("record"), al_sym("&open"), sexp(al_sym(":host"), al_sym("str"))),
+                                                          nullptr,
+                                                          true
+                                                        )),
+                                                        [&]() -> AlVal {
+                                                          return al_and(
+                                                            al_is_null(xao_type_expr_p_with(
+                                                              sexp(al_sym("record"), sexp(al_sym(":"), al_sym("str"))),
+                                                              nullptr,
+                                                              true
+                                                            )),
+                                                            [&]() -> AlVal {
+                                                              return al_and(
+                                                                al_is_null(xao_type_expr_p_with(
+                                                                  sexp(al_sym("list"), sexp(al_sym("!record"), sexp(al_sym(":a"), al_sym("i64")))),
+                                                                  nullptr,
+                                                                  true
+                                                                )),
+                                                                [&]() -> AlVal {
+                                                                  return al_and(
+                                                                    al_is_null(xao_type_expr_p_with(al_sym("record"), nullptr, true)),
+                                                                    [&]() -> AlVal {
+                                                                      return al_and(
+                                                                        al_is_null(xao_type_expr_p_with(al_sym(" rec:c"), nullptr, true)),
+                                                                        [&]() -> AlVal {
+                                                                          return al_and(
+                                                                            al_is_null(xao_type_expr_p_with(xao_st_t15_nest(int64_t{17}), nullptr, true)),
+                                                                            [&]() -> AlVal {
+                                                                              return al_and(
+                                                                                xao_type_expr_p_with(xao_st_t15_nest(int64_t{16}), nullptr, true),
+                                                                                [&]() -> AlVal {
+                                                                                  return al_and(
+                                                                                    xao_reserved_type_alias_name_p("record"),
+                                                                                    [&]() -> AlVal {
+                                                                                      return xao_reserved_type_alias_name_p(" rec:c");
+                                                                                    }
+                                                                                  );
+                                                                                }
+                                                                              );
+                                                                            }
+                                                                          );
+                                                                        }
+                                                                      );
+                                                                    }
+                                                                  );
+                                                                }
+                                                              );
+                                                            }
+                                                          );
+                                                        }
+                                                      );
+                                                    }
+                                                  );
+                                                }
+                                              );
+                                            }
+                                          );
+                                        }
+                                      );
+                                    }
+                                  );
+                                }
+                              );
+                            }
+                          );
+                        }
+                      );
+                    }
+                  );
+                }
+              );
+            }
+          );
+        }
+      );
+    }
+  ), "fields, optional keys, rows, uniqueness, nesting cap and reserved names"));
 }
 
 /// A record type nested `n` deep through one field.

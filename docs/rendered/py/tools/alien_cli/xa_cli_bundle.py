@@ -1398,104 +1398,93 @@ def xac_do_emit_air(opts: XacOpts, self_dir: str, t0: int) -> int:
     elif (not al_truthy(xac_regular_file_p(file_p))):
         return xac_err_opts(opts, stage, ("input file not found: " + file_p), 1, t0)
     else:
-        return xac_let_tagged(
-            e(xac_err_opts(opts, stage, e, 1, t0)),
-            sym("bundled"),
-            work_path,
-            bpair,
-            xac_prepare_bundled_file(opts, file_p, self_dir),
-            xac_let_ok_with(
-                e((xac_cleanup_bundle(bpair), xac_err_opts(opts, stage, e, 1, t0))[-1]),
-                (compiler(xac_bundle_compiler(opts, self_dir, bpair)))(),
+        return xac_let_tagged(e(xac_err_opts(opts, stage, e, 1, t0)), sym("bundled"), work_path, bpair, xac_prepare_bundled_file(opts, file_p, self_dir), xac_let_ok_with(e((xac_cleanup_bundle(bpair), xac_err_opts(opts, stage, e, 1, t0))[-1]), (compiler(xac_bundle_compiler(opts, self_dir, bpair)))(), (
+            lambda out_p:
                 (
-                    lambda out_p:
+                    lambda oerr:
                         (
-                            lambda oerr:
-                                (
-                                    (xac_cleanup_bundle(bpair), xac_err_opts(opts, stage, oerr, 1, t0))[-1]
-                                    if (not (oerr is None))
-                                    else (
-                                        lambda entry:
+                            (xac_cleanup_bundle(bpair), xac_err_opts(opts, stage, oerr, 1, t0))[-1]
+                            if (not (oerr is None))
+                            else (
+                                lambda entry:
+                                    (
+                                        lambda cmd0:
                                             (
-                                                lambda cmd0:
+                                                lambda cmd1:
                                                     (
-                                                        lambda cmd1:
+                                                        lambda fpc:
                                                             (
-                                                                lambda fpc:
+                                                                lambda cmd:
                                                                     (
-                                                                        lambda cmd:
+                                                                        lambda ex:
                                                                             (
-                                                                                lambda ex:
+                                                                                lambda rc:
                                                                                     (
-                                                                                        lambda rc:
+                                                                                        lambda out:
                                                                                             (
-                                                                                                lambda out:
+                                                                                                lambda err:
                                                                                                     (
-                                                                                                        lambda err:
-                                                                                                            (
-                                                                                                                lambda nrc:
-                                                                                                                    (xac_cleanup_bundle(bpair), (
+                                                                                                        lambda nrc:
+                                                                                                            (xac_cleanup_bundle(bpair), (
+                                                                                                                (
+                                                                                                                    xac_emit_json_err(stage, xac_pick_err_msg(out, err, "AIR emission failed"), nrc, t0)
+                                                                                                                    if al_truthy(opts.get("json"))
+                                                                                                                    else (xac_forward_io(out, err), nrc)[-1]
+                                                                                                                )
+                                                                                                                if (not al_num_eq(rc, 0))
+                                                                                                                else (
+                                                                                                                    lambda out_txt:
                                                                                                                         (
-                                                                                                                            xac_emit_json_err(stage, xac_pick_err_msg(out, err, "AIR emission failed"), nrc, t0)
-                                                                                                                            if al_truthy(opts.get("json"))
-                                                                                                                            else (xac_forward_io(out, err), nrc)[-1]
-                                                                                                                        )
-                                                                                                                        if (not al_num_eq(rc, 0))
-                                                                                                                        else (
-                                                                                                                            lambda out_txt:
-                                                                                                                                (
-                                                                                                                                    lambda wres:
-                                                                                                                                        (xac_err_opts(
-                                                                                                                                            opts,
-                                                                                                                                            stage,
-                                                                                                                                            ("cannot write --out file " + out_p + ": " + (al_at(wres, 1) if stringp(al_at(wres, 1)) else format_sexp(al_at(wres, 1)))),
-                                                                                                                                            1,
-                                                                                                                                            t0
-                                                                                                                                        ) if (not al_eq(al_at(wres, 0), sym("ok"))) else ((print(
-                                                                                                                                            bytes_concat(
-                                                                                                                                                [
-                                                                                                                                                    "{\"ok\":true,\"stage\":",
-                                                                                                                                                    xac_json_str(stage),
-                                                                                                                                                    ",\"file\":",
-                                                                                                                                                    xac_json_str(xac_orig_label(opts, "file")),
-                                                                                                                                                    (
-                                                                                                                                                        (",\"stdout\":" + xac_json_str(out_txt))
-                                                                                                                                                        if (out_p is None)
-                                                                                                                                                        else (",\"out\":" + xac_json_str(out_p))
-                                                                                                                                                    ),
-                                                                                                                                                    ",\"rc\":0,\"ms\":",
-                                                                                                                                                    xac_format_ms((sys_time_ns() - t0)),
-                                                                                                                                                    "}"
-                                                                                                                                                ]
-                                                                                                                                            )
-                                                                                                                                        ), 0)[-1] if al_truthy(opts.get("json")) else ((xac_forward_io(out_txt, err) if (out_p is None) else None), 0)[-1]))
-                                                                                                                                )(([sym("ok"), None] if (out_p is None) else xa_try((lambda : write_file(out_p, out_txt)))))
-                                                                                                                        )(((out + "\n") if ((al_len(out) > 0) and (not al_num_eq(al_at(out, -1), 10))) else out))
-                                                                                                                    ))[-1]
-                                                                                                            )(xac_norm_rc(rc))
-                                                                                                    )(nth(2, ex))
-                                                                                            )(nth(1, ex))
-                                                                                    )(nth(0, ex))
-                                                                            )(sys_exec(cmd, ""))
-                                                                    )((cmd1 if (fpc is None) else append(cmd1, ["--", ("--fp-contract=" + fpc)])))
-                                                            )(opts.get("fp-contract"))
-                                                    )((append(cmd0, ["--strict-types"]) if al_truthy(opts.get("strict-types")) else cmd0))
-                                            )([
-                                                    compiler,
-                                                    "--call",
-                                                    entry,
-                                                    "--aln-file-arg",
-                                                    work_path,
-                                                    "--args",
-                                                    xac_emit_air_args_str(opts),
-                                                    "--raw"
-                                                ])
-                                    )(("xa-emit-air-l-text" if al_truthy(is_l) else "xa-emit-air-text"))
-                                )
-                        )(xac_validate_expand_out(opts, out_p, compiler))
-                )(opts.get("lean-out"))
-            )
-        )
+                                                                                                                            lambda wres:
+                                                                                                                                (xac_err_opts(
+                                                                                                                                    opts,
+                                                                                                                                    stage,
+                                                                                                                                    ("cannot write --out file " + out_p + ": " + (al_at(wres, 1) if stringp(al_at(wres, 1)) else format_sexp(al_at(wres, 1)))),
+                                                                                                                                    1,
+                                                                                                                                    t0
+                                                                                                                                ) if (not al_eq(al_at(wres, 0), sym("ok"))) else ((print(
+                                                                                                                                    bytes_concat(
+                                                                                                                                        [
+                                                                                                                                            "{\"ok\":true,\"stage\":",
+                                                                                                                                            xac_json_str(stage),
+                                                                                                                                            ",\"file\":",
+                                                                                                                                            xac_json_str(xac_orig_label(opts, "file")),
+                                                                                                                                            (
+                                                                                                                                                (",\"stdout\":" + xac_json_str(out_txt))
+                                                                                                                                                if (out_p is None)
+                                                                                                                                                else (",\"out\":" + xac_json_str(out_p))
+                                                                                                                                            ),
+                                                                                                                                            ",\"rc\":0,\"ms\":",
+                                                                                                                                            xac_format_ms((sys_time_ns() - t0)),
+                                                                                                                                            "}"
+                                                                                                                                        ]
+                                                                                                                                    )
+                                                                                                                                ), 0)[-1] if al_truthy(opts.get("json")) else ((xac_forward_io(out_txt, err) if (out_p is None) else None), 0)[-1]))
+                                                                                                                        )(([sym("ok"), None] if (out_p is None) else xa_try((lambda : write_file(out_p, out_txt)))))
+                                                                                                                )(((out + "\n") if ((al_len(out) > 0) and (not al_num_eq(al_at(out, -1), 10))) else out))
+                                                                                                            ))[-1]
+                                                                                                    )(xac_norm_rc(rc))
+                                                                                            )(nth(2, ex))
+                                                                                    )(nth(1, ex))
+                                                                            )(nth(0, ex))
+                                                                    )(sys_exec(cmd, ""))
+                                                            )((cmd1 if (fpc is None) else append(cmd1, ["--", ("--fp-contract=" + fpc)])))
+                                                    )(opts.get("fp-contract"))
+                                            )((append(cmd0, ["--strict-types"]) if al_truthy(opts.get("strict-types")) else cmd0))
+                                    )([
+                                            compiler,
+                                            "--call",
+                                            entry,
+                                            "--aln-file-arg",
+                                            work_path,
+                                            "--args",
+                                            xac_emit_air_args_str(opts),
+                                            "--raw"
+                                        ])
+                            )(("xa-emit-air-l-text" if al_truthy(is_l) else "xa-emit-air-text"))
+                        )
+                )(xac_validate_expand_out(opts, out_p, compiler))
+        )(opts.get("lean-out"))))
 
 # Return the smaller non-negative position of a and b, or -1 when both are negative.
 # local

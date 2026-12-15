@@ -2550,176 +2550,173 @@ func xanVcEvalFnCall(_ fname: Any?, _ brs: Any?, _ genv: Any?, _ expK: Any?, _ a
         let ens = sig[4]
         let decs = sig[5]
         let isRec = sig[6]
-        return xanLetOk(
-            (inst(xanVcInstFnSig(sig, aks, expK, xanGeSmap(genv), xanGeDmap(genv), fname)))(),
-            ({
-                let pkinds = inst[0]
-                let rawRetK = inst[1]
-                let retK = xanUnwrapSingleVal(rawRetK)
-                let instTpBind = inst[2]
-                let gCall = ({
-                    if (xanGeFnmap(genv).index(forKey: fname) != nil) {
-                        let dc = xanGeFnmap(genv)[fname]
-                        let otctx = xanGeTctx(genv)
-                        let ntctx = [otctx[0], otctx[1], instTpBind, xanModBindSyms(dc[10], [:]), xanModBindSyms(dc[11], [:])]
-                        return xanGeWithInline(genv, xanGeIdepth(genv), ntctx)
-                    } else {
-                        return xanGeWithScope(genv, xanGeIdepth(genv), instTpBind)
-                    }
-                }())
-                let gs = xanSigParamGuards(sig)
-                let retGuarded = (!(xanSigRetBareTparamP(sig) != nil) && !(xanValuesKindP(formalRetK) != nil))
-                let resK = xanUnwrapSingleVal(xanMarkPolyRetKind(sig[10], rawRetK, sig[8]))
-                let inContract = xanStMode(st0) == "off"
-                let boolNtId = ((xanGeFnmap(genv).index(forKey: fname) != nil) &&
-                    xanVcBoolNtIdBodyP(xanGeFnmap(genv)[fname][9]))
-                let outK = ({
-                    if ((inContract != nil && !(xanValuesKindP(resK) != nil)) ||
-                        (boolNtId != nil && !(xanValuesKindP(resK) != nil))) {
-                        return xanUtdKind(resK)
-                    } else {
-                        return resK
-                    }
-                }())
-                return xanLetOk(
-                    (cAr(xanT18CheckContainerArgs(aids, aks, pkinds, st0, gCall, fname, nil)))(),
-                    ({
-                        let st0_2 = cAr.0
-                        let aks_2 = cAr.1
-                        return xanLetOk(
-                            (tchk(xanVcCheckArgKinds(aks_2, pkinds, fname)))(
-                                _ul(
-                                    xanT14UtdInvArgs(
-                                        aks_2,
-                                        aids,
-                                        st0_2,
-                                        pkinds,
-                                        xanGeSmap(genv),
-                                        xanGeDmap(genv),
-                                        "call to " + String(fname)
-                                    )
-                                ),
-                                cchk((inContract != nil ? xanVcContractGuardCheck(aks_2, pkinds, xanSigParamGuardedP(sig), fname) : (true, nil))),
-                                stA0(
-                                    xanVcGuardIntArgs(
-                                        aids,
-                                        aks_2,
-                                        pkinds,
-                                        gs,
-                                        xanFxMin(),
-                                        xanFxMax(),
-                                        st0_2,
-                                        "call to " + String(fname) + " i64 arg fix61"
-                                    )
-                                ),
-                                stA((instTpBind == nil ? (true, stA0) : xanT12ProveSymsetArgs(aids, aks_2, pkinds, stA0, gCall, fname)))
-                            ),
-                            ({
-                                let cenv = xanVcBindCallEnv(pnames, aids, aks_2, pkinds, gs, [:])
-                                return xanLetOk(
-                                    (st1r(xanVcProvePredsOnSt(reqs, cenv, xanStEvOff(stA), gCall, "requires of " + String(fname))))(),
-                                    ({
-                                        let st1 = xanStEvRestore(st1r, stA)
-                                        if fname == xanGeCurFn(genv) {
-                                            return xanLetOk(
-                                                (s3r(
-                                                    ({
-                                                        if xanGeCurDecs(genv) != nil {
-                                                            return xanLetOk(
-                                                                (mr(xanVcEvalMeasures(decs, cenv, xanStEvOff(st1), gCall, nil)))(),
-                                                                ({
-                                                                    let argDecs = mr.0
-                                                                    let s2 = mr.1
-                                                                    return xanLetOk(
-                                                                        (nn1(xanVcProveAllNonneg(xanGeCurDecs(genv), s2, "decreases current")))(nn2(xanVcProveAllNonneg(argDecs, nn1, "decreases recursive"))),
-                                                                        xanVcProveLexDec(xanGeCurDecs(genv), argDecs, nn2)
-                                                                    )
-                                                                }())
-                                                            )
-                                                        } else {
-                                                            return xanVcProveAdtDec(xanGeCurAdts(genv), aids, st1)
-                                                        }
-                                                    }())
-                                                ))(),
-                                                ({
-                                                    let s3 = xanStEvRestore(s3r, st1)
-                                                    let ar = xanStApp(s3, "fn:" + String(fname), ("fn", fname), aids, retK)
-                                                    let rid = ar.0
-                                                    return xanLetOk(
-                                                        (s4e(xanStEvent(ar.1, ("call", String(fname)), aids)))(),
-                                                        ({
-                                                            let s4 = ({
-                                                                if inContract != nil {
-                                                                    return s4e
-                                                                } else if xanUnwrapSingleVal(formalRetK) == "int" {
-                                                                    return xanStAssumeRange(s4e, rid, xanFxMin(), xanFxMax())
-                                                                } else if (retGuarded != nil && xanTupleKindP(resK) != nil) {
-                                                                    return xanStAssumeTupleLen(s4e, rid, resK)
-                                                                } else {
-                                                                    return s4e
-                                                                }
-                                                            }())
-                                                            let ihEnv = cenv.merging(["result": (rid, resK)]) { _, new in new }
-                                                            return xanLetOk(
-                                                                (ihr(xanVcAssumePreds((inContract != nil ? nil : ens), ihEnv, [xanStEvOff(s4)], gCall)))(),
-                                                                xanVcEvalFnCall(
-                                                                    fname,
-                                                                    brs.1,
-                                                                    genv,
-                                                                    expK,
-                                                                    xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(ihr, s4, nil), rid, outK, nil), acc)
-                                                                )
-                                                            )
-                                                        }())
-                                                    )
-                                                }())
-                                            )
-                                        } else if (!(isRec != nil) && xanGeIdepth(genv) < 4 && (xanGeFnmap(genv).index(forKey: fname) != nil)) {
-                                            let d = xanGeFnmap(genv)[fname]
-                                            let genvIn = xanGeWithInline(gCall, xanGeIdepth(genv) + 1, xanGeTctx(gCall))
-                                            return xanLetOk(
-                                                (ir(xanVcEvalProgn(d[9], cenv, st1, genvIn, retK)))(gr(xanVcGuardRetBrs(ir, retK, retGuarded, nil))),
-                                                xanVcEvalFnCall(fname, brs.1, genv, expK, xanRevAppend(gr, acc))
-                                            )
-                                        } else {
-                                            let ar = xanStApp(st1, "fn:" + String(fname), ("fn", fname), aids, retK)
-                                            let rid = ar.0
-                                            return xanLetOk(
-                                                (s2e(xanStEvent(ar.1, ("call", String(fname)), aids)))(),
-                                                ({
-                                                    let s2 = ({
-                                                        if inContract != nil {
-                                                            return s2e
-                                                        } else if xanUnwrapSingleVal(formalRetK) == "int" {
-                                                            return xanStAssumeRange(s2e, rid, xanFxMin(), xanFxMax())
-                                                        } else if (retGuarded != nil && xanTupleKindP(resK) != nil) {
-                                                            return xanStAssumeTupleLen(s2e, rid, resK)
-                                                        } else {
-                                                            return s2e
-                                                        }
-                                                    }())
-                                                    let eEnv = cenv.merging(["result": (rid, resK)]) { _, new in new }
-                                                    return xanLetOk(
-                                                        (er(xanVcAssumePreds((inContract != nil ? nil : ens), eEnv, [xanStEvOff(s2)], gCall)))(),
-                                                        xanVcEvalFnCall(
-                                                            fname,
-                                                            brs.1,
-                                                            genv,
-                                                            expK,
-                                                            xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(er, s2, nil), rid, outK, nil), acc)
-                                                        )
-                                                    )
-                                                }())
-                                            )
-                                        }
-                                    }())
-                                )
-                            }())
-                        )
-                    }())
-                )
+        return xanLetOk((inst(xanVcInstFnSig(sig, aks, expK, xanGeSmap(genv), xanGeDmap(genv), fname)))(), ({
+            let pkinds = inst[0]
+            let rawRetK = inst[1]
+            let retK = xanUnwrapSingleVal(rawRetK)
+            let instTpBind = inst[2]
+            let gCall = ({
+                if (xanGeFnmap(genv).index(forKey: fname) != nil) {
+                    let dc = xanGeFnmap(genv)[fname]
+                    let otctx = xanGeTctx(genv)
+                    let ntctx = [otctx[0], otctx[1], instTpBind, xanModBindSyms(dc[10], [:]), xanModBindSyms(dc[11], [:])]
+                    return xanGeWithInline(genv, xanGeIdepth(genv), ntctx)
+                } else {
+                    return xanGeWithScope(genv, xanGeIdepth(genv), instTpBind)
+                }
             }())
-        )
+            let gs = xanSigParamGuards(sig)
+            let retGuarded = (!(xanSigRetBareTparamP(sig) != nil) && !(xanValuesKindP(formalRetK) != nil))
+            let resK = xanUnwrapSingleVal(xanMarkPolyRetKind(sig[10], rawRetK, sig[8]))
+            let inContract = xanStMode(st0) == "off"
+            let boolNtId = ((xanGeFnmap(genv).index(forKey: fname) != nil) &&
+                xanVcBoolNtIdBodyP(xanGeFnmap(genv)[fname][9]))
+            let outK = ({
+                if ((inContract != nil && !(xanValuesKindP(resK) != nil)) ||
+                    (boolNtId != nil && !(xanValuesKindP(resK) != nil))) {
+                    return xanUtdKind(resK)
+                } else {
+                    return resK
+                }
+            }())
+            return xanLetOk(
+                (cAr(xanT18CheckContainerArgs(aids, aks, pkinds, st0, gCall, fname, nil)))(),
+                ({
+                    let st0_2 = cAr.0
+                    let aks_2 = cAr.1
+                    return xanLetOk(
+                        (tchk(xanVcCheckArgKinds(aks_2, pkinds, fname)))(
+                            _ul(
+                                xanT14UtdInvArgs(
+                                    aks_2,
+                                    aids,
+                                    st0_2,
+                                    pkinds,
+                                    xanGeSmap(genv),
+                                    xanGeDmap(genv),
+                                    "call to " + String(fname)
+                                )
+                            ),
+                            cchk((inContract != nil ? xanVcContractGuardCheck(aks_2, pkinds, xanSigParamGuardedP(sig), fname) : (true, nil))),
+                            stA0(
+                                xanVcGuardIntArgs(
+                                    aids,
+                                    aks_2,
+                                    pkinds,
+                                    gs,
+                                    xanFxMin(),
+                                    xanFxMax(),
+                                    st0_2,
+                                    "call to " + String(fname) + " i64 arg fix61"
+                                )
+                            ),
+                            stA((instTpBind == nil ? (true, stA0) : xanT12ProveSymsetArgs(aids, aks_2, pkinds, stA0, gCall, fname)))
+                        ),
+                        ({
+                            let cenv = xanVcBindCallEnv(pnames, aids, aks_2, pkinds, gs, [:])
+                            return xanLetOk(
+                                (st1r(xanVcProvePredsOnSt(reqs, cenv, xanStEvOff(stA), gCall, "requires of " + String(fname))))(),
+                                ({
+                                    let st1 = xanStEvRestore(st1r, stA)
+                                    if fname == xanGeCurFn(genv) {
+                                        return xanLetOk(
+                                            (s3r(
+                                                ({
+                                                    if xanGeCurDecs(genv) != nil {
+                                                        return xanLetOk(
+                                                            (mr(xanVcEvalMeasures(decs, cenv, xanStEvOff(st1), gCall, nil)))(),
+                                                            ({
+                                                                let argDecs = mr.0
+                                                                let s2 = mr.1
+                                                                return xanLetOk(
+                                                                    (nn1(xanVcProveAllNonneg(xanGeCurDecs(genv), s2, "decreases current")))(nn2(xanVcProveAllNonneg(argDecs, nn1, "decreases recursive"))),
+                                                                    xanVcProveLexDec(xanGeCurDecs(genv), argDecs, nn2)
+                                                                )
+                                                            }())
+                                                        )
+                                                    } else {
+                                                        return xanVcProveAdtDec(xanGeCurAdts(genv), aids, st1)
+                                                    }
+                                                }())
+                                            ))(),
+                                            ({
+                                                let s3 = xanStEvRestore(s3r, st1)
+                                                let ar = xanStApp(s3, "fn:" + String(fname), ("fn", fname), aids, retK)
+                                                let rid = ar.0
+                                                return xanLetOk(
+                                                    (s4e(xanStEvent(ar.1, ("call", String(fname)), aids)))(),
+                                                    ({
+                                                        let s4 = ({
+                                                            if inContract != nil {
+                                                                return s4e
+                                                            } else if xanUnwrapSingleVal(formalRetK) == "int" {
+                                                                return xanStAssumeRange(s4e, rid, xanFxMin(), xanFxMax())
+                                                            } else if (retGuarded != nil && xanTupleKindP(resK) != nil) {
+                                                                return xanStAssumeTupleLen(s4e, rid, resK)
+                                                            } else {
+                                                                return s4e
+                                                            }
+                                                        }())
+                                                        let ihEnv = cenv.merging(["result": (rid, resK)]) { _, new in new }
+                                                        return xanLetOk(
+                                                            (ihr(xanVcAssumePreds((inContract != nil ? nil : ens), ihEnv, [xanStEvOff(s4)], gCall)))(),
+                                                            xanVcEvalFnCall(
+                                                                fname,
+                                                                brs.1,
+                                                                genv,
+                                                                expK,
+                                                                xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(ihr, s4, nil), rid, outK, nil), acc)
+                                                            )
+                                                        )
+                                                    }())
+                                                )
+                                            }())
+                                        )
+                                    } else if (!(isRec != nil) && xanGeIdepth(genv) < 4 && (xanGeFnmap(genv).index(forKey: fname) != nil)) {
+                                        let d = xanGeFnmap(genv)[fname]
+                                        let genvIn = xanGeWithInline(gCall, xanGeIdepth(genv) + 1, xanGeTctx(gCall))
+                                        return xanLetOk(
+                                            (ir(xanVcEvalProgn(d[9], cenv, st1, genvIn, retK)))(gr(xanVcGuardRetBrs(ir, retK, retGuarded, nil))),
+                                            xanVcEvalFnCall(fname, brs.1, genv, expK, xanRevAppend(gr, acc))
+                                        )
+                                    } else {
+                                        let ar = xanStApp(st1, "fn:" + String(fname), ("fn", fname), aids, retK)
+                                        let rid = ar.0
+                                        return xanLetOk(
+                                            (s2e(xanStEvent(ar.1, ("call", String(fname)), aids)))(),
+                                            ({
+                                                let s2 = ({
+                                                    if inContract != nil {
+                                                        return s2e
+                                                    } else if xanUnwrapSingleVal(formalRetK) == "int" {
+                                                        return xanStAssumeRange(s2e, rid, xanFxMin(), xanFxMax())
+                                                    } else if (retGuarded != nil && xanTupleKindP(resK) != nil) {
+                                                        return xanStAssumeTupleLen(s2e, rid, resK)
+                                                    } else {
+                                                        return s2e
+                                                    }
+                                                }())
+                                                let eEnv = cenv.merging(["result": (rid, resK)]) { _, new in new }
+                                                return xanLetOk(
+                                                    (er(xanVcAssumePreds((inContract != nil ? nil : ens), eEnv, [xanStEvOff(s2)], gCall)))(),
+                                                    xanVcEvalFnCall(
+                                                        fname,
+                                                        brs.1,
+                                                        genv,
+                                                        expK,
+                                                        xanRevAppend(xanVcStsToBrs(xanStEvRestoreList(er, s2, nil), rid, outK, nil), acc)
+                                                    )
+                                                )
+                                            }())
+                                        )
+                                    }
+                                }())
+                            )
+                        }())
+                    )
+                }())
+            )
+        }()))
     }
 }
 

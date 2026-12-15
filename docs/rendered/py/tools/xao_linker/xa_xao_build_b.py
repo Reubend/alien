@@ -2946,112 +2946,108 @@ def xal_build_linux_dbg_manifest(target: str, manifest_path: str, out_elf: str, 
             "--bss-size < 180224 is not supported with -g (minimum runtime BSS is 180224)"
         )
     else:
-        return xal_let_chain(
-            xal_fail_staged(stage_info),
-            (bind_ok(calias(cerr), xal_output_cache_alias(out_elf, cache_dir, key_path, plan_path, staging_dir)))(
-                fail_if(calias),
-                (
-                    lambda user_paths, merr:
-                        None
-                )(*(((pre_upaths, None) if al_truthy(pre_upaths) else xal_read_manifest(manifest_path)))),
-                (
-                    lambda alias, alias_err:
-                        None
-                )(*((
-                        xal_output_input_alias(out_elf, cons(compiler_label, cons(manifest_path, user_paths)))
-                        if ((not al_truthy(merr)) and (pre_upaths is None))
-                        else (None, None)
-                    ))),
-                fail_if(merr),
-                fail_if(alias_err),
-                fail_when(alias, ("XAO output aliases a build input: " + alias)),
-                bind_ok(fstats(src_map, ferr), xal_hash_all_sources_with_srcs(user_paths, nw))
-            ),
+        return xal_let_chain(xal_fail_staged(stage_info), (bind_ok(calias(cerr), xal_output_cache_alias(out_elf, cache_dir, key_path, plan_path, staging_dir)))(
+            fail_if(calias),
             (
-                lambda dup_err:
-                    (
-                        xal_fail_staged(stage_info, dup_err)
-                        if stringp(dup_err)
-                        else (
-                            lambda fvec:
-                                (
-                                    lambda n_user:
-                                        (
-                                            lambda cwd:
-                                                (
-                                                    lambda abs_paths:
-                                                        (
-                                                            lambda ord_hashes:
-                                                                (
-                                                                    lambda scan_ns:
-                                                                        (
-                                                                            lambda t_comp0:
-                                                                                (
-                                                                                    lambda elf_bytes, hit_p, cerr2:
-                                                                                        (
-                                                                                            xal_fail_staged(stage_info, cerr2)
-                                                                                            if al_truthy(cerr2)
-                                                                                            else (
-                                                                                                lambda comp_ns:
-                                                                                                    (
-                                                                                                        lambda t_lnk0:
-                                                                                                            (
-                                                                                                                xal_fail_staged(stage_info, ("Failed to publish -g ELF64 atomically to " + out_elf))
-                                                                                                                if (not al_truthy(xal_publish_elf_with_stage(elf_bytes, out_elf, stage_info)))
-                                                                                                                else (
-                                                                                                                    lambda lnk_ns:
-                                                                                                                        (
-                                                                                                                            lambda tot_ns:
-                                                                                                                                (
-                                                                                                                                    lambda hits:
-                                                                                                                                        (
-                                                                                                                                            lambda misses:
-                                                                                                                                                (xal_cleanup_stage_info(stage_info), ([
-                                                                                                                                                    out_elf,
-                                                                                                                                                    manifest_path,
-                                                                                                                                                    compiler_label,
-                                                                                                                                                    cache_dir,
-                                                                                                                                                    n_user,
-                                                                                                                                                    n_user,
-                                                                                                                                                    True,
-                                                                                                                                                    hits,
-                                                                                                                                                    misses,
-                                                                                                                                                    hits,
-                                                                                                                                                    misses,
-                                                                                                                                                    hit_p,
-                                                                                                                                                    True,
-                                                                                                                                                    al_wrap((al_wrap((scan_ns + 50000)) // 100000)),
-                                                                                                                                                    al_wrap((al_wrap((comp_ns + 50000)) // 100000)),
-                                                                                                                                                    0,
-                                                                                                                                                    al_wrap((al_wrap((lnk_ns + 50000)) // 100000)),
-                                                                                                                                                    al_wrap((al_wrap((tot_ns + 50000)) // 100000)),
-                                                                                                                                                    al_len(elf_bytes),
-                                                                                                                                                    0,
-                                                                                                                                                    0,
-                                                                                                                                                    0,
-                                                                                                                                                    0,
-                                                                                                                                                    0,
-                                                                                                                                                    0,
-                                                                                                                                                    "linux-dbg-elf",
-                                                                                                                                                    target
-                                                                                                                                                ], None))[-1]
-                                                                                                                                        )((0 if al_truthy(hit_p) else 1))
-                                                                                                                                )((1 if al_truthy(hit_p) else 0))
-                                                                                                                        )(al_wrap((sys_time_ns() - t_tot0)))
-                                                                                                                )(al_wrap((sys_time_ns() - t_lnk0)))
-                                                                                                            )
-                                                                                                    )(sys_time_ns())
-                                                                                            )(al_wrap((sys_time_ns() - t_comp0)))
-                                                                                        )
-                                                                                )(*(xal_dbg_ensure_elf(target, abs_paths, ord_hashes, compiler, tc_mode, bss_size, cache_dir, cwd)))
-                                                                        )(sys_time_ns())
-                                                                )(al_wrap((sys_time_ns() - t_scan0)))
-                                                        )(xal_dbg_ordered_hashes(fvec, 0, n_user, None))
-                                                )(xal_dbg_abs_paths(cwd, user_paths, None))
-                                        )(xal_dbg_cwd())
-                                )(al_len(fvec))
-                        )(vec(*fstats))
-                    )
-            )(xal_manifest_dup_err_with_srcs(user_paths, nw, src_map))
-        )
+                lambda user_paths, merr:
+                    None
+            )(*(((pre_upaths, None) if al_truthy(pre_upaths) else xal_read_manifest(manifest_path)))),
+            (
+                lambda alias, alias_err:
+                    None
+            )(*((
+                    xal_output_input_alias(out_elf, cons(compiler_label, cons(manifest_path, user_paths)))
+                    if ((not al_truthy(merr)) and (pre_upaths is None))
+                    else (None, None)
+                ))),
+            fail_if(merr),
+            fail_if(alias_err),
+            fail_when(alias, ("XAO output aliases a build input: " + alias)),
+            bind_ok(fstats(src_map, ferr), xal_hash_all_sources_with_srcs(user_paths, nw))
+        ), (
+            lambda dup_err:
+                (
+                    xal_fail_staged(stage_info, dup_err)
+                    if stringp(dup_err)
+                    else (
+                        lambda fvec:
+                            (
+                                lambda n_user:
+                                    (
+                                        lambda cwd:
+                                            (
+                                                lambda abs_paths:
+                                                    (
+                                                        lambda ord_hashes:
+                                                            (
+                                                                lambda scan_ns:
+                                                                    (
+                                                                        lambda t_comp0:
+                                                                            (
+                                                                                lambda elf_bytes, hit_p, cerr2:
+                                                                                    (
+                                                                                        xal_fail_staged(stage_info, cerr2)
+                                                                                        if al_truthy(cerr2)
+                                                                                        else (
+                                                                                            lambda comp_ns:
+                                                                                                (
+                                                                                                    lambda t_lnk0:
+                                                                                                        (
+                                                                                                            xal_fail_staged(stage_info, ("Failed to publish -g ELF64 atomically to " + out_elf))
+                                                                                                            if (not al_truthy(xal_publish_elf_with_stage(elf_bytes, out_elf, stage_info)))
+                                                                                                            else (
+                                                                                                                lambda lnk_ns:
+                                                                                                                    (
+                                                                                                                        lambda tot_ns:
+                                                                                                                            (
+                                                                                                                                lambda hits:
+                                                                                                                                    (
+                                                                                                                                        lambda misses:
+                                                                                                                                            (xal_cleanup_stage_info(stage_info), ([
+                                                                                                                                                out_elf,
+                                                                                                                                                manifest_path,
+                                                                                                                                                compiler_label,
+                                                                                                                                                cache_dir,
+                                                                                                                                                n_user,
+                                                                                                                                                n_user,
+                                                                                                                                                True,
+                                                                                                                                                hits,
+                                                                                                                                                misses,
+                                                                                                                                                hits,
+                                                                                                                                                misses,
+                                                                                                                                                hit_p,
+                                                                                                                                                True,
+                                                                                                                                                al_wrap((al_wrap((scan_ns + 50000)) // 100000)),
+                                                                                                                                                al_wrap((al_wrap((comp_ns + 50000)) // 100000)),
+                                                                                                                                                0,
+                                                                                                                                                al_wrap((al_wrap((lnk_ns + 50000)) // 100000)),
+                                                                                                                                                al_wrap((al_wrap((tot_ns + 50000)) // 100000)),
+                                                                                                                                                al_len(elf_bytes),
+                                                                                                                                                0,
+                                                                                                                                                0,
+                                                                                                                                                0,
+                                                                                                                                                0,
+                                                                                                                                                0,
+                                                                                                                                                0,
+                                                                                                                                                "linux-dbg-elf",
+                                                                                                                                                target
+                                                                                                                                            ], None))[-1]
+                                                                                                                                    )((0 if al_truthy(hit_p) else 1))
+                                                                                                                            )((1 if al_truthy(hit_p) else 0))
+                                                                                                                    )(al_wrap((sys_time_ns() - t_tot0)))
+                                                                                                            )(al_wrap((sys_time_ns() - t_lnk0)))
+                                                                                                        )
+                                                                                                )(sys_time_ns())
+                                                                                        )(al_wrap((sys_time_ns() - t_comp0)))
+                                                                                    )
+                                                                            )(*(xal_dbg_ensure_elf(target, abs_paths, ord_hashes, compiler, tc_mode, bss_size, cache_dir, cwd)))
+                                                                    )(sys_time_ns())
+                                                            )(al_wrap((sys_time_ns() - t_scan0)))
+                                                    )(xal_dbg_ordered_hashes(fvec, 0, n_user, None))
+                                            )(xal_dbg_abs_paths(cwd, user_paths, None))
+                                    )(xal_dbg_cwd())
+                            )(al_len(fvec))
+                    )(vec(*fstats))
+                )
+        )(xal_manifest_dup_err_with_srcs(user_paths, nw, src_map)))
 
