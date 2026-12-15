@@ -207,9 +207,19 @@
          (check (f64= (g/community-modularity c1) (g/community-modularity c2)) "forged simple modularity matches")
          (check (equal (g/community-labels c1) (g/community-labels c2)) "forged simple labels match"))))
 
+;; Verifies backward-arc bal underflow cannot borrow from u and skip final-row CSR validation.
+(def main-h5-forged-bal-borrow () -> bool
+  (let* ((off (i32-vec-from-list (list 0 3 4 6)))
+         (adj (i32-vec-from-list (list 0 0 999999 2 1 999999)))
+         (mates (i32-vec-from-list (list 1 0 0 4 3 12345)))
+         (w (f64-vec-make 0 0.0))
+         (forged (forged-graph (vec '__struct_graph_comm/analyticsgraph 3 off adj w t nil mates (g/graph-default-limits)))))
+    (and (check (not (g/graph-valid? forged)) "forged negative-bal CSR rejected by graph-valid?")
+         (check (r/err-p (g/graph-louvain forged 10 50 nil)) "forged negative-bal CSR rejected by graph-louvain"))))
+
 ;; The package gate checks every review regression together.
 (def main () -> str
   (if (and (main-h1) (main-h2) (main-h3) (main-h4) (main-m1) (main-m2) (main-m3-large-louvain) (main-m4-brandes-budget)
-           (main-m5-wasm-stack) (main-m6-forged-simple))
+           (main-m5-wasm-stack) (main-m6-forged-simple) (main-h5-forged-bal-borrow))
     "GRAPH_REVIEW_OK"
     (error "graph review failed")))
