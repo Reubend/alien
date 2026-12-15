@@ -749,6 +749,30 @@
     (print "Vector and compact entry-guard test PASSED\n")
     0))
 
+;; Regression: compact-search-mmap rejects negative disk row indices via checked-f32-off without silent wraparound.
+(def- test-vector-io-mmap-neg-row () -> i64 (!io !fs !fs-ro !exec !try)
+  (let* ((dir (make-tmpdir))
+         (dim 4)
+         (v0 (f32-vec-from-list (list 1.0 0.0 0.0 0.0)))
+         (ix0 (unwrap-ix (v1m/compact-build (vec/VecDistL2) (v1m/CompactSq8) dim (i64-vec-make 0 0) (vec v0) 1 1 1)))
+         (f32p (cat dir "/one.f32"))
+         (_w (write-file f32p (bytes-from-tvec v0 0 dim)))
+         (fd (fd-open f32p 0 0))
+         (mh (fd-mmap-ro fd 16 0))
+         (bad-ix (v1m/make-compactvecindex (v1m/compactvecindex-metric ix0) (v1m/compactvecindex-mc ix0)
+                   (v1m/compactvecindex-mode ix0) (v1m/compactvecindex-mode-code ix0) dim
+                   (v1m/compactvecindex-cb ix0) 1 1 1 1 (v1m/compactvecindex-rw ix0)
+                   (v1m/compactvecindex-cents ix0) (v1m/compactvecindex-offs ix0) (v1m/compactvecindex-ids ix0)
+                   (i32-vec-make 1 -1) (v1m/compactvecindex-codes ix0) (v1m/compactvecindex-sq-lo ix0)
+                   (v1m/compactvecindex-sq-step ix0) 0 (u8-vec-make 0 0)))
+         (res-neg (v1mio/compact-search-mmap bad-ix mh v0 1))
+         (_um (fd-munmap mh))
+         (_cl (fd-close fd))
+         (_rm (rm-tmpdir dir)))
+    (assert-true (res/err-p res-neg) "compact-search-mmap rejects negative disk row")
+    (print "Vector IO mmap negative-row guard test PASSED\n")
+    0))
+
 ;; Run all Wave 9 Track 2 vector tests.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((_ (test-filter-planner))
@@ -763,5 +787,6 @@
          (_ (test-compact-adversarial-validation))
          (_ (test-vector-dim-mismatch-guards))
          (_ (test-vector-and-compact-entry-guards))
+         (_ (test-vector-io-mmap-neg-row))
          (_ (print "All vector W9 tests PASSED\n")))
     0))

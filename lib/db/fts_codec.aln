@@ -460,22 +460,24 @@
   ;; Decode AFTS v1 binary u8-vec into validated posting and document fields, failing closed on bad magic/version/CRC/truncation.
   (def decode ((data u8-vec)) -> (res/Result DecodedFts dbt/DbErr)
     (let ((n (u8-vec-len data)))
-      (if (fx< n 36)
-        (res/Err (dbt/DbErrCorruptCkpt "afts: too short"))
-        (let* ((body-len (fx- n 4))
-               (s (u8-vec->str data)))
-          (cond
-            ((not (string-eq-at s 0 "AFTS"))
-             (res/Err (dbt/DbErrCorruptCkpt "afts: bad magic")))
-            ((not (fx= (bytes-u32-at s 4) 1))
-             (res/Err (dbt/DbErrCorruptCkpt "afts: unsupported version")))
-            (t
-             (let* ((tbl (dbt/crc32c-make-table))
-                    (got-crc (bytes-u32-at s body-len))
-                    (exp-crc (dbt/crc32c-u8-with-table tbl data 0 body-len)))
-               (if (not (fx= got-crc exp-crc))
-                 (res/Err (dbt/DbErrCorruptCkpt "afts: crc32c mismatch"))
-                 (fts-decode-body s body-len)))))))))
+      (cond
+        ((fx< n 36) (res/Err (dbt/DbErrCorruptCkpt "afts: too short")))
+        ((fx> n 67108864) (res/Err (dbt/DbErrCorruptCkpt "afts: exceeds 64 MiB limit")))
+        (t
+         (let* ((body-len (fx- n 4))
+                (s (u8-vec->str data)))
+           (cond
+             ((not (string-eq-at s 0 "AFTS"))
+              (res/Err (dbt/DbErrCorruptCkpt "afts: bad magic")))
+             ((not (fx= (bytes-u32-at s 4) 1))
+              (res/Err (dbt/DbErrCorruptCkpt "afts: unsupported version")))
+             (t
+              (let* ((tbl (dbt/crc32c-make-table))
+                     (got-crc (bytes-u32-at s body-len))
+                     (exp-crc (dbt/crc32c-u8-with-table tbl data 0 body-len)))
+                (if (not (fx= got-crc exp-crc))
+                  (res/Err (dbt/DbErrCorruptCkpt "afts: crc32c mismatch"))
+                  (fts-decode-body s body-len))))))))))
 
   ;; Decode validated AFTS v1 body fields after header and CRC32C checks.
   (def- fts-decode-body ((s str) (body-len i64)) -> (res/Result DecodedFts dbt/DbErr)
@@ -491,10 +493,10 @@
          (res/Err (dbt/DbErrCorruptCkpt "afts: missing doc texts flag")))
         ;; tot is a raw i64: a BigInt (beyond +-2^60, INT64_MIN included) crashed the fx< below ("Expected integer").
         ((or (not (fixnump tot)) (fx< tot 0) (fx> nd body-len) (fx> nt body-len) (fx> live nd)
-             (fx> (fx+ (fx+ 32 (fx* nd 3)) (fxshl nt 1)) body-len))
+             (fx> (fx+ (fx+ 32 (fx* nd 3)) (fx* nt 3)) body-len))
          (res/Err (dbt/DbErrCorruptCkpt "afts: header counts exceed payload")))
-        ;; Fail closed before sizing vectors past the 33,554,432-lane limit (the hash table is 2 * (nt + 1)).
-        ((or (fx> nd 33554432) (fx>= nt 16777216))
+        ;; Cap vocabulary size so ht-hash (i64-vec) + ht-tid (i32-vec) stay <= 48 MiB (<= 4,194,304 hash slots).
+        ((or (fx> nd 16777216) (fx>= nt 2097152))
          (res/Err (dbt/DbErrCorruptCkpt "afts: header counts exceed index limits")))
         (t
          (match (dec-doc-lens s 32 body-len 0 nd (i32-vec-make nd 0))

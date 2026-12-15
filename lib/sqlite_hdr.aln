@@ -202,9 +202,11 @@
     (and (fx>= p 0) (fx<= p (len s)) (fx>= (fx- (len s) p) 100)
          (string-eq-at s p "SQLite format 3") (fx= (byte s (fx+ p 15)) 0)))
 
-  ;; Page size field exactly as SQLite reads it: (b16 << 8) | (b17 << 16), so 1 means 65536.
+  ;; Page size field exactly as SQLite reads it: (b16 << 8) | (b17 << 16), so 1 means 65536 (0 when out of bounds).
   (def raw-page-size ((s str) (p i64)) -> i64
-    (fxor (fxshl (byte s (fx+ p 16)) 8) (fxshl (byte s (fx+ p 17)) 16)))
+    (if (or (fx< p 0) (fx> p (len s)) (fx< (fx- (len s) p) 18))
+      0
+      (fxor (fxshl (byte s (fx+ p 16)) 8) (fxshl (byte s (fx+ p 17)) 16))))
 
   ;; Builds the header record from validated bytes at p.
   (def- header-fields ((s str) (p i64) (ps i64)) -> SqliteHeader
@@ -292,8 +294,8 @@
              (let* ((fr (pg-frames pg)) (w (if (fx> (len fr) pgno) (at fr pgno) -1)))
                (if (fx>= w 0)
                  (if (fx<= ps (fx- (len (pg-wal pg)) w)) w -1)
-                 (let ((o (fx* (fx- pgno 1) ps)))
-                   (if (or (fx< o 0) (fx> o (len (pg-data pg))) (fx> ps (fx- (len (pg-data pg)) o))) -1 o)))))
+                 (let ((dlen (len (pg-data pg))) (idx (fx- pgno 1)))
+                   (if (or (fx< dlen ps) (fx> idx (fx/ (fx- dlen ps) ps))) -1 (fx* idx ps))))))
             (t (let ((k (get-or (pg-xmap pg) pgno -1)))
                  (if (or (fx< k 0) (fx>= k (len (pg-xoffs pg))))
                    -1

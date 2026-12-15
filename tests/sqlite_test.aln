@@ -1016,7 +1016,15 @@
                 (fx= (h/be16 "a" 0) -1) (fx= (h/be16 "ab" -1) -1)
                 (fx= (h/be24 "ab" 0) -1) (fx= (h/be24 "abc" -1) -1)
                 (fx= (h/be32 "abc" 0) -1) (fx= (h/be32 "abcd" -1) -1)
-                (fx= (h/be32s "abc" 0) 0) (fx= (h/be32s "abcd" -1) 0)))))
+                (fx= (h/be32s "abc" 0) 0) (fx= (h/be32s "abcd" -1) 0)
+                (fx= (h/raw-page-size "" 0) 0) (fx= (h/raw-page-size "01234567890123456789" -1) 0)
+                (fx= (h/raw-page-size "01234567890123456" 0) 0)
+                (let ((wrap-pg (h/make-pager (bytes-from-tvec (u8-vec-make 65536 0) 0 65536) ""
+                                             (i64-vec-make 0 0) 65536 65536 1152921504606846975 1152921504606846975 16385 1
+                                             (h/pow2-table) (h/default-limits) (map) (i64-vec-make 0 0))))
+                  (and (fx= (h/page-base wrap-pg 1) 0)
+                       (fx= (h/page-base wrap-pg 35184372088833) -1)
+                       (fx= (h/page-base wrap-pg 17592186044417) -1)))))))
 
 ;; Runs every group; prints nothing (the result marker is the return value).
 (def main ((fx str) (wdb str) (wal str) (u16 str) (rg str)) -> str

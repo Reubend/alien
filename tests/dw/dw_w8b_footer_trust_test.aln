@@ -12,8 +12,10 @@
 (import thrift_compact :as tc)
 (import parquet :as pq)
 (import parquet_meta :as pqm)
+(import parquet_write :as pqw)
 (import dw.schema :as s)
 (import dw.column :as c)
+(import dw.format_core :as fc)
 (import dw.plan :as p)
 (import dw.codec_parquet :as cpq)
 (import dw.parquet_footer_fast :as pff)
@@ -1099,6 +1101,70 @@
                 (null (sf/dw-fast-build-star-ht-items sc items 0 99))
                 (null (sf/dw-fast-build-star-ht-items sc items -1 0))))))
 
+;; Patch byte at idx in s to v and recompute trailing 4-byte Castagnoli CRC32C for ALNDW1/ALNDWC1 blobs.
+(def- dw-patch-crc ((s str) (idx i64) (v i64)) -> str
+  (let* ((n (len s))
+         (b (cat (sub s 0 idx) (bytes-byte v) (sub s (fx+ idx 1) (fx- n 4)))))
+    (cat b (bytes-u32 (bytes-crc32c b 0 (len b))))))
+
+;; Patch byte at idx inside an ALNDW1 stripe footer and recompute the trailer footer CRC32C at flen - 12.
+(def- dw-patch-stripe-footer ((sb str) (idx i64) (v i64)) -> str
+  (let* ((n (len sb))
+         (foff (bytes-u32-at sb 32))
+         (flen (bytes-u32-at sb 40))
+         (s2 (cat (sub sb 0 idx) (bytes-byte v) (sub sb (fx+ idx 1) n)))
+         (fcrc (bytes-crc32c s2 foff flen)))
+    (cat (sub s2 0 (fx- n 12)) (bytes-u32 fcrc) (sub s2 (fx- n 8) n))))
+
+;; Regression: Parquet slice 61-bit wraparound, OOB rg/ci guards, inverted string stats, and ALNDW1/ALNDWC1 header/zone validation.
+(def- test-parquet-and-format-hardening () -> bool !io
+  (let* ((wcol (pqw/int64-column "a" (i64-vec-from-list (list 10 20 30)) nil))
+         (pbytes (match (pqw/write (list wcol) 0 100) ((res/Ok b) b) ((res/Err _) "")))
+         (pf (match (pq/open pbytes) ((res/Ok f) f) ((res/Err _) (error "pq open failed"))))
+         (sc (match (cpq/dw-parquet-schema "t" pf) ((res/Ok x) x) ((res/Err _) (error "pq schema failed"))))
+         (bs (match (pq/read-selected pf nil nil) ((res/Ok l) l) ((res/Err _) nil)))
+         (col0 (at (pq/batch-columns (car bs)) 0))
+         (wrap-slice (cpq/dw-parquet-col-slice->chunk (s/DwI64) col0 1152921504606846975 1))
+         (oob-rg (cpq/dw-parquet-rg-zones sc pf 999))
+         (neg-rg (cpq/dw-parquet-rg-zones sc pf -1))
+         (oob-agg (cpq/dw-parquet-try-footer-agg sc pf (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggMin) 99 nil "m"))))
+         (neg-agg (cpq/dw-parquet-try-footer-agg sc pf (pvec-push (pvec-empty) (p/make-dwaggspec (p/AggMax) -1 nil "m"))))
+         ;; ALNDWC1 manifest strict nullable byte, ncols > 1024, and npks > ncols checks
+         (m0 (fc/make-dwmanifest 1 100 0 1 1 1 sc (pvec-empty) (pvec-empty)))
+         (mb (match (fc/dw-manifest-encode m0) ((res/Ok b) b) ((res/Err _) (error "manifest encode"))))
+         ;; Offset 56: u32 len("t")=1, "t", u32 ncols=1 (@61), u32 len("a")=1, "a", u8 tag, u32 ex, u8 nullable (@75), u32 npks (@76)
+         (m-bad-nl (dw-patch-crc mb 75 2))
+         (m-bad-nc (let* ((n (len mb))
+                          (b (cat (sub mb 0 61) (bytes-u32 1025) (sub mb 65 (fx- n 4)))))
+                     (cat b (bytes-u32 (bytes-crc32c b 0 (len b))))))
+         (m-bad-pk (let* ((n (len mb))
+                          (b (cat (sub mb 0 76) (bytes-u32 99) (sub mb 80 (fx- n 4)))))
+                     (cat b (bytes-u32 (bytes-crc32c b 0 (len b))))))
+         ;; ALNDW1 StrZone mismatched prefix7 and non-canonical has-max byte rejected on open
+         (sc-s (schema-of (list (s/make-dwcoldef "s" (s/DwStrView) nil))))
+         (sv (c/dw-col-make-str-view (pvec-push (pvec-push (pvec-empty) "alpha") "omega") nil))
+         (ch-s (c/make-dwchunk 2 (pvec-push (pvec-empty) sv)))
+         (st-s (c/dw-stripe-from-chunks (s/dw-sbbf-make-table) sc-s (pvec-push (pvec-empty) ch-s) 0))
+         (sb (match (fc/dw-stripe-encode sc-s st-s nil) ((res/Ok b) b) ((res/Err _) (error "stripe encode"))))
+         (ft-off (bytes-u32-at sb 32))
+         (zpos (string-find sb (cat (bytes-u32 5) "alpha") ft-off))
+         (sb-bad-p7 (if (fx> zpos 16) (dw-patch-stripe-footer sb (fx- zpos 16) 255) ""))
+         (sb-bad-hm (if (fx> zpos 0) (dw-patch-stripe-footer sb (fx+ zpos 18) 2) "")))
+    (all-ok (list (check "PQ-WRAP: dw-parquet-col-slice->chunk rejects 61-bit off+n wraparound" (res/err-p wrap-slice))
+                  (check "PQ-RG: dw-parquet-rg-zones returns empty on negative/OOB rg"
+                         (and (fx= (pvec-len oob-rg) 0) (fx= (pvec-len neg-rg) 0)))
+                  (check "PQ-AGG: dw-parquet-try-footer-agg returns nil on negative/OOB ci"
+                         (and (null oob-agg) (null neg-agg)))
+                  (check "DW-MAN: manifest rejects non-canonical nullable=2, ncols>1024, npks>ncols"
+                         (and (res/err-p (fc/dw-manifest-decode m-bad-nl))
+                              (res/err-p (fc/dw-manifest-decode m-bad-nc))
+                              (res/err-p (fc/dw-manifest-decode m-bad-pk))))
+                  (check "DW-STRZ: stripe footer rejects StrZone mismatched prefix7 and has-max=2"
+                         (and (fx> zpos 16)
+                              (res/ok-p (fc/dw-stripe-open sc-s sb (fc/TrustWarehouse)))
+                              (res/err-p (fc/dw-stripe-open sc-s sb-bad-p7 (fc/TrustWarehouse)))
+                              (res/err-p (fc/dw-stripe-open sc-s sb-bad-hm (fc/TrustWarehouse)))))))))
+
 ;; Run every footer-trust regression in a private temporary directory.
 (def main () -> i64 (!io !fs !fs-ro !actors !try !exec)
   (sh/with-temp-dir "alien_dw_w8b_footer"
@@ -1111,6 +1177,7 @@
                         (test-r487-zone-and-dict dir) (test-multipage-plain-and-hostile)
                         (test-parquet-q6-worker-parity dir) (test-q1-q6-streaming-guards)
                         (test-footer-opt-pad-and-bounds dir) (test-par-oob-guards)
-                        (test-parquet-dict-str-bomb) (test-fast-plan-oob-guards)))
+                        (test-parquet-dict-str-bomb) (test-fast-plan-oob-guards)
+                        (test-parquet-and-format-hardening)))
         (progn (print "DW_W8B_FOOTER_OK ALL_TESTS_PASSED") 0)
         (progn (print "DW_W8B_FOOTER FAILED") 1)))))

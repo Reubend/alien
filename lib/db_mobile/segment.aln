@@ -738,13 +738,15 @@
                   ((s5 !strbuf) (strbuf-push-u32! (strbuf-push-str! s4 payload) crc)))
              (res/Ok (strbuf-to-str s5)))))))
 
-  ;; Number of 64 KiB blocks covering a payload of plen bytes (0 iff plen == 0; <= 1024 for <= 64 MiB).
+  ;; Number of 64 KiB blocks covering a payload of plen bytes (0 iff plen <= 0; overflow-free across all 61-bit i64).
   (def adms-v2-block-count ((plen i64)) -> i64
-    (if (fx<= plen 0) 0 (fxshr (fx+ plen 65535) 16)))
+    (if (fx<= plen 0) 0 (fx+ (fxshr (fx- plen 1) 16) 1)))
 
-  ;; Exact file byte length of an ADMS v2 segment carrying a payload of plen bytes (100 + plen + 4 * n_blocks).
+  ;; Exact file byte length of an ADMS v2 segment carrying a payload of plen bytes (100 + plen + 4 * n_blocks, or -1 if out of range).
   (def adms-v2-file-len ((plen i64)) -> i64
-    (fx+ (ADMS-V2-MIN-BYTES) (fx+ plen (fx* 4 (adms-v2-block-count plen)))))
+    (if (or (fx< plen 0) (fx> plen (ADMS-MAX-PAYLOAD-BYTES)))
+      -1
+      (fx+ (ADMS-V2-MIN-BYTES) (fx+ plen (fx* 4 (adms-v2-block-count plen))))))
 
   ;; Extra byte overhead of ADMS v2 over ADMS v1 for a payload of plen bytes (16 + 4 * n_blocks).
   (def adms-v2-extra-bytes ((plen i64)) -> i64
@@ -829,25 +831,28 @@
 
   ;; Verify ADMS v2 ADMB footer structure and meta_crc32c over ext-bytes (returns Ok meta_crc32c, zero payload sweep).
   (def adms-v2-verify-footer-ext ((raw ext-bytes) (hdr SegHeader)) -> (res/Result i64 SegErr)
-    (let* ((n (ext-bytes-len raw))
-           (plen (segheader-payload-len hdr))
-           (nb (adms-v2-block-count plen))
-           (want (adms-v2-file-len plen))
-           (foff (fx+ (ADMS-HEADER-BYTES) plen))
-           (ft-body-len (fx+ 16 (fx* 4 nb))))
+    (let ((n (ext-bytes-len raw))
+          (plen (segheader-payload-len hdr)))
       (cond
         ((not (fx= (segheader-kind hdr) (SEG-KIND-ROWS))) (res/Err (SegBadHeader)))
-        ((or (fx< n (ADMS-V2-MIN-BYTES)) (fx> n (ADMS-V2-MAX-FILE-BYTES)) (not (fx= n want)))
-         (res/Err (SegBadLength)))
-        ((or (not (ext-bytes-eq-str-at raw foff "ADMB"))
-             (not (fx= (ext-bytes-u32-at raw (fx+ foff 4)) (ADMS-V2-BLOCK-BYTES)))
-             (not (fx= (ext-bytes-u32-at raw (fx+ foff 8)) nb))
-             (not (fx= (ext-bytes-u32-at raw (fx+ foff 12)) 0)))
-         (res/Err (SegBadHeader)))
+        ((or (fx< plen 0) (fx> plen (ADMS-MAX-PAYLOAD-BYTES))) (res/Err (SegBadLength)))
         (t
-         (let* ((mcrc (ext-bytes-crc32c (ext-bytes-crc32c 0 raw 0 (ADMS-HEADER-BYTES)) raw foff ft-body-len))
-                (trailer (ext-bytes-u32-at raw (fx- n (ADMS-TRAILER-BYTES)))))
-           (if (not (fx= mcrc trailer)) (res/Err (SegBadCrc)) (res/Ok mcrc)))))))
+         (let* ((nb (adms-v2-block-count plen))
+                (want (adms-v2-file-len plen))
+                (foff (fx+ (ADMS-HEADER-BYTES) plen))
+                (ft-body-len (fx+ 16 (fx* 4 nb))))
+           (cond
+             ((or (fx< n (ADMS-V2-MIN-BYTES)) (fx> n (ADMS-V2-MAX-FILE-BYTES)) (not (fx= n want)))
+              (res/Err (SegBadLength)))
+             ((or (not (ext-bytes-eq-str-at raw foff "ADMB"))
+                  (not (fx= (ext-bytes-u32-at raw (fx+ foff 4)) (ADMS-V2-BLOCK-BYTES)))
+                  (not (fx= (ext-bytes-u32-at raw (fx+ foff 8)) nb))
+                  (not (fx= (ext-bytes-u32-at raw (fx+ foff 12)) 0)))
+              (res/Err (SegBadHeader)))
+             (t
+              (let* ((mcrc (ext-bytes-crc32c (ext-bytes-crc32c 0 raw 0 (ADMS-HEADER-BYTES)) raw foff ft-body-len))
+                     (trailer (ext-bytes-u32-at raw (fx- n (ADMS-TRAILER-BYTES)))))
+                (if (not (fx= mcrc trailer)) (res/Err (SegBadCrc)) (res/Ok mcrc))))))))))
 
   ;; Eagerly verify all n_blocks 4-byte block_crc[b] entries of an ADMS v2 ext-bytes segment (100% tail-recursive).
   (def- verify-v2-blocks-ext-loop ((raw ext-bytes) (plen i64) (tbl-off i64) (b i64) (nb i64)) -> (? SegErr)
