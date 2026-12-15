@@ -25,11 +25,69 @@
   ;; Reader
   ;; ---------------------------------------------------------------------------
 
+  ;; Private unexported admission token confirming validated Table or Span fields.
+  (struct FbTok (ok i64))
+
+  ;; Zero-allocation unforgeable seal binding a Table's exact fields to table-at.
+  (type FbTableSeal (fn (i64 str i64 i64 i64 i64 i64 i64) (? FbTok)))
+
+  ;; Zero-allocation unforgeable seal binding a Span's exact fields to vector-at or get-vector.
+  (type FbSpanSeal (fn (i64 str i64 i64 i64 i64 i64) (? FbTok)))
+
   ;; A validated table inside the window [lo, hi) of src: its start, vtable start, vtable size and inline size.
-  (struct Table (src str) (lo i64) (hi i64) (pos i64) (vt i64) (vtlen i64) (tlen i64))
+  (struct Table (src str) (lo i64) (hi i64) (pos i64) (vt i64) (vtlen i64) (tlen i64) (seal FbTableSeal))
 
   ;; A validated vector: count elements of width bytes starting at pos, all inside the window.
-  (struct Span (src str) (lo i64) (hi i64) (pos i64) (count i64) (width i64))
+  (struct Span (src str) (lo i64) (hi i64) (pos i64) (count i64) (width i64) (seal FbSpanSeal))
+
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Builds a zero-allocation O(1) seal bound to exact validated Table fields.
+  (def- make-table-seal ((s str) (lo i64) (hi i64) (pos i64) (vt i64) (vtlen i64) (tlen i64)) -> FbTableSeal
+    (let ((tok (make-fbtok 1)))
+      (lambda ((k i64) (s1 str) (lo1 i64) (hi1 i64) (p1 i64) (vt1 i64) (vl1 i64) (tl1 i64)) -> (? FbTok)
+        (if (and (fx= k 1) (eq s1 s) (fx= lo1 lo) (fx= hi1 hi) (fx= p1 pos) (fx= vt1 vt) (fx= vl1 vtlen) (fx= tl1 tlen))
+          tok nil))))
+
+  ;; Builds a zero-allocation O(1) seal bound to exact validated Span fields.
+  (def- make-span-seal ((s str) (lo i64) (hi i64) (pos i64) (cnt i64) (w i64)) -> FbSpanSeal
+    (let ((tok (make-fbtok 1)))
+      (lambda ((k i64) (s1 str) (lo1 i64) (hi1 i64) (p1 i64) (c1 i64) (w1 i64)) -> (? FbTok)
+        (if (and (fx= k 1) (eq s1 s) (fx= lo1 lo) (fx= hi1 hi) (fx= p1 pos) (fx= c1 cnt) (fx= w1 w))
+          tok nil))))
+
+  ;; O(1) unforgeable validation of a Table record before indexing into its buffer.
+  (def- (table-raw-ok? a) ((t0 a)) -> bool
+    (if (vecp t0)
+      (let (((v (vec a)) (unsafe-cast t0)))
+        (if (and (fx= (len v) 9) (table-p (unsafe-cast t0))
+                 (stringp (at v 1)) (fixnump (at v 2)) (fixnump (at v 3)) (fixnump (at v 4))
+                 (fixnump (at v 5)) (fixnump (at v 6)) (fixnump (at v 7)) (functionp (at v 8)))
+          (let* (((s str) (unsafe-cast (at v 1))) ((lo i64) (unsafe-cast (at v 2)))
+                 ((hi i64) (unsafe-cast (at v 3))) ((pos i64) (unsafe-cast (at v 4)))
+                 ((vt i64) (unsafe-cast (at v 5))) ((vl i64) (unsafe-cast (at v 6)))
+                 ((tl i64) (unsafe-cast (at v 7))) ((seal FbTableSeal) (unsafe-cast (at v 8)))
+                 (tok (funcall seal 1 s lo hi pos vt vl tl)))
+            (fbtok-p tok))
+          nil))
+      nil))
+
+  ;; O(1) unforgeable validation of a Span record before indexing into its buffer.
+  (def- (span-raw-ok? a) ((sp a)) -> bool
+    (if (vecp sp)
+      (let (((v (vec a)) (unsafe-cast sp)))
+        (if (and (fx= (len v) 8) (span-p (unsafe-cast sp))
+                 (stringp (at v 1)) (fixnump (at v 2)) (fixnump (at v 3)) (fixnump (at v 4))
+                 (fixnump (at v 5)) (fixnump (at v 6)) (functionp (at v 7)))
+          (let* (((s str) (unsafe-cast (at v 1))) ((lo i64) (unsafe-cast (at v 2)))
+                 ((hi i64) (unsafe-cast (at v 3))) ((pos i64) (unsafe-cast (at v 4)))
+                 ((cnt i64) (unsafe-cast (at v 5))) ((w i64) (unsafe-cast (at v 6)))
+                 ((seal FbSpanSeal) (unsafe-cast (at v 7)))
+                 (tok (funcall seal 1 s lo hi pos cnt w)))
+            (fbtok-p tok))
+          nil))
+      nil))
 
   ;; Signed 32-bit value at p (caller checked the extent).
   (def- s32-at ((s str) (p i64)) -> i64
@@ -45,7 +103,8 @@
                    (cond ((or (fx< vtlen 4) (fx= (fxand vtlen 1) 1) (fx> vtlen (fx- hi vt))) (r/Err "fb: invalid vtable size"))
                          ((or (fx< tlen 4) (fx> tlen (fx- hi pos))) (r/Err "fb: invalid table size"))
                          ((and (fx< vt (fx+ pos tlen)) (fx< pos (fx+ vt vtlen))) (r/Err "fb: vtable overlaps table"))
-                         (t (r/Ok (make-table s lo hi pos vt vtlen tlen))))))))))
+                         (t (r/Ok (make-table s lo hi pos vt vtlen tlen
+                                    (make-table-seal s lo hi pos vt vtlen tlen)))))))))))
 
   ;; Reads the root table of the buffer occupying [lo, hi) of s (the window is checked against the string first).
   (def root ((s str) (lo i64) (hi i64)) -> (r/Result Table str)
@@ -54,24 +113,26 @@
           (t (let ((off (bytes-u32-at s lo)))
                (if (or (fx< off 4) (fx> off (fx- hi lo))) (r/Err "fb: root offset out of bounds") (table-at s lo hi (fx+ lo off)))))))
 
-  ;; Number of slots the table's vtable describes.
-  (def slot-count ((t0 Table)) -> i64 (fxshr (fx- (table-vtlen t0) 4) 1))
+  ;; Number of slots the table's vtable describes (0 on forged Table).
+  (def slot-count ((t0 Table)) -> i64
+    (if (table-raw-ok? t0) (fxshr (fx- (table-vtlen t0) 4) 1) 0))
 
   ;; Offset of slot id inside the table, or 0 when the slot is absent.
   (def- slot-off ((t0 Table) (id i64)) -> i64
-    (if (or (fx< id 0) (fx>= id (slot-count t0))) 0 (bytes-u16-at (table-src t0) (fx+ (table-vt t0) (fx+ 4 (fxshl id 1))))))
+    (if (or (fx< id 0) (fx>= id (fxshr (fx- (table-vtlen t0) 4) 1))) 0 (bytes-u16-at (table-src t0) (fx+ (table-vt t0) (fx+ 4 (fxshl id 1))))))
 
-  ;; True when slot id is present.
-  (def has? ((t0 Table) (id i64)) -> bool (fx> (slot-off t0 id) 0))
+  ;; True when slot id is present (nil on forged Table).
+  (def has? ((t0 Table) (id i64)) -> bool (and (table-raw-ok? t0) (fx> (slot-off t0 id) 0)))
 
   ;; Absolute position of a present field of width bytes with alignment align (1, 2, 4 or 8), 0 when absent, -1 when
-  ;; out of bounds or misaligned relative to the buffer window start.
+  ;; out of bounds, misaligned relative to the buffer window start, or on a forged Table.
   (def- field-at-aligned ((t0 Table) (id i64) (width i64) (align i64)) -> i64
-    (let ((off (slot-off t0 id)))
-      (cond ((fx= off 0) 0)
-            ((or (fx< off 4) (fx> off (fx- (table-tlen t0) width))) -1)
-            (t (let ((p (fx+ (table-pos t0) off)))
-                 (if (fx= (fxand (fx- p (table-lo t0)) (fx- align 1)) 0) p -1))))))
+    (if (not (table-raw-ok? t0)) -1
+      (let ((off (slot-off t0 id)))
+        (cond ((fx= off 0) 0)
+              ((or (fx< off 4) (fx> off (fx- (table-tlen t0) width))) -1)
+              (t (let ((p (fx+ (table-pos t0) off)))
+                   (if (fx= (fxand (fx- p (table-lo t0)) (fx- align 1)) 0) p -1)))))))
 
   ;; An unsigned byte field.
   (def get-u8 ((t0 Table) (id i64) (default i64)) -> (r/Result i64 str)
@@ -154,7 +215,8 @@
           ((or (fx< p lo) (fx> p (fx- hi 4)) (not (fx= (fxand (fx- p lo) 3) 0))) (r/Err "fb: vector offset out of bounds"))
           (t (let ((n (bytes-u32-at s p)) (room (fx- (fx- hi p) 4)))
                (if (fx> n (fx/ room width)) (r/Err "fb: vector length out of bounds")
-                 (r/Ok (make-span s lo hi (fx+ p 4) n width)))))))
+                 (let ((sp (fx+ p 4)))
+                   (r/Ok (make-span s lo hi sp n width (make-span-seal s lo hi sp n width)))))))))
 
   ;; Reads a string body at p, checking alignment, its length and terminating NUL byte against the window and its
   ;; length against cap before copying it.
@@ -179,32 +241,38 @@
   (def get-vector ((t0 Table) (id i64) (width i64)) -> (r/Result Span str)
     (if (fx<= width 0) (r/Err "fb: invalid vector element width")
       (let ((p (ref-at t0 id)))
-        (cond ((fx= p 0) (r/Ok (make-span (table-src t0) (table-lo t0) (table-hi t0) (table-lo t0) 0 width)))
+        (cond ((fx= p 0)
+               (let ((s (table-src t0)) (lo (table-lo t0)) (hi (table-hi t0)))
+                 (r/Ok (make-span s lo hi lo 0 width (make-span-seal s lo hi lo 0 width)))))
               ((fx< p 0) (r/Err "fb: vector reference out of bounds"))
               (t (vector-at (table-src t0) (table-lo t0) (table-hi t0) p width))))))
 
   ;; A union stored as a type byte in slot id and its value table in slot id + 1: (type . table), table nil for NONE.
   (def get-union ((t0 Table) (id i64)) -> (r/Result (pair i64 (? Table)) str)
-    (if (or (fx< id 0) (fx>= id (slot-count t0)))
-      (r/Ok (cons 0 nil))
-      (ok-let ((ty (get-u8 t0 id 0)) (v (get-table t0 (fx+ id 1))))
-        (cond ((and (fx= ty 0) (not (null v))) (r/Err "fb: union value without a type"))
-              ((and (fx> ty 0) (null v)) (r/Err "fb: union type without a value"))
-              (t (r/Ok (cons ty v)))))))
+    (cond
+      ((not (table-raw-ok? t0)) (r/Err "fb: invalid table"))
+      ((or (fx< id 0) (fx>= id (fxshr (fx- (table-vtlen t0) 4) 1))) (r/Ok (cons 0 nil)))
+      (t (ok-let ((ty (get-u8 t0 id 0)) (v (get-table t0 (fx+ id 1))))
+           (cond ((and (fx= ty 0) (not (null v))) (r/Err "fb: union value without a type"))
+                 ((and (fx> ty 0) (null v)) (r/Err "fb: union type without a value"))
+                 (t (r/Ok (cons ty v))))))))
 
-  ;; Position of element i (callers keep 0 <= i < count).
-  (def vec-at ((v Span) (i i64)) -> i64 (fx+ (span-pos v) (fx* i (span-width v))))
+  ;; Position of element i (callers keep 0 <= i < count; -1 on forged Span).
+  (def vec-at ((v Span) (i i64)) -> i64
+    (if (span-raw-ok? v) (fx+ (span-pos v) (fx* i (span-width v))) -1))
 
   ;; Element i of a vector of tables.
   (def vec-table ((v Span) (i i64)) -> (r/Result Table str)
-    (if (or (fx< i 0) (fx>= i (span-count v)) (not (fx= (span-width v) 4))) (r/Err "fb: vector index out of range")
-      (let ((p (follow (span-src v) (span-lo v) (span-hi v) (vec-at v i))))
+    (if (or (not (span-raw-ok? v)) (fx< i 0) (fx>= i (span-count v)) (not (fx= (span-width v) 4)))
+      (r/Err "fb: vector index out of range")
+      (let ((p (follow (span-src v) (span-lo v) (span-hi v) (fx+ (span-pos v) (fx* i 4)))))
         (if (fx< p 0) (r/Err "fb: table reference out of bounds") (table-at (span-src v) (span-lo v) (span-hi v) p)))))
 
   ;; Element i of a vector of strings.
   (def vec-string ((v Span) (i i64)) -> (r/Result str str)
-    (if (or (fx< i 0) (fx>= i (span-count v)) (not (fx= (span-width v) 4))) (r/Err "fb: vector index out of range")
-      (let ((p (follow (span-src v) (span-lo v) (span-hi v) (vec-at v i))))
+    (if (or (not (span-raw-ok? v)) (fx< i 0) (fx>= i (span-count v)) (not (fx= (span-width v) 4)))
+      (r/Err "fb: vector index out of range")
+      (let ((p (follow (span-src v) (span-lo v) (span-hi v) (fx+ (span-pos v) (fx* i 4)))))
         (if (fx< p 0) (r/Err "fb: string reference out of bounds") (string-at (span-src v) (span-lo v) (span-hi v) p 67108864)))))
 
   ;; ---------------------------------------------------------------------------

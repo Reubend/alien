@@ -1006,19 +1006,26 @@
   ;; Compile-time specialized 2D RODAS3 (`define-rosenbrock-jac-2d`)
   ;; ---------------------------------------------------------------------------
 
+  ;; Safely converts a finite counter lane in [0, 2^52] to i64, returning fallback otherwise.
+  (def- safe-st-i64 ((x f64) (fallback i64)) -> i64
+    (if (and (f64= (f64- x x) 0.0) (not (f64< x 0.0)) (f64< x 4503599627370496.0))
+      (f64->int x) fallback))
+
   ;; Packs an OdeResult from the 21-lane specialized 2D RODAS3 state buffer (t-eval = [t1]).
   (def ros-2d-result ((st &f64-vec) (t1 f64) (nfev0 i64)) -> oc/OdeResult
-    (let* ((status (f64->int (f64-vec-ref st 15)))
-           (nfev (fx+ nfev0 (f64->int (f64-vec-ref st 16))))
-           (njev (f64->int (f64-vec-ref st 17)))
-           (nlu (f64->int (f64-vec-ref st 18)))
-           (nacc (f64->int (f64-vec-ref st 19)))
-           (nrej (f64->int (f64-vec-ref st 20))))
-      (if (fx= status 0)
-        (oc/make-oderesult (f64-vec-set (f64-vec-make 1 0.0) 0 t1)
-                           (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64-vec-ref st 0)) 1 (f64-vec-ref st 1))
-                           2 0 nfev njev nlu nacc nrej)
-        (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 2 status nfev njev nlu nacc nrej))))
+    (if (fx< (f64-vec-len st) 21)
+      (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 2 3 nfev0 0 0 0 0)
+      (let* ((status (safe-st-i64 (f64-vec-ref st 15) 3))
+             (nfev (fx+ nfev0 (safe-st-i64 (f64-vec-ref st 16) 0)))
+             (njev (safe-st-i64 (f64-vec-ref st 17) 0))
+             (nlu (safe-st-i64 (f64-vec-ref st 18) 0))
+             (nacc (safe-st-i64 (f64-vec-ref st 19) 0))
+             (nrej (safe-st-i64 (f64-vec-ref st 20) 0)))
+        (if (fx= status 0)
+          (oc/make-oderesult (f64-vec-set (f64-vec-make 1 0.0) 0 t1)
+                             (f64-vec-set (f64-vec-set (f64-vec-make 2 0.0) 0 (f64-vec-ref st 0)) 1 (f64-vec-ref st 1))
+                             2 0 nfev njev nlu nacc nrej)
+          (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 2 status nfev njev nlu nacc nrej)))))
 
   ;; Exported cube root wrapper for specialized 2D RODAS3 step-size control outside the inline mantissa window.
   (def ros-cbrt ((x f64)) -> f64 (cbrt x))
@@ -1034,26 +1041,28 @@
   ;; (Ok (st0 h0 nfev0)) or (Err msg) or empty st0 on immediate callback failure.
   (def ros-2d-init ((rhs oc/OdeFn) (t0 f64) (t1 f64) (y0 f64-vec) (opts oc/OdeOpts))
       -> (res/Result (tuple f64-vec f64 i64) str)
-    (match (oc/check-opts opts t0 t1 y0 2)
-      ((res/Err e) (res/Err e))
-      ((res/Ok _n)
-       (match (oc/call-rhs rhs t0 y0 2)
-         ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 1)))
-         ((res/Some f0)
-          (let* ((fs (oc/odeopts-first-step opts))
-                 (hs (if (f64> fs 0.0) (cons (res/Some fs) 0)
-                       (oc/select-initial-step rhs t0 y0 t1 (oc/odeopts-max-step opts) f0 1.0 2.0
-                                               (oc/odeopts-rtol opts) (oc/odeopts-atol opts)))))
-            (match (car hs)
-              ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 (fx+ 1 (cdr hs)))))
-              ((res/Some h0)
-               (let ((st0 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-                            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 21 0.0)
-                              0 (f64-vec-ref y0 0)) 1 (f64-vec-ref y0 1))
-                              2 (f64-vec-ref f0 0)) 3 (f64-vec-ref f0 1))
-                              10 t1) 11 (oc/odeopts-rtol opts)) 12 (oc/odeopts-atol opts))
-                              13 (oc/odeopts-max-step opts)) 14 (f64 (oc/odeopts-max-steps opts)))))
-                 (res/Ok (vec st0 (f64+ h0 0.0) (fx+ 1 (cdr hs)))))))))))))
+    (if (not (fx= (f64-vec-len y0) 2))
+      (res/Err "ode: 2D RODAS3 requires 2-element initial state")
+      (match (oc/check-opts opts t0 t1 y0 2)
+        ((res/Err e) (res/Err e))
+        ((res/Ok _n)
+         (match (oc/call-rhs rhs t0 y0 2)
+           ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 1)))
+           ((res/Some f0)
+            (let* ((fs (oc/odeopts-first-step opts))
+                   (hs (if (f64> fs 0.0) (cons (res/Some fs) 0)
+                         (oc/select-initial-step rhs t0 y0 t1 (oc/odeopts-max-step opts) f0 1.0 2.0
+                                                 (oc/odeopts-rtol opts) (oc/odeopts-atol opts)))))
+              (match (car hs)
+                ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 (fx+ 1 (cdr hs)))))
+                ((res/Some h0)
+                 (let ((st0 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+                              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 21 0.0)
+                                0 (f64-vec-ref y0 0)) 1 (f64-vec-ref y0 1))
+                                2 (f64-vec-ref f0 0)) 3 (f64-vec-ref f0 1))
+                                10 t1) 11 (oc/odeopts-rtol opts)) 12 (oc/odeopts-atol opts))
+                                13 (oc/odeopts-max-step opts)) 14 (f64 (oc/odeopts-max-steps opts)))))
+                   (res/Ok (vec st0 (f64+ h0 0.0) (fx+ 1 (cdr hs))))))))))))))
 
   ;; Compile-time specialized 2D RODAS3 generator with analytic Jacobian.
   ;; Defines `(name t0 t1 y0 te opts) -> (res/Result oc/OdeResult str)` where `vars` is `(t y0 y1)`,

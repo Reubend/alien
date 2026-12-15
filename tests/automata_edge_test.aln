@@ -560,11 +560,32 @@
          (check (err (fm/fm-locate fm-blim "an")) "forged fm locate limits")
          (check (err (fm/fm-encode fm-blim)) "forged fm encode limits"))))
 
+;; Verifies Aho-Corasick rejects forged AutomataLimits and tampered AcIndex records without OOB or raises.
+(def- ac-hardening () -> bool
+  (let* ((ac0 (ok (ac/ac-compile (list "he" "she" "hers"))))
+         (bad-lim (forge-put (l/default-automata-limits) 2 999999999))
+         (neg-lim (forge-put (l/default-automata-limits) 1 -5))
+         (neg-res (forge-put (l/default-automata-limits) 4 -1))
+         (ac-blim (forge-put ac0 4 bad-lim))
+         (ac-nneg (forge-put ac0 3 -5))
+         (ac-badf (forge-put ac0 1 (forge-put (at (forge-trie ac0) 1) 6 (i32-vec-make 1 0)))))
+    (and (check (err (ac/ac-compile-with-limits (list "abc") bad-lim)) "ac-compile rejects forged oversized limits")
+         (check (err (ac/ac-compile-with-limits (list "abc") neg-lim)) "ac-compile rejects forged negative limits")
+         (check (err (ac/ac-compile-with-limits (list "abc") neg-res)) "ac-compile rejects negative results limits")
+         (check (err (ac/ac-count ac-blim "ushers")) "forged ac-count bad limits")
+         (check (err (ac/ac-find-all ac-blim "ushers")) "forged ac-find-all bad limits")
+         (check (err (ac/ac-find-leftmost-longest ac-blim "ushers")) "forged ac-leftmost bad limits")
+         (check (err (ac/ac-replace-all ac-blim "ushers" (vec "A" "B" "C"))) "forged ac-replace bad limits")
+         (check (err (ac/ac-count ac-badf "ushers")) "forged ac-count tampered machine")
+         (check (err (ac/ac-find-all ac-badf "ushers")) "forged ac-find-all tampered machine")
+         (check (err (ac/ac-find-leftmost-longest ac-badf "ushers")) "forged ac-leftmost tampered machine")
+         (check (err (ac/ac-replace-all ac-nneg "ushers" (vec "A" "B" "C"))) "forged ac-replace negative n"))))
+
 ;; The marker is emitted only after the entire suite terminates without a raise.
 (def main () -> str
   (if (and (caps) (sparse) (empties) (invalid-wire) (oversized) (radix-bounds) (fst-reach-edges) (ac-wasm-stack)
            (sa-fm-regress) (sa-plcp2-regress) (fm-wasm-stack) (fm-slice-wrap) (fm-low-entropy-route)
-           (trie-hardening) (sa-fm-hardening)
+           (trie-hardening) (sa-fm-hardening) (ac-hardening)
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0123456789")
            (cross-cutoff "abcdefghijklmnopqrstuvwxyz0")

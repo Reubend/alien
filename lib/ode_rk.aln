@@ -555,44 +555,53 @@
   ;; Compile-time specialized 3D Dormand-Prince RK45 (`define-rk45-3d`)
   ;; ---------------------------------------------------------------------------
 
+  ;; Safely converts a finite counter lane in [0, 2^52] to i64, returning fallback otherwise.
+  (def- safe-st-i64 ((x f64) (fallback i64)) -> i64
+    (if (and (f64= (f64- x x) 0.0) (not (f64< x 0.0)) (f64< x 4503599627370496.0))
+      (f64->int x) fallback))
+
   ;; Packs an OdeResult from the 15-lane specialized 3D RK45 state buffer (t-eval = [t1]).
   (def rk45-3d-result ((st &f64-vec) (t1 f64) (nfev0 i64)) -> oc/OdeResult
-    (let* ((status (f64->int (f64-vec-ref st 11)))
-           (nacc (f64->int (f64-vec-ref st 13)))
-           (nrej (f64->int (f64-vec-ref st 14)))
-           (nfev (fx+ nfev0 (f64->int (f64-vec-ref st 12)))))
-      (if (fx= status 0)
-        (oc/make-oderesult (f64-vec-set (f64-vec-make 1 0.0) 0 t1)
-                           (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 (f64-vec-ref st 0))
-                                                     1 (f64-vec-ref st 1))
-                                        2 (f64-vec-ref st 2))
-                           3 0 nfev 0 0 nacc nrej)
-        (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 3 status nfev 0 0 nacc nrej))))
+    (if (fx< (f64-vec-len st) 15)
+      (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 3 3 nfev0 0 0 0 0)
+      (let* ((status (safe-st-i64 (f64-vec-ref st 11) 3))
+             (nacc (safe-st-i64 (f64-vec-ref st 13) 0))
+             (nrej (safe-st-i64 (f64-vec-ref st 14) 0))
+             (nfev (fx+ nfev0 (safe-st-i64 (f64-vec-ref st 12) 0))))
+        (if (fx= status 0)
+          (oc/make-oderesult (f64-vec-set (f64-vec-make 1 0.0) 0 t1)
+                             (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 3 0.0) 0 (f64-vec-ref st 0))
+                                                       1 (f64-vec-ref st 1))
+                                          2 (f64-vec-ref st 2))
+                             3 0 nfev 0 0 nacc nrej)
+          (oc/make-oderesult (f64-vec-make 0 0.0) (f64-vec-make 0 0.0) 3 status nfev 0 0 nacc nrej)))))
 
   ;; Validates inputs, computes f0 and initial step h0 for specialized 3D RK45, returning
   ;; (Ok (st0 h0 nfev0)) or (Err msg) or empty st0 on immediate callback failure.
   (def rk45-3d-init ((rhs oc/OdeFn) (t0 f64) (t1 f64) (y0 f64-vec) (opts oc/OdeOpts))
       -> (res/Result (tuple f64-vec f64 i64) str)
-    (match (oc/check-opts opts t0 t1 y0 3)
-      ((res/Err e) (res/Err e))
-      ((res/Ok _n)
-       (match (oc/call-rhs rhs t0 y0 3)
-         ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 1)))
-         ((res/Some f0)
-          (let* ((fs (oc/odeopts-first-step opts))
-                 (hs (if (f64> fs 0.0) (cons (res/Some fs) 0)
-                       (oc/select-initial-step rhs t0 y0 t1 (oc/odeopts-max-step opts) f0 1.0 4.0
-                                               (oc/odeopts-rtol opts) (oc/odeopts-atol opts)))))
-            (match (car hs)
-              ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 (fx+ 1 (cdr hs)))))
-              ((res/Some h0)
-               (let ((st0 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
-                            (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 15 0.0)
-                              0 (f64-vec-ref y0 0)) 1 (f64-vec-ref y0 1)) 2 (f64-vec-ref y0 2))
-                              3 (f64-vec-ref f0 0)) 4 (f64-vec-ref f0 1)) 5 (f64-vec-ref f0 2))
-                              6 t1) 7 (oc/odeopts-rtol opts)) 8 (oc/odeopts-atol opts))
-                              9 (oc/odeopts-max-step opts)) 10 (f64 (oc/odeopts-max-steps opts)))))
-                 (res/Ok (vec st0 (f64+ h0 0.0) (fx+ 1 (cdr hs)))))))))))))
+    (if (not (fx= (f64-vec-len y0) 3))
+      (res/Err "ode: 3D RK45 requires 3-element initial state")
+      (match (oc/check-opts opts t0 t1 y0 3)
+        ((res/Err e) (res/Err e))
+        ((res/Ok _n)
+         (match (oc/call-rhs rhs t0 y0 3)
+           ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 1)))
+           ((res/Some f0)
+            (let* ((fs (oc/odeopts-first-step opts))
+                   (hs (if (f64> fs 0.0) (cons (res/Some fs) 0)
+                         (oc/select-initial-step rhs t0 y0 t1 (oc/odeopts-max-step opts) f0 1.0 4.0
+                                                 (oc/odeopts-rtol opts) (oc/odeopts-atol opts)))))
+              (match (car hs)
+                ((res/None) (res/Ok (vec (f64-vec-make 0 0.0) 0.0 (fx+ 1 (cdr hs)))))
+                ((res/Some h0)
+                 (let ((st0 (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set
+                              (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-set (f64-vec-make 15 0.0)
+                                0 (f64-vec-ref y0 0)) 1 (f64-vec-ref y0 1)) 2 (f64-vec-ref y0 2))
+                                3 (f64-vec-ref f0 0)) 4 (f64-vec-ref f0 1)) 5 (f64-vec-ref f0 2))
+                                6 t1) 7 (oc/odeopts-rtol opts)) 8 (oc/odeopts-atol opts))
+                                9 (oc/odeopts-max-step opts)) 10 (f64 (oc/odeopts-max-steps opts)))))
+                   (res/Ok (vec st0 (f64+ h0 0.0) (fx+ 1 (cdr hs))))))))))))))
 
   ;; True iff v has length 3 and all three lanes are finite.
   (def- ok3? ((v f64-vec)) -> bool
@@ -603,9 +612,10 @@
   ;; Cold helper called only when a 3D RK45 step produces a non-finite stage: returns (6 - actual_evals)
   ;; so the hot loop never keeps k1..k5 live past stage 6 (zero XMM spill) while keeping exact nfev parity.
   (def rk45-3d-nan-skip ((rhs oc/OdeFn) (tc f64) (h f64) (st &f64-vec)) -> f64
-    (let* ((y0 (f64-vec-ref st 0)) (y1 (f64-vec-ref st 1)) (y2 (f64-vec-ref st 2))
-           (k00 (f64-vec-ref st 3)) (k01 (f64-vec-ref st 4)) (k02 (f64-vec-ref st 5))
-           (x1 (pack3 (f64+ y0 (f64* (f64* 0.2 k00) h)) (f64+ y1 (f64* (f64* 0.2 k01) h)) (f64+ y2 (f64* (f64* 0.2 k02) h)))))
+    (if (fx< (f64-vec-len st) 6) 6.0
+      (let* ((y0 (f64-vec-ref st 0)) (y1 (f64-vec-ref st 1)) (y2 (f64-vec-ref st 2))
+             (k00 (f64-vec-ref st 3)) (k01 (f64-vec-ref st 4)) (k02 (f64-vec-ref st 5))
+             (x1 (pack3 (f64+ y0 (f64* (f64* 0.2 k00) h)) (f64+ y1 (f64* (f64* 0.2 k01) h)) (f64+ y2 (f64* (f64* 0.2 k02) h)))))
       (if (fx= (f64-vec-len x1) 0) 6.0
         (let ((k1 (rhs (f64+ tc (f64* 0.2 h)) x1)))
           (if (not (ok3? k1)) 5.0
@@ -641,7 +651,7 @@
                                                    (yn (pack3 (f64+ y0 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 k00) (f64* 0.44923629829290207 k20)) (f64* 0.6510416666666666 k30)) (f64* -0.322376179245283 k40)) (f64* 0.13095238095238096 k50)) h))
                                                               (f64+ y1 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 k01) (f64* 0.44923629829290207 k21)) (f64* 0.6510416666666666 k31)) (f64* -0.322376179245283 k41)) (f64* 0.13095238095238096 k51)) h))
                                                               (f64+ y2 (f64* (f64+ (f64+ (f64+ (f64+ (f64* 0.09114583333333333 k02) (f64* 0.44923629829290207 k22)) (f64* 0.6510416666666666 k32)) (f64* -0.322376179245283 k42)) (f64* 0.13095238095238096 k52)) h)))))
-                                              (if (fx= (f64-vec-len yn) 0) 1.0 0.0)))))))))))))))))))))))
+                                              (if (fx= (f64-vec-len yn) 0) 1.0 0.0))))))))))))))))))))))))
 
   ;; Compile-time specialized 3D Dormand-Prince RK45 generator (Alien equivalent of Rust's `rk45<F>`).
   ;; Defines `(name t0 t1 y0 te opts) -> (res/Result oc/OdeResult str)` where `rhs-exprs` is `(e0 e1 e2)` in

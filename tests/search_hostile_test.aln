@@ -9,6 +9,7 @@
 (import result :as res)
 (import search_limits :as lim)
 (import bm25 :as bm25)
+(import bm25_core :as bm25c)
 (import hnsw :as hnsw)
 (import search :as srch)
 (import ml.bin_codec :as bc)
@@ -464,8 +465,14 @@
                     (match (hnsw/hnsw-search hidx (f32-vec-from-list (list 1.0 0.5 0.25 0.125)) 100000000)
                       ((res/Ok hs) (fx= (len hs) 12))
                       (_ nil)))
-                   (_ nil))))
-    (and h2-ok h3-ok l1-ok np2-ok)))
+                   (_ nil)))
+         ;; bm25-idf must stay non-negative when df > n, and bm25-lookup-ascii-slice must guard out-of-range slices.
+         (idf-ok (and (f64= (bm25/bm25-idf 1 10) 0.0) (f64= (bm25/bm25-idf 10 100) 0.0)
+                      (f64> (bm25/bm25-idf 10 10) 0.0)))
+         (slice-ok (and (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" -1 100) -1)
+                        (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" 4 1) -1)
+                        (fx= (bm25c/bm25-lookup-ascii-slice bidx "hello" 0 100) -1))))
+    (and h2-ok h3-ok l1-ok np2-ok idf-ok slice-ok)))
 
 ;; Main entry point (optional CLI args: iterations [seed [bound-ms]], default 4000, 20261206, 25).
 (def main () -> str (!io !try)

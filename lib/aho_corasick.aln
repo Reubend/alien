@@ -13,14 +13,46 @@
   (struct Machine (trie tr/Trie) (links i32-vec) (root i32-vec) (code i32-vec) (width i64) (dfa i32-vec)
     (entries (vec (pair str (list i64)))))
 
+  ;; Private unexported admission token confirming a validated AcIndex's fields.
+  (struct AcTok (ok i64))
+
+  ;; Unforgeable zero-allocation closure binding an AcIndex's exact fields to ac-compile-with-limits.
+  (type AcSeal (fn (i64 Machine Machine i64 lim/AutomataLimits) (? AcTok)))
+
   ;; The reverse machine selects leftmost-longest without enumerating overlapping matches.
-  (struct AcIndex (forward Machine) (backward Machine) (n i64) (limits lim/AutomataLimits))
+  (struct AcIndex (forward Machine) (backward Machine) (n i64) (limits lim/AutomataLimits) (seal AcSeal))
+
+  ;; Reinterprets a value after runtime shape and tag checks succeed.
+  (def- (unsafe-cast a b) ((x a)) -> b (let ((i 1)) (at (vec 0 x) i)))
+
+  ;; Creates an O(1) unforgeable zero-allocation seal bound to exact validated AcIndex fields.
+  (def- make-ac-seal ((fwd Machine) (bwd Machine) (n i64) (l lim/AutomataLimits)) -> AcSeal
+    (let ((tok (make-actok 1)))
+      (lambda ((k i64) (f Machine) (b Machine) (cnt i64) (lm lim/AutomataLimits)) -> (? AcTok)
+        (if (and (fx= k 1) (eq f fwd) (eq b bwd) (fx= cnt n) (eq lm l)) tok nil))))
+
+  ;; O(1) unforgeable validation of an AcIndex record before indexing or allocating from its fields.
+  (def- (ac-raw-ok? a) ((idx a)) -> bool
+    (if (vecp idx)
+      (let (((v (vec a)) (unsafe-cast idx)))
+        (if (and (fx= (len v) 6) (acindex-p (unsafe-cast idx))
+                 (machine-p (at v 1)) (machine-p (at v 2))
+                 (fixnump (at v 3)) (lim/automata-limits-valid? (at v 4)) (functionp (at v 5)))
+          (let* (((f Machine) (unsafe-cast (at v 1)))
+                 ((b Machine) (unsafe-cast (at v 2)))
+                 ((cnt i64) (unsafe-cast (at v 3)))
+                 ((l lim/AutomataLimits) (unsafe-cast (at v 4)))
+                 ((seal AcSeal) (unsafe-cast (at v 5)))
+                 (tok (funcall seal 1 f b cnt l)))
+            (actok-p tok))
+          nil))
+      nil))
 
   ;; Validate the original list before allocating any per-pattern state, including ignored empties.
   (def- validate ((xs (list str)) (n i64) (bytes i64) (l lim/AutomataLimits)) -> i64
     (if (null xs) n
       (let ((k (len (car xs))))
-        (if (or (fx= n (lim/automatalimits-lanes l)) (fx> k (lim/automatalimits-text l))
+        (if (or (fx>= n (lim/automatalimits-lanes l)) (fx> k (lim/automatalimits-text l))
                 (fx> k (fx- (lim/automatalimits-bytes l) bytes))) -1
           (validate (cdr xs) (fx+ n 1) (fx+ bytes k) l)))))
 
@@ -133,16 +165,18 @@
 
   ;; Empty patterns are ignored, but retain a slot in the caller's pattern-ID space.
   (def ac-compile-with-limits ((patterns (list str)) (l lim/AutomataLimits)) -> (res/Result AcIndex str)
-    (let ((n (validate patterns 0 0 l)))
-      (if (fx< n 0) (res/Err "ac: pattern limit")
-        (let* ((m (group patterns 0 (map))) (xs (forward-groups (map-keys m) m 0 (vec-make (len m) (cons "" nil)))))
-          (match (compile-machine xs l)
-            ((res/Err e) (res/Err e))
-            ((res/Ok f)
-             (let* ((r (reverse-map xs 0 (map))) (ys (backward-groups (map-keys r) r 0 (vec-make (len r) (cons "" nil)))))
-               (match (compile-machine ys l)
-                 ((res/Err e) (res/Err e))
-                 ((res/Ok b) (res/Ok (make-acindex f b n l)))))))))))
+    (if (not (lim/automata-limits-valid? l))
+      (res/Err "ac: invalid limits")
+      (let ((n (validate patterns 0 0 l)))
+        (if (fx< n 0) (res/Err "ac: pattern limit")
+          (let* ((m (group patterns 0 (map))) (xs (forward-groups (map-keys m) m 0 (vec-make (len m) (cons "" nil)))))
+            (match (compile-machine xs l)
+              ((res/Err e) (res/Err e))
+              ((res/Ok f)
+               (let* ((r (reverse-map xs 0 (map))) (ys (backward-groups (map-keys r) r 0 (vec-make (len r) (cons "" nil)))))
+                 (match (compile-machine ys l)
+                   ((res/Err e) (res/Err e))
+                   ((res/Ok b) (res/Ok (make-acindex f b n l (make-ac-seal f b n l)))))))))))))
 
   ;; Compiles both traversal directions with the default resource policy.
   (def ac-compile ((patterns (list str))) -> (res/Result AcIndex str)
@@ -181,11 +215,13 @@
 
   ;; The exact scalar count can exceed the materialized result limit.
   (def ac-count ((idx AcIndex) (text str)) -> (res/Result i64 str)
-    (if (fx> (len text) (lim/automatalimits-text (acindex-limits idx))) (res/Err "ac: text limit")
-      (let* ((m (acindex-forward idx)) (dfa (machine-dfa m)))
-        (res/Ok (if (fx> (len dfa) 0)
-                  (count-dense dfa (machine-code m) (machine-links m) (machine-width m) text (len text) 0 0 0)
-                  (count-sparse m text 0 0 0))))))
+    (cond
+      ((not (ac-raw-ok? idx)) (res/Err "ac: invalid index"))
+      ((fx> (len text) (lim/automatalimits-text (acindex-limits idx))) (res/Err "ac: text limit"))
+      (t (let* ((m (acindex-forward idx)) (dfa (machine-dfa m)))
+           (res/Ok (if (fx> (len dfa) 0)
+                     (count-dense dfa (machine-code m) (machine-links m) (machine-width m) text (len text) 0 0 0)
+                     (count-sparse m text 0 0 0)))))))
 
   ;; Starts a state-output walk with the longest terminal, which can be the current state.
   (def- first-terminal ((m Machine) (node i64)) -> i64
@@ -194,7 +230,7 @@
   ;; Emits a duplicate group into out, returning (values left out) with left = -1 on limit overflow.
   (def- emit ((i i64) (ids (list i64)) (start i64) (left i64) (out (list AcMatch))) -> (values i64 (list AcMatch))
     (cond ((null ids) (values left out))
-          ((fx= left 0) (values -1 out))
+          ((fx<= left 0) (values -1 out))
           (t (emit i (cdr ids) start (fx- left 1) (cons (make-acmatch start i (car ids)) out)))))
 
   ;; Dictionary links skip nonterminals, so this output walk costs only the emitted hits (O(1) stack).
@@ -223,9 +259,10 @@
 
   ;; All overlaps, ordered by end ascending, length descending, then original pattern ID ascending.
   (def ac-find-all ((idx AcIndex) (text str)) -> (res/Result (list AcMatch) str)
-    (let ((l (acindex-limits idx)))
-      (if (fx> (len text) (lim/automatalimits-text l)) (res/Err "ac: text limit")
-        (scan (acindex-forward idx) text 0 0 (lim/automatalimits-results l) nil))))
+    (if (not (ac-raw-ok? idx)) (res/Err "ac: invalid index")
+      (let ((l (acindex-limits idx)))
+        (if (fx> (len text) (lim/automatalimits-text l)) (res/Err "ac: text limit")
+          (scan (acindex-forward idx) text 0 0 (lim/automatalimits-results l) nil)))))
 
   ;; Reading bytes backward turns the longest terminal suffix into the longest hit at this start.
   (def- best-starts ((m Machine) (dfa i32-vec) (code i32-vec) (w i64) (s str) (i i64) (row i64) (out !i32-vec)) -> i32-vec
@@ -249,17 +286,18 @@
   (def- select ((m Machine) (starts i32-vec) (i i64) (left i64) (out (list AcMatch))) -> (res/Result (list AcMatch) str)
     (cond ((fx= i (len starts)) (res/Ok (reverse out)))
           ((fx= (i32-vec-ref starts i) 0) (select m starts (fx+ i 1) left out))
-          ((fx= left 0) (res/Err "ac: result limit"))
+          ((fx<= left 0) (res/Err "ac: result limit"))
           (t (let* ((key (tr/terminal (machine-trie m) (i32-vec-ref starts i)))
                     (entry (at (machine-entries m) key)) (end (fx+ i (len (car entry)))))
                (select m starts end (fx- left 1) (cons (make-acmatch i end (car (cdr entry))) out))))))
 
   ;; Leftmost-longest runs in linear time even when the overlapping result would be enormous.
   (def ac-find-leftmost-longest ((idx AcIndex) (text str)) -> (res/Result (list AcMatch) str)
-    (let* ((l (acindex-limits idx)) (n (len text)) (m (acindex-backward idx)))
-      (if (or (fx> n (lim/automatalimits-text l)) (fx> n (lim/automatalimits-lanes l))) (res/Err "ac: text limit")
-        (select m (best-starts m (machine-dfa m) (machine-code m) (machine-width m) text (fx- n 1) 0 (i32-vec-make n 0))
-          0 (lim/automatalimits-results l) nil))))
+    (if (not (ac-raw-ok? idx)) (res/Err "ac: invalid index")
+      (let* ((l (acindex-limits idx)) (n (len text)) (m (acindex-backward idx)))
+        (if (or (fx> n (lim/automatalimits-text l)) (fx> n (lim/automatalimits-lanes l))) (res/Err "ac: text limit")
+          (select m (best-starts m (machine-dfa m) (machine-code m) (machine-width m) text (fx- n 1) 0 (i32-vec-make n 0))
+            0 (lim/automatalimits-results l) nil)))))
 
   ;; Measures disjoint unchanged spans plus replacements, enforcing the byte cap before building the output.
   (def- replacement-size ((xs (list AcMatch)) (rs (vec str)) (n i64) (prev i64) (left i64)) -> i64
@@ -275,12 +313,14 @@
 
   ;; Replacements do not cascade. One entry is required per original pattern, even for ignored empties.
   (def ac-replace-all ((idx AcIndex) (text str) (replacements (vec str))) -> (res/Result str str)
-    (if (not (fx= (len replacements) (acindex-n idx))) (res/Err "ac: wrong replacement count")
-      (match (ac-find-leftmost-longest idx text)
-        ((res/Err e) (res/Err e))
-        ((res/Ok hits)
-         (let* ((cap (lim/automatalimits-bytes (acindex-limits idx)))
-                (room (replacement-size hits replacements (len text) 0 cap)))
-           (cond ((fx< room 0) (res/Err "ac: output byte limit"))
-                 ((null hits) (res/Ok text))
-                 (t (res/Ok (splice text hits replacements 0 (strbuf-new (fx- cap room))))))))))))
+    (cond
+      ((not (ac-raw-ok? idx)) (res/Err "ac: invalid index"))
+      ((not (fx= (len replacements) (acindex-n idx))) (res/Err "ac: wrong replacement count"))
+      (t (match (ac-find-leftmost-longest idx text)
+           ((res/Err e) (res/Err e))
+           ((res/Ok hits)
+            (let* ((cap (lim/automatalimits-bytes (acindex-limits idx)))
+                   (room (replacement-size hits replacements (len text) 0 cap)))
+              (cond ((fx< room 0) (res/Err "ac: output byte limit"))
+                    ((null hits) (res/Ok text))
+                    (t (res/Ok (splice text hits replacements 0 (strbuf-new (fx- cap room)))))))))))))
