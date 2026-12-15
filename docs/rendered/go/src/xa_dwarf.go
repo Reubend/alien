@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 185 fns, 0 structs | 7 effectful]
+// [Alien pure view (go) | 184 fns, 0 structs | 7 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -449,19 +449,29 @@ func xaDwStructNames(nm any, fields any, acc any) any {
 	}
 }
 
-// Field names of the struct field specs from `i` up to the form's closing parenthesis.
+// Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`).
 func xaDwStructFields(s any, i any, n any, acc any) any {
 	j := xaDwSkipWs(s, i, n)
 	if ((j >= n) || (alAt(s, j) == 41)) {
 		return reverse(acc)
 	} else if (alAt(s, j) == 40) {
-		r := xaDwReadSym(s, alWrap((j + 1)), n)
-		return xaDwStructFields(
-			s,
-			xaDwSkipDatum(s, j, n, 0),
-			n,
-			func() any { if (r == nil) { return acc }; return alCons(alHead(r), acc) }(),
-		)
+		k := xaDwSkipWs(s, alWrap((j + 1)), n)
+		nxt := xaDwSkipDatum(s, j, n, 0)
+		more := func() any {
+			m := xaDwSkipWs(s, nxt, n)
+			return ((m < n) && (!(alAt(s, m) == 41)))
+		}()
+		if ((k < n) && (alAt(s, k) == 40) && (acc == nil) && (!alTruthy(more))) {
+			return xaDwStructFields(s, k, n, acc)
+		} else {
+			r := xaDwReadSym(s, k, n)
+			return xaDwStructFields(
+				s,
+				nxt,
+				n,
+				func() any { if (r == nil) { return acc }; return alCons(alHead(r), acc) }(),
+			)
+		}
 	} else {
 		r := xaDwReadSym(s, j, n)
 		return xaDwStructFields(
@@ -1650,20 +1660,12 @@ func xaDwListItems(s any, i any, n any, acc any) any {
 	}
 }
 
-// Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
-func xaDwUntypedItems(xs any, acc any) any {
-	if (xs == nil) {
-		return acc
-	} else {
-		return xaDwUntypedItems(alTail(xs), alCons(alCons(alHead(alHead(xs)), "val"), acc))
-	}
-}
-
 // Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
-// Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
-// its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
-// untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
-func xaDwStructFieldSpecs(s any, i any, n any, dataP any, tnames any, aliases any, tpset any, pfx any, acc any) any {
+// Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+// field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+// otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+// ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
+func xaDwStructFieldSpecs(s any, i any, n any, mode any, tnames any, aliases any, tpset any, pfx any, acc any) any {
 	j := xaDwSkipWs(s, i, n)
 	if ((j >= n) || (alAt(s, j) == 41)) {
 		return reverse(acc)
@@ -1675,6 +1677,7 @@ func xaDwStructFieldSpecs(s any, i any, n any, dataP any, tnames any, aliases an
 		}()
 		items := xaDwListItems(s, alWrap((j + 1)), n, nil)
 		nxs := alLen(items)
+		headSym := (pairp(items) && (!(alTruthy(alTail(nth(0, items))))))
 		tailOk := alOr(
 			(nxs == 2),
 			func() any {
@@ -1698,43 +1701,37 @@ func xaDwStructFieldSpecs(s any, i any, n any, dataP any, tnames any, aliases an
 			},
 		)
 		if (items == nil) {
-			return xaDwStructFieldSpecs(s, nxt, n, dataP, tnames, aliases, tpset, pfx, acc)
-		} else if alTruthy(dataP) {
+			return xaDwStructFieldSpecs(s, nxt, n, mode, tnames, aliases, tpset, pfx, acc)
+		} else if alEq(mode, alSym("data")) {
 			return xaDwStructFieldSpecs(
 				s,
 				nxt,
 				n,
-				dataP,
+				mode,
 				tnames,
 				aliases,
 				tpset,
 				pfx,
 				alCons(alCons(alHead(nth(0, items)), "val"), acc),
 			)
-		} else if (alTruthy(more) || (!(acc == nil)) || (alTruthy(tailOk) && alTruthy(texprOk))) {
+		} else if (alEq(mode, alSym("group")) ||
+			alTruthy(more) ||
+			(!(acc == nil)) ||
+			(alTruthy(headSym) && alTruthy(tailOk) && alTruthy(texprOk))) {
+			fty := func() any { if (pairp(alTail(items)) && (!(alTruthy(alTail(nth(1, items)))))) { return xaDwFieldTy(alHead(nth(1, items)), aliases, pfx) }; return "val" }()
 			return xaDwStructFieldSpecs(
 				s,
 				nxt,
 				n,
-				dataP,
+				mode,
 				tnames,
 				aliases,
 				tpset,
 				pfx,
-				alCons(alCons(alHead(nth(0, items)), func() any { if pairp(alTail(items)) { return xaDwFieldTy(alHead(nth(1, items)), aliases, pfx) }; return "val" }()), acc),
+				alCons(alCons(alHead(nth(0, items)), fty), acc),
 			)
 		} else {
-			return xaDwStructFieldSpecs(
-				s,
-				nxt,
-				n,
-				dataP,
-				tnames,
-				aliases,
-				tpset,
-				pfx,
-				xaDwUntypedItems(items, acc),
-			)
+			return xaDwStructFieldSpecs(s, alWrap((j + 1)), n, alSym("group"), tnames, aliases, tpset, pfx, acc)
 		}
 	} else {
 		r := xaDwReadSym(s, j, n)
@@ -1742,12 +1739,12 @@ func xaDwStructFieldSpecs(s any, i any, n any, dataP any, tnames any, aliases an
 			s,
 			xaDwSkipDatum(s, j, n, 0),
 			n,
-			dataP,
+			mode,
 			tnames,
 			aliases,
 			tpset,
 			pfx,
-			func() any { if (r == nil) { return acc }; return alCons(alCons(alHead(r), "val"), acc) }(),
+			func() any { if (r == nil) { return acc }; return alCons(alCons(alHead(r), func() any { if (alEq(mode, alSym("data")) || alHas(tpset, alHead(r))) { return "val" }; return xaDwFieldTy(alHead(r), aliases, pfx) }()), acc) }(),
 		)
 	}
 }
@@ -1780,7 +1777,7 @@ func xaDwDataStructSpecs(s any, i any, n any, pfx any, tnames any, aliases any, 
 			return xaDwDataStructSpecs(s, nxt, n, pfx, tnames, aliases, acc)
 		} else {
 			vn := alCat(pfx, alHead(r))
-			fs := xaDwStructFieldSpecs(s, alTail(r), n, true, tnames, aliases, map[any]any{}, pfx, nil)
+			fs := xaDwStructFieldSpecs(s, alTail(r), n, alSym("data"), tnames, aliases, map[any]any{}, pfx, nil)
 			frecs := alCons([]any{"_tag", "val", 16}, xaDwMakeFieldRecs(fs, 24, true, nil))
 			bsz := alWrap((24 + alWrap((8 * alLen(fs)))))
 			return xaDwDataStructSpecs(
@@ -1799,8 +1796,8 @@ func xaDwDataStructSpecs(s any, i any, n any, pfx any, tnames any, aliases any, 
 }
 
 // Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
-// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
-// unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+// use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
 func xaDwFormStructs(s any, n any, hd any, he any, pfx any, tnames any, aliases any, acc any) any {
 	if (alEqual(hd, "struct") || alEqual(hd, "defstruct")) {
 		k := xaDwSkipWs(s, he, n)
@@ -1812,7 +1809,7 @@ func xaDwFormStructs(s any, n any, hd any, he any, pfx any, tnames any, aliases 
 			return acc
 		} else {
 			qn := alCat(pfx, nm)
-			fs := xaDwStructFieldSpecs(s, after, n, nil, tnames, aliases, tpset, pfx, nil)
+			fs := xaDwStructFieldSpecs(s, after, n, alSym("struct"), tnames, aliases, tpset, pfx, nil)
 			nf := alLen(fs)
 			isRaw := alAnd(
 				(!alTruthy(isGen)),
@@ -1850,20 +1847,17 @@ func xaDwFormStructs(s any, n any, hd any, he any, pfx any, tnames any, aliases 
 	}
 }
 
-// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
-// aliases from one list form into `(tnames . aliases)`.
+// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+// `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
 func xaDwTdeclForm(s any, n any, hd any, he any, pfx any, st any) any {
-	if (alEqual(hd, "struct") ||
-		alEqual(hd, "defstruct") ||
-		alEqual(hd, "data") ||
-		alEqual(hd, "newtype")) {
+	if (alEqual(hd, "struct") || alEqual(hd, "defstruct") || alEqual(hd, "data")) {
 		nm := xaDwReadDefName(s, he, n)
 		if (nm == nil) {
 			return st
 		} else {
 			return alCons(alPut(alHead(st), alCat(pfx, nm), true), alTail(st))
 		}
-	} else if alEqual(hd, "type") {
+	} else if (alEqual(hd, "type") || alEqual(hd, "newtype")) {
 		k := xaDwSkipWs(s, he, n)
 		isGen := ((k < n) && (alAt(s, k) == 40))
 		nm := xaDwReadDefName(s, he, n)
@@ -1873,8 +1867,8 @@ func xaDwTdeclForm(s any, n any, hd any, he any, pfx any, st any) any {
 			qn := alCat(pfx, nm)
 			tn1 := alPut(alHead(st), qn, true)
 			after := xaDwSkipDatum(s, k, n, 0)
-			tgt := func() any { if alTruthy(isGen) { return nil }; return xaDwReadDefName(s, after, n) }()
-			return alCons(tn1, func() any { if stringp(tgt) { return alPut(alTail(st), qn, tgt) }; return alTail(st) }())
+			tr := func() any { if alTruthy(isGen) { return nil }; return xaDwReadSym(s, after, n) }()
+			return alCons(tn1, func() any { if pairp(tr) { return alPut(alTail(st), qn, alHead(tr)) }; return alTail(st) }())
 		}
 	} else {
 		return st

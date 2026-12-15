@@ -1,4 +1,4 @@
-# [Alien pure view (python) | 185 fns, 0 structs | 7 effectful]
+# [Alien pure view (python) | 184 fns, 0 structs | 7 effectful]
 from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
@@ -283,14 +283,23 @@ def xa_dw_struct_names(nm, fields, acc):
         f = head(fields)
         return xa_dw_struct_names(nm, tail(fields), cons((nm + ("-with-" + f)), cons((nm + ("-" + f)), acc)))
 
-# Field names of the struct field specs from `i` up to the form's closing parenthesis.
+# Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`).
 def xa_dw_struct_fields(s, i, n, acc):
     j = xa_dw_skip_ws(s, i, n)
     if ((j >= n) or al_num_eq(al_at(s, j), 41)):
         return reverse(acc)
     elif al_num_eq(al_at(s, j), 40):
-        r = xa_dw_read_sym(s, al_wrap((j + 1)), n)
-        return xa_dw_struct_fields(s, xa_dw_skip_datum(s, j, n, 0), n, (acc if (r is None) else cons(head(r), acc)))
+        k = xa_dw_skip_ws(s, al_wrap((j + 1)), n)
+        nxt = xa_dw_skip_datum(s, j, n, 0)
+        more = (
+            lambda m:
+                (al_bool((m < n)) and al_bool((not al_num_eq(al_at(s, m), 41))))
+        )(xa_dw_skip_ws(s, nxt, n))
+        if ((k < n) and al_num_eq(al_at(s, k), 40) and (acc is None) and (not al_truthy(more))):
+            return xa_dw_struct_fields(s, k, n, acc)
+        else:
+            r = xa_dw_read_sym(s, k, n)
+            return xa_dw_struct_fields(s, nxt, n, (acc if (r is None) else cons(head(r), acc)))
     else:
         r = xa_dw_read_sym(s, j, n)
         return xa_dw_struct_fields(s, xa_dw_skip_datum(s, j, n, 0), n, (acc if (r is None) else cons(head(r), acc)))
@@ -1155,18 +1164,12 @@ def xa_dw_list_items(s, i, n, acc):
         r = xa_dw_read_sym(s, j, n)
         return xa_dw_list_items(s, xa_dw_skip_datum(s, j, n, 0), n, (acc if (r is None) else cons(cons(head(r), None), acc)))
 
-# Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
-def xa_dw_untyped_items(xs, acc):
-    if (xs is None):
-        return acc
-    else:
-        return xa_dw_untyped_items(tail(xs), cons(cons(head(head(xs)), "val"), acc))
-
 # Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
-# Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
-# its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
-# untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
-def xa_dw_struct_field_specs(s, i, n, data_p, tnames, aliases, tpset, pfx, acc):
+# Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+# field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+# otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+# ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
+def xa_dw_struct_field_specs(s, i, n, mode, tnames, aliases, tpset, pfx, acc):
     j = xa_dw_skip_ws(s, i, n)
     if ((j >= n) or al_num_eq(al_at(s, j), 41)):
         return reverse(acc)
@@ -1178,6 +1181,7 @@ def xa_dw_struct_field_specs(s, i, n, data_p, tnames, aliases, tpset, pfx, acc):
         )(xa_dw_skip_ws(s, nxt, n))
         items = xa_dw_list_items(s, al_wrap((j + 1)), n, None)
         nxs = al_len(items)
+        head_sym = (pairp(items) and al_bool((not al_truthy(tail(nth(0, items))))))
         tail_ok = (
             True
             if al_num_eq(nxs, 2)
@@ -1192,22 +1196,38 @@ def xa_dw_struct_field_specs(s, i, n, data_p, tnames, aliases, tpset, pfx, acc):
             else None
         )
         if (items is None):
-            return xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, acc)
-        elif al_truthy(data_p):
-            return xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), "val"), acc))
-        elif (al_truthy(more) or (not (acc is None)) or (al_truthy(tail_ok) and al_truthy(texpr_ok))):
-            return xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, cons(
-                cons(
-                    head(nth(0, items)),
-                    (xa_dw_field_ty(head(nth(1, items)), aliases, pfx) if pairp(tail(items)) else "val")
-                ),
-                acc
-            ))
+            return xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, acc)
+        elif al_eq(mode, sym("data")):
+            return xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), "val"), acc))
+        elif (al_eq(mode, sym("group")) or
+            al_truthy(more) or
+            (not (acc is None)) or
+            (al_truthy(head_sym) and al_truthy(tail_ok) and al_truthy(texpr_ok))):
+            fty = (
+                xa_dw_field_ty(head(nth(1, items)), aliases, pfx)
+                if (pairp(tail(items)) and (not al_truthy(tail(nth(1, items)))))
+                else "val"
+            )
+            return xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), fty), acc))
         else:
-            return xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, xa_dw_untyped_items(items, acc))
+            return xa_dw_struct_field_specs(s, al_wrap((j + 1)), n, sym("group"), tnames, aliases, tpset, pfx, acc)
     else:
         r = xa_dw_read_sym(s, j, n)
-        return xa_dw_struct_field_specs(s, xa_dw_skip_datum(s, j, n, 0), n, data_p, tnames, aliases, tpset, pfx, (acc if (r is None) else cons(cons(head(r), "val"), acc)))
+        return xa_dw_struct_field_specs(s, xa_dw_skip_datum(s, j, n, 0), n, mode, tnames, aliases, tpset, pfx, (
+            acc
+            if (r is None)
+            else cons(
+                cons(
+                    head(r),
+                    (
+                        "val"
+                        if (al_eq(mode, sym("data")) or (head(r) in tpset))
+                        else xa_dw_field_ty(head(r), aliases, pfx)
+                    )
+                ),
+                acc
+            )
+        ))
 
 # Convert `(fname . fty)` pairs into `#(fname fty byte-offset)` records starting at `off` (8-byte stride).
 # When `force-val` is non-nil (boxed structs and ADTs), every field has type `"val"` (`aln_value`).
@@ -1230,7 +1250,7 @@ def xa_dw_data_struct_specs(s, i, n, pfx, tnames, aliases, acc):
             return xa_dw_data_struct_specs(s, nxt, n, pfx, tnames, aliases, acc)
         else:
             vn = (pfx + head(r))
-            fs = xa_dw_struct_field_specs(s, tail(r), n, True, tnames, aliases, {}, pfx, None)
+            fs = xa_dw_struct_field_specs(s, tail(r), n, sym("data"), tnames, aliases, {}, pfx, None)
             frecs = cons(["_tag", "val", 16], xa_dw_make_field_recs(fs, 24, True, None))
             bsz = al_wrap((24 + al_wrap((8 * al_len(fs)))))
             return xa_dw_data_struct_specs(s, nxt, n, pfx, tnames, aliases, cons([vn, ("data-var:" + string_downcase(vn)), bsz, frecs], acc))
@@ -1238,8 +1258,8 @@ def xa_dw_data_struct_specs(s, i, n, pfx, tnames, aliases, acc):
         return xa_dw_data_struct_specs(s, xa_dw_skip_datum(s, j, n, 0), n, pfx, tnames, aliases, acc)
 
 # Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
-# Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
-# unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+# Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+# use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
 def xa_dw_form_structs(s, n, hd, he, pfx, tnames, aliases, acc):
     if (al_equal(hd, "struct") or al_equal(hd, "defstruct")):
         k = xa_dw_skip_ws(s, he, n)
@@ -1255,7 +1275,7 @@ def xa_dw_form_structs(s, n, hd, he, pfx, tnames, aliases, acc):
             return acc
         else:
             qn = (pfx + nm)
-            fs = xa_dw_struct_field_specs(s, after, n, None, tnames, aliases, tpset, pfx, None)
+            fs = xa_dw_struct_field_specs(s, after, n, sym("struct"), tnames, aliases, tpset, pfx, None)
             nf = al_len(fs)
             is_raw = (
                 (
@@ -1290,19 +1310,16 @@ def xa_dw_form_structs(s, n, hd, he, pfx, tnames, aliases, acc):
     else:
         return acc
 
-# Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
-# aliases from one list form into `(tnames . aliases)`.
+# Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+# `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
 def xa_dw_tdecl_form(s, n, hd, he, pfx, st):
-    if (al_equal(hd, "struct") or
-        al_equal(hd, "defstruct") or
-        al_equal(hd, "data") or
-        al_equal(hd, "newtype")):
+    if (al_equal(hd, "struct") or al_equal(hd, "defstruct") or al_equal(hd, "data")):
         nm = xa_dw_read_def_name(s, he, n)
         if (nm is None):
             return st
         else:
             return cons(map_put(head(st), (pfx + nm), True), tail(st))
-    elif al_equal(hd, "type"):
+    elif (al_equal(hd, "type") or al_equal(hd, "newtype")):
         k = xa_dw_skip_ws(s, he, n)
         is_gen = (al_bool((k < n)) and al_bool(al_num_eq(al_at(s, k), 40)))
         nm = xa_dw_read_def_name(s, he, n)
@@ -1312,8 +1329,8 @@ def xa_dw_tdecl_form(s, n, hd, he, pfx, st):
             qn = (pfx + nm)
             tn1 = map_put(head(st), qn, True)
             after = xa_dw_skip_datum(s, k, n, 0)
-            tgt = (None if al_truthy(is_gen) else xa_dw_read_def_name(s, after, n))
-            return cons(tn1, (map_put(tail(st), qn, tgt) if stringp(tgt) else tail(st)))
+            tr = (None if al_truthy(is_gen) else xa_dw_read_sym(s, after, n))
+            return cons(tn1, (map_put(tail(st), qn, head(tr)) if pairp(tr) else tail(st)))
     else:
         return st
 

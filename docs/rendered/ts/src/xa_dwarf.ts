@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 185 fns, 0 structs | 7 effectful]
+// [Alien pure view (ts) | 184 fns, 0 structs | 7 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -345,14 +345,24 @@ export function xaDwStructNames(nm: unknown, fields: unknown, acc: unknown): unk
   }
 }
 
-/** Field names of the struct field specs from `i` up to the form's closing parenthesis. */
+/** Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`). */
 export function xaDwStructFields(s: unknown, i: unknown, n: unknown, acc: unknown): unknown {
   const j = xaDwSkipWs(s, i, n);
   if (((j >= n) || (al_at(s, j) === 41n))) {
     return reverse(acc);
   } else if ((al_at(s, j) === 40n)) {
-    const r = xaDwReadSym(s, al_wrap((j + 1n)), n);
-    return xaDwStructFields(s, xaDwSkipDatum(s, j, n, 0n), n, ((r === null) ? acc : cons(head(r), acc)));
+    const k = xaDwSkipWs(s, al_wrap((j + 1n)), n);
+    const nxt = xaDwSkipDatum(s, j, n, 0n);
+    const more = (() => {
+      const m = xaDwSkipWs(s, nxt, n);
+      return (al_bool((m < n)) && al_bool((!(al_at(s, m) === 41n))));
+    })();
+    if (((k < n) && (al_at(s, k) === 40n) && (acc === null) && (!al_truthy(more)))) {
+      return xaDwStructFields(s, k, n, acc);
+    } else {
+      const r = xaDwReadSym(s, k, n);
+      return xaDwStructFields(s, nxt, n, ((r === null) ? acc : cons(head(r), acc)));
+    }
   } else {
     const r = xaDwReadSym(s, j, n);
     return xaDwStructFields(s, xaDwSkipDatum(s, j, n, 0n), n, ((r === null) ? acc : cons(head(r), acc)));
@@ -1430,22 +1440,14 @@ export function xaDwListItems(s: unknown, i: unknown, n: unknown, acc: unknown):
   }
 }
 
-/** Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`. */
-export function xaDwUntypedItems(xs: unknown, acc: unknown): unknown {
-  if ((xs === null)) {
-    return acc;
-  } else {
-    return xaDwUntypedItems(tail(xs), cons(cons(head(head(xs)), "val"), acc));
-  }
-}
-
 /**
  * Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
- * Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
- * its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
- * untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
+ * Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+ * field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+ * otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+ * ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
  */
-export function xaDwStructFieldSpecs(s: unknown, i: unknown, n: unknown, dataP: unknown, tnames: unknown, aliases: unknown, tpset: unknown, pfx: unknown, acc: unknown): unknown {
+export function xaDwStructFieldSpecs(s: unknown, i: unknown, n: unknown, mode: unknown, tnames: unknown, aliases: unknown, tpset: unknown, pfx: unknown, acc: unknown): unknown {
   const j = xaDwSkipWs(s, i, n);
   if (((j >= n) || (al_at(s, j) === 41n))) {
     return reverse(acc);
@@ -1457,6 +1459,7 @@ export function xaDwStructFieldSpecs(s: unknown, i: unknown, n: unknown, dataP: 
     })();
     const items = xaDwListItems(s, al_wrap((j + 1n)), n, null);
     const nxs = al_len(items);
+    const headSym = (pairp(items) && al_bool((!(al_truthy(tail(nth(0n, items)))))));
     const tailOk = (
       (nxs === 2n)
         ? true
@@ -1471,23 +1474,35 @@ export function xaDwStructFieldSpecs(s: unknown, i: unknown, n: unknown, dataP: 
         : null
     );
     if ((items === null)) {
-      return xaDwStructFieldSpecs(s, nxt, n, dataP, tnames, aliases, tpset, pfx, acc);
-    } else if (al_truthy(dataP)) {
-      return xaDwStructFieldSpecs(s, nxt, n, dataP, tnames, aliases, tpset, pfx, cons(cons(head(nth(0n, items)), "val"), acc));
-    } else if ((al_truthy(more) || (!(acc === null)) || (al_truthy(tailOk) && al_truthy(texprOk)))) {
-      return xaDwStructFieldSpecs(s, nxt, n, dataP, tnames, aliases, tpset, pfx, cons(
-        cons(
-          head(nth(0n, items)),
-          (pairp(tail(items)) ? xaDwFieldTy(head(nth(1n, items)), aliases, pfx) : "val")
-        ),
-        acc
-      ));
+      return xaDwStructFieldSpecs(s, nxt, n, mode, tnames, aliases, tpset, pfx, acc);
+    } else if (al_eq(mode, sym("data"))) {
+      return xaDwStructFieldSpecs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0n, items)), "val"), acc));
+    } else if ((al_eq(mode, sym("group")) ||
+      al_truthy(more) ||
+      (!(acc === null)) ||
+      (al_truthy(headSym) && al_truthy(tailOk) && al_truthy(texprOk)))) {
+      const fty = (
+        (pairp(tail(items)) && (!(al_truthy(tail(nth(1n, items))))))
+          ? xaDwFieldTy(head(nth(1n, items)), aliases, pfx)
+          : "val"
+      );
+      return xaDwStructFieldSpecs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0n, items)), fty), acc));
     } else {
-      return xaDwStructFieldSpecs(s, nxt, n, dataP, tnames, aliases, tpset, pfx, xaDwUntypedItems(items, acc));
+      return xaDwStructFieldSpecs(s, al_wrap((j + 1n)), n, sym("group"), tnames, aliases, tpset, pfx, acc);
     }
   } else {
     const r = xaDwReadSym(s, j, n);
-    return xaDwStructFieldSpecs(s, xaDwSkipDatum(s, j, n, 0n), n, dataP, tnames, aliases, tpset, pfx, ((r === null) ? acc : cons(cons(head(r), "val"), acc)));
+    return xaDwStructFieldSpecs(s, xaDwSkipDatum(s, j, n, 0n), n, mode, tnames, aliases, tpset, pfx, (
+      (r === null)
+        ? acc
+        : cons(
+          cons(
+            head(r),
+            ((al_eq(mode, sym("data")) || tpset.has(head(r))) ? "val" : xaDwFieldTy(head(r), aliases, pfx))
+          ),
+          acc
+        )
+    ));
   }
 }
 
@@ -1516,7 +1531,7 @@ export function xaDwDataStructSpecs(s: unknown, i: unknown, n: unknown, pfx: unk
       return xaDwDataStructSpecs(s, nxt, n, pfx, tnames, aliases, acc);
     } else {
       const vn = (pfx + head(r));
-      const fs = xaDwStructFieldSpecs(s, tail(r), n, true, tnames, aliases, new Map(), pfx, null);
+      const fs = xaDwStructFieldSpecs(s, tail(r), n, sym("data"), tnames, aliases, new Map(), pfx, null);
       const frecs = cons(["_tag", "val", 16n], xaDwMakeFieldRecs(fs, 24n, true, null));
       const bsz = al_wrap((24n + al_wrap((8n * al_len(fs)))));
       return xaDwDataStructSpecs(s, nxt, n, pfx, tnames, aliases, cons([vn, ("data-var:" + stringDowncase(vn)), bsz, frecs], acc));
@@ -1528,8 +1543,8 @@ export function xaDwDataStructSpecs(s: unknown, i: unknown, n: unknown, pfx: unk
 
 /**
  * Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
- * Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
- * unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+ * Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+ * use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
  */
 export function xaDwFormStructs(s: unknown, n: unknown, hd: unknown, he: unknown, pfx: unknown, tnames: unknown, aliases: unknown, acc: unknown): unknown {
   if ((al_equal(hd, "struct") || al_equal(hd, "defstruct"))) {
@@ -1546,7 +1561,7 @@ export function xaDwFormStructs(s: unknown, n: unknown, hd: unknown, he: unknown
       return acc;
     } else {
       const qn = (pfx + nm);
-      const fs = xaDwStructFieldSpecs(s, after, n, null, tnames, aliases, tpset, pfx, null);
+      const fs = xaDwStructFieldSpecs(s, after, n, sym("struct"), tnames, aliases, tpset, pfx, null);
       const nf = al_len(fs);
       const isRaw = (
         (!al_truthy(isGen))
@@ -1582,21 +1597,18 @@ export function xaDwFormStructs(s: unknown, n: unknown, hd: unknown, he: unknown
 }
 
 /**
- * Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
- * aliases from one list form into `(tnames . aliases)`.
+ * Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+ * `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
  */
 export function xaDwTdeclForm(s: unknown, n: unknown, hd: unknown, he: unknown, pfx: unknown, st: unknown): unknown {
-  if ((al_equal(hd, "struct") ||
-    al_equal(hd, "defstruct") ||
-    al_equal(hd, "data") ||
-    al_equal(hd, "newtype"))) {
+  if ((al_equal(hd, "struct") || al_equal(hd, "defstruct") || al_equal(hd, "data"))) {
     const nm = xaDwReadDefName(s, he, n);
     if ((nm === null)) {
       return st;
     } else {
       return cons(mapPut(head(st), (pfx + nm), true), tail(st));
     }
-  } else if (al_equal(hd, "type")) {
+  } else if ((al_equal(hd, "type") || al_equal(hd, "newtype"))) {
     const k = xaDwSkipWs(s, he, n);
     const isGen = (al_bool((k < n)) && al_bool((al_at(s, k) === 40n)));
     const nm = xaDwReadDefName(s, he, n);
@@ -1606,8 +1618,8 @@ export function xaDwTdeclForm(s: unknown, n: unknown, hd: unknown, he: unknown, 
       const qn = (pfx + nm);
       const tn1 = mapPut(head(st), qn, true);
       const after = xaDwSkipDatum(s, k, n, 0n);
-      const tgt = (al_truthy(isGen) ? null : xaDwReadDefName(s, after, n));
-      return cons(tn1, (stringp(tgt) ? mapPut(tail(st), qn, tgt) : tail(st)));
+      const tr = (al_truthy(isGen) ? null : xaDwReadSym(s, after, n));
+      return cons(tn1, (pairp(tr) ? mapPut(tail(st), qn, head(tr)) : tail(st)));
     }
   } else {
     return st;

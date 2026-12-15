@@ -149,6 +149,7 @@
   (cat
     "(type Meters i64)\n"
     "(type Secs f64)\n"
+    "(newtype UserId i64)\n"
     "(defstruct point (x i64) (y i64))\n"
     "(defstruct vec2f (a f64) (b f64))\n"
     "(defstruct seg (a Meters) (b Meters))\n"
@@ -156,6 +157,12 @@
     "(defstruct pt (x y))\n"
     "(defstruct mixed (n i64) (s str))\n"
     "(defstruct wrapper (inner point))\n"
+    "(struct gbox ((val i64)))\n"
+    "(struct gvec2 ((x f64) (y f64)))\n"
+    "(struct gvec3 ((x f64) (y f64) (z f64)))\n"
+    "(struct gquad ((a i64) (b i64) (c i64) (d i64)))\n"
+    "(struct gmix ((tag str) (cnt i64)))\n"
+    "(struct gspan ((lo UserId) (hi UserId)))\n"
     "(data shape (circle (r f64)) (rect (w i64) (h i64)))\n"
     "(data (Opt a) (Some (v a)) (None))\n"
     "\n"
@@ -182,6 +189,12 @@
     "              (if (> (+ (+ (vec2f-a v) (vec2f-b v)) (+ (dur-a d) (dur-b d))) 0.0) 1 0)))\n"
     "    (inspect-structs p v m s d (fx- k 1))))\n"
     "\n"
+    "(def inspect-grouped ((gb gbox) (gv2 gvec2) (gv3 gvec3) (gq gquad) (gm gmix) (gsp gspan)) -> i64 !io\n"
+    "  (print (cat (str (gbox-val gb)) \" \" (gmix-tag gm) \" \" (str (gmix-cnt gm))))\n"
+    "  (fx+ (fx+ (gbox-val gb) (fx+ (gquad-a gq) (gquad-d gq)))\n"
+    "       (fx+ (fx+ (userid-val (gspan-lo gsp)) (userid-val (gspan-hi gsp)))\n"
+    "            (if (> (+ (+ (gvec2-x gv2) (gvec2-y gv2)) (+ (+ (gvec3-x gv3) (gvec3-y gv3)) (gvec3-z gv3))) 0.0) 1 0))))\n"
+    "\n"
     "(def shadow-calc ((a i64) (b i64)) -> i64 !io\n"
     "  (let ((sv (fx+ a 7)))\n"
     "    (print sv)\n"
@@ -198,9 +211,16 @@
     "         (q (make-pt 7 8))\n"
     "         (m (make-mixed 3333 \"hi\"))\n"
     "         (w (make-wrapper p))\n"
+    "         (gb (make-gbox 77))\n"
+    "         (gv2 (make-gvec2 1.25 2.75))\n"
+    "         (gv3 (make-gvec3 3.5 4.5 5.5))\n"
+    "         (gq (make-gquad 10 20 30 40))\n"
+    "         (gm (make-gmix \"ok\" 55))\n"
+    "         (gsp (make-gspan (make-userid 101) (make-userid 202)))\n"
     "         (o (Some n))\n"
     "         (r (fx+ (fx+ (point-score (wrapper-inner w) n) (inspect-structs p v m s d 1))\n"
-    "                 (fx+ (shadow-calc n 5) (fx+ (pt-x q) (fx+ (pt-y q) (if (Some-p o) 1 0)))))))\n"
+    "                 (fx+ (inspect-grouped gb gv2 gv3 gq gm gsp)\n"
+    "                      (fx+ (shadow-calc n 5) (fx+ (pt-x q) (fx+ (pt-y q) (if (Some-p o) 1 0))))))))\n"
     "    (print (str r))\n"
     "    0))\n"
     "\n"
@@ -383,6 +403,74 @@
                     out)))
       (fx+ (fx+ f0 f1) (fx+ f2 (fx+ f3 f4))))))
 
+;; Verify grouped typed `(struct Name ((f1 T1) ...))` and newtype-aliased DWARF DIE layouts in `di`.
+(def- check-grouped-struct-dies ((dd any) (di str)) -> i64 !io
+  (if (null dd)
+    0
+    (let* ((gb-blk (struct-die-block di "gbox"))
+           (gv2-blk (struct-die-block di "gvec2"))
+           (gv3-blk (struct-die-block di "gvec3"))
+           (gq-blk (struct-die-block di "gquad"))
+           (gm-blk (struct-die-block di "gmix"))
+           (gsp-blk (struct-die-block di "gspan")))
+      (chk "Grouped typed (struct S ((f T) ...)) and newtype-aliased DWARF struct DIE layouts"
+           (and (has-str gb-blk "DW_AT_byte_size\t(24)")
+                (fx= (count-str gb-blk "DW_TAG_member" 0 0) 1)
+                (has-str gb-blk "DW_AT_name\t(\"val\")")
+                (has-str gb-blk "\"i64\")")
+                (has-str gb-blk "DW_AT_data_member_location\t(16)")
+                (has-str gv2-blk "DW_AT_byte_size\t(32)")
+                (fx= (count-str gv2-blk "DW_TAG_member" 0 0) 2)
+                (has-str gv2-blk "DW_AT_name\t(\"x\")")
+                (has-str gv2-blk "DW_AT_name\t(\"y\")")
+                (has-str gv2-blk "\"f64\")")
+                (has-str gv2-blk "DW_AT_data_member_location\t(16)")
+                (has-str gv2-blk "DW_AT_data_member_location\t(24)")
+                (has-str gv3-blk "DW_AT_byte_size\t(40)")
+                (fx= (count-str gv3-blk "DW_TAG_member" 0 0) 3)
+                (has-str gv3-blk "DW_AT_name\t(\"z\")")
+                (has-str gv3-blk "DW_AT_data_member_location\t(32)")
+                (has-str gq-blk "DW_AT_byte_size\t(48)")
+                (fx= (count-str gq-blk "DW_TAG_member" 0 0) 4)
+                (has-str gq-blk "DW_AT_data_member_location\t(16)")
+                (has-str gq-blk "DW_AT_data_member_location\t(40)")
+                (has-str gm-blk "DW_AT_byte_size\t(40)")
+                (fx= (count-str gm-blk "DW_TAG_member" 0 0) 2)
+                (has-str gm-blk "DW_AT_name\t(\"tag\")")
+                (has-str gm-blk "DW_AT_name\t(\"cnt\")")
+                (has-str gm-blk "DW_AT_data_member_location\t(24)")
+                (has-str gm-blk "DW_AT_data_member_location\t(32)")
+                (has-str gsp-blk "DW_AT_byte_size\t(32)")
+                (fx= (count-str gsp-blk "DW_TAG_member" 0 0) 2)
+                (has-str gsp-blk "DW_AT_name\t(\"lo\")")
+                (has-str gsp-blk "DW_AT_name\t(\"hi\")")
+                (has-str gsp-blk "\"i64\")")
+                (has-str gsp-blk "DW_AT_data_member_location\t(16)")
+                (has-str gsp-blk "DW_AT_data_member_location\t(24)"))
+           ""))))
+
+;; Live gdb verification of grouped typed `(struct S ((f T) ...))` and newtype-aliased unboxed structs.
+(def- check-live-gdb-grouped ((gdb any) (bin str) (label str)) -> i64 (!io !exec !try)
+  (if (null gdb)
+    0
+    (let* ((gr (run-cmd (list gdb "-batch" "-ex" "break inspect-grouped" "-ex" "run"
+                              "-ex" "ptype *gb" "-ex" "p *gb"
+                              "-ex" "ptype *gv2" "-ex" "p *gv2"
+                              "-ex" "ptype *gv3" "-ex" "p *gv3"
+                              "-ex" "ptype *gq" "-ex" "p *gq"
+                              "-ex" "ptype *gm" "-ex" "p *gm"
+                              "-ex" "ptype *gsp" "-ex" "p *gsp" bin)))
+           (out (cdr gr)))
+      (chk (cat label " live gdb reads grouped/newtype structs gbox/gvec2/gvec3/gquad/gmix/gspan")
+           (and (fx= (car gr) 0)
+                (has-str out "i64 val;") (has-str out "val = 77")
+                (has-str out "f64 x;") (has-str out "f64 y;") (has-str out "x = 1.25") (has-str out "y = 2.75")
+                (has-str out "f64 z;") (has-str out "x = 3.5") (has-str out "y = 4.5") (has-str out "z = 5.5")
+                (has-str out "i64 d;") (has-str out "a = 10") (has-str out "b = 20") (has-str out "c = 30") (has-str out "d = 40")
+                (has-str out "aln_value tag;") (has-str out "aln_value cnt;") (has-str out "cnt = 440")
+                (has-str out "i64 lo;") (has-str out "i64 hi;") (has-str out "lo = 101") (has-str out "hi = 202"))
+           out))))
+
 ;; Deliverable 4: Compound struct/ADT DIEs, phantom-member regression, .debug_str dedup, Mach-O dsymutil, and live gdb.
 (def- test-structs-dedup-gdb ((alien str) (dd any) (dsu any) (gdb any) (src str) (tmp str)) -> i64 (!io !fs !exec !try)
   (let* ((elf1 (cat tmp "/prog-elf-o1"))
@@ -444,8 +532,11 @@
                                 (has-str (cdr va) "DW_TAG_structure_type")
                                 (has-str (cdr vm) "DW_TAG_structure_type"))))
                   ""))
+         (f1b (check-grouped-struct-dies dd di))
          (f2a (check-live-gdb-structs gdb elf1 "ELF64 -O1 -g"))
          (f2b (check-live-gdb-structs gdb elf2 "ELF64 -O2 -g"))
+         (f2c (check-live-gdb-grouped gdb elf1 "ELF64 -O1 -g"))
+         (f2d (check-live-gdb-grouped gdb elf2 "ELF64 -O2 -g"))
          (f3 (if (or (null dsu) (null dd))
                (progn (print "[SKIP] Mach-O dsymutil struct check: dsymutil/llvm-dwarfdump not found") 0)
                (let* ((ym (cat tmp "/dmap.yml"))
@@ -460,7 +551,7 @@
                             (cons 1 (cdr dr)))))
                  (chk "Mach-O 64 dsymutil + llvm-dwarfdump --verify with __debug_str & struct DIEs"
                       (and (fx= (car dr) 0) (fx= (car dv) 0)) (cdr dv))))))
-    (fx+ (fx+ f0 f1) (fx+ (fx+ (car ve1) (car ve2)) (fx+ (fx+ (car va) (car vm)) (fx+ (fx+ f2a f2b) f3))))))
+    (fx+ (fx+ (fx+ f0 f1) f1b) (fx+ (fx+ (car ve1) (car ve2)) (fx+ (fx+ (car va) (car vm)) (fx+ (fx+ (fx+ f2a f2b) (fx+ f2c f2d)) f3))))))
 
 ;; Run all 4 deliverables in an isolated temporary directory and return 0 on full pass.
 (def xa-cli-main () -> i64 (!io !fs !exec !try)

@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 185 fns, 0 structs | 7 effectful]
+// [Alien pure view (cpp) | 184 fns, 0 structs | 7 effectful]
 
 #include <any>
 #include <cstddef>
@@ -811,19 +811,29 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Field names of the struct field specs from `i` up to the form's closing parenthesis.
+/// Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`).
 [[nodiscard]] AlVal xa_dw_struct_fields(auto s, auto i, auto n, auto acc) {
   const auto j = xa_dw_skip_ws(s, i, n);
   if ((j >= n) || (al_at(s, j) == int64_t{41})) {
     return al_reverse(acc);
   } else if (al_at(s, j) == int64_t{40}) {
-    const auto r = xa_dw_read_sym(s, al_fx_add(j, int64_t{1}), n);
-    return xa_dw_struct_fields(
-      s,
-      xa_dw_skip_datum(s, j, n, int64_t{0}),
-      n,
-      al_if(al_is_null(r), [&]() { return acc; }, [&]() { return al_cons(al_head(r), acc); })
-    );
+    const auto k = xa_dw_skip_ws(s, al_fx_add(j, int64_t{1}), n);
+    const auto nxt = xa_dw_skip_datum(s, j, n, int64_t{0});
+    const auto more = [&]() -> AlVal {
+      const auto m = xa_dw_skip_ws(s, nxt, n);
+      return ((m < n) && (!(al_at(s, m) == int64_t{41})));
+    }();
+    if ((k < n) && (al_at(s, k) == int64_t{40}) && al_is_null(acc) && (!al_truthy(more))) {
+      return xa_dw_struct_fields(s, k, n, acc);
+    } else {
+      const auto r = xa_dw_read_sym(s, k, n);
+      return xa_dw_struct_fields(
+        s,
+        nxt,
+        n,
+        al_if(al_is_null(r), [&]() { return acc; }, [&]() { return al_cons(al_head(r), acc); })
+      );
+    }
   } else {
     const auto r = xa_dw_read_sym(s, j, n);
     return xa_dw_struct_fields(
@@ -2093,20 +2103,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
-[[nodiscard]] AlVal xa_dw_untyped_items(auto xs, auto acc) {
-  if (al_is_null(xs)) {
-    return acc;
-  } else {
-    return xa_dw_untyped_items(al_tail(xs), al_cons(al_cons(al_head(al_head(xs)), "val"), acc));
-  }
-}
-
 /// Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
-/// Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
-/// its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
-/// untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
-[[nodiscard]] AlVal xa_dw_struct_field_specs(auto s, auto i, auto n, auto data_p, auto tnames, auto aliases, auto tpset, auto pfx, auto acc) {
+/// Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+/// field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+/// otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+/// ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
+[[nodiscard]] AlVal xa_dw_struct_field_specs(auto s, auto i, auto n, auto mode, auto tnames, auto aliases, auto tpset, auto pfx, auto acc) {
   const auto j = xa_dw_skip_ws(s, i, n);
   if ((j >= n) || (al_at(s, j) == int64_t{41})) {
     return al_reverse(acc);
@@ -2118,6 +2120,7 @@ inline std::string al_read_file(const std::string&) { return {}; }
     }();
     const auto items = xa_dw_list_items(s, al_fx_add(j, int64_t{1}), n, nullptr);
     const auto nxs = al_len(items);
+    const auto head_sym = (al_is_pair(items) && (!(al_truthy(al_tail(al_nth(int64_t{0}, items))))));
     const auto tail_ok = al_or(
       (nxs == int64_t{2}),
       [&]() -> AlVal {
@@ -2141,42 +2144,46 @@ inline std::string al_read_file(const std::string&) { return {}; }
       }
     );
     if (al_is_null(items)) {
-      return xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, acc);
-    } else if (al_truthy(data_p)) {
+      return xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, acc);
+    } else if (al_eq(mode, al_sym("data"))) {
       return xa_dw_struct_field_specs(
         s,
         nxt,
         n,
-        data_p,
+        mode,
         tnames,
         aliases,
         tpset,
         pfx,
         al_cons(al_cons(al_head(al_nth(int64_t{0}, items)), "val"), acc)
       );
-    } else if (al_truthy(more) || (!al_is_null(acc)) || (al_truthy(tail_ok) && al_truthy(texpr_ok))) {
+    } else if (al_eq(mode, al_sym("group")) ||
+      al_truthy(more) ||
+      (!al_is_null(acc)) ||
+      (al_truthy(head_sym) && al_truthy(tail_ok) && al_truthy(texpr_ok))) {
+      const auto fty = al_if((al_is_pair(al_tail(items)) && (!(al_truthy(al_tail(al_nth(int64_t{1}, items)))))), [&]() { return xa_dw_field_ty(al_head(al_nth(int64_t{1}, items)), aliases, pfx); }, [&]() { return "val"; });
       return xa_dw_struct_field_specs(
         s,
         nxt,
         n,
-        data_p,
+        mode,
         tnames,
         aliases,
         tpset,
         pfx,
-        al_cons(al_cons(al_head(al_nth(int64_t{0}, items)), al_if(al_is_pair(al_tail(items)), [&]() { return xa_dw_field_ty(al_head(al_nth(int64_t{1}, items)), aliases, pfx); }, [&]() { return "val"; })), acc)
+        al_cons(al_cons(al_head(al_nth(int64_t{0}, items)), fty), acc)
       );
     } else {
       return xa_dw_struct_field_specs(
         s,
-        nxt,
+        al_fx_add(j, int64_t{1}),
         n,
-        data_p,
+        al_sym("group"),
         tnames,
         aliases,
         tpset,
         pfx,
-        xa_dw_untyped_items(items, acc)
+        acc
       );
     }
   } else {
@@ -2185,12 +2192,12 @@ inline std::string al_read_file(const std::string&) { return {}; }
       s,
       xa_dw_skip_datum(s, j, n, int64_t{0}),
       n,
-      data_p,
+      mode,
       tnames,
       aliases,
       tpset,
       pfx,
-      al_if(al_is_null(r), [&]() { return acc; }, [&]() { return al_cons(al_cons(al_head(r), "val"), acc); })
+      al_if(al_is_null(r), [&]() { return acc; }, [&]() { return al_cons(al_cons(al_head(r), al_if((al_eq(mode, al_sym("data")) || al_has(tpset, al_head(r))), [&]() { return "val"; }, [&]() { return xa_dw_field_ty(al_head(r), aliases, pfx); })), acc); })
     );
   }
 }
@@ -2223,7 +2230,17 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return xa_dw_data_struct_specs(s, nxt, n, pfx, tnames, aliases, acc);
     } else {
       const auto vn = al_cat(pfx, al_head(r));
-      const auto fs = xa_dw_struct_field_specs(s, al_tail(r), n, true, tnames, aliases, AlMap{}, pfx, nullptr);
+      const auto fs = xa_dw_struct_field_specs(
+        s,
+        al_tail(r),
+        n,
+        al_sym("data"),
+        tnames,
+        aliases,
+        AlMap{},
+        pfx,
+        nullptr
+      );
       const auto frecs = al_cons(std::vector<AlVal>{"_tag", "val", int64_t{16}}, xa_dw_make_field_recs(fs, int64_t{24}, true, nullptr));
       const auto bsz = al_fx_add(int64_t{24}, al_fx_mul(int64_t{8}, al_len(fs)));
       return xa_dw_data_struct_specs(
@@ -2250,8 +2267,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
 }
 
 /// Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
-/// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
-/// unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+/// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+/// use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
 [[nodiscard]] AlVal xa_dw_form_structs(auto s, auto n, auto hd, auto he, auto pfx, auto tnames, auto aliases, auto acc) {
   if (al_equal(hd, "struct") || al_equal(hd, "defstruct")) {
     const auto k = xa_dw_skip_ws(s, he, n);
@@ -2272,7 +2289,17 @@ inline std::string al_read_file(const std::string&) { return {}; }
       return acc;
     } else {
       const auto qn = al_cat(pfx, nm);
-      const auto fs = xa_dw_struct_field_specs(s, after, n, nullptr, tnames, aliases, tpset, pfx, nullptr);
+      const auto fs = xa_dw_struct_field_specs(
+        s,
+        after,
+        n,
+        al_sym("struct"),
+        tnames,
+        aliases,
+        tpset,
+        pfx,
+        nullptr
+      );
       const auto nf = al_len(fs);
       const auto is_raw = al_and(
         (!al_truthy(is_gen)),
@@ -2320,20 +2347,17 @@ inline std::string al_read_file(const std::string&) { return {}; }
   }
 }
 
-/// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
-/// aliases from one list form into `(tnames . aliases)`.
+/// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+/// `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
 [[nodiscard]] AlVal xa_dw_tdecl_form(auto s, auto n, auto hd, auto he, auto pfx, auto st) {
-  if (al_equal(hd, "struct") ||
-    al_equal(hd, "defstruct") ||
-    al_equal(hd, "data") ||
-    al_equal(hd, "newtype")) {
+  if (al_equal(hd, "struct") || al_equal(hd, "defstruct") || al_equal(hd, "data")) {
     const auto nm = xa_dw_read_def_name(s, he, n);
     if (al_is_null(nm)) {
       return st;
     } else {
       return al_cons(al_put(al_head(st), al_cat(pfx, nm), true), al_tail(st));
     }
-  } else if (al_equal(hd, "type")) {
+  } else if (al_equal(hd, "type") || al_equal(hd, "newtype")) {
     const auto k = xa_dw_skip_ws(s, he, n);
     const auto is_gen = ((k < n) && (al_at(s, k) == int64_t{40}));
     const auto nm = xa_dw_read_def_name(s, he, n);
@@ -2343,8 +2367,8 @@ inline std::string al_read_file(const std::string&) { return {}; }
       const auto qn = al_cat(pfx, nm);
       const auto tn1 = al_put(al_head(st), qn, true);
       const auto after = xa_dw_skip_datum(s, k, n, int64_t{0});
-      const auto tgt = al_if(al_truthy(is_gen), [&]() { return nullptr; }, [&]() { return xa_dw_read_def_name(s, after, n); });
-      return al_cons(tn1, al_if(al_is_str(tgt), [&]() { return al_put(al_tail(st), qn, tgt); }, [&]() { return al_tail(st); }));
+      const auto tr = al_if(al_truthy(is_gen), [&]() { return nullptr; }, [&]() { return xa_dw_read_sym(s, after, n); });
+      return al_cons(tn1, al_if(al_is_pair(tr), [&]() { return al_put(al_tail(st), qn, al_head(tr)); }, [&]() { return al_tail(st); }));
     }
   } else {
     return st;

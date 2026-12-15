@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 185 fns, 0 structs | 7 effectful]
+// [Alien pure view (rust) | 184 fns, 0 structs | 7 effectful]
 fn cons<A, B, A0: Into<A>, B0: Into<B>>(a: A0, b: B0) -> (A, B) { (a.into(), b.into()) }
 fn concat(a: impl AsRef<str>, b: impl AsRef<str>) -> String { format!("{}{}", a.as_ref(), b.as_ref()) }
 // Alien semantics helpers used below
@@ -302,14 +302,24 @@ pub fn xa_dw_struct_names(nm: Val, fields: Val, acc: Val) -> Val {
     }
 }
 
-/// Field names of the struct field specs from `i` up to the form's closing parenthesis.
+/// Field names of the struct field specs from `i` up to the form's closing parenthesis (unwrapping grouped `((f T) ...)`).
 pub fn xa_dw_struct_fields(s: Val, i: Val, n: Val, acc: Val) -> Val {
     let j = xa_dw_skip_ws(s, i, n);
     if ((j >= n) || (al_at(s, j) == 41)) {
         reverse(acc)
     } else if (al_at(s, j) == 40) {
-        let r = xa_dw_read_sym(s, al_wrap((j + 1)), n);
-        xa_dw_struct_fields(s, xa_dw_skip_datum(s, j, n, 0), n, (if r.is_none() { acc } else { cons(head(r), acc) }))
+        let k = xa_dw_skip_ws(s, al_wrap((j + 1)), n);
+        let nxt = xa_dw_skip_datum(s, j, n, 0);
+        let more = {
+            let m = xa_dw_skip_ws(s, nxt, n);
+            ((m < n) && (!(al_at(s, m) == 41)))
+        };
+        if ((k < n) && (al_at(s, k) == 40) && acc.is_none() && (!al_truthy(&(more)))) {
+            xa_dw_struct_fields(s, k, n, acc)
+        } else {
+            let r = xa_dw_read_sym(s, k, n);
+            xa_dw_struct_fields(s, nxt, n, (if r.is_none() { acc } else { cons(head(r), acc) }))
+        }
     } else {
         let r = xa_dw_read_sym(s, j, n);
         xa_dw_struct_fields(s, xa_dw_skip_datum(s, j, n, 0), n, (if r.is_none() { acc } else { cons(head(r), acc) }))
@@ -1371,20 +1381,12 @@ pub fn xa_dw_list_items(s: Val, i: Val, n: Val, acc: Val) -> Val {
     }
 }
 
-/// Append untyped `(name . "val")` pairs for each `(sym . is-list-p)` item in `xs` onto `acc`.
-pub fn xa_dw_untyped_items(xs: Val, acc: Val) -> Val {
-    if xs.is_none() {
-        acc
-    } else {
-        xa_dw_untyped_items(tail(xs), cons(cons(head(head(xs)), "val"), acc))
-    }
-}
-
 /// Parse struct/variant field specs from `i` to `)` into ordered `(field-name . type-key)` pairs.
-/// Mirrors `xa-mac-field-texpr-p-in`: a sole parenthesized form `(a b ...)` is a single typed field only when
-/// its tail is empty or a refinement list and `b` is a list or recognized type name; otherwise it is a grouped
-/// untyped field list `(defstruct pt (x y))`. ADT variants (`data-p` non-nil) never use grouped lists.
-pub fn xa_dw_struct_field_specs(s: Val, i: Val, n: Val, data_p: Val, tnames: Val, aliases: Val, tpset: Val, pfx: Val, acc: Val) -> Val {
+/// Mirrors `xa-mac-struct-fields-in-with`: in `'struct` mode, a sole parenthesized form `(a b ...)` is a single typed
+/// field only when `a` is a symbol, its tail is empty or a refinement list, and `b` is a list or recognized type name;
+/// otherwise it is a grouped field list (`((x f64) (y f64))`, `(x y)`, `((x i64) y)`) unwrapped once into `'group` mode.
+/// ADT variants (`'data` mode) never unwrap grouped lists and keep every field boxed (`"val"`).
+pub fn xa_dw_struct_field_specs(s: Val, i: Val, n: Val, mode: Val, tnames: Val, aliases: Val, tpset: Val, pfx: Val, acc: Val) -> Val {
     let j = xa_dw_skip_ws(s, i, n);
     if ((j >= n) || (al_at(s, j) == 41)) {
         reverse(acc)
@@ -1396,6 +1398,7 @@ pub fn xa_dw_struct_field_specs(s: Val, i: Val, n: Val, data_p: Val, tnames: Val
         };
         let items = xa_dw_list_items(s, al_wrap((j + 1)), n, None);
         let nxs = items.len();
+        let head_sym = (pairp(items) && (!(al_truthy(&(tail(nth(0, items)))))));
         let tail_ok = if (nxs == 2) {
             true
         } else {
@@ -1410,23 +1413,39 @@ pub fn xa_dw_struct_field_specs(s: Val, i: Val, n: Val, data_p: Val, tnames: Val
             None
         };
         if items.is_none() {
-            xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, acc)
-        } else if al_truthy(&(data_p)) {
-            xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), "val"), acc))
-        } else if (al_truthy(&(more)) || (!acc.is_none()) || (al_truthy(&(tail_ok)) && al_truthy(&(texpr_ok)))) {
-            xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, cons(
-                cons(
-                    head(nth(0, items)),
-                    (if pairp(tail(items)) { xa_dw_field_ty(head(nth(1, items)), aliases, pfx) } else { "val" })
-                ),
-                acc
-            ))
+            xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, acc)
+        } else if al_eq(mode, sym("data")) {
+            xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), "val"), acc))
+        } else if (al_eq(mode, sym("group")) ||
+            al_truthy(&(more)) ||
+            (!acc.is_none()) ||
+            (al_truthy(&(head_sym)) && al_truthy(&(tail_ok)) && al_truthy(&(texpr_ok)))) {
+            let fty = if (pairp(tail(items)) && (!(al_truthy(&(tail(nth(1, items))))))) {
+                xa_dw_field_ty(head(nth(1, items)), aliases, pfx)
+            } else {
+                "val"
+            };
+            xa_dw_struct_field_specs(s, nxt, n, mode, tnames, aliases, tpset, pfx, cons(cons(head(nth(0, items)), fty), acc))
         } else {
-            xa_dw_struct_field_specs(s, nxt, n, data_p, tnames, aliases, tpset, pfx, xa_dw_untyped_items(items, acc))
+            xa_dw_struct_field_specs(s, al_wrap((j + 1)), n, sym("group"), tnames, aliases, tpset, pfx, acc)
         }
     } else {
         let r = xa_dw_read_sym(s, j, n);
-        xa_dw_struct_field_specs(s, xa_dw_skip_datum(s, j, n, 0), n, data_p, tnames, aliases, tpset, pfx, (if r.is_none() { acc } else { cons(cons(head(r), "val"), acc) }))
+        xa_dw_struct_field_specs(s, xa_dw_skip_datum(s, j, n, 0), n, mode, tnames, aliases, tpset, pfx, if r.is_none() {
+            acc
+        } else {
+            cons(
+                cons(
+                    head(r),
+                    if (al_eq(mode, sym("data")) || tpset.contains_key(head(r))) {
+                        "val"
+                    } else {
+                        xa_dw_field_ty(head(r), aliases, pfx)
+                    }
+                ),
+                acc
+            )
+        })
     }
 }
 
@@ -1453,7 +1472,7 @@ pub fn xa_dw_data_struct_specs(s: Val, i: Val, n: Val, pfx: Val, tnames: Val, al
             xa_dw_data_struct_specs(s, nxt, n, pfx, tnames, aliases, acc)
         } else {
             let vn = concat(pfx, head(r));
-            let fs = xa_dw_struct_field_specs(s, tail(r), n, true, tnames, aliases, HashMap::new(), pfx, None);
+            let fs = xa_dw_struct_field_specs(s, tail(r), n, sym("data"), tnames, aliases, HashMap::new(), pfx, None);
             let frecs = cons(vec!["_tag", "val", 16], xa_dw_make_field_recs(fs, 24, true, None));
             let bsz = al_wrap((24 + al_wrap((8 * fs.len()))));
             xa_dw_data_struct_specs(s, nxt, n, pfx, tnames, aliases, cons(vec![vn, concat("data-var:", string_downcase(vn)), bsz, frecs], acc))
@@ -1464,8 +1483,8 @@ pub fn xa_dw_data_struct_specs(s: Val, i: Val, n: Val, pfx: Val, tnames: Val, al
 }
 
 /// Extract struct/ADT specs from one list form starting at `j` with head `hd` ending at `he`.
-/// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)` aliases) use
-/// unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
+/// Non-generic structs with 1..6 all-`i64` or all-`f64` fields (after resolving `(type ...)`/`(newtype ...)` aliases)
+/// use unboxed layout at offset 16; all other structs and ADTs use boxed `vec` layout at offset 24 (ADT `_tag` at 16).
 pub fn xa_dw_form_structs(s: Val, n: Val, hd: Val, he: Val, pfx: Val, tnames: Val, aliases: Val, acc: Val) -> Val {
     if ((hd == "struct") || (hd == "defstruct")) {
         let k = xa_dw_skip_ws(s, he, n);
@@ -1481,7 +1500,7 @@ pub fn xa_dw_form_structs(s: Val, n: Val, hd: Val, he: Val, pfx: Val, tnames: Va
             acc
         } else {
             let qn = concat(pfx, nm);
-            let fs = xa_dw_struct_field_specs(s, after, n, None, tnames, aliases, tpset, pfx, None);
+            let fs = xa_dw_struct_field_specs(s, after, n, sym("struct"), tnames, aliases, tpset, pfx, None);
             let nf = fs.len();
             let is_raw = if (!al_truthy(&(is_gen))) {
                 if (nf >= 1) {
@@ -1520,17 +1539,17 @@ pub fn xa_dw_form_structs(s: Val, n: Val, hd: Val, he: Val, pfx: Val, tnames: Va
     }
 }
 
-/// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)`
-/// aliases from one list form into `(tnames . aliases)`.
+/// Record declared type names (`struct`/`defstruct`/`data`/`newtype`/`type`) and non-generic `(type Name Target)` /
+/// `(newtype Name Base)` aliases from one list form into `(tnames . aliases)`.
 pub fn xa_dw_tdecl_form(s: Val, n: Val, hd: Val, he: Val, pfx: Val, st: Val) -> Val {
-    if ((hd == "struct") || (hd == "defstruct") || (hd == "data") || (hd == "newtype")) {
+    if ((hd == "struct") || (hd == "defstruct") || (hd == "data")) {
         let nm = xa_dw_read_def_name(s, he, n);
         if nm.is_none() {
             st
         } else {
             cons(map_put(head(st), concat(pfx, nm), true), tail(st))
         }
-    } else if (hd == "type") {
+    } else if ((hd == "type") || (hd == "newtype")) {
         let k = xa_dw_skip_ws(s, he, n);
         let is_gen = ((k < n) && (al_at(s, k) == 40));
         let nm = xa_dw_read_def_name(s, he, n);
@@ -1540,8 +1559,8 @@ pub fn xa_dw_tdecl_form(s: Val, n: Val, hd: Val, he: Val, pfx: Val, st: Val) -> 
             let qn = concat(pfx, nm);
             let tn1 = map_put(head(st), qn, true);
             let after = xa_dw_skip_datum(s, k, n, 0);
-            let tgt = (if al_truthy(&(is_gen)) { None } else { xa_dw_read_def_name(s, after, n) });
-            cons(tn1, (if stringp(tgt) { map_put(tail(st), qn, tgt) } else { tail(st) }))
+            let tr = (if al_truthy(&(is_gen)) { None } else { xa_dw_read_sym(s, after, n) });
+            cons(tn1, (if pairp(tr) { map_put(tail(st), qn, head(tr)) } else { tail(st) }))
         }
     } else {
         st
