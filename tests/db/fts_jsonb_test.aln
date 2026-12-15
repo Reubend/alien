@@ -1057,6 +1057,22 @@
                   (null (fts/fts-search-or bad-full-ht (list "miss") 5)))))
     (if ok 0 (progn (print "FAIL: test-fts-forged-index\n") 1))))
 
+;; Regression: fts_codec/decode rejects forged headers claiming nt exceeding 3B/term payload or vocab cap without OOM.
+(def- test-fts-codec-bounds () -> i64 !io
+  (let* ((tbl (dbt/crc32c-make-table))
+         (mk-hdr (lambda ((nd i64) (live i64) (nt i64) (pad i64)) -> u8-vec
+                   (let* ((body (cat "AFTS" (bytes-u32 1) (bytes-u32 4) (bytes-u32 nd) (bytes-u32 live)
+                                     (bytes-u32 nt) (bytes-u64 0) (strbuf-to-str (strbuf-new pad))))
+                          (pad-bs (u8-vec-make (fx+ 36 pad) 0))
+                          (u1 (u8-vec-copy-str pad-bs 0 body))
+                          (crc (dbt/crc32c-u8-with-table tbl u1 0 (fx+ 32 pad))))
+                     (u8-vec-copy-str u1 (fx+ 32 pad) (bytes-u32 crc)))))
+         (r-3b (fts/fts-decode (mk-hdr 0 0 10 25)))
+         (r-cap (fts/fts-decode (mk-hdr 0 0 2097152 0))))
+    (if (and (is-err? r-3b) (is-err? r-cap))
+      0
+      (progn (print "FAIL: test-fts-codec-bounds\n") 1))))
+
 ;; Run all FTS + JSONB suites and report the failure count.
 (def main () -> i64 !io
   (let* ((f1 (test-fts-bm25))
@@ -1076,7 +1092,8 @@
          (f15 (test-fts-kmp-and-jsonb-arr-contains))
          (f16 (test-jsonb-forged-and-nan))
          (f17 (test-fts-forged-index))
-         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) (+ (+ f15 f16) f17)))))))))
+         (f18 (test-fts-codec-bounds))
+         (tot (+ (+ (+ f1 f2) (+ f3 f4)) (+ (+ f5 f6) (+ (+ f7 f8) (+ (+ f9 f10) (+ (+ f11 f12) (+ (+ f13 f14) (+ (+ f15 f16) (+ f17 f18))))))))))
     (progn
       (if (fx= tot 0)
         (print "PASS: all FTS BM25 + Hybrid RRF + JSONB + GIN tests passed!\n")

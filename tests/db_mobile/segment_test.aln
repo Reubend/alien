@@ -537,7 +537,18 @@
                      (s-sealed (reseal (set-byte s-base 18 3))))
                 (and (fx= (err-code (sg/admn-select s-sealed s-hi)) 8)
                      (fx= (err-code (sg/admn-select s-hi s-sealed)) 8)
-                     (fx= (err-code (sg/admn-select s-sealed (flip s-base 100))) 8)))))))
+                     (fx= (err-code (sg/admn-select s-sealed (flip s-base 100))) 8))))
+         (chk "adms-v2 block-count, file-len, and verify-footer-ext guard 61-bit overflow and plen bounds"
+              (let* ((bad-hdr (sg/make-segheader 2 (fp32) 1 0 0 1 1152921504606846975 0))
+                     (raw-ext (ext-bytes-from-str (cat "ADMS" (bytes-from-tvec (u8-vec-make 120 0) 0 120)))))
+                (and (fx> (sg/adms-v2-block-count 1152921504606846975) 0)
+                     (fx= (sg/adms-v2-block-count 0) 0)
+                     (fx= (sg/adms-v2-block-count 65536) 1)
+                     (fx= (sg/adms-v2-block-count 65537) 2)
+                     (fx= (sg/adms-v2-file-len -1) -1)
+                     (fx= (sg/adms-v2-file-len (fx+ (sg/ADMS-MAX-PAYLOAD-BYTES) 1)) -1)
+                     (fx= (sg/adms-v2-file-len 1152921504606846975) -1)
+                     (fx= (err-code (sg/adms-v2-verify-footer-ext raw-ext bad-hdr)) 1)))))))
 
 ;; Return 0 when all groups pass, else the 1-based index of the first failing group.
 (def main () -> i64

@@ -352,6 +352,24 @@
          (_rm (rm-tmp-dir dir)))
     0))
 
+;; Test 9: wal-replay at u60 ceiling (2^60 - 1) fails closed without 61-bit fixnum wraparound on prev-lsn + 1 or last-tx + 1.
+(def- test-wal-replay-u60-ceiling () -> i64
+  (let* ((uuid "0123456789abcdef")
+         (max-u60 1152921504606846975)
+         (hdr (match (wal/wal-header-encode uuid 1) ((res/Ok b) b) ((res/Err e) (error (dbt/db-err-msg e)))))
+         (s0 (st/make-dbsnap uuid 0 max-u60 (map) (map)))
+         (s1 (st/make-dbsnap uuid max-u60 0 (map) (map)))
+         (f-wrap (match (wal/wal-encode-txn (st/db-empty-snap uuid) 1 1 (list (st/TxnDel 1 42)))
+                   ((res/Ok b) b)
+                   ((res/Err e) (error (dbt/db-err-msg e)))))
+         (_a1 (match (wal/wal-replay s0 1 (cat hdr f-wrap))
+                ((res/Ok _) (error "wal-replay accepted frame past lsn u60 ceiling"))
+                ((res/Err _) 0)))
+         (_a2 (match (wal/wal-replay s1 1 (cat hdr f-wrap))
+                ((res/Ok _) (error "wal-replay accepted frame past tx_id u60 ceiling"))
+                ((res/Err _) 0))))
+    0))
+
 ;; Run all Wave 11-3 WAL durability, fencing, locking, reopen, and bulk-put tests.
 (def main () -> i64 (!io !fs !fs-ro !exec !try)
   (let* ((_t1 (test-immediate-modes (wal/WalSyncAlways) "sync_always" 100))
@@ -361,6 +379,7 @@
          (_t5 (test-checkpoint-failure-fencing))
          (_t6 (test-lock-and-reopen))
          (_t7 (test-bulk-put-dup-consistency))
-         (_t8 (test-writer-open-bad-offset)))
+         (_t8 (test-writer-open-bad-offset))
+         (_t9 (test-wal-replay-u60-ceiling)))
     (print "[PASS] w11_wal_buf_test: sync=true, unbuffered, 32KiB buffered, checkpoint-fail fencing, LOCK+reopen, bulk-put dup consistency, bad-offset fail-closed")
     0))
