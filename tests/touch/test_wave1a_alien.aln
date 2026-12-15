@@ -8,6 +8,7 @@
 (import touch.codec :as cod)
 (import touch.layout :as lay)
 (import touch.reconcile :as rec)
+(import touch.reconcile_props :as rp)
 (import touch.reconcile_wire :as rw)
 (import touch.reconcile_dryrun :as dr)
 (import touch.app :as app)
@@ -1579,6 +1580,42 @@
       (assert-eq (i64-vec-len p4) 4 "ht-gen-put rejects 61-bit shift-wrap mask=2^59-1")
       0)))
 
+;; Verify explicit AM_PROP_NAV_TRANSITION=0 survives keep-props-i32 and diff-props-i32
+;; so apps can opt out of default PRES_NAV slide transitions to instant snap (NONE).
+(def- test-nav-transition-explicit-none () -> i64
+  (let* ((p-none (list (ui/make-propi32 (p/AM-PROP-NAV-TRANSITION) 0)))
+         (p-slide (list (ui/make-propi32 (p/AM-PROP-NAV-TRANSITION) 2)))
+         (kept-none (rp/keep-props-i32 p-none))
+         (ops-mount (rp/diff-props-i32 42 nil nil kept-none nil))
+         (ops-to-none (rp/diff-props-i32 42 nil (rp/keep-props-i32 p-slide) kept-none nil))
+         (ops-unset (rp/diff-props-i32 42 nil (rp/keep-props-i32 p-slide) nil nil)))
+    (progn
+      (assert-eq (len kept-none) 1 "keep-props-i32 preserves explicit NAV_TRANSITION=0")
+      (assert-eq (len ops-mount) 1 "mount emits SetPropI32 for explicit NAV_TRANSITION=0")
+      (match (car ops-mount)
+        ((cod/BpSetPropI32 nid pid val)
+         (progn
+           (assert-eq nid 42 "mount nav_tx node id")
+           (assert-eq pid (p/AM-PROP-NAV-TRANSITION) "mount nav_tx prop id")
+           (assert-eq val 0 "mount nav_tx explicit 0")))
+        (_ (assert-true nil "expected BpSetPropI32 on mount")))
+      (assert-eq (len ops-to-none) 1 "2 -> 0 emits SetPropI32(0), not UnsetProp")
+      (match (car ops-to-none)
+        ((cod/BpSetPropI32 nid pid val)
+         (progn
+           (assert-eq nid 42 "2->0 nav_tx node id")
+           (assert-eq pid (p/AM-PROP-NAV-TRANSITION) "2->0 nav_tx prop id")
+           (assert-eq val 0 "2->0 nav_tx explicit 0")))
+        (_ (assert-true nil "expected BpSetPropI32 on 2 -> 0")))
+      (assert-eq (len ops-unset) 1 "2 -> omitted emits UnsetProp")
+      (match (car ops-unset)
+        ((cod/BpUnsetProp nid pid)
+         (progn
+           (assert-eq nid 42 "unset nav_tx node id")
+           (assert-eq pid (p/AM-PROP-NAV-TRANSITION) "unset nav_tx prop id")))
+        (_ (assert-true nil "expected BpUnsetProp on 2 -> omitted")))
+      0)))
+
 ;; Execute all Wave 1A Alien test suites.
 (def main () -> i64 !io
   (progn
@@ -1599,6 +1636,7 @@
     (test-hardening-div0-dryrun-o1-stack)
     (test-admitted-dryrun-o1-stack)
     (test-ht-pow2-bounds)
+    (test-nav-transition-explicit-none)
     (print "[PASS] Wave 1A AlienTouch engine: I_MOB, Flexbox, LIS (154 perms), LazyList, Codecs, AppRuntime, default-style auto-inherit, R15, W23C DAG, W28 & R1 fast-scroll regressions")
     0))
 

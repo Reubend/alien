@@ -364,14 +364,14 @@
                                "fa1b61597311272bb0feb53a33bd5397c8d50a2c1f051aba365786109d331b5c")
          "lay_assign_w" (tuple "9a27d8d18fdc8aa0ad32a37b61eb465e033e1be31d979ef27a4961509b62c932"
                                "9a27d8d18fdc8aa0ad32a37b61eb465e033e1be31d979ef27a4961509b62c932")
-         "lay_fill" (tuple "2ed7abf63746de1f2ddfddeb6e460881ae29726efe20ac7dd18e82e82b438e06"
-                           "6921ccf5500d9a0e8e9abe9098569dffc20029f9c7f2036e6299cd134e255810")
+         "lay_fill" (tuple "20704080c67e86c27bc601f6a1830776bc03db726a855eae13a6511ceacf6d4b"
+                           "249ed0f6888d9b292ae0f6616ca310729d819b18265827e55a2361b21c2e9f39")
          "lay_round1_iw" (tuple "41589158dea693e29bb3eb63b682aedb00e01d842ae395bbc47fa9db58d9be9b"
                                 "41589158dea693e29bb3eb63b682aedb00e01d842ae395bbc47fa9db58d9be9b")
          "lay_round2_ih" (tuple "8617221c783551eaa2e6b2f7a0a70423e85553a16224d670d50bac5d5986838c"
                                 "8617221c783551eaa2e6b2f7a0a70423e85553a16224d670d50bac5d5986838c")
          "mig_synth_default" (tuple "d9d96ee6fa7841f52050ddf434a3344e23ed5e9c04ec1b33bb20dab1cd252e2e"
-                                    "ae30a334471fc20cf05975be581d3c7af0a2afd469f478b60b703415bd940920")
+                                    "d9d96ee6fa7841f52050ddf434a3344e23ed5e9c04ec1b33bb20dab1cd252e2e")
          "mig_val" (tuple "e406a8f6159322584ed04f2f0d6f4924d630f67ba1221a20e174e11bf636080a"
                           "01cdb039659d836eeb1a8fa0c5afa1e97624320aec08059be9d50cfa868c4473")
          "rec_match_children" (tuple "c45e23bcb581ddec468b46c84eb5cf25dcfe779eb083107c8a81e2c7507d65f5"
@@ -390,8 +390,8 @@
                                "fa1b61597311272bb0feb53a33bd5397c8d50a2c1f051aba365786109d331b5c")
          "lay_assign_w" (tuple "9a27d8d18fdc8aa0ad32a37b61eb465e033e1be31d979ef27a4961509b62c932"
                                "9a27d8d18fdc8aa0ad32a37b61eb465e033e1be31d979ef27a4961509b62c932")
-         "lay_fill" (tuple "57821eaedf68a62251f30417ec6fda2ddcd2496b5be03ef2701bcd80d73df501"
-                           "07c694779d949801c4ba1979d209c9eebc4c97220b09d82c95a1e8f9652a129f")
+         "lay_fill" (tuple "82a7b37fcaac93622d8d9098934631343fe5cd802eefa0b6676247ff5878be38"
+                           "e411cf069567dfbfc2629690e76091771c4355e9119c88e9cfd734a25f8ca70e")
          "lay_round1_iw" (tuple "41589158dea693e29bb3eb63b682aedb00e01d842ae395bbc47fa9db58d9be9b"
                                 "41589158dea693e29bb3eb63b682aedb00e01d842ae395bbc47fa9db58d9be9b")
          "lay_round2_ih" (tuple "8617221c783551eaa2e6b2f7a0a70423e85553a16224d670d50bac5d5986838c"
@@ -456,7 +456,7 @@
 ;; am_reload.c carries the depth-guarded mig_val / mig_synth_default recursion
 ;; linked into the Dev engine.
 (def- bound-sources () -> (list (tuple str str))
-  (list (tuple "am_layout.c" "0f656a8aab277a562f1eb95e88dd5e1af773db2a9ed2b3369604eb872b0cc6ef")
+  (list (tuple "am_layout.c" "1b4c1e466c5741339e784b6f1548bb52ad0dfae53ddc2206a7c8ad71c5bf300b")
         (tuple "am_reconcile.c" "3cb908581eb5e106ee712e3885f7f640ecd2197d2a4f5d2cbfb30045ae26aeff")
         (tuple "am_vm.c" "487404c4c158bbf8b8b4c02094520a46c15a9494cd97ade6a856e94e5da1ec67")
         (tuple "am_codec.c" "10879845d7a662ba9e35ced107b0847fbec9c240f6e8634217896f75bb9aa341")

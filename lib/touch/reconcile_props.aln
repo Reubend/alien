@@ -42,6 +42,7 @@
       (reverse acc)
       (let* ((x (car xs)) (pid (ui/propi32-prop-id x)))
         (if (or (= pid (p/AM-PROP-SCROLL-CONTENT-H))
+                (= pid (p/AM-PROP-NAV-TRANSITION))
                 (not (= (ui/propi32-val x) (p/am-prop-i32-default pid))))
           (keep-props-i32-loop (cdr xs) (cons x acc))
           (keep-props-i32-loop (cdr xs) acc)))))

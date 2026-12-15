@@ -56,6 +56,7 @@ final class AndroidViewModalPresenter {
     private Bitmap pendingTransitionBitmap;
     private ValueAnimator activeTransitionAnimator;
     private long pendingFocusRootId = 0L;
+    private boolean suppressNextTransition = true;
 
     AndroidViewModalPresenter(Context context, FrameLayout rootContainer,
                               FrameLayout mainLayer, FrameLayout modalLayer,
@@ -136,15 +137,67 @@ final class AndroidViewModalPresenter {
         modalLayer.setVisibility(View.GONE);
         activePresentations = EMPTY_PRESENTATIONS;
         currentModalDepth = 0;
+        suppressNextTransition = true;
+    }
+
+    void onCommitPublished() {
+        suppressNextTransition = false;
+    }
+
+    private AlienNavTransition.TransitionPlan defaultSlideIfUnset(PresentationEntry[] entries,
+                                                                  AlienNavTransition.TransitionPlan transition) {
+        if (suppressNextTransition || (transition != null && transition.isAnimated())) {
+            return transition;
+        }
+        if (entries == null || !ValueAnimator.areAnimatorsEnabled()) {
+            return transition;
+        }
+        PresentationEntry[] prev = activePresentations;
+        int oldLen = prev.length;
+        int newLen = entries.length;
+        if (newLen == oldLen + 1) {
+            for (int i = 0; i < oldLen; i++) {
+                if (prev[i].presKind != AmProtocol.PRES_NAV
+                        || prev[i].screenId != entries[i].screenId
+                        || prev[i].rootNodeId != entries[i].rootNodeId) {
+                    return transition;
+                }
+            }
+            PresentationEntry entering = entries[oldLen];
+            if (entering.presKind != AmProtocol.PRES_NAV) return transition;
+            NodeRecord rec = host.nodes().get(entering.rootNodeId);
+            if (rec != null && rec.hasNavTransition) return transition;
+            long outgoing = (oldLen > 0) ? prev[oldLen - 1].rootNodeId : host.activeRootId();
+            return new AlienNavTransition.TransitionPlan(
+                AlienNavTransition.Kind.PUSH, AlienNavTransition.STYLE_SLIDE, outgoing, entering.rootNodeId);
+        }
+        if (oldLen == newLen + 1) {
+            for (int i = 0; i < newLen; i++) {
+                if (prev[i].presKind != AmProtocol.PRES_NAV
+                        || prev[i].screenId != entries[i].screenId
+                        || prev[i].rootNodeId != entries[i].rootNodeId) {
+                    return transition;
+                }
+            }
+            PresentationEntry departing = prev[oldLen - 1];
+            if (departing.presKind != AmProtocol.PRES_NAV) return transition;
+            NodeRecord rec = host.nodes().get(departing.rootNodeId);
+            if (rec != null && rec.hasNavTransition) return transition;
+            long dest = (newLen > 0) ? entries[newLen - 1].rootNodeId : host.activeRootId();
+            return new AlienNavTransition.TransitionPlan(
+                AlienNavTransition.Kind.POP, AlienNavTransition.STYLE_SLIDE, departing.rootNodeId, dest);
+        }
+        return transition;
     }
 
     void presentStackWithTransition(PresentationEntry[] entries,
                                     AlienNavTransition.TransitionPlan transition) {
         cancelNavTransitionOverlay();
-        boolean animated = (transition != null && transition.isAnimated()
+        AlienNavTransition.TransitionPlan effective = defaultSlideIfUnset(entries, transition);
+        boolean animated = (effective != null && effective.isAnimated()
             && ValueAnimator.areAnimatorsEnabled());
         if (animated) {
-            View outgoing = resolveOutgoingTransitionView(transition.outgoingRootId);
+            View outgoing = resolveOutgoingTransitionView(effective.outgoingRootId);
             if (outgoing != null) {
                 int w = outgoing.getWidth();
                 int h = outgoing.getHeight();
@@ -154,7 +207,7 @@ final class AndroidViewModalPresenter {
                         Canvas c = new Canvas(snap);
                         outgoing.draw(c);
                         pendingTransitionBitmap = snap;
-                        pendingTransitionPlan = transition;
+                        pendingTransitionPlan = effective;
                     } catch (RuntimeException | OutOfMemoryError ignored) {
                         pendingTransitionBitmap = null;
                         pendingTransitionPlan = AlienNavTransition.TransitionPlan.SNAP_NONE;
@@ -194,6 +247,7 @@ final class AndroidViewModalPresenter {
     }
 
     void presentStackEntries(PresentationEntry[] entries) {
+        int prevDepth = activePresentations.length;
         detachModalLayer();
         if (entries == null || entries.length == 0) {
             activePresentations = EMPTY_PRESENTATIONS;
@@ -280,6 +334,14 @@ final class AndroidViewModalPresenter {
                     }
                 });
                 dlg.show();
+                if (!suppressNextTransition && i == entries.length - 1 && entries.length > prevDepth
+                        && ValueAnimator.areAnimatorsEnabled()) {
+                    float slideY = (sheetH > 0) ? (float) sheetH : Math.max(320f, (float) rootContainer.getHeight() * 0.5f);
+                    sheetScroll.setTranslationY(slideY);
+                    sheetScrim.setAlpha(0f);
+                    sheetScrim.animate().alpha(1f).setDuration(220L).start();
+                    sheetScroll.animate().translationY(0f).setDuration(280L).start();
+                }
                 activeSheetDialogs.add(dlg);
                 continue;
             }
@@ -289,6 +351,16 @@ final class AndroidViewModalPresenter {
                     ((ViewGroup) screenRoot.getParent()).removeView(screenRoot);
                 }
                 scrim.addView(screenRoot);
+                if (!suppressNextTransition && entry.presKind == AmProtocol.PRES_ALERT
+                        && i == entries.length - 1 && entries.length > prevDepth
+                        && ValueAnimator.areAnimatorsEnabled()
+                        && screenRec.scaleQ8 == 256 && screenRec.translateXQ4 == 0
+                        && screenRec.translateYQ4 == 0 && screenRec.rotateQ4 == 0
+                        && screenRec.transformAnimator == null) {
+                    scrim.setAlpha(0f);
+                    scrim.animate().alpha(1f).setDuration(200L).start();
+                    AndroidViewChromeStyle.startFeedbackScale(screenRec, 0.92f, 200L);
+                }
             }
             modalLayer.addView(scrim, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));

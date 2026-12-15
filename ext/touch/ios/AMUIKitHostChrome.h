@@ -179,15 +179,56 @@ static BOOL chromeOwnsBackground(NSString *role) {
          [role isEqualToString:@"chrome:fab"];
 }
 
+static BOOL chromeOwnsBorder(NSString *role) {
+  return [role isEqualToString:@"chrome:glass_pill"] ||
+         [role isEqualToString:@"chrome:chip"] ||
+         [role isEqualToString:@"chrome:chip_active"] ||
+         [role isEqualToString:@"chrome:card"];
+}
+
+static BOOL isTintedChromeRole(NSString *role) {
+  return [role isEqualToString:@"chrome:tab_active"] ||
+         [role isEqualToString:@"chrome:chip_active"];
+}
+
+static UIColor *activeTintedChromeColorForNode(AMUIKitNode *n) {
+  for (AMUIKitNode *cur = n; cur != nil; cur = cur.parent) {
+    if ([cur.chromeRole isEqualToString:@"chrome:tab_active"])
+      return UIColor.systemBlueColor;
+    if ([cur.chromeRole isEqualToString:@"chrome:chip_active"])
+      return UIColor.whiteColor;
+  }
+  return nil;
+}
+
 static void tintIOSDescendants(AMUIKitViewController *vc, UIView *v, UIColor *c, BOOL setTextColor);
+static void restoreIOSDescendantColors(AMUIKitViewController *vc, UIView *v);
+
+static void applyTintedChromeColor(AMUIKitViewController *vc, AMUIKitNode *n, UIColor *c) {
+  if (n.kind == AM_VIEW_BUTTON) {
+    [(UIButton *)n.view setTitleColor:c forState:UIControlStateNormal];
+    return;
+  }
+  if (n.kind == AM_VIEW_TEXT) {
+    ((UILabel *)n.view).textColor = c;
+    return;
+  }
+  if (n.kind == AM_VIEW_IMAGE) {
+    if (n.isIcon) {
+      n.view.tintColor = c;
+    }
+    return;
+  }
+  tintIOSDescendants(vc, n.view, c, YES);
+}
 
 static void syncChromeLayout(AMUIKitViewController *vc, AMUIKitNode *n) {
   if (!n.chromeTinted) {
     if ([n.chromeRole isEqualToString:@"chrome:tab_active"]) {
-      tintIOSDescendants(vc, n.view, UIColor.systemBlueColor, YES);
+      applyTintedChromeColor(vc, n, UIColor.systemBlueColor);
       n.chromeTinted = YES;
     } else if ([n.chromeRole isEqualToString:@"chrome:chip_active"]) {
-      tintIOSDescendants(vc, n.view, UIColor.whiteColor, YES);
+      applyTintedChromeColor(vc, n, UIColor.whiteColor);
       n.chromeTinted = YES;
     }
   }
@@ -223,23 +264,48 @@ static void syncChromeLayout(AMUIKitViewController *vc, AMUIKitNode *n) {
 
 static void tintIOSDescendants(AMUIKitViewController *vc, UIView *v, UIColor *c, BOOL setTextColor) {
   for (UIView *sub in v.subviews) {
-    if ([sub isKindOfClass:[UIImageView class]]) {
+    AMUIKitNode *cn = nodeForView(vc, sub);
+    if (cn && isTintedChromeRole(cn.chromeRole)) {
+      continue;
+    }
+    if ([sub isKindOfClass:[UIButton class]]) {
+      if (setTextColor) {
+        [(UIButton *)sub setTitleColor:c forState:UIControlStateNormal];
+      }
+      continue;
+    }
+    if ([sub isKindOfClass:[UIImageView class]] && (!cn || cn.isIcon)) {
       sub.tintColor = c;
-      AMUIKitNode *cn = nodeForView(vc, sub);
-      if (cn) cn.hasFgRgba = NO;
     } else if (setTextColor && [sub isKindOfClass:[UILabel class]]) {
       ((UILabel *)sub).textColor = c;
-      AMUIKitNode *cn = nodeForView(vc, sub);
-      if (cn) cn.hasFgRgba = NO;
     }
     tintIOSDescendants(vc, sub, c, setTextColor);
   }
 }
 
+static void restoreIOSDescendantColors(AMUIKitViewController *vc, UIView *v) {
+  for (UIView *sub in v.subviews) {
+    AMUIKitNode *cn = nodeForView(vc, sub);
+    if (cn && isTintedChromeRole(cn.chromeRole)) {
+      continue;
+    }
+    if (cn) {
+      if (cn.kind == AM_VIEW_IMAGE) {
+        ((UIImageView *)sub).tintColor = cn.isIcon ? (cn.hasFgColor ? cn.fgColor : UIColor.labelColor) : nil;
+      } else if (cn.kind == AM_VIEW_TEXT) {
+        ((UILabel *)sub).textColor = cn.hasFgColor ? cn.fgColor : UIColor.labelColor;
+      } else if (cn.kind == AM_VIEW_BUTTON) {
+        [(UIButton *)sub setTitleColor:(cn.hasFgColor ? cn.fgColor : UIColor.labelColor)
+                              forState:UIControlStateNormal];
+        continue;
+      }
+    }
+    restoreIOSDescendantColors(vc, sub);
+  }
+}
+
 static void updateChromeCardAppearance(AMUIKitNode *n, BOOL dark) {
   UIView *v = n.view;
-  n.hasBorderWQ4 = NO;
-  n.hasBorderRgba = NO;
   if (@available(iOS 13.0, *))
     v.layer.cornerCurve = kCACornerCurveContinuous;
   if (dark) {
@@ -286,15 +352,55 @@ static void applyChromeRootTheme(AMUIKitViewController *vc, AMUIKitNode *n, BOOL
   [CATransaction commit];
 }
 
+static void restoreTintedChromeSubtree(AMUIKitViewController *vc, AMUIKitNode *n) {
+  UIView *v = n.view;
+  if (n.kind == AM_VIEW_BUTTON) {
+    [(UIButton *)v setTitleColor:(n.hasFgColor ? n.fgColor : UIColor.labelColor)
+                        forState:UIControlStateNormal];
+  } else if (n.kind == AM_VIEW_TEXT) {
+    ((UILabel *)v).textColor = n.hasFgColor ? n.fgColor : UIColor.labelColor;
+  } else if (n.kind == AM_VIEW_IMAGE) {
+    ((UIImageView *)v).tintColor = n.isIcon ? (n.hasFgColor ? n.fgColor : UIColor.labelColor) : nil;
+  } else {
+    restoreIOSDescendantColors(vc, v);
+  }
+}
+
+static void clearChromeRole(AMUIKitViewController *vc, AMUIKitNode *n) {
+  NSString *oldRole = n.chromeRole;
+  if (n.blurView) {
+    [n.blurView removeFromSuperview];
+    n.blurView = nil;
+  }
+  n.chromeRole = nil;
+  n.chromeTinted = NO;
+  if (!oldRole.length) return;
+  UIView *v = n.view;
+  v.backgroundColor = n.hasBgRgba ? color(n.lastBgRgba) : nil;
+  v.layer.cornerRadius = n.hasRadiusQ4 ? pt(n.lastRadiusQ4) : 0.0;
+  v.layer.borderWidth = n.hasBorderWQ4 ? pt(n.lastBorderWQ4) : 0.0;
+  v.layer.borderColor = n.hasBorderRgba ? color(n.lastBorderRgba).CGColor : NULL;
+  v.layer.shadowOpacity = 0.0f;
+  v.layer.shadowRadius = 0.0;
+  v.layer.shadowOffset = CGSizeZero;
+  if (isTintedChromeRole(oldRole)) {
+    UIColor *ancTint = activeTintedChromeColorForNode(n.parent);
+    if (ancTint) {
+      applyTintedChromeColor(vc, n, ancTint);
+    } else {
+      restoreTintedChromeSubtree(vc, n);
+    }
+  }
+}
+
 static void applyChromeRole(AMUIKitViewController *vc, AMUIKitNode *n, NSString *role) {
   BOOL sameRole = (n.chromeRole && [n.chromeRole isEqualToString:role]);
+  if (!sameRole && n.chromeRole.length) {
+    clearChromeRole(vc, n);
+  }
   n.chromeRole = role;
   if (!sameRole) {
     n.chromeTinted = NO;
-    if (n.blurView) {
-      [n.blurView removeFromSuperview];
-      n.blurView = nil;
-    }
   }
   UIView *v = n.view;
   if ([role isEqualToString:@"chrome:root"]) {
@@ -326,8 +432,6 @@ static void applyChromeRole(AMUIKitViewController *vc, AMUIKitNode *n, NSString 
     v.backgroundColor = UIColor.clearColor;
     v.layer.borderWidth = 0.5;
     v.layer.borderColor = [[UIColor whiteColor] colorWithAlphaComponent:0.26].CGColor;
-    n.hasBorderWQ4 = NO;
-    n.hasBorderRgba = NO;
     if (!n.blurView) {
       UIBlurEffect *fx = [UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
       UIVisualEffectView *bv = [[UIVisualEffectView alloc] initWithEffect:fx];
@@ -339,24 +443,22 @@ static void applyChromeRole(AMUIKitViewController *vc, AMUIKitNode *n, NSString 
   } else if ([role isEqualToString:@"chrome:tab_active"]) {
     /* iOS 26 Liquid Glass active tab pill: subtle translucent Cupertino systemBlue glow. */
     v.backgroundColor = [[UIColor systemBlueColor] colorWithAlphaComponent:0.15];
-    tintIOSDescendants(vc, v, UIColor.systemBlueColor, YES);
+    applyTintedChromeColor(vc, n, UIColor.systemBlueColor);
+    n.chromeTinted = NO;
     v.layer.cornerRadius = 18.0;
-    n.hasRadiusQ4 = NO;
     if (@available(iOS 13.0, *))
       v.layer.cornerCurve = kCACornerCurveContinuous;
   } else if ([role isEqualToString:@"chrome:chip"]) {
     v.backgroundColor = UIColor.secondarySystemFillColor;
     v.layer.borderWidth = 0.5;
     v.layer.borderColor = [[UIColor separatorColor] colorWithAlphaComponent:0.22].CGColor;
-    n.hasBorderWQ4 = NO;
-    n.hasBorderRgba = NO;
     if (@available(iOS 13.0, *))
       v.layer.cornerCurve = kCACornerCurveContinuous;
   } else if ([role isEqualToString:@"chrome:chip_active"]) {
     v.backgroundColor = UIColor.systemBlueColor;
     v.layer.borderWidth = 0.0;
-    n.hasBorderWQ4 = NO;
-    tintIOSDescendants(vc, v, UIColor.whiteColor, YES);
+    applyTintedChromeColor(vc, n, UIColor.whiteColor);
+    n.chromeTinted = NO;
     if (@available(iOS 13.0, *))
       v.layer.cornerCurve = kCACornerCurveContinuous;
   } else if ([role isEqualToString:@"chrome:action_btn"]) {

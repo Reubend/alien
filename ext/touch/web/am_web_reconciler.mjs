@@ -89,7 +89,7 @@ return`linear(${p.join(", ")}, 1)`;
 const EASE="cubic-bezier(0.42, 0, 0.58, 1)";
 const color=(v)=>`rgba(${v>>>24}, ${(v>>>16)&255}, ${(v>>>8)&255}, ${(v&255)/255})`;
 const visual=(p)=>({transform:cssTransform(p[24]|0,p[25]|0,p[26]|0,p[23]??256),opacity:""+(p[8]??255)/255,backgroundColor:p[1]?color(p[1]):"",color:color(p[2]??255)});
-const TX=["","fade","slide","sheet","alert"],txOf=(e,sh)=>{const m=sh.nodes.get(e.root)?.p[21];return TX[m>0&&m<3?m:m===0?0:e.pres>1?e.pres+1:0]||"";};
+const TX=["","fade","slide","sheet","alert"],txOf=(e,sh)=>{const m=sh.nodes.get(e.root)?.p[21];return TX[m>0&&m<3?m:m===0?0:e.pres+1]||"";};
 const lKey=(e)=>`${e.screen}:${e.root}:${e.pres}`,px=(v)=>v/16+"px",TAGS={5:"button",6:"input",7:"img",10:"input"},SCR={overflowY:"auto",WebkitOverflowScrolling:"touch",touchAction:"pan-y",overscrollBehaviorY:"contain"},IT="text email text search password  done next search send".split(" ");
 const syncKids=(b,k)=>{if(!b.insertBefore)return b.replaceChildren(...k);const s=new Set(k);for(const c of[...b.children])if(!s.has(c))c.remove();for(let i=0;i<k.length;i++)if(b.children[i]!==k[i])b.insertBefore(k[i],b.children[i]||null);};
 export class Reconciler{
@@ -97,6 +97,7 @@ constructor(o){
 OA(this,o,{els:new Map(),committed:emptyShadow(),vp:{wQ4:0,hQ4:0,safeTopQ4:0},layers:[],gen:0});
 this.assetUrl||=(id)=>"./assets/"+id;
 if(this.win?.getComputedStyle?.(o.mount)?.position==="static")o.mount.style.position="relative";
+if(o.mount.style)o.mount.style.webkitTapHighlightColor="transparent";
 (this.main=this.div(o.mount,{position:abs,inset:"0"})).className="am-m";
 }
 div(p,s){const d=this.doc.createElement("div");ST(d,s);p.appendChild(d);return d;}

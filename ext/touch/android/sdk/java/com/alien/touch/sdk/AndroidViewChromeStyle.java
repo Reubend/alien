@@ -52,55 +52,170 @@ final class AndroidViewChromeStyle {
         AlienViewBackend.RefreshListener refreshListener();
     }
 
-    static void tintM3Children(View v, int color, ColorStateList tintList) {
-        if (v instanceof ViewGroup) {
-            ViewGroup vg = (ViewGroup) v;
-            for (int i = 0; i < vg.getChildCount(); i++) {
-                View c = vg.getChildAt(i);
-                if (c instanceof PooledTextView) {
-                    ((PooledTextView) c).applyColor(color);
-                } else if (c instanceof PooledButton) {
-                    ((PooledButton) c).applyColor(color);
-                } else if (c instanceof TextView) {
-                    TextView tv = (TextView) c;
-                    ColorStateList cur = tv.getTextColors();
-                    if (cur == null || cur.isStateful() || cur.getDefaultColor() != color) {
-                        tv.setTextColor(color);
-                    }
-                } else if (c instanceof ImageView) {
-                    ImageView iv = (ImageView) c;
-                    if (iv.getColorFilter() != null) {
-                        iv.clearColorFilter();
-                    }
-                    if (iv.getImageTintList() != tintList) {
+    private static NodeRecord findRecordByView(AmProtocol.LongObjMap<NodeRecord> nodes, View target) {
+        if (nodes == null || target == null) return null;
+        int cap = nodes.capacity();
+        for (int i = 0; i < cap; i++) {
+            if (!nodes.isSlotOccupied(i)) continue;
+            NodeRecord cand = nodes.valueAt(i);
+            if (cand != null && cand.view == target) {
+                return cand;
+            }
+        }
+        return null;
+    }
+
+    private static void tintM3View(View c, int color, ColorStateList tintList,
+                                   AmProtocol.LongObjMap<NodeRecord> nodes) {
+        if (c instanceof PooledTextView) {
+            ((PooledTextView) c).applyColor(color);
+        } else if (c instanceof PooledButton) {
+            ((PooledButton) c).applyColor(color);
+        } else if (c instanceof TextView) {
+            TextView tv = (TextView) c;
+            ColorStateList cur = tv.getTextColors();
+            if (cur == null || cur.isStateful() || cur.getDefaultColor() != color) {
+                tv.setTextColor(color);
+            }
+        } else if (c instanceof ImageView) {
+            NodeRecord childRec = findRecordByView(nodes, c);
+            if (childRec == null || childRec.isIcon) {
+                ImageView iv = (ImageView) c;
+                if (iv.getColorFilter() != null) {
+                    iv.clearColorFilter();
+                }
+                if (iv.getImageTintList() != tintList) {
+                    if (childRec != null) {
+                        AndroidViewTypes.setNodeImageTint(childRec, tintList);
+                    } else {
                         iv.setImageTintList(tintList);
                     }
                 }
-                tintM3Children(c, color, tintList);
             }
         }
     }
 
-    static void clearM3ChildTints(View v) {
+    static void tintM3Children(View v, int color, ColorStateList tintList,
+                               AmProtocol.LongObjMap<NodeRecord> nodes) {
+        if (v instanceof TextView || v instanceof ImageView) {
+            tintM3View(v, color, tintList, nodes);
+            return;
+        }
         if (v instanceof ViewGroup) {
             ViewGroup vg = (ViewGroup) v;
             for (int i = 0; i < vg.getChildCount(); i++) {
                 View c = vg.getChildAt(i);
-                if (c instanceof ImageView) {
-                    ImageView iv = (ImageView) c;
-                    ColorStateList cur = iv.getImageTintList();
-                    if (cur == AndroidViewTypes.M3_TINT_DARK || cur == AndroidViewTypes.M3_TINT_LIGHT) {
+                tintM3View(c, color, tintList, nodes);
+                if (c instanceof ViewGroup) {
+                    tintM3Children(c, color, tintList, nodes);
+                }
+            }
+        }
+    }
+
+    private static void restoreM3ViewColor(View c, NodeRecord childRec) {
+        if (c instanceof ImageView) {
+            ImageView iv = (ImageView) c;
+            if (childRec != null && childRec.isIcon && childRec.hasFgColor) {
+                AndroidViewTypes.setNodeImageTint(childRec, ColorStateList.valueOf(childRec.fgColorArgb));
+            } else {
+                ColorStateList cur = iv.getImageTintList();
+                if (cur == AndroidViewTypes.M3_TINT_DARK || cur == AndroidViewTypes.M3_TINT_LIGHT) {
+                    if (childRec != null) {
+                        AndroidViewTypes.setNodeImageTint(childRec, null);
+                    } else {
                         iv.setImageTintList(null);
                     }
                 }
-                clearM3ChildTints(c);
+            }
+        } else if (c instanceof PooledTextView) {
+            ((PooledTextView) c).applyColor(
+                (childRec != null && childRec.hasFgColor) ? childRec.fgColorArgb : Color.BLACK);
+        } else if (c instanceof PooledButton) {
+            if (childRec != null && childRec.hasFgColor) {
+                ((PooledButton) c).applyColor(childRec.fgColorArgb);
+            } else {
+                ((PooledButton) c).resetDefaultColor();
+            }
+        } else if (c instanceof TextView) {
+            ((TextView) c).setTextColor(
+                (childRec != null && childRec.hasFgColor) ? childRec.fgColorArgb : Color.BLACK);
+        }
+    }
+
+    static void clearM3ChildTints(View v, AmProtocol.LongObjMap<NodeRecord> nodes) {
+        if (v instanceof TextView || v instanceof ImageView) {
+            restoreM3ViewColor(v, findRecordByView(nodes, v));
+            return;
+        }
+        if (!(v instanceof ViewGroup)) {
+            return;
+        }
+        /* Restore child TextView/ImageView overwritten by tintM3Children back to its own
+         * app-authored fgColorArgb (or default) while skipping surviving nested tinted chrome. */
+        ViewGroup vg = (ViewGroup) v;
+        for (int i = 0; i < vg.getChildCount(); i++) {
+            View c = vg.getChildAt(i);
+            NodeRecord childRec = findRecordByView(nodes, c);
+            if (childRec != null && AndroidViewTypes.isTintedChromeRole(childRec.chromeRole)) {
+                continue;
+            }
+            restoreM3ViewColor(c, childRec);
+            if (c instanceof ViewGroup) {
+                clearM3ChildTints(c, nodes);
             }
         }
+    }
+
+    static boolean chromeOwnsElevation(String role) {
+        return "chrome:nav".equals(role)
+            || "chrome:tabbar".equals(role)
+            || "chrome:fab".equals(role)
+            || "chrome:card".equals(role)
+            || "chrome:glass_pill".equals(role)
+            || "chrome:heart_burst".equals(role);
+    }
+
+    static void restoreAppChromeProps(NodeRecord rec, String oldRole) {
+        rec.hasBgColor = rec.appHasBgColor;
+        rec.bgColor = rec.appBgColor;
+        rec.hasRadius = rec.appHasRadius;
+        rec.radiusPx = rec.appRadiusPx;
+        rec.hasBorderWidth = rec.appHasBorderWidth;
+        rec.borderWidthPx = rec.appBorderWidthPx;
+        rec.hasBorderColor = rec.appHasBorderColor;
+        rec.borderColor = rec.appBorderColor;
+        if (chromeOwnsElevation(oldRole)) {
+            View v = rec.view;
+            if (rec.hasAppZIndex) {
+                v.setElevation(v instanceof PooledButton ? ((PooledButton) v).defaultElevation : 0f);
+                v.setZ((float) rec.appZIndex);
+                updateZDirty(rec);
+            } else {
+                setChromeElevation(rec, v instanceof PooledButton ? ((PooledButton) v).defaultElevation : 0f);
+            }
+        }
+    }
+
+    static boolean chromeOwnsRadius(String role) {
+        return "chrome:tab_active".equals(role)
+            || "chrome:chip".equals(role)
+            || "chrome:chip_active".equals(role)
+            || "chrome:fab".equals(role)
+            || "chrome:card".equals(role);
+    }
+
+    static boolean chromeOwnsBorder(String role) {
+        return "chrome:chip".equals(role)
+            || "chrome:chip_active".equals(role)
+            || "chrome:card".equals(role)
+            || "chrome:glass_pill".equals(role);
     }
 
     /** Apply M3 chrome role styling; returns true when background/clip props changed and need flushing. */
     static boolean applyChromeRole(NodeRecord rec, String role, boolean isDarkSurface,
-                                   float density, ThemeSyncCallback themeSync) {
+                                   float density, ThemeSyncCallback themeSync,
+                                   AmProtocol.LongObjMap<NodeRecord> nodes) {
         rec.chromeRole = role;
         View v = rec.view;
         if ("chrome:root".equals(role)) {
@@ -131,7 +246,7 @@ final class AndroidViewChromeStyle {
             rec.hasRadius = true;
             rec.radiusPx = 16f * density;
             tintM3Children(v, isDarkSurface ? 0xFFE8DEF8 : 0xFF1D192B,
-                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT);
+                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT, nodes);
             return true;
         } else if ("chrome:chip".equals(role)) {
             /* Material 3 Outlined FilterChip (8dp M3 corners, 1dp outline) */
@@ -153,14 +268,14 @@ final class AndroidViewChromeStyle {
             rec.hasBorderWidth = false;
             rec.borderWidthPx = 0;
             tintM3Children(v, isDarkSurface ? 0xFFE8DEF8 : 0xFF1D192B,
-                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT);
+                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT, nodes);
             return true;
         } else if ("chrome:action_btn".equals(role)) {
             /* Material 3 Tonal IconButton */
             rec.hasBgColor = true;
             rec.bgColor = isDarkSurface ? 0xFF332D41 : 0xFFE8DEF8;
             tintM3Children(v, isDarkSurface ? 0xFFE8DEF8 : 0xFF1D192B,
-                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT);
+                isDarkSurface ? AndroidViewTypes.M3_TINT_DARK : AndroidViewTypes.M3_TINT_LIGHT, nodes);
             return true;
         } else if ("chrome:fab".equals(role)) {
             /* Material 3 Primary Container Floating Action Button (16dp squircle) */
@@ -397,6 +512,57 @@ final class AndroidViewChromeStyle {
             rec.transformAnimator = null;
         }
         rec.hasAnimTarget = false;
+    }
+
+    /**
+     * Launch a short tactile or alert scale-pop tracked in rec.transformAnimator so
+     * cancelTransformAnimation() on app transform writes, retirement, reset, or pool
+     * recycling always stops it cleanly without touching View.animate() (shared with opacity).
+     */
+    static void startFeedbackScale(final NodeRecord rec, final float fromScale, long durationMs) {
+        if (rec == null || rec.view == null || !ValueAnimator.areAnimatorsEnabled()) {
+            return;
+        }
+        cancelTransformAnimation(rec);
+        final View targetView = rec.view;
+        final long expectedInc = rec.incarnation;
+        rec.dirtyFlags |= AndroidViewTypes.DIRTY_SCALE;
+        targetView.setScaleX(fromScale);
+        targetView.setScaleY(fromScale);
+        final ValueAnimator va = ValueAnimator.ofFloat(fromScale, 1.0f);
+        va.setDuration(durationMs);
+        va.setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f));
+        va.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() {
+            @Override
+            public void onAnimationUpdate(ValueAnimator animation) {
+                if (rec.incarnation != expectedInc || rec.view != targetView
+                        || rec.transformAnimator != va) {
+                    return;
+                }
+                float s = (Float) animation.getAnimatedValue();
+                targetView.setScaleX(s);
+                targetView.setScaleY(s);
+            }
+        });
+        va.addListener(new AnimatorListenerAdapter() {
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (rec.transformAnimator == va) {
+                    rec.transformAnimator = null;
+                    if (rec.incarnation == expectedInc && rec.view == targetView) {
+                        rec.setDirty(AndroidViewTypes.DIRTY_SCALE, rec.scaleQ8 != 256);
+                    }
+                }
+            }
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                if (rec.transformAnimator == va) {
+                    rec.transformAnimator = null;
+                }
+            }
+        });
+        rec.transformAnimator = va;
+        va.start();
     }
 
     static void applyTransformValues(NodeRecord rec, float tx, float ty, float rotation, float scale) {

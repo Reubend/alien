@@ -602,21 +602,28 @@ public final class AndroidViewBackend implements AlienViewBackend {
     }
 
     private void applyChromeRole(long nodeId, NodeRecord rec, String role) {
-        boolean wasTinted = AndroidViewTypes.isTintedChromeRole(rec.chromeRole);
-        boolean wasRounded = "chrome:card".equals(rec.chromeRole)
-            || "chrome:glass_pill".equals(rec.chromeRole);
+        String oldRole = rec.chromeRole;
+        boolean sameRole = role.equals(oldRole);
+        boolean wasTinted = AndroidViewTypes.isTintedChromeRole(oldRole);
+        boolean wasChrome = (oldRole != null && !oldRole.isEmpty());
         boolean nowTinted = AndroidViewTypes.isTintedChromeRole(role);
+        if (!sameRole && wasChrome) {
+            if (wasTinted) {
+                AndroidViewChromeStyle.clearM3ChildTints(rec.view, nodes);
+            }
+            AndroidViewChromeStyle.restoreAppChromeProps(rec, oldRole);
+        }
         if (nowTinted) {
             tintedChromeNodes.add(nodeId);
             chromeDirty = true;
         } else {
             tintedChromeNodes.remove(nodeId);
-            if (wasTinted) {
-                AndroidViewChromeStyle.clearM3ChildTints(rec.view);
+            if (wasTinted && !tintedChromeNodes.isEmpty()) {
+                chromeDirty = true;
             }
         }
-        if (AndroidViewChromeStyle.applyChromeRole(rec, role, isDarkSurface, density, themeSyncCallback)
-                || wasRounded) {
+        if (AndroidViewChromeStyle.applyChromeRole(rec, role, isDarkSurface, density, themeSyncCallback, nodes)
+                || (!sameRole && wasChrome)) {
             markBackgroundDirty(nodeId, rec);
         }
     }
@@ -946,7 +953,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     if (!tintedChromeNodes.isSlotOccupied(i)) continue;
                     NodeRecord r = nodes.get(tintedChromeNodes.keyAt(i));
                     if (r != null && AndroidViewTypes.isTintedChromeRole(r.chromeRole)) {
-                        AndroidViewChromeStyle.tintM3Children(r.view, tint, tintList);
+                        AndroidViewChromeStyle.tintM3Children(r.view, tint, tintList, nodes);
                     }
                 }
             }
@@ -954,6 +961,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
         this.liveCodeEpoch = codeEpoch;
         this.liveViewEpoch = viewEpoch;
         modalPresenter.launchPendingNavTransitionOverlay();
+        modalPresenter.onCommitPublished();
         long focusRootId = modalPresenter.consumePendingFocusRootId();
         if (focusRootId != 0L) {
             NodeRecord target = nodes.get(focusRootId);
@@ -1159,10 +1167,18 @@ public final class AndroidViewBackend implements AlienViewBackend {
     @Override
     public void removeChild(long parentId, long childId) {
         checkUiThread();
+        NodeRecord parentRec = nodes.get(parentId);
         ViewGroup vg = resolveChildHost(parentId);
         NodeRecord childRec = nodes.get(childId);
         if (vg != null && childRec != null) {
+            boolean wasInTintedChrome = parentRec != null && !tintedChromeNodes.isEmpty()
+                && !AndroidViewTypes.isTintedChromeRole(childRec.chromeRole)
+                && (AndroidViewTypes.isTintedChromeRole(parentRec.chromeRole)
+                    || hasTintedChromeAncestor(parentRec.view));
             vg.removeView(childRec.view);
+            if (wasInTintedChrome) {
+                AndroidViewChromeStyle.clearM3ChildTints(childRec.view, nodes);
+            }
         }
     }
 
@@ -1798,14 +1814,25 @@ public final class AndroidViewBackend implements AlienViewBackend {
         switch (propId) {
             case AmProtocol.PROP_BG_RGBA: {
                 int bgArgb = AndroidViewTypes.rgbaToArgb(value);
-                boolean unchanged = rec.hasBgColor && rec.bgColor == bgArgb;
-                rec.hasBgColor = true;
-                rec.bgColor = bgArgb;
+                rec.appHasBgColor = true;
+                rec.appBgColor = bgArgb;
                 if ("chrome:root".equals(rec.chromeRole)) {
-                    syncSystemBarsForTheme(AndroidViewTypes.argbIsDark(rec.bgColor));
+                    boolean unchanged = rec.hasBgColor && rec.bgColor == bgArgb;
+                    rec.hasBgColor = true;
+                    rec.bgColor = bgArgb;
+                    syncSystemBarsForTheme(AndroidViewTypes.argbIsDark(bgArgb));
+                    if (!unchanged) {
+                        markBackgroundDirty(id, rec);
+                    }
+                    break;
                 }
-                if (!unchanged && !AndroidViewTypes.chromeOwnsBackground(rec.chromeRole)) {
-                    markBackgroundDirty(id, rec);
+                if (!AndroidViewTypes.chromeOwnsBackground(rec.chromeRole)) {
+                    boolean unchanged = rec.hasBgColor && rec.bgColor == bgArgb;
+                    rec.hasBgColor = true;
+                    rec.bgColor = bgArgb;
+                    if (!unchanged) {
+                        markBackgroundDirty(id, rec);
+                    }
                 }
                 break;
             }
@@ -1835,6 +1862,11 @@ public final class AndroidViewBackend implements AlienViewBackend {
                         AndroidViewTypes.setNodeImageTint(rec, ColorStateList.valueOf(rec.fgColorArgb));
                     }
                 }
+                if (!tintedChromeNodes.isEmpty()
+                        && (AndroidViewTypes.isTintedChromeRole(rec.chromeRole)
+                            || hasTintedChromeAncestor(v))) {
+                    chromeDirty = true;
+                }
                 break;
             }
             case AmProtocol.PROP_FONT_SIZE_Q4:
@@ -1859,26 +1891,38 @@ public final class AndroidViewBackend implements AlienViewBackend {
             }
             case AmProtocol.PROP_RADIUS_Q4: {
                 float rPx = (float) q4ToPx(value);
-                if (rec.hasRadius && rec.radiusPx == rPx) break;
-                rec.hasRadius = true;
-                rec.radiusPx = rPx;
-                markBackgroundDirty(id, rec);
+                rec.appHasRadius = true;
+                rec.appRadiusPx = rPx;
+                if (!AndroidViewChromeStyle.chromeOwnsRadius(rec.chromeRole)) {
+                    if (rec.hasRadius && rec.radiusPx == rPx) break;
+                    rec.hasRadius = true;
+                    rec.radiusPx = rPx;
+                    markBackgroundDirty(id, rec);
+                }
                 break;
             }
             case AmProtocol.PROP_BORDER_W_Q4: {
                 int bwPx = q4ToPx(value);
-                if (rec.hasBorderWidth && rec.borderWidthPx == bwPx) break;
-                rec.hasBorderWidth = true;
-                rec.borderWidthPx = bwPx;
-                markBackgroundDirty(id, rec);
+                rec.appHasBorderWidth = true;
+                rec.appBorderWidthPx = bwPx;
+                if (!AndroidViewChromeStyle.chromeOwnsBorder(rec.chromeRole)) {
+                    if (rec.hasBorderWidth && rec.borderWidthPx == bwPx) break;
+                    rec.hasBorderWidth = true;
+                    rec.borderWidthPx = bwPx;
+                    markBackgroundDirty(id, rec);
+                }
                 break;
             }
             case AmProtocol.PROP_BORDER_RGBA: {
                 int bdArgb = AndroidViewTypes.rgbaToArgb(value);
-                if (rec.hasBorderColor && rec.borderColor == bdArgb) break;
-                rec.hasBorderColor = true;
-                rec.borderColor = bdArgb;
-                markBackgroundDirty(id, rec);
+                rec.appHasBorderColor = true;
+                rec.appBorderColor = bdArgb;
+                if (!AndroidViewChromeStyle.chromeOwnsBorder(rec.chromeRole)) {
+                    if (rec.hasBorderColor && rec.borderColor == bdArgb) break;
+                    rec.hasBorderColor = true;
+                    rec.borderColor = bdArgb;
+                    markBackgroundDirty(id, rec);
+                }
                 break;
             }
             case AmProtocol.PROP_OPACITY_Q8: {
@@ -1910,6 +1954,8 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 break;
             }
             case AmProtocol.PROP_Z_INDEX:
+                rec.hasAppZIndex = true;
+                rec.appZIndex = value;
                 if (v.getZ() != (float) value) v.setZ(value);
                 AndroidViewChromeStyle.updateZDirty(rec);
                 break;
@@ -2032,6 +2078,7 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 break;
             case AmProtocol.PROP_NAV_TRANSITION:
                 rec.navTransition = value;
+                rec.hasNavTransition = true;
                 break;
             case AmProtocol.PROP_A11Y_TRAITS:
                 rec.a11yTraits = value;
@@ -2172,11 +2219,17 @@ public final class AndroidViewBackend implements AlienViewBackend {
                     if (rec.hasFgColor) {
                         AndroidViewTypes.setNodeImageTint(rec, ColorStateList.valueOf(rec.fgColorArgb));
                     }
+                    if (!tintedChromeNodes.isEmpty()
+                            && (AndroidViewTypes.isTintedChromeRole(rec.chromeRole)
+                                || hasTintedChromeAncestor(v))) {
+                        chromeDirty = true;
+                    }
                 } else if (profile == AmProtocol.PROFILE_WAVE3_V1 && rec.kind == AmProtocol.VIEW_IMAGE) {
                     pendingAssetNodes.remove(id);
                     rec.pendingAssetBucketPx = 0;
                     rec.hasBundledAsset = false;
                     rec.isIcon = false;
+                    AndroidViewTypes.setNodeImageTint(rec, null);
                     stageNodeImageCandidate(rec);
                 } else if (v instanceof ImageView) {
                     ImageView iv = (ImageView) v;
@@ -2252,14 +2305,18 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 if (text.startsWith("chrome:")) {
                     applyChromeRole(id, rec, text);
                 } else {
-                    boolean wasRoundedRole = "chrome:card".equals(rec.chromeRole)
-                        || "chrome:glass_pill".equals(rec.chromeRole);
-                    if (AndroidViewTypes.isTintedChromeRole(rec.chromeRole)) {
-                        AndroidViewChromeStyle.clearM3ChildTints(rec.view);
-                    }
+                    String oldRole = rec.chromeRole;
+                    boolean wasChrome = (oldRole != null && !oldRole.isEmpty());
                     rec.chromeRole = null;
                     tintedChromeNodes.remove(id);
-                    if (wasRoundedRole) {
+                    if (AndroidViewTypes.isTintedChromeRole(oldRole)) {
+                        AndroidViewChromeStyle.clearM3ChildTints(rec.view, nodes);
+                        if (!tintedChromeNodes.isEmpty()) {
+                            chromeDirty = true;
+                        }
+                    }
+                    if (wasChrome) {
+                        AndroidViewChromeStyle.restoreAppChromeProps(rec, oldRole);
                         markBackgroundDirty(id, rec);
                     }
                     if (profile == AmProtocol.PROFILE_WAVE3_V1) {
@@ -2314,17 +2371,42 @@ public final class AndroidViewBackend implements AlienViewBackend {
             return;
         }
         if (propId == AmProtocol.PROP_BG_RGBA) {
-            rec.hasBgColor = false;
-            markBackgroundDirty(id, rec);
+            rec.appHasBgColor = false;
+            if (!AndroidViewTypes.chromeOwnsBackground(rec.chromeRole)) {
+                rec.hasBgColor = false;
+                markBackgroundDirty(id, rec);
+            }
         } else if (propId == AmProtocol.PROP_BORDER_W_Q4) {
-            rec.hasBorderWidth = false;
-            markBackgroundDirty(id, rec);
+            rec.appHasBorderWidth = false;
+            if (!AndroidViewChromeStyle.chromeOwnsBorder(rec.chromeRole)) {
+                rec.hasBorderWidth = false;
+                markBackgroundDirty(id, rec);
+            }
         } else if (propId == AmProtocol.PROP_BORDER_RGBA) {
-            rec.hasBorderColor = false;
-            markBackgroundDirty(id, rec);
+            rec.appHasBorderColor = false;
+            if (!AndroidViewChromeStyle.chromeOwnsBorder(rec.chromeRole)) {
+                rec.hasBorderColor = false;
+                markBackgroundDirty(id, rec);
+            }
         } else if (propId == AmProtocol.PROP_RADIUS_Q4) {
-            rec.hasRadius = false;
-            markBackgroundDirty(id, rec);
+            rec.appHasRadius = false;
+            if (!AndroidViewChromeStyle.chromeOwnsRadius(rec.chromeRole)) {
+                rec.hasRadius = false;
+                markBackgroundDirty(id, rec);
+            }
+        } else if (propId == AmProtocol.PROP_Z_INDEX) {
+            rec.hasAppZIndex = false;
+            rec.appZIndex = 0;
+            View v = rec.view;
+            PooledButton pb = (v instanceof PooledButton) ? (PooledButton) v : null;
+            v.setTranslationZ(pb != null ? pb.defaultTranslationZ : 0f);
+            if (!AndroidViewChromeStyle.chromeOwnsElevation(rec.chromeRole)) {
+                v.setElevation(pb != null ? pb.defaultElevation : 0f);
+            }
+            AndroidViewChromeStyle.updateZDirty(rec);
+        } else if (propId == AmProtocol.PROP_NAV_TRANSITION) {
+            rec.navTransition = AmProtocol.NAV_TRANSITION_NONE;
+            rec.hasNavTransition = false;
         } else if (AmProtocol.isProfileI32Prop(profile, propId)) {
             setPropInt(id, propId, AmProtocol.i32PropDefault(propId));
         } else if (propId == AmProtocol.PROP_TEXT || propId == AmProtocol.PROP_PLACEHOLDER
@@ -2351,11 +2433,29 @@ public final class AndroidViewBackend implements AlienViewBackend {
                 View tapTarget = AndroidViewTypes.semanticView(rec);
                 rec.hasBoundTap = (handlerId != 0L);
                 if (handlerId != 0L) {
+                    final long boundIncarnation = rec.incarnation;
+                    final View boundView = rec.view;
                     tapTarget.setOnClickListener(new View.OnClickListener() {
                         @Override
                         public void onClick(View view) {
                             if (tapListener != null) {
                                 tapListener.onTap(id, handlerId, viewEpoch);
+                            }
+                            NodeRecord cur = nodes.get(id);
+                            if (cur == rec && cur.incarnation == boundIncarnation
+                                    && cur.view == boundView
+                                    && ValueAnimator.areAnimatorsEnabled()
+                                    && cur.scaleQ8 == 256 && cur.translateXQ4 == 0
+                                    && cur.translateYQ4 == 0 && cur.rotateQ4 == 0
+                                    && cur.transformAnimator == null
+                                    && (cur.kind == AmProtocol.VIEW_BUTTON
+                                        || cur.kind == AmProtocol.VIEW_IMAGE
+                                        || "chrome:action_btn".equals(cur.chromeRole)
+                                        || "chrome:fab".equals(cur.chromeRole)
+                                        || "chrome:chip".equals(cur.chromeRole)
+                                        || "chrome:chip_active".equals(cur.chromeRole)
+                                        || "chrome:tab_active".equals(cur.chromeRole))) {
+                                AndroidViewChromeStyle.startFeedbackScale(cur, 0.94f, 180L);
                             }
                         }
                     });

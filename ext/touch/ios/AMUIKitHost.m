@@ -141,10 +141,13 @@ static UIFontWeight weight(int32_t w) {
 @property(nonatomic) int32_t translateXQ4;
 @property(nonatomic) int32_t translateYQ4;
 @property(nonatomic) int32_t rotateQ4;
+@property(nonatomic) BOOL appTransformAnimating;
+@property(nonatomic) uint64_t appTransformGen;
 @property(nonatomic) int32_t animDurationMs;
 @property(nonatomic) int32_t animCurve;
 @property(nonatomic) int32_t sheetDetent;
 @property(nonatomic) uint8_t navTransition;
+@property(nonatomic) BOOL hasNavTransition;
 @property(nonatomic) uint64_t mountGen;
 @property(nonatomic) uint64_t bindGen;
 @property(nonatomic, copy) NSString *nativeKind;
@@ -439,19 +442,23 @@ static void mountNativeHostedViewIfReady(AMUIKitViewController *vc, AMUIKitNode 
   }
 }
 
-static void applyVisualProps(AMUIKitViewController *vc, AMUIKitNode *n,
-                             void (^changes)(void), BOOL isColorOrAlpha) {
+static void applyVisualPropsWithCompletion(AMUIKitViewController *vc, AMUIKitNode *n,
+                                           void (^changes)(void), BOOL isColorOrAlpha,
+                                           void (^completion)(void)) {
   int32_t durMs = n.animDurationMs;
   if (vc.suppressAnimations || vc.themeSwitching ||
       am_ios_host_is_bulk_update(vc.alienHost) ||
+      am_ios_host_is_full_reset(vc.alienHost) ||
       !n.hasAppliedInitialFrame || durMs <= 0) {
     changes();
+    if (completion) completion();
     return;
   }
   BOOL reduceMotion = UIAccessibilityIsReduceMotionEnabled();
   if (reduceMotion) {
     if (!isColorOrAlpha) {
       changes();
+      if (completion) completion();
       return;
     }
     if (durMs > 150) durMs = 150;
@@ -462,6 +469,7 @@ static void applyVisualProps(AMUIKitViewController *vc, AMUIKitNode *n,
                          curve == AM_ANIM_CURVE_SPRING_BOUNCY)) {
     curve = AM_ANIM_CURVE_EASE_IN_OUT;
   }
+  UIViewPropertyAnimator *anim;
   if (curve == AM_ANIM_CURVE_SPRING_SNAPPY || curve == AM_ANIM_CURVE_SPRING_BOUNCY) {
     CGFloat zeta = (curve == AM_ANIM_CURVE_SPRING_BOUNCY) ? 0.62 : 0.86;
     CGFloat omega = (CGFloat)(2.0 * M_PI / MAX(0.016, dur));
@@ -470,26 +478,47 @@ static void applyVisualProps(AMUIKitViewController *vc, AMUIKitNode *n,
            stiffness:omega * omega
              damping:2.0 * zeta * omega
      initialVelocity:CGVectorMake(0, 0)];
-    UIViewPropertyAnimator *anim = [[UIViewPropertyAnimator alloc] initWithDuration:dur timingParameters:tp];
+    anim = [[UIViewPropertyAnimator alloc] initWithDuration:dur timingParameters:tp];
     [anim addAnimations:changes];
-    [anim startAnimation];
   } else {
     UIViewAnimationCurve c = (curve == AM_ANIM_CURVE_LINEAR)
                                  ? UIViewAnimationCurveLinear
                                  : UIViewAnimationCurveEaseInOut;
-    UIViewPropertyAnimator *anim = [[UIViewPropertyAnimator alloc] initWithDuration:dur curve:c animations:changes];
-    [anim startAnimation];
+    anim = [[UIViewPropertyAnimator alloc] initWithDuration:dur curve:c animations:changes];
   }
+  if (completion) {
+    [anim addCompletion:^(UIViewAnimatingPosition pos) {
+      (void)pos;
+      completion();
+    }];
+  }
+  [anim startAnimation];
+}
+
+static void applyVisualProps(AMUIKitViewController *vc, AMUIKitNode *n,
+                             void (^changes)(void), BOOL isColorOrAlpha) {
+  applyVisualPropsWithCompletion(vc, n, changes, isColorOrAlpha, nil);
 }
 
 static void applyTransform(AMUIKitViewController *vc, AMUIKitNode *n) {
   CGAffineTransform target = am_uikit_build_transform(
       n.translateXQ4, n.translateYQ4, n.rotateQ4, n.scaleQ8);
+  if (n.animDurationMs <= 0 && n.view.layer.animationKeys.count != 0) {
+    [n.view.layer removeAnimationForKey:@"transform"];
+  }
   if (n.view.layer.animationKeys.count == 0 &&
       CGAffineTransformEqualToTransform(n.view.transform, target)) {
+    ++n.appTransformGen;
+    n.appTransformAnimating = NO;
     return;
   }
-  applyVisualProps(vc, n, ^{ n.view.transform = target; }, NO);
+  uint64_t gen = ++n.appTransformGen;
+  n.appTransformAnimating = YES;
+  __weak AMUIKitNode *wn = n;
+  applyVisualPropsWithCompletion(vc, n, ^{ n.view.transform = target; }, NO, ^{
+    AMUIKitNode *sn = wn;
+    if (sn && sn.appTransformGen == gen) sn.appTransformAnimating = NO;
+  });
 }
 
 static int ui_reset(void *c) {
@@ -594,10 +623,22 @@ static int ui_create(void *c, uint32_t id, AmViewKind k) {
     needsFont = YES;
     break;
   }
-  case AM_VIEW_BUTTON:
-    v = [UIButton buttonWithType:UIButtonTypeSystem];
+  case AM_VIEW_BUTTON: {
+    UIButton *btn = [UIButton buttonWithType:UIButtonTypeCustom];
+    [btn setTitleColor:UIColor.labelColor forState:UIControlStateNormal];
+    [btn setTitleColor:UIColor.tertiaryLabelColor forState:UIControlStateDisabled];
+    [btn addTarget:vc
+                  action:@selector(buttonTouchDown:)
+        forControlEvents:UIControlEventTouchDown];
+    [btn addTarget:vc
+                  action:@selector(buttonTouchUp:)
+        forControlEvents:UIControlEventTouchUpInside |
+                         UIControlEventTouchUpOutside |
+                         UIControlEventTouchCancel];
+    v = btn;
     needsFont = YES;
     break;
+  }
   case AM_VIEW_TEXT_FIELD: {
     UITextField *x = [UITextField new];
     x.enabled = NO;
@@ -762,6 +803,9 @@ static int ui_insert(void *c, uint32_t p, uint32_t id, uint32_t at) {
   if (b.zIndex != 0)
     ++a.nonzeroChildZCount;
   ui_place(a, b, at);
+  UIColor *chromeTint = activeTintedChromeColorForNode(b);
+  if (chromeTint)
+    applyTintedChromeColor(v, b, chromeTint);
   if (b.presentationContent)
     applyFrame(v, b);
   return AM_OK;
@@ -774,8 +818,11 @@ static int ui_remove(void *c, uint32_t p, uint32_t id) {
   [a.children removeObjectIdenticalTo:b];
   if (b.zIndex != 0)
     --a.nonzeroChildZCount;
+  BOOL wasInTintedChrome = !isTintedChromeRole(b.chromeRole) && activeTintedChromeColorForNode(a) != nil;
   b.parent = nil;
   [b.view removeFromSuperview];
+  if (wasInTintedChrome)
+    restoreTintedChromeSubtree(v, b);
   return AM_OK;
 }
 static int ui_move(void *c, uint32_t p, uint32_t id, uint32_t at) {
@@ -844,22 +891,24 @@ static int ui_i32(void *c, uint32_t id, uint16_t p, int32_t x) {
     }
     break;
   }
-  case AM_PROP_FG_RGBA:
+  case AM_PROP_FG_RGBA: {
     if (n.hasFgRgba && n.lastFgRgba == x)
       break;
     n.lastFgRgba = x;
     n.hasFgRgba = YES;
     n.fgColor = color(x);
     n.hasFgColor = YES;
+    UIColor *effFg = activeTintedChromeColorForNode(n) ?: n.fgColor;
     if (n.kind == AM_VIEW_TEXT)
-      ((UILabel *)v).textColor = n.fgColor;
+      ((UILabel *)v).textColor = effFg;
     else if (n.kind == AM_VIEW_BUTTON)
-      [(UIButton *)v setTitleColor:n.fgColor forState:UIControlStateNormal];
+      [(UIButton *)v setTitleColor:effFg forState:UIControlStateNormal];
     else if (n.kind == AM_VIEW_TEXT_FIELD)
       ((UITextField *)v).textColor = n.fgColor;
     else if (n.kind == AM_VIEW_IMAGE && n.isIcon)
-      ((UIImageView *)v).tintColor = n.fgColor;
+      ((UIImageView *)v).tintColor = effFg;
     break;
+  }
   case AM_PROP_FONT_SIZE_Q4:
     if (n.hasFontSize && n.fontSize == x)
       break;
@@ -879,9 +928,11 @@ static int ui_i32(void *c, uint32_t id, uint16_t p, int32_t x) {
       break;
     n.lastRadiusQ4 = x;
     n.hasRadiusQ4 = YES;
-    v.layer.cornerRadius = pt(x);
-    if (@available(iOS 13.0, *))
-      v.layer.cornerCurve = kCACornerCurveContinuous;
+    if (![n.chromeRole isEqualToString:@"chrome:tab_active"]) {
+      v.layer.cornerRadius = pt(x);
+      if (@available(iOS 13.0, *))
+        v.layer.cornerCurve = kCACornerCurveContinuous;
+    }
     if (n.blurView || !n.chromeTinted)
       syncChromeLayout(vc, n);
     break;
@@ -890,14 +941,16 @@ static int ui_i32(void *c, uint32_t id, uint16_t p, int32_t x) {
       break;
     n.lastBorderWQ4 = x;
     n.hasBorderWQ4 = YES;
-    v.layer.borderWidth = pt(x);
+    if (!chromeOwnsBorder(n.chromeRole))
+      v.layer.borderWidth = pt(x);
     break;
   case AM_PROP_BORDER_RGBA:
     if (n.hasBorderRgba && n.lastBorderRgba == x)
       break;
     n.lastBorderRgba = x;
     n.hasBorderRgba = YES;
-    v.layer.borderColor = color(x).CGColor;
+    if (!chromeOwnsBorder(n.chromeRole))
+      v.layer.borderColor = color(x).CGColor;
     break;
   case AM_PROP_OPACITY_Q8: {
     if (n.hasOpacityQ8 && n.lastOpacityQ8 == x && v.layer.animationKeys.count == 0)
@@ -1023,6 +1076,9 @@ static int ui_i32(void *c, uint32_t id, uint16_t p, int32_t x) {
     break;
   case AM_PROP_NAV_TRANSITION:
     n.navTransition = (uint8_t)x;
+    n.hasNavTransition = YES;
+    if (v.superview && [vc.modalViews containsObject:v.superview])
+      v.superview.tag = n.navTransition;
     break;
   case AM_PROP_REFRESHING:
     n.desiredRefreshing = (x != 0);
@@ -1222,7 +1278,8 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
       if (iv.image != tmpl || (tmpl != nil && iv.layer.contents == nil)) iv.image = tmpl;
       iv.contentMode = UIViewContentModeScaleAspectFit;
       iv.clipsToBounds = NO;
-      iv.tintColor = n.hasFgColor ? n.fgColor : UIColor.labelColor;
+      UIColor *chromeTint = activeTintedChromeColorForNode(n);
+      iv.tintColor = chromeTint ?: (n.hasFgColor ? n.fgColor : UIColor.labelColor);
     } else {
       n.isIcon = NO;
       UIViewContentMode cm = !n.hasImageFit     ? UIViewContentModeScaleAspectFill
@@ -1317,12 +1374,7 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
     if ([x hasPrefix:@"chrome:"]) {
       applyChromeRole(vc, n, x);
     } else {
-      if (n.blurView) {
-        [n.blurView removeFromSuperview];
-        n.blurView = nil;
-      }
-      n.chromeRole = nil;
-      n.chromeTinted = NO;
+      clearChromeRole(vc, n);
       UIAccessibilityTraits t = UIAccessibilityTraitNone;
       if ([x isEqualToString:@"button"]) t = UIAccessibilityTraitButton;
       else if ([x isEqualToString:@"image"]) t = UIAccessibilityTraitImage;
@@ -1358,6 +1410,16 @@ static int ui_str(void *c, uint32_t id, uint16_t p, const uint8_t *s,
   return AM_OK;
 }
 static int ui_unset(void *c, uint32_t id, uint16_t p) {
+  if (p == AM_PROP_NAV_TRANSITION) {
+    AMUIKitViewController *vc = VC(c);
+    AMUIKitNode *n = N(vc, id);
+    if (!n) return AM_ERR_INVALID;
+    n.hasNavTransition = NO;
+    n.navTransition = 0;
+    if (n.view.superview && [vc.modalViews containsObject:n.view.superview])
+      n.view.superview.tag = 2U;
+    return AM_OK;
+  }
   if (am_profile_prop_i32_admitted(AM_PROFILE_UI_V1, p))
     return ui_i32(c, id, p, am_prop_i32_default(p));
   static const uint8_t e[1] = {0};
@@ -1987,6 +2049,37 @@ static int ui_tap(void *c, uint32_t id, uint32_t hd, uint32_t ep) {
   if (r != AM_OK)
     NSLog(@"Alien Dynamic Type reset: %d", r);
 }
+static BOOL nodeHasAppTransform(AMUIKitNode *n) {
+  return n.appTransformAnimating || n.scaleQ8 != 256 ||
+         n.translateXQ4 != 0 || n.translateYQ4 != 0 || n.rotateQ4 != 0;
+}
+- (void)buttonTouchDown:(UIButton *)b {
+  AMUIKitNode *n = nodeForView(self, b);
+  if (!n) return;
+  if (UIAccessibilityIsReduceMotionEnabled()) {
+    if (!n.hasOpacityQ8) b.alpha = 0.65;
+    return;
+  }
+  if (nodeHasAppTransform(n)) return;
+  [UIView animateWithDuration:0.09 delay:0
+                      options:UIViewAnimationOptionCurveEaseOut | UIViewAnimationOptionAllowUserInteraction
+                   animations:^{ b.transform = CGAffineTransformMakeScale(0.96, 0.96); }
+                   completion:nil];
+}
+- (void)buttonTouchUp:(UIButton *)b {
+  AMUIKitNode *n = nodeForView(self, b);
+  if (!n) return;
+  if (!n.hasOpacityQ8 && b.alpha != 1.0) b.alpha = 1.0;
+  if (UIAccessibilityIsReduceMotionEnabled()) {
+    if (!nodeHasAppTransform(n)) b.transform = CGAffineTransformIdentity;
+    return;
+  }
+  if (nodeHasAppTransform(n)) return;
+  [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.72 initialSpringVelocity:0.4
+                      options:UIViewAnimationOptionAllowUserInteraction
+                   animations:^{ b.transform = CGAffineTransformIdentity; }
+                   completion:nil];
+}
 - (void)buttonTap:(UIButton *)b {
   NSCAssert([NSThread isMainThread], @"Alien tap off main thread");
   AMUIKitNode *n = nodeForView(self, b);
@@ -2000,9 +2093,27 @@ static int ui_tap(void *c, uint32_t id, uint32_t hd, uint32_t ep) {
   NSCAssert([NSThread isMainThread], @"Alien tap off main thread");
   AMUIKitNode *n = nodeForView(self, g.view);
   if (n && n.tapGesture == g && n->_handlers[AM_EV_TAP]) {
+    uint32_t tappedId = n.nodeId;
+    UIView *tappedView = n.view;
     (void)am_ios_host_send_tap(_alienHost, n.nodeId, n->_handlers[AM_EV_TAP],
                                am_ios_host_view_epoch(_alienHost), 0);
     [self dispatchCommittedEffects];
+    AMUIKitNode *after = N(self, tappedId);
+    BOOL shouldPop = (after == n && after.view == tappedView &&
+                      !UIAccessibilityIsReduceMotionEnabled() && !nodeHasAppTransform(after) &&
+                      (after.kind == AM_VIEW_IMAGE ||
+                       [after.chromeRole isEqualToString:@"chrome:action_btn"] ||
+                       [after.chromeRole isEqualToString:@"chrome:fab"] ||
+                       [after.chromeRole isEqualToString:@"chrome:chip"] ||
+                       [after.chromeRole isEqualToString:@"chrome:chip_active"] ||
+                       [after.chromeRole isEqualToString:@"chrome:tab_active"]));
+    if (shouldPop) {
+      tappedView.transform = CGAffineTransformMakeScale(0.94, 0.94);
+      [UIView animateWithDuration:0.24 delay:0 usingSpringWithDamping:0.65 initialSpringVelocity:0.5
+                          options:UIViewAnimationOptionAllowUserInteraction
+                       animations:^{ tappedView.transform = CGAffineTransformIdentity; }
+                       completion:nil];
+    }
   }
 }
 - (void)toggleChanged:(UISwitch *)s {

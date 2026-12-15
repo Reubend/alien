@@ -73,7 +73,7 @@ The legacy registry has 12 view kinds (`0..11`), i32 props `1..17`, UTF-8 props 
   - **Legal value and applicability in Wave 3:** SCROLL_VIEW or LAZY_LIST: `0/1`; `1` requires a nonzero REFRESH binding
 - **`AM_PROP_NAV_TRANSITION`:**
   - **ID / type:** 21 / i32
-  - **Default:** 0
+  - **Default:** 0 (scalar default on non-NAV nodes); omitted on a `PRES_NAV` root defaults to `2` (native horizontal slide) across iOS, Android, Web, SwiftUI, and Compose, while an explicit `0=none` is preserved through layout/reconcile so apps can opt out to instant snap
   - **Legal value and applicability in Wave 3:** NAV presentation root only: `0=none`, `1=fade`, `2=slide`
 - **`AM_PROP_A11Y_TRAITS`:**
   - **ID / type:** 22 / i32

@@ -432,7 +432,7 @@ public struct " app-name "RootView<Slot: " app-name "NativeViewSlot>: View {
     let sysRtl = (sysLayoutDir == .rightToLeft)
     let navEff = _navTracker.wrappedValue.resolve(bgScreens) { sc in
       guard let sc = sc else { return (0, 0, 1) }
-      return (Self.i32Prop(sc.root.vnode, 21), Self.i32Prop(sc.root.vnode, 27), Self.optI32Prop(sc.root.vnode, 28) ?? 1)
+      return (Self.optI32Prop(sc.root.vnode, 21) ?? 2, Self.i32Prop(sc.root.vnode, 27), Self.optI32Prop(sc.root.vnode, 28) ?? 1)
     }
     let navAnim: Animation? = (reduceMotion || navEff.trans == 0) ? nil : Self.paneAnimation(durMs: navEff.durMs, curve: navEff.curve)
     ZStack {
@@ -444,7 +444,7 @@ public struct " app-name "RootView<Slot: " app-name "NativeViewSlot>: View {
       }
       ForEach(bgScreens, id: \\.screenId) { sc in
         let scActive = (!hasModal && sc.screenId == topBgId)
-        let scTrans = Self.i32Prop(sc.root.vnode, 21)
+        let scTrans = Self.optI32Prop(sc.root.vnode, 21) ?? 2
         let scRtl = ((sc.root.vnode.style.layoutFlags >> 5) & 1) != 0
         let effRtl = (scRtl != sysRtl)
         let tr: AnyTransition = (reduceMotion || scTrans == 0) ? .identity

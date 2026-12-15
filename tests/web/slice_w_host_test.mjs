@@ -2359,6 +2359,28 @@ test("web scroll & gesture polish: iOS momentum, incremental child diff, async d
   r4.host.enqueue({ kind: 8 }); await tick();
   r4.timers.advance(310); await tick();
   eq(recsOf(r4, from).flat().filter((x) => x.kind === 2).length, 0, "rebinding TAP handler during 300ms window suppresses stale delayed TAP");
+
+  // 7. UX polish: -webkit-tap-highlight-color transparent on mount + AM_PRES_NAV default slide transition (honoring explicit NONE=0)
+  eq(r5.mount.style.webkitTapHighlightColor, "transparent", "mount disables WebKit blue tap-highlight box");
+  r5.core.responses.push(() => ({
+    patch: ambp(0, 2, 2, [
+      OP.create(4, 0), OP.frame(4, 0, 0, 6400, 6400),
+      OP.present([{ screen: 101, root: 4, pres: 1, title: "Chat" }]),
+    ]),
+  }));
+  r5.host.enqueue({ kind: 8 }); await tick();
+  eq(r5.host.rec.layers.length, 1, "AM_PRES_NAV layer presented");
+  eq(r5.host.rec.layers[0].dataset.amTx, "slide", "AM_PRES_NAV defaults to smooth slide when PROP_NAV_TRANSITION is unset");
+  eq(r5.host.rec.layers[0].className, "am-l am-in", "AM_PRES_NAV plays slide-in animation");
+  r5.core.responses.push(() => ({
+    patch: ambp(0, 3, 3, [
+      OP.create(5, 0), OP.frame(5, 0, 0, 6400, 6400), OP.i32(5, 21, 0),
+      OP.present([{ screen: 101, root: 4, pres: 1, title: "Chat" }, { screen: 102, root: 5, pres: 1, title: "Snap" }]),
+    ]),
+  }));
+  r5.host.enqueue({ kind: 8 }); await tick();
+  eq(r5.host.rec.layers[1].dataset.amTx, undefined, "explicit AM_PROP_NAV_TRANSITION=0 snaps cleanly");
+  eq(r5.host.rec.layers[1].className, "am-l", "explicit NONE skips am-in animation");
 });
 test("static: combined seven core modules <= 24 KiB gzip (gzip -9 and -6)", () => {
   let t9 = 0, t6 = 0;

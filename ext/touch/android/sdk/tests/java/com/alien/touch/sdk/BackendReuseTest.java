@@ -48,6 +48,7 @@ public final class BackendReuseTest extends Instrumentation {
                 testTextAndFrame(context);
                 testButton();
                 testImageAndLayoutGroup();
+                testChromeImageTintRestore(context);
                 testBackgroundPoolingAndBatching();
                 testMeasureCache(context);
                 startCallbacksThenRecycle();
@@ -252,6 +253,89 @@ public final class BackendReuseTest extends Instrumentation {
             && box.getWindowOriginYQ4() == 0 && box.getLogicalBaseYQ4() == 0,
             "reset group chrome, clipping and surface overrides");
         backend.destroyView(3);
+    }
+
+    private void testChromeImageTintRestore(Context context) {
+        FrameLayout group = new FrameLayout(context);
+        AmProtocol.LongObjMap<AndroidViewTypes.NodeRecord> map =
+            new AmProtocol.LongObjMap<AndroidViewTypes.NodeRecord>(8);
+
+        /* Tracked icon without authored fgColor: tint sets DIRTY_IMAGE_TINT, restore clears both. */
+        ImageView iconNoFg = new ImageView(context);
+        AndroidViewTypes.NodeRecord recNoFg =
+            new AndroidViewTypes.NodeRecord(iconNoFg, AmProtocol.VIEW_IMAGE);
+        recNoFg.isIcon = true;
+        map.put(1L, recNoFg);
+        group.addView(iconNoFg);
+
+        /* Tracked icon with authored fgColor: restore re-applies authored color and keeps DIRTY_IMAGE_TINT. */
+        ImageView iconAuthored = new ImageView(context);
+        AndroidViewTypes.NodeRecord recAuthored =
+            new AndroidViewTypes.NodeRecord(iconAuthored, AmProtocol.VIEW_IMAGE);
+        recAuthored.isIcon = true;
+        recAuthored.hasFgColor = true;
+        recAuthored.fgColorArgb = 0xFF112233;
+        map.put(2L, recAuthored);
+        group.addView(iconAuthored);
+
+        /* Tracked non-icon photo: M3 chrome tint skips it completely. */
+        ImageView photo = new ImageView(context);
+        AndroidViewTypes.NodeRecord recPhoto =
+            new AndroidViewTypes.NodeRecord(photo, AmProtocol.VIEW_IMAGE);
+        recPhoto.isIcon = false;
+        map.put(3L, recPhoto);
+        group.addView(photo);
+
+        /* Untracked ImageView: tint and clear fallback work without a NodeRecord. */
+        ImageView untracked = new ImageView(context);
+        group.addView(untracked);
+
+        AndroidViewChromeStyle.tintM3Children(group, 0xFF1D192B, AndroidViewTypes.M3_TINT_LIGHT, map);
+        check(iconNoFg.getImageTintList() == AndroidViewTypes.M3_TINT_LIGHT
+            && (recNoFg.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) != 0,
+            "M3 tint sets M3_TINT_LIGHT and DIRTY_IMAGE_TINT on tracked icon");
+        check(iconAuthored.getImageTintList() == AndroidViewTypes.M3_TINT_LIGHT
+            && (recAuthored.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) != 0,
+            "M3 tint overrides tracked authored icon and sets DIRTY_IMAGE_TINT");
+        check(photo.getImageTintList() == null
+            && (recPhoto.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) == 0,
+            "M3 tint leaves tracked non-icon photo untinted");
+        check(untracked.getImageTintList() == AndroidViewTypes.M3_TINT_LIGHT,
+            "M3 tint applies to untracked ImageView");
+
+        AndroidViewChromeStyle.clearM3ChildTints(group, map);
+        check(iconNoFg.getImageTintList() == null
+            && (recNoFg.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) == 0,
+            "restoreM3ViewColor clears imageTintList and DIRTY_IMAGE_TINT on tracked icon");
+        check(iconAuthored.getImageTintList() != null
+            && iconAuthored.getImageTintList().getDefaultColor() == 0xFF112233
+            && (recAuthored.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) != 0,
+            "restoreM3ViewColor restores authored icon tint and retains DIRTY_IMAGE_TINT");
+        check(photo.getImageTintList() == null
+            && (recPhoto.dirtyFlags & AndroidViewTypes.DIRTY_IMAGE_TINT) == 0,
+            "restoreM3ViewColor leaves tracked non-icon photo untinted");
+        check(untracked.getImageTintList() == null,
+            "restoreM3ViewColor clears untracked ImageView tint via fallback path");
+
+        /* End-to-end backend check: late icon: assignment inside active chrome gets tinted, and clearing clears it. */
+        backend.createView(410, AmProtocol.VIEW_BOX);
+        backend.createView(411, AmProtocol.VIEW_IMAGE);
+        backend.insertChild(410, 411, 0);
+        ImageView mountedIcon = (ImageView) backend.getMountedView(411);
+        backend.beginApplyBatch();
+        backend.setPropString(410, AmProtocol.PROP_A11Y_ROLE, "chrome:chip_active");
+        backend.setPropString(411, AmProtocol.PROP_ASSET_ID, "icon:heart");
+        backend.endApplyBatch();
+        check(mountedIcon.getImageTintList() != null,
+            "chrome:chip_active tints mounted icon ImageView even when icon: arrives after role");
+        backend.beginApplyBatch();
+        backend.setPropString(410, AmProtocol.PROP_A11Y_ROLE, "chrome:chip");
+        backend.endApplyBatch();
+        check(mountedIcon.getImageTintList() == null,
+            "clearing chrome:chip_active clears mounted icon ImageView tint");
+        backend.removeChild(410, 411);
+        backend.destroyView(411);
+        backend.destroyView(410);
     }
 
     private void testBackgroundPoolingAndBatching() {

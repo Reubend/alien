@@ -100,6 +100,7 @@ int am_ios_host_load_bytecode(AmIosHost *host, const uint8_t *ambc, size_t len);
 #endif
 int am_ios_host_register_aot(AmIosHost *host, const AmAotVTable *vtable);
 bool am_ios_host_is_bulk_update(const AmIosHost *host);
+bool am_ios_host_is_full_reset(const AmIosHost *host);
 
 #if !defined(ALIEN_TOUCH_RELEASE) && !defined(ALIEN_TOUCH_AOT_ONLY)
 int am_ios_host_hot_reload(AmIosHost *host, const uint8_t *ambc, size_t len,

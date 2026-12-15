@@ -686,7 +686,8 @@ static int lay_fill(Lay *L, uint32_t idx, const AmVNodeObj *vn, uint32_t parent,
         const AmPropEntry *e = &vn->props[i];
         if (!e->is_str) {
             if (e->i32_val == am_prop_i32_default(e->prop_id) &&
-                (!is_tf || e->prop_id != AM_PROP_FIELD_ID)) {
+                (!is_tf || e->prop_id != AM_PROP_FIELD_ID) &&
+                e->prop_id != AM_PROP_NAV_TRANSITION) {
                 continue;
             }
             keep_mask |= (UINT64_C(1) << i);

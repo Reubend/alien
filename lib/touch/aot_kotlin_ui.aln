@@ -1768,7 +1768,7 @@ private fun " app-name "NavStackHost(
     val mid = holder.lookupMountId(holder.nodeIdentKey(\"S${sc.screenId}\", sc.root), null)
     val ent = " app-name "NavEntry(
       sc = sc, mid = if (mid != 0L) mid else (prev?.mid ?: 0L),
-      trans = " app-name "FindI32Prop(sc.root, 21, 0),
+      trans = " app-name "FindI32Prop(sc.root, 21, 2),
       durMs = " app-name "FindI32Prop(sc.root, 27, 0),
       curve = " app-name "FindI32Prop(sc.root, 28, 1),
       rtl = ((sc.root.style.layoutFlags ushr 5) and 1) != 0,

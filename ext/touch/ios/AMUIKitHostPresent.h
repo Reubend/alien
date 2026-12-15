@@ -44,6 +44,10 @@ static BOOL nodeHasChromeNav(AMUIKitNode *n) {
   return NO;
 }
 
+static uint8_t effectiveNavTx(AMUIKitNode *n) {
+  return n.hasNavTransition ? n.navTransition : 2U;
+}
+
 static void animateNavPush(UIView *entering, UIView *underlay, uint8_t tx, CGFloat width) {
   if (tx == 0 || UIAccessibilityIsReduceMotionEnabled()) return;
   if (tx == 1) {
@@ -62,6 +66,10 @@ static void animateNavPush(UIView *entering, UIView *underlay, uint8_t tx, CGFlo
   [anim addAnimations:^{
     entering.transform = CGAffineTransformIdentity;
     if (underlay) underlay.transform = CGAffineTransformMakeTranslation(-width * 0.24, 0);
+  }];
+  [anim addCompletion:^(UIViewAnimatingPosition pos) {
+    (void)pos;
+    entering.layer.shadowOpacity = 0.0f;
   }];
   [anim startAnimation];
 }
@@ -120,6 +128,13 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
       if (es[i].pres_kind != AM_PRES_NAV) { allNav = NO; break; }
     }
     if (allNav) {
+      for (uint32_t i = 0; i < (uint32_t)oldNavCount; i++) {
+        AMUIKitNode *rn = N(vc, es[i].root_node_id);
+        id mv = vc.modalViews[i];
+        if (rn && [mv isKindOfClass:UIView.class]) {
+          ((UIView *)mv).tag = effectiveNavTx(rn);
+        }
+      }
       for (uint32_t i = (uint32_t)oldNavCount; i < depth; i++) {
         AMUIKitNode *n = N(vc, es[i].root_node_id);
         if (!n) return AM_ERR_INVALID;
@@ -129,7 +144,8 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
         overlay.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
         overlay.accessibilityViewIsModal = (i + 1U == depth);
         overlay.backgroundColor = UIColor.systemBackgroundColor;
-        overlay.tag = n.navTransition;
+        uint8_t tx = effectiveNavTx(n);
+        overlay.tag = tx;
         [overlay addSubview:n.view];
         applyFrame(vc, n);
         if (!nodeHasChromeNav(n)) {
@@ -151,7 +167,12 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
         [vc.view addSubview:overlay];
         [vc.modalViews addObject:overlay];
         [vc.modalScreenIds addObject:@(es[i].screen_id)];
-        animateNavPush(overlay, underlay, n.navTransition, vc.view.bounds.size.width);
+        if (!vc.suppressAnimations &&
+            !am_ios_host_is_bulk_update(vc.alienHost) &&
+            !am_ios_host_is_full_reset(vc.alienHost)) {
+          [overlay layoutIfNeeded];
+          animateNavPush(overlay, underlay, tx, vc.view.bounds.size.width);
+        }
       }
       for (NSUInteger i = 0; i < vc.modalViews.count; i++) {
         id mv = vc.modalViews[i];
@@ -175,7 +196,13 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
   if (isNavPop && prevTop) {
     id popUnderObj = depth > 0 ? vc.modalViews[depth - 1] : nil;
     UIView *underlay = [popUnderObj isKindOfClass:UIView.class] ? (UIView *)popUnderObj : vc.rootNodeView;
-    animateNavPop(vc.view, prevTop, underlay, prevTopTx, vc.view.bounds.size.width);
+    if (!vc.suppressAnimations &&
+        !am_ios_host_is_bulk_update(vc.alienHost) &&
+        !am_ios_host_is_full_reset(vc.alienHost)) {
+      animateNavPop(vc.view, prevTop, underlay, prevTopTx, vc.view.bounds.size.width);
+    } else if (underlay) {
+      underlay.transform = CGAffineTransformIdentity;
+    }
     while (vc.modalViews.count > depth) {
       id topObj = vc.modalViews.lastObject;
       if ([topObj isKindOfClass:UIView.class]) [(UIView *)topObj removeFromSuperview];
@@ -192,6 +219,7 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
     if (sc.presentingViewController) [sc dismissViewControllerAnimated:NO completion:nil];
   }
   [vc.presentedSheets removeAllObjects];
+  uint32_t prevDepth = (uint32_t)vc.modalViews.count;
   for (id v in vc.modalViews) {
     if ([v isKindOfClass:UIView.class]) [(UIView *)v removeFromSuperview];
   }
@@ -210,10 +238,16 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
     AMUIKitDismissControl *dismiss =
         dismissControl(vc, &es[i], i, @"Dismiss");
     dismiss.viewEpoch = ep;
+    BOOL isNewTop = (i + 1U == depth) && (depth > prevDepth);
+    BOOL hostAllowsAnim = !vc.suppressAnimations &&
+                          !am_ios_host_is_bulk_update(vc.alienHost) &&
+                          !am_ios_host_is_full_reset(vc.alienHost);
+    BOOL canAnimate = hostAllowsAnim && !UIAccessibilityIsReduceMotionEnabled();
 
     if (es[i].pres_kind == AM_PRES_NAV) {
       overlay.backgroundColor = UIColor.systemBackgroundColor;
-      overlay.tag = n.navTransition;
+      uint8_t tx = effectiveNavTx(n);
+      overlay.tag = tx;
       [overlay addSubview:n.view];
       applyFrame(vc, n);
       if (!nodeHasChromeNav(n)) {
@@ -233,11 +267,16 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
         [bar addSubview:dismiss];
         [overlay addSubview:bar];
       }
-      if (oldNavCount == 0 && i + 1U == depth) {
-        id prevObj = (i > 0 && vc.modalViews.count > 0) ? vc.modalViews.lastObject : nil;
-        UIView *underlay = [prevObj isKindOfClass:UIView.class] ? (UIView *)prevObj : vc.rootNodeView;
-        animateNavPush(overlay, underlay, n.navTransition, vc.view.bounds.size.width);
+      id prevObj = (i > 0 && vc.modalViews.count > 0) ? vc.modalViews.lastObject : nil;
+      UIView *underlay = [prevObj isKindOfClass:UIView.class] ? (UIView *)prevObj : vc.rootNodeView;
+      [vc.view addSubview:overlay];
+      [vc.modalViews addObject:overlay];
+      [vc.modalScreenIds addObject:@(es[i].screen_id)];
+      if (isNewTop && hostAllowsAnim) {
+        [overlay layoutIfNeeded];
+        animateNavPush(overlay, underlay, tx, vc.view.bounds.size.width);
       }
+      continue;
     } else if (es[i].pres_kind == AM_PRES_SHEET) {
       /* On iOS 16+ with an attached window under AM_PROFILE_UI_V1, present a
        * native UISheetPresentationController (custom detent + dismiss guard).
@@ -317,6 +356,22 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
       [card addSubview:label];
       [card addSubview:dismiss];
       [overlay addSubview:card];
+      [vc.view addSubview:overlay];
+      [vc.modalViews addObject:overlay];
+      [vc.modalScreenIds addObject:@(es[i].screen_id)];
+      if (isNewTop && canAnimate) {
+        [overlay layoutIfNeeded];
+        overlay.alpha = 0.0;
+        card.transform = CGAffineTransformMakeTranslation(0, overlay.bounds.size.height);
+        UISpringTimingParameters *tp = [[UISpringTimingParameters alloc] initWithDampingRatio:0.90 initialVelocity:CGVectorMake(0, 0)];
+        UIViewPropertyAnimator *anim = [[UIViewPropertyAnimator alloc] initWithDuration:0.34 timingParameters:tp];
+        [anim addAnimations:^{
+          overlay.alpha = 1.0;
+          card.transform = CGAffineTransformIdentity;
+        }];
+        [anim startAnimation];
+      }
+      continue;
     } else if (es[i].pres_kind == AM_PRES_ALERT) {
       overlay.backgroundColor = [UIColor colorWithWhite:0 alpha:0.45];
       AMUIKitDismissControl *backdrop =
@@ -346,12 +401,25 @@ static int ui_present(void *c, const AmIosPresentation *es, uint8_t depth,
       [card addSubview:label];
       [card addSubview:dismiss];
       [overlay addSubview:card];
+      [vc.view addSubview:overlay];
+      [vc.modalViews addObject:overlay];
+      [vc.modalScreenIds addObject:@(es[i].screen_id)];
+      if (isNewTop && canAnimate) {
+        [overlay layoutIfNeeded];
+        overlay.alpha = 0.0;
+        card.transform = CGAffineTransformMakeScale(1.08, 1.08);
+        UISpringTimingParameters *tp = [[UISpringTimingParameters alloc] initWithDampingRatio:0.86 initialVelocity:CGVectorMake(0, 0)];
+        UIViewPropertyAnimator *anim = [[UIViewPropertyAnimator alloc] initWithDuration:0.24 timingParameters:tp];
+        [anim addAnimations:^{
+          overlay.alpha = 1.0;
+          card.transform = CGAffineTransformIdentity;
+        }];
+        [anim startAnimation];
+      }
+      continue;
     } else {
       return AM_ERR_INVALID;
     }
-    [vc.view addSubview:overlay];
-    [vc.modalViews addObject:overlay];
-    [vc.modalScreenIds addObject:@(es[i].screen_id)];
   }
   return AM_OK;
 }

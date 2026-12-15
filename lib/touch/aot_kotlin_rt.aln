@@ -1093,7 +1093,7 @@
       val strLens = java.util.ArrayList<Int>()
       for (pr in vn.props) {
         if (!pr.isStr) {
-          if (pr.i32Val == propI32Default(pr.propId) && (!isTf || pr.propId != 16)) continue
+          if (pr.i32Val == propI32Default(pr.propId) && (!isTf || pr.propId != 16) && pr.propId != 21) continue
           kept += 1
         } else {
           if ((pr.propId == 108 || pr.propId == 109) && !isNat) throw AlienTrap(AmStatus.ERR_INVALID)

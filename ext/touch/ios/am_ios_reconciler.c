@@ -122,7 +122,7 @@ struct AmIosHost {
   uint32_t decoded_ops_cap;
   PendingScroll *pending_scrolls;
   uint32_t pending_scroll_count, pending_scroll_cap;
-  bool apply_in_progress, bulk_update_in_progress, deferred_destroy, needs_full_reset;
+  bool apply_in_progress, bulk_update_in_progress, full_reset_in_progress, deferred_destroy, needs_full_reset;
   /* Wave 13B: shared AMBS v2 + direct AMBP monotonic host gate (lazy 64 KiB buffer). */
   AmAmbsHostGate ambs_gate;
   uint8_t *ambs_buf;
@@ -1113,10 +1113,14 @@ static int pass2_deferred(AmIosHost *host, const ShadowTree *cand,
  * the caller's patch bytes until this synchronous replay completes. */
 static int pass2(AmIosHost *host, const PatchHeader *h, const ShadowTree *cand) {
   int rc = AM_OK;
+  bool prev_full_reset = host->full_reset_in_progress;
   if ((h->flags & AMBP_FLAG_FULL_RESET) != 0U) {
+    host->full_reset_in_progress = true;
     rc = callback_result(host, host->ops.reset_all(host->ops_ctx));
-    if (rc != AM_OK)
+    if (rc != AM_OK) {
+      host->full_reset_in_progress = prev_full_reset;
       return rc;
+    }
   }
   for (uint32_t i = 0; i < h->count && rc == AM_OK; ++i) {
     const AmBpOp op = host->decoded_ops[i];
@@ -1206,6 +1210,7 @@ static int pass2(AmIosHost *host, const PatchHeader *h, const ShadowTree *cand) 
              : (cand->present_count == 0U ? AM_OK : AM_IOS_ERR_UNSUPPORTED);
     rc = callback_result(host, rc);
   }
+  host->full_reset_in_progress = prev_full_reset;
   return rc == AM_OK ? AM_OK : AM_IOS_ERR_HOST_APPLY;
 }
 
@@ -1981,6 +1986,10 @@ int am_ios_host_tape_replay_reload(AmIosHost *h, const uint8_t *b, size_t n,
 
 bool am_ios_host_is_bulk_update(const AmIosHost *h) {
   return h && on_owner_thread(h) && h->bulk_update_in_progress;
+}
+
+bool am_ios_host_is_full_reset(const AmIosHost *h) {
+  return h && on_owner_thread(h) && h->full_reset_in_progress;
 }
 
 #include "am_ios_reconciler_events.h"

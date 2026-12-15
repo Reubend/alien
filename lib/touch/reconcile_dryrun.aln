@@ -32,6 +32,7 @@
       (let* ((x (car ps))
              (pid (ui/propi32-prop-id x)))
         (if (or (= pid (p/AM-PROP-SCROLL-CONTENT-H))
+                (= pid (p/AM-PROP-NAV-TRANSITION))
                 (not (= (ui/propi32-val x) (p/am-prop-i32-default pid))))
           (if (not (p/am-profile-prop-i32-p profile pid))
             -1
@@ -164,6 +165,7 @@
       (let* ((x (car ps))
              (pid (ui/propi32-prop-id x)))
         (if (or (= pid (p/AM-PROP-SCROLL-CONTENT-H))
+                (= pid (p/AM-PROP-NAV-TRANSITION))
                 (not (= (ui/propi32-val x) (p/am-prop-i32-default pid))))
           (let ((na (fx+ acc 11534337)))
             (if (cost-fits-fast? na) (dryrun-props-i32-fast (cdr ps) na) -1))

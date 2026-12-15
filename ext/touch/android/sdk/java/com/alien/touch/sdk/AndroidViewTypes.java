@@ -307,6 +307,9 @@ final class AndroidViewTypes {
     static final class NodeRecord {
         View view;
         int kind;
+        long incarnation;
+        boolean hasAppZIndex;
+        int appZIndex;
         int dirtyFlags;
         AlienScrollView scrollView;
         TextFieldState textField;
@@ -320,6 +323,14 @@ final class AndroidViewTypes {
         int borderWidthPx;
         boolean hasRadius;
         float radiusPx;
+        boolean appHasBgColor;
+        int appBgColor;
+        boolean appHasBorderColor;
+        int appBorderColor;
+        boolean appHasBorderWidth;
+        int appBorderWidthPx;
+        boolean appHasRadius;
+        float appRadiusPx;
         long dismissHandlerId;
         long dismissViewEpoch;
         boolean hasSyntheticChild;
@@ -376,6 +387,7 @@ final class AndroidViewTypes {
         boolean refreshing;
         ProgressBar refreshSpinner;
         int navTransition;
+        boolean hasNavTransition;
         String a11yLabel;
         String a11yRole;
         int a11yTraits;
@@ -406,6 +418,9 @@ final class AndroidViewTypes {
         void reset(View nextView, int nextKind) {
             view = nextView;
             kind = nextKind;
+            incarnation = 0L;
+            hasAppZIndex = false;
+            appZIndex = 0;
             dirtyFlags = 0;
             scrollView = null;
             textField = null;
@@ -419,6 +434,14 @@ final class AndroidViewTypes {
             borderWidthPx = 0;
             hasRadius = false;
             radiusPx = 0f;
+            appHasBgColor = false;
+            appBgColor = 0;
+            appHasBorderColor = false;
+            appBorderColor = 0;
+            appHasBorderWidth = false;
+            appBorderWidthPx = 0;
+            appHasRadius = false;
+            appRadiusPx = 0f;
             dismissHandlerId = 0L;
             dismissViewEpoch = 1L;
             hasSyntheticChild = false;
@@ -473,6 +496,7 @@ final class AndroidViewTypes {
             refreshing = false;
             refreshSpinner = null;
             navTransition = AmProtocol.NAV_TRANSITION_NONE;
+            hasNavTransition = false;
             a11yLabel = "";
             a11yRole = "";
             a11yTraits = 0;
@@ -696,6 +720,13 @@ final class AndroidViewTypes {
             gravity = nextGravity;
         }
 
+        void resetDefaultColor() {
+            if (hasExplicitColor || getTextColors() != defaultColors) {
+                setTextColor(defaultColors);
+                hasExplicitColor = false;
+            }
+        }
+
         void resetText() {
             if (length() != 0) setText("");
             if (hasExplicitColor || getTextColors() != defaultColors) {
@@ -741,7 +772,8 @@ final class AndroidViewTypes {
             || "chrome:chip".equals(role)
             || "chrome:chip_active".equals(role)
             || "chrome:action_btn".equals(role)
-            || "chrome:fab".equals(role);
+            || "chrome:fab".equals(role)
+            || "chrome:card".equals(role);
     }
 
     /** Single-line LTR fast-measure gate (ASCII + precomposed Latin-1/Ext-A/B + General Punctuation). */
@@ -878,6 +910,7 @@ final class AndroidViewTypes {
         private int buttonPoolCount;
         private final View[] spacerPool = new View[32];
         private int spacerPoolCount;
+        private long nextIncarnation;
         private final GradientDrawable[] bgDrawablePool = new GradientDrawable[MAX_BG_DRAWABLE_POOL];
         private int bgDrawablePoolCount;
         private final RoundRectOutlineProvider[] outlinePool = new RoundRectOutlineProvider[MAX_VIEW_POOL];
@@ -1042,11 +1075,16 @@ final class AndroidViewTypes {
         }
 
         NodeRecord obtainRecord(View view, int kind) {
-            if (recordPoolCount == 0) return new NodeRecord(view, kind);
-            NodeRecord rec = recordPool[--recordPoolCount];
-            recordPool[recordPoolCount] = null;
-            rec.view = view;
-            rec.kind = kind;
+            NodeRecord rec;
+            if (recordPoolCount == 0) {
+                rec = new NodeRecord(view, kind);
+            } else {
+                rec = recordPool[--recordPoolCount];
+                recordPool[recordPoolCount] = null;
+                rec.view = view;
+                rec.kind = kind;
+            }
+            rec.incarnation = ++nextIncarnation;
             return rec;
         }
 
