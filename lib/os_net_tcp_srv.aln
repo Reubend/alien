@@ -476,13 +476,14 @@
                             (tcplistener-with-cur-cookie-epoch lsn2 (fx+ cur2 1)) 0) nil)
                         now-ms)))))))))))
 
-  ;; Rotate a listener's SYN-cookie secret epoch (60 s rotation) and prune expired ledger entries.
+  ;; Rotate a listener's SYN-cookie secret epoch (60 s rotation), prune expired ledger entries,
+  ;; and decrement active-count if the epoch saturates ACC_MAX_ID and closes the listener.
   (def os-net-tcp-srv-rotate-cookie-secret ((tbl TcpSrvTable) (listen-id i64)) -> TcpSrvTable
     (if (not (has (tcpsrvtable-listeners tbl) listen-id))
       tbl
       (let* ((lsn (get (tcpsrvtable-listeners tbl) listen-id))
              (lsn2 (rotate-listener-cookie-once lsn (tcplistener-last-cookie-rotate-ms lsn))))
-        (tcpsrvtable-with-listeners tbl (put (tcpsrvtable-listeners tbl) listen-id lsn2)))))
+        (table-put-listener tbl listen-id (tcplistener-open lsn) lsn2))))
 
   ;; Partition accept-queue keeping only children bound to new-ifc-ep, returning (kept . evicted).
   (def- fence-accept-loop ((q (list SrvPendingChild)) (new-ifc-ep i64)
@@ -755,9 +756,9 @@
       (make-tcpsrvstepout tbl nil "ERR_ENOENT")
       (let* ((lsn0 (get (tcpsrvtable-listeners tbl) listen-id))
              (lsn (maybe-auto-rotate-cookie lsn0 now-ms t))
-             (tbl-base (if (and (tcplistener-open lsn0) (not (tcplistener-open lsn)))
-                         (table-put-listener tbl listen-id t lsn)
-                         tbl))
+             (tbl-base (if (eq lsn lsn0)
+                         tbl
+                         (table-put-listener tbl listen-id (tcplistener-open lsn0) lsn)))
              (pisn32 (ta/os-net-tcp-u32 peer-isn))
              (exp-fbit (if (fx= (tcplistener-family lsn) 6) 2 1))
              (mss-floor (if (fx= (tcplistener-family lsn) 6) (sa/SRV-MIN-MSS-V6) (sa/SRV-MIN-MSS-V4))))
@@ -809,14 +810,14 @@
                            zone-ok live-ok))
                   (make-tcpsrvstepout tbl-base nil "ERR_QUOTA")
                   (match (l2/l2l3-rate-window-try (tcplistener-syn-rate lsn) now-ms)
-                    ((res/Err _e) (make-tcpsrvstepout tbl nil "ERR_QUOTA"))
+                    ((res/Err _e) (make-tcpsrvstepout tbl-base nil "ERR_QUOTA"))
                     ((res/Ok sr2)
                      (let ((mss (sa/os-net-tcp-srv-mss-clamp (tcplistener-family lsn)
                                                              (tcplistener-eff-mtu lsn) peer-mss)))
                        (if (tcplistener-require-syn-cookie lsn)
                          (let ((cp (tcplistener-cookie-port lsn)))
                            (if (null cp)
-                             (make-tcpsrvstepout tbl nil "ERR_NOSYS")
+                             (make-tcpsrvstepout tbl-base nil "ERR_NOSYS")
                              (let* ((midx (mss-to-cookie-idx (tcplistener-family lsn) mss))
                                     (tag ((syncookieport-make-cookie cp)
                                           (tcplistener-cur-cookie-epoch lsn)
@@ -826,7 +827,7 @@
                                           pisn32 midx))
                                     (lsn2 (tcplistener-with-syn-rate lsn sr2))
                                     (tbl2 (tcpsrvtable-with-listeners
-                                            tbl (put (tcpsrvtable-listeners tbl) listen-id lsn2))))
+                                            tbl-base (put (tcpsrvtable-listeners tbl-base) listen-id lsn2))))
                                (make-tcpsrvstepout tbl2
                                                    (list (make-synack-cmd lsn2 peer-ip peer-port
                                                                           (ta/os-net-tcp-u32 tag) pisn32
@@ -840,7 +841,7 @@
                                 (lsn2 (tcplistener-with-syn-rate
                                         (tcplistener-with-syn-backlog lsn (cons ent bl-eff)) sr2))
                                 (tbl2 (tcpsrvtable-with-listeners
-                                        tbl (put (tcpsrvtable-listeners tbl) listen-id lsn2))))
+                                        tbl-base (put (tcpsrvtable-listeners tbl-base) listen-id lsn2))))
                            (make-tcpsrvstepout tbl2
                                                (list (make-synack-cmd lsn2 peer-ip peer-port
                                                                       (srvsynentry-srv-isn ent)

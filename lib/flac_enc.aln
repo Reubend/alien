@@ -744,11 +744,17 @@
   ;; Frame record of the encoded stream: bytes, first sample and block size.
   (struct EncFrame (bytes str) (sample i64) (bs i64))
 
+  ;; True iff options produce a variable-blocksize stream (distinct block sizes -> STREAMINFO min < max, RFC 9639).
+  (def- variable-stream-p ((o FlacEncOpts)) -> bool
+    (let ((bss (flacencopts-blocksizes o)))
+      (and (pairp bss) (not (fx= (min-of bss 65535) (max-of bss 16))))))
+
   ;; Frame layout: (start bs num) for every frame from sample start (frame index fi), in order.
-  (def- layout ((o FlacEncOpts) (total i64) (start i64) (fi i64) (acc (list (list i64)))) -> (list (list i64))
+  (def- layout ((o FlacEncOpts) (variable bool) (total i64) (start i64) (fi i64)
+                (acc (list (list i64)))) -> (list (list i64))
     (if (fx>= start total) (reverse acc)
       (let* ((bs0 (size-at o fi)) (bs (if (fx> (fx+ start bs0) total) (fx- total start) bs0)))
-        (layout o total (fx+ start bs) (fx+ fi 1) (cons (list start bs (if (pairp (flacencopts-blocksizes o)) start fi)) acc)))))
+        (layout o variable total (fx+ start bs) (fx+ fi 1) (cons (list start bs (if variable start fi)) acc)))))
 
   ;; Encodes the frames of a layout run.
   (def- encode-run ((p pcm/Pcm) (variable bool) (cx EncCtx) (tb i64-vec) (run (list (list i64))) (acc (list EncFrame))) -> (list EncFrame)
@@ -777,8 +783,8 @@
   ;; Encodes every frame and computes the MD5 (when requested): sequentially, or as one pmap-vec over frame runs
   ;; plus an MD5 job (a single fork-join level, so the pool is never re-entered).
   (def- encode-all ((p pcm/Pcm) (o FlacEncOpts) (cx EncCtx)) -> EncPart
-    (let* ((lay (layout o (pcm/pcm-frames p) 0 0 nil)) (th (clamp-threads (flacencopts-threads o))) (variable (pairp (flacencopts-blocksizes o)))
-           (md5 (flacencopts-md5 o)))
+    (let* ((variable (variable-stream-p o)) (lay (layout o variable (pcm/pcm-frames p) 0 0 nil))
+           (th (clamp-threads (flacencopts-threads o))) (md5 (flacencopts-md5 o)))
       (if (or (fx<= th 1) (fx< (len lay) (fx* 2 th)))
         (make-encpart (encode-run p variable cx (fc/crc16-table) lay nil) (if md5 (pcm/pcm-md5 p) ""))
         (let* ((runs (split-layout lay (fx+ (fx/ (len lay) (fx* 2 th)) 1) nil 0 nil))
@@ -838,7 +844,8 @@
   ;; Smallest and largest frame byte sizes across fs (clamped to STREAMINFO's 24-bit bounds).
   (def- frame-size-bounds ((fs (list EncFrame)) (lo i64) (hi i64)) -> (pair i64 i64)
     (if (null fs) (cons lo hi)
-      (let ((sz (len (encframe-bytes (car fs)))))
+      (let* ((raw (len (encframe-bytes (car fs))))
+             (sz (if (fx> raw 16777215) 16777215 raw)))
         (frame-size-bounds (cdr fs) (if (fx< sz lo) sz lo) (if (fx> sz hi) sz hi)))))
 
   ;; Seek points every k samples: the frame holding each target, with its byte offset from the first frame.

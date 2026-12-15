@@ -133,9 +133,24 @@
        (err? (u/uri-resolve "https://example.test/a/b" "bad<char"))
        (err? (u/uri-resolve "https://example.test/a/b" (cat "ok?x=" (bytes-byte 195) (bytes-byte 169))))))
 
+;; Verifies RFC 3492 section 6.2 leading-delimiter Punycode decoding while keeping ACE canonicalization strict.
+(def- punycode-leading-delimiter-tests () -> bool
+  (and (match (u/punycode-decode "-a")
+         ((r/Ok s) (equal s (cat (bytes-byte 194) (bytes-byte 128))))
+         ((r/Err _) nil))
+       (match (u/punycode-decode "-")
+         ((r/Ok s) (equal s ""))
+         ((r/Err _) nil))
+       (match (u/punycode-decode "abc-")
+         ((r/Ok s) (equal s "abc"))
+         ((r/Err _) nil))
+       (err? (u/idna-to-unicode "xn---a"))
+       (err? (u/idna-to-unicode "xn---"))))
+
 ;; One marker only when every regression check passed.
 (def main () -> str
   (let ((failures (->> (tests)
                     (check "SWAR8 span resolution and single-/./ edge cases" (swar8-span-tests))
-                    (check "Wasm32 --wasm-no-tail-call stack safety" (wasm-stack-uri)))))
+                    (check "Wasm32 --wasm-no-tail-call stack safety" (wasm-stack-uri))
+                    (check "RFC 3492 leading-delimiter Punycode decoding" (punycode-leading-delimiter-tests)))))
     (if (null failures) "URI_REGRESS_OK" (cat "URI REGRESS FAIL: " (format-sexp (reverse failures))))))

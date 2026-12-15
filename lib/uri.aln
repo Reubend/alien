@@ -1513,17 +1513,17 @@
                      (puny-decode-tail s next cp (fx+ pos 1) (puny-bias (fx- val i) points first)
                        points nil (i64-vec-set (puny-shift v pos size) pos cp)))))))))
   ;; Basic characters before the last delimiter must all be ASCII and non-NUL.
-  (def- puny-basic ((s str) (j i64) (end i64) (v !i64-vec)) -> (res/Result str str)
-    (if (fx= j end) (puny-decode-tail s (if (fx= end 0) 0 (fx+ end 1)) 128 0 72 end t v)
+  (def- puny-basic ((s str) (j i64) (end i64) (delta-start i64) (v !i64-vec)) -> (res/Result str str)
+    (if (fx= j end) (puny-decode-tail s delta-start 128 0 72 end t v)
       (let ((b (byte s j)))
         (if (or (fx= b 0) (fx>= b 128)) (bad "invalid Punycode basic byte")
-          (puny-basic s (fx+ j 1) end (i64-vec-set v j b))))))
+          (puny-basic s (fx+ j 1) end delta-start (i64-vec-set v j b))))))
   ;; Decode raw Bootstring only; reject malformed digits, invalid scalars and overlong labels.
   (def (punycode-decode a) ((raw a)) -> (res/Result str str)
     (let ((s (erase-any! raw)))
       (if (and (stringp s) (fx<= (len s) 256))
         (let* ((slen (len s)) (last (after-last s 45 (fx- slen 1))) (basic (if (fx> last 0) (fx- last 1) 0)))
-          (if (fx<= basic 63) (puny-basic s 0 basic (i64-vec-make (if (fx< slen 63) slen 63) 0))
+          (if (fx<= basic 63) (puny-basic s 0 basic last (i64-vec-make (if (fx< slen 63) slen 63) 0))
             (bad "Punycode has too many basic scalars")))
         (bad "expected at most 256 Punycode bytes"))))
   ;; Require LDH for every ASCII byte of a DNS label and valid UTF-8 for other bytes.

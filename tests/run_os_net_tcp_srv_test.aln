@@ -903,7 +903,58 @@
                (not (srv/tcplistener-open (get (srv/tcpsrvtable-listeners tsat-ack) 1)))
                (fx= (srv/tcpsrvtable-active-count tsat-ack) 0))))))
 
-;; CLI entrypoint: run all 8 TCP server sections and exit 0 iff every check passes.
+;; Regression checks for cookie-secret saturation active-count release and SYN-rejected rotation persistence.
+(def- test-s9-cookie-rotation-regressions () -> (list (pair str bool))
+  (let* ((cp (mk-test-cookie-port))
+         (la (mk-listen-auth 1 1 2 0))
+         (live-ok (mk-live-auth 1 1 1 1 0))
+         (t0 (srv/os-net-tcp-srv-table-new 1 16))
+         (t1 (res/ok-val (srv/os-net-tcp-srv-listen-open
+                           t0 la 1 1 700 1 11 4 "10.0.0.1" 8080 1 1 1500 t cp 8 8 4 1000)))
+         (lsn1 (get (srv/tcpsrvtable-listeners t1) 1))
+         (lsn-sat (srv/make-tcplistener
+                    (srv/tcplistener-listen-id lsn1) (srv/tcplistener-listen-gen lsn1)
+                    (srv/tcplistener-slot-id lsn1) (srv/tcplistener-slot-epoch lsn1)
+                    (srv/tcplistener-owner-dom lsn1) (srv/tcplistener-family lsn1)
+                    (srv/tcplistener-family-mask lsn1) (srv/tcplistener-bind-ip lsn1)
+                    (srv/tcplistener-bind-port lsn1) (srv/tcplistener-bind-zone lsn1)
+                    (srv/tcplistener-ifc-id lsn1) (srv/tcplistener-ifc-epoch lsn1)
+                    (srv/tcplistener-eff-mtu lsn1) t t (srv/tcplistener-cookie-port lsn1)
+                    4503599627370495 0
+                    (srv/tcplistener-max-syn-backlog lsn1) (srv/tcplistener-max-accept-queue lsn1)
+                    (srv/tcplistener-max-conns lsn1) 0 0 nil nil nil
+                    (srv/tcplistener-syn-rate lsn1) (srv/tcplistener-cookie-ack-rate lsn1)
+                    (srv/tcplistener-ctrl-rate lsn1) 1 1000))
+         (t1-sat (srv/make-tcpsrvtable
+                   (put (srv/tcpsrvtable-listeners t1) 1 lsn-sat)
+                   (srv/tcpsrvtable-active-conns t1) (srv/tcpsrvtable-tw-table t1)
+                   (srv/tcpsrvtable-next-tcp-id t1) (srv/tcpsrvtable-next-tcp-gen t1)
+                   (srv/tcpsrvtable-active-count t1) (srv/tcpsrvtable-max-listeners t1)
+                   (srv/tcpsrvtable-max-conns-total t1) (srv/tcpsrvtable-total-reserved-conns t1)
+                   (srv/tcpsrvtable-conn-listeners t1)))
+         (t2-rot (srv/os-net-tcp-srv-rotate-cookie-secret t1-sat 1))
+         (t3-cls (srv/os-net-tcp-srv-listen-close t2-rot 1))
+         (reopen (srv/os-net-tcp-srv-listen-open
+                   t3-cls la 2 2 701 1 11 4 "10.0.0.1" 8080 1 1 1500 t cp 8 8 4 1000))
+         (so-idle (srv/os-net-tcp-srv-on-syn t1 1 live-ok "10.0.0.2" 5000 100 200 100 2 1 200000))
+         (lsn-idle (get (srv/tcpsrvtable-listeners (srv/tcpsrvstepout-table so-idle)) 1))
+         (so-back (srv/os-net-tcp-srv-on-syn t1 1 live-ok "10.0.0.2" 5000 100 200 1460 3 1 500))
+         (lsn-back (get (srv/tcpsrvtable-listeners (srv/tcpsrvstepout-table so-back)) 1)))
+    (list
+      (ck "S9: rotate-cookie-secret saturation closes listener, releases active-count & allows reopen"
+          (and (not (srv/tcplistener-open (get (srv/tcpsrvtable-listeners t2-rot) 1)))
+               (fx= (srv/tcpsrvtable-active-count t2-rot) 0)
+               (fx= (srv/tcpsrvtable-active-count t3-cls) 0)
+               (res/ok-p reopen)))
+      (ck "S9: on-syn persists 120s idle & backwards clock-jump cookie invalidation on rejected SYN"
+          (and (not (equal (srv/tcpsrvstepout-err-code so-idle) ""))
+               (fx= (srv/tcplistener-cur-cookie-epoch lsn-idle) 3)
+               (fx= (srv/tcplistener-prev-cookie-epoch lsn-idle) 0)
+               (not (equal (srv/tcpsrvstepout-err-code so-back) ""))
+               (fx= (srv/tcplistener-cur-cookie-epoch lsn-back) 3)
+               (fx= (srv/tcplistener-prev-cookie-epoch lsn-back) 0))))))
+
+;; CLI entrypoint: run all 9 TCP server sections and exit 0 iff every check passes.
 (def xa-cli-main () -> i64 !io
   (let* ((rs (list (section "S1: live net-mint-listen-cap -> net-listen -> net-accept" (test-s1-live-listen-accept))
                    (section "S2: 0..9 FSM, caps & separate 64/s buckets" (test-s2-fsm-caps-and-buckets))
@@ -912,7 +963,8 @@
                    (section "S5: wrapper-to-root refinement, decoded fields & mutant-kills" (test-s5-refinement-and-mutants))
                    (section "S6: live dualstack projection, expired-head sweep & NS7 loopback" (test-s6-live-ds-and-loopback-confinement))
                    (section "S7: > 64 KiB stream + rx-consume window-update ACK (N1)" (test-s7-rx-consume-over-64k))
-                   (section "S8: R314 adversarial TCP server security regressions" (test-s8-adversarial-regressions))))
+                   (section "S8: R314 adversarial TCP server security regressions" (test-s8-adversarial-regressions))
+                   (section "S9: cookie-secret saturation & rejected-SYN rotation regressions" (test-s9-cookie-rotation-regressions))))
          (tot (sum-at rs 0 0))
          (fails (sum-at rs 1 0)))
     (print (cat "=== os_net_tcp_srv test: " (str tot) " checks, " (str fails) " failed ==="))

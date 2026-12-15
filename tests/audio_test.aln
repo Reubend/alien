@@ -588,6 +588,35 @@
        (check-extreme-rt 2 24 257 (fe/with-stereo (fe/with-blocksize (fe/enc-level 8) 64) 3))
        (check-extreme-rt 1 32 193 (fe/with-blocksize (fe/enc-level 8) 17))))
 
+;; Finds byte offset of the first FLAC audio frame by skipping all metadata blocks from offset p.
+(def- flac-first-frame-off ((bs str) (p i64)) -> i64
+  (let* ((hdr (byte bs p))
+         (last (not (fx= (fxand hdr 128) 0)))
+         (sz (fxor (fxshl (byte bs (fx+ p 1)) 16)
+                   (fxor (fxshl (byte bs (fx+ p 2)) 8) (byte bs (fx+ p 3)))))
+         (nxt (fx+ (fx+ p 4) sz)))
+    (if last nxt (flac-first-frame-off bs nxt))))
+
+;; Verifies RFC 9639 blocking-strategy parity: uniform blocksizes emit fixed sync (0xFF 0xF8), distinct emit 0xFF 0xF9.
+(def- test-flac-uniform-blocksizes () -> bool
+  (let* ((p (gen 2 256 1 16 44100))
+         (l5 (fe/enc-level 5))
+         (chk (lambda ((bss (list i64)) (want-min i64) (want-max i64) (want-sync2 i64)) -> bool
+                (match (fe/flac-encode-opts p (fe/with-blocksizes l5 bss))
+                  ((res/Err _) nil)
+                  ((res/Ok bs)
+                   (let ((min-bs (fxor (fxshl (byte bs 8) 8) (byte bs 9)))
+                         (max-bs (fxor (fxshl (byte bs 10) 8) (byte bs 11)))
+                         (foff (flac-first-frame-off bs 4)))
+                     (and (fx= min-bs want-min) (fx= max-bs want-max)
+                          (fx= (byte bs foff) 255) (fx= (byte bs (fx+ foff 1)) want-sync2)
+                          (match (flac/flac-decode bs)
+                            ((res/Err _) nil)
+                            ((res/Ok dec) (pcm/pcm-equal p dec))))))))))
+    (and (funcall chk (list 64 64) 64 64 248)
+         (funcall chk (list 128) 128 128 248)
+         (funcall chk (list 64 128) 64 128 249))))
+
 ;; Runs every group and reports the first failure.
 (def main () -> str
   (cond
@@ -604,6 +633,7 @@
     ((not (test-flac-deep-frames)) "FAIL: test-flac-deep-frames")
     ((not (test-flac-fixed-orders)) "FAIL: test-flac-fixed-orders")
     ((not (test-flac-adversarial-extremes)) "FAIL: test-flac-adversarial-extremes")
+    ((not (test-flac-uniform-blocksizes)) "FAIL: test-flac-uniform-blocksizes")
     ((not (test-facade-convert)) "FAIL: test-facade-convert")
     ((not (test-facade-dsp)) "FAIL: test-facade-dsp")
     ((not (test-lpc-bounds)) "FAIL: test-lpc-bounds")

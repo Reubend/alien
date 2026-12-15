@@ -324,11 +324,11 @@
       ((fx= (fx+ i 1) n) (fx+ acc (fxshl (byte s i) 8)))
       (t (csum-sum-loop s (fx+ i 2) n (fx+ acc (u16-be s i))))))
 
-  ;; Fold 32-bit one's-complement accumulator to 16 bits and complement.
+  ;; Fold arbitrary-width one's-complement accumulator to 16 bits and complement.
   (def- csum-fold ((acc i64)) -> i64
-    (let* ((a1 (fx+ (fxand acc 65535) (fxshr acc 16)))
-           (a2 (fx+ (fxand a1 65535) (fxshr a1 16))))
-      (fxand (fxxor a2 65535) 65535)))
+    (if (fx> acc 65535)
+      (csum-fold (fx+ (fxand acc 65535) (fxshr acc 16)))
+      (fxand (fxxor acc 65535) 65535)))
 
   ;; Compute RFC 8200 IPv6 pseudo-header + upper-layer payload one's-complement checksum.
   (def os-net-ipv6-pseudo-checksum ((src-ip str) (dst-ip str) (next-hdr i64) (payload str)) -> i64
@@ -543,7 +543,7 @@
                                   (target-ip str)) -> (res/Result str str)
     (if (or (not (l2/l2l3-mac-unicast-p dst-mac)) (not (l2/l2l3-mac-unicast-p src-mac))
             (not (fx= (len src-ip) 16)) (not (fx= (len dst-ip) 16))
-            (not (fx= (len target-ip) 16)))
+            (ndp-target-invalid-p target-ip))
       (res/Err "ERR_ARG")
       (let* ((flags (fxor (NDP-FLAG-SOLICITED) (NDP-FLAG-OVERRIDE)))
              ((sb !strbuf) (strbuf-new 28))

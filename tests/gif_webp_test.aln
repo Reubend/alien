@@ -1556,6 +1556,22 @@
                    ((res/Ok dec) (and (fx= (img/image-width dec) 16) (fx= (img/image-height dec) 16))))))))))
     (and cap-rej q256-ok)))
 
+;; Verifies lzw-encode rejects out-of-range palette indices (>= clear) when min-bits < 8, and round-trips valid indices.
+(def- gif-lzw-out-of-range-indices () -> bool
+  (let* ((bad2 (lzw/lzw-encode (u8-vec-from-list (list 0 1 4 2)) 2))
+         (bad4 (lzw/lzw-encode (u8-vec-from-list (list 0 15 16)) 4))
+         (bad7 (lzw/lzw-encode (u8-vec-from-list (list 0 127 128)) 7))
+         (ok2-src (u8-vec-from-list (list 0 1 2 3 3 2 1 0)))
+         (ok2-raw (lzw/lzw-encode ok2-src 2))
+         (ok2-blk (cat (bytes-byte (len ok2-raw)) ok2-raw (bytes-byte 0))))
+    (and (fx= (len bad2) 0)
+         (fx= (len bad4) 0)
+         (fx= (len bad7) 0)
+         (fx> (len ok2-raw) 0)
+         (match (lzw/lzw-decode ok2-blk 0 (len ok2-blk) 8 2)
+           ((res/Err _) nil)
+           ((res/Ok dec) (u8-vec-eq-range dec 0 ok2-src 0 8))))))
+
 ;; Runs all self-contained cases with a deterministic encoder-byte digest for target parity.
 (def main () -> str
   (cond ((not (netpbm-cases)) "FAIL: Netpbm P1-P6")
@@ -1567,6 +1583,7 @@
         ((not (gif-transparent)) "FAIL: GIF transparency")
         ((not (gif-many-frames-stack-safe)) "FAIL: GIF 4000-frame stack safety")
         ((not (gif-lzw-cap-and-quant-o1-stack)) "FAIL: GIF LZW pixel cap and 256-color quant stack safety")
+        ((not (gif-lzw-out-of-range-indices)) "FAIL: GIF LZW out-of-range index validation")
         ((not (vp8l-roundtrips (list 2 4 16 256 257))) "FAIL: VP8L transform round trips")
         ((not (vp8l-predictors 0 (list 0 90 110 60 100 92 95 100 105 85 90 110 100 100))) "FAIL: VP8L 14 predictors")
         ((not (vp8l-color-transform)) "FAIL: VP8L color transform")
