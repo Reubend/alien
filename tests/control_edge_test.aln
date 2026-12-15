@@ -376,6 +376,25 @@
          (fx= (f64-vec-len (at h0 2)) 0)
          (fx= (f64-vec-len ws) 16))))
 
+;; Verifies ctrl-margins rejects max-freqs < 2 cleanly and honors tight max-freqs budgets.
+(def- margins-max-freqs-check () -> bool
+  (let* ((a (f64-vec-from-list (list -1.0)))
+         (b (f64-vec-from-list (list 1.0)))
+         (c (f64-vec-from-list (list 1.0)))
+         (d (f64-vec-from-list (list 0.0)))
+         (lim1 (ss/make-controllimits 16 16 16 100000 1000 1000 1))
+         (lim16 (ss/make-controllimits 16 16 16 100000 1000 1000 16)))
+    (match (ss/ctrl-ss-new a b c d 1 1 1 lim1)
+      ((r/Err _) nil)
+      ((r/Ok sys)
+       (and (err-p (ss/ctrl-margins sys lim1))
+            (match (ss/ctrl-margins sys lim16)
+              ((r/Err _) nil)
+              ((r/Ok mg)
+               (let ((gm (ss/stabilitymargins-gain-margin mg))
+                     (pm (ss/stabilitymargins-phase-margin-deg mg)))
+                 (and (f64= gm gm) (f64= pm pm))))))))))
+
 ;; Entrypoint executing fixed hostile edge checks and 50,000 randomized trials with zero raises.
 (def main () -> str
   (let* ((l (ss/ctrl-default-limits))
@@ -402,7 +421,7 @@
              (if (not (and (fixed-checks l ss-ok mp-ok) (m3-psd-scale-checks l) (subnormal-and-admm-stack-checks l)
                            (bode-equil-stack-check l) (chol-1e308-spd-check) (bode-mdb-xnorm-regress l)
                            (forged-mpc-rejected? l mp-ok) (mpc-unconstrained-zero-sign-ok? l)
-                           (hess-abc-and-oflg-seals?)))
+                           (hess-abc-and-oflg-seals?) (margins-max-freqs-check)))
                "CONTROL_EDGE_FAILED fixed checks"
                (let ((k (campaign l ss-ok mp-ok mp-inf 48271 0)))
                  (if (fx= k 50000)

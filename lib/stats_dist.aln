@@ -248,13 +248,47 @@
   (def- beta-lower ((a f64) (b f64) (x f64)) -> f64
     (beta-lower-with a b x (f64- 1.0 x) (m/log x) (log1m x)))
 
+  ;; Evaluates the signed normal tail Phi(z) (upper = nil) or 1 - Phi(z) (upper = t) without cancellation.
+  (def- normal-tail-signed ((z f64) (upper bool)) -> f64
+    (let ((zs (if upper z (f64- 0.0 z))))
+      (if (f64< zs 0.0) (f64- 1.0 (normal-tail (f64- 0.0 zs))) (normal-tail zs))))
+
+  ;; Overflow-free asymptotic incomplete beta for huge shapes where a + b overflows or the CF exhausts its step cap.
+  (def- beta-asymptotic ((a f64) (b f64) (x f64) (upper bool)) -> f64
+    (cond
+      ((not (n/finite? (f64+ a b)))
+       (let* ((ha (f64* 0.5 a)) (hb (f64* 0.5 b))
+              (lhs (f64* x hb)) (rhs (f64* (f64- 1.0 x) ha)))
+         (cond
+           ((f64= lhs rhs) 0.5)
+           ((f64< lhs rhs) (if upper 1.0 0.0))
+           (t (if upper 0.0 1.0)))))
+      ((not (and (ieee/f64-ge a 1.0e6) (ieee/f64-ge b 1.0e6))) (ieee/f64-nan))
+      (t
+       (let* ((s (n/max-f a b)) (ra (f64/ a s)) (rb (f64/ b s)) (rs (f64+ ra rb))
+              (mu (f64/ ra rs)) (nu (f64/ rb rs)))
+         (if (or (f64= mu 0.0) (f64= nu 0.0))
+           (ieee/f64-nan)
+           (let* ((y (f64- 1.0 x))
+                  (dx (if (ieee/f64-le x 0.5) (f64- x mu) (f64- nu y)))
+                  (dev (f64- 0.0 (f64+ (f64* a (log1pmx (f64/ dx mu)))
+                                       (f64* b (log1pmx (f64/ (f64- 0.0 dx) nu))))))
+                  (w (f64sqrt (f64* 2.0 (n/max-f 0.0 dev))))
+                  (ws (if (f64< dx 0.0) (f64- 0.0 w) w))
+                  (skew (f64/ (f64- rb ra)
+                              (f64* 3.0 (f64* (f64sqrt (f64* ra (f64* rb rs))) (f64sqrt s))))))
+             (probability (normal-tail-signed (f64+ ws skew) upper))))))))
+
   ;; Applies the incomplete-beta symmetry transform on the slower-converging side.
   (def- beta-value ((a f64) (b f64) (x f64)) -> f64
     (cond
       ((f64= x 0.0) 0.0) ((f64= x 1.0) 1.0)
+      ((not (n/finite? (f64+ a b))) (beta-asymptotic a b x nil))
       ((f64< x (f64/ (f64+ a 1.0) (f64+ (f64+ a b) 2.0)))
-       (probability (beta-lower a b x)))
-      (t (probability (f64- 1.0 (beta-lower b a (f64- 1.0 x)))))))
+       (let ((v (beta-lower a b x)))
+         (if (n/finite? v) (probability v) (beta-asymptotic a b x nil))))
+      (t (let ((v (beta-lower b a (f64- 1.0 x))))
+           (if (n/finite? v) (probability (f64- 1.0 v)) (beta-asymptotic a b x nil))))))
 
   ;; Returns regularized incomplete beta I_x(a,b).
   (def beta-inc ((a f64) (b f64) (x f64)) -> (res/Result f64 str)
@@ -484,12 +518,17 @@
   (def- beta-upper ((a f64) (b f64) (x f64)) -> f64
     (cond
       ((f64= x 0.0) 1.0) ((f64= x 1.0) 0.0)
+      ((not (n/finite? (f64+ a b))) (beta-asymptotic a b x t))
       ((f64< x (f64/ (f64+ a 1.0) (f64+ (f64+ a b) 2.0)))
-       (let ((u (probability (f64- 1.0 (beta-lower a b x)))))
-         (if (not (and (f64< u (f64* 0.0625 (f64sqrt x))) (f64> x 2.5e-7))) u
-           (let ((w (beta-lower-with b a (f64- 1.0 x) x (log1m x) (m/log x))))
-             (if (n/finite? w) (probability w) u)))))
-      (t (probability (beta-lower-with b a (f64- 1.0 x) x (log1m x) (m/log x))))))
+       (let ((lo (beta-lower a b x)))
+         (if (not (n/finite? lo))
+           (beta-asymptotic a b x t)
+           (let ((u (probability (f64- 1.0 lo))))
+             (if (not (and (f64< u (f64* 0.0625 (f64sqrt x))) (f64> x 2.5e-7))) u
+               (let ((w (beta-lower-with b a (f64- 1.0 x) x (log1m x) (m/log x))))
+                 (if (n/finite? w) (probability w) u)))))))
+      (t (let ((w (beta-lower-with b a (f64- 1.0 x) x (log1m x) (m/log x))))
+           (if (n/finite? w) (probability w) (beta-asymptotic a b x t))))))
 
   ;; Inverts beta on [0,1], bisecting x when the quantile lies in [0, 0.5] and u = 1 - x otherwise, against the tail
   ;; (p or 1 - p) that carries the precision, so neither a tiny x nor a tiny 1 - x is rounded away. For p > 0.5 the

@@ -292,6 +292,18 @@
          (fx= (len (n/mt v4 v4 4 1 big)) 0)
          (fx= (len (n/right-solve v4 v1 2147483648)) 0))))
 
+;; Verifies dry-air and tiny-kelvin troposphere calls avoid 0.0 * (1255.0 / kelvin) = NaN overflow.
+(def- trop-subnormal-kelvin-regression? () -> bool
+  (and (match (ep/gnss-saastamoinen 0.5 0.0 1013.25 1.0e-310 0.0 0.5)
+         ((r/Err _) nil)
+         ((r/Ok v) (and (fx= (f64-vec-len v) 3) (f64= (f64-vec-ref v 1) 0.0) (f64> (f64-vec-ref v 2) 0.0))))
+       (match (ep/gnss-niell 0.5 0.0 1013.25 1.0e-310 0.0 0.5 100.0)
+         ((r/Err _) nil)
+         ((r/Ok v) (and (fx= (f64-vec-len v) 3) (f64= (f64-vec-ref v 1) 0.0) (f64> (f64-vec-ref v 2) 0.0))))
+       (match (ep/gnss-saastamoinen 0.5 0.0 1013.25 1.0e-310 1.0e-310 0.5)
+         ((r/Err _) nil)
+         ((r/Ok v) (and (fx= (f64-vec-len v) 3) (f64> (f64-vec-ref v 1) 0.0) (f64> (f64-vec-ref v 2) 0.0))))))
+
 ;; Builds a known-good 9-state filter and passes it into the boundary campaign.
 (def- ins-fixture ((o ep/GnssOrbit) (c ep/GnssClock)) -> str
   (let* ((l (ep/gnss-default-limits)) (s (f64-vec-set (f64-vec-make 16 0.0) 6 1.0))
@@ -303,7 +315,7 @@
       ((r/Ok f)
        (if (and (fast-path-regressions? c f fix l) (review-regressions? o c l)
                 (sc64-axis-regression?) (ephem-fast-path-regressions? o c)
-                (kalman-61bit-wrap-regression?))
+                (kalman-61bit-wrap-regression?) (trop-subnormal-kelvin-regression?))
          (trials 0 991 (make-fixture o c l f s p0 (fv 0.0 0.0 -9.7803253359 7.292115e-5 0.0 0.0) fix))
          "GNSS_EDGE_FAIL fast-path regressions")))))
 
