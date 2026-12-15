@@ -3,6 +3,7 @@ acr_tls_pqc
 acr_tls_sansio
 acr_tls_sansio_core
 asn1
+base64
 cidr
 crypto
 crypto_ecc_vm

@@ -14,6 +14,7 @@ browser.sec_validate
 browser.storage
 browser.storage_wal
 browser.verify_sec
+common_util
 db.types
 db_mobile.log
 deflate

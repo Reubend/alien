@@ -1082,7 +1082,7 @@
     (let ((hd (car e)) (tl (cdr e)))
       (cond
         ((and (stringp hd) (equal hd "let*") (pairp tl)
-              (letstar-has-binding? (car tl) "sp" (list "eg/vp8-enc-bool-split" "rng0" "prob")
+              (letstar-has-binding? (car tl) "sp" (list "eg/vp8-enc-bool-split" "rng0" (list "clamp-i" "prob" "0" "255"))
                                     (list "rng0" "prob" "sp" "bit" "w" "bot0" "bc0") nil))
          (vp8-bool-if-ok? (last-elem (cdr tl))))
         (t (vp8-bool-step-list? tl))))))

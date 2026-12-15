@@ -12,6 +12,7 @@ acr_tls_msg
 acr_tls_pqc
 acr_tls_psk
 asn1
+base64
 cidr
 crypto
 crypto_aes_ct
