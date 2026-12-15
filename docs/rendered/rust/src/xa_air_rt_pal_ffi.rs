@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 41 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 45 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -1353,13 +1353,15 @@ fn xa_air_rt_pal_ffi_bytes_and_strings() -> Val {
     ]
 }
 
-/// Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution.
+/// Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss.
 // local
-fn xa_air_rt_pairs_map(pairs: Val, m: Val) -> Val {
-    if pairs.is_none() {
-        m
+fn xa_air_rt_alist_val(el: Val, ps: Val) -> Val {
+    if ps.is_none() {
+        el
+    } else if al_eq(el, head(head(ps))) {
+        tail(head(ps))
     } else {
-        xa_air_rt_pairs_map(tail(pairs), map_put(m, head(head(pairs)), cons(true, tail(head(pairs)))))
+        xa_air_rt_alist_val(el, tail(ps))
     }
 }
 
@@ -1373,53 +1375,132 @@ fn xa_air_rt_rev_tail(xs: Val, tail_2: Val) -> Val {
     }
 }
 
-/// Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
-/// Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+/// Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+/// (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
 // local
-fn xa_air_rt_sub_walk(stk: Val, m: Val) -> Val {
-    let fr = head(stk);
-    let pending = head(fr);
-    let done = tail(fr);
+fn xa_air_rt_sub1_walk(pending: Val, done: Val, stk: Val, k: Val, v: Val) -> Val {
     if (!pairp(pending)) {
-        let thit = (if ((!pending.is_none()) && symbolp(pending)) { m.get(pending) } else { None });
-        let tail_2 = (if thit.is_none() { pending } else { tail(thit) });
-        let built = xa_air_rt_rev_tail(done, tail_2);
-        if tail(stk).is_none() {
+        let built = xa_air_rt_rev_tail(done, (if al_eq(pending, k) { v } else { pending }));
+        if stk.is_none() {
             built
         } else {
-            let up = head(tail(stk));
-            xa_air_rt_sub_walk(cons(cons(head(up), cons(built, tail(up))), tail(tail(stk))), m)
+            let up = head(stk);
+            xa_air_rt_sub1_walk(head(up), cons(built, tail(up)), tail(stk), k, v)
         }
     } else if pairp(head(pending)) {
-        xa_air_rt_sub_walk(cons(cons(head(pending), None), cons(cons(tail(pending), done), tail(stk))), m)
+        xa_air_rt_sub1_walk(head(pending), None, cons(cons(tail(pending), done), stk), k, v)
     } else {
         let el = head(pending);
-        let hit = (if symbolp(el) { m.get(el) } else { None });
-        let nel = (if hit.is_none() { el } else { tail(hit) });
-        xa_air_rt_sub_walk(cons(cons(tail(pending), cons(nel, done)), tail(stk)), m)
+        xa_air_rt_sub1_walk(tail(pending), cons((if al_eq(el, k) { v } else { el }), done), stk, k, v)
     }
 }
 
-/// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass.
+/// Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+fn xa_air_rt_sub2_walk(pending: Val, done: Val, stk: Val, k1: Val, v1: Val, k2: Val, v2: Val) -> Val {
+    if (!pairp(pending)) {
+        let tail_2 = (if al_eq(pending, k1) { v1 } else { (if al_eq(pending, k2) { v2 } else { pending }) });
+        let built = xa_air_rt_rev_tail(done, tail_2);
+        if stk.is_none() {
+            built
+        } else {
+            let up = head(stk);
+            xa_air_rt_sub2_walk(head(up), cons(built, tail(up)), tail(stk), k1, v1, k2, v2)
+        }
+    } else if pairp(head(pending)) {
+        xa_air_rt_sub2_walk(head(pending), None, cons(cons(tail(pending), done), stk), k1, v1, k2, v2)
+    } else {
+        let el = head(pending);
+        let nel = (if al_eq(el, k1) { v1 } else { (if al_eq(el, k2) { v2 } else { el }) });
+        xa_air_rt_sub2_walk(tail(pending), cons(nel, done), stk, k1, v1, k2, v2)
+    }
+}
+
+/// Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+fn xa_air_rt_sub3_walk(pending: Val, done: Val, stk: Val, k1: Val, v1: Val, k2: Val, v2: Val, k3: Val, v3: Val) -> Val {
+    if (!pairp(pending)) {
+        let tail_2 = (if al_eq(pending, k1) { v1 } else { (if al_eq(pending, k2) { v2 } else { (if al_eq(pending, k3) { v3 } else { pending }) }) });
+        let built = xa_air_rt_rev_tail(done, tail_2);
+        if stk.is_none() {
+            built
+        } else {
+            let up = head(stk);
+            xa_air_rt_sub3_walk(head(up), cons(built, tail(up)), tail(stk), k1, v1, k2, v2, k3, v3)
+        }
+    } else if pairp(head(pending)) {
+        xa_air_rt_sub3_walk(head(pending), None, cons(cons(tail(pending), done), stk), k1, v1, k2, v2, k3, v3)
+    } else {
+        let el = head(pending);
+        let nel = (if al_eq(el, k1) { v1 } else { (if al_eq(el, k2) { v2 } else { (if al_eq(el, k3) { v3 } else { el }) }) });
+        xa_air_rt_sub3_walk(tail(pending), cons(nel, done), stk, k1, v1, k2, v2, k3, v3)
+    }
+}
+
+/// Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+/// in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+// local
+fn xa_air_rt_sub_walk(pending: Val, done: Val, stk: Val, ps: Val) -> Val {
+    if (!pairp(pending)) {
+        let tail_2 = if ((!pending.is_none()) && symbolp(pending)) {
+            xa_air_rt_alist_val(pending, ps)
+        } else {
+            pending
+        };
+        let built = xa_air_rt_rev_tail(done, tail_2);
+        if stk.is_none() {
+            built
+        } else {
+            let up = head(stk);
+            xa_air_rt_sub_walk(head(up), cons(built, tail(up)), tail(stk), ps)
+        }
+    } else if pairp(head(pending)) {
+        xa_air_rt_sub_walk(head(pending), None, cons(cons(tail(pending), done), stk), ps)
+    } else {
+        let el = head(pending);
+        let nel = (if symbolp(el) { xa_air_rt_alist_val(el, ps) } else { el });
+        xa_air_rt_sub_walk(tail(pending), cons(nel, done), stk, ps)
+    }
+}
+
+/// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
 pub fn xa_air_rt_pal_ffi_sub(form: Val, pairs: Val) -> Val {
     if pairs.is_none() {
         form
+    } else if (!pairp(form)) {
+        if symbolp(form) {
+            xa_air_rt_alist_val(form, reverse(pairs))
+        } else {
+            form
+        }
+    } else if tail(pairs).is_none() {
+        let p1 = head(pairs);
+        xa_air_rt_sub1_walk(form, None, None, head(p1), tail(p1))
+    } else if tail(tail(pairs)).is_none() {
+        let p1 = head(pairs);
+        let p2 = head(tail(pairs));
+        xa_air_rt_sub2_walk(form, None, None, head(p2), tail(p2), head(p1), tail(p1))
+    } else if tail(tail(tail(pairs))).is_none() {
+        let p1 = head(pairs);
+        let p2 = head(tail(pairs));
+        let p3 = head(tail(tail(pairs)));
+        xa_air_rt_sub3_walk(form, None, None, head(p3), tail(p3), head(p2), tail(p2), head(p1), tail(p1))
     } else {
-        head(xa_air_rt_sub_walk(vec![cons(vec![form], None)], xa_air_rt_pairs_map(pairs, HashMap::new())))
+        xa_air_rt_sub_walk(form, None, None, reverse(pairs))
     }
 }
 
-/// Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`.
+/// Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`.
 // local
-fn xa_air_rt_zip_map(keys: Val, vals: Val, m: Val) -> Val {
+fn xa_air_rt_zip_alist(keys: Val, vals: Val, acc: Val) -> Val {
     if (keys.is_none() || vals.is_none()) {
-        m
+        acc
     } else {
-        xa_air_rt_zip_map(tail(keys), tail(vals), map_put(m, head(keys), cons(true, head(vals))))
+        xa_air_rt_zip_alist(tail(keys), tail(vals), cons(cons(head(keys), head(vals)), acc))
     }
 }
 
-/// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+/// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
 /// A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
 /// indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 pub fn xa_air_rt_sub_rows(tmpl: Val, keys: Val, rows: Val, acc: Val) -> Val {
@@ -1440,43 +1521,73 @@ pub fn xa_air_rt_sub_rows(tmpl: Val, keys: Val, rows: Val, acc: Val) -> Val {
         if (!(vals.len() == klen)) {
             panic!("{}", "xa-air-rt-sub-rows: row arity mismatch");
         } else {
-            xa_air_rt_sub_rows(tmpl, keys, tail(rows), cons(
-                head(xa_air_rt_sub_walk(vec![cons(vec![tmpl], None)], xa_air_rt_zip_map(keys, vals, HashMap::new()))),
-                acc
-            ))
+            let built = (if (!pairp(tmpl)) { if symbolp(tmpl) {
+                xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, None))
+            } else {
+                tmpl
+            } } else { (if (klen == 1) { xa_air_rt_sub1_walk(tmpl, None, None, head(keys), head(vals)) } else { (if (klen == 2) { xa_air_rt_sub2_walk(tmpl, None, None, nth(1, keys), nth(1, vals), head(keys), head(vals)) } else { (if (klen == 3) { xa_air_rt_sub3_walk(tmpl, None, None, nth(2, keys), nth(2, vals), nth(1, keys), nth(1, vals), head(keys), head(vals)) } else { xa_air_rt_sub_walk(tmpl, None, None, xa_air_rt_zip_alist(keys, vals, None)) }) }) }) });
+            xa_air_rt_sub_rows(tmpl, keys, tail(rows), cons(built, acc))
         }
+    }
+}
+
+/// Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).
+// local
+fn xa_air_rt_ffi_exp_walk(pending: Val, done: Val, stk: Val, sb: Val, nul: Val, oob: Val, ovf: Val) -> Val {
+    if (!pairp(pending)) {
+        let tail_2 = (if al_eq(pending, sym("__sb__")) { sb } else { (if al_eq(pending, sym("__nul__")) { nul } else { (if al_eq(pending, sym("__oob__")) { oob } else { (if al_eq(pending, sym("__ovf__")) { ovf } else { pending }) }) }) });
+        let built = xa_air_rt_rev_tail(done, tail_2);
+        if stk.is_none() {
+            built
+        } else {
+            let up = head(stk);
+            xa_air_rt_ffi_exp_walk(head(up), cons(built, tail(up)), tail(stk), sb, nul, oob, ovf)
+        }
+    } else if pairp(head(pending)) {
+        xa_air_rt_ffi_exp_walk(head(pending), None, cons(cons(tail(pending), done), stk), sb, nul, oob, ovf)
+    } else {
+        let el = head(pending);
+        let nel = (if al_eq(el, sym("__sb__")) { sb } else { (if al_eq(el, sym("__nul__")) { nul } else { (if al_eq(el, sym("__oob__")) { oob } else { (if al_eq(el, sym("__ovf__")) { ovf } else { el }) }) }) });
+        xa_air_rt_ffi_exp_walk(tail(pending), cons(nel, done), stk, sb, nul, oob, ovf)
     }
 }
 
 /// Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 // local
 fn xa_air_rt_pal_ffi_expand(forms: Val) -> Val {
-    xa_air_rt_pal_ffi_sub(forms, vec![
-        vec![
-            sym("__sb__"),
-            sym("if"),
-            vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 2],
-            vec![sym("tailcall"), "rt_ffi_sb_cap_val"]
-        ],
-        vec![
-            sym("__nul__"),
-            sym("progn"),
-            vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_null_ptr"]],
-            vec![sym("ret"), vec![None]]
-        ],
-        vec![
-            sym("__oob__"),
-            sym("progn"),
-            vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_oob"]],
-            vec![sym("ret"), vec![None]]
-        ],
-        vec![
-            sym("__ovf__"),
-            sym("progn"),
-            vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_int_ovf"]],
-            vec![sym("ret"), vec![None]]
-        ]
-    ])
+    let sb = vec![
+        sym("if"),
+        vec![sym("=="), vec![sym("tc-load"), sym("sandbox")], 2],
+        vec![sym("tailcall"), "rt_ffi_sb_cap_val"]
+    ];
+    let nul = vec![
+        sym("progn"),
+        vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_null_ptr"]],
+        vec![sym("ret"), vec![None]]
+    ];
+    let oob = vec![
+        sym("progn"),
+        vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_oob"]],
+        vec![sym("ret"), vec![None]]
+    ];
+    let ovf = vec![
+        sym("progn"),
+        vec![sym("call-void"), "rt_ffi_trap_msg", vec![sym("data"), "rt_d_ffi_int_ovf"]],
+        vec![sym("ret"), vec![None]]
+    ];
+    if pairp(forms) {
+        xa_air_rt_ffi_exp_walk(forms, None, None, sb, nul, oob, ovf)
+    } else if al_eq(forms, sym("__sb__")) {
+        sb
+    } else if al_eq(forms, sym("__nul__")) {
+        nul
+    } else if al_eq(forms, sym("__oob__")) {
+        oob
+    } else if al_eq(forms, sym("__ovf__")) {
+        ovf
+    } else {
+        forms
+    }
 }
 
 /// Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`.
@@ -5257,23 +5368,28 @@ fn xa_air_rt_pal_ffi_state() -> Val {
 /// air-lower emits ahead of every extern-c call and ffi-callback address. ffi-ptr-add, ffi-null-ptr, ffi-ptr-null?
 /// and the scalar marshalers only compute, compare or convert integers and floats.
 pub fn xa_air_rt_pal_ffi_routines() -> Val {
-    xa_air_rt_pal_ffi_expand({
+    let __th_1 = xa_air_rt_pal_ffi_expand({
         let __th_1 = xa_air_rt_pal_ffi_fd_buffers();
         let __th_2 = xa_append_fast(xa_air_rt_pal_ffi_state(), __th_1);
-        let __th_3 = xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), __th_2);
-        let __th_4 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), __th_3);
-        let __th_5 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), __th_4);
-        let __th_6 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), __th_5);
-        let __th_7 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), __th_6);
-        let __th_8 = xa_append_fast(xa_air_rt_pal_ffi_f64_vectors(), __th_7);
-        let __th_9 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), __th_8);
-        let __th_10 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), __th_9);
-        let __th_11 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), __th_10);
-        let __th_12 = xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), __th_11);
-        let __th_13 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), __th_12);
-        let __th_14 = xa_append_fast(xa_air_rt_pal_ffi_strings_and_cleanup(), __th_13);
-        xa_append_fast(xa_air_rt_pal_ffi_scalars(), __th_14)
-    })
+        xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), __th_2)
+    });
+    let __th_2 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), __th_1);
+    let __th_3 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), __th_2);
+    let __th_4 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), __th_3);
+    let __th_5 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), __th_4);
+    let __th_6 = xa_append_fast(
+        xa_air_rt_pal_ffi_expand({
+            let __th_6 = xa_air_rt_pal_ffi_f64_vectors();
+            let __th_7 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), __th_6);
+            let __th_8 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), __th_7);
+            let __th_9 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), __th_8);
+            xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), __th_9)
+        }),
+        __th_5
+    );
+    let __th_7 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), __th_6);
+    let __th_8 = xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_strings_and_cleanup()), __th_7);
+    xa_append_fast(xa_air_rt_pal_ffi_scalars(), __th_8)
 }
 
 /// Scan the remaining JSON string with bounded word loads, then copy only after validation.
@@ -9606,7 +9722,7 @@ fn xa_air_rt_pal_ffi_be_f32_routines() -> Val {
 
 /// Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs.
 pub fn xa_air_rt_pal_ffi_scan_routines() -> Val {
-    xa_air_rt_pal_ffi_expand(xa_append_fast(vec![vec![sym("routine"), "rt_ffi_memcpy_raw", vec![vec![sym("d"), sym("i64")], vec![sym("s"), sym("i64")], vec![sym("n"), sym("i64")]], sym("->"), vec![sym("val")], vec![sym("attrs"), sym("noguard")], vec![
+    xa_append_fast(xa_air_rt_pal_ffi_expand(vec![vec![sym("routine"), "rt_ffi_memcpy_raw", vec![vec![sym("d"), sym("i64")], vec![sym("s"), sym("i64")], vec![sym("n"), sym("i64")]], sym("->"), vec![sym("val")], vec![sym("attrs"), sym("noguard")], vec![
         sym("if"),
         vec![sym("u>"), sym("n"), 64],
         vec![
@@ -10322,19 +10438,21 @@ pub fn xa_air_rt_pal_ffi_scan_routines() -> Val {
                 ]
             ]
         ]
-    ]], {
-        let __th_1 = xa_air_rt_pal_ffi_be_f32_routines();
-        let __th_2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), __th_1);
-        let __th_3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), __th_2);
-        let __th_4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), __th_3);
-        let __th_5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), __th_4);
-        let __th_6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), __th_5);
-        let __th_7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), __th_6);
-        let __th_8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), __th_7);
-        let __th_9 = xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), __th_8);
-        let __th_10 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), __th_9);
-        let __th_11 = xa_append_fast(xa_air_rt_pal_ffi_json_entry(), __th_10);
-        xa_append_fast(xa_air_rt_pal_ffi_scan_slow_routines(), __th_11)
-    }))
+    ]]), {
+        let __th_1 = xa_air_rt_pal_ffi_expand({
+            let __th_1 = xa_air_rt_pal_ffi_be_f32_routines();
+            let __th_2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), __th_1);
+            let __th_3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), __th_2);
+            let __th_4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), __th_3);
+            let __th_5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), __th_4);
+            let __th_6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), __th_5);
+            let __th_7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), __th_6);
+            let __th_8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), __th_7);
+            xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), __th_8)
+        });
+        let __th_2 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), __th_1);
+        let __th_3 = xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_json_entry()), __th_2);
+        xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_scan_slow_routines()), __th_3)
+    })
 }
 

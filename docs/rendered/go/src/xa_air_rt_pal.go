@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 38 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 40 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -56,77 +56,19 @@ func alEqual(a, b any) bool { // structural equality
 	}
 }
 func alDiv(a, b int64) int64 { q := a / b; if a%b != 0 && (a < 0) != (b < 0) { return q - 1 }; return q } // floored
-func alLen(v any) int64 {
-	switch x := v.(type) {
-	case string:
-		return int64(len(x))
-	case []any:
-		return int64(len(x))
-	case []float64:
-		return int64(len(x))
-	case []int64:
-		return int64(len(x))
-	case []float32:
-		return int64(len(x))
-	case []int32:
-		return int64(len(x))
-	case []uint8:
-		return int64(len(x))
-	case map[any]any:
-		return int64(len(x))
-	case AlPair:
-		var n int64
-		cur := v
-		for p, ok := cur.(AlPair); ok; p, ok = cur.(AlPair) {
-			n++
-			cur = p.Tail
-		}
-		if s, ok := cur.([]any); ok {
-			n += int64(len(s))
-		}
-		return n
-	default:
-		return 0
-	}
-}
-func alSub(s any, i, j int64) any {
-	switch x := s.(type) {
-	case string:
-		return x[i:j]
-	case []any:
-		return x[i:j]
-	default:
-		return nil
-	}
-}
-func alStr(x any) string {
-	switch v := x.(type) {
-	case string:
-		return v
-	case int64:
-		if v == 0 { return "0" }
-		neg := v < 0
-		var u uint64
-		if neg { u = uint64(-v) } else { u = uint64(v) }
-		var buf [20]byte
-		i := len(buf)
-		for u > 0 { i--; buf[i] = byte('0' + u%10); u /= 10 }
-		if neg { i--; buf[i] = '-' }
-		return string(buf[i:])
-	case int:
-		return alStr(int64(v))
-	case bool:
-		if v { return "t" }
-		return "nil"
-	case nil:
-		return "nil"
-	default:
-		return ""
-	}
-}
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
+func alPut(m any, k, v any) any {
+	if mp, ok := m.(map[any]any); ok {
+		out := make(map[any]any, len(mp)+1)
+		for mk, mv := range mp { out[mk] = mv }
+		out[k] = v
+		return out
+	}
+	return m
+}
+func alHas(m any, k any) bool { if mp, ok := m.(map[any]any); ok { _, ok := mp[k]; return ok }; panic("map-has: expected map") }
 
 // Return the canonical PAL open-flag bit for the named flag (for cross-target translation).
 func xaPalOpenFlagBit(name any) any {
@@ -308,42 +250,91 @@ func xaAirRtPalData() any {
 	}
 }
 
+// Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+// seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+// local
+// !unique: seen: !map
+func xaAirRtPalExtWalk(cur any, stk any, seen map[any]any, acc any) any {
+	if (!pairp(cur)) {
+		if (stk == nil) {
+			return acc
+		} else {
+			return xaAirRtPalExtWalk(alHead(stk), alTail(stk), seen, acc)
+		}
+	} else if pairp(alHead(cur)) {
+		f := alHead(cur)
+		h := alHead(f)
+		extP := (pairp(alTail(f)) &&
+			(alEq(h, alSym("call-ext-raw")) ||
+				alEq(h, alSym("call-ext-raw-void")) ||
+				alEq(h, alSym("call-ext")) ||
+				alEq(h, alSym("call-ext-void")) ||
+				alEq(h, alSym("call-ext-ty")) ||
+				alEq(h, alSym("call-ext-raw-ty"))))
+		nm := func() any {
+			if (!alTruthy(extP)) {
+				return nil
+			} else if stringp(nth(1, f)) {
+				return nth(1, f)
+			} else if (pairp(alTail(alTail(f))) && stringp(nth(2, f))) {
+				return nth(2, f)
+			} else {
+				return nil
+			}
+		}()
+		nstk := func() any { if pairp(alTail(cur)) { return alCons(alTail(cur), stk) }; return stk }()
+		if (stringp(nm) && (!(alHas(seen, nm)))) {
+			return xaAirRtPalExtWalk(alTail(f), nstk, alPut(seen, nm, true), alCons(nm, acc))
+		} else {
+			return xaAirRtPalExtWalk(
+				func() any { if symbolp(h) { return alTail(f) }; return f }(),
+				nstk,
+				seen,
+				acc,
+			)
+		}
+	} else {
+		return xaAirRtPalExtWalk(alTail(cur), stk, seen, acc)
+	}
+}
+
+// Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+// local
+// !unique: m: !map, -> !map
+func xaAirRtPalSeedSeen(xs any, m map[any]any) map[any]any {
+	if (xs == nil) {
+		return m
+	} else {
+		return xaAirRtPalSeedSeen(alTail(xs), alPut(m, alHead(xs), true))
+	}
+}
+
 // Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 // Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 func xaAirRtPalExtNamesLoop(stk any, acc any) any {
-	if (stk == nil) {
-		return acc
-	} else {
-		f := alHead(stk)
-		rest := alTail(stk)
-		if (pairp(f) && symbolp(alHead(f))) {
-			hd := alStr(alHead(f))
-			extP := ((alLen(hd) >= 8) && alEqual(alSub(hd, 0, 8), "call-ext") && pairp(alTail(f)))
-			nm := func() any {
-				if (!alTruthy(extP)) {
-					return nil
-				} else if stringp(nth(1, f)) {
-					return nth(1, f)
-				} else if (pairp(alTail(alTail(f))) && stringp(nth(2, f))) {
-					return nth(2, f)
-				} else {
-					return nil
-				}
-			}()
-			acc2 := func() any { if (stringp(nm) && (xaAirDualStrMemP(nm, acc) == nil)) { return alCons(nm, acc) }; return acc }()
-			return xaAirRtPalExtNamesLoop(xaRevPrepend(alTail(f), rest), acc2)
-		} else if pairp(f) {
-			return xaAirRtPalExtNamesLoop(xaRevPrepend(f, rest), acc)
-		} else {
-			return xaAirRtPalExtNamesLoop(rest, acc)
-		}
-	}
+	return xaAirRtPalExtWalk(stk, nil, xaAirRtPalSeedSeen(acc, map[any]any{}), acc)
 }
 
 // Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 // complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+// Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 func xaAirRtPalImportNames() any {
-	return xaAirRtPalExtNamesLoop(xaAirRtPalRoutines(), nil)
+	return xaAirRtPalExtNamesLoop(
+		xaAirRtPalConcat(
+			[]any{
+				xaAirRtPalVdsoResolver(),
+				xaAirRtPalVdsoClock(),
+				xaAirRtPalCoreRoutines(),
+				xaAirRtPalFsRoutines(),
+				xaAirRtPalSyncNetRoutines(),
+				xaAirRtPalCompatRoutines(),
+				xaAirRtPalMutBytesCore(),
+				xaAirRtPalMutBytesWrite(),
+				xaAirRtPalLibRoutines(),
+			},
+		),
+		nil,
+	)
 }
 
 // Probe FSGSBASE and translate PAL open flags to native flag bits.

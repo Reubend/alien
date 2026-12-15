@@ -1,4 +1,4 @@
-// [Alien pure view (ts) | 41 fns, 0 structs | 0 effectful]
+// [Alien pure view (ts) | 45 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
@@ -1321,13 +1321,15 @@ function xaAirRtPalFfiBytesAndStrings(): unknown {
   ];
 }
 
-/** Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution. */
+/** Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss. */
 // local
-function xaAirRtPairsMap(pairs: unknown, m: unknown): unknown {
-  if ((pairs === null)) {
-    return m;
+function xaAirRtAlistVal(el: unknown, ps: unknown): unknown {
+  if ((ps === null)) {
+    return el;
+  } else if (al_eq(el, head(head(ps)))) {
+    return tail(head(ps));
   } else {
-    return xaAirRtPairsMap(tail(pairs), mapPut(m, head(head(pairs)), cons(true, tail(head(pairs)))));
+    return xaAirRtAlistVal(el, tail(ps));
   }
 }
 
@@ -1342,55 +1344,132 @@ function xaAirRtRevTail(xs: unknown, tail_2: unknown): unknown {
 }
 
 /**
- * Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
- * Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+ * Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+ * (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
  */
 // local
-function xaAirRtSubWalk(stk: unknown, m: unknown): unknown {
-  const fr = head(stk);
-  const pending = head(fr);
-  const done = tail(fr);
+function xaAirRtSub1Walk(pending: unknown, done: unknown, stk: unknown, k: unknown, v: unknown): unknown {
   if ((!pairp(pending))) {
-    const thit = (((!(pending === null)) && symbolp(pending)) ? (m.get(pending) ?? null) : null);
-    const tail_2 = ((thit === null) ? pending : tail(thit));
-    const built = xaAirRtRevTail(done, tail_2);
-    if ((tail(stk) === null)) {
+    const built = xaAirRtRevTail(done, (al_eq(pending, k) ? v : pending));
+    if ((stk === null)) {
       return built;
     } else {
-      const up = head(tail(stk));
-      return xaAirRtSubWalk(cons(cons(head(up), cons(built, tail(up))), tail(tail(stk))), m);
+      const up = head(stk);
+      return xaAirRtSub1Walk(head(up), cons(built, tail(up)), tail(stk), k, v);
     }
   } else if (pairp(head(pending))) {
-    return xaAirRtSubWalk(cons(cons(head(pending), null), cons(cons(tail(pending), done), tail(stk))), m);
+    return xaAirRtSub1Walk(head(pending), null, cons(cons(tail(pending), done), stk), k, v);
   } else {
     const el = head(pending);
-    const hit = (symbolp(el) ? (m.get(el) ?? null) : null);
-    const nel = ((hit === null) ? el : tail(hit));
-    return xaAirRtSubWalk(cons(cons(tail(pending), cons(nel, done)), tail(stk)), m);
+    return xaAirRtSub1Walk(tail(pending), cons((al_eq(el, k) ? v : el), done), stk, k, v);
   }
 }
 
-/** Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass. */
-export function xaAirRtPalFfiSub(form: unknown, pairs: unknown): unknown {
-  if ((pairs === null)) {
-    return form;
-  } else {
-    return head(xaAirRtSubWalk([cons([form], null)], xaAirRtPairsMap(pairs, new Map())));
-  }
-}
-
-/** Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`. */
+/** Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead). */
 // local
-function xaAirRtZipMap(keys: unknown, vals: unknown, m: unknown): unknown {
-  if (((keys === null) || (vals === null))) {
-    return m;
+function xaAirRtSub2Walk(pending: unknown, done: unknown, stk: unknown, k1: unknown, v1: unknown, k2: unknown, v2: unknown): unknown {
+  if ((!pairp(pending))) {
+    const tail_2 = (al_eq(pending, k1) ? v1 : (al_eq(pending, k2) ? v2 : pending));
+    const built = xaAirRtRevTail(done, tail_2);
+    if ((stk === null)) {
+      return built;
+    } else {
+      const up = head(stk);
+      return xaAirRtSub2Walk(head(up), cons(built, tail(up)), tail(stk), k1, v1, k2, v2);
+    }
+  } else if (pairp(head(pending))) {
+    return xaAirRtSub2Walk(head(pending), null, cons(cons(tail(pending), done), stk), k1, v1, k2, v2);
   } else {
-    return xaAirRtZipMap(tail(keys), tail(vals), mapPut(m, head(keys), cons(true, head(vals))));
+    const el = head(pending);
+    const nel = (al_eq(el, k1) ? v1 : (al_eq(el, k2) ? v2 : el));
+    return xaAirRtSub2Walk(tail(pending), cons(nel, done), stk, k1, v1, k2, v2);
+  }
+}
+
+/** Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead). */
+// local
+function xaAirRtSub3Walk(pending: unknown, done: unknown, stk: unknown, k1: unknown, v1: unknown, k2: unknown, v2: unknown, k3: unknown, v3: unknown): unknown {
+  if ((!pairp(pending))) {
+    const tail_2 = (al_eq(pending, k1) ? v1 : (al_eq(pending, k2) ? v2 : (al_eq(pending, k3) ? v3 : pending)));
+    const built = xaAirRtRevTail(done, tail_2);
+    if ((stk === null)) {
+      return built;
+    } else {
+      const up = head(stk);
+      return xaAirRtSub3Walk(head(up), cons(built, tail(up)), tail(stk), k1, v1, k2, v2, k3, v3);
+    }
+  } else if (pairp(head(pending))) {
+    return xaAirRtSub3Walk(head(pending), null, cons(cons(tail(pending), done), stk), k1, v1, k2, v2, k3, v3);
+  } else {
+    const el = head(pending);
+    const nel = (al_eq(el, k1) ? v1 : (al_eq(el, k2) ? v2 : (al_eq(el, k3) ? v3 : el)));
+    return xaAirRtSub3Walk(tail(pending), cons(nel, done), stk, k1, v1, k2, v2, k3, v3);
   }
 }
 
 /**
- * Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+ * Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+ * in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+ */
+// local
+function xaAirRtSubWalk(pending: unknown, done: unknown, stk: unknown, ps: unknown): unknown {
+  if ((!pairp(pending))) {
+    const tail_2 = (((!(pending === null)) && symbolp(pending)) ? xaAirRtAlistVal(pending, ps) : pending);
+    const built = xaAirRtRevTail(done, tail_2);
+    if ((stk === null)) {
+      return built;
+    } else {
+      const up = head(stk);
+      return xaAirRtSubWalk(head(up), cons(built, tail(up)), tail(stk), ps);
+    }
+  } else if (pairp(head(pending))) {
+    return xaAirRtSubWalk(head(pending), null, cons(cons(tail(pending), done), stk), ps);
+  } else {
+    const el = head(pending);
+    const nel = (symbolp(el) ? xaAirRtAlistVal(el, ps) : el);
+    return xaAirRtSubWalk(tail(pending), cons(nel, done), stk, ps);
+  }
+}
+
+/** Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys). */
+export function xaAirRtPalFfiSub(form: unknown, pairs: unknown): unknown {
+  if ((pairs === null)) {
+    return form;
+  } else if ((!pairp(form))) {
+    if (symbolp(form)) {
+      return xaAirRtAlistVal(form, reverse(pairs));
+    } else {
+      return form;
+    }
+  } else if ((tail(pairs) === null)) {
+    const p1 = head(pairs);
+    return xaAirRtSub1Walk(form, null, null, head(p1), tail(p1));
+  } else if ((tail(tail(pairs)) === null)) {
+    const p1 = head(pairs);
+    const p2 = head(tail(pairs));
+    return xaAirRtSub2Walk(form, null, null, head(p2), tail(p2), head(p1), tail(p1));
+  } else if ((tail(tail(tail(pairs))) === null)) {
+    const p1 = head(pairs);
+    const p2 = head(tail(pairs));
+    const p3 = head(tail(tail(pairs)));
+    return xaAirRtSub3Walk(form, null, null, head(p3), tail(p3), head(p2), tail(p2), head(p1), tail(p1));
+  } else {
+    return xaAirRtSubWalk(form, null, null, reverse(pairs));
+  }
+}
+
+/** Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`. */
+// local
+function xaAirRtZipAlist(keys: unknown, vals: unknown, acc: unknown): unknown {
+  if (((keys === null) || (vals === null))) {
+    return acc;
+  } else {
+    return xaAirRtZipAlist(tail(keys), tail(vals), cons(cons(head(keys), head(vals)), acc));
+  }
+}
+
+/**
+ * Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
  * A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
  * indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
  */
@@ -1412,40 +1491,69 @@ export function xaAirRtSubRows(tmpl: unknown, keys: unknown, rows: unknown, acc:
     if ((!(al_len(vals) === klen))) {
       throw new Error("xa-air-rt-sub-rows: row arity mismatch");
     } else {
-      return xaAirRtSubRows(tmpl, keys, tail(rows), cons(head(xaAirRtSubWalk([cons([tmpl], null)], xaAirRtZipMap(keys, vals, new Map()))), acc));
+      const built = ((!pairp(tmpl)) ? (symbolp(tmpl) ? xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, null)) : tmpl) : ((klen === 1n) ? xaAirRtSub1Walk(tmpl, null, null, head(keys), head(vals)) : ((klen === 2n) ? xaAirRtSub2Walk(tmpl, null, null, nth(1n, keys), nth(1n, vals), head(keys), head(vals)) : ((klen === 3n) ? xaAirRtSub3Walk(tmpl, null, null, nth(2n, keys), nth(2n, vals), nth(1n, keys), nth(1n, vals), head(keys), head(vals)) : xaAirRtSubWalk(tmpl, null, null, xaAirRtZipAlist(keys, vals, null))))));
+      return xaAirRtSubRows(tmpl, keys, tail(rows), cons(built, acc));
     }
+  }
+}
+
+/** Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`). */
+// local
+function xaAirRtFfiExpWalk(pending: unknown, done: unknown, stk: unknown, sb: unknown, nul: unknown, oob: unknown, ovf: unknown): unknown {
+  if ((!pairp(pending))) {
+    const tail_2 = (al_eq(pending, sym("__sb__")) ? sb : (al_eq(pending, sym("__nul__")) ? nul : (al_eq(pending, sym("__oob__")) ? oob : (al_eq(pending, sym("__ovf__")) ? ovf : pending))));
+    const built = xaAirRtRevTail(done, tail_2);
+    if ((stk === null)) {
+      return built;
+    } else {
+      const up = head(stk);
+      return xaAirRtFfiExpWalk(head(up), cons(built, tail(up)), tail(stk), sb, nul, oob, ovf);
+    }
+  } else if (pairp(head(pending))) {
+    return xaAirRtFfiExpWalk(head(pending), null, cons(cons(tail(pending), done), stk), sb, nul, oob, ovf);
+  } else {
+    const el = head(pending);
+    const nel = (al_eq(el, sym("__sb__")) ? sb : (al_eq(el, sym("__nul__")) ? nul : (al_eq(el, sym("__oob__")) ? oob : (al_eq(el, sym("__ovf__")) ? ovf : el))));
+    return xaAirRtFfiExpWalk(tail(pending), cons(nel, done), stk, sb, nul, oob, ovf);
   }
 }
 
 /** Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle. */
 // local
 function xaAirRtPalFfiExpand(forms: unknown): unknown {
-  return xaAirRtPalFfiSub(forms, [
-    [
-      sym("__sb__"),
-      sym("if"),
-      [sym("=="), [sym("tc-load"), sym("sandbox")], 2n],
-      [sym("tailcall"), "rt_ffi_sb_cap_val"]
-    ],
-    [
-      sym("__nul__"),
-      sym("progn"),
-      [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_null_ptr"]],
-      [sym("ret"), [null]]
-    ],
-    [
-      sym("__oob__"),
-      sym("progn"),
-      [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_oob"]],
-      [sym("ret"), [null]]
-    ],
-    [
-      sym("__ovf__"),
-      sym("progn"),
-      [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_int_ovf"]],
-      [sym("ret"), [null]]
-    ]
-  ]);
+  const sb = [
+    sym("if"),
+    [sym("=="), [sym("tc-load"), sym("sandbox")], 2n],
+    [sym("tailcall"), "rt_ffi_sb_cap_val"]
+  ];
+  const nul = [
+    sym("progn"),
+    [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_null_ptr"]],
+    [sym("ret"), [null]]
+  ];
+  const oob = [
+    sym("progn"),
+    [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_oob"]],
+    [sym("ret"), [null]]
+  ];
+  const ovf = [
+    sym("progn"),
+    [sym("call-void"), "rt_ffi_trap_msg", [sym("data"), "rt_d_ffi_int_ovf"]],
+    [sym("ret"), [null]]
+  ];
+  if (pairp(forms)) {
+    return xaAirRtFfiExpWalk(forms, null, null, sb, nul, oob, ovf);
+  } else if (al_eq(forms, sym("__sb__"))) {
+    return sb;
+  } else if (al_eq(forms, sym("__nul__"))) {
+    return nul;
+  } else if (al_eq(forms, sym("__oob__"))) {
+    return oob;
+  } else if (al_eq(forms, sym("__ovf__"))) {
+    return ovf;
+  } else {
+    return forms;
+  }
 }
 
 /** Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`. */
@@ -4739,23 +4847,28 @@ function xaAirRtPalFfiState(): unknown {
  * and the scalar marshalers only compute, compare or convert integers and floats.
  */
 export function xaAirRtPalFfiRoutines(): unknown {
-  return xaAirRtPalFfiExpand((() => {
+  const __th_1 = xaAirRtPalFfiExpand((() => {
     const __th_1 = xaAirRtPalFfiFdBuffers();
     const __th_2 = xaAppendFast(xaAirRtPalFfiState(), __th_1);
-    const __th_3 = xaAppendFast(xaAirRtPalFfiDotAndAllocation(), __th_2);
-    const __th_4 = xaAppendFast(xaAirRtPalFfiDotNormSse(), __th_3);
-    const __th_5 = xaAppendFast(xaAirRtPalFfiDotNormAvx(), __th_4);
-    const __th_6 = xaAppendFast(xaAirRtPalFfiDotSse(), __th_5);
-    const __th_7 = xaAppendFast(xaAirRtPalFfiDotAvx(), __th_6);
-    const __th_8 = xaAppendFast(xaAirRtPalFfiF64Vectors(), __th_7);
-    const __th_9 = xaAppendFast(xaAirRtPalFfiByteMemory(), __th_8);
-    const __th_10 = xaAppendFast(xaAirRtPalFfiSecretMemory(), __th_9);
-    const __th_11 = xaAppendFast(xaAirRtPalFfiWideScalars(), __th_10);
-    const __th_12 = xaAppendFast(xaAirRtPalFfiBytesAndStrings(), __th_11);
-    const __th_13 = xaAppendFast(xaAirRtPalFfiErrorsAndPointers(), __th_12);
-    const __th_14 = xaAppendFast(xaAirRtPalFfiStringsAndCleanup(), __th_13);
-    return xaAppendFast(xaAirRtPalFfiScalars(), __th_14);
+    return xaAppendFast(xaAirRtPalFfiDotAndAllocation(), __th_2);
   })());
+  const __th_2 = xaAppendFast(xaAirRtPalFfiDotNormSse(), __th_1);
+  const __th_3 = xaAppendFast(xaAirRtPalFfiDotNormAvx(), __th_2);
+  const __th_4 = xaAppendFast(xaAirRtPalFfiDotSse(), __th_3);
+  const __th_5 = xaAppendFast(xaAirRtPalFfiDotAvx(), __th_4);
+  const __th_6 = xaAppendFast(
+    xaAirRtPalFfiExpand((() => {
+      const __th_6 = xaAirRtPalFfiF64Vectors();
+      const __th_7 = xaAppendFast(xaAirRtPalFfiByteMemory(), __th_6);
+      const __th_8 = xaAppendFast(xaAirRtPalFfiSecretMemory(), __th_7);
+      const __th_9 = xaAppendFast(xaAirRtPalFfiWideScalars(), __th_8);
+      return xaAppendFast(xaAirRtPalFfiBytesAndStrings(), __th_9);
+    })()),
+    __th_5
+  );
+  const __th_7 = xaAppendFast(xaAirRtPalFfiErrorsAndPointers(), __th_6);
+  const __th_8 = xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiStringsAndCleanup()), __th_7);
+  return xaAppendFast(xaAirRtPalFfiScalars(), __th_8);
 }
 
 /** Scan the remaining JSON string with bounded word loads, then copy only after validation. */
@@ -8604,7 +8717,7 @@ function xaAirRtPalFfiBeF32Routines(): unknown {
 
 /** Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs. */
 export function xaAirRtPalFfiScanRoutines(): unknown {
-  return xaAirRtPalFfiExpand(xaAppendFast([[sym("routine"), "rt_ffi_memcpy_raw", [[sym("d"), sym("i64")], [sym("s"), sym("i64")], [sym("n"), sym("i64")]], sym("->"), [sym("val")], [sym("attrs"), sym("noguard")], [
+  return xaAppendFast(xaAirRtPalFfiExpand([[sym("routine"), "rt_ffi_memcpy_raw", [[sym("d"), sym("i64")], [sym("s"), sym("i64")], [sym("n"), sym("i64")]], sym("->"), [sym("val")], [sym("attrs"), sym("noguard")], [
     sym("if"),
     [sym("u>"), sym("n"), 64n],
     [
@@ -9225,19 +9338,21 @@ export function xaAirRtPalFfiScanRoutines(): unknown {
         ]
       ]
     ]
-  ]], (() => {
-    const __th_1 = xaAirRtPalFfiBeF32Routines();
-    const __th_2 = xaAppendFast(xaAirRtPalFfiWriteI64DecRoutines(), __th_1);
-    const __th_3 = xaAppendFast(xaAirRtPalFfiLeb128WriteArrayRoutines(), __th_2);
-    const __th_4 = xaAppendFast(xaAirRtPalFfiLeb128ReadArrayRoutines(), __th_3);
-    const __th_5 = xaAppendFast(xaAirRtPalFfiLeb128WriteRoutines(), __th_4);
-    const __th_6 = xaAppendFast(xaAirRtPalFfiLeb128ReadRoutines(), __th_5);
-    const __th_7 = xaAppendFast(xaAirRtPalFfiMemeqRoutines(), __th_6);
-    const __th_8 = xaAppendFast(xaAirRtPalFfiParseI64Routines(), __th_7);
-    const __th_9 = xaAppendFast(xaAirRtPalFfiParseF64Routines(), __th_8);
-    const __th_10 = xaAppendFast(xaAirRtPalFfiJsonLong(), __th_9);
-    const __th_11 = xaAppendFast(xaAirRtPalFfiJsonEntry(), __th_10);
-    return xaAppendFast(xaAirRtPalFfiScanSlowRoutines(), __th_11);
-  })()));
+  ]]), (() => {
+    const __th_1 = xaAirRtPalFfiExpand((() => {
+      const __th_1 = xaAirRtPalFfiBeF32Routines();
+      const __th_2 = xaAppendFast(xaAirRtPalFfiWriteI64DecRoutines(), __th_1);
+      const __th_3 = xaAppendFast(xaAirRtPalFfiLeb128WriteArrayRoutines(), __th_2);
+      const __th_4 = xaAppendFast(xaAirRtPalFfiLeb128ReadArrayRoutines(), __th_3);
+      const __th_5 = xaAppendFast(xaAirRtPalFfiLeb128WriteRoutines(), __th_4);
+      const __th_6 = xaAppendFast(xaAirRtPalFfiLeb128ReadRoutines(), __th_5);
+      const __th_7 = xaAppendFast(xaAirRtPalFfiMemeqRoutines(), __th_6);
+      const __th_8 = xaAppendFast(xaAirRtPalFfiParseI64Routines(), __th_7);
+      return xaAppendFast(xaAirRtPalFfiParseF64Routines(), __th_8);
+    })());
+    const __th_2 = xaAppendFast(xaAirRtPalFfiJsonLong(), __th_1);
+    const __th_3 = xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiJsonEntry()), __th_2);
+    return xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiScanSlowRoutines()), __th_3);
+  })());
 }
 

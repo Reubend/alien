@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 41 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 45 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_air_rt_pal_ffi_sub/2, xa_air_rt_sub_rows/4, xa_air_rt_pal_ffi_routines/0, xa_air_rt_pal_ffi_bmi2_nonx64_stubs/0, xa_air_rt_pal_ffi_scan_routines/0]).
 
@@ -889,16 +889,15 @@ xa_air_rt_pal_ffi_bytes_and_strings() ->
         ]
     ].
 
-%% Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution.
+%% Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss.
 % local
-xa_air_rt_pairs_map(Pairs, M) ->
-    case (Pairs =:= nil orelse Pairs =:= []) of
-        true -> M;
-        false ->
-            xa_air_rt_pairs_map(
-                al_cdr(Pairs),
-                al_put(M, al_car(al_car(Pairs)), al_cons(true, al_cdr(al_car(Pairs))))
-            )
+xa_air_rt_alist_val(El, Ps) ->
+    case (Ps =:= nil orelse Ps =:= []) of
+        true -> El;
+        false -> case (El =:= al_car(al_car(Ps))) of
+            true -> al_cdr(al_car(Ps));
+            false -> xa_air_rt_alist_val(El, al_cdr(Ps))
+        end
     end.
 
 %% Reverse proper list `xs` onto improper or proper tail `tail` in one tail-recursive pass.
@@ -909,60 +908,202 @@ xa_air_rt_rev_tail(Xs, Tail) ->
         false -> xa_air_rt_rev_tail(al_cdr(Xs), al_cons(al_car(Xs), Tail))
     end.
 
-%% Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
-%% Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+%% Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+%% (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
 % local
-xa_air_rt_sub_walk(Stk, M) ->
-    Fr = al_car(Stk),
-    Pending = al_car(Fr),
-    Done = al_cdr(Fr),
+xa_air_rt_sub1_walk(Pending, Done, Stk, K, V) ->
     case (not (is_list(Pending) andalso Pending =/= [])) of
-        true -> Thit = case ((not (Pending =:= nil orelse Pending =:= [])) andalso is_atom(Pending)) of
-            true -> maps:get(Pending, M, nil);
-            false -> nil
-        end,
-        Tail = case (Thit =:= nil orelse Thit =:= []) of
-            true -> Pending;
-            false -> al_cdr(Thit)
-        end,
-        Built = xa_air_rt_rev_tail(Done, Tail),
-        case al_null(al_cdr(Stk)) of
+        true -> Built = xa_air_rt_rev_tail(
+            Done,
+            case (Pending =:= K) of
+                true -> V;
+                false -> Pending
+            end
+        ),
+        case (Stk =:= nil orelse Stk =:= []) of
             true -> Built;
             false ->
-                Up = al_car(al_cdr(Stk)),
-                xa_air_rt_sub_walk(al_cons([al_car(Up) | al_cons(Built, al_cdr(Up))], al_cdr(al_cdr(Stk))), M)
+                Up = al_car(Stk),
+                xa_air_rt_sub1_walk(al_car(Up), al_cons(Built, al_cdr(Up)), al_cdr(Stk), K, V)
         end;
         false -> case al_pairp(al_car(Pending)) of
-            true -> xa_air_rt_sub_walk([[al_car(Pending)] | al_cons(al_cons(al_cdr(Pending), Done), al_cdr(Stk))], M);
+            true -> xa_air_rt_sub1_walk(al_car(Pending), nil, al_cons(al_cons(al_cdr(Pending), Done), Stk), K, V);
             false -> El = al_car(Pending),
-            Hit = case is_atom(El) of
-                true -> maps:get(El, M, nil);
-                false -> nil
-            end,
-            Nel = case (Hit =:= nil orelse Hit =:= []) of
-                true -> El;
-                false -> al_cdr(Hit)
-            end,
-            xa_air_rt_sub_walk(al_cons([al_cdr(Pending) | al_cons(Nel, Done)], al_cdr(Stk)), M)
+            xa_air_rt_sub1_walk(
+                al_cdr(Pending),
+                al_cons(case (El =:= K) of
+                    true -> V;
+                    false -> El
+                end, Done),
+                Stk,
+                K,
+                V
+            )
         end
     end.
 
-%% Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass.
+%% Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+% local
+xa_air_rt_sub2_walk(Pending, Done, Stk, K1, V1, K2, V2) ->
+    case (not (is_list(Pending) andalso Pending =/= [])) of
+        true -> Tail = case (Pending =:= K1) of
+            true -> V1;
+            false -> case (Pending =:= K2) of
+                true -> V2;
+                false -> Pending
+            end
+        end,
+        Built = xa_air_rt_rev_tail(Done, Tail),
+        case (Stk =:= nil orelse Stk =:= []) of
+            true -> Built;
+            false ->
+                Up = al_car(Stk),
+                xa_air_rt_sub2_walk(al_car(Up), al_cons(Built, al_cdr(Up)), al_cdr(Stk), K1, V1, K2, V2)
+        end;
+        false -> case al_pairp(al_car(Pending)) of
+            true -> xa_air_rt_sub2_walk(
+                al_car(Pending),
+                nil,
+                al_cons(al_cons(al_cdr(Pending), Done), Stk),
+                K1,
+                V1,
+                K2,
+                V2
+            );
+            false -> El = al_car(Pending),
+            Nel = case (El =:= K1) of
+                true -> V1;
+                false -> case (El =:= K2) of
+                    true -> V2;
+                    false -> El
+                end
+            end,
+            xa_air_rt_sub2_walk(al_cdr(Pending), al_cons(Nel, Done), Stk, K1, V1, K2, V2)
+        end
+    end.
+
+%% Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+% local
+xa_air_rt_sub3_walk(Pending, Done, Stk, K1, V1, K2, V2, K3, V3) ->
+    case (not (is_list(Pending) andalso Pending =/= [])) of
+        true -> Tail = case (Pending =:= K1) of
+            true -> V1;
+            false -> case (Pending =:= K2) of
+                true -> V2;
+                false -> case (Pending =:= K3) of
+                    true -> V3;
+                    false -> Pending
+                end
+            end
+        end,
+        Built = xa_air_rt_rev_tail(Done, Tail),
+        case (Stk =:= nil orelse Stk =:= []) of
+            true -> Built;
+            false ->
+                Up = al_car(Stk),
+                xa_air_rt_sub3_walk(al_car(Up), al_cons(Built, al_cdr(Up)), al_cdr(Stk), K1, V1, K2, V2, K3, V3)
+        end;
+        false -> case al_pairp(al_car(Pending)) of
+            true -> xa_air_rt_sub3_walk(
+                al_car(Pending),
+                nil,
+                al_cons(al_cons(al_cdr(Pending), Done), Stk),
+                K1,
+                V1,
+                K2,
+                V2,
+                K3,
+                V3
+            );
+            false -> El = al_car(Pending),
+            Nel = case (El =:= K1) of
+                true -> V1;
+                false -> case (El =:= K2) of
+                    true -> V2;
+                    false -> case (El =:= K3) of
+                        true -> V3;
+                        false -> El
+                    end
+                end
+            end,
+            xa_air_rt_sub3_walk(al_cdr(Pending), al_cons(Nel, Done), Stk, K1, V1, K2, V2, K3, V3)
+        end
+    end.
+
+%% Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+%% in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+% local
+xa_air_rt_sub_walk(Pending, Done, Stk, Ps) ->
+    case (not (is_list(Pending) andalso Pending =/= [])) of
+        true -> Tail = case ((not (Pending =:= nil orelse Pending =:= [])) andalso is_atom(Pending)) of
+            true -> xa_air_rt_alist_val(Pending, Ps);
+            false -> Pending
+        end,
+        Built = xa_air_rt_rev_tail(Done, Tail),
+        case (Stk =:= nil orelse Stk =:= []) of
+            true -> Built;
+            false ->
+                Up = al_car(Stk),
+                xa_air_rt_sub_walk(al_car(Up), al_cons(Built, al_cdr(Up)), al_cdr(Stk), Ps)
+        end;
+        false -> case al_pairp(al_car(Pending)) of
+            true -> xa_air_rt_sub_walk(al_car(Pending), nil, al_cons(al_cons(al_cdr(Pending), Done), Stk), Ps);
+            false -> El = al_car(Pending),
+            Nel = case is_atom(El) of
+                true -> xa_air_rt_alist_val(El, Ps);
+                false -> El
+            end,
+            xa_air_rt_sub_walk(al_cdr(Pending), al_cons(Nel, Done), Stk, Ps)
+        end
+    end.
+
+%% Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
 xa_air_rt_pal_ffi_sub(Form, Pairs) ->
     case (Pairs =:= nil orelse Pairs =:= []) of
         true -> Form;
-        false -> al_car(xa_air_rt_sub_walk([[[Form]]], xa_air_rt_pairs_map(Pairs, #{})))
+        false -> case (not (is_list(Form) andalso Form =/= [])) of
+            true -> case is_atom(Form) of
+                true -> xa_air_rt_alist_val(Form, lists:reverse(Pairs));
+                false -> Form
+            end;
+            false -> case al_null(al_cdr(Pairs)) of
+                true -> P1 = al_car(Pairs),
+                xa_air_rt_sub1_walk(Form, nil, nil, al_car(P1), al_cdr(P1));
+                false -> case al_null(al_cdr(al_cdr(Pairs))) of
+                    true -> P1_1 = al_car(Pairs),
+                    P2 = al_car(al_cdr(Pairs)),
+                    xa_air_rt_sub2_walk(Form, nil, nil, al_car(P2), al_cdr(P2), al_car(P1_1), al_cdr(P1_1));
+                    false -> case al_null(al_cdr(al_cdr(al_cdr(Pairs)))) of
+                        true -> P1_2 = al_car(Pairs),
+                        P2_1 = al_car(al_cdr(Pairs)),
+                        P3 = al_car(al_cdr(al_cdr(Pairs))),
+                        xa_air_rt_sub3_walk(
+                            Form,
+                            nil,
+                            nil,
+                            al_car(P3),
+                            al_cdr(P3),
+                            al_car(P2_1),
+                            al_cdr(P2_1),
+                            al_car(P1_2),
+                            al_cdr(P1_2)
+                        );
+                        false -> xa_air_rt_sub_walk(Form, nil, nil, lists:reverse(Pairs))
+                    end
+                end
+            end
+        end
     end.
 
-%% Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`.
+%% Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`.
 % local
-xa_air_rt_zip_map(Keys, Vals, M) ->
+xa_air_rt_zip_alist(Keys, Vals, Acc) ->
     case ((Keys =:= nil orelse Keys =:= []) orelse (Vals =:= nil orelse Vals =:= [])) of
-        true -> M;
-        false -> xa_air_rt_zip_map(al_cdr(Keys), al_cdr(Vals), al_put(M, al_car(Keys), al_cons(true, al_car(Vals))))
+        true -> Acc;
+        false -> xa_air_rt_zip_alist(al_cdr(Keys), al_cdr(Vals), al_cons(al_cons(al_car(Keys), al_car(Vals)), Acc))
     end.
 
-%% Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+%% Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
 %% A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
 %% indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 xa_air_rt_sub_rows(Tmpl, Keys, Rows, Acc) ->
@@ -982,27 +1123,111 @@ xa_air_rt_sub_rows(Tmpl, Keys, Rows, Acc) ->
             case (not (al_len(Vals) == Klen)) of
                 true -> error("xa-air-rt-sub-rows: row arity mismatch");
                 false ->
-                    xa_air_rt_sub_rows(
-                        Tmpl,
-                        Keys,
-                        al_cdr(Rows),
-                        al_cons(al_car(xa_air_rt_sub_walk([[[Tmpl]]], xa_air_rt_zip_map(Keys, Vals, #{}))), Acc)
-                    )
+                    Built = case (not (is_list(Tmpl) andalso Tmpl =/= [])) of
+                        true -> case is_atom(Tmpl) of
+                            true -> xa_air_rt_alist_val(Tmpl, xa_air_rt_zip_alist(Keys, Vals, nil));
+                            false -> Tmpl
+                        end;
+                        false -> case (Klen =:= 1) of
+                            true -> xa_air_rt_sub1_walk(Tmpl, nil, nil, al_car(Keys), al_car(Vals));
+                            false -> case (Klen =:= 2) of
+                                true -> xa_air_rt_sub2_walk(Tmpl, nil, nil, al_nth(1, Keys), al_nth(1, Vals), al_car(Keys), al_car(Vals));
+                                false -> case (Klen =:= 3) of
+                                    true -> xa_air_rt_sub3_walk(
+                                        Tmpl,
+                                        nil,
+                                        nil,
+                                        al_nth(2, Keys),
+                                        al_nth(2, Vals),
+                                        al_nth(1, Keys),
+                                        al_nth(1, Vals),
+                                        al_car(Keys),
+                                        al_car(Vals)
+                                    );
+                                    false -> xa_air_rt_sub_walk(Tmpl, nil, nil, xa_air_rt_zip_alist(Keys, Vals, nil))
+                                end
+                            end
+                        end
+                    end,
+                    xa_air_rt_sub_rows(Tmpl, Keys, al_cdr(Rows), al_cons(Built, Acc))
             end
+    end.
+
+%% Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).
+% local
+xa_air_rt_ffi_exp_walk(Pending, Done, Stk, Sb, Nul, Oob, Ovf) ->
+    case (not (is_list(Pending) andalso Pending =/= [])) of
+        true -> Tail = case (Pending =:= '__sb__') of
+            true -> Sb;
+            false -> case (Pending =:= '__nul__') of
+                true -> Nul;
+                false -> case (Pending =:= '__oob__') of
+                    true -> Oob;
+                    false -> case (Pending =:= '__ovf__') of
+                        true -> Ovf;
+                        false -> Pending
+                    end
+                end
+            end
+        end,
+        Built = xa_air_rt_rev_tail(Done, Tail),
+        case (Stk =:= nil orelse Stk =:= []) of
+            true -> Built;
+            false ->
+                Up = al_car(Stk),
+                xa_air_rt_ffi_exp_walk(al_car(Up), al_cons(Built, al_cdr(Up)), al_cdr(Stk), Sb, Nul, Oob, Ovf)
+        end;
+        false -> case al_pairp(al_car(Pending)) of
+            true -> xa_air_rt_ffi_exp_walk(
+                al_car(Pending),
+                nil,
+                al_cons(al_cons(al_cdr(Pending), Done), Stk),
+                Sb,
+                Nul,
+                Oob,
+                Ovf
+            );
+            false -> El = al_car(Pending),
+            Nel = case (El =:= '__sb__') of
+                true -> Sb;
+                false -> case (El =:= '__nul__') of
+                    true -> Nul;
+                    false -> case (El =:= '__oob__') of
+                        true -> Oob;
+                        false -> case (El =:= '__ovf__') of
+                            true -> Ovf;
+                            false -> El
+                        end
+                    end
+                end
+            end,
+            xa_air_rt_ffi_exp_walk(al_cdr(Pending), al_cons(Nel, Done), Stk, Sb, Nul, Oob, Ovf)
+        end
     end.
 
 %% Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 % local
 xa_air_rt_pal_ffi_expand(Forms) ->
-    xa_air_rt_pal_ffi_sub(
-        Forms,
-        [
-            ['__sb__', 'if', ['==', ['tc-load', sandbox], 2], [tailcall, "rt_ffi_sb_cap_val"]],
-            ['__nul__', progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_null_ptr"]], [ret, [nil]]],
-            ['__oob__', progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_oob"]], [ret, [nil]]],
-            ['__ovf__', progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_int_ovf"]], [ret, [nil]]]
-        ]
-    ).
+    Sb = ['if', ['==', ['tc-load', sandbox], 2], [tailcall, "rt_ffi_sb_cap_val"]],
+    Nul = [progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_null_ptr"]], [ret, [nil]]],
+    Oob = [progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_oob"]], [ret, [nil]]],
+    Ovf = [progn, ['call-void', "rt_ffi_trap_msg", [data, "rt_d_ffi_int_ovf"]], [ret, [nil]]],
+    case (is_list(Forms) andalso Forms =/= []) of
+        true -> xa_air_rt_ffi_exp_walk(Forms, nil, nil, Sb, Nul, Oob, Ovf);
+        false -> case (Forms =:= '__sb__') of
+            true -> Sb;
+            false -> case (Forms =:= '__nul__') of
+                true -> Nul;
+                false -> case (Forms =:= '__oob__') of
+                    true -> Oob;
+                    false -> case (Forms =:= '__ovf__') of
+                        true -> Ovf;
+                        false -> Forms
+                    end
+                end
+            end
+        end
+    end.
 
 %% Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`.
 % local
@@ -2886,25 +3111,32 @@ xa_air_rt_pal_ffi_state() ->
 %% air-lower emits ahead of every extern-c call and ffi-callback address. ffi-ptr-add, ffi-null-ptr, ffi-ptr-null?
 %% and the scalar marshalers only compute, compare or convert integers and floats.
 xa_air_rt_pal_ffi_routines() ->
-    xa_air_rt_pal_ffi_expand(
+    _Th1_1 = xa_air_rt_pal_ffi_expand(
         begin
             _Th1 = xa_air_rt_pal_ffi_fd_buffers(),
             _Th2 = xa_append_fast(xa_air_rt_pal_ffi_state(), _Th1),
-            _Th3 = xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), _Th2),
-            _Th4 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), _Th3),
-            _Th5 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), _Th4),
-            _Th6 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), _Th5),
-            _Th7 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), _Th6),
-            _Th8 = xa_append_fast(xa_air_rt_pal_ffi_f64_vectors(), _Th7),
-            _Th9 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), _Th8),
-            _Th10 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), _Th9),
-            _Th11 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), _Th10),
-            _Th12 = xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), _Th11),
-            _Th13 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), _Th12),
-            _Th14 = xa_append_fast(xa_air_rt_pal_ffi_strings_and_cleanup(), _Th13),
-            xa_append_fast(xa_air_rt_pal_ffi_scalars(), _Th14)
+            xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), _Th2)
         end
-    ).
+    ),
+    _Th2_1 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), _Th1_1),
+    _Th3 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), _Th2_1),
+    _Th4 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), _Th3),
+    _Th5 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), _Th4),
+    _Th6_1 = xa_append_fast(
+        xa_air_rt_pal_ffi_expand(
+            begin
+                _Th6 = xa_air_rt_pal_ffi_f64_vectors(),
+                _Th7 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), _Th6),
+                _Th8 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), _Th7),
+                _Th9 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), _Th8),
+                xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), _Th9)
+            end
+        ),
+        _Th5
+    ),
+    _Th7_1 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), _Th6_1),
+    _Th8_1 = xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_strings_and_cleanup()), _Th7_1),
+    xa_append_fast(xa_air_rt_pal_ffi_scalars(), _Th8_1).
 
 %% Scan the remaining JSON string with bounded word loads, then copy only after validation.
 % local
@@ -5269,7 +5501,7 @@ xa_air_rt_pal_ffi_be_f32_routines() ->
 
 %% Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs.
 xa_air_rt_pal_ffi_scan_routines() ->
-    xa_air_rt_pal_ffi_expand(xa_append_fast([[
+    xa_append_fast(xa_air_rt_pal_ffi_expand([[
         routine,
         "rt_ffi_memcpy_raw",
         [[d, i64], [s, i64], [n, i64]],
@@ -5687,29 +5919,26 @@ xa_air_rt_pal_ffi_scan_routines() ->
                 ]
             ]
         ]
-    ]], begin
-        _Th1 = xa_air_rt_pal_ffi_be_f32_routines(),
-        _Th2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), _Th1),
-        _Th3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), _Th2),
-        _Th4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), _Th3),
-        _Th5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), _Th4),
-        _Th6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), _Th5),
-        _Th7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), _Th6),
-        _Th8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), _Th7),
-        _Th9 = xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), _Th8),
-        _Th10 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), _Th9),
-        _Th11 = xa_append_fast(xa_air_rt_pal_ffi_json_entry(), _Th10),
-        xa_append_fast(xa_air_rt_pal_ffi_scan_slow_routines(), _Th11)
-    end)).
+    ]]), begin
+        _Th1_1 = xa_air_rt_pal_ffi_expand(
+            begin
+                _Th1 = xa_air_rt_pal_ffi_be_f32_routines(),
+                _Th2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), _Th1),
+                _Th3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), _Th2),
+                _Th4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), _Th3),
+                _Th5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), _Th4),
+                _Th6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), _Th5),
+                _Th7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), _Th6),
+                _Th8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), _Th7),
+                xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), _Th8)
+            end
+        ),
+        _Th2_1 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), _Th1_1),
+        _Th3_1 = xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_json_entry()), _Th2_1),
+        xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_scan_slow_routines()), _Th3_1)
+    end).
 
 %% Alien semantics helpers
-
-al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
-al_put({al_vec, L}, I, V) ->
-    Len = length(L),
-    K = case I < 0 of true -> Len + I; false -> I end,
-    {Prefix, [_ | Suffix]} = lists:split(K, L),
-    {al_vec, Prefix ++ [V | Suffix]}.
 
 al_len(nil) -> 0;
 al_len({al_vec, L}) -> length(L);

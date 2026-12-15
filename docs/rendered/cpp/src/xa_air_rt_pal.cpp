@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 38 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 40 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -166,6 +166,8 @@ struct AlPair {
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
 
+using AlMap = std::unordered_map<AlVal, AlVal>;
+
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -213,6 +215,25 @@ template <typename A, typename B> inline auto al_div(const A& a, const B& b) {
     const int64_t q = x / y, r = x % y;
     return (r != 0 && ((x < 0) != (y < 0))) ? (q - 1) : q;
   } else { (void)a; (void)b; return AlVal{}; }
+}
+template <typename A, typename B> inline bool al_eq(const A& a, const B& b) {
+  using DA = std::decay_t<A>; using DB = std::decay_t<B>;
+  if constexpr (std::is_same_v<DA, std::nullptr_t> && std::is_same_v<DB, std::nullptr_t>) { (void)a; (void)b; return true; }
+  else if constexpr (std::is_same_v<DA, std::nullptr_t> || std::is_same_v<DB, std::nullptr_t>) {
+    if constexpr (std::is_same_v<DA, bool>) { (void)b; return !a; }
+    else if constexpr (std::is_same_v<DB, bool>) { (void)a; return !b; }
+    else if constexpr (requires { a.is_null(); }) { (void)b; return a.is_null(); }
+    else if constexpr (requires { b.is_null(); }) { (void)a; return b.is_null(); }
+    else if constexpr (requires { a.has_value(); }) { (void)b; return !a.has_value(); }
+    else if constexpr (requires { b.has_value(); }) { (void)a; return !b.has_value(); }
+    else { (void)a; (void)b; return false; }
+  } else if constexpr (std::is_same_v<DA, bool> && std::is_same_v<DB, bool>) return a == b;
+  else if constexpr (std::is_integral_v<DA> && !std::is_same_v<DA, bool> && std::is_integral_v<DB> && !std::is_same_v<DB, bool>) return static_cast<int64_t>(a) == static_cast<int64_t>(b);
+  else if constexpr (std::is_floating_point_v<DA> && std::is_floating_point_v<DB>) return static_cast<double>(a) == static_cast<double>(b);
+  else if constexpr (std::is_convertible_v<DA, std::string_view> && std::is_convertible_v<DB, std::string_view>) return std::string_view(a) == std::string_view(b);
+  else if constexpr (std::is_same_v<DA, DB> && requires { a == b; }) return a == b;
+  else if constexpr (std::is_same_v<DA, AlVal> || std::is_same_v<DB, AlVal>) return AlVal(a) == AlVal(b);
+  else { (void)a; (void)b; return false; }
 }
 template <typename A, typename B> inline bool al_equal(const A& a, const B& b) {
   using DA = std::decay_t<A>; using DB = std::decay_t<B>;
@@ -292,20 +313,6 @@ template <typename T> inline int64_t al_int(const T& x) {
   else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_int(*x) : 0;
   else { (void)x; return 0; }
 }
-template <typename T> inline std::string al_str(const T& x) {
-  using D = std::decay_t<T>;
-  if constexpr (std::is_same_v<D, std::string>) return x;
-  else if constexpr (std::is_array_v<std::remove_reference_t<T>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<T>>>, char>) return std::string(x);
-  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return x ? std::string(x) : std::string{};
-  else if constexpr (std::is_same_v<D, std::string_view>) return std::string(x);
-  else if constexpr (std::is_same_v<D, bool>) return x ? "t" : "nil";
-  else if constexpr (std::is_integral_v<D>) return std::to_string(static_cast<int64_t>(x));
-  else if constexpr (std::is_floating_point_v<D>) return std::to_string(static_cast<double>(x));
-  else if constexpr (requires { x.name; requires std::is_same_v<std::decay_t<decltype(x.name)>, std::string>; }) return x.name;
-  else if constexpr (std::is_same_v<D, AlVal>) return x.is_int() ? std::to_string(x.iv) : (x.is_f64() ? std::to_string(x.fv) : (x.kind == AlVal::Kind::Bool ? std::string("t") : (x.is_null() ? std::string("nil") : x.sv)));
-  else if constexpr (requires { x.has_value(); *x; }) return x.has_value() ? al_str(*x) : std::string("nil");
-  else { (void)x; return {}; }
-}
 template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
   using D = std::decay_t<C>;
   const int64_t raw = al_int(idx);
@@ -322,35 +329,27 @@ template <typename C, typename I> inline auto al_at(const C& c, const I& idx) {
   } else { (void)c; (void)raw; return AlVal{}; }
 }
 template <typename C, typename I> inline auto al_nth(const C& c, const I& i) { return al_at(c, i); }
-template <typename C> inline int64_t al_len(const C& c) {
-  using D = std::decay_t<C>;
-  if constexpr (requires { c.size(); }) return static_cast<int64_t>(c.size());
-  else if constexpr (requires { c.is_str(); requires std::is_same_v<std::decay_t<decltype(c.sv)>, std::string>; }) {
-    if (c.is_str()) return static_cast<int64_t>(c.sv.size());
-    if (const auto* vp = c.template try_as<std::vector<D>>()) return static_cast<int64_t>(vp->size());
-    if (const auto* mp = c.template try_as<std::unordered_map<D, D>>()) return static_cast<int64_t>(mp->size());
-    return 0;
-  }
-  else if constexpr (requires { c.has_value(); *c; }) return c.has_value() ? al_len(*c) : int64_t{0};
-  else if constexpr (requires { std::tuple_size<D>::value; }) { (void)c; return static_cast<int64_t>(std::tuple_size_v<D>); }
-  else if constexpr (std::is_array_v<std::remove_reference_t<C>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<C>>>, char>) return static_cast<int64_t>(std::string_view(c).size());
-  else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
-  else { (void)c; return 0; }
+template <typename M, typename K, typename V> inline auto al_put(const M& m, const K& k, const V& v) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
+    DM r = m; r[static_cast<typename DM::key_type>(k)] = static_cast<typename DM::mapped_type>(v); return r;
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_put(*mp, k, v);
+    return AlMap{{AlVal(k), AlVal(v)}};
+  } else if constexpr (requires { m.size(); m[std::size_t{0}]; typename DM::value_type; } && !std::is_same_v<DM, std::string>) {
+    DM r = m; const int64_t idx = al_int(k);
+    if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
+    return r;
+  } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
-template <typename C, typename I1, typename I2> inline auto al_sub(const C& c, const I1& a, const I2& b) {
-  using D = std::decay_t<C>;
-  const int64_t lo0 = al_int(a), hi0 = al_int(b);
-  if constexpr (std::is_same_v<D, std::string>) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return c.substr(static_cast<std::size_t>(lo), static_cast<std::size_t>(hi - lo));
-  } else if constexpr (requires { c.begin(); c.size(); }) {
-    const int64_t n = static_cast<int64_t>(c.size());
-    const int64_t lo = lo0 < 0 ? 0 : (lo0 > n ? n : lo0);
-    const int64_t hi = hi0 < lo ? lo : (hi0 > n ? n : hi0);
-    return D(c.begin() + lo, c.begin() + hi);
-  } else { (void)c; (void)lo0; (void)hi0; return AlVal{}; }
+template <typename M, typename K> inline bool al_has(const M& m, const K& k) {
+  using DM = std::decay_t<M>;
+  if constexpr (requires { typename DM::key_type; m.find(static_cast<typename DM::key_type>(k)); }) {
+    return m.find(static_cast<typename DM::key_type>(k)) != m.end();
+  } else if constexpr (std::is_same_v<DM, AlVal>) {
+    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_has(*mp, k);
+    return false;
+  } else { (void)m; (void)k; return false; }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -358,7 +357,13 @@ template <typename C> inline auto al_reverse(const C& xs) {
   else return AlVal(xs);
 }
 
-[[nodiscard]] AlVal xa_air_rt_pal_routines();
+[[nodiscard]] AlVal xa_air_rt_pal_core_routines();
+[[nodiscard]] AlVal xa_air_rt_pal_sync_net_routines();
+[[nodiscard]] AlVal xa_air_rt_pal_vdso_resolver();
+[[nodiscard]] AlVal xa_air_rt_pal_vdso_clock();
+[[nodiscard]] AlVal xa_air_rt_pal_compat_routines();
+[[nodiscard]] AlVal xa_air_rt_pal_mut_bytes_core();
+[[nodiscard]] AlVal xa_air_rt_pal_mut_bytes_write();
 
 /// Return the canonical PAL open-flag bit for the named flag (for cross-target translation).
 [[nodiscard]] AlVal xa_pal_open_flag_bit(auto name) {
@@ -654,44 +659,91 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
+/// Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+/// seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+// local
+// !unique: seen: !map
+[[nodiscard]] AlVal xa_air_rt_pal_ext_walk(auto cur, auto stk, AlMap seen, auto acc) {
+  if (!al_is_pair(cur)) {
+    if (al_is_null(stk)) {
+      return acc;
+    } else {
+      return xa_air_rt_pal_ext_walk(al_head(stk), al_tail(stk), seen, acc);
+    }
+  } else if (al_is_pair(al_head(cur))) {
+    const auto f = al_head(cur);
+    const auto h = al_head(f);
+    const auto ext_p = (al_is_pair(al_tail(f)) &&
+      (al_eq(h, al_sym("call-ext-raw")) ||
+        al_eq(h, al_sym("call-ext-raw-void")) ||
+        al_eq(h, al_sym("call-ext")) ||
+        al_eq(h, al_sym("call-ext-void")) ||
+        al_eq(h, al_sym("call-ext-ty")) ||
+        al_eq(h, al_sym("call-ext-raw-ty"))));
+    const auto nm = [&]() -> AlVal {
+      if (!al_truthy(ext_p)) {
+        return nullptr;
+      } else if (al_is_str(al_nth(int64_t{1}, f))) {
+        return al_nth(int64_t{1}, f);
+      } else if (al_is_pair(al_tail(al_tail(f))) && al_is_str(al_nth(int64_t{2}, f))) {
+        return al_nth(int64_t{2}, f);
+      } else {
+        return nullptr;
+      }
+    }();
+    const auto nstk = al_if(al_is_pair(al_tail(cur)), [&]() { return al_cons(al_tail(cur), stk); }, [&]() { return stk; });
+    if (al_is_str(nm) && (!(al_has(seen, nm)))) {
+      return xa_air_rt_pal_ext_walk(al_tail(f), nstk, al_put(seen, nm, true), al_cons(nm, acc));
+    } else {
+      return xa_air_rt_pal_ext_walk(
+        al_if(al_is_sym(h), [&]() { return al_tail(f); }, [&]() { return f; }),
+        nstk,
+        seen,
+        acc
+      );
+    }
+  } else {
+    return xa_air_rt_pal_ext_walk(al_tail(cur), stk, seen, acc);
+  }
+}
+
+/// Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+// local
+// !unique: m: !map, -> !map
+[[nodiscard]] AlMap xa_air_rt_pal_seed_seen(auto xs, AlMap m) {
+  if (al_is_null(xs)) {
+    return m;
+  } else {
+    return xa_air_rt_pal_seed_seen(al_tail(xs), al_put(m, al_head(xs), true));
+  }
+}
+
 /// Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 /// Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 [[nodiscard]] AlVal xa_air_rt_pal_ext_names_loop(auto stk, auto acc) {
-  if (al_is_null(stk)) {
-    return acc;
-  } else {
-    const auto f = al_head(stk);
-    const auto rest = al_tail(stk);
-    if (al_is_pair(f) && al_is_sym(al_head(f))) {
-      const auto hd = al_str(al_head(f));
-      const auto ext_p = ((al_len(hd) >= int64_t{8}) &&
-        al_equal(al_sub(hd, int64_t{0}, int64_t{8}), "call-ext") &&
-        al_is_pair(al_tail(f)));
-      const auto nm = [&]() -> AlVal {
-        if (!al_truthy(ext_p)) {
-          return nullptr;
-        } else if (al_is_str(al_nth(int64_t{1}, f))) {
-          return al_nth(int64_t{1}, f);
-        } else if (al_is_pair(al_tail(al_tail(f))) && al_is_str(al_nth(int64_t{2}, f))) {
-          return al_nth(int64_t{2}, f);
-        } else {
-          return nullptr;
-        }
-      }();
-      const auto acc2 = al_if((al_is_str(nm) && al_is_null(xa_air_dual_str_mem_p(nm, acc))), [&]() { return al_cons(nm, acc); }, [&]() { return acc; });
-      return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(al_tail(f), rest), acc2);
-    } else if (al_is_pair(f)) {
-      return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc);
-    } else {
-      return xa_air_rt_pal_ext_names_loop(rest, acc);
-    }
-  }
+  return xa_air_rt_pal_ext_walk(stk, nullptr, xa_air_rt_pal_seed_seen(acc, {}), acc);
 }
 
 /// Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 /// complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+/// Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 [[nodiscard]] AlVal xa_air_rt_pal_import_names() {
-  return xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_routines(), nullptr);
+  return xa_air_rt_pal_ext_names_loop(
+    xa_air_rt_pal_concat(
+      al_list(
+        xa_air_rt_pal_vdso_resolver(),
+        xa_air_rt_pal_vdso_clock(),
+        xa_air_rt_pal_core_routines(),
+        xa_air_rt_pal_fs_routines(),
+        xa_air_rt_pal_sync_net_routines(),
+        xa_air_rt_pal_compat_routines(),
+        xa_air_rt_pal_mut_bytes_core(),
+        xa_air_rt_pal_mut_bytes_write(),
+        xa_air_rt_pal_lib_routines()
+      )
+    ),
+    nullptr
+  );
 }
 
 /// Probe FSGSBASE and translate PAL open flags to native flag bits.

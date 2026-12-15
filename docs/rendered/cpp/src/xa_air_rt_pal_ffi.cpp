@@ -1,4 +1,4 @@
-// [Alien pure view (cpp) | 41 fns, 0 structs | 0 effectful]
+// [Alien pure view (cpp) | 45 fns, 0 structs | 0 effectful]
 
 #include <any>
 #include <cstddef>
@@ -166,8 +166,6 @@ struct AlPair {
   operator std::pair<A, B>() const { return {static_cast<A>(head), static_cast<B>(tail)}; }
 };
 
-using AlMap = std::unordered_map<AlVal, AlVal>;
-
 inline AlSym al_sym(std::string s) { return AlSym{std::move(s)}; }
 template <typename... Args> inline AlVal sexp(Args&&...) { return {}; }
 template <typename T> using al_list_decay_t = std::conditional_t<std::is_same_v<std::decay_t<T>, const char*>, std::string, std::decay_t<T>>;
@@ -328,29 +326,6 @@ template <typename C> inline int64_t al_len(const C& c) {
   else if constexpr (std::is_array_v<std::remove_reference_t<C>> && std::is_same_v<std::remove_cv_t<std::remove_extent_t<std::remove_reference_t<C>>>, char>) return static_cast<int64_t>(std::string_view(c).size());
   else if constexpr (std::is_same_v<D, const char*> || std::is_same_v<D, char*>) return c ? static_cast<int64_t>(std::string_view(c).size()) : 0;
   else { (void)c; return 0; }
-}
-template <typename M, typename K> inline auto al_get(const M& m, const K& k) {
-  using DM = std::decay_t<M>;
-  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
-    auto it = m.find(static_cast<typename DM::key_type>(k));
-    return it != m.end() ? it->second : typename DM::mapped_type{};
-  } else if constexpr (std::is_same_v<DM, AlVal>) {
-    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_get(*mp, k);
-    return AlVal{};
-  } else { (void)m; (void)k; return AlVal{}; }
-}
-template <typename M, typename K, typename V> inline auto al_put(const M& m, const K& k, const V& v) {
-  using DM = std::decay_t<M>;
-  if constexpr (requires { typename DM::key_type; typename DM::mapped_type; }) {
-    DM r = m; r[static_cast<typename DM::key_type>(k)] = static_cast<typename DM::mapped_type>(v); return r;
-  } else if constexpr (std::is_same_v<DM, AlVal>) {
-    if (const auto* mp = m.template try_as<std::unordered_map<AlVal, AlVal>>()) return al_put(*mp, k, v);
-    return AlMap{{AlVal(k), AlVal(v)}};
-  } else if constexpr (requires { m.size(); m[std::size_t{0}]; typename DM::value_type; } && !std::is_same_v<DM, std::string>) {
-    DM r = m; const int64_t idx = al_int(k);
-    if (idx >= 0 && idx < static_cast<int64_t>(r.size())) r[static_cast<std::size_t>(idx)] = static_cast<typename DM::value_type>(v);
-    return r;
-  } else { (void)m; (void)k; (void)v; return AlMap{}; }
 }
 template <typename C> inline auto al_reverse(const C& xs) {
   using D = std::decay_t<C>;
@@ -2181,16 +2156,15 @@ template <typename C> inline auto al_reverse(const C& xs) {
   );
 }
 
-/// Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution.
+/// Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss.
 // local
-[[nodiscard]] AlVal xa_air_rt_pairs_map(auto pairs, auto m) {
-  if (al_is_null(pairs)) {
-    return m;
+[[nodiscard]] AlVal xa_air_rt_alist_val(auto el, auto ps) {
+  if (al_is_null(ps)) {
+    return el;
+  } else if (al_eq(el, al_head(al_head(ps)))) {
+    return al_tail(al_head(ps));
   } else {
-    return xa_air_rt_pairs_map(
-      al_tail(pairs),
-      al_put(m, al_head(al_head(pairs)), al_cons(true, al_tail(al_head(pairs))))
-    );
+    return xa_air_rt_alist_val(el, al_tail(ps));
   }
 }
 
@@ -2204,69 +2178,242 @@ template <typename C> inline auto al_reverse(const C& xs) {
   }
 }
 
-/// Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
-/// Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+/// Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+/// (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
 // local
-[[nodiscard]] AlVal xa_air_rt_sub_walk(auto stk, auto m) {
-  const auto fr = al_head(stk);
-  const auto pending = al_head(fr);
-  const auto done = al_tail(fr);
+[[nodiscard]] AlVal xa_air_rt_sub1_walk(auto pending, auto done, auto stk, auto k, auto v) {
   if (!al_is_pair(pending)) {
-    const auto thit = al_if(((!al_is_null(pending)) && al_is_sym(pending)), [&]() { return al_get(m, pending); }, [&]() { return nullptr; });
-    const auto tail = al_if(al_is_null(thit), [&]() { return pending; }, [&]() { return al_tail(thit); });
-    const auto built = xa_air_rt_rev_tail(done, tail);
-    if (al_is_null(al_tail(stk))) {
+    const auto built = xa_air_rt_rev_tail(
+      done,
+      al_if(al_eq(pending, k), [&]() { return v; }, [&]() { return pending; })
+    );
+    if (al_is_null(stk)) {
       return built;
     } else {
-      const auto up = al_head(al_tail(stk));
-      return xa_air_rt_sub_walk(
-        al_cons(al_cons(al_head(up), al_cons(built, al_tail(up))), al_tail(al_tail(stk))),
-        m
-      );
+      const auto up = al_head(stk);
+      return xa_air_rt_sub1_walk(al_head(up), al_cons(built, al_tail(up)), al_tail(stk), k, v);
     }
   } else if (al_is_pair(al_head(pending))) {
-    return xa_air_rt_sub_walk(
-      al_cons(al_cons(al_head(pending), nullptr), al_cons(al_cons(al_tail(pending), done), al_tail(stk))),
-      m
+    return xa_air_rt_sub1_walk(
+      al_head(pending),
+      nullptr,
+      al_cons(al_cons(al_tail(pending), done), stk),
+      k,
+      v
     );
   } else {
     const auto el = al_head(pending);
-    const auto hit = al_if(al_is_sym(el), [&]() { return al_get(m, el); }, [&]() { return nullptr; });
-    const auto nel = al_if(al_is_null(hit), [&]() { return el; }, [&]() { return al_tail(hit); });
-    return xa_air_rt_sub_walk(
-      al_cons(al_cons(al_tail(pending), al_cons(nel, done)), al_tail(stk)),
-      m
+    return xa_air_rt_sub1_walk(
+      al_tail(pending),
+      al_cons(al_if(al_eq(el, k), [&]() { return v; }, [&]() { return el; }), done),
+      stk,
+      k,
+      v
     );
   }
 }
 
-/// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass.
+/// Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+[[nodiscard]] AlVal xa_air_rt_sub2_walk(auto pending, auto done, auto stk, auto k1, auto v1, auto k2, auto v2) {
+  if (!al_is_pair(pending)) {
+    const auto tail = [&]() -> AlVal {
+      if (al_eq(pending, k1)) {
+        return v1;
+      } else if (al_eq(pending, k2)) {
+        return v2;
+      } else {
+        return pending;
+      }
+    }();
+    const auto built = xa_air_rt_rev_tail(done, tail);
+    if (al_is_null(stk)) {
+      return built;
+    } else {
+      const auto up = al_head(stk);
+      return xa_air_rt_sub2_walk(
+        al_head(up),
+        al_cons(built, al_tail(up)),
+        al_tail(stk),
+        k1,
+        v1,
+        k2,
+        v2
+      );
+    }
+  } else if (al_is_pair(al_head(pending))) {
+    return xa_air_rt_sub2_walk(
+      al_head(pending),
+      nullptr,
+      al_cons(al_cons(al_tail(pending), done), stk),
+      k1,
+      v1,
+      k2,
+      v2
+    );
+  } else {
+    const auto el = al_head(pending);
+    const auto nel = [&]() -> AlVal {
+      if (al_eq(el, k1)) {
+        return v1;
+      } else if (al_eq(el, k2)) {
+        return v2;
+      } else {
+        return el;
+      }
+    }();
+    return xa_air_rt_sub2_walk(al_tail(pending), al_cons(nel, done), stk, k1, v1, k2, v2);
+  }
+}
+
+/// Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+[[nodiscard]] AlVal xa_air_rt_sub3_walk(auto pending, auto done, auto stk, auto k1, auto v1, auto k2, auto v2, auto k3, auto v3) {
+  if (!al_is_pair(pending)) {
+    const auto tail = [&]() -> AlVal {
+      if (al_eq(pending, k1)) {
+        return v1;
+      } else if (al_eq(pending, k2)) {
+        return v2;
+      } else if (al_eq(pending, k3)) {
+        return v3;
+      } else {
+        return pending;
+      }
+    }();
+    const auto built = xa_air_rt_rev_tail(done, tail);
+    if (al_is_null(stk)) {
+      return built;
+    } else {
+      const auto up = al_head(stk);
+      return xa_air_rt_sub3_walk(
+        al_head(up),
+        al_cons(built, al_tail(up)),
+        al_tail(stk),
+        k1,
+        v1,
+        k2,
+        v2,
+        k3,
+        v3
+      );
+    }
+  } else if (al_is_pair(al_head(pending))) {
+    return xa_air_rt_sub3_walk(
+      al_head(pending),
+      nullptr,
+      al_cons(al_cons(al_tail(pending), done), stk),
+      k1,
+      v1,
+      k2,
+      v2,
+      k3,
+      v3
+    );
+  } else {
+    const auto el = al_head(pending);
+    const auto nel = [&]() -> AlVal {
+      if (al_eq(el, k1)) {
+        return v1;
+      } else if (al_eq(el, k2)) {
+        return v2;
+      } else if (al_eq(el, k3)) {
+        return v3;
+      } else {
+        return el;
+      }
+    }();
+    return xa_air_rt_sub3_walk(al_tail(pending), al_cons(nel, done), stk, k1, v1, k2, v2, k3, v3);
+  }
+}
+
+/// Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+/// in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+// local
+[[nodiscard]] AlVal xa_air_rt_sub_walk(auto pending, auto done, auto stk, auto ps) {
+  if (!al_is_pair(pending)) {
+    const auto tail = al_if(((!al_is_null(pending)) && al_is_sym(pending)), [&]() { return xa_air_rt_alist_val(pending, ps); }, [&]() { return pending; });
+    const auto built = xa_air_rt_rev_tail(done, tail);
+    if (al_is_null(stk)) {
+      return built;
+    } else {
+      const auto up = al_head(stk);
+      return xa_air_rt_sub_walk(al_head(up), al_cons(built, al_tail(up)), al_tail(stk), ps);
+    }
+  } else if (al_is_pair(al_head(pending))) {
+    return xa_air_rt_sub_walk(
+      al_head(pending),
+      nullptr,
+      al_cons(al_cons(al_tail(pending), done), stk),
+      ps
+    );
+  } else {
+    const auto el = al_head(pending);
+    const auto nel = al_if(al_is_sym(el), [&]() { return xa_air_rt_alist_val(el, ps); }, [&]() { return el; });
+    return xa_air_rt_sub_walk(al_tail(pending), al_cons(nel, done), stk, ps);
+  }
+}
+
+/// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
 [[nodiscard]] AlVal xa_air_rt_pal_ffi_sub(auto form, auto pairs) {
   if (al_is_null(pairs)) {
     return form;
+  } else if (!al_is_pair(form)) {
+    if (al_is_sym(form)) {
+      return xa_air_rt_alist_val(form, al_reverse(pairs));
+    } else {
+      return form;
+    }
+  } else if (al_is_null(al_tail(pairs))) {
+    const auto p1 = al_head(pairs);
+    return xa_air_rt_sub1_walk(form, nullptr, nullptr, al_head(p1), al_tail(p1));
+  } else if (al_is_null(al_tail(al_tail(pairs)))) {
+    const auto p1 = al_head(pairs);
+    const auto p2 = al_head(al_tail(pairs));
+    return xa_air_rt_sub2_walk(
+      form,
+      nullptr,
+      nullptr,
+      al_head(p2),
+      al_tail(p2),
+      al_head(p1),
+      al_tail(p1)
+    );
+  } else if (al_is_null(al_tail(al_tail(al_tail(pairs))))) {
+    const auto p1 = al_head(pairs);
+    const auto p2 = al_head(al_tail(pairs));
+    const auto p3 = al_head(al_tail(al_tail(pairs)));
+    return xa_air_rt_sub3_walk(
+      form,
+      nullptr,
+      nullptr,
+      al_head(p3),
+      al_tail(p3),
+      al_head(p2),
+      al_tail(p2),
+      al_head(p1),
+      al_tail(p1)
+    );
   } else {
-    return al_head(xa_air_rt_sub_walk(
-      al_list(al_cons(al_list(form), nullptr)),
-      xa_air_rt_pairs_map(pairs, AlMap{})
-    ));
+    return xa_air_rt_sub_walk(form, nullptr, nullptr, al_reverse(pairs));
   }
 }
 
-/// Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`.
+/// Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`.
 // local
-[[nodiscard]] AlVal xa_air_rt_zip_map(auto keys, auto vals, auto m) {
+[[nodiscard]] AlVal xa_air_rt_zip_alist(auto keys, auto vals, auto acc) {
   if (al_is_null(keys) || al_is_null(vals)) {
-    return m;
+    return acc;
   } else {
-    return xa_air_rt_zip_map(
+    return xa_air_rt_zip_alist(
       al_tail(keys),
       al_tail(vals),
-      al_put(m, al_head(keys), al_cons(true, al_head(vals)))
+      al_cons(al_cons(al_head(keys), al_head(vals)), acc)
     );
   }
 }
 
-/// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+/// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
 /// A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
 /// indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 [[nodiscard]] AlVal xa_air_rt_sub_rows(auto tmpl, auto keys, auto rows, auto acc) {
@@ -2289,51 +2436,143 @@ template <typename C> inline auto al_reverse(const C& xs) {
     if (!(al_len(vals) == klen)) {
       throw std::runtime_error(al_str("xa-air-rt-sub-rows: row arity mismatch"));
     } else {
-      return xa_air_rt_sub_rows(
-        tmpl,
-        keys,
-        al_tail(rows),
-        al_cons(al_head(xa_air_rt_sub_walk(
-          al_list(al_cons(al_list(tmpl), nullptr)),
-          xa_air_rt_zip_map(keys, vals, AlMap{})
-        )), acc)
+      const auto built = [&]() -> AlVal {
+        if (!al_is_pair(tmpl)) {
+          if (al_is_sym(tmpl)) {
+            return xa_air_rt_alist_val(tmpl, xa_air_rt_zip_alist(keys, vals, nullptr));
+          } else {
+            return tmpl;
+          }
+        } else if (klen == int64_t{1}) {
+          return xa_air_rt_sub1_walk(tmpl, nullptr, nullptr, al_head(keys), al_head(vals));
+        } else if (klen == int64_t{2}) {
+          return xa_air_rt_sub2_walk(
+            tmpl,
+            nullptr,
+            nullptr,
+            al_nth(int64_t{1}, keys),
+            al_nth(int64_t{1}, vals),
+            al_head(keys),
+            al_head(vals)
+          );
+        } else if (klen == int64_t{3}) {
+          return xa_air_rt_sub3_walk(
+            tmpl,
+            nullptr,
+            nullptr,
+            al_nth(int64_t{2}, keys),
+            al_nth(int64_t{2}, vals),
+            al_nth(int64_t{1}, keys),
+            al_nth(int64_t{1}, vals),
+            al_head(keys),
+            al_head(vals)
+          );
+        } else {
+          return xa_air_rt_sub_walk(tmpl, nullptr, nullptr, xa_air_rt_zip_alist(keys, vals, nullptr));
+        }
+      }();
+      return xa_air_rt_sub_rows(tmpl, keys, al_tail(rows), al_cons(built, acc));
+    }
+  }
+}
+
+/// Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).
+// local
+[[nodiscard]] AlVal xa_air_rt_ffi_exp_walk(auto pending, auto done, auto stk, auto sb, auto nul, auto oob, auto ovf) {
+  if (!al_is_pair(pending)) {
+    const auto tail = [&]() -> AlVal {
+      if (al_eq(pending, al_sym("__sb__"))) {
+        return sb;
+      } else if (al_eq(pending, al_sym("__nul__"))) {
+        return nul;
+      } else if (al_eq(pending, al_sym("__oob__"))) {
+        return oob;
+      } else if (al_eq(pending, al_sym("__ovf__"))) {
+        return ovf;
+      } else {
+        return pending;
+      }
+    }();
+    const auto built = xa_air_rt_rev_tail(done, tail);
+    if (al_is_null(stk)) {
+      return built;
+    } else {
+      const auto up = al_head(stk);
+      return xa_air_rt_ffi_exp_walk(
+        al_head(up),
+        al_cons(built, al_tail(up)),
+        al_tail(stk),
+        sb,
+        nul,
+        oob,
+        ovf
       );
     }
+  } else if (al_is_pair(al_head(pending))) {
+    return xa_air_rt_ffi_exp_walk(
+      al_head(pending),
+      nullptr,
+      al_cons(al_cons(al_tail(pending), done), stk),
+      sb,
+      nul,
+      oob,
+      ovf
+    );
+  } else {
+    const auto el = al_head(pending);
+    const auto nel = [&]() -> AlVal {
+      if (al_eq(el, al_sym("__sb__"))) {
+        return sb;
+      } else if (al_eq(el, al_sym("__nul__"))) {
+        return nul;
+      } else if (al_eq(el, al_sym("__oob__"))) {
+        return oob;
+      } else if (al_eq(el, al_sym("__ovf__"))) {
+        return ovf;
+      } else {
+        return el;
+      }
+    }();
+    return xa_air_rt_ffi_exp_walk(al_tail(pending), al_cons(nel, done), stk, sb, nul, oob, ovf);
   }
 }
 
 /// Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 // local
 [[nodiscard]] AlVal xa_air_rt_pal_ffi_expand(auto forms) {
-  return xa_air_rt_pal_ffi_sub(
-    forms,
-    sexp(
-      sexp(
-        al_sym("__sb__"),
-        al_sym("if"),
-        sexp(al_sym("=="), sexp(al_sym("tc-load"), al_sym("sandbox")), int64_t{2}),
-        sexp(al_sym("tailcall"), "rt_ffi_sb_cap_val")
-      ),
-      sexp(
-        al_sym("__nul__"),
-        al_sym("progn"),
-        sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_null_ptr")),
-        sexp(al_sym("ret"), sexp(nullptr))
-      ),
-      sexp(
-        al_sym("__oob__"),
-        al_sym("progn"),
-        sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_oob")),
-        sexp(al_sym("ret"), sexp(nullptr))
-      ),
-      sexp(
-        al_sym("__ovf__"),
-        al_sym("progn"),
-        sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_int_ovf")),
-        sexp(al_sym("ret"), sexp(nullptr))
-      )
-    )
+  const auto sb = sexp(
+    al_sym("if"),
+    sexp(al_sym("=="), sexp(al_sym("tc-load"), al_sym("sandbox")), int64_t{2}),
+    sexp(al_sym("tailcall"), "rt_ffi_sb_cap_val")
   );
+  const auto nul = sexp(
+    al_sym("progn"),
+    sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_null_ptr")),
+    sexp(al_sym("ret"), sexp(nullptr))
+  );
+  const auto oob = sexp(
+    al_sym("progn"),
+    sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_oob")),
+    sexp(al_sym("ret"), sexp(nullptr))
+  );
+  const auto ovf = sexp(
+    al_sym("progn"),
+    sexp(al_sym("call-void"), "rt_ffi_trap_msg", sexp(al_sym("data"), "rt_d_ffi_int_ovf")),
+    sexp(al_sym("ret"), sexp(nullptr))
+  );
+  if (al_is_pair(forms)) {
+    return xa_air_rt_ffi_exp_walk(forms, nullptr, nullptr, sb, nul, oob, ovf);
+  } else if (al_eq(forms, al_sym("__sb__"))) {
+    return sb;
+  } else if (al_eq(forms, al_sym("__nul__"))) {
+    return nul;
+  } else if (al_eq(forms, al_sym("__oob__"))) {
+    return oob;
+  } else if (al_eq(forms, al_sym("__ovf__"))) {
+    return ovf;
+  } else {
+    return forms;
+  }
 }
 
 /// Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`.
@@ -7712,25 +7951,35 @@ template <typename C> inline auto al_reverse(const C& xs) {
 /// air-lower emits ahead of every extern-c call and ffi-callback address. ffi-ptr-add, ffi-null-ptr, ffi-ptr-null?
 /// and the scalar marshalers only compute, compare or convert integers and floats.
 [[nodiscard]] AlVal xa_air_rt_pal_ffi_routines() {
-  return xa_air_rt_pal_ffi_expand(
+  [[maybe_unused]] const auto _x_th_1 = xa_air_rt_pal_ffi_expand(
     [&]() -> AlVal {
       [[maybe_unused]] const auto _x_th_1 = xa_air_rt_pal_ffi_fd_buffers();
       [[maybe_unused]] const auto _x_th_2 = xa_append_fast(xa_air_rt_pal_ffi_state(), _x_th_1);
-      [[maybe_unused]] const auto _x_th_3 = xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), _x_th_2);
-      [[maybe_unused]] const auto _x_th_4 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), _x_th_3);
-      [[maybe_unused]] const auto _x_th_5 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), _x_th_4);
-      [[maybe_unused]] const auto _x_th_6 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), _x_th_5);
-      [[maybe_unused]] const auto _x_th_7 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), _x_th_6);
-      [[maybe_unused]] const auto _x_th_8 = xa_append_fast(xa_air_rt_pal_ffi_f64_vectors(), _x_th_7);
-      [[maybe_unused]] const auto _x_th_9 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), _x_th_8);
-      [[maybe_unused]] const auto _x_th_10 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), _x_th_9);
-      [[maybe_unused]] const auto _x_th_11 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), _x_th_10);
-      [[maybe_unused]] const auto _x_th_12 = xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), _x_th_11);
-      [[maybe_unused]] const auto _x_th_13 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), _x_th_12);
-      [[maybe_unused]] const auto _x_th_14 = xa_append_fast(xa_air_rt_pal_ffi_strings_and_cleanup(), _x_th_13);
-      return xa_append_fast(xa_air_rt_pal_ffi_scalars(), _x_th_14);
+      return xa_append_fast(xa_air_rt_pal_ffi_dot_and_allocation(), _x_th_2);
     }()
   );
+  [[maybe_unused]] const auto _x_th_2 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_sse(), _x_th_1);
+  [[maybe_unused]] const auto _x_th_3 = xa_append_fast(xa_air_rt_pal_ffi_dot_norm_avx(), _x_th_2);
+  [[maybe_unused]] const auto _x_th_4 = xa_append_fast(xa_air_rt_pal_ffi_dot_sse(), _x_th_3);
+  [[maybe_unused]] const auto _x_th_5 = xa_append_fast(xa_air_rt_pal_ffi_dot_avx(), _x_th_4);
+  [[maybe_unused]] const auto _x_th_6 = xa_append_fast(
+    xa_air_rt_pal_ffi_expand(
+      [&]() -> AlVal {
+        [[maybe_unused]] const auto _x_th_6 = xa_air_rt_pal_ffi_f64_vectors();
+        [[maybe_unused]] const auto _x_th_7 = xa_append_fast(xa_air_rt_pal_ffi_byte_memory(), _x_th_6);
+        [[maybe_unused]] const auto _x_th_8 = xa_append_fast(xa_air_rt_pal_ffi_secret_memory(), _x_th_7);
+        [[maybe_unused]] const auto _x_th_9 = xa_append_fast(xa_air_rt_pal_ffi_wide_scalars(), _x_th_8);
+        return xa_append_fast(xa_air_rt_pal_ffi_bytes_and_strings(), _x_th_9);
+      }()
+    ),
+    _x_th_5
+  );
+  [[maybe_unused]] const auto _x_th_7 = xa_append_fast(xa_air_rt_pal_ffi_errors_and_pointers(), _x_th_6);
+  [[maybe_unused]] const auto _x_th_8 = xa_append_fast(
+    xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_strings_and_cleanup()),
+    _x_th_7
+  );
+  return xa_append_fast(xa_air_rt_pal_ffi_scalars(), _x_th_8);
 }
 
 /// Scan the remaining JSON string with bounded word loads, then copy only after validation.
@@ -13589,7 +13838,7 @@ template <typename C> inline auto al_reverse(const C& xs) {
 
 /// Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs.
 [[nodiscard]] AlVal xa_air_rt_pal_ffi_scan_routines() {
-  return xa_air_rt_pal_ffi_expand(xa_append_fast(sexp(sexp(al_sym("routine"), "rt_ffi_memcpy_raw", sexp(
+  return xa_append_fast(xa_air_rt_pal_ffi_expand(sexp(sexp(al_sym("routine"), "rt_ffi_memcpy_raw", sexp(
     sexp(al_sym("d"), al_sym("i64")),
     sexp(al_sym("s"), al_sym("i64")),
     sexp(al_sym("n"), al_sym("i64"))
@@ -14904,19 +15153,26 @@ template <typename C> inline auto al_reverse(const C& xs) {
         )
       )
     )
-  )), [&]() -> AlVal {
-    [[maybe_unused]] const auto _x_th_1 = xa_air_rt_pal_ffi_be_f32_routines();
-    [[maybe_unused]] const auto _x_th_2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), _x_th_1);
-    [[maybe_unused]] const auto _x_th_3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), _x_th_2);
-    [[maybe_unused]] const auto _x_th_4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), _x_th_3);
-    [[maybe_unused]] const auto _x_th_5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), _x_th_4);
-    [[maybe_unused]] const auto _x_th_6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), _x_th_5);
-    [[maybe_unused]] const auto _x_th_7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), _x_th_6);
-    [[maybe_unused]] const auto _x_th_8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), _x_th_7);
-    [[maybe_unused]] const auto _x_th_9 = xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), _x_th_8);
-    [[maybe_unused]] const auto _x_th_10 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), _x_th_9);
-    [[maybe_unused]] const auto _x_th_11 = xa_append_fast(xa_air_rt_pal_ffi_json_entry(), _x_th_10);
-    return xa_append_fast(xa_air_rt_pal_ffi_scan_slow_routines(), _x_th_11);
-  }()));
+  ))), [&]() -> AlVal {
+    [[maybe_unused]] const auto _x_th_1 = xa_air_rt_pal_ffi_expand(
+      [&]() -> AlVal {
+        [[maybe_unused]] const auto _x_th_1 = xa_air_rt_pal_ffi_be_f32_routines();
+        [[maybe_unused]] const auto _x_th_2 = xa_append_fast(xa_air_rt_pal_ffi_write_i64_dec_routines(), _x_th_1);
+        [[maybe_unused]] const auto _x_th_3 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_array_routines(), _x_th_2);
+        [[maybe_unused]] const auto _x_th_4 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_array_routines(), _x_th_3);
+        [[maybe_unused]] const auto _x_th_5 = xa_append_fast(xa_air_rt_pal_ffi_leb128_write_routines(), _x_th_4);
+        [[maybe_unused]] const auto _x_th_6 = xa_append_fast(xa_air_rt_pal_ffi_leb128_read_routines(), _x_th_5);
+        [[maybe_unused]] const auto _x_th_7 = xa_append_fast(xa_air_rt_pal_ffi_memeq_routines(), _x_th_6);
+        [[maybe_unused]] const auto _x_th_8 = xa_append_fast(xa_air_rt_pal_ffi_parse_i64_routines(), _x_th_7);
+        return xa_append_fast(xa_air_rt_pal_ffi_parse_f64_routines(), _x_th_8);
+      }()
+    );
+    [[maybe_unused]] const auto _x_th_2 = xa_append_fast(xa_air_rt_pal_ffi_json_long(), _x_th_1);
+    [[maybe_unused]] const auto _x_th_3 = xa_append_fast(xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_json_entry()), _x_th_2);
+    return xa_append_fast(
+      xa_air_rt_pal_ffi_expand(xa_air_rt_pal_ffi_scan_slow_routines()),
+      _x_th_3
+    );
+  }());
 }
 

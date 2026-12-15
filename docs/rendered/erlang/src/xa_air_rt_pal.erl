@@ -1,4 +1,4 @@
-% [Alien pure view (erlang) | 38 fns, 0 structs | 0 effectful]
+% [Alien pure view (erlang) | 40 fns, 0 structs | 0 effectful]
 -module(alien_mod).
 -export([xa_pal_open_flag_bit/1, xa_air_rt_pal_zeros/2, xa_air_rt_pal_concat_rev/2, xa_air_rt_pal_concat/1, xa_air_rt_pal_u64_bytes/3, xa_air_rt_pal_u64s_bytes/2, xa_air_rt_pal_data/0, xa_air_rt_pal_ext_names_loop/2, xa_air_rt_pal_import_names/0, xa_air_rt_pal_core_routines/0, xa_air_rt_pal_sync_net_routines/0, xa_air_rt_pal_compat_routines/0, xa_air_rt_pal_a64_pthread_tramp_ir/0, xa_air_rt_pal_x64_pthread_tramp_ir/0, xa_air_rt_pal_drop_fallback_tramp/2, xa_air_rt_pal_routines/0]).
 
@@ -162,43 +162,93 @@ xa_air_rt_pal_data() ->
         [data, "rt_d_lib_shutdown_msg", "string", "alien_lib: library has been shut down"]
     ].
 
+%% Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+%% seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+% local
+% !unique: Seen: !map
+% -spec xa_air_rt_pal_ext_walk(any(), any(), map(), any()) -> any().
+xa_air_rt_pal_ext_walk(Cur, Stk, Seen, Acc) ->
+    case (not (is_list(Cur) andalso Cur =/= [])) of
+        true -> case (Stk =:= nil orelse Stk =:= []) of
+            true -> Acc;
+            false -> xa_air_rt_pal_ext_walk(al_car(Stk), al_cdr(Stk), Seen, Acc)
+        end;
+        false -> case al_pairp(al_car(Cur)) of
+            true -> F = al_car(Cur),
+            H = al_car(F),
+            ExtP = (al_pairp(al_cdr(F)) andalso
+                ((H =:= 'call-ext-raw') orelse
+                    (H =:= 'call-ext-raw-void') orelse
+                    (H =:= 'call-ext') orelse
+                    (H =:= 'call-ext-void') orelse
+                    (H =:= 'call-ext-ty') orelse
+                    (H =:= 'call-ext-raw-ty'))),
+            Nm = case (not al_truthy(ExtP)) of
+                true -> nil;
+                false -> case is_list(al_nth(1, F)) of
+                    true -> al_nth(1, F);
+                    false -> case (al_pairp(al_cdr(al_cdr(F))) andalso is_list(al_nth(2, F))) of
+                        true -> al_nth(2, F);
+                        false -> nil
+                    end
+                end
+            end,
+            Nstk = case al_pairp(al_cdr(Cur)) of
+                true -> al_cons(al_cdr(Cur), Stk);
+                false -> Stk
+            end,
+            case (is_list(Nm) andalso (not maps:is_key(Nm, Seen))) of
+                true -> xa_air_rt_pal_ext_walk(al_cdr(F), Nstk, al_put(Seen, Nm, true), al_cons(Nm, Acc));
+                false ->
+                    xa_air_rt_pal_ext_walk(
+                        case is_atom(H) of
+                            true -> al_cdr(F);
+                            false -> F
+                        end,
+                        Nstk,
+                        Seen,
+                        Acc
+                    )
+            end;
+            false -> xa_air_rt_pal_ext_walk(al_cdr(Cur), Stk, Seen, Acc)
+        end
+    end.
+
+%% Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+% local
+% !unique: M: !map, -> !map
+% -spec xa_air_rt_pal_seed_seen(any(), map()) -> map().
+xa_air_rt_pal_seed_seen(Xs, M) ->
+    case (Xs =:= nil orelse Xs =:= []) of
+        true -> M;
+        false -> xa_air_rt_pal_seed_seen(al_cdr(Xs), al_put(M, al_car(Xs), true))
+    end.
+
 %% Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 %% Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 xa_air_rt_pal_ext_names_loop(Stk, Acc) ->
-    case (Stk =:= nil orelse Stk =:= []) of
-        true -> Acc;
-        false ->
-            F = al_car(Stk),
-            Rest = al_cdr(Stk),
-            case ((is_list(F) andalso F =/= []) andalso is_atom(al_car(F))) of
-                true -> Hd = al_str(al_car(F)),
-                ExtP = ((al_len(Hd) >= 8) andalso (al_sub(Hd, 0, 8) =:= "call-ext") andalso al_pairp(al_cdr(F))),
-                Nm = case (not al_truthy(ExtP)) of
-                    true -> nil;
-                    false -> case is_list(al_nth(1, F)) of
-                        true -> al_nth(1, F);
-                        false -> case (al_pairp(al_cdr(al_cdr(F))) andalso is_list(al_nth(2, F))) of
-                            true -> al_nth(2, F);
-                            false -> nil
-                        end
-                    end
-                end,
-                Acc2 = case (is_list(Nm) andalso al_null(xa_air_dual_str_mem_p(Nm, Acc))) of
-                    true -> al_cons(Nm, Acc);
-                    false -> Acc
-                end,
-                xa_air_rt_pal_ext_names_loop(xa_rev_prepend(al_cdr(F), Rest), Acc2);
-                false -> case (is_list(F) andalso F =/= []) of
-                    true -> xa_air_rt_pal_ext_names_loop(xa_rev_prepend(F, Rest), Acc);
-                    false -> xa_air_rt_pal_ext_names_loop(Rest, Acc)
-                end
-            end
-    end.
+    xa_air_rt_pal_ext_walk(Stk, nil, xa_air_rt_pal_seed_seen(Acc, #{}), Acc).
 
 %% Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 %% complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+%% Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 xa_air_rt_pal_import_names() ->
-    xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_routines(), nil).
+    xa_air_rt_pal_ext_names_loop(
+        xa_air_rt_pal_concat(
+            [
+                xa_air_rt_pal_vdso_resolver(),
+                xa_air_rt_pal_vdso_clock(),
+                xa_air_rt_pal_core_routines(),
+                xa_air_rt_pal_fs_routines(),
+                xa_air_rt_pal_sync_net_routines(),
+                xa_air_rt_pal_compat_routines(),
+                xa_air_rt_pal_mut_bytes_core(),
+                xa_air_rt_pal_mut_bytes_write(),
+                xa_air_rt_pal_lib_routines()
+            ]
+        ),
+        nil
+    ).
 
 %% Probe FSGSBASE and translate PAL open flags to native flag bits.
 % local
@@ -5071,14 +5121,12 @@ al_div(A, B) when is_integer(A), is_integer(B), B =/= 0 ->
 al_div(A, B) when is_float(A), is_float(B) ->
     A / B.
 
-al_len(nil) -> 0;
-al_len({al_vec, L}) -> length(L);
-al_len(M) when is_map(M) -> map_size(M);
-al_len(L) when is_list(L) -> length(L);
-al_len(B) when is_binary(B) -> byte_size(B).
-
-al_sub({al_vec, L}, I, J) -> {al_vec, lists:sublist(L, I + 1, J - I)};
-al_sub(L, I, J) when is_list(L) -> lists:sublist(L, I + 1, J - I).
+al_put(M, K, V) when is_map(M) -> maps:put(K, V, M);
+al_put({al_vec, L}, I, V) ->
+    Len = length(L),
+    K = case I < 0 of true -> Len + I; false -> I end,
+    {Prefix, [_ | Suffix]} = lists:split(K, L),
+    {al_vec, Prefix ++ [V | Suffix]}.
 
 al_nth(I, L) when is_list(L), I >= 0 ->
     case I < length(L) of
@@ -5096,16 +5144,6 @@ al_car(_) -> nil.
 al_cdr([_ | T]) -> T;
 al_cdr(_) -> nil.
 
-al_str(X) when is_integer(X) -> integer_to_list(X);
-al_str(X) when is_float(X) -> float_to_list(X, [{decimals, 16}, compact]);
-al_str(X) when is_atom(X) -> atom_to_list(X);
-al_str(X) when is_list(X) -> X;
-al_str(X) -> lists:flatten(io_lib:format("~p", [X])).
-
 al_pairp([_ | _]) -> true;
 al_pairp(_) -> false.
-
-al_null(nil) -> true;
-al_null([]) -> true;
-al_null(_) -> false.
 

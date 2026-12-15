@@ -1,4 +1,5 @@
-# [Alien pure view (python) | 38 fns, 0 structs | 0 effectful]
+# [Alien pure view (python) | 40 fns, 0 structs | 0 effectful]
+from __future__ import annotations
 # Alien semantics helpers used below
 class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare symbols by name (never equal to a string)
     __slots__ = ("name",)
@@ -7,7 +8,10 @@ class _AlSym:  # an Alien symbol: interned by name, so == / is / case compare sy
 _al_syms = {}
 def sym(s): return _al_syms.setdefault(s, _AlSym(s))
 def al_truthy(x): return x is not None and x is not False  # only nil is false (0, "", [] are true)
-def al_bool(x): return True if x else None  # Alien predicates return True or None (nil)
+def al_eq(a, b):  # eq: identity (integers by value; bool != int, int != float); returns True or None
+    if a is b: return True
+    if (a is None or a is False) and (b is None or b is False): return True
+    return True if (type(a) is int and type(b) is int and a == b) else None
 def al_equal(a, b):  # equal: structural (bool != int, int != float, NaN != NaN, type-exact dict keys); returns True or None
     if (a is None or a is False) and (b is None or b is False): return True
     if type(a) is not type(b): return None
@@ -30,11 +34,6 @@ def al_div(a, b):  # integers: floored division; floats: IEEE 754 division; mixi
             return float("-inf") if ((a < 0.0) != (str(b) == "-0.0")) else float("inf")
         return a / b
     raise TypeError("Cannot mix integer and float operands")
-def al_len(v):  # len: nil -> 0, strings are byte strings (UTF-8 length), vectors/lists by element count
-    return 0 if v is None else (len(v.encode("utf-8", "surrogateescape")) if isinstance(v, str) else len(v))
-def al_sub(s, i, j):  # sub: byte-string slice; bytes that are not valid UTF-8 are kept as surrogate escapes
-    if not isinstance(s, str): return s[i:j]
-    return s.encode("utf-8", "surrogateescape")[i:j].decode("utf-8", "surrogateescape")
 
 # Return the canonical PAL open-flag bit for the named flag (for cross-target translation).
 def xa_pal_open_flag_bit(name):
@@ -181,29 +180,73 @@ def xa_air_rt_pal_data():
         [sym("data"), "rt_d_lib_shutdown_msg", "string", "alien_lib: library has been shut down"]
     ]
 
+# Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+# seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+# local
+# !unique: seen: !map
+def xa_air_rt_pal_ext_walk(cur, stk, seen: dict[Any, Any], acc):
+    if (not pairp(cur)):
+        if (stk is None):
+            return acc
+        else:
+            return xa_air_rt_pal_ext_walk(head(stk), tail(stk), seen, acc)
+    elif pairp(head(cur)):
+        f = head(cur)
+        h = head(f)
+        ext_p = (
+            pairp(tail(f)) and
+            (
+                al_eq(h, sym("call-ext-raw")) or
+                (
+                    al_eq(h, sym("call-ext-raw-void")) or
+                    (
+                        al_eq(h, sym("call-ext")) or
+                        (
+                            al_eq(h, sym("call-ext-void")) or
+                            (al_eq(h, sym("call-ext-ty")) or al_eq(h, sym("call-ext-raw-ty")))
+                        )
+                    )
+                )
+            )
+        )
+        nm = (None if (not al_truthy(ext_p)) else (nth(1, f) if stringp(nth(1, f)) else (nth(2, f) if (pairp(tail(tail(f))) and stringp(nth(2, f))) else None)))
+        nstk = (cons(tail(cur), stk) if pairp(tail(cur)) else stk)
+        if (stringp(nm) and (not (nm in seen))):
+            return xa_air_rt_pal_ext_walk(tail(f), nstk, map_put(seen, nm, True), cons(nm, acc))
+        else:
+            return xa_air_rt_pal_ext_walk((tail(f) if symbolp(h) else f), nstk, seen, acc)
+    else:
+        return xa_air_rt_pal_ext_walk(tail(cur), stk, seen, acc)
+
+# Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+# local
+# !unique: m: !map, -> !map
+def xa_air_rt_pal_seed_seen(xs, m: dict[Any, Any]) -> dict[Any, Any]:
+    if (xs is None):
+        return m
+    else:
+        return xa_air_rt_pal_seed_seen(tail(xs), map_put(m, head(xs), True))
+
 # Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 # Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 def xa_air_rt_pal_ext_names_loop(stk, acc):
-    if (stk is None):
-        return acc
-    else:
-        f = head(stk)
-        rest = tail(stk)
-        if (pairp(f) and symbolp(head(f))):
-            hd = str(head(f))
-            ext_p = (al_bool((al_len(hd) >= 8)) and (al_equal(al_sub(hd, 0, 8), "call-ext") and pairp(tail(f))))
-            nm = (None if (not al_truthy(ext_p)) else (nth(1, f) if stringp(nth(1, f)) else (nth(2, f) if (pairp(tail(tail(f))) and stringp(nth(2, f))) else None)))
-            acc2 = (cons(nm, acc) if (stringp(nm) and (xa_air_dual_str_mem_p(nm, acc) is None)) else acc)
-            return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(tail(f), rest), acc2)
-        elif pairp(f):
-            return xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc)
-        else:
-            return xa_air_rt_pal_ext_names_loop(rest, acc)
+    return xa_air_rt_pal_ext_walk(stk, None, xa_air_rt_pal_seed_seen(acc, {}), acc)
 
 # Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 # complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+# Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 def xa_air_rt_pal_import_names():
-    return xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_routines(), None)
+    return xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_concat([
+        xa_air_rt_pal_vdso_resolver(),
+        xa_air_rt_pal_vdso_clock(),
+        xa_air_rt_pal_core_routines(),
+        xa_air_rt_pal_fs_routines(),
+        xa_air_rt_pal_sync_net_routines(),
+        xa_air_rt_pal_compat_routines(),
+        xa_air_rt_pal_mut_bytes_core(),
+        xa_air_rt_pal_mut_bytes_write(),
+        xa_air_rt_pal_lib_routines()
+    ]), None)
 
 # Probe FSGSBASE and translate PAL open flags to native flag bits.
 # local

@@ -105,31 +105,49 @@
     (list 'data "rt_d_lib_stopping_msg" "string" "alien_lib: library is shutting down")
     (list 'data "rt_d_lib_shutdown_msg" "string" "alien_lib: library has been shut down")))
 
+;; Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+;; seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+(def- xa-air-rt-pal-ext-walk (cur stk (seen !map) acc)
+  (cond
+    ((not (pairp cur))
+     (if (null stk) acc (xa-air-rt-pal-ext-walk (car stk) (cdr stk) seen acc)))
+    ((pairp (car cur))
+     (let* ((f (car cur))
+            (h (car f))
+            (ext-p (and (pairp (cdr f))
+                        (or (eq h 'call-ext-raw) (eq h 'call-ext-raw-void)
+                            (eq h 'call-ext) (eq h 'call-ext-void)
+                            (eq h 'call-ext-ty) (eq h 'call-ext-raw-ty))))
+            (nm (cond
+                  ((not ext-p) nil)
+                  ((stringp (nth 1 f)) (nth 1 f))
+                  ((and (pairp (cdr (cdr f))) (stringp (nth 2 f))) (nth 2 f))
+                  (t nil)))
+            (nstk (if (pairp (cdr cur)) (cons (cdr cur) stk) stk)))
+       (if (and (stringp nm) (not (has seen nm)))
+         (xa-air-rt-pal-ext-walk (cdr f) nstk (put seen nm t) (cons nm acc))
+         (xa-air-rt-pal-ext-walk (if (symbolp h) (cdr f) f) nstk seen acc))))
+    (t (xa-air-rt-pal-ext-walk (cdr cur) stk seen acc))))
+
+;; Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+(def- xa-air-rt-pal-seed-seen (xs (m !map)) -> !map
+  (if (null xs) m (xa-air-rt-pal-seed-seen (cdr xs) (put m (car xs) t))))
+
 ;; Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 ;; Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 (def xa-air-rt-pal-ext-names-loop (stk acc)
-  (if (null stk)
-    acc
-    (let ((f (car stk))
-          (rest (cdr stk)))
-      (cond
-        ((and (pairp f) (symbolp (car f)))
-         (let* ((hd (str (car f)))
-                (ext-p (and (fx>= (len hd) 8) (equal (sub hd 0 8) "call-ext") (pairp (cdr f))))
-                (nm (cond
-                      ((not ext-p) nil)
-                      ((stringp (nth 1 f)) (nth 1 f))
-                      ((and (pairp (cdr (cdr f))) (stringp (nth 2 f))) (nth 2 f))
-                      (t nil)))
-                (acc2 (if (and (stringp nm) (null (xa-air-dual-str-mem-p nm acc))) (cons nm acc) acc)))
-           (xa-air-rt-pal-ext-names-loop (xa-rev-prepend (cdr f) rest) acc2)))
-        ((pairp f) (xa-air-rt-pal-ext-names-loop (xa-rev-prepend f rest) acc))
-        (t (xa-air-rt-pal-ext-names-loop rest acc))))))
+  (xa-air-rt-pal-ext-walk stk nil (xa-air-rt-pal-seed-seen acc (map)) acc))
 
 ;; Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 ;; complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+;; Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 (def xa-air-rt-pal-import-names ()
-  (xa-air-rt-pal-ext-names-loop (xa-air-rt-pal-routines) nil))
+  (xa-air-rt-pal-ext-names-loop
+    (xa-air-rt-pal-concat
+      (list (xa-air-rt-pal-vdso-resolver) (xa-air-rt-pal-vdso-clock) (xa-air-rt-pal-core-routines)
+            (xa-air-rt-pal-fs-routines) (xa-air-rt-pal-sync-net-routines) (xa-air-rt-pal-compat-routines)
+            (xa-air-rt-pal-mut-bytes-core) (xa-air-rt-pal-mut-bytes-write) (xa-air-rt-pal-lib-routines)))
+    nil))
 
 ;; Probe FSGSBASE and translate PAL open flags to native flag bits.
 (def- xa-air-rt-pal-core-open-flags ()

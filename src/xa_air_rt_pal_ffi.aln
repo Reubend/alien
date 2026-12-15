@@ -488,11 +488,12 @@
             (ret s)))))
    ))
 
-;; Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution.
-(def- xa-air-rt-pairs-map (pairs m)
-  (if (null pairs)
-    m
-    (xa-air-rt-pairs-map (cdr pairs) (put m (car (car pairs)) (cons t (cdr (car pairs)))))))
+;; Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss.
+(def- xa-air-rt-alist-val (el ps)
+  (cond
+    ((null ps) el)
+    ((eq el (car (car ps))) (cdr (car ps)))
+    (t (xa-air-rt-alist-val el (cdr ps)))))
 
 ;; Reverse proper list `xs` onto improper or proper tail `tail` in one tail-recursive pass.
 (def- xa-air-rt-rev-tail (xs tail)
@@ -500,44 +501,96 @@
     tail
     (xa-air-rt-rev-tail (cdr xs) (cons (car xs) tail))))
 
-;; Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
-;; Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
-(def- xa-air-rt-sub-walk (stk m)
-  (let* ((fr (car stk))
-         (pending (car fr))
-         (done (cdr fr)))
-    (cond
-      ((not (pairp pending))
-       (let* ((thit (if (and (not (null pending)) (symbolp pending)) (get m pending) nil))
-              (tail (if (null thit) pending (cdr thit)))
-              (built (xa-air-rt-rev-tail done tail)))
-         (if (null (cdr stk))
-           built
-           (let ((up (car (cdr stk))))
-             (xa-air-rt-sub-walk (cons (cons (car up) (cons built (cdr up))) (cdr (cdr stk))) m)))))
-      ((pairp (car pending))
-       (xa-air-rt-sub-walk
-         (cons (cons (car pending) nil) (cons (cons (cdr pending) done) (cdr stk)))
-         m))
-      (t
-       (let* ((el (car pending))
-              (hit (if (symbolp el) (get m el) nil))
-              (nel (if (null hit) el (cdr hit))))
-         (xa-air-rt-sub-walk (cons (cons (cdr pending) (cons nel done)) (cdr stk)) m))))))
+;; Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+;; (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
+(def- xa-air-rt-sub1-walk (pending done stk k v)
+  (cond
+    ((not (pairp pending))
+     (let ((built (xa-air-rt-rev-tail done (if (eq pending k) v pending))))
+       (if (null stk)
+         built
+         (let ((up (car stk)))
+           (xa-air-rt-sub1-walk (car up) (cons built (cdr up)) (cdr stk) k v)))))
+    ((pairp (car pending))
+     (xa-air-rt-sub1-walk (car pending) nil (cons (cons (cdr pending) done) stk) k v))
+    (t
+     (let ((el (car pending)))
+       (xa-air-rt-sub1-walk (cdr pending) (cons (if (eq el k) v el) done) stk k v)))))
 
-;; Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass.
+;; Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+(def- xa-air-rt-sub2-walk (pending done stk k1 v1 k2 v2)
+  (cond
+    ((not (pairp pending))
+     (let* ((tail (cond ((eq pending k1) v1) ((eq pending k2) v2) (t pending)))
+            (built (xa-air-rt-rev-tail done tail)))
+       (if (null stk)
+         built
+         (let ((up (car stk)))
+           (xa-air-rt-sub2-walk (car up) (cons built (cdr up)) (cdr stk) k1 v1 k2 v2)))))
+    ((pairp (car pending))
+     (xa-air-rt-sub2-walk (car pending) nil (cons (cons (cdr pending) done) stk) k1 v1 k2 v2))
+    (t
+     (let* ((el (car pending))
+            (nel (cond ((eq el k1) v1) ((eq el k2) v2) (t el))))
+       (xa-air-rt-sub2-walk (cdr pending) (cons nel done) stk k1 v1 k2 v2)))))
+
+;; Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+(def- xa-air-rt-sub3-walk (pending done stk k1 v1 k2 v2 k3 v3)
+  (cond
+    ((not (pairp pending))
+     (let* ((tail (cond ((eq pending k1) v1) ((eq pending k2) v2) ((eq pending k3) v3) (t pending)))
+            (built (xa-air-rt-rev-tail done tail)))
+       (if (null stk)
+         built
+         (let ((up (car stk)))
+           (xa-air-rt-sub3-walk (car up) (cons built (cdr up)) (cdr stk) k1 v1 k2 v2 k3 v3)))))
+    ((pairp (car pending))
+     (xa-air-rt-sub3-walk (car pending) nil (cons (cons (cdr pending) done) stk) k1 v1 k2 v2 k3 v3))
+    (t
+     (let* ((el (car pending))
+            (nel (cond ((eq el k1) v1) ((eq el k2) v2) ((eq el k3) v3) (t el))))
+       (xa-air-rt-sub3-walk (cdr pending) (cons nel done) stk k1 v1 k2 v2 k3 v3)))))
+
+;; Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+;; in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+(def- xa-air-rt-sub-walk (pending done stk ps)
+  (cond
+    ((not (pairp pending))
+     (let* ((tail (if (and (not (null pending)) (symbolp pending)) (xa-air-rt-alist-val pending ps) pending))
+            (built (xa-air-rt-rev-tail done tail)))
+       (if (null stk)
+         built
+         (let ((up (car stk)))
+           (xa-air-rt-sub-walk (car up) (cons built (cdr up)) (cdr stk) ps)))))
+    ((pairp (car pending))
+     (xa-air-rt-sub-walk (car pending) nil (cons (cons (cdr pending) done) stk) ps))
+    (t
+     (let* ((el (car pending))
+            (nel (if (symbolp el) (xa-air-rt-alist-val el ps) el)))
+       (xa-air-rt-sub-walk (cdr pending) (cons nel done) stk ps)))))
+
+;; Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
 (def xa-air-rt-pal-ffi-sub (form pairs)
-  (if (null pairs)
-    form
-    (car (xa-air-rt-sub-walk (list (cons (list form) nil)) (xa-air-rt-pairs-map pairs (map))))))
+  (cond
+    ((null pairs) form)
+    ((not (pairp form)) (if (symbolp form) (xa-air-rt-alist-val form (reverse pairs)) form))
+    ((null (cdr pairs))
+     (let ((p1 (car pairs))) (xa-air-rt-sub1-walk form nil nil (car p1) (cdr p1))))
+    ((null (cdr (cdr pairs)))
+     (let ((p1 (car pairs)) (p2 (car (cdr pairs))))
+       (xa-air-rt-sub2-walk form nil nil (car p2) (cdr p2) (car p1) (cdr p1))))
+    ((null (cdr (cdr (cdr pairs))))
+     (let ((p1 (car pairs)) (p2 (car (cdr pairs))) (p3 (car (cdr (cdr pairs)))))
+       (xa-air-rt-sub3-walk form nil nil (car p3) (cdr p3) (car p2) (cdr p2) (car p1) (cdr p1))))
+    (t (xa-air-rt-sub-walk form nil nil (reverse pairs)))))
 
-;; Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`.
-(def- xa-air-rt-zip-map (keys vals m)
+;; Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`.
+(def- xa-air-rt-zip-alist (keys vals acc)
   (if (or (null keys) (null vals))
-    m
-    (xa-air-rt-zip-map (cdr keys) (cdr vals) (put m (car keys) (cons t (car vals))))))
+    acc
+    (xa-air-rt-zip-alist (cdr keys) (cdr vals) (cons (cons (car keys) (car vals)) acc))))
 
-;; Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+;; Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
 ;; A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
 ;; indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 (def xa-air-rt-sub-rows (tmpl keys rows acc)
@@ -551,16 +604,57 @@
                    r0)))
       (if (not (= (len vals) klen))
         (error "xa-air-rt-sub-rows: row arity mismatch")
-        (xa-air-rt-sub-rows tmpl keys (cdr rows)
-          (cons (car (xa-air-rt-sub-walk (list (cons (list tmpl) nil)) (xa-air-rt-zip-map keys vals (map)))) acc))))))
+        (let ((built (cond
+                       ((not (pairp tmpl)) (if (symbolp tmpl) (xa-air-rt-alist-val tmpl (xa-air-rt-zip-alist keys vals nil)) tmpl))
+                       ((fx= klen 1) (xa-air-rt-sub1-walk tmpl nil nil (car keys) (car vals)))
+                       ((fx= klen 2)
+                        (xa-air-rt-sub2-walk tmpl nil nil (nth 1 keys) (nth 1 vals) (car keys) (car vals)))
+                       ((fx= klen 3)
+                        (xa-air-rt-sub3-walk tmpl nil nil (nth 2 keys) (nth 2 vals) (nth 1 keys) (nth 1 vals)
+                          (car keys) (car vals)))
+                       (t (xa-air-rt-sub-walk tmpl nil nil (xa-air-rt-zip-alist keys vals nil))))))
+          (xa-air-rt-sub-rows tmpl keys (cdr rows) (cons built acc)))))))
+
+;; Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).
+(def- xa-air-rt-ffi-exp-walk (pending done stk sb nul oob ovf)
+  (cond
+    ((not (pairp pending))
+     (let* ((tail (cond
+                    ((eq pending '__SB__) sb)
+                    ((eq pending '__NUL__) nul)
+                    ((eq pending '__OOB__) oob)
+                    ((eq pending '__OVF__) ovf)
+                    (t pending)))
+            (built (xa-air-rt-rev-tail done tail)))
+       (if (null stk)
+         built
+         (let ((up (car stk)))
+           (xa-air-rt-ffi-exp-walk (car up) (cons built (cdr up)) (cdr stk) sb nul oob ovf)))))
+    ((pairp (car pending))
+     (xa-air-rt-ffi-exp-walk (car pending) nil (cons (cons (cdr pending) done) stk) sb nul oob ovf))
+    (t
+     (let* ((el (car pending))
+            (nel (cond
+                   ((eq el '__SB__) sb)
+                   ((eq el '__NUL__) nul)
+                   ((eq el '__OOB__) oob)
+                   ((eq el '__OVF__) ovf)
+                   (t el))))
+       (xa-air-rt-ffi-exp-walk (cdr pending) (cons nel done) stk sb nul oob ovf)))))
 
 ;; Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 (def- xa-air-rt-pal-ffi-expand (forms)
-  (xa-air-rt-pal-ffi-sub forms
-    '((__SB__ . (if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val")))
-      (__NUL__ . (progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_null_ptr")) (ret (nil))))
-      (__OOB__ . (progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_oob")) (ret (nil))))
-      (__OVF__ . (progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_int_ovf")) (ret (nil)))))))
+  (let ((sb '(if (== (tc-load sandbox) 2) (tailcall "rt_ffi_sb_cap_val")))
+        (nul '(progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_null_ptr")) (ret (nil))))
+        (oob '(progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_oob")) (ret (nil))))
+        (ovf '(progn (call-void "rt_ffi_trap_msg" (data "rt_d_ffi_int_ovf")) (ret (nil)))))
+    (cond
+      ((pairp forms) (xa-air-rt-ffi-exp-walk forms nil nil sb nul oob ovf))
+      ((eq forms '__SB__) sb)
+      ((eq forms '__NUL__) nul)
+      ((eq forms '__OOB__) oob)
+      ((eq forms '__OVF__) ovf)
+      (t forms))))
 
 ;; Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`.
 (def- xa-air-rt-pal-ffi-scalar-list (specs acc)
@@ -1591,22 +1685,24 @@
 ;; air-lower emits ahead of every extern-c call and ffi-callback address. ffi-ptr-add, ffi-null-ptr, ffi-ptr-null?
 ;; and the scalar marshalers only compute, compare or convert integers and floats.
 (def xa-air-rt-pal-ffi-routines ()
-  (xa-air-rt-pal-ffi-expand
-    (->> (xa-air-rt-pal-ffi-fd-buffers)
-      (xa-append-fast (xa-air-rt-pal-ffi-state))
-      (xa-append-fast (xa-air-rt-pal-ffi-dot-and-allocation))
-      (xa-append-fast (xa-air-rt-pal-ffi-dot-norm-sse))
-      (xa-append-fast (xa-air-rt-pal-ffi-dot-norm-avx))
-      (xa-append-fast (xa-air-rt-pal-ffi-dot-sse))
-      (xa-append-fast (xa-air-rt-pal-ffi-dot-avx))
-      (xa-append-fast (xa-air-rt-pal-ffi-f64-vectors))
-      (xa-append-fast (xa-air-rt-pal-ffi-byte-memory))
-      (xa-append-fast (xa-air-rt-pal-ffi-secret-memory))
-      (xa-append-fast (xa-air-rt-pal-ffi-wide-scalars))
-      (xa-append-fast (xa-air-rt-pal-ffi-bytes-and-strings))
-      (xa-append-fast (xa-air-rt-pal-ffi-errors-and-pointers))
-      (xa-append-fast (xa-air-rt-pal-ffi-strings-and-cleanup))
-      (xa-append-fast (xa-air-rt-pal-ffi-scalars)))))
+  (->> (xa-air-rt-pal-ffi-expand
+         (->> (xa-air-rt-pal-ffi-fd-buffers)
+           (xa-append-fast (xa-air-rt-pal-ffi-state))
+           (xa-append-fast (xa-air-rt-pal-ffi-dot-and-allocation))))
+    (xa-append-fast (xa-air-rt-pal-ffi-dot-norm-sse))
+    (xa-append-fast (xa-air-rt-pal-ffi-dot-norm-avx))
+    (xa-append-fast (xa-air-rt-pal-ffi-dot-sse))
+    (xa-append-fast (xa-air-rt-pal-ffi-dot-avx))
+    (xa-append-fast
+      (xa-air-rt-pal-ffi-expand
+        (->> (xa-air-rt-pal-ffi-f64-vectors)
+          (xa-append-fast (xa-air-rt-pal-ffi-byte-memory))
+          (xa-append-fast (xa-air-rt-pal-ffi-secret-memory))
+          (xa-append-fast (xa-air-rt-pal-ffi-wide-scalars))
+          (xa-append-fast (xa-air-rt-pal-ffi-bytes-and-strings)))))
+    (xa-append-fast (xa-air-rt-pal-ffi-errors-and-pointers))
+    (xa-append-fast (xa-air-rt-pal-ffi-expand (xa-air-rt-pal-ffi-strings-and-cleanup)))
+    (xa-append-fast (xa-air-rt-pal-ffi-scalars))))
 
 ;; Scan the remaining JSON string with bounded word loads, then copy only after validation.
 (def- xa-air-rt-pal-ffi-json-long ()
@@ -2611,9 +2707,9 @@
 
 ;; Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs.
 (def xa-air-rt-pal-ffi-scan-routines ()
-  (xa-air-rt-pal-ffi-expand
-    (xa-append-fast
-    '(
+  (xa-append-fast
+    (xa-air-rt-pal-ffi-expand
+      '(
       ;; Internal non-overlapping raw memcpy (n in [0, 256 MiB] fits 61-bit fixnum directly); runtime callee loads before storing up to 64B.
       (routine "rt_ffi_memcpy_raw" ((d i64) (s i64) (n i64)) -> (val)
         (attrs noguard)
@@ -2741,16 +2837,19 @@
                   (let ((b0 i64 (load i64 sp 0)) (b1 i64 (load i64 sp (- n 8))))
                     (store i64 dp 0 b0) (store i64 dp (- n 8) b1) (ret (fix-word (shl n 3))))))
               (tailcall "rt_ffi_memcpy_raw" d s n)))))
-     )
-    (->> (xa-air-rt-pal-ffi-be-f32-routines)
-      (xa-append-fast (xa-air-rt-pal-ffi-write-i64-dec-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-leb128-write-array-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-leb128-read-array-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-leb128-write-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-leb128-read-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-memeq-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-parse-i64-routines))
-      (xa-append-fast (xa-air-rt-pal-ffi-parse-f64-routines))
+     ))
+    (->> (xa-air-rt-pal-ffi-expand
+           (->> (xa-air-rt-pal-ffi-be-f32-routines)
+             (xa-append-fast (xa-air-rt-pal-ffi-write-i64-dec-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-leb128-write-array-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-leb128-read-array-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-leb128-write-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-leb128-read-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-memeq-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-parse-i64-routines))
+             (xa-append-fast (xa-air-rt-pal-ffi-parse-f64-routines))))
       (xa-append-fast (xa-air-rt-pal-ffi-json-long))
-      (xa-append-fast (xa-air-rt-pal-ffi-json-entry))
-      (xa-append-fast (xa-air-rt-pal-ffi-scan-slow-routines))))))
+      (xa-append-fast
+        (xa-air-rt-pal-ffi-expand (xa-air-rt-pal-ffi-json-entry)))
+      (xa-append-fast
+        (xa-air-rt-pal-ffi-expand (xa-air-rt-pal-ffi-scan-slow-routines))))))

@@ -1,4 +1,4 @@
-// [Alien pure view (go) | 41 fns, 0 structs | 0 effectful]
+// [Alien pure view (go) | 45 fns, 0 structs | 0 effectful]
 package alien
 
 // Alien semantics helpers used below
@@ -58,16 +58,6 @@ func alLen(v any) int64 {
 func alCons(h, t any) AlPair { return AlPair{Head: h, Tail: t} }
 func alHead(x any) any { return x.(AlPair).Head }
 func alTail(x any) any { return x.(AlPair).Tail }
-func alGet(m any, k any) any { if mp, ok := m.(map[any]any); ok { return mp[k] }; panic("get: expected map[any]any") }
-func alPut(m any, k, v any) any {
-	if mp, ok := m.(map[any]any); ok {
-		out := make(map[any]any, len(mp)+1)
-		for mk, mv := range mp { out[mk] = mv }
-		out[k] = v
-		return out
-	}
-	return m
-}
 
 // Enforce the foreign-memory capability gate and marshal scalar values.
 // local
@@ -1672,16 +1662,15 @@ func xaAirRtPalFfiBytesAndStrings() any {
 	}
 }
 
-// Insert `(sym . val)` pairs into a boxed-entry lookup map `(sym -> (t . val))` for single-lookup substitution.
+// Look up interned symbol `el` in a small `(sym . val)` alist via pointer `eq`, returning `el` unchanged on miss.
 // local
-func xaAirRtPairsMap(pairs any, m any) any {
-	if (pairs == nil) {
-		return m
+func xaAirRtAlistVal(el any, ps any) any {
+	if (ps == nil) {
+		return el
+	} else if alEq(el, alHead(alHead(ps))) {
+		return alTail(alHead(ps))
 	} else {
-		return xaAirRtPairsMap(
-			alTail(pairs),
-			alPut(m, alHead(alHead(pairs)), alCons(true, alTail(alHead(pairs)))),
-		)
+		return xaAirRtAlistVal(el, alTail(ps))
 	}
 }
 
@@ -1695,56 +1684,198 @@ func xaAirRtRevTail(xs any, tail any) any {
 	}
 }
 
-// Single-pass explicit-stack tree substitution over boxed-entry map `m` (each frame is `(pending . done-rev)`).
-// Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+// Single-pass explicit-stack substitution for a single `(k . v)` pair with `pending` and `done` kept in registers
+// (1 cons + 1 pointer `eq` per atom; zero stack-frame re-boxing, zero map allocation).
 // local
-func xaAirRtSubWalk(stk any, m any) any {
-	fr := alHead(stk)
-	pending := alHead(fr)
-	done := alTail(fr)
+func xaAirRtSub1Walk(pending any, done any, stk any, k any, v any) any {
 	if (!pairp(pending)) {
-		thit := func() any { if ((!(pending == nil)) && symbolp(pending)) { return alGet(m, pending) }; return nil }()
-		tail := func() any { if (thit == nil) { return pending }; return alTail(thit) }()
-		built := xaAirRtRevTail(done, tail)
-		if (alTail(stk) == nil) {
+		built := xaAirRtRevTail(done, func() any { if alEq(pending, k) { return v }; return pending }())
+		if (stk == nil) {
 			return built
 		} else {
-			up := alHead(alTail(stk))
-			return xaAirRtSubWalk(alCons(alCons(alHead(up), alCons(built, alTail(up))), alTail(alTail(stk))), m)
+			up := alHead(stk)
+			return xaAirRtSub1Walk(alHead(up), alCons(built, alTail(up)), alTail(stk), k, v)
 		}
 	} else if pairp(alHead(pending)) {
-		return xaAirRtSubWalk(
-			alCons(alCons(alHead(pending), nil), alCons(alCons(alTail(pending), done), alTail(stk))),
-			m,
+		return xaAirRtSub1Walk(alHead(pending), nil, alCons(alCons(alTail(pending), done), stk), k, v)
+	} else {
+		el := alHead(pending)
+		return xaAirRtSub1Walk(
+			alTail(pending),
+			alCons(func() any { if alEq(el, k) { return v }; return el }(), done),
+			stk,
+			k,
+			v,
+		)
+	}
+}
+
+// Single-pass explicit-stack substitution for 2 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+func xaAirRtSub2Walk(pending any, done any, stk any, k1 any, v1 any, k2 any, v2 any) any {
+	if (!pairp(pending)) {
+		tail := func() any {
+			if alEq(pending, k1) {
+				return v1
+			} else if alEq(pending, k2) {
+				return v2
+			} else {
+				return pending
+			}
+		}()
+		built := xaAirRtRevTail(done, tail)
+		if (stk == nil) {
+			return built
+		} else {
+			up := alHead(stk)
+			return xaAirRtSub2Walk(alHead(up), alCons(built, alTail(up)), alTail(stk), k1, v1, k2, v2)
+		}
+	} else if pairp(alHead(pending)) {
+		return xaAirRtSub2Walk(
+			alHead(pending),
+			nil,
+			alCons(alCons(alTail(pending), done), stk),
+			k1,
+			v1,
+			k2,
+			v2,
 		)
 	} else {
 		el := alHead(pending)
-		hit := func() any { if symbolp(el) { return alGet(m, el) }; return nil }()
-		nel := func() any { if (hit == nil) { return el }; return alTail(hit) }()
-		return xaAirRtSubWalk(alCons(alCons(alTail(pending), alCons(nel, done)), alTail(stk)), m)
+		nel := func() any {
+			if alEq(el, k1) {
+				return v1
+			} else if alEq(el, k2) {
+				return v2
+			} else {
+				return el
+			}
+		}()
+		return xaAirRtSub2Walk(alTail(pending), alCons(nel, done), stk, k1, v1, k2, v2)
 	}
 }
 
-// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass.
+// Single-pass explicit-stack substitution for 3 `(k . v)` pairs kept in registers (zero alist/symbolp/map overhead).
+// local
+func xaAirRtSub3Walk(pending any, done any, stk any, k1 any, v1 any, k2 any, v2 any, k3 any, v3 any) any {
+	if (!pairp(pending)) {
+		tail := func() any {
+			if alEq(pending, k1) {
+				return v1
+			} else if alEq(pending, k2) {
+				return v2
+			} else if alEq(pending, k3) {
+				return v3
+			} else {
+				return pending
+			}
+		}()
+		built := xaAirRtRevTail(done, tail)
+		if (stk == nil) {
+			return built
+		} else {
+			up := alHead(stk)
+			return xaAirRtSub3Walk(alHead(up), alCons(built, alTail(up)), alTail(stk), k1, v1, k2, v2, k3, v3)
+		}
+	} else if pairp(alHead(pending)) {
+		return xaAirRtSub3Walk(
+			alHead(pending),
+			nil,
+			alCons(alCons(alTail(pending), done), stk),
+			k1,
+			v1,
+			k2,
+			v2,
+			k3,
+			v3,
+		)
+	} else {
+		el := alHead(pending)
+		nel := func() any {
+			if alEq(el, k1) {
+				return v1
+			} else if alEq(el, k2) {
+				return v2
+			} else if alEq(el, k3) {
+				return v3
+			} else {
+				return el
+			}
+		}()
+		return xaAirRtSub3Walk(alTail(pending), alCons(nel, done), stk, k1, v1, k2, v2, k3, v3)
+	}
+}
+
+// Single-pass explicit-stack tree substitution over `(sym . val)` alist `ps` via pointer `eq` with `pending`/`done`
+// in registers. Handles both proper lists and improper (dotted) pairs without recursing into substituted values.
+// local
+func xaAirRtSubWalk(pending any, done any, stk any, ps any) any {
+	if (!pairp(pending)) {
+		tail := func() any { if ((!(pending == nil)) && symbolp(pending)) { return xaAirRtAlistVal(pending, ps) }; return pending }()
+		built := xaAirRtRevTail(done, tail)
+		if (stk == nil) {
+			return built
+		} else {
+			up := alHead(stk)
+			return xaAirRtSubWalk(alHead(up), alCons(built, alTail(up)), alTail(stk), ps)
+		}
+	} else if pairp(alHead(pending)) {
+		return xaAirRtSubWalk(alHead(pending), nil, alCons(alCons(alTail(pending), done), stk), ps)
+	} else {
+		el := alHead(pending)
+		nel := func() any { if symbolp(el) { return xaAirRtAlistVal(el, ps) }; return el }()
+		return xaAirRtSubWalk(alTail(pending), alCons(nel, done), stk, ps)
+	}
+}
+
+// Substitute every `(sym . val)` pair in `pairs` throughout `form` in a single pass (last-wins on duplicate keys).
 func xaAirRtPalFfiSub(form any, pairs any) any {
 	if (pairs == nil) {
 		return form
+	} else if (!pairp(form)) {
+		if symbolp(form) {
+			return xaAirRtAlistVal(form, reverse(pairs))
+		} else {
+			return form
+		}
+	} else if (alTail(pairs) == nil) {
+		p1 := alHead(pairs)
+		return xaAirRtSub1Walk(form, nil, nil, alHead(p1), alTail(p1))
+	} else if (alTail(alTail(pairs)) == nil) {
+		p1 := alHead(pairs)
+		p2 := alHead(alTail(pairs))
+		return xaAirRtSub2Walk(form, nil, nil, alHead(p2), alTail(p2), alHead(p1), alTail(p1))
+	} else if (alTail(alTail(alTail(pairs))) == nil) {
+		p1 := alHead(pairs)
+		p2 := alHead(alTail(pairs))
+		p3 := alHead(alTail(alTail(pairs)))
+		return xaAirRtSub3Walk(
+			form,
+			nil,
+			nil,
+			alHead(p3),
+			alTail(p3),
+			alHead(p2),
+			alTail(p2),
+			alHead(p1),
+			alTail(p1),
+		)
 	} else {
-		return alHead(xaAirRtSubWalk([]any{alCons([]any{form}, nil)}, xaAirRtPairsMap(pairs, map[any]any{})))
+		return xaAirRtSubWalk(form, nil, nil, reverse(pairs))
 	}
 }
 
-// Pair parallel lists `keys` and `vals` into a boxed-entry lookup map for `xa-air-rt-sub-walk`.
+// Pair parallel lists `keys` and `vals` into a `(sym . val)` alist in last-wins order for `xa-air-rt-sub-walk`.
 // local
-func xaAirRtZipMap(keys any, vals any, m any) any {
+func xaAirRtZipAlist(keys any, vals any, acc any) any {
 	if ((keys == nil) || (vals == nil)) {
-		return m
+		return acc
 	} else {
-		return xaAirRtZipMap(alTail(keys), alTail(vals), alPut(m, alHead(keys), alCons(true, alHead(vals))))
+		return xaAirRtZipAlist(alTail(keys), alTail(vals), alCons(alCons(alHead(keys), alHead(vals)), acc))
 	}
 }
 
-// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass.
+// Instantiate `tmpl` once per value row in `rows` by substituting `keys` -> row values in a single pass (last-wins).
 // A row with one extra leading `routine` tag before a string routine name drops that tag so `sync-doc-links`
 // indexes `(routine "<name>"` without colliding with a legitimate `routine` value; mismatched arity fails closed.
 func xaAirRtSubRows(tmpl any, keys any, rows any, acc any) any {
@@ -1767,48 +1898,127 @@ func xaAirRtSubRows(tmpl any, keys any, rows any, acc any) any {
 		if (!(alLen(vals) == klen)) {
 			panic("xa-air-rt-sub-rows: row arity mismatch")
 		} else {
-			return xaAirRtSubRows(
-				tmpl,
-				keys,
-				alTail(rows),
-				alCons(alHead(xaAirRtSubWalk([]any{alCons([]any{tmpl}, nil)}, xaAirRtZipMap(keys, vals, map[any]any{}))), acc),
-			)
+			built := func() any {
+				if (!pairp(tmpl)) {
+					if symbolp(tmpl) {
+						return xaAirRtAlistVal(tmpl, xaAirRtZipAlist(keys, vals, nil))
+					} else {
+						return tmpl
+					}
+				} else if (klen == 1) {
+					return xaAirRtSub1Walk(tmpl, nil, nil, alHead(keys), alHead(vals))
+				} else if (klen == 2) {
+					return xaAirRtSub2Walk(tmpl, nil, nil, nth(1, keys), nth(1, vals), alHead(keys), alHead(vals))
+				} else if (klen == 3) {
+					return xaAirRtSub3Walk(
+						tmpl,
+						nil,
+						nil,
+						nth(2, keys),
+						nth(2, vals),
+						nth(1, keys),
+						nth(1, vals),
+						alHead(keys),
+						alHead(vals),
+					)
+				} else {
+					return xaAirRtSubWalk(tmpl, nil, nil, xaAirRtZipAlist(keys, vals, nil))
+				}
+			}()
+			return xaAirRtSubRows(tmpl, keys, alTail(rows), alCons(built, acc))
 		}
+	}
+}
+
+// Specialized 4-key register-passed walker for `xa-air-rt-pal-ffi-expand` (`__SB__`, `__NUL__`, `__OOB__`, `__OVF__`).
+// local
+func xaAirRtFfiExpWalk(pending any, done any, stk any, sb any, nul any, oob any, ovf any) any {
+	if (!pairp(pending)) {
+		tail := func() any {
+			if alEq(pending, alSym("__sb__")) {
+				return sb
+			} else if alEq(pending, alSym("__nul__")) {
+				return nul
+			} else if alEq(pending, alSym("__oob__")) {
+				return oob
+			} else if alEq(pending, alSym("__ovf__")) {
+				return ovf
+			} else {
+				return pending
+			}
+		}()
+		built := xaAirRtRevTail(done, tail)
+		if (stk == nil) {
+			return built
+		} else {
+			up := alHead(stk)
+			return xaAirRtFfiExpWalk(alHead(up), alCons(built, alTail(up)), alTail(stk), sb, nul, oob, ovf)
+		}
+	} else if pairp(alHead(pending)) {
+		return xaAirRtFfiExpWalk(
+			alHead(pending),
+			nil,
+			alCons(alCons(alTail(pending), done), stk),
+			sb,
+			nul,
+			oob,
+			ovf,
+		)
+	} else {
+		el := alHead(pending)
+		nel := func() any {
+			if alEq(el, alSym("__sb__")) {
+				return sb
+			} else if alEq(el, alSym("__nul__")) {
+				return nul
+			} else if alEq(el, alSym("__oob__")) {
+				return oob
+			} else if alEq(el, alSym("__ovf__")) {
+				return ovf
+			} else {
+				return el
+			}
+		}()
+		return xaAirRtFfiExpWalk(alTail(pending), alCons(nel, done), stk, sb, nul, oob, ovf)
 	}
 }
 
 // Expand repeated sandbox-gate and FFI trap shorthands across a routine bundle.
 // local
 func xaAirRtPalFfiExpand(forms any) any {
-	return xaAirRtPalFfiSub(
-		forms,
-		[]any{
-			[]any{
-				alSym("__sb__"),
-				alSym("if"),
-				[]any{alSym("=="), []any{alSym("tc-load"), alSym("sandbox")}, 2},
-				[]any{alSym("tailcall"), "rt_ffi_sb_cap_val"},
-			},
-			[]any{
-				alSym("__nul__"),
-				alSym("progn"),
-				[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_null_ptr"}},
-				[]any{alSym("ret"), []any{nil}},
-			},
-			[]any{
-				alSym("__oob__"),
-				alSym("progn"),
-				[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_oob"}},
-				[]any{alSym("ret"), []any{nil}},
-			},
-			[]any{
-				alSym("__ovf__"),
-				alSym("progn"),
-				[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_int_ovf"}},
-				[]any{alSym("ret"), []any{nil}},
-			},
-		},
-	)
+	sb := []any{
+		alSym("if"),
+		[]any{alSym("=="), []any{alSym("tc-load"), alSym("sandbox")}, 2},
+		[]any{alSym("tailcall"), "rt_ffi_sb_cap_val"},
+	}
+	nul := []any{
+		alSym("progn"),
+		[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_null_ptr"}},
+		[]any{alSym("ret"), []any{nil}},
+	}
+	oob := []any{
+		alSym("progn"),
+		[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_oob"}},
+		[]any{alSym("ret"), []any{nil}},
+	}
+	ovf := []any{
+		alSym("progn"),
+		[]any{alSym("call-void"), "rt_ffi_trap_msg", []any{alSym("data"), "rt_d_ffi_int_ovf"}},
+		[]any{alSym("ret"), []any{nil}},
+	}
+	if pairp(forms) {
+		return xaAirRtFfiExpWalk(forms, nil, nil, sb, nul, oob, ovf)
+	} else if alEq(forms, alSym("__sb__")) {
+		return sb
+	} else if alEq(forms, alSym("__nul__")) {
+		return nul
+	} else if alEq(forms, alSym("__oob__")) {
+		return oob
+	} else if alEq(forms, alSym("__ovf__")) {
+		return ovf
+	} else {
+		return forms
+	}
 }
 
 // Build scalar FFI read/write routines from a quoted spec table `((r|w name sz fast slow) ...)`.
@@ -6023,25 +6233,32 @@ func xaAirRtPalFfiState() any {
 // air-lower emits ahead of every extern-c call and ffi-callback address. ffi-ptr-add, ffi-null-ptr, ffi-ptr-null?
 // and the scalar marshalers only compute, compare or convert integers and floats.
 func xaAirRtPalFfiRoutines() any {
-	return xaAirRtPalFfiExpand(
+	__th_1 := xaAirRtPalFfiExpand(
 		func() any {
 			__th_1 := xaAirRtPalFfiFdBuffers()
 			__th_2 := xaAppendFast(xaAirRtPalFfiState(), __th_1)
-			__th_3 := xaAppendFast(xaAirRtPalFfiDotAndAllocation(), __th_2)
-			__th_4 := xaAppendFast(xaAirRtPalFfiDotNormSse(), __th_3)
-			__th_5 := xaAppendFast(xaAirRtPalFfiDotNormAvx(), __th_4)
-			__th_6 := xaAppendFast(xaAirRtPalFfiDotSse(), __th_5)
-			__th_7 := xaAppendFast(xaAirRtPalFfiDotAvx(), __th_6)
-			__th_8 := xaAppendFast(xaAirRtPalFfiF64Vectors(), __th_7)
-			__th_9 := xaAppendFast(xaAirRtPalFfiByteMemory(), __th_8)
-			__th_10 := xaAppendFast(xaAirRtPalFfiSecretMemory(), __th_9)
-			__th_11 := xaAppendFast(xaAirRtPalFfiWideScalars(), __th_10)
-			__th_12 := xaAppendFast(xaAirRtPalFfiBytesAndStrings(), __th_11)
-			__th_13 := xaAppendFast(xaAirRtPalFfiErrorsAndPointers(), __th_12)
-			__th_14 := xaAppendFast(xaAirRtPalFfiStringsAndCleanup(), __th_13)
-			return xaAppendFast(xaAirRtPalFfiScalars(), __th_14)
+			return xaAppendFast(xaAirRtPalFfiDotAndAllocation(), __th_2)
 		}(),
 	)
+	__th_2 := xaAppendFast(xaAirRtPalFfiDotNormSse(), __th_1)
+	__th_3 := xaAppendFast(xaAirRtPalFfiDotNormAvx(), __th_2)
+	__th_4 := xaAppendFast(xaAirRtPalFfiDotSse(), __th_3)
+	__th_5 := xaAppendFast(xaAirRtPalFfiDotAvx(), __th_4)
+	__th_6 := xaAppendFast(
+		xaAirRtPalFfiExpand(
+			func() any {
+				__th_6 := xaAirRtPalFfiF64Vectors()
+				__th_7 := xaAppendFast(xaAirRtPalFfiByteMemory(), __th_6)
+				__th_8 := xaAppendFast(xaAirRtPalFfiSecretMemory(), __th_7)
+				__th_9 := xaAppendFast(xaAirRtPalFfiWideScalars(), __th_8)
+				return xaAppendFast(xaAirRtPalFfiBytesAndStrings(), __th_9)
+			}(),
+		),
+		__th_5,
+	)
+	__th_7 := xaAppendFast(xaAirRtPalFfiErrorsAndPointers(), __th_6)
+	__th_8 := xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiStringsAndCleanup()), __th_7)
+	return xaAppendFast(xaAirRtPalFfiScalars(), __th_8)
 }
 
 // Scan the remaining JSON string with bounded word loads, then copy only after validation.
@@ -11025,7 +11242,7 @@ func xaAirRtPalFfiBeF32Routines() any {
 
 // Scan routines for foreign-memory JSON parsing, copy-at, memeq, and LEB128/ZigZag codecs.
 func xaAirRtPalFfiScanRoutines() any {
-	return xaAirRtPalFfiExpand(xaAppendFast([]any{[]any{alSym("routine"), "rt_ffi_memcpy_raw", []any{
+	return xaAppendFast(xaAirRtPalFfiExpand([]any{[]any{alSym("routine"), "rt_ffi_memcpy_raw", []any{
 		[]any{alSym("d"), alSym("i64")},
 		[]any{alSym("s"), alSym("i64")},
 		[]any{alSym("n"), alSym("i64")},
@@ -11903,19 +12120,23 @@ func xaAirRtPalFfiScanRoutines() any {
 				},
 			},
 		},
-	}}, func() any {
-		__th_1 := xaAirRtPalFfiBeF32Routines()
-		__th_2 := xaAppendFast(xaAirRtPalFfiWriteI64DecRoutines(), __th_1)
-		__th_3 := xaAppendFast(xaAirRtPalFfiLeb128WriteArrayRoutines(), __th_2)
-		__th_4 := xaAppendFast(xaAirRtPalFfiLeb128ReadArrayRoutines(), __th_3)
-		__th_5 := xaAppendFast(xaAirRtPalFfiLeb128WriteRoutines(), __th_4)
-		__th_6 := xaAppendFast(xaAirRtPalFfiLeb128ReadRoutines(), __th_5)
-		__th_7 := xaAppendFast(xaAirRtPalFfiMemeqRoutines(), __th_6)
-		__th_8 := xaAppendFast(xaAirRtPalFfiParseI64Routines(), __th_7)
-		__th_9 := xaAppendFast(xaAirRtPalFfiParseF64Routines(), __th_8)
-		__th_10 := xaAppendFast(xaAirRtPalFfiJsonLong(), __th_9)
-		__th_11 := xaAppendFast(xaAirRtPalFfiJsonEntry(), __th_10)
-		return xaAppendFast(xaAirRtPalFfiScanSlowRoutines(), __th_11)
-	}()))
+	}}), func() any {
+		__th_1 := xaAirRtPalFfiExpand(
+			func() any {
+				__th_1 := xaAirRtPalFfiBeF32Routines()
+				__th_2 := xaAppendFast(xaAirRtPalFfiWriteI64DecRoutines(), __th_1)
+				__th_3 := xaAppendFast(xaAirRtPalFfiLeb128WriteArrayRoutines(), __th_2)
+				__th_4 := xaAppendFast(xaAirRtPalFfiLeb128ReadArrayRoutines(), __th_3)
+				__th_5 := xaAppendFast(xaAirRtPalFfiLeb128WriteRoutines(), __th_4)
+				__th_6 := xaAppendFast(xaAirRtPalFfiLeb128ReadRoutines(), __th_5)
+				__th_7 := xaAppendFast(xaAirRtPalFfiMemeqRoutines(), __th_6)
+				__th_8 := xaAppendFast(xaAirRtPalFfiParseI64Routines(), __th_7)
+				return xaAppendFast(xaAirRtPalFfiParseF64Routines(), __th_8)
+			}(),
+		)
+		__th_2 := xaAppendFast(xaAirRtPalFfiJsonLong(), __th_1)
+		__th_3 := xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiJsonEntry()), __th_2)
+		return xaAppendFast(xaAirRtPalFfiExpand(xaAirRtPalFfiScanSlowRoutines()), __th_3)
+	}())
 }
 

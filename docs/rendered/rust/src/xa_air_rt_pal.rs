@@ -1,4 +1,4 @@
-// [Alien pure view (rust) | 38 fns, 0 structs | 0 effectful]
+// [Alien pure view (rust) | 40 fns, 0 structs | 0 effectful]
 // Alien semantics helpers used below
 // al_truthy(v): false only for nil (0, "", empty vec are true); al_or(a, f): first non-nil
 // al_eq(a, b): identity (numbers by value); al_equal: structural; al_at(v, i): string -> byte, i < 0 counts from the end
@@ -187,38 +187,80 @@ pub fn xa_air_rt_pal_data() -> Val {
     ]
 }
 
+/// Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+/// seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+// local
+// !unique: seen: !map
+fn xa_air_rt_pal_ext_walk(cur: Val, stk: Val, seen: HashMap<Val, Val>, acc: Val) -> Val {
+    if (!pairp(cur)) {
+        if stk.is_none() {
+            acc
+        } else {
+            xa_air_rt_pal_ext_walk(head(stk), tail(stk), seen, acc)
+        }
+    } else if pairp(head(cur)) {
+        let f = head(cur);
+        let h = head(f);
+        let ext_p = (
+            pairp(tail(f)) &&
+            (
+                al_eq(h, sym("call-ext-raw")) ||
+                (
+                    al_eq(h, sym("call-ext-raw-void")) ||
+                    (
+                        al_eq(h, sym("call-ext")) ||
+                        (
+                            al_eq(h, sym("call-ext-void")) ||
+                            (al_eq(h, sym("call-ext-ty")) || al_eq(h, sym("call-ext-raw-ty")))
+                        )
+                    )
+                )
+            )
+        );
+        let nm = (if (!al_truthy(&(ext_p))) { None } else { (if stringp(nth(1, f)) { nth(1, f) } else { (if (pairp(tail(tail(f))) && stringp(nth(2, f))) { nth(2, f) } else { None }) }) });
+        let nstk = (if pairp(tail(cur)) { cons(tail(cur), stk) } else { stk });
+        if (stringp(nm) && (!seen.contains_key(nm))) {
+            xa_air_rt_pal_ext_walk(tail(f), nstk, map_put(seen, nm, true), cons(nm, acc))
+        } else {
+            xa_air_rt_pal_ext_walk((if symbolp(h) { tail(f) } else { f }), nstk, seen, acc)
+        }
+    } else {
+        xa_air_rt_pal_ext_walk(tail(cur), stk, seen, acc)
+    }
+}
+
+/// Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`.
+// local
+// !unique: m: !map, -> !map
+fn xa_air_rt_pal_seed_seen(xs: Val, m: HashMap<Val, Val>) -> HashMap<Val, Val> {
+    if xs.is_none() {
+        m
+    } else {
+        xa_air_rt_pal_seed_seen(tail(xs), map_put(m, head(xs), true))
+    }
+}
+
 /// Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
 /// Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
 pub fn xa_air_rt_pal_ext_names_loop(stk: Val, acc: Val) -> Val {
-    if stk.is_none() {
-        acc
-    } else {
-        let f = head(stk);
-        let rest = tail(stk);
-        if (pairp(f) && symbolp(head(f))) {
-            let hd = head(f).to_string();
-            let ext_p = (
-                (hd.len() >= 8) &&
-                (
-                    ((&hd[0..8] /* approximate: byte-string sub, panics off a UTF-8 boundary */) == "call-ext") &&
-                    pairp(tail(f))
-                )
-            );
-            let nm = (if (!al_truthy(&(ext_p))) { None } else { (if stringp(nth(1, f)) { nth(1, f) } else { (if (pairp(tail(tail(f))) && stringp(nth(2, f))) { nth(2, f) } else { None }) }) });
-            let acc2 = (if (stringp(nm) && (xa_air_dual_str_mem_p(nm, acc)).is_none()) { cons(nm, acc) } else { acc });
-            xa_air_rt_pal_ext_names_loop(xa_rev_prepend(tail(f), rest), acc2)
-        } else if pairp(f) {
-            xa_air_rt_pal_ext_names_loop(xa_rev_prepend(f, rest), acc)
-        } else {
-            xa_air_rt_pal_ext_names_loop(rest, acc)
-        }
-    }
+    xa_air_rt_pal_ext_walk(stk, None, xa_air_rt_pal_seed_seen(acc, HashMap::new()), acc)
 }
 
 /// Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
 /// complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+/// Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
 pub fn xa_air_rt_pal_import_names() -> Val {
-    xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_routines(), None)
+    xa_air_rt_pal_ext_names_loop(xa_air_rt_pal_concat(vec![
+        xa_air_rt_pal_vdso_resolver(),
+        xa_air_rt_pal_vdso_clock(),
+        xa_air_rt_pal_core_routines(),
+        xa_air_rt_pal_fs_routines(),
+        xa_air_rt_pal_sync_net_routines(),
+        xa_air_rt_pal_compat_routines(),
+        xa_air_rt_pal_mut_bytes_core(),
+        xa_air_rt_pal_mut_bytes_write(),
+        xa_air_rt_pal_lib_routines()
+    ]), None)
 }
 
 /// Probe FSGSBASE and translate PAL open flags to native flag bits.

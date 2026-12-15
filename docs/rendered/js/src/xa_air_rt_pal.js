@@ -1,11 +1,10 @@
-// [Alien pure view (js) | 38 fns, 0 structs | 0 effectful]
+// [Alien pure view (js) | 40 fns, 0 structs | 0 effectful]
 // integer model: every Alien integer is a BigInt (123n; exact, arbitrary precision); f64 values are Numbers;
 // mixing the two throws TypeError as in Alien. String(x) prints an integer without the n suffix.
 // Alien semantics helpers used below
 const sym = (s) => Symbol.for(s); // an Alien symbol: interned by name, so === / switch compare symbols by name
-const al_str = (x) => (typeof x === "symbol" ? (Symbol.keyFor(x) ?? x.description ?? "") : (x === null ? "nil" : (x === true ? "t" : (x === false ? "nil" : String(x))))); // str: symbols by name, nil/bool as nil/t, integers without n
 const al_truthy = (x) => x !== null && x !== undefined && x !== false; // only nil is false (0, "", [] are true)
-const al_bool = (x) => (x ? true : null); // Alien predicates return true or null (nil)
+const al_eq = (a, b) => (a === b ? true : null); // eq: identity (numbers by value; returns true or null)
 function al_equal(a, b) { // equal: structural (NaN != NaN even in shared containers); returns true or null
   if (a === null || typeof a !== "object") return a === b ? true : null;
   if (b === null || typeof b !== "object") return null;
@@ -14,27 +13,6 @@ function al_equal(a, b) { // equal: structural (NaN != NaN even in shared contai
   if (a.constructor !== b.constructor) return null;
   const ka = Object.keys(a), kb = Object.keys(b);
   return (ka.length === kb.length && ka.every((k) => Object.prototype.hasOwnProperty.call(b, k) && al_equal(a[k], b[k]) === true)) ? true : null;
-}
-function al_bytes(s) { // UTF-8 bytes of a string; a lone surrogate U+DC80..U+DCFF stands for the raw byte 0x80..0xFF
-  const out = [];
-  for (const ch of s) {
-    const c = ch.codePointAt(0);
-    if (c >= 0xDC80 && c <= 0xDCFF) out.push(c - 0xDC00);
-    else for (const b of new TextEncoder().encode(ch)) out.push(b);
-  }
-  return Uint8Array.from(out);
-}
-function al_idx(i) { // integer index (BigInt) -> JS Number for array/string access; a float index is an error as in Alien
-  if (typeof i !== "bigint") throw new TypeError("index must be an integer");
-  return Number(i);
-}
-function al_len(v) { // len: nil -> 0n, strings are byte strings (UTF-8 byte count), vectors by element count (BigInt)
-  if (v === null) return 0n;
-  return BigInt(typeof v === "string" ? al_bytes(v).length : (v instanceof Map ? v.size : v.length));
-}
-function al_sub(s, i, j) { // sub: byte-string slice. APPROXIMATE: a cut inside a multi-byte character decodes to U+FFFD (JS strings cannot hold raw bytes)
-  if (typeof s !== "string") return s.slice(al_idx(i), al_idx(j));
-  return new TextDecoder().decode(al_bytes(s).slice(al_idx(i), al_idx(j)));
 }
 function al_div(a, b) { // integers (BigInt): floored division (rounds toward -infinity); f64: true division; mixing is an error
   if (typeof a === "bigint" && typeof b === "bigint") {
@@ -210,35 +188,85 @@ function xaAirRtPalData() {
 }
 
 /**
+ * Fast explicit-stack walk collecting deduplicated `call-ext*` C symbol names via direct pointer `eq` and a `!map`
+ * seen set (zero `(str ...)`/`(sub ...)` allocations and zero O(N^2) list scans), preserving exact order.
+ */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} seen @unique seen: !map */
+function xaAirRtPalExtWalk(cur, stk, seen, acc) {
+  if ((!pairp(cur))) {
+    if ((stk === null)) {
+      return acc;
+    } else {
+      return xaAirRtPalExtWalk(head(stk), tail(stk), seen, acc);
+    }
+  } else if (pairp(head(cur))) {
+    const f = head(cur);
+    const h = head(f);
+    const extP = (
+      pairp(tail(f)) &&
+      (
+        al_eq(h, sym("call-ext-raw")) ||
+        (
+          al_eq(h, sym("call-ext-raw-void")) ||
+          (
+            al_eq(h, sym("call-ext")) ||
+            (
+              al_eq(h, sym("call-ext-void")) ||
+              (al_eq(h, sym("call-ext-ty")) || al_eq(h, sym("call-ext-raw-ty")))
+            )
+          )
+        )
+      )
+    );
+    const nm = ((!al_truthy(extP)) ? null : (stringp(nth(1n, f)) ? nth(1n, f) : ((pairp(tail(tail(f))) && stringp(nth(2n, f))) ? nth(2n, f) : null)));
+    const nstk = (pairp(tail(cur)) ? cons(tail(cur), stk) : stk);
+    if ((stringp(nm) && (!seen.has(nm)))) {
+      return xaAirRtPalExtWalk(tail(f), nstk, mapPut(seen, nm, true), cons(nm, acc));
+    } else {
+      return xaAirRtPalExtWalk((symbolp(h) ? tail(f) : f), nstk, seen, acc);
+    }
+  } else {
+    return xaAirRtPalExtWalk(tail(cur), stk, seen, acc);
+  }
+}
+
+/** Seed `!map` seen-set from any pre-existing entries in `acc` for `xa-air-rt-pal-ext-names-loop`. */
+// local
+/** @param {ReadonlyMap<unknown, unknown>} m @unique m: !map, -> !map @returns {ReadonlyMap<unknown, unknown>} */
+function xaAirRtPalSeedSeen(xs, m) {
+  if ((xs === null)) {
+    return m;
+  } else {
+    return xaAirRtPalSeedSeen(tail(xs), mapPut(m, head(xs), true));
+  }
+}
+
+/**
  * Collect every C symbol named by a call-ext form inside one PAL form tree (explicit worklist, zero recursion).
  * Untyped forms carry the symbol at index 1, the `-ty` variants at index 2 after the return type.
  */
 function xaAirRtPalExtNamesLoop(stk, acc) {
-  if ((stk === null)) {
-    return acc;
-  } else {
-    const f = head(stk);
-    const rest = tail(stk);
-    if ((pairp(f) && symbolp(head(f)))) {
-      const hd = al_str(head(f));
-      const extP = (al_bool((al_len(hd) >= 8n)) && (al_equal(al_sub(hd, 0n, 8n), "call-ext") && pairp(tail(f))));
-      const nm = ((!al_truthy(extP)) ? null : (stringp(nth(1n, f)) ? nth(1n, f) : ((pairp(tail(tail(f))) && stringp(nth(2n, f))) ? nth(2n, f) : null)));
-      const acc2 = ((stringp(nm) && (xaAirDualStrMemP(nm, acc) === null)) ? cons(nm, acc) : acc);
-      return xaAirRtPalExtNamesLoop(xaRevPrepend(tail(f), rest), acc2);
-    } else if (pairp(f)) {
-      return xaAirRtPalExtNamesLoop(xaRevPrepend(f, rest), acc);
-    } else {
-      return xaAirRtPalExtNamesLoop(rest, acc);
-    }
-  }
+  return xaAirRtPalExtWalk(stk, null, xaAirRtPalSeedSeen(acc, new Map()), acc);
 }
 
 /**
  * Return the deduplicated libc/libSystem symbols the runtime itself imports (every PAL call-ext target): the
  * complete set of legitimate non-user external references of a relocatable object, also reserved from export-c.
+ * Pure foreign-memory FFI/scan routines contain no `call-ext` forms and are omitted here to avoid redundant expansion.
  */
 function xaAirRtPalImportNames() {
-  return xaAirRtPalExtNamesLoop(xaAirRtPalRoutines(), null);
+  return xaAirRtPalExtNamesLoop(xaAirRtPalConcat([
+    xaAirRtPalVdsoResolver(),
+    xaAirRtPalVdsoClock(),
+    xaAirRtPalCoreRoutines(),
+    xaAirRtPalFsRoutines(),
+    xaAirRtPalSyncNetRoutines(),
+    xaAirRtPalCompatRoutines(),
+    xaAirRtPalMutBytesCore(),
+    xaAirRtPalMutBytesWrite(),
+    xaAirRtPalLibRoutines()
+  ]), null);
 }
 
 /** Probe FSGSBASE and translate PAL open flags to native flag bits. */

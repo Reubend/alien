@@ -44,164 +44,193 @@ private fun xaAirRtW1dBytesAtRows(rows: Any?): Any? {
     )
 }
 
-// Expand shared bytes/strbuf boilerplate shorthands across the Group E routine bundle.
-private fun xaAirRtW1dBytesExpand(forms: Any?): Any? {
-    val cpyCnt = listOf(
-        "if",
-        listOf(">=", "count", 16L),
-        listOf(
-            "progn",
-            listOf(
-                "vstore",
-                listOf("vec", "i8", 16L),
-                "dst",
-                0L,
-                listOf("vload", listOf("vec", "i8", 16L), "src", 0L)
-            ),
-            listOf(
-                "vstore",
-                listOf("vec", "i8", 16L),
-                "dst",
-                listOf("-", "count", 16L),
-                listOf("vload", listOf("vec", "i8", 16L), "src", listOf("-", "count", 16L))
-            )
-        ),
-        listOf(
-            "if",
-            listOf(">=", "count", 8L),
-            listOf(
-                "progn",
-                listOf("store", "i64", "dst", 0L, listOf("load", "i64", "src", 0L)),
+// Expand a single bytes/strbuf boilerplate shorthand (`kind`: 'swar, 'lut4, 'cpy-n, 'cpy-cnt, or 'fbip) over `forms`.
+private fun xaAirRtW1dBytesExpandK(kind: Any?, forms: Any?): Any? {
+    when {
+        kind == "swar" -> {
+            return xaAirRtPalFfiSub(
+                forms,
                 listOf(
-                    "store",
-                    "i64",
-                    "dst",
-                    listOf("-", "count", 8L),
-                    listOf("load", "i64", "src", listOf("-", "count", 8L))
-                )
-            ),
-            listOf(
-                "if",
-                listOf(">=", "count", 4L),
-                listOf(
-                    "progn",
-                    listOf("store", "i32", "dst", 0L, listOf("load", "i32", "src", 0L)),
                     listOf(
-                        "store",
-                        "i32",
-                        "dst",
-                        listOf("-", "count", 4L),
-                        listOf("load", "i32", "src", listOf("-", "count", 4L))
-                    )
-                ),
-                listOf(
-                    "if",
-                    listOf(">=", "count", 2L),
-                    listOf(
-                        "progn",
-                        listOf("store", "i16", "dst", 0L, listOf("load", "i16", "src", 0L)),
+                        "__swar_fb__",
+                        "let*",
                         listOf(
-                            "store",
-                            "i8",
-                            "dst",
-                            listOf("-", "count", 1L),
-                            listOf("load", "i8", "src", listOf("-", "count", 1L))
-                        )
-                    ),
-                    listOf("store", "i8", "dst", 0L, listOf("load", "i8", "src", 0L))
-                )
-            )
-        )
-    )
-    val fbip0 = xaAirRtPalFfiSub(
-        listOf(
-            "let",
-            listOf(listOf("p", "ptr", listOf("i64->ptr", "wb"))),
-            listOf(
-                "if",
-                listOf("!=", listOf("and", listOf("load", "i64", "p", -5L), 248L), 208L),
-                listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
-            ),
-            listOf("if", listOf("==", "count", 0L), listOf("ret", "sb")),
-            listOf(
-                "let",
-                listOf(
-                    listOf("obj", "i64", listOf("-", "wb", 5L)),
-                    listOf("ns", "i64", listOf("tc-load", "nursery-start"))
-                ),
-                listOf(
-                    "if",
-                    listOf(
-                        "or",
-                        listOf("u<", "obj", listOf("tc-load", "arena-base")),
-                        listOf("u>=", listOf("-", "obj", "ns"), listOf("-", listOf("tc-load", "nursery-end"), "ns"))
-                    ),
-                    listOf(
-                        "if",
+                            listOf("pos", "i64", "start"),
+                            listOf("lim", "i64", listOf("-", "slen", 8L)),
+                            listOf("ones", "i64", 72340172838076673L),
+                            listOf("highs", "i64", -9187201950435737472L),
+                            listOf("pat", "i64", listOf("*", "target", "ones"))
+                        ),
                         listOf(
-                            "not",
+                            "while",
+                            listOf("<=", "pos", "lim"),
                             listOf(
-                                "and",
-                                listOf("==", listOf("tc-load", "arena-base"), 0L),
-                                listOf("==", listOf("tc-load", "arena-depth"), 0L),
+                                "let*",
                                 listOf(
-                                    "or",
-                                    listOf("==", listOf("tc-load", "sandbox"), 0L),
-                                    listOf("==", listOf("tc-load", "sandbox"), 3L)
+                                    listOf("x", "i64", listOf("xor", listOf("load", "i64", "sp", "pos"), "pat")),
+                                    listOf(
+                                        "hz",
+                                        "i64",
+                                        listOf("and", listOf("and", listOf("-", "x", "ones"), listOf("xor", "x", -1L)), "highs")
+                                    )
                                 ),
-                                listOf("u>=", "obj", listOf("tc-load", "old-start")),
-                                listOf("u<", "obj", listOf("tc-load", "old-bump"))
+                                listOf(
+                                    "if",
+                                    listOf("!=", "hz", 0L),
+                                    listOf(
+                                        "ret",
+                                        listOf(
+                                            "fix-word",
+                                            listOf("shl", listOf("+", "pos", listOf("shr", listOf("ctz", "hz"), 3L)), 3L)
+                                        )
+                                    )
+                                ),
+                                listOf("set!", "pos", listOf("+", "pos", 8L))
                             )
                         ),
-                        listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
+                        listOf(
+                            "while",
+                            listOf("<", "pos", "slen"),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("zext", "i64", listOf("load", "i8", "sp", "pos")), "target"),
+                                listOf("ret", listOf("fix-word", listOf("shl", "pos", 3L)))
+                            ),
+                            listOf("set!", "pos", listOf("+", "pos", 1L))
+                        ),
+                        listOf("ret", listOf("i64->val", -8L))
                     )
-                )
-            ),
-            listOf(
-                "let",
-                listOf(
-                    listOf("n", "i64", listOf("load", "i64", "p", 3L)),
-                    listOf("cap", "i64", listOf("load", "i64", "p", 11L))
-                ),
-                listOf(
-                    "if",
-                    listOf("u>", listOf("+", "n", "count"), "cap"),
-                    listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
-                ),
-                listOf(
-                    "if",
-                    listOf(">", "count", 32L),
-                    listOf(
-                        "tailcall",
-                        "rt_w1d_strbuf_copy_long",
-                        "sb",
-                        listOf("+", "ws", 14L),
-                        listOf("+", "wb", listOf("+", "n", 19L)),
-                        "count",
-                        listOf("+", "n", "count")
-                    )
-                ),
-                listOf(
-                    "let",
-                    listOf(
-                        listOf("src", "ptr", listOf("i64->ptr", listOf("+", "ws", 14L))),
-                        listOf("dst", "ptr", listOf("ptr+", "p", listOf("+", "n", 19L)))
-                    ),
-                    "__cpy16_cnt__",
-                    listOf("store", "i64", "p", 3L, listOf("+", "n", "count")),
-                    listOf("ret", "sb")
                 )
             )
-        ),
-        listOf(Pair("__cpy16_cnt__", cpyCnt))
-    )
-    return xaAirRtPalFfiSub(
-        forms,
-        Pair(Pair("__fbip_body0__", fbip0), Pair(Pair("__cpy16_cnt__", cpyCnt), listOf(
-            listOf(
-                "__cpy16_n__",
+        }
+        kind == "lut4" -> {
+            return xaAirRtPalFfiSub(
+                forms,
+                listOf(
+                    listOf(
+                        "__lut4_eq__",
+                        "while",
+                        listOf("<", "pos", "lim4"),
+                        listOf(
+                            "let",
+                            listOf(listOf("c0", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", "pos")))),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c0")), 0L),
+                                listOf("ret", listOf("fix-word", listOf("shl", "pos", 3L)))
+                            )
+                        ),
+                        listOf(
+                            "let",
+                            listOf(listOf("c1", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 1L))))),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c1")), 0L),
+                                listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 1L), 3L)))
+                            )
+                        ),
+                        listOf(
+                            "let",
+                            listOf(listOf("c2", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 2L))))),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c2")), 0L),
+                                listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 2L), 3L)))
+                            )
+                        ),
+                        listOf(
+                            "let",
+                            listOf(listOf("c3", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 3L))))),
+                            listOf(
+                                "if",
+                                listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c3")), 0L),
+                                listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 3L), 3L)))
+                            )
+                        ),
+                        listOf("set!", "pos", listOf("+", "pos", 4L))
+                    )
+                )
+            )
+        }
+        kind == "cpy-n" -> {
+            return xaAirRtPalFfiSub(
+                forms,
+                listOf(
+                    listOf(
+                        "__cpy16_n__",
+                        "if",
+                        listOf(">=", "n", 16L),
+                        listOf(
+                            "progn",
+                            listOf(
+                                "vstore",
+                                listOf("vec", "i8", 16L),
+                                "dst",
+                                0L,
+                                listOf("vload", listOf("vec", "i8", 16L), "src", 0L)
+                            ),
+                            listOf(
+                                "vstore",
+                                listOf("vec", "i8", 16L),
+                                "dst",
+                                listOf("-", "n", 16L),
+                                listOf("vload", listOf("vec", "i8", 16L), "src", listOf("-", "n", 16L))
+                            )
+                        ),
+                        listOf(
+                            "if",
+                            listOf(">=", "n", 8L),
+                            listOf(
+                                "progn",
+                                listOf("store", "i64", "dst", 0L, listOf("load", "i64", "src", 0L)),
+                                listOf(
+                                    "store",
+                                    "i64",
+                                    "dst",
+                                    listOf("-", "n", 8L),
+                                    listOf("load", "i64", "src", listOf("-", "n", 8L))
+                                )
+                            ),
+                            listOf(
+                                "if",
+                                listOf(">=", "n", 4L),
+                                listOf(
+                                    "progn",
+                                    listOf("store", "i32", "dst", 0L, listOf("load", "i32", "src", 0L)),
+                                    listOf(
+                                        "store",
+                                        "i32",
+                                        "dst",
+                                        listOf("-", "n", 4L),
+                                        listOf("load", "i32", "src", listOf("-", "n", 4L))
+                                    )
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf(">=", "n", 2L),
+                                    listOf(
+                                        "progn",
+                                        listOf("store", "i16", "dst", 0L, listOf("load", "i16", "src", 0L)),
+                                        listOf(
+                                            "store",
+                                            "i8",
+                                            "dst",
+                                            listOf("-", "n", 1L),
+                                            listOf("load", "i8", "src", listOf("-", "n", 1L))
+                                        )
+                                    ),
+                                    listOf("store", "i8", "dst", 0L, listOf("load", "i8", "src", 0L))
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+        }
+        else -> {
+            val cpyCnt = listOf(
                 "if",
-                listOf(">=", "n", 16L),
+                listOf(">=", "count", 16L),
                 listOf(
                     "progn",
                     listOf(
@@ -215,13 +244,13 @@ private fun xaAirRtW1dBytesExpand(forms: Any?): Any? {
                         "vstore",
                         listOf("vec", "i8", 16L),
                         "dst",
-                        listOf("-", "n", 16L),
-                        listOf("vload", listOf("vec", "i8", 16L), "src", listOf("-", "n", 16L))
+                        listOf("-", "count", 16L),
+                        listOf("vload", listOf("vec", "i8", 16L), "src", listOf("-", "count", 16L))
                     )
                 ),
                 listOf(
                     "if",
-                    listOf(">=", "n", 8L),
+                    listOf(">=", "count", 8L),
                     listOf(
                         "progn",
                         listOf("store", "i64", "dst", 0L, listOf("load", "i64", "src", 0L)),
@@ -229,13 +258,13 @@ private fun xaAirRtW1dBytesExpand(forms: Any?): Any? {
                             "store",
                             "i64",
                             "dst",
-                            listOf("-", "n", 8L),
-                            listOf("load", "i64", "src", listOf("-", "n", 8L))
+                            listOf("-", "count", 8L),
+                            listOf("load", "i64", "src", listOf("-", "count", 8L))
                         )
                     ),
                     listOf(
                         "if",
-                        listOf(">=", "n", 4L),
+                        listOf(">=", "count", 4L),
                         listOf(
                             "progn",
                             listOf("store", "i32", "dst", 0L, listOf("load", "i32", "src", 0L)),
@@ -243,13 +272,13 @@ private fun xaAirRtW1dBytesExpand(forms: Any?): Any? {
                                 "store",
                                 "i32",
                                 "dst",
-                                listOf("-", "n", 4L),
-                                listOf("load", "i32", "src", listOf("-", "n", 4L))
+                                listOf("-", "count", 4L),
+                                listOf("load", "i32", "src", listOf("-", "count", 4L))
                             )
                         ),
                         listOf(
                             "if",
-                            listOf(">=", "n", 2L),
+                            listOf(">=", "count", 2L),
                             listOf(
                                 "progn",
                                 listOf("store", "i16", "dst", 0L, listOf("load", "i16", "src", 0L)),
@@ -257,108 +286,104 @@ private fun xaAirRtW1dBytesExpand(forms: Any?): Any? {
                                     "store",
                                     "i8",
                                     "dst",
-                                    listOf("-", "n", 1L),
-                                    listOf("load", "i8", "src", listOf("-", "n", 1L))
+                                    listOf("-", "count", 1L),
+                                    listOf("load", "i8", "src", listOf("-", "count", 1L))
                                 )
                             ),
                             listOf("store", "i8", "dst", 0L, listOf("load", "i8", "src", 0L))
                         )
                     )
                 )
-            ),
-            listOf(
-                "__lut4_eq__",
-                "while",
-                listOf("<", "pos", "lim4"),
-                listOf(
-                    "let",
-                    listOf(listOf("c0", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", "pos")))),
+            )
+            if (kind == "cpy-cnt") {
+                return xaAirRtPalFfiSub(forms, listOf(Pair("__cpy16_cnt__", cpyCnt)))
+            } else {
+                val fbip0 = xaAirRtPalFfiSub(
                     listOf(
-                        "if",
-                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c0")), 0L),
-                        listOf("ret", listOf("fix-word", listOf("shl", "pos", 3L)))
-                    )
-                ),
-                listOf(
-                    "let",
-                    listOf(listOf("c1", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 1L))))),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c1")), 0L),
-                        listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 1L), 3L)))
-                    )
-                ),
-                listOf(
-                    "let",
-                    listOf(listOf("c2", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 2L))))),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c2")), 0L),
-                        listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 2L), 3L)))
-                    )
-                ),
-                listOf(
-                    "let",
-                    listOf(listOf("c3", "i64", listOf("zext", "i64", listOf("load", "i8", "sp", listOf("+", "pos", 3L))))),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "lut", "c3")), 0L),
-                        listOf("ret", listOf("fix-word", listOf("shl", listOf("+", "pos", 3L), 3L)))
-                    )
-                ),
-                listOf("set!", "pos", listOf("+", "pos", 4L))
-            ),
-            listOf(
-                "__swar_fb__",
-                "let*",
-                listOf(
-                    listOf("pos", "i64", "start"),
-                    listOf("lim", "i64", listOf("-", "slen", 8L)),
-                    listOf("ones", "i64", 72340172838076673L),
-                    listOf("highs", "i64", -9187201950435737472L),
-                    listOf("pat", "i64", listOf("*", "target", "ones"))
-                ),
-                listOf(
-                    "while",
-                    listOf("<=", "pos", "lim"),
-                    listOf(
-                        "let*",
-                        listOf(
-                            listOf("x", "i64", listOf("xor", listOf("load", "i64", "sp", "pos"), "pat")),
-                            listOf(
-                                "hz",
-                                "i64",
-                                listOf("and", listOf("and", listOf("-", "x", "ones"), listOf("xor", "x", -1L)), "highs")
-                            )
-                        ),
+                        "let",
+                        listOf(listOf("p", "ptr", listOf("i64->ptr", "wb"))),
                         listOf(
                             "if",
-                            listOf("!=", "hz", 0L),
+                            listOf("!=", listOf("and", listOf("load", "i64", "p", -5L), 248L), 208L),
+                            listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
+                        ),
+                        listOf("if", listOf("==", "count", 0L), listOf("ret", "sb")),
+                        listOf(
+                            "let",
                             listOf(
-                                "ret",
+                                listOf("obj", "i64", listOf("-", "wb", 5L)),
+                                listOf("ns", "i64", listOf("tc-load", "nursery-start"))
+                            ),
+                            listOf(
+                                "if",
                                 listOf(
-                                    "fix-word",
-                                    listOf("shl", listOf("+", "pos", listOf("shr", listOf("ctz", "hz"), 3L)), 3L)
+                                    "or",
+                                    listOf("u<", "obj", listOf("tc-load", "arena-base")),
+                                    listOf("u>=", listOf("-", "obj", "ns"), listOf("-", listOf("tc-load", "nursery-end"), "ns"))
+                                ),
+                                listOf(
+                                    "if",
+                                    listOf(
+                                        "not",
+                                        listOf(
+                                            "and",
+                                            listOf("==", listOf("tc-load", "arena-base"), 0L),
+                                            listOf("==", listOf("tc-load", "arena-depth"), 0L),
+                                            listOf(
+                                                "or",
+                                                listOf("==", listOf("tc-load", "sandbox"), 0L),
+                                                listOf("==", listOf("tc-load", "sandbox"), 3L)
+                                            ),
+                                            listOf("u>=", "obj", listOf("tc-load", "old-start")),
+                                            listOf("u<", "obj", listOf("tc-load", "old-bump"))
+                                        )
+                                    ),
+                                    listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
                                 )
                             )
                         ),
-                        listOf("set!", "pos", listOf("+", "pos", 8L))
-                    )
-                ),
-                listOf(
-                    "while",
-                    listOf("<", "pos", "slen"),
-                    listOf(
-                        "if",
-                        listOf("==", listOf("zext", "i64", listOf("load", "i8", "sp", "pos")), "target"),
-                        listOf("ret", listOf("fix-word", listOf("shl", "pos", 3L)))
+                        listOf(
+                            "let",
+                            listOf(
+                                listOf("n", "i64", listOf("load", "i64", "p", 3L)),
+                                listOf("cap", "i64", listOf("load", "i64", "p", 11L))
+                            ),
+                            listOf(
+                                "if",
+                                listOf("u>", listOf("+", "n", "count"), "cap"),
+                                listOf("tailcall", "rt_w1d_strbuf_copy_span", "sb", "s", 0L, "count", 1L)
+                            ),
+                            listOf(
+                                "if",
+                                listOf(">", "count", 32L),
+                                listOf(
+                                    "tailcall",
+                                    "rt_w1d_strbuf_copy_long",
+                                    "sb",
+                                    listOf("+", "ws", 14L),
+                                    listOf("+", "wb", listOf("+", "n", 19L)),
+                                    "count",
+                                    listOf("+", "n", "count")
+                                )
+                            ),
+                            listOf(
+                                "let",
+                                listOf(
+                                    listOf("src", "ptr", listOf("i64->ptr", listOf("+", "ws", 14L))),
+                                    listOf("dst", "ptr", listOf("ptr+", "p", listOf("+", "n", 19L)))
+                                ),
+                                "__cpy16_cnt__",
+                                listOf("store", "i64", "p", 3L, listOf("+", "n", "count")),
+                                listOf("ret", "sb")
+                            )
+                        )
                     ),
-                    listOf("set!", "pos", listOf("+", "pos", 1L))
-                ),
-                listOf("ret", listOf("i64->val", -8L))
-            )
-        )))
-    )
+                    listOf(Pair("__cpy16_cnt__", cpyCnt))
+                )
+                return xaAirRtPalFfiSub(forms, listOf(Pair("__fbip_body0__", fbip0), Pair("__cpy16_cnt__", cpyCnt)))
+            }
+        }
+    }
 }
 
 // Part 1 of the Group E bytes routine bundle assembled by xa-air-rt-w1d-bytes-routines:
@@ -9149,38 +9174,37 @@ private fun xaAirRtW1dBytesXxh64(): Any? {
 
 // Returns Wave 1 Data raw byte-buffer routines for little-endian integer packing/patching,
 // word-at-a-time byte scanning, whitespace/atom skipping, and binary file output.
+// Only the 7 parts containing boilerplate shorthands pass through `xa-air-rt-w1d-bytes-expand-k`.
 fun xaAirRtW1dBytesRoutines(): Any? {
-    return xaAirRtW1dBytesExpand(
-        xaAirRtW1dConcat(
-            listOf(
-                xaAirRtW1dBytesPart01(),
-                xaAirRtW1dBytesPart02(),
-                xaAirRtW1dBytesWord(),
-                xaAirRtW1dBytesWord2(),
-                xaAirRtW1dBytesXxh32(),
-                xaAirRtW1dBytesXxh64(),
-                xaAirRtW1dBytesPushf(),
-                xaAirRtW1dBytesPart03(),
-                xaAirRtW1dBytesPart04(),
-                xaAirRtW1dBytesPart05(),
-                xaAirRtW1dBytesPart06(),
-                xaAirRtW1dBytesPart07b(),
-                xaAirRtW1dBytesPart08a(),
-                xaAirRtW1dBytesPart08b(),
-                xaAirRtW1dBytesPart09(),
-                xaAirRtW1dBytesPart10(),
-                xaAirRtW1dBytesPart11(),
-                xaAirRtW1dBytesPart12(),
-                xaAirRtW1dBytesPart13(),
-                xaAirRtW1dBytesBackref(),
-                xaAirRtW1dBytesCrcPvec(),
-                xaAirRtW1dPvecFma(),
-                xaAirRtW1dPvecSel2(),
-                xaAirRtW1dPvecMask(),
-                xaAirRtW1dPvecMaskF64(),
-                xaAirRtW1dPvecMaskDot(),
-                xaAirRtW1dF32Gather()
-            )
+    return xaAirRtW1dConcat(
+        listOf(
+            xaAirRtW1dBytesPart01(),
+            xaAirRtW1dBytesPart02(),
+            xaAirRtW1dBytesWord(),
+            xaAirRtW1dBytesWord2(),
+            xaAirRtW1dBytesXxh32(),
+            xaAirRtW1dBytesXxh64(),
+            xaAirRtW1dBytesPushf(),
+            xaAirRtW1dBytesExpandK("swar", xaAirRtW1dBytesPart03()),
+            xaAirRtW1dBytesPart04(),
+            xaAirRtW1dBytesExpandK("lut4", xaAirRtW1dBytesPart05()),
+            xaAirRtW1dBytesPart06(),
+            xaAirRtW1dBytesPart07b(),
+            xaAirRtW1dBytesExpandK("cpy-n", xaAirRtW1dBytesPart08a()),
+            xaAirRtW1dBytesExpandK("cpy-cnt", xaAirRtW1dBytesPart08b()),
+            xaAirRtW1dBytesExpandK("fbip", xaAirRtW1dBytesPart09()),
+            xaAirRtW1dBytesExpandK("cpy-n", xaAirRtW1dBytesPart10()),
+            xaAirRtW1dBytesPart11(),
+            xaAirRtW1dBytesExpandK("lut4", xaAirRtW1dBytesPart12()),
+            xaAirRtW1dBytesPart13(),
+            xaAirRtW1dBytesBackref(),
+            xaAirRtW1dBytesCrcPvec(),
+            xaAirRtW1dPvecFma(),
+            xaAirRtW1dPvecSel2(),
+            xaAirRtW1dPvecMask(),
+            xaAirRtW1dPvecMaskF64(),
+            xaAirRtW1dPvecMaskDot(),
+            xaAirRtW1dF32Gather()
         )
     )
 }

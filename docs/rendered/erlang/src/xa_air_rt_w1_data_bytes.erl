@@ -31,211 +31,232 @@ xa_air_rt_w1d_bytes_at_rows(Rows) ->
         nil
     ).
 
-%% Expand shared bytes/strbuf boilerplate shorthands across the Group E routine bundle.
+%% Expand a single bytes/strbuf boilerplate shorthand (`kind`: 'swar, 'lut4, 'cpy-n, 'cpy-cnt, or 'fbip) over `forms`.
 % local
-xa_air_rt_w1d_bytes_expand(Forms) ->
-    CpyCnt = [
-        'if',
-        ['>=', count, 16],
-        [
-            progn,
-            [vstore, [vec, i8, 16], dst, 0, [vload, [vec, i8, 16], src, 0]],
-            [vstore, [vec, i8, 16], dst, ['-', count, 16], [vload, [vec, i8, 16], src, ['-', count, 16]]]
-        ],
-        [
-            'if',
-            ['>=', count, 8],
+xa_air_rt_w1d_bytes_expand_k(Kind, Forms) ->
+    case (Kind =:= swar) of
+        true -> xa_air_rt_pal_ffi_sub(
+            Forms,
             [
-                progn,
-                [store, i64, dst, 0, [load, i64, src, 0]],
-                [store, i64, dst, ['-', count, 8], [load, i64, src, ['-', count, 8]]]
-            ],
-            [
-                'if',
-                ['>=', count, 4],
                 [
-                    progn,
-                    [store, i32, dst, 0, [load, i32, src, 0]],
-                    [store, i32, dst, ['-', count, 4], [load, i32, src, ['-', count, 4]]]
-                ],
-                [
-                    'if',
-                    ['>=', count, 2],
+                    '__swar_fb__',
+                    'let*',
                     [
-                        progn,
-                        [store, i16, dst, 0, [load, i16, src, 0]],
-                        [store, i8, dst, ['-', count, 1], [load, i8, src, ['-', count, 1]]]
-                    ],
-                    [store, i8, dst, 0, [load, i8, src, 0]]
-                ]
-            ]
-        ]
-    ],
-    Fbip0 = xa_air_rt_pal_ffi_sub(
-        [
-            'let',
-            [[p, ptr, ['i64->ptr', wb]]],
-            [
-                'if',
-                ['!=', ['and', [load, i64, p, -5], 248], 208],
-                [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]
-            ],
-            ['if', ['==', count, 0], [ret, sb]],
-            [
-                'let',
-                [[obj, i64, ['-', wb, 5]], [ns, i64, ['tc-load', 'nursery-start']]],
-                [
-                    'if',
-                    [
-                        'or',
-                        ['u<', obj, ['tc-load', 'arena-base']],
-                        ['u>=', ['-', obj, ns], ['-', ['tc-load', 'nursery-end'], ns]]
+                        [pos, i64, start],
+                        [lim, i64, ['-', slen, 8]],
+                        [ones, i64, 72340172838076673],
+                        [highs, i64, -9187201950435737472],
+                        [pat, i64, ['*', target, ones]]
                     ],
                     [
-                        'if',
+                        while,
+                        ['<=', pos, lim],
                         [
-                            'not',
+                            'let*',
                             [
-                                'and',
-                                ['==', ['tc-load', 'arena-base'], 0],
-                                ['==', ['tc-load', 'arena-depth'], 0],
-                                ['or', ['==', ['tc-load', sandbox], 0], ['==', ['tc-load', sandbox], 3]],
-                                ['u>=', obj, ['tc-load', 'old-start']],
-                                ['u<', obj, ['tc-load', 'old-bump']]
-                            ]
-                        ],
-                        [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]
-                    ]
-                ]
-            ],
-            [
-                'let',
-                [[n, i64, [load, i64, p, 3]], [cap, i64, [load, i64, p, 11]]],
-                ['if', ['u>', ['+', n, count], cap], [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]],
-                [
-                    'if',
-                    ['>', count, 32],
+                                [x, i64, ['xor', [load, i64, sp, pos], pat]],
+                                [hz, i64, ['and', ['and', ['-', x, ones], ['xor', x, -1]], highs]]
+                            ],
+                            ['if', ['!=', hz, 0], [ret, ['fix-word', [shl, ['+', pos, [shr, [ctz, hz], 3]], 3]]]],
+                            ['set!', pos, ['+', pos, 8]]
+                        ]
+                    ],
                     [
-                        tailcall,
-                        "rt_w1d_strbuf_copy_long",
-                        sb,
-                        ['+', ws, 14],
-                        ['+', wb, ['+', n, 19]],
-                        count,
-                        ['+', n, count]
-                    ]
-                ],
-                [
-                    'let',
-                    [[src, ptr, ['i64->ptr', ['+', ws, 14]]], [dst, ptr, ['ptr+', p, ['+', n, 19]]]],
-                    '__cpy16_cnt__',
-                    [store, i64, p, 3, ['+', n, count]],
-                    [ret, sb]
+                        while,
+                        ['<', pos, slen],
+                        ['if', ['==', [zext, i64, [load, i8, sp, pos]], target], [ret, ['fix-word', [shl, pos, 3]]]],
+                        ['set!', pos, ['+', pos, 1]]
+                    ],
+                    [ret, ['i64->val', -8]]
                 ]
             ]
-        ],
-        [al_cons('__cpy16_cnt__', CpyCnt)]
-    ),
-    xa_air_rt_pal_ffi_sub(
-        Forms,
-        [al_cons('__fbip_body0__', Fbip0) | al_cons(al_cons('__cpy16_cnt__', CpyCnt), [
-            [
-                '__cpy16_n__',
-                'if',
-                ['>=', n, 16],
+        );
+        false -> case (Kind =:= lut4) of
+            true -> xa_air_rt_pal_ffi_sub(
+                Forms,
                 [
-                    progn,
-                    [vstore, [vec, i8, 16], dst, 0, [vload, [vec, i8, 16], src, 0]],
-                    [vstore, [vec, i8, 16], dst, ['-', n, 16], [vload, [vec, i8, 16], src, ['-', n, 16]]]
-                ],
-                [
+                    [
+                        '__lut4_eq__',
+                        while,
+                        ['<', pos, lim4],
+                        [
+                            'let',
+                            [[c0, i64, [zext, i64, [load, i8, sp, pos]]]],
+                            ['if', ['==', [zext, i64, [load, i8, lut, c0]], 0], [ret, ['fix-word', [shl, pos, 3]]]]
+                        ],
+                        [
+                            'let',
+                            [[c1, i64, [zext, i64, [load, i8, sp, ['+', pos, 1]]]]],
+                            ['if', ['==', [zext, i64, [load, i8, lut, c1]], 0], [ret, ['fix-word', [shl, ['+', pos, 1], 3]]]]
+                        ],
+                        [
+                            'let',
+                            [[c2, i64, [zext, i64, [load, i8, sp, ['+', pos, 2]]]]],
+                            ['if', ['==', [zext, i64, [load, i8, lut, c2]], 0], [ret, ['fix-word', [shl, ['+', pos, 2], 3]]]]
+                        ],
+                        [
+                            'let',
+                            [[c3, i64, [zext, i64, [load, i8, sp, ['+', pos, 3]]]]],
+                            ['if', ['==', [zext, i64, [load, i8, lut, c3]], 0], [ret, ['fix-word', [shl, ['+', pos, 3], 3]]]]
+                        ],
+                        ['set!', pos, ['+', pos, 4]]
+                    ]
+                ]
+            );
+            false -> case (Kind =:= 'cpy-n') of
+                true -> xa_air_rt_pal_ffi_sub(
+                    Forms,
+                    [
+                        [
+                            '__cpy16_n__',
+                            'if',
+                            ['>=', n, 16],
+                            [
+                                progn,
+                                [vstore, [vec, i8, 16], dst, 0, [vload, [vec, i8, 16], src, 0]],
+                                [vstore, [vec, i8, 16], dst, ['-', n, 16], [vload, [vec, i8, 16], src, ['-', n, 16]]]
+                            ],
+                            [
+                                'if',
+                                ['>=', n, 8],
+                                [
+                                    progn,
+                                    [store, i64, dst, 0, [load, i64, src, 0]],
+                                    [store, i64, dst, ['-', n, 8], [load, i64, src, ['-', n, 8]]]
+                                ],
+                                [
+                                    'if',
+                                    ['>=', n, 4],
+                                    [
+                                        progn,
+                                        [store, i32, dst, 0, [load, i32, src, 0]],
+                                        [store, i32, dst, ['-', n, 4], [load, i32, src, ['-', n, 4]]]
+                                    ],
+                                    [
+                                        'if',
+                                        ['>=', n, 2],
+                                        [
+                                            progn,
+                                            [store, i16, dst, 0, [load, i16, src, 0]],
+                                            [store, i8, dst, ['-', n, 1], [load, i8, src, ['-', n, 1]]]
+                                        ],
+                                        [store, i8, dst, 0, [load, i8, src, 0]]
+                                    ]
+                                ]
+                            ]
+                        ]
+                    ]
+                );
+                false -> CpyCnt = [
                     'if',
-                    ['>=', n, 8],
+                    ['>=', count, 16],
                     [
                         progn,
-                        [store, i64, dst, 0, [load, i64, src, 0]],
-                        [store, i64, dst, ['-', n, 8], [load, i64, src, ['-', n, 8]]]
+                        [vstore, [vec, i8, 16], dst, 0, [vload, [vec, i8, 16], src, 0]],
+                        [vstore, [vec, i8, 16], dst, ['-', count, 16], [vload, [vec, i8, 16], src, ['-', count, 16]]]
                     ],
                     [
                         'if',
-                        ['>=', n, 4],
+                        ['>=', count, 8],
                         [
                             progn,
-                            [store, i32, dst, 0, [load, i32, src, 0]],
-                            [store, i32, dst, ['-', n, 4], [load, i32, src, ['-', n, 4]]]
+                            [store, i64, dst, 0, [load, i64, src, 0]],
+                            [store, i64, dst, ['-', count, 8], [load, i64, src, ['-', count, 8]]]
                         ],
                         [
                             'if',
-                            ['>=', n, 2],
+                            ['>=', count, 4],
                             [
                                 progn,
-                                [store, i16, dst, 0, [load, i16, src, 0]],
-                                [store, i8, dst, ['-', n, 1], [load, i8, src, ['-', n, 1]]]
+                                [store, i32, dst, 0, [load, i32, src, 0]],
+                                [store, i32, dst, ['-', count, 4], [load, i32, src, ['-', count, 4]]]
                             ],
-                            [store, i8, dst, 0, [load, i8, src, 0]]
+                            [
+                                'if',
+                                ['>=', count, 2],
+                                [
+                                    progn,
+                                    [store, i16, dst, 0, [load, i16, src, 0]],
+                                    [store, i8, dst, ['-', count, 1], [load, i8, src, ['-', count, 1]]]
+                                ],
+                                [store, i8, dst, 0, [load, i8, src, 0]]
+                            ]
                         ]
                     ]
-                ]
-            ],
-            [
-                '__lut4_eq__',
-                while,
-                ['<', pos, lim4],
-                [
-                    'let',
-                    [[c0, i64, [zext, i64, [load, i8, sp, pos]]]],
-                    ['if', ['==', [zext, i64, [load, i8, lut, c0]], 0], [ret, ['fix-word', [shl, pos, 3]]]]
                 ],
-                [
-                    'let',
-                    [[c1, i64, [zext, i64, [load, i8, sp, ['+', pos, 1]]]]],
-                    ['if', ['==', [zext, i64, [load, i8, lut, c1]], 0], [ret, ['fix-word', [shl, ['+', pos, 1], 3]]]]
-                ],
-                [
-                    'let',
-                    [[c2, i64, [zext, i64, [load, i8, sp, ['+', pos, 2]]]]],
-                    ['if', ['==', [zext, i64, [load, i8, lut, c2]], 0], [ret, ['fix-word', [shl, ['+', pos, 2], 3]]]]
-                ],
-                [
-                    'let',
-                    [[c3, i64, [zext, i64, [load, i8, sp, ['+', pos, 3]]]]],
-                    ['if', ['==', [zext, i64, [load, i8, lut, c3]], 0], [ret, ['fix-word', [shl, ['+', pos, 3], 3]]]]
-                ],
-                ['set!', pos, ['+', pos, 4]]
-            ],
-            [
-                '__swar_fb__',
-                'let*',
-                [
-                    [pos, i64, start],
-                    [lim, i64, ['-', slen, 8]],
-                    [ones, i64, 72340172838076673],
-                    [highs, i64, -9187201950435737472],
-                    [pat, i64, ['*', target, ones]]
-                ],
-                [
-                    while,
-                    ['<=', pos, lim],
-                    [
-                        'let*',
-                        [
-                            [x, i64, ['xor', [load, i64, sp, pos], pat]],
-                            [hz, i64, ['and', ['and', ['-', x, ones], ['xor', x, -1]], highs]]
-                        ],
-                        ['if', ['!=', hz, 0], [ret, ['fix-word', [shl, ['+', pos, [shr, [ctz, hz], 3]], 3]]]],
-                        ['set!', pos, ['+', pos, 8]]
-                    ]
-                ],
-                [
-                    while,
-                    ['<', pos, slen],
-                    ['if', ['==', [zext, i64, [load, i8, sp, pos]], target], [ret, ['fix-word', [shl, pos, 3]]]],
-                    ['set!', pos, ['+', pos, 1]]
-                ],
-                [ret, ['i64->val', -8]]
-            ]
-        ])]
-    ).
+                case (Kind =:= 'cpy-cnt') of
+                    true -> xa_air_rt_pal_ffi_sub(Forms, [al_cons('__cpy16_cnt__', CpyCnt)]);
+                    false ->
+                        Fbip0 = xa_air_rt_pal_ffi_sub(
+                            [
+                                'let',
+                                [[p, ptr, ['i64->ptr', wb]]],
+                                [
+                                    'if',
+                                    ['!=', ['and', [load, i64, p, -5], 248], 208],
+                                    [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]
+                                ],
+                                ['if', ['==', count, 0], [ret, sb]],
+                                [
+                                    'let',
+                                    [[obj, i64, ['-', wb, 5]], [ns, i64, ['tc-load', 'nursery-start']]],
+                                    [
+                                        'if',
+                                        [
+                                            'or',
+                                            ['u<', obj, ['tc-load', 'arena-base']],
+                                            ['u>=', ['-', obj, ns], ['-', ['tc-load', 'nursery-end'], ns]]
+                                        ],
+                                        [
+                                            'if',
+                                            [
+                                                'not',
+                                                [
+                                                    'and',
+                                                    ['==', ['tc-load', 'arena-base'], 0],
+                                                    ['==', ['tc-load', 'arena-depth'], 0],
+                                                    ['or', ['==', ['tc-load', sandbox], 0], ['==', ['tc-load', sandbox], 3]],
+                                                    ['u>=', obj, ['tc-load', 'old-start']],
+                                                    ['u<', obj, ['tc-load', 'old-bump']]
+                                                ]
+                                            ],
+                                            [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]
+                                        ]
+                                    ]
+                                ],
+                                [
+                                    'let',
+                                    [[n, i64, [load, i64, p, 3]], [cap, i64, [load, i64, p, 11]]],
+                                    ['if', ['u>', ['+', n, count], cap], [tailcall, "rt_w1d_strbuf_copy_span", sb, s, 0, count, 1]],
+                                    [
+                                        'if',
+                                        ['>', count, 32],
+                                        [
+                                            tailcall,
+                                            "rt_w1d_strbuf_copy_long",
+                                            sb,
+                                            ['+', ws, 14],
+                                            ['+', wb, ['+', n, 19]],
+                                            count,
+                                            ['+', n, count]
+                                        ]
+                                    ],
+                                    [
+                                        'let',
+                                        [[src, ptr, ['i64->ptr', ['+', ws, 14]]], [dst, ptr, ['ptr+', p, ['+', n, 19]]]],
+                                        '__cpy16_cnt__',
+                                        [store, i64, p, 3, ['+', n, count]],
+                                        [ret, sb]
+                                    ]
+                                ]
+                            ],
+                            [al_cons('__cpy16_cnt__', CpyCnt)]
+                        ),
+                        xa_air_rt_pal_ffi_sub(Forms, [al_cons('__fbip_body0__', Fbip0), al_cons('__cpy16_cnt__', CpyCnt)])
+                end
+            end
+        end
+    end.
 
 %% Part 1 of the Group E bytes routine bundle assembled by xa-air-rt-w1d-bytes-routines:
 %% `rt_w1d_bytes_byte_slow` .. `rt_b_bytes_i64_at` (11 routines), verbatim in template order.
@@ -6102,39 +6123,38 @@ xa_air_rt_w1d_bytes_xxh64() ->
 
 %% Returns Wave 1 Data raw byte-buffer routines for little-endian integer packing/patching,
 %% word-at-a-time byte scanning, whitespace/atom skipping, and binary file output.
+%% Only the 7 parts containing boilerplate shorthands pass through `xa-air-rt-w1d-bytes-expand-k`.
 xa_air_rt_w1d_bytes_routines() ->
-    xa_air_rt_w1d_bytes_expand(
-        xa_air_rt_w1d_concat(
-            [
-                xa_air_rt_w1d_bytes_part_01(),
-                xa_air_rt_w1d_bytes_part_02(),
-                xa_air_rt_w1d_bytes_word(),
-                xa_air_rt_w1d_bytes_word2(),
-                xa_air_rt_w1d_bytes_xxh32(),
-                xa_air_rt_w1d_bytes_xxh64(),
-                xa_air_rt_w1d_bytes_pushf(),
-                xa_air_rt_w1d_bytes_part_03(),
-                xa_air_rt_w1d_bytes_part_04(),
-                xa_air_rt_w1d_bytes_part_05(),
-                xa_air_rt_w1d_bytes_part_06(),
-                xa_air_rt_w1d_bytes_part_07b(),
-                xa_air_rt_w1d_bytes_part_08a(),
-                xa_air_rt_w1d_bytes_part_08b(),
-                xa_air_rt_w1d_bytes_part_09(),
-                xa_air_rt_w1d_bytes_part_10(),
-                xa_air_rt_w1d_bytes_part_11(),
-                xa_air_rt_w1d_bytes_part_12(),
-                xa_air_rt_w1d_bytes_part_13(),
-                xa_air_rt_w1d_bytes_backref(),
-                xa_air_rt_w1d_bytes_crc_pvec(),
-                xa_air_rt_w1d_pvec_fma(),
-                xa_air_rt_w1d_pvec_sel2(),
-                xa_air_rt_w1d_pvec_mask(),
-                xa_air_rt_w1d_pvec_mask_f64(),
-                xa_air_rt_w1d_pvec_mask_dot(),
-                xa_air_rt_w1d_f32_gather()
-            ]
-        )
+    xa_air_rt_w1d_concat(
+        [
+            xa_air_rt_w1d_bytes_part_01(),
+            xa_air_rt_w1d_bytes_part_02(),
+            xa_air_rt_w1d_bytes_word(),
+            xa_air_rt_w1d_bytes_word2(),
+            xa_air_rt_w1d_bytes_xxh32(),
+            xa_air_rt_w1d_bytes_xxh64(),
+            xa_air_rt_w1d_bytes_pushf(),
+            xa_air_rt_w1d_bytes_expand_k(swar, xa_air_rt_w1d_bytes_part_03()),
+            xa_air_rt_w1d_bytes_part_04(),
+            xa_air_rt_w1d_bytes_expand_k(lut4, xa_air_rt_w1d_bytes_part_05()),
+            xa_air_rt_w1d_bytes_part_06(),
+            xa_air_rt_w1d_bytes_part_07b(),
+            xa_air_rt_w1d_bytes_expand_k('cpy-n', xa_air_rt_w1d_bytes_part_08a()),
+            xa_air_rt_w1d_bytes_expand_k('cpy-cnt', xa_air_rt_w1d_bytes_part_08b()),
+            xa_air_rt_w1d_bytes_expand_k(fbip, xa_air_rt_w1d_bytes_part_09()),
+            xa_air_rt_w1d_bytes_expand_k('cpy-n', xa_air_rt_w1d_bytes_part_10()),
+            xa_air_rt_w1d_bytes_part_11(),
+            xa_air_rt_w1d_bytes_expand_k(lut4, xa_air_rt_w1d_bytes_part_12()),
+            xa_air_rt_w1d_bytes_part_13(),
+            xa_air_rt_w1d_bytes_backref(),
+            xa_air_rt_w1d_bytes_crc_pvec(),
+            xa_air_rt_w1d_pvec_fma(),
+            xa_air_rt_w1d_pvec_sel2(),
+            xa_air_rt_w1d_pvec_mask(),
+            xa_air_rt_w1d_pvec_mask_f64(),
+            xa_air_rt_w1d_pvec_mask_dot(),
+            xa_air_rt_w1d_f32_gather()
+        ]
     ).
 
 %% Alien semantics helpers
