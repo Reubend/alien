@@ -485,7 +485,7 @@
                       (if (slice-eq-ci-p buf vs ve "100-continue")
                         (parse-h1-hdrs-loop buf (fx+ eol 2) hdr-end ver (fx+ cnt 1)
                           (cons (cons "expect" "100-continue") acc)
-                          has-cl cl chunked host has-host conn-close conn-ka has-auth t)
+                          has-cl cl chunked host has-host conn-close conn-ka has-auth (or exp-100 (equal ver "HTTP/1.1")))
                         (res/Err 417)))
                      ((slice-eq-ci-p buf pos colon "connection")
                       (cond

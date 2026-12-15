@@ -363,13 +363,18 @@
          (tmp-rel "/public/.aw8-abcdef0123456789.tmp")
          (_wtmp (write-file (cat root tmp-rel) sc-bytes))
          (r-tmp (csio/compress-stream-register-sidecar b0 pol pub-pol "/public/adv.js" tmp-rel))
-         ;; 8. Stale sidecar after editing identity file
+         ;; 8. Cross-directory sidecar placed outside /public/ rejected (valid bytes for /public/adv.js)
+         (cross-name (cat "adv.js." dig ".gz"))
+         (cross-rel (cat "/private/" cross-name))
+         (_wcross (write-file (cat priv "/" cross-name) sc-bytes))
+         (r-cross (csio/compress-stream-register-sidecar b0 pol pub-pol "/public/adv.js" cross-rel))
+         ;; 9. Stale sidecar after editing identity file
          (_wedit (write-file (cat pub "/adv.js") (cat id-body "EDITED")))
          (b-stale (match (sb/static-bundle-add-manifest-asset (sb/static-bundle-empty) root "/public/adv.js"
                            (fx+ (len id-body) 6) "\"adv-new\"" nil)
                     ((res/Ok b) b) ((res/Err m) (error m))))
          (r-stale (csio/compress-stream-register-sidecar b-stale pol pub-pol "/public/adv.js" (csio/sidecarinfo-rel-path gen))))
-    (unlink-all priv (list "secret.js" (csio/sidecarinfo-rel-path gen-priv)))
+    (unlink-all priv (list "secret.js" (csio/sidecarinfo-rel-path gen-priv) cross-name))
     (and (chk "interrupted pre-finish sidecar rejected" (match r-interrupted ((res/Err _) t) (_ nil)))
          (chk "interrupted .aw8-*.tmp cleaned up by next run" tmp-gone)
          (chk "forged CRC-32 trailer rejected" (match r-forged ((res/Err _) t) (_ nil)))
@@ -378,7 +383,8 @@
          (chk "no-transform asset rejected" (match r-notx ((res/Err _) t) (_ nil)))
          (chk "uncompressible image/png rejected" (match r-png ((res/Err _) t) (_ nil)))
          (chk ".aw8-*.tmp rejected" (match r-tmp ((res/Err _) t) (_ nil)))
-         (chk "stale sidecar after identity edit rejected" (match r-stale ((res/Err _) t) (_ nil))))))
+         (chk "stale sidecar after identity edit rejected" (match r-stale ((res/Err _) t) (_ nil)))
+         (chk "cross-directory sidecar rejected" (match r-cross ((res/Err _) t) (_ nil))))))
 
 ;; Verify TLS 1.3 frontend answers 501 Not Implemented for RespAssetId manifest sidecars (§6.5).
 (def- test-tls-asset-501 ((b sb/StaticBundle)) -> bool (!io !fs-ro !actors !try)

@@ -386,6 +386,8 @@
                     (exp-dig (parse-sidecar-digest id-base sc-base))
                     (sc-path (cat (trim-root root-dir) sc-rel)))
                (cond
+                 ((not (equal (path-dir sc-rel) (path-dir url-path)))
+                  (res/Err "sidecar: sidecar directory must match identity asset directory"))
                  ((aw8-tmp-name-p sc-base) (res/Err "sidecar: refusing temporary .aw8-*.tmp file"))
                  ((null exp-dig) (res/Err "sidecar: sidecar filename must match <base>.<64hex>.gz"))
                  (t

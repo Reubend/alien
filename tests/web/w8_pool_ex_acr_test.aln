@@ -84,7 +84,9 @@
     ((equal path "/partial-body") "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nok")
     ((equal path "/only-interim") "HTTP/1.1 100 Continue\r\n\r\n")
     ((equal path "/connect-open") "HTTP/1.1 200 Connection Established\r\n\r\n")
+    ((equal path "/connect-ka") "HTTP/1.1 200 Connection Established\r\nConnection: keep-alive\r\n\r\n")
     ((equal path "/connect-cl0") "HTTP/1.1 200 Connection Established\r\nContent-Length: 0\r\nConnection: keep-alive\r\n\r\n")
+    ((equal path "/connect-te") "HTTP/1.1 200 Connection Established\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
     ((equal path "/connect-407") "HTTP/1.1 407 Proxy Authentication Required\r\nContent-Length: 4\r\nConnection: keep-alive\r\n\r\nnope")
     ((equal path "/204-cl") "HTTP/1.1 204 No Content\r\nContent-Length: 5\r\n\r\n")
     ((equal path "/204-te") "HTTP/1.1 204 No Content\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n")
@@ -586,40 +588,40 @@
           (recv-match (_ t) ((:after 4000) nil)))
         (net/acr-tcp-close lfd)))))
 
-;; Verify read-http-response-ex treats 2xx CONNECT responses as bodyless (no EOF hang) and never keep-alive.
+;; Issue one raw CONNECT request on a fresh socket and return its HttpReadEx result.
+(def- connect-ex-once ((port i64) (path str) (dl i64)) -> (? hc/HttpReadEx) !io
+  (let ((fd (net/acr-tcp-connect-opt "127.0.0.1" port 2000)))
+    (if (null fd) nil
+      (progn
+        (net/acr-tcp-write-opt fd (cat "CONNECT " path " HTTP/1.1\r\nHost: app.test\r\n\r\n") 2000)
+        (let ((res (hc/read-http-response-ex (hp/DlFd fd) "" "CONNECT" dl 65536 16777216)))
+          (net/acr-tcp-close fd)
+          res)))))
+
+;; Verify read-http-response-ex treats 2xx CONNECT as bodyless/never-pooled and fails closed on CL/TE.
 (def- test-connect-ex ((port i64)) -> bool (!io !actors)
   (let* ((dl (fx+ (net/acr-monotonic-ns) 1500000000))
-         (fd1 (net/acr-tcp-connect-opt "127.0.0.1" port 2000))
-         (r1 (if (null fd1) nil
-               (progn
-                 (net/acr-tcp-write-opt fd1 "CONNECT /connect-open HTTP/1.1\r\nHost: app.test\r\n\r\n" 2000)
-                 (let ((res (hc/read-http-response-ex (hp/DlFd fd1) "" "CONNECT" dl 65536 16777216)))
-                   (net/acr-tcp-close fd1)
-                   res))))
-         (fd2 (net/acr-tcp-connect-opt "127.0.0.1" port 2000))
-         (r2 (if (null fd2) nil
-               (progn
-                 (net/acr-tcp-write-opt fd2 "CONNECT /connect-cl0 HTTP/1.1\r\nHost: app.test\r\n\r\n" 2000)
-                 (let ((res (hc/read-http-response-ex (hp/DlFd fd2) "" "CONNECT" dl 65536 16777216)))
-                   (net/acr-tcp-close fd2)
-                   res))))
-         (fd3 (net/acr-tcp-connect-opt "127.0.0.1" port 2000))
-         (r3 (if (null fd3) nil
-               (progn
-                 (net/acr-tcp-write-opt fd3 "CONNECT /connect-407 HTTP/1.1\r\nHost: app.test\r\n\r\n" 2000)
-                 (let ((res (hc/read-http-response-ex (hp/DlFd fd3) "" "CONNECT" dl 65536 16777216)))
-                   (net/acr-tcp-close fd3)
-                   res)))))
+         (r1 (connect-ex-once port "/connect-open" dl))
+         (r-ka (connect-ex-once port "/connect-ka" dl))
+         (r2 (connect-ex-once port "/connect-cl0" dl))
+         (r-te (connect-ex-once port "/connect-te" dl))
+         (r3 (connect-ex-once port "/connect-407" dl)))
     (chk "CONNECT 200 without Content-Length returns bodyless and non-keep-alive"
       (and (not (null r1)) (eq (hc/httpreadex-tag r1) 'ok)
            (let ((rp (hc/httpreadex-resp r1)))
              (and (not (null rp)) (fx= (hc/httprespex-status rp) 200)
                   (equal (hc/httprespex-body rp) "") (not (hc/httprespex-keep-alive rp))))))
-    (chk "CONNECT 200 with Content-Length: 0 and keep-alive is never pooled"
-      (and (not (null r2)) (eq (hc/httpreadex-tag r2) 'ok)
-           (let ((rp (hc/httpreadex-resp r2)))
+    (chk "CONNECT 200 with Connection: keep-alive is bodyless and never pooled"
+      (and (not (null r-ka)) (eq (hc/httpreadex-tag r-ka) 'ok)
+           (let ((rp (hc/httpreadex-resp r-ka)))
              (and (not (null rp)) (fx= (hc/httprespex-status rp) 200)
                   (equal (hc/httprespex-body rp) "") (not (hc/httprespex-keep-alive rp))))))
+    (chk "CONNECT 200 with Content-Length: 0 fails closed as protocol error"
+      (and (not (null r2)) (eq (hc/httpreadex-tag r2) 'protocol)
+           (equal (hc/httpreadex-why r2) "framing header in CONNECT 2xx response")))
+    (chk "CONNECT 200 with Transfer-Encoding: chunked fails closed as protocol error"
+      (and (not (null r-te)) (eq (hc/httpreadex-tag r-te) 'protocol)
+           (equal (hc/httpreadex-why r-te) "framing header in CONNECT 2xx response")))
     (chk "CONNECT 407 with a body and keep-alive is read normally but never pooled"
       (and (not (null r3)) (eq (hc/httpreadex-tag r3) 'ok)
            (let ((rp (hc/httpreadex-resp r3)))

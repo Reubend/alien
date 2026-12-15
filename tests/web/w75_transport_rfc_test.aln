@@ -324,6 +324,37 @@
          (chk "H1 17 early hints fail closed" (string-eq-at many 0 "HTTP/1.1 500 "))
          (chk "H1 trailing-SP early hint fails closed" (and (string-eq-at sp 0 "HTTP/1.1 500 ") (not (contains sp " 103 ")))))))
 
+;; RFC 9110 §10.1.1: never send 100 Continue to an HTTP/1.0 client, while HTTP/1.1 still emits 100 Continue.
+(def- test-h1-expect-100 ((port i64)) -> bool (!io !actors)
+  (let* ((raw10 "POST /plain HTTP/1.0\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n")
+         (raw11 "POST /plain HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: 5\r\nExpect: 100-continue\r\n\r\n")
+         (raw417 "POST /plain HTTP/1.0\r\nContent-Length: 5\r\nExpect: unsupported\r\n\r\n")
+         (p10 (srv/web-parse-h1-request raw10 (fx- (len raw10) 4)))
+         (p11 (srv/web-parse-h1-request raw11 (fx- (len raw11) 4)))
+         (p417 (srv/web-parse-h1-request raw417 (fx- (len raw417) 4)))
+         (fd10 (need "h10 expect connect" (net/acr-tcp-connect-opt "127.0.0.1" port 2000)))
+         (_ (net/acr-tcp-write-opt fd10 raw10 2000))
+         (_ (recv-match ((:after 40) t)))
+         (_ (net/acr-tcp-write-opt fd10 "hello" 2000))
+         (out10 (read-all fd10 ""))
+         (_ (net/acr-tcp-close fd10))
+         (fd11 (need "h11 expect connect" (net/acr-tcp-connect-opt "127.0.0.1" port 2000)))
+         (_ (net/acr-tcp-write-opt fd11 raw11 2000))
+         (pre11 (let ((c (net/acr-tcp-read-opt fd11 256 2000))) (if (null c) "" c)))
+         (_ (net/acr-tcp-write-opt fd11 "hello" 2000))
+         (out11 (cat pre11 (read-all fd11 "")))
+         (_ (net/acr-tcp-close fd11)))
+    (and (chk "H1 parse HTTP/1.0 Expect: 100-continue suppresses expect-100"
+           (match p10 ((res/Ok h) (not (srv/h1head-expect-100 h))) (_ nil)))
+         (chk "H1 parse HTTP/1.1 Expect: 100-continue sets expect-100"
+           (match p11 ((res/Ok h) (srv/h1head-expect-100 h)) (_ nil)))
+         (chk "H1 parse HTTP/1.0 unsupported Expect returns 417" (equal p417 (res/Err 417)))
+         (chk "H1 live HTTP/1.0 Expect: 100-continue never emits 100 Continue"
+           (and (string-eq-at out10 0 "HTTP/1.1 200 OK\r\n") (not (contains out10 " 100 "))))
+         (chk "H1 live HTTP/1.1 Expect: 100-continue emits 100 Continue then 200 OK"
+           (and (string-eq-at out11 0 "HTTP/1.1 100 Continue\r\n\r\n")
+                (contains out11 "HTTP/1.1 200 OK\r\n"))))))
+
 ;; ---------------------------------------------------------------------------
 ;; 4. Live HTTP/2 and HTTPS/1.1 over TLS (web.tls_split + acr_h2)
 ;; ---------------------------------------------------------------------------
@@ -497,6 +528,7 @@
      (let ((port (srv/web-server-port w)))
        (test-h1-head port)
        (test-h1-hints port)
+       (test-h1-expect-100 port)
        (srv/web-server-stop w))))
   (test-tls)
   (test-h3)

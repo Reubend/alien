@@ -456,8 +456,10 @@
            (connect-2xx (and (equal method "CONNECT") (fx>= status 200) (fx< status 300)))
            (no-body (or (equal method "HEAD") (fx= status 204) (fx= status 304) connect-2xx))
            (br (cond
-                 ((and (or (fx= status 204) connect-2xx) (or has-te has-cl))
-                  (make-dlres 'bad "framing header in bodyless response" "" s))
+                 ((and (fx= status 204) (or has-te has-cl))
+                  (make-dlres 'bad "framing header in 204 response" "" s))
+                 ((and connect-2xx (or has-te has-cl))
+                  (make-dlres 'bad "framing header in CONNECT 2xx response" "" s))
                  ((and has-te has-cl) (make-dlres 'bad "transfer-encoding with content-length" "" s))
                  ((and has-te (not (equal (http-ascii-lower (http-trim-ows te)) "chunked")))
                   (make-dlres 'bad "unsupported transfer encoding" "" s))
